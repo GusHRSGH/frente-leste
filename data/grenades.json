@@ -1,4 +1,48 @@
 {
-  "m24": {"name": "M24 Stielhandgranate", "fuse": 4.5, "damage": 190, "radius": 9.0, "suppress_radius": 16.0, "max_throw": 30.0},
-  "rgd33": {"name": "RGD-33", "fuse": 3.8, "damage": 180, "radius": 11.0, "suppress_radius": 16.0, "max_throw": 26.0}
+ "m24": {
+  "name": "M24 Stielhandgranate",
+  "fuse": 4.5,
+  "damage": 190,
+  "radius": 9.0,
+  "suppress_radius": 16.0,
+  "max_throw": 30.0
+ },
+ "rgd33": {
+  "name": "RGD-33",
+  "fuse": 3.8,
+  "damage": 180,
+  "radius": 11.0,
+  "suppress_radius": 16.0,
+  "max_throw": 26.0
+ },
+ "bundle_de": {
+  "name": "Geballte Ladung",
+  "kind": "bundle",
+  "fuse": 4.5,
+  "damage": 260,
+  "radius": 7,
+  "suppress_radius": 20,
+  "max_throw": 13,
+  "contact_pen": 22
+ },
+ "bundle_su": {
+  "name": "RGD-33 bundle",
+  "kind": "bundle",
+  "fuse": 3.8,
+  "damage": 250,
+  "radius": 7,
+  "suppress_radius": 20,
+  "max_throw": 12,
+  "contact_pen": 20
+ },
+ "molotov": {
+  "name": "KS bottle",
+  "kind": "molotov",
+  "fuse": 30,
+  "damage": 0,
+  "radius": 2.5,
+  "suppress_radius": 6,
+  "max_throw": 20,
+  "burn_time": 10
+ }
 }

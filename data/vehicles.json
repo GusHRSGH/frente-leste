@@ -1,0 +1,992 @@
+{
+  "_notes": "Armour in mm, slope in degrees from vertical. Penetration is against a vertical plate (mm) at 100 m and 500 m. Coordinates are local: x right, y up, z back (the tank faces -z), origin on the ground under the hull centre. Values are approximations from published 1941 data.",
+  "pz38t": {
+    "name": "Pz.Kpfw. 38(t) Ausf. E",
+    "short": "Pz 38(t)",
+    "model": "pz38t",
+    "color": [
+      0.27,
+      0.29,
+      0.3
+    ],
+    "length": 4.6,
+    "width": 2.14,
+    "hull_bottom": 0.38,
+    "hull_height": 1.62,
+    "track_top": 0.82,
+    "turret": {
+      "pos": [
+        0.0,
+        1.62,
+        0.05
+      ],
+      "size": [
+        1.42,
+        0.72,
+        1.62
+      ],
+      "ring": 1.27
+    },
+    "muzzle": 2.55,
+    "speed_road": 11.0,
+    "speed_field": 6.8,
+    "reverse": 3.0,
+    "turn_rate": 38.0,
+    "traverse": 22.0,
+    "armor": {
+      "hull": {
+        "front": [
+          50,
+          12
+        ],
+        "side": [
+          30,
+          0
+        ],
+        "rear": [
+          10,
+          25
+        ],
+        "top": [
+          8,
+          90
+        ],
+        "bottom": [
+          8,
+          90
+        ]
+      },
+      "turret": {
+        "front": [
+          50,
+          10
+        ],
+        "side": [
+          30,
+          10
+        ],
+        "rear": [
+          22,
+          10
+        ],
+        "top": [
+          10,
+          90
+        ],
+        "bottom": [
+          10,
+          90
+        ]
+      }
+    },
+    "gun": {
+      "name": "3.7 cm KwK 38(t)",
+      "caliber": 37,
+      "reload": 3.2,
+      "dispersion": 0.45,
+      "ammo": {
+        "AP": {
+          "name": "PzGr 39",
+          "count": 70,
+          "velocity": 741,
+          "pen100": 50,
+          "pen500": 41,
+          "filler": 0.6
+        },
+        "HE": {
+          "name": "SprGr 34",
+          "count": 20,
+          "velocity": 680,
+          "pen100": 6,
+          "pen500": 6,
+          "he": {
+            "damage": 110,
+            "radius": 4.5,
+            "suppress_radius": 12
+          }
+        }
+      }
+    },
+    "coax": "mg37t",
+    "hull_mg": "mg37t",
+    "radio": true,
+    "crew": [
+      {
+        "station": "commander",
+        "title": "Commander-gunner",
+        "pos": [
+          -0.32,
+          1.75,
+          0.15
+        ]
+      },
+      {
+        "station": "loader",
+        "title": "Loader",
+        "pos": [
+          0.35,
+          1.6,
+          0.2
+        ]
+      },
+      {
+        "station": "driver",
+        "title": "Driver",
+        "pos": [
+          0.48,
+          0.95,
+          -1.35
+        ]
+      },
+      {
+        "station": "radio",
+        "title": "Radio op / MG",
+        "pos": [
+          -0.48,
+          0.95,
+          -1.35
+        ]
+      }
+    ],
+    "modules": [
+      {
+        "id": "engine",
+        "pos": [
+          0.0,
+          0.95,
+          1.55
+        ],
+        "size": [
+          1.3,
+          0.75,
+          1.1
+        ]
+      },
+      {
+        "id": "fuel",
+        "pos": [
+          0.0,
+          0.85,
+          0.85
+        ],
+        "size": [
+          1.5,
+          0.5,
+          0.35
+        ]
+      },
+      {
+        "id": "ammo",
+        "pos": [
+          -0.75,
+          0.75,
+          -0.2
+        ],
+        "size": [
+          0.4,
+          0.55,
+          1.2
+        ]
+      },
+      {
+        "id": "ammo",
+        "pos": [
+          0.75,
+          0.75,
+          -0.2
+        ],
+        "size": [
+          0.4,
+          0.55,
+          1.0
+        ]
+      },
+      {
+        "id": "transmission",
+        "pos": [
+          0.0,
+          0.75,
+          -1.95
+        ],
+        "size": [
+          1.4,
+          0.6,
+          0.5
+        ]
+      },
+      {
+        "id": "radio_set",
+        "pos": [
+          -0.75,
+          1.3,
+          -0.9
+        ],
+        "size": [
+          0.35,
+          0.3,
+          0.4
+        ]
+      }
+    ],
+    "vision": [
+      {
+        "id": "driver",
+        "pos": [
+          0.48,
+          1.42,
+          -1.83
+        ]
+      },
+      {
+        "id": "commander",
+        "pos": [
+          -0.32,
+          2.42,
+          0.25
+        ]
+      },
+      {
+        "id": "gunsight",
+        "pos": [
+          -0.2,
+          2.0,
+          -0.78
+        ]
+      }
+    ]
+  },
+  "pz38t_c": {
+    "name": "Pz.Kpfw. 38(t) Ausf. C",
+    "short": "Pz 38(t)",
+    "model": "pz38t",
+    "color": [
+      0.27,
+      0.29,
+      0.3
+    ],
+    "length": 4.6,
+    "width": 2.14,
+    "hull_bottom": 0.38,
+    "hull_height": 1.62,
+    "track_top": 0.82,
+    "turret": {
+      "pos": [
+        0.0,
+        1.62,
+        0.05
+      ],
+      "size": [
+        1.42,
+        0.72,
+        1.62
+      ],
+      "ring": 1.27
+    },
+    "muzzle": 2.55,
+    "speed_road": 11.0,
+    "speed_field": 6.8,
+    "reverse": 3.0,
+    "turn_rate": 38.0,
+    "traverse": 22.0,
+    "armor": {
+      "hull": {
+        "front": [
+          25,
+          12
+        ],
+        "side": [
+          15,
+          0
+        ],
+        "rear": [
+          10,
+          25
+        ],
+        "top": [
+          8,
+          90
+        ],
+        "bottom": [
+          8,
+          90
+        ]
+      },
+      "turret": {
+        "front": [
+          25,
+          10
+        ],
+        "side": [
+          15,
+          10
+        ],
+        "rear": [
+          15,
+          10
+        ],
+        "top": [
+          10,
+          90
+        ],
+        "bottom": [
+          10,
+          90
+        ]
+      }
+    },
+    "gun": {
+      "name": "3.7 cm KwK 38(t)",
+      "caliber": 37,
+      "reload": 3.2,
+      "dispersion": 0.45,
+      "ammo": {
+        "AP": {
+          "name": "PzGr 39",
+          "count": 70,
+          "velocity": 741,
+          "pen100": 50,
+          "pen500": 41,
+          "filler": 0.6
+        },
+        "HE": {
+          "name": "SprGr 34",
+          "count": 20,
+          "velocity": 680,
+          "pen100": 6,
+          "pen500": 6,
+          "he": {
+            "damage": 110,
+            "radius": 4.5,
+            "suppress_radius": 12
+          }
+        }
+      }
+    },
+    "coax": "mg37t",
+    "hull_mg": "mg37t",
+    "radio": true,
+    "crew": [
+      {
+        "station": "commander",
+        "title": "Commander-gunner",
+        "pos": [
+          -0.32,
+          1.75,
+          0.15
+        ]
+      },
+      {
+        "station": "loader",
+        "title": "Loader",
+        "pos": [
+          0.35,
+          1.6,
+          0.2
+        ]
+      },
+      {
+        "station": "driver",
+        "title": "Driver",
+        "pos": [
+          0.48,
+          0.95,
+          -1.35
+        ]
+      },
+      {
+        "station": "radio",
+        "title": "Radio op / MG",
+        "pos": [
+          -0.48,
+          0.95,
+          -1.35
+        ]
+      }
+    ],
+    "modules": [
+      {
+        "id": "engine",
+        "pos": [
+          0.0,
+          0.95,
+          1.55
+        ],
+        "size": [
+          1.3,
+          0.75,
+          1.1
+        ]
+      },
+      {
+        "id": "fuel",
+        "pos": [
+          0.0,
+          0.85,
+          0.85
+        ],
+        "size": [
+          1.5,
+          0.5,
+          0.35
+        ]
+      },
+      {
+        "id": "ammo",
+        "pos": [
+          -0.75,
+          0.75,
+          -0.2
+        ],
+        "size": [
+          0.4,
+          0.55,
+          1.2
+        ]
+      },
+      {
+        "id": "ammo",
+        "pos": [
+          0.75,
+          0.75,
+          -0.2
+        ],
+        "size": [
+          0.4,
+          0.55,
+          1.0
+        ]
+      },
+      {
+        "id": "transmission",
+        "pos": [
+          0.0,
+          0.75,
+          -1.95
+        ],
+        "size": [
+          1.4,
+          0.6,
+          0.5
+        ]
+      },
+      {
+        "id": "radio_set",
+        "pos": [
+          -0.75,
+          1.3,
+          -0.9
+        ],
+        "size": [
+          0.35,
+          0.3,
+          0.4
+        ]
+      }
+    ],
+    "vision": [
+      {
+        "id": "driver",
+        "pos": [
+          0.48,
+          1.42,
+          -1.83
+        ]
+      },
+      {
+        "id": "commander",
+        "pos": [
+          -0.32,
+          2.42,
+          0.25
+        ]
+      },
+      {
+        "id": "gunsight",
+        "pos": [
+          -0.2,
+          2.0,
+          -0.78
+        ]
+      }
+    ]
+  },
+  "t26": {
+    "name": "T-26 obr. 1939",
+    "short": "T-26",
+    "model": "t26",
+    "color": [
+      0.25,
+      0.3,
+      0.17
+    ],
+    "length": 4.65,
+    "width": 2.44,
+    "hull_bottom": 0.38,
+    "hull_height": 1.45,
+    "track_top": 0.8,
+    "turret": {
+      "pos": [
+        0.0,
+        1.45,
+        -0.15
+      ],
+      "size": [
+        1.6,
+        0.75,
+        1.9
+      ],
+      "ring": 1.4
+    },
+    "muzzle": 2.95,
+    "speed_road": 8.5,
+    "speed_field": 5.5,
+    "reverse": 2.5,
+    "turn_rate": 32.0,
+    "traverse": 24.0,
+    "armor": {
+      "hull": {
+        "front": [
+          15,
+          28
+        ],
+        "side": [
+          15,
+          0
+        ],
+        "rear": [
+          15,
+          20
+        ],
+        "top": [
+          10,
+          90
+        ],
+        "bottom": [
+          6,
+          90
+        ]
+      },
+      "turret": {
+        "front": [
+          20,
+          18
+        ],
+        "side": [
+          20,
+          18
+        ],
+        "rear": [
+          20,
+          18
+        ],
+        "top": [
+          10,
+          90
+        ],
+        "bottom": [
+          10,
+          90
+        ]
+      }
+    },
+    "gun": {
+      "name": "45 mm 20-K",
+      "caliber": 45,
+      "reload": 4.0,
+      "dispersion": 0.55,
+      "ammo": {
+        "AP": {
+          "name": "BR-240",
+          "count": 120,
+          "velocity": 760,
+          "pen100": 52,
+          "pen500": 43,
+          "filler": 0.4
+        },
+        "HE": {
+          "name": "O-240",
+          "count": 45,
+          "velocity": 335,
+          "pen100": 8,
+          "pen500": 8,
+          "he": {
+            "damage": 130,
+            "radius": 5.5,
+            "suppress_radius": 14
+          }
+        }
+      }
+    },
+    "coax": "dt",
+    "hull_mg": "",
+    "radio": false,
+    "crew": [
+      {
+        "station": "commander",
+        "title": "Commander-gunner",
+        "pos": [
+          0.35,
+          1.65,
+          0.0
+        ]
+      },
+      {
+        "station": "loader",
+        "title": "Loader",
+        "pos": [
+          -0.35,
+          1.6,
+          0.05
+        ]
+      },
+      {
+        "station": "driver",
+        "title": "Driver",
+        "pos": [
+          0.55,
+          0.9,
+          -1.45
+        ]
+      }
+    ],
+    "modules": [
+      {
+        "id": "engine",
+        "pos": [
+          0.0,
+          0.95,
+          1.5
+        ],
+        "size": [
+          1.4,
+          0.7,
+          1.2
+        ]
+      },
+      {
+        "id": "fuel",
+        "pos": [
+          0.8,
+          0.85,
+          0.8
+        ],
+        "size": [
+          0.6,
+          0.55,
+          0.5
+        ]
+      },
+      {
+        "id": "ammo",
+        "pos": [
+          -0.8,
+          0.75,
+          -0.1
+        ],
+        "size": [
+          0.5,
+          0.6,
+          1.2
+        ]
+      },
+      {
+        "id": "ammo",
+        "pos": [
+          0.0,
+          1.75,
+          0.65
+        ],
+        "size": [
+          1.0,
+          0.35,
+          0.4
+        ]
+      },
+      {
+        "id": "transmission",
+        "pos": [
+          0.0,
+          0.75,
+          -1.95
+        ],
+        "size": [
+          1.6,
+          0.6,
+          0.5
+        ]
+      }
+    ],
+    "vision": [
+      {
+        "id": "driver",
+        "pos": [
+          0.55,
+          1.35,
+          -1.9
+        ]
+      },
+      {
+        "id": "commander",
+        "pos": [
+          0.35,
+          2.2,
+          0.0
+        ]
+      },
+      {
+        "id": "gunsight",
+        "pos": [
+          0.25,
+          1.9,
+          -0.98
+        ]
+      }
+    ]
+  },
+  "bt7": {
+    "name": "BT-7 obr. 1937",
+    "short": "BT-7",
+    "model": "bt7",
+    "color": [
+      0.26,
+      0.31,
+      0.18
+    ],
+    "length": 5.66,
+    "width": 2.29,
+    "hull_bottom": 0.4,
+    "hull_height": 1.5,
+    "track_top": 0.9,
+    "turret": {
+      "pos": [
+        0.0,
+        1.5,
+        -0.35
+      ],
+      "size": [
+        1.55,
+        0.72,
+        1.85
+      ],
+      "ring": 1.32
+    },
+    "muzzle": 3.15,
+    "speed_road": 14.0,
+    "speed_field": 9.0,
+    "reverse": 3.0,
+    "turn_rate": 34.0,
+    "traverse": 24.0,
+    "armor": {
+      "hull": {
+        "front": [
+          20,
+          18
+        ],
+        "side": [
+          13,
+          0
+        ],
+        "rear": [
+          13,
+          25
+        ],
+        "top": [
+          10,
+          90
+        ],
+        "bottom": [
+          6,
+          90
+        ]
+      },
+      "turret": {
+        "front": [
+          15,
+          15
+        ],
+        "side": [
+          15,
+          15
+        ],
+        "rear": [
+          15,
+          15
+        ],
+        "top": [
+          10,
+          90
+        ],
+        "bottom": [
+          10,
+          90
+        ]
+      }
+    },
+    "gun": {
+      "name": "45 mm 20-K",
+      "caliber": 45,
+      "reload": 4.0,
+      "dispersion": 0.55,
+      "ammo": {
+        "AP": {
+          "name": "BR-240",
+          "count": 120,
+          "velocity": 760,
+          "pen100": 52,
+          "pen500": 43,
+          "filler": 0.4
+        },
+        "HE": {
+          "name": "O-240",
+          "count": 50,
+          "velocity": 335,
+          "pen100": 8,
+          "pen500": 8,
+          "he": {
+            "damage": 130,
+            "radius": 5.5,
+            "suppress_radius": 14
+          }
+        }
+      }
+    },
+    "coax": "dt",
+    "hull_mg": "",
+    "radio": false,
+    "crew": [
+      {
+        "station": "commander",
+        "title": "Commander-gunner",
+        "pos": [
+          0.35,
+          1.7,
+          -0.2
+        ]
+      },
+      {
+        "station": "loader",
+        "title": "Loader",
+        "pos": [
+          -0.35,
+          1.65,
+          -0.15
+        ]
+      },
+      {
+        "station": "driver",
+        "title": "Driver",
+        "pos": [
+          0.0,
+          0.95,
+          -1.9
+        ]
+      }
+    ],
+    "modules": [
+      {
+        "id": "engine",
+        "pos": [
+          0.0,
+          1.0,
+          1.6
+        ],
+        "size": [
+          1.4,
+          0.75,
+          1.6
+        ]
+      },
+      {
+        "id": "fuel",
+        "pos": [
+          0.95,
+          0.95,
+          0.8
+        ],
+        "size": [
+          0.35,
+          0.6,
+          1.4
+        ]
+      },
+      {
+        "id": "fuel",
+        "pos": [
+          -0.95,
+          0.95,
+          0.8
+        ],
+        "size": [
+          0.35,
+          0.6,
+          1.4
+        ]
+      },
+      {
+        "id": "ammo",
+        "pos": [
+          0.0,
+          1.8,
+          0.4
+        ],
+        "size": [
+          1.0,
+          0.35,
+          0.45
+        ]
+      },
+      {
+        "id": "ammo",
+        "pos": [
+          -0.75,
+          0.8,
+          -0.6
+        ],
+        "size": [
+          0.45,
+          0.5,
+          0.9
+        ]
+      },
+      {
+        "id": "transmission",
+        "pos": [
+          0.0,
+          0.85,
+          2.45
+        ],
+        "size": [
+          1.4,
+          0.6,
+          0.5
+        ]
+      }
+    ],
+    "vision": [
+      {
+        "id": "driver",
+        "pos": [
+          0.0,
+          1.4,
+          -2.55
+        ]
+      },
+      {
+        "id": "commander",
+        "pos": [
+          0.35,
+          2.25,
+          -0.2
+        ]
+      },
+      {
+        "id": "gunsight",
+        "pos": [
+          0.25,
+          1.92,
+          -1.18
+        ]
+      }
+    ]
+  }
+}

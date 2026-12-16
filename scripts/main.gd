@@ -23,12 +23,16 @@ const Fx = preload("res://scripts/fx/fx.gd")
 const Overlay = preload("res://scripts/ui/overlay.gd")
 const Sound = preload("res://scripts/fx/sound.gd")
 const Grenade = preload("res://scripts/combat/grenade.gd")
+const Tank = preload("res://scripts/vehicles/tank.gd")
+const Shell = preload("res://scripts/combat/shell.gd")
 
 const MASK_WORLD := 1
 const MASK_UNITS := 2
+const MASK_VEHICLE := 4
 const FACTION_IDS := ["germany", "soviet"]
 
 var grid
+var vgrid  # tanks: obstacles grown by half a hull width, woods and steep slopes closed
 var cover
 var terrain
 var squad_count := 3
@@ -43,6 +47,15 @@ var camera_rig
 var world_root: Node3D
 var units_root: Node3D
 var soldiers: Array = []
+var tanks: Array = []
+var tank_spotted := [{}, {}]
+var test_at := false
+var visible_tanks: Array = [{}, {}]
+var vehicle_defs: Dictionary = {}
+var fire_zones: Array = []
+var no_tanks := false
+var test_armor := false
+var _armor_log: Array = []
 var weapons: Dictionary = {}
 var factions: Dictionary = {}
 var grenade_defs: Dictionary = {}
@@ -63,7 +76,7 @@ var event_log: Array = []
 var ready_done := false
 var game_over := false
 var winner := -1
-var stats := {"shots": [0, 0], "hits": [0, 0], "kills": [0, 0], "fled": [0, 0], "engaged": [0, 0], "covered": [0, 0], "grenades": [0, 0], "blasts": [0, 0], "throwbacks": [0, 0], "gkills": [0, 0], "gwounds": [0, 0], "downed": [0, 0], "rescued": [0, 0], "bled_out": [0, 0], "surrendered": [0, 0]}
+var stats := {"shots": [0, 0], "hits": [0, 0], "kills": [0, 0], "fled": [0, 0], "engaged": [0, 0], "covered": [0, 0], "grenades": [0, 0], "blasts": [0, 0], "throwbacks": [0, 0], "gkills": [0, 0], "gwounds": [0, 0], "downed": [0, 0], "rescued": [0, 0], "bled_out": [0, 0], "surrendered": [0, 0], "tank_shots": [0, 0], "tank_hits": [0, 0], "pens": [0, 0], "ricochets": [0, 0], "nonpens": [0, 0], "tanks_lost": [0, 0], "crew_killed": [0, 0], "at_throws": [0, 0], "tanks_killed_by_inf": [0, 0]}
 var _dragging := false
 var _drag_start := Vector2.ZERO
 var _space: PhysicsDirectSpaceState3D
@@ -104,9 +117,17 @@ func _ready() -> void:
 			shot_dir = a.get_slice("=", 1)
 		elif a.begins_with("--cam="):
 			cam_override = a.get_slice("=", 1)
+		elif a == "--no-tanks":
+			no_tanks = true
+		elif a == "--test-at":
+			test_at = true
+		elif a == "--test-armor":
+			test_armor = true
+			autobattle = true
 	weapons = _load_json("res://data/weapons.json")
 	factions = _load_json("res://data/factions.json")
 	grenade_defs = _load_json("res://data/grenades.json")
+	vehicle_defs = _load_json("res://data/vehicles.json")
 
 	world_root = Node3D.new()
 	world_root.name = "World"
@@ -118,6 +139,7 @@ func _ready() -> void:
 	terrain.build(world_root)
 	grid = NavGrid.new()
 	Village.new().build(world_root, grid, terrain)
+	vgrid = _build_vehicle_grid()
 	grid.apply_terrain(terrain)
 	units_root = Node3D.new()
 	units_root.name = "Units"
@@ -152,8 +174,15 @@ func _ready() -> void:
 	_space = get_world_3d().direct_space_state
 	cover = CoverMap.new()
 	cover.build(_space, grid, terrain)
+	if test_armor:
+		ready_done = true
+		_armor_test()
+		return
 	_spawn_team(0)
 	_spawn_team(1)
+	if not no_tanks:
+		_spawn_tanks(0)
+		_spawn_tanks(1)
 	for sq in range(squad_count):
 		var enemy_ai = Commander.new(self, 1 - player_team, sq)
 		if not autobattle:
@@ -162,8 +191,9 @@ func _ready() -> void:
 		if autobattle:
 			commanders.append(Commander.new(self, player_team, sq))
 	log_event("Cover points generated from map geometry: %d" % cover.points.size())
-	log_event("You command a %s platoon (3 squads). The enemy is somewhere to the %s." % [
-		team_name(player_team), "east" if player_team == 0 else "west"])
+	log_event("You command a %s platoon (3 squads%s). The enemy is somewhere to the %s." % [
+		team_name(player_team), "" if tanks.is_empty() else (" and %d tank%s" % [active_tanks(player_team).size(), "" if active_tanks(player_team).size() == 1 else "s"]),
+		"east" if player_team == 0 else "west"])
 	ready_done = true
 	if autobattle:
 		_self_test()
@@ -239,6 +269,141 @@ func squad_members(team: int, sq: int) -> Array:
 	return out
 
 
+func _spawn_tanks(team: int) -> void:
+	var f: Dictionary = factions[FACTION_IDS[team]]
+	var kinds: Array = f.get("tanks", [])
+	var n := kinds.size()
+	var nums: Array = f.get("tank_numbers", [])
+	var used := {}
+	for i in range(n):
+		var k: String = kinds[i]
+		if not vehicle_defs.has(k):
+			continue
+		var z := 0.0
+		if n == 2:
+			z = [-24.0, 24.0][i]
+		elif n >= 3:
+			z = -32.0 + 64.0 * i / float(n - 1)
+		var pos := _tank_spawn_point(team, z)
+		var t = Tank.new()
+		t.name = "%s_tank_%d" % [FACTION_IDS[team], i]
+		units_root.add_child(t)
+		var names: Array = []
+		var crew_def: Array = vehicle_defs[k]["crew"]
+		for cd in crew_def:
+			names.append(_crew_name(f, cd["station"], used))
+		if test_at:
+			# Close-assault test: one lone tank parked out in front, no escort, no enemy tanks.
+			if team == 1 or i > 0:
+				t.queue_free()
+				continue
+			pos = vgrid.cell_to_world(vgrid.world_to_cell(Vector3(45.0, 0.0, -20.0)))
+		t.setup(self, team, k, vehicle_defs[k], f, int(nums[i]) if i < nums.size() else 100 + i, pos, names)
+		if test_at:
+			t.hold_position = true
+		tanks.append(t)
+
+
+## Behind our start line, on open ground a tank can drive from (not in the woods).
+func _tank_spawn_point(team: int, z: float) -> Vector3:
+	var sx := -1.0 if team == 0 else 1.0
+	for dz in [0.0, 6.0, -6.0, 12.0, -12.0, 18.0, -18.0, 26.0, -26.0]:
+		for x in [142.0, 136.0, 130.0, 124.0, 118.0]:
+			var p := Vector3(sx * x, 0.0, z + dz)
+			var c: Vector2i = vgrid.world_to_cell(p)
+			if vgrid.is_walkable(c) and not vgrid.find_path(p, Vector3(0.0, 0.0, z)).is_empty():
+				return vgrid.cell_to_world(c)
+	return Vector3(sx * 130.0, 0.0, z)
+
+
+func _crew_name(f: Dictionary, station: String, used: Dictionary) -> String:
+	var ranks: Dictionary = f.get("crew_ranks", f["ranks"])
+	var rank: String = ranks.get(station, ranks.get("default", ""))
+	for i in range(50):
+		var nm := "%s %s %s" % [rank, f["first_names"].pick_random(), f["last_names"].pick_random()]
+		if not used.has(nm):
+			used[nm] = true
+			return nm
+	return "%s %d" % [rank, used.size()]
+
+
+## The tanks' own walkability grid: every obstacle grows by ~2 m (half a hull
+## plus margin), woods are closed (trees), and slopes a tank cannot climb too.
+func _build_vehicle_grid():
+	var vg = NavGrid.new()
+	var r := 2
+	for x in range(NavGrid.SIZE.x):
+		for y in range(NavGrid.SIZE.y):
+			var c := Vector2i(x, y)
+			if not (grid.astar.is_point_solid(c) or grid.vault.has(c)):
+				continue
+			for dx in range(-r, r + 1):
+				for dy in range(-r, r + 1):
+					if dx * dx + dy * dy > r * r + 1:
+						continue
+					var nb := c + Vector2i(dx, dy)
+					if vg.in_bounds(nb):
+						vg.astar.set_point_solid(nb, true)
+	for x in range(NavGrid.SIZE.x):
+		for y in range(NavGrid.SIZE.y):
+			var c := Vector2i(x, y)
+			if x < 3 or y < 3 or x >= NavGrid.SIZE.x - 3 or y >= NavGrid.SIZE.y - 3:
+				vg.astar.set_point_solid(c, true)
+				continue
+			if vg.astar.is_point_solid(c):
+				continue
+			var p: Vector3 = vg.cell_to_world(c)
+			if terrain.zone_at(p.x, p.z) == "wood":
+				vg.astar.set_point_solid(c, true)
+				continue
+			var sl: float = terrain.slope_at(p.x, p.z)
+			if sl > 0.55:
+				vg.astar.set_point_solid(c, true)
+			elif sl > 0.12:
+				vg.astar.set_point_weight_scale(c, 1.0 + sl * 5.0)
+	return vg
+
+
+func active_tanks(team: int) -> Array:
+	var out: Array = []
+	for t in tanks:
+		if t.team == team and t.is_active():
+			out.append(t)
+	return out
+
+
+func visible_enemy_tanks(team: int) -> Array:
+	var out: Array = []
+	for t in visible_tanks[team].keys():
+		if is_instance_valid(t) and t.is_active():
+			out.append(t)
+	return out
+
+
+func nearest_enemy_tank(team: int, from: Vector3, r: float):
+	var best = null
+	var best_d := r
+	for t in visible_enemy_tanks(team):
+		var d: float = t.global_position.distance_to(from)
+		if d < best_d:
+			best_d = d
+			best = t
+	return best
+
+
+## Can an observer at `from` see tank e (its turret top or engine deck)?
+## A ray that stops on e itself counts as seeing it.
+func tank_los(from: Vector3, e, exclude: Array = []) -> bool:
+	var ex: Array[RID] = []
+	ex.assign(exclude)
+	for p in [e.head_position(), e.deck_point()]:
+		var q := PhysicsRayQueryParameters3D.create(from, p, MASK_WORLD | MASK_VEHICLE, ex)
+		var hit := _space.intersect_ray(q)
+		if hit.is_empty() or hit["collider"] == e:
+			return true
+	return false
+
+
 ## Where the mouse points on the ground (real terrain, not a flat plane).
 func mouse_ground(pos: Vector2):
 	var cam: Camera3D = camera_rig.cam
@@ -290,13 +455,19 @@ func active_soldiers(team: int) -> Array:
 	return out
 
 
-func has_los(a: Vector3, b: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(a, b, MASK_WORLD)
+func has_los(a: Vector3, b: Vector3, exclude: Array = []) -> bool:
+	var q: PhysicsRayQueryParameters3D
+	if exclude.is_empty():
+		q = PhysicsRayQueryParameters3D.create(a, b, MASK_WORLD | MASK_VEHICLE)
+	else:
+		var ex: Array[RID] = []
+		ex.assign(exclude)
+		q = PhysicsRayQueryParameters3D.create(a, b, MASK_WORLD | MASK_VEHICLE, ex)
 	return _space.intersect_ray(q).is_empty()
 
 
 func is_visible_to(team: int, e) -> bool:
-	return visible_to[team].has(e)
+	return visible_to[team].has(e) or visible_tanks[team].has(e)
 
 
 func visible_enemies(team: int) -> Array:
@@ -384,6 +555,8 @@ func _physics_process(delta: float) -> void:
 	if not ready_done or get_tree().paused:
 		return
 	sim_time += delta
+	if test_armor:
+		return
 	vis_timer -= delta
 	if vis_timer <= 0.0:
 		vis_timer = 0.25
@@ -394,6 +567,13 @@ func _physics_process(delta: float) -> void:
 	if _rescue_timer <= 0.0:
 		_rescue_timer = 1.0
 		_assign_rescues()
+	_update_fire_zones(delta)
+	if OS.get_cmdline_user_args().has("--debug-tanks") and Engine.get_physics_frames() % 60 == 0:
+		for a1 in active_tanks(0):
+			for b1 in active_tanks(1):
+				print("[vis] t=%.0f %s(%.0f,%.0f) <-> %s(%.0f,%.0f) d=%.0f  G sees R: %s (los %s)  R sees G: %s (los %s) Rbuttoned %s Rview %.0f" % [sim_time, a1.display_name, a1.global_position.x, a1.global_position.z, b1.display_name, b1.global_position.x, b1.global_position.z,
+					a1.global_position.distance_to(b1.global_position), visible_tanks[0].has(b1), tank_los(a1.observer_eye(), b1, [a1.get_rid()]),
+					visible_tanks[1].has(a1), tank_los(b1.observer_eye(), a1, [b1.get_rid()]), b1.buttoned, b1.view_range()])
 	for s in soldiers:
 		if s.is_active() and not threat_positions(s.team).is_empty() and Engine.get_physics_frames() % 15 == 0:
 			stats["engaged"][s.team] += 1
@@ -432,7 +612,9 @@ func _physics_process(delta: float) -> void:
 func _update_visibility() -> void:
 	for team in range(2):
 		var vis := {}
+		var tvis := {}
 		var mine := active_soldiers(team)
+		var my_tanks := active_tanks(team)
 		for e in active_soldiers(1 - team):
 			var firing: bool = sim_time - e.last_fired_time < 1.0
 			for s in mine:
@@ -448,12 +630,75 @@ func _update_visibility() -> void:
 				if has_los(eye, e.head_position()) or has_los(eye, e.aim_point()):
 					vis[e] = true
 					break
+			if not vis.has(e):
+				# Tank crews look through slits and periscopes (or head-out from the hatch).
+				for t in my_tanks:
+					var d2: float = t.global_position.distance_to(e.global_position)
+					var r2: float = t.view_range() * e.concealment_factor()
+					if firing:
+						r2 = maxf(r2, 180.0)
+					if d2 > r2 or not t.can_see_dir(e.global_position - t.global_position):
+						continue
+					var teye: Vector3 = t.observer_eye()
+					if has_los(teye, e.head_position(), [t.get_rid()]) or has_los(teye, e.aim_point(), [t.get_rid()]):
+						vis[e] = true
+						break
 			if vis.has(e):
 				last_known[team][e] = {"pos": e.global_position, "time": sim_time}
+		for e in active_tanks(1 - team):
+			var firing2: bool = sim_time - e.last_fired_time < 1.5
+			var seen_it := false
+			for s in mine:
+				var d3: float = s.global_position.distance_to(e.global_position)
+				var r3: float = VIEW_RANGE * e.concealment_factor()
+				if s.role == "sniper":
+					r3 *= 1.3
+				if firing2:
+					r3 = maxf(r3, 400.0)
+				if d3 <= r3 and tank_los(s.observer_eye(), e):
+					seen_it = true
+					break
+			if not seen_it:
+				for t in my_tanks:
+					var d4: float = t.global_position.distance_to(e.global_position)
+					var r4: float = t.view_range() * (1.3 if not e.is_moving() else 1.4)
+					if firing2:
+						r4 = maxf(r4, 400.0)
+					if d4 <= r4 and t.can_see_dir(e.global_position - t.global_position) and tank_los(t.observer_eye(), e, [t.get_rid()]):
+						seen_it = true
+						break
+			if seen_it:
+				tank_spotted[team][e] = sim_time
+			elif visible_tanks[team].has(e) and sim_time - float(tank_spotted[team].get(e, -100.0)) < 15.0:
+				# Once spotted, a tank is watched: it stays in sight while anyone can still see it.
+				for t in my_tanks:
+					if tank_los(t.observer_eye(), e, [t.get_rid()]):
+						seen_it = true
+						break
+				if not seen_it:
+					for s in mine:
+						if tank_los(s.observer_eye(), e):
+							seen_it = true
+							break
+			if seen_it:
+				tvis[e] = true
+				last_known[team][e] = {"pos": e.global_position, "time": sim_time}
+			elif e.is_moving():
+				# Engines and tracks carry far: a moving tank is heard, roughly.
+				var lk: Dictionary = last_known[team]
+				if not lk.has(e) or sim_time - float(lk[e]["time"]) > 3.0:
+					for s in mine:
+						if s.global_position.distance_to(e.global_position) < 130.0:
+							lk[e] = {"pos": e.global_position + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8)), "time": sim_time}
+							break
 		visible_to[team] = vis
+		visible_tanks[team] = tvis
 	for e in soldiers:
 		if e.team != player_team:
 			e.set_seen(autobattle or e.is_dead() or visible_to[player_team].has(e))
+	for t in tanks:
+		if t.team != player_team:
+			t.set_seen(autobattle or not t.is_active() or visible_tanks[player_team].has(t))
 
 
 ## Someone shot near a soldier of listener_team: they now roughly know where the shooter is.
@@ -481,7 +726,10 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 	for s in soldiers:
 		if s.team == shooter.team:
 			excl.append(s.get_rid())
-	var q := PhysicsRayQueryParameters3D.create(origin, end, MASK_WORLD | MASK_UNITS, excl)
+	for t in tanks:
+		if t.team == shooter.team:
+			excl.append(t.get_rid())
+	var q := PhysicsRayQueryParameters3D.create(origin, end, MASK_WORLD | MASK_UNITS | MASK_VEHICLE, excl)
 	var hit := _space.intersect_ray(q)
 	var impact := end
 	var victim = null
@@ -491,6 +739,8 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 		var c = hit["collider"]
 		if c is Soldier and c.is_alive():
 			victim = c
+		elif c != null and c.has_method("bullet_hit"):
+			c.bullet_hit(impact, dir, shooter)
 	if victim != null:
 		stats["hits"][shooter.team] += 1
 		# Hit location: head kills, torso may kill, limbs wound.
@@ -500,7 +750,7 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 			dmg *= randf_range(0.2, 0.45) if randf() < 0.4 else randf_range(0.55, 1.0)
 		victim.take_hit(dmg, head, shooter)
 		fx.blood_spray(impact, dir)
-	elif not hit.is_empty():
+	elif not hit.is_empty() and not hit["collider"].has_method("bullet_hit"):
 		fx.impact(impact)
 		if randf() < 0.4:
 			sound.play("impact", impact, -10.0)
@@ -622,12 +872,35 @@ func on_soldier_fled(s) -> void:
 	s.selected = false
 
 
+func _infantry_count(team: int) -> int:
+	var n := 0
+	for s in active_soldiers(team):
+		if s.role != "crew":
+			n += 1
+	return n
+
+
 func _check_end() -> void:
 	for team in range(2):
-		if active_soldiers(team).is_empty():
+		# Tanks cannot hold ground alone: once the infantry is gone, they withdraw.
+		# A last couple of stragglers facing a whole platoon slip away as well.
+		# Bailed-out tank crews do not count: they cannot hold ground.
+		var mine := _infantry_count(team)
+		var theirs := _infantry_count(1 - team)
+		if mine <= 3 and mine > 0 and theirs >= 5 and theirs >= mine * 3:
 			game_over = true
 			winner = 1 - team
-			log_event("%s squad is destroyed or routed. %s win." % [team_name(team), team_name(winner)])
+			log_event("The last %s stragglers slip away. %s win." % [team_name(team), team_name(winner)])
+			var msg0 := "VICTORY" if winner == player_team else "DEFEAT"
+			hud.show_end("%s  -  press R to restart" % msg0)
+			return
+		if mine == 0:
+			game_over = true
+			winner = 1 - team
+			if active_tanks(team).is_empty():
+				log_event("%s squad is destroyed or routed. %s win." % [team_name(team), team_name(winner)])
+			else:
+				log_event("%s infantry is destroyed or routed; its tanks withdraw. %s win." % [team_name(team), team_name(winner)])
 			var msg := "VICTORY" if winner == player_team else "DEFEAT"
 			hud.show_end("%s  -  press R to restart" % msg)
 			return
@@ -677,6 +950,14 @@ func _finish_autobattle() -> void:
 		var e: int = stats["engaged"][team]
 		print("%-10s time in cover while enemy known: %d%% | grenades thrown %d, blasts %d, thrown back %d, killed %d, hurt %d" % [
 			team_name(team), 100 * stats["covered"][team] / maxi(e, 1), stats["grenades"][team], stats["blasts"][team], stats["throwbacks"][team], stats["gkills"][team], stats["gwounds"][team]])
+	for team in range(2):
+		print("%-10s tanks: shots %d, hits on tanks %d (pen %d, non-pen %d, ricochet %d) | tanks lost %d, crew killed %d | AT throws %d, tanks lost to infantry %d" % [
+			team_name(team), stats["tank_shots"][team], stats["tank_hits"][team], stats["pens"][team], stats["nonpens"][team],
+			stats["ricochets"][team], stats["tanks_lost"][team], stats["crew_killed"][team], stats["at_throws"][team], stats["tanks_killed_by_inf"][1 - team]])
+	for t in tanks:
+		print("  %-14s %-9s pos(%5.1f,%5.1f) crew %d/%d  AP %d HE %d  kills %d  hits taken %d (pen %d)  %s" % [
+			t.display_name, team_name(t.team), t.global_position.x, t.global_position.z, t.crew_alive(), t.crew.size(),
+			t.ammo.get("AP", 0), t.ammo.get("HE", 0), t.kills, t.hits_taken, t.pens_taken, t.status_text()])
 	for s in soldiers:
 		if s.is_active():
 			print("  %-28s %-6s pos(%5.1f,%5.1f) %-14s morale %3d ammo %d/%d visible_foes %d threats %d" % [
@@ -720,7 +1001,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				_select_by_number(event.keycode - KEY_1, event.shift_pressed)
 			KEY_QUOTELEFT:
-				_select(active_soldiers(player_team), false)
+				_select(active_soldiers(player_team) + active_tanks(player_team), false)
 			KEY_G:
 				_order_grenade(get_viewport().get_mouse_position())
 	elif event is InputEventMouseButton:
@@ -749,6 +1030,19 @@ var _last_number_time := -10.0
 ## Keys 1-3 select a whole squad; pressing twice centres the camera on it.
 func _select_by_number(i: int, add: bool) -> void:
 	if i >= squad_count:
+		# 4, 5, 6...: the platoon's tanks.
+		var mine: Array = []
+		for t in tanks:
+			if t.team == player_team:
+				mine.append(t)
+		var k := i - squad_count
+		if k < mine.size() and mine[k].is_active():
+			var now2 := Time.get_ticks_msec() / 1000.0
+			if _last_number == i and now2 - _last_number_time < 0.4:
+				camera_rig.position = Vector3(mine[k].global_position.x, 0.0, mine[k].global_position.z)
+			_last_number = i
+			_last_number_time = now2
+			_select([mine[k]], add)
 		return
 	var men := squad_members(player_team, i)
 	if men.is_empty():
@@ -767,7 +1061,8 @@ func _select_by_number(i: int, add: bool) -> void:
 
 func _set_posture(p: int) -> void:
 	for s in selected:
-		s.forced_posture = p
+		if not s.has_method("is_tank"):
+			s.forced_posture = p
 
 
 func _select(list: Array, add: bool) -> void:
@@ -799,7 +1094,27 @@ func _screen_pick(pos: Vector2, team: int, only_seen: bool):
 	return best
 
 
+func _tank_pick(pos: Vector2, team: int, only_seen: bool):
+	var cam: Camera3D = camera_rig.cam
+	var best = null
+	var best_d := 45.0
+	for t in tanks:
+		if t.team != team or not t.is_active() or (only_seen and not t.seen):
+			continue
+		if cam.is_position_behind(t.aim_point()):
+			continue
+		var d := cam.unproject_position(t.aim_point()).distance_to(pos)
+		if d < best_d:
+			best_d = d
+			best = t
+	return best
+
+
 func _click_select(pos: Vector2, add: bool) -> void:
+	var tk = _tank_pick(pos, player_team, false)
+	if tk != null:
+		_select([tk], add)
+		return
 	var s = _screen_pick(pos, player_team, false)
 	_select([s] if s != null else [], add)
 
@@ -807,7 +1122,7 @@ func _click_select(pos: Vector2, add: bool) -> void:
 func _box_select(rect: Rect2, add: bool) -> void:
 	var cam: Camera3D = camera_rig.cam
 	var list: Array = []
-	for s in active_soldiers(player_team):
+	for s in active_soldiers(player_team) + active_tanks(player_team):
 		if not cam.is_position_behind(s.aim_point()) and rect.has_point(cam.unproject_position(s.aim_point())):
 			list.append(s)
 	_select(list, add)
@@ -816,7 +1131,9 @@ func _box_select(rect: Rect2, add: bool) -> void:
 func _command(pos: Vector2) -> void:
 	if selected.is_empty():
 		return
-	var enemy = _screen_pick(pos, 1 - player_team, true)
+	var enemy = _tank_pick(pos, 1 - player_team, true)
+	if enemy == null:
+		enemy = _screen_pick(pos, 1 - player_team, true)
 	if enemy != null:
 		for s in selected:
 			s.focus_target = enemy
@@ -827,10 +1144,19 @@ func _command(pos: Vector2) -> void:
 		return
 	var point := clamp_to_map(g)
 	fx.move_marker(terrain.on_ground(point))
-	var n := selected.size()
+	var men: Array = []
+	var k := 0
+	for x in selected:
+		if x.has_method("is_tank"):
+			x.focus_target = null
+			x.order_move(clamp_to_map(point + Vector3(0.0, 0.0, k * 7.0)), false, true)
+			k += 1
+		else:
+			men.append(x)
+	var n := men.size()
 	var cols := ceili(sqrt(n)) if n <= 12 else 6
 	for i in range(n):
-		var s = selected[i]
+		var s = men[i]
 		var off := Vector3((i % cols - (cols - 1) * 0.5) * 2.2, 0.0, (i / cols - (n - 1) / cols * 0.5) * 2.2)
 		s.focus_target = null
 		s.order_move(clamp_to_map(point + off), true, true)
@@ -839,6 +1165,8 @@ func _command(pos: Vector2) -> void:
 # ---------------------------------------------------------------- grenades
 
 func grenade_def_for(s) -> Dictionary:
+	if s.get("throw_item") != null and s.throw_item != "":
+		return grenade_defs.get(s.throw_item, {})
 	return grenade_defs.get(s.faction.get("grenade", ""), {})
 
 
@@ -906,13 +1234,25 @@ func grenade_landed(g) -> void:
 func explode(g) -> void:
 	live_grenades.erase(g)
 	var p: Vector3 = g.global_position + Vector3(0.0, 0.15, 0.0)
-	var gd: Dictionary = g.def
+	var thrower = g.thrower if is_instance_valid(g.thrower) else null
+	stats["blasts"][g.team] += 1
+	var r := blast(p, g.def, g.team, thrower)
+	stats["gkills"][g.team] += r[0]
+	stats["gwounds"][g.team] += r[1]
+
+
+## An explosion: fragments and blast against soldiers (walls shield them) and tanks.
+## Returns [killed or downed, wounded].
+func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> Array:
 	var radius := float(gd.get("radius", 9.0))
 	var sup_r := float(gd.get("suppress_radius", 16.0))
-	var thrower = g.thrower if is_instance_valid(g.thrower) else null
+	var thrower = source if source != null and is_instance_valid(source) else null
+	var out := [0, 0]
 	fx.explosion(p)
 	sound.play("explosion", p, 6.0)
-	stats["blasts"][g.team] += 1
+	for t in tanks:
+		if t != skip_tank:
+			t.blast_hit(p, gd, thrower)
 	for s in soldiers.duplicate():
 		if not s.is_active() and not s.is_down():
 			continue
@@ -933,11 +1273,287 @@ func explode(g) -> void:
 			dmg *= 0.45  # fragments fly up and out; lying flat is the drill
 		s.take_blast(dmg, d / radius, p, thrower)
 		if s.is_dead() or s.is_down():
-			stats["gkills"][g.team] += 1
+			out[0] += 1
 		else:
-			stats["gwounds"][g.team] += 1
-		if thrower != null and s.team != g.team:
+			out[1] += 1
+		if thrower != null and s.team != team:
 			report_heard(s.team, thrower)
+	return out
+
+
+# ---------------------------------------------------------------- tanks
+
+func on_tank_fired(t, muzzle: Vector3, dir: Vector3) -> void:
+	stats["tank_shots"][t.team] += 1
+	fx.muzzle_blast(muzzle, dir)
+	sound.play("cannon", muzzle, 8.0)
+	# The flash and the bang give the tank away to everyone nearby.
+	for s in active_soldiers(1 - t.team):
+		if s.global_position.distance_to(muzzle) < 300.0:
+			report_heard(s.team, t)
+			break
+	for s in soldiers:
+		if s.is_active() and s.global_position.distance_to(muzzle) < 8.0:
+			s.add_suppression(25.0, muzzle)
+
+
+func on_shell_result(shell, t, res: Dictionary, _p: Vector3) -> void:
+	var team: int = shell.team
+	if t.team == team:
+		return
+	stats["tank_hits"][team] += 1
+	match res["result"]:
+		"pen":
+			stats["pens"][team] += 1
+		"ricochet":
+			stats["ricochets"][team] += 1
+		"nonpen":
+			stats["nonpens"][team] += 1
+	if is_instance_valid(shell.shooter):
+		report_heard(t.team, shell.shooter)
+
+
+## The hit line in the log, written before the damage it causes.
+func log_tank_hit(shell, t, res: Dictionary) -> void:
+	var word := {"pen": "PENETRATES", "ricochet": "ricochets", "nonpen": "does not penetrate"}
+	var who: String = shell.shooter.display_name if is_instance_valid(shell.shooter) else "?"
+	var what := "%s round" % shell.round_kind
+	if res["result"] == "ricochet":
+		log_event("%s hits %s (%s): %s at %.0f deg - %s" % [who, t.display_name, what, res["facet"], res["angle"], word["ricochet"]])
+	else:
+		log_event("%s hits %s (%s): %s, %.0f mm effective at %.0f deg vs %.0f mm pen - %s" % [
+			who, t.display_name, what, res["facet"], res["eff"], res["angle"], res["pen"], word.get(res["result"], res["result"])])
+
+
+func on_tank_lost(t, by) -> void:
+	stats["tanks_lost"][t.team] += 1
+	if by != null and is_instance_valid(by) and by.team != t.team:
+		by.on_kill()
+		if not by.has_method("is_tank"):
+			stats["tanks_killed_by_inf"][by.team] += 1
+	selected.erase(t)
+	t.selected = false
+	for o in active_soldiers(t.team):
+		if o.global_position.distance_to(t.global_position) < 40.0:
+			o.morale -= 8.0
+	for o in active_soldiers(1 - t.team):
+		if o.global_position.distance_to(t.global_position) < 60.0:
+			o.morale = minf(100.0, o.morale + 10.0)
+	_make_wreck_cover.call_deferred(t)
+
+
+## A knocked-out tank becomes a solid obstacle and a source of cover.
+func _make_wreck_cover(t) -> void:
+	var L: float = t.def["length"]
+	var W: float = t.def["width"]
+	var corners: Array = []
+	for cx in [-W * 0.45, W * 0.45]:
+		for cz in [-L * 0.45, L * 0.45]:
+			corners.append(t.global_transform * Vector3(cx, 0.0, cz))
+	var lo := Vector3(INF, 0, INF)
+	var hi := Vector3(-INF, 0, -INF)
+	for c in corners:
+		lo = Vector3(minf(lo.x, c.x), 0, minf(lo.z, c.z))
+		hi = Vector3(maxf(hi.x, c.x), 0, maxf(hi.z, c.z))
+	var size := hi - lo
+	# Footprint of a rotated hull is wider than the hull: shrink a little.
+	var centre := (lo + hi) * 0.5
+	size = Vector3(maxf(W * 0.9, size.x * 0.8), 1.0, maxf(W * 0.9, size.z * 0.8))
+	grid.block_box(centre, size)
+	vgrid.block_box(centre, size + Vector3(2.0, 0.0, 2.0))
+	cover.rebuild_area(_space, grid, terrain, centre, maxf(L, W) + 3.0)
+
+
+func spawn_crewman(t, c: Dictionary, pos: Vector3) -> void:
+	var f: Dictionary = factions[FACTION_IDS[t.team]]
+	var wname: String = f.get("crew_weapon", "p08")
+	var slot := {"role": "crew", "weapon": wname}
+	var s = Soldier.new()
+	s.name = "%s_crew_%d" % [FACTION_IDS[t.team], soldiers.size()]
+	s.squad_id = -1
+	units_root.add_child(s)
+	var p := pos
+	var cell: Vector2i = grid.nearest_walkable(grid.world_to_cell(p))
+	if cell.x >= 0:
+		p = grid.cell_to_world(cell)
+	p.y = terrain.h(p)
+	s.setup(self, t.team, 0, f, slot, weapons[wname], c["name"], p)
+	s.health = maxf(5.0, float(c["health"]))
+	if s.health < 60.0:
+		s.wounded = true
+	s.base_morale = 15.0
+	s.morale = 15.0
+	soldiers.append(s)
+	if s.health < 25.0:
+		s._go_down(null)
+	else:
+		s.say("bail", false)
+		s.state = Soldier.State.PANIC
+		s._flee()
+
+
+func shell_near_miss(p: Vector3, team: int) -> void:
+	for s in soldiers:
+		if s.team != team and s.is_active() and s.global_position.distance_to(p) < 5.0:
+			s.add_suppression(30.0, p)
+
+
+## An AT item (bundle charge or Molotov) thrown at a tank's deck: no ground snap.
+func spawn_at_item(s, item: String, to: Vector3, flight_time: float) -> void:
+	var gd: Dictionary = grenade_defs.get(item, {})
+	var from: Vector3 = s.global_position + Vector3(0.0, 1.7, 0.0)
+	var g = Grenade.new()
+	world_root.add_child(g)
+	var fuse: float = float(gd.get("fuse", 4.0)) + randf_range(-0.3, 0.3)
+	g.setup(self, gd, s, from, Grenade.launch_velocity(from, to, flight_time), fuse)
+	if gd.get("kind", "") != "molotov":
+		live_grenades.append(g)
+	stats["at_throws"][s.team] += 1
+
+
+func molotov_burst(g, collider, p: Vector3) -> void:
+	var gd: Dictionary = g.def
+	var life := float(gd.get("burn_time", 10.0))
+	sound.play("impact", p, 2.0)
+	var thrower = g.thrower if is_instance_valid(g.thrower) else null
+	var hit_tank = collider if collider != null and collider.has_method("molotov_hit") else null
+	if hit_tank == null:
+		for t in tanks:
+			var lp: Vector3 = t.global_transform.affine_inverse() * p
+			if absf(lp.x) < float(t.def["width"]) * 0.5 + 0.6 and absf(lp.z) < float(t.def["length"]) * 0.5 + 0.6 and lp.y < float(t.def["hull_height"]) + 1.0:
+				hit_tank = t
+	if hit_tank != null:
+		hit_tank.molotov_hit(p, thrower)
+	var gp: Vector3 = terrain.on_ground(p)
+	fx.fire_patch(gp if hit_tank == null else p, life)
+	fire_zones.append({"pos": gp, "r": float(gd.get("radius", 2.5)), "until": sim_time + life, "team": g.team})
+
+
+func _update_fire_zones(delta: float) -> void:
+	var keep: Array = []
+	for z in fire_zones:
+		if sim_time > float(z["until"]):
+			continue
+		keep.append(z)
+		for s in soldiers:
+			if not (s.is_active() or s.is_down()):
+				continue
+			var d: float = s.global_position.distance_to(z["pos"])
+			if d > float(z["r"]):
+				continue
+			s.take_blast(30.0 * delta, 1.0, z["pos"], null)
+			s.add_suppression(40.0 * delta, z["pos"])
+			if s.is_active() and not s.is_moving():
+				var away: Vector3 = s.global_position - z["pos"]
+				away.y = 0.0
+				if away.length() < 0.1:
+					away = Vector3(1, 0, 0)
+				s.order_move(clamp_to_map(s.global_position + away.normalized() * (float(z["r"]) + 2.5)), false, false)
+	fire_zones = keep
+
+
+# ---------------------------------------------------------------- armour test range
+
+## --test-armor: every gun against every tank, at 100/300/500 m, into the front,
+## side and rear (target turned so the shot comes in 0 and 30 degrees off the axis).
+## Real shells are fired through the full pipeline; the target is repaired between shots.
+func _armor_test() -> void:
+	print("==== ARMOUR TEST ====")
+	var pairs := [["pz38t", "t26"], ["pz38t", "bt7"], ["t26", "pz38t"], ["bt7", "pz38t"]]
+	var f0: Dictionary = factions["germany"]
+	var f1: Dictionary = factions["soviet"]
+	for pr in pairs:
+		var sd: Dictionary = vehicle_defs[pr[0]]
+		var td: Dictionary = vehicle_defs[pr[1]]
+		var steam := 0 if pr[0] == "pz38t" else 1
+		for rng in [100.0, 300.0, 500.0]:
+			for face in ["front", "side", "rear"]:
+				for off in [0.0, 30.0]:
+					var counts := {"pen": 0, "nonpen": 0, "ricochet": 0, "miss": 0, "crew_dead": 0, "knocked_out": 0, "track": 0}
+					var n := 12
+					for i in range(n):
+						var r := await _armor_shot(sd, td, steam, f0 if steam == 0 else f1, f1 if steam == 0 else f0, rng, face, off)
+						counts[r["result"]] = counts.get(r["result"], 0) + 1
+						counts["crew_dead"] += r.get("crew_dead", 0)
+						if r.get("ko", false):
+							counts["knocked_out"] += 1
+						if r.get("track", false):
+							counts["track"] += 1
+					print("%-7s -> %-7s %4d m %-5s +%2d deg | pen %2d  nonpen %2d  rico %2d  miss %2d | crew killed %2d  KO %2d  track %2d  (of %d)" % [
+						pr[0], pr[1], int(rng), face, int(off), counts["pen"], counts["nonpen"], counts["ricochet"], counts.get("lost", 0) + counts.get("ground", 0) + counts.get("miss", 0),
+						counts["crew_dead"], counts["knocked_out"], counts["track"], n])
+	print("==== END ARMOUR TEST ====")
+	get_tree().quit()
+
+
+func _armor_shot(sd: Dictionary, td: Dictionary, steam: int, fs: Dictionary, ft: Dictionary, rng: float, face: String, off: float) -> Dictionary:
+	var shooter = Tank.new()
+	units_root.add_child(shooter)
+	shooter.setup(self, steam, sd.get("model", ""), sd, fs, 1, Vector3(-125.0, 0.0, 40.0), ["a", "b", "c", "d"])
+	shooter.test_dummy = true
+	var target = Tank.new()
+	units_root.add_child(target)
+	var tpos := Vector3(-75.0, 0.0, 40.0)  # 50 m; the shell is told it has already flown the rest
+	target.setup(self, 1 - steam, td.get("model", ""), td, ft, 2, tpos, ["a", "b", "c", "d"])
+	target.test_dummy = true
+	# Flat test ground: fake it by aligning both to their own spots (terrain may roll a little).
+	var base := 0.0
+	match face:
+		"front":
+			base = PI * 0.5  # facing west, toward the shooter
+		"side":
+			base = PI
+		"rear":
+			base = -PI * 0.5
+	target.heading = base + deg_to_rad(off)
+	shooter.heading = -PI * 0.5  # facing east
+	# Flat, level test range.
+	target.global_transform = Transform3D(Basis(Vector3.UP, target.heading), Vector3(tpos.x, 1.0, tpos.z))
+	shooter.global_transform = Transform3D(Basis(Vector3.UP, shooter.heading), Vector3(-125.0, 1.0, 40.0))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var box := [{"result": "miss"}, false]
+	var muzzle: Vector3 = shooter.global_transform * Vector3(0.0, float(sd["turret"]["pos"][1]) + 0.35, -float(sd["muzzle"]))
+	# Aim at the middle of the face being tested (a real gunner aims centre of mass;
+	# here we want the plate itself).
+	var lz := randf_range(-0.6, 0.6)
+	if face == "front":
+		lz = -float(td["length"]) * 0.42
+	elif face == "rear":
+		lz = float(td["length"]) * 0.42
+	var aim: Vector3 = target.global_transform * Vector3(0.0, (float(td["track_top"]) + float(td["hull_height"])) * 0.5 + randf_range(-0.15, 0.25), lz)
+	var am: Dictionary = sd["gun"]["ammo"]["AP"]
+	var t := muzzle.distance_to(aim) / float(am["velocity"])
+	aim.y += 0.5 * 9.8 * t * t
+	var sh = Shell.new()
+	world_root.add_child(sh)
+	sh.setup(self, shooter, muzzle, (aim - muzzle).normalized() * float(am["velocity"]), "AP", am, float(sd["gun"]["caliber"]))
+	sh.travelled = rng - muzzle.distance_to(aim)
+	sh.mask = MASK_VEHICLE  # the test is about armour, not about a bump in the field
+	sh.on_result = func(r):
+		box[0] = r
+		box[1] = true
+	for i in range(120):
+		await get_tree().physics_frame
+		if box[1]:
+			break
+	await get_tree().physics_frame
+	var dead := 0
+	for c in target.crew:
+		if not c["alive"]:
+			dead += 1
+	var out: Dictionary = box[0].duplicate()
+	if OS.get_cmdline_user_args().has("--debug-armor"):
+		print("[dbg] ", box[0], " muzzle ", muzzle, " aim ", aim, " tgt ", target.global_position, " shooter ", shooter.global_position)
+	out["crew_dead"] = dead
+	out["ko"] = target.state != "active" or not target.can_fire() or not target.can_move()
+	out["track"] = target.track_broken[0] or target.track_broken[1]
+	if is_instance_valid(sh):
+		sh.queue_free()
+	shooter.queue_free()
+	target.queue_free()
+	await get_tree().physics_frame
+	return out
 
 
 func _order_grenade(pos: Vector2) -> void:

@@ -16,6 +16,9 @@ var resting := false
 var landed := false
 var thrown_back := false
 var shouted := false
+var kind := ""  # "" hand grenade, "bundle" (sticks to a tank deck), "molotov" (breaks on impact)
+var stuck_to = null
+var _stuck_local := Vector3.ZERO
 var _mesh: MeshInstance3D
 
 
@@ -26,14 +29,24 @@ func setup(b, d: Dictionary, who, from: Vector3, vel: Vector3, fuse_left: float)
 	team = who.team
 	fuse = fuse_left
 	velocity = vel
+	kind = def.get("kind", "")
 	_mesh = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.045
 	cm.bottom_radius = 0.045
 	cm.height = 0.36 if def.get("name", "").begins_with("M24") else 0.2
-	_mesh.mesh = cm
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.22, 0.24, 0.18)
+	if kind == "bundle":
+		cm.top_radius = 0.11
+		cm.bottom_radius = 0.11
+		cm.height = 0.22
+	elif kind == "molotov":
+		cm.top_radius = 0.04
+		cm.bottom_radius = 0.06
+		cm.height = 0.28
+		mat.albedo_color = Color(0.25, 0.32, 0.2, 0.8)
+	_mesh.mesh = cm
 	_mesh.material_override = mat
 	add_child(_mesh)
 	global_position = from
@@ -74,13 +87,34 @@ func _physics_process(delta: float) -> void:
 		battle.explode(self)
 		queue_free()
 		return
+	if stuck_to != null:
+		if is_instance_valid(stuck_to):
+			global_position = stuck_to.global_transform * _stuck_local
+		return
 	if resting:
 		return
 	velocity.y -= GRAVITY * delta
 	var from := global_position
 	var to := from + velocity * delta
-	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 4)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if kind == "molotov" and (not hit.is_empty() or to.y < battle.terrain.h(to) + RADIUS):
+		var hp: Vector3 = hit["position"] if not hit.is_empty() else to
+		battle.molotov_burst(self, hit["collider"] if not hit.is_empty() else null, hp)
+		queue_free()
+		return
+	if not hit.is_empty() and kind == "bundle" and hit["collider"] != null and hit["collider"].has_method("blast_hit") \
+			and (hit["normal"].y > 0.5 or randf() < 0.3):
+		# Lands on the engine deck (or wedges against the hull) and stays there.
+		stuck_to = hit["collider"]
+		global_position = hit["position"] + hit["normal"] * 0.08
+		_stuck_local = stuck_to.global_transform.affine_inverse() * global_position
+		velocity = Vector3.ZERO
+		resting = true
+		if not landed:
+			landed = true
+			battle.grenade_landed(self)
+		return
 	if not hit.is_empty():
 		var n: Vector3 = hit["normal"]
 		global_position = hit["position"] + n * RADIUS

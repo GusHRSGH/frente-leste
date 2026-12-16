@@ -28,4 +28,12 @@ for seed in $(seq 1 "$SEEDS"); do
   echo "seed $seed: ${len}s  winner: $winner  | $extra"
 done
 echo "---- Wehrmacht $wins_g | Red Army $wins_s | draws $draws | avg length $((total_len / SEEDS))s"
+# Close-assault smoke test: a lone tank parked in front of the Soviet platoon.
+out=$(timeout 600 "$GODOT" --headless --path . --fixed-fps 30 -- --autobattle --seconds=150 --seed=1 --test-at 2>&1 \
+      | grep -v 'Parameter "m" is null\|mesh_storage.h')
+if echo "$out" | grep -qE "SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Invalid get|Invalid set"; then
+  echo "test-at: SCRIPT ERROR"; fail=1
+else
+  echo "test-at: $(echo "$out" | grep -c 'goes after') hunts, $(echo "$out" | grep -c 'throws a') AT throws | $(echo "$out" | grep 'Pz 38(t) #211 ' | tail -1 | tr -s ' ')"
+fi
 exit $fail

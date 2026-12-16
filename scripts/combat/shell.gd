@@ -1,0 +1,165 @@
+extends Node3D
+## A tank gun round in flight: a real projectile with velocity and gravity,
+## swept with a ray every physics step (750 m/s = 25 m per step at 30 Hz).
+## AP rounds lose penetration with distance and can ricochet off armour and
+## carry on; HE rounds burst on whatever they touch.
+
+const GRAVITY := 9.8
+const MASK := 1 | 2 | 4
+
+var battle
+var shooter = null
+var team := 0
+var round_kind := "AP"
+var ammo_def: Dictionary = {}
+var caliber := 37.0
+var velocity := Vector3.ZERO
+var origin := Vector3.ZERO
+var travelled := 0.0
+var pen_factor := 1.0
+var life := 3.0
+var _excl: Array[RID] = []
+var _mesh: MeshInstance3D
+var _last_tracer := Vector3.ZERO
+var _suppressed := {}
+## Armour test: told where the round ended up.
+var on_result: Callable
+var mask := MASK
+
+
+func setup(b, who, from: Vector3, vel: Vector3, kind: String, am: Dictionary, cal: float) -> void:
+	battle = b
+	shooter = who
+	team = who.team
+	round_kind = kind
+	ammo_def = am
+	caliber = cal
+	velocity = vel
+	origin = from
+	global_position = from
+	_last_tracer = from
+	_excl.append(who.get_rid())
+	_mesh = MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.09, 0.09, 2.2)
+	_mesh.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1.0, 0.55, 0.2) if kind == "AP" else Color(1.0, 0.85, 0.5)
+	_mesh.material_override = m
+	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_mesh)
+	_orient()
+
+
+func current_pen() -> float:
+	return _base_pen() * pen_factor
+
+
+func _base_pen() -> float:
+	var p100 := float(ammo_def.get("pen100", 0.0))
+	var p500 := float(ammo_def.get("pen500", p100))
+	var per_m := (p100 - p500) / 400.0
+	return maxf(p500 * 0.4, p100 - per_m * (travelled - 100.0))
+
+
+func _orient() -> void:
+	if velocity.length() > 1.0:
+		var up := Vector3.UP if absf(velocity.normalized().y) < 0.98 else Vector3.RIGHT
+		look_at(global_position + velocity, up)
+
+
+func _physics_process(delta: float) -> void:
+	if battle == null or battle.get_tree().paused:
+		return
+	life -= delta
+	if life <= 0.0 or absf(global_position.x) > 400.0 or absf(global_position.z) > 400.0:
+		_finish("lost", null)
+		return
+	var from := global_position
+	velocity.y -= GRAVITY * delta
+	var to := from + velocity * delta
+	var q := PhysicsRayQueryParameters3D.create(from, to, mask, _excl)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		travelled += from.distance_to(to)
+		_suppress_along(from, to)
+		global_position = to
+		_orient()
+		return
+	var p: Vector3 = hit["position"]
+	travelled += from.distance_to(p)
+	_suppress_along(from, p)
+	var c = hit["collider"]
+	var dir := velocity.normalized()
+	if c != null and c.has_method("shell_hit"):
+		var res: Dictionary = c.shell_hit(p, hit["normal"], dir, self)
+		battle.on_shell_result(self, c, res, p)
+		_report(res)
+		if res["result"] == "ricochet":
+			var n: Vector3 = hit["normal"]
+			velocity = velocity.bounce(n) * 0.55
+			velocity = velocity.rotated(Vector3.UP, randf_range(-0.3, 0.3))
+			pen_factor *= 0.4
+			global_position = p + n * 0.15
+			_excl.append(c.get_rid())
+			battle.fx.sparks(p, n)
+			battle.sound.play("clang", p, 4.0)
+			_orient()
+			return
+		if round_kind == "HE":
+			_he_burst(p, c)
+		elif res["result"] == "pen":
+			battle.fx.penetration(p, -dir)
+			battle.sound.play("clang", p, 2.0)
+		else:
+			battle.fx.sparks(p, hit["normal"])
+			battle.sound.play("clang", p, 6.0)
+		queue_free()
+		return
+	if c != null and c.has_method("take_hit") and c.is_alive():
+		if round_kind == "HE":
+			_he_burst(p, null)
+			queue_free()
+			return
+		c.take_hit(400.0, false, shooter)
+		battle.fx.blood_spray(p, dir)
+		_excl.append(c.get_rid())
+		global_position = p + dir * 0.3
+		velocity *= 0.9
+		return
+	# The ground or a building.
+	if round_kind == "HE":
+		_he_burst(p, null)
+	else:
+		battle.fx.shell_dirt(p)
+		battle.sound.play("impact", p, 4.0)
+		battle.shell_near_miss(p, team)
+	_finish("ground", p)
+
+
+func _he_burst(p: Vector3, skip) -> void:
+	var he: Dictionary = ammo_def.get("he", {"damage": 120.0, "radius": 5.0, "suppress_radius": 12.0})
+	battle.blast(p + Vector3(0.0, 0.1, 0.0), he, team, shooter, skip)
+
+
+func _finish(why: String, _p) -> void:
+	_report({"result": why})
+	queue_free()
+
+
+func _report(res: Dictionary) -> void:
+	if on_result.is_valid():
+		on_result.call(res)
+		on_result = Callable()
+
+
+## A heavy round passing close overhead puts men's heads down.
+func _suppress_along(a: Vector3, b: Vector3) -> void:
+	for s in battle.soldiers:
+		if s.team == team or not s.is_active() or _suppressed.has(s):
+			continue
+		var d: float = battle._dist_point_segment(s.aim_point(), a, b)
+		if d < 4.0:
+			_suppressed[s] = true
+			s.add_suppression(30.0 * (1.0 - d / 4.0), a)

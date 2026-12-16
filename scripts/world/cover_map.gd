@@ -52,6 +52,41 @@ func build(space: PhysicsDirectSpaceState3D, nav_grid, terrain = null) -> void:
 				by_cell[c] = cp
 
 
+## Something new appeared (a knocked-out tank): redo the cover points around it.
+func rebuild_area(space: PhysicsDirectSpaceState3D, nav_grid, terrain, center: Vector3, radius: float) -> void:
+	grid = nav_grid
+	var cc: Vector2i = grid.world_to_cell(center)
+	var r := ceili(radius)
+	for dx in range(-r, r + 1):
+		for dy in range(-r, r + 1):
+			var c := cc + Vector2i(dx, dy)
+			if not grid.in_bounds(c):
+				continue
+			if by_cell.has(c):
+				var old = by_cell[c]
+				points.erase(old)
+				by_cell.erase(c)
+			if not grid.is_walkable(c):
+				continue
+			var p: Vector3 = grid.cell_to_world(c)
+			if p.distance_to(Vector3(center.x, 0.0, center.z)) > radius:
+				continue
+			p.y = terrain.h(p)
+			var cp := CoverPoint.new()
+			cp.pos = p
+			cp.cell = c
+			for i in range(8):
+				var ang := i * TAU / 8.0
+				var d := Vector3(cos(ang), 0.0, sin(ang))
+				if not _ray(space, p + Vector3(0.0, LOW_Y, 0.0), d):
+					continue
+				cp.dirs.append(d)
+				cp.high.append(_ray(space, p + Vector3(0.0, HIGH_Y, 0.0), d))
+			if not cp.dirs.is_empty():
+				points.append(cp)
+				by_cell[c] = cp
+
+
 func _near_obstacle(c: Vector2i) -> bool:
 	for dx in [-1, 0, 1]:
 		for dy in [-1, 0, 1]:
@@ -70,7 +105,7 @@ func _terrain_lip(terrain, p: Vector3) -> bool:
 
 
 func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * RAY_LEN, MASK_WORLD)
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * RAY_LEN, MASK_WORLD | 4)
 	return not space.intersect_ray(q).is_empty()
 
 

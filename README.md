@@ -1,6 +1,6 @@
-# Frente Leste: pelotão contra pelotão
+# Frente Leste: pelotão e tanques leves
 
-Protótipo jogável: um pelotão alemão (3 grupos de 10) contra um pelotão soviético (3 seções de 10) num campo de 300 x 300 m em volta de uma vila em ruínas, em 1941. Só infantaria por enquanto (os tanques vêm no próximo passo), com bonecos low-poly animados por código.
+Protótipo jogável: um pelotão alemão (3 grupos de 10) com **2 Panzer 38(t)** contra um pelotão soviético (3 seções de 10) com **3 T-26 e 1 BT-7**, num campo de 300 x 300 m em volta de uma vila em ruínas, em 1941. Tudo low-poly, modelado e animado por código.
 
 ## Como rodar
 
@@ -21,6 +21,7 @@ Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 | --- | --- |
 | Clique esquerdo / arrastar | Seleciona soldado / caixa de seleção (Shift adiciona) |
 | 1 / 2 / 3 | Seleciona o grupo inteiro (apertar duas vezes centraliza a câmera nele) |
+| 4 a 7 | Seleciona um tanque (alemão: 4 e 5; jogando de soviético, 4 a 7) (duas vezes centraliza). Clique direito no chão move o tanque; em tanque ou soldado inimigo, manda ele atirar ali |
 | ` (crase) | Seleciona o esquadrão todo |
 | Esc | Tira a seleção |
 | Clique direito no chão | Move; ao chegar, os soldados procuram cobertura sozinhos |
@@ -37,7 +38,7 @@ Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 
 A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e aperta Espaço.
 
-Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cobertura, granada, resgate, curativo. Os grupos inimigos avançam cada um pela sua faixa do mapa e vão ajudar onde o pelotão deles fizer contato. Uma partida dura em média uns 7 minutos de jogo.
+Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cobertura, granada, resgate, curativo. Os grupos inimigos avançam cada um pela sua faixa do mapa e vão ajudar onde o pelotão deles fizer contato. Os tanques acompanham a infantaria sozinhos (ficam um pouco atrás, de vigia), caçam os tanques inimigos e só recebem ordem se tu quiser dar. Com os tanques na mesa, uma partida dura em média uns 3 a 5 minutos de jogo.
 
 ## O campo de batalha
 
@@ -78,11 +79,28 @@ Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cober
 - **Fim de munição**: sem pente reserva, metralhadora e submetralhadora param de dar rajada e passam a tiro único mirado.
 - **Munição por calibre**: com pouca bala, o soldado vai até um morto que use o mesmo calibre e pega a munição (o fuzileiro alemão pode pegar 7,92 mm da MG 34; o soviético, 7,62 mm do DP-28). Sem munição e sem nada por perto, o soldado da IA se retira.
 
+## Tanques (simulação de dano completa)
+
+- **Os modelos**: Pz.Kpfw. 38(t) Ausf. E (blindagem frontal reforçada: 50 mm) e Ausf. C (25 mm, a versão antiga que ainda era comum em 1941), canhão de 37 mm, 4 tripulantes. T-26 modelo 1939 (torre cônica, 45 mm, 3 tripulantes, comandante acumula a função de atirador) e BT-7 (o rápido, blindagem fina).
+- **Granada física**: cada tiro de canhão é um projétil com velocidade e queda de verdade. Ao bater, o jogo calcula a placa atingida (frente, lado, traseira, topo; casco ou torre), a espessura e a inclinação. Penetração cai com a distância (dados de 100 e 500 m). Ângulo muito fechado faz **ricochete**. Tudo aparece no log: "17 mm efetivos a 25° contra 47 mm de penetração: PENETRA".
+- **Dentro do tanque**: a granada que entra atravessa o interior e acerta o que estiver no caminho. Cada **tripulante** pode ser ferido ou morto um a um (por estilhaço da blindagem e pela carga explosiva da granada), e cada **módulo** pode ser danificado: motor, transmissão, tanque de combustível, **munição**, canhão, rádio, aparelhos de visão e lagarta.
+- **Consequências**: motor ou combustível pegam fogo (a tripulação abandona). Munição atingida pode **explodir** e arremessar a torre. Com o canhão destruído o tanque recua. Sem atirador, outro tripulante assume o posto (mais lento). Lagarta quebrada imobiliza, e a tripulação conserta depois de um tempo, se ninguém estiver por perto. Tripulação que abandona sai com pistola e corre pra trás.
+- **IA de tanque**: prioriza o inimigo que consegue furar. Procura posição **hull-down** (só a torre aparecendo por cima da crista). Angula a blindagem. O mais rápido sai pelo flanco se o canhão não vence a frente do inimigo. Mira onde dá pra ver (se o casco está escondido, mira a torre). Troca AP/HE conforme o alvo. Faz parada curta pra atirar. Recua quando apanha e volta quando a tripulação se recompõe.
+- **Escotilha aberta x fechada**: com o comandante pra fora, o tanque enxerga longe e pra todo lado, mas ele leva tiro. Sob fogo ou com infantaria perto, fecha tudo e passa a ver só pelas frestas (campo de visão estreito, metralhadora bem menos precisa).
+- **Infantaria contra tanque** (sem arma anticarro):
+  - **Carga concentrada** (Geballte Ladung / feixe de RGD-33) e **coquetel molotov** em alguns soldados. Eles vão atrás do tanque pelo lado cego, congelam na cobertura quando a torre vira pra eles, rastejam o último trecho e levantam pra lançar.
+  - A carga no **deck do motor** ou na lagarta resolve; o molotov no motor põe fogo.
+  - Tanque com escolta de infantaria é quase intocável. **Tanque sozinho é presa.**
+  - Sem nada pra lançar, os soldados **atiram nas frestas de visão**, pra cegar e forçar a tripulação a fechar, e fogem do caminho de tanque andando.
+- **Teste de blindagem** (`--test-armor`): cada canhão contra cada tanque, a 100/300/500 m, de frente/lado/traseira e com 30° de ângulo. Bate com o histórico: o 37 mm alemão fura o T-26 e o BT-7 em qualquer face; o 45 mm soviético só fura a frente do 38(t) Ausf. E de perto (~100 m) e de frente reta, mas fura lado e traseira sempre.
+
 ## Limitações conhecidas (vêm nos próximos marcos)
 
 - Saque de armas do inimigo e inventário completo vêm no Marco 3.
-- A batalha se passa em 1941. O esquadrão soviético usa armamento da época: sargento com SVT-40 (fuzil semiautomático), metralhadora DP-28, e fuzis Mosin (em 1941 a PPSh-41 ainda era rara nos esquadrões). Com pelotões no mapa grande, 20 batalhas IA contra IA deram 11 a 8 pros alemães e 1 empate por tempo (duração média de 7 min).
-- Sem tanques (Marco 2) e sem controle direto (Marco 3).
+- A batalha se passa em 1941. O esquadrão soviético usa armamento da época: sargento com SVT-40 (fuzil semiautomático), metralhadora DP-28, e fuzis Mosin (em 1941 a PPSh-41 ainda era rara nos esquadrões). Com tanques, 16 batalhas IA contra IA deram 10 a 5 pros alemães e 1 empate por tempo. A tripulação alemã é melhor; os soviéticos compensam com número.
+- Sem controle direto (Marco 3). Panzer III, T-34, fuzil anticarro e morteiro vêm no próximo passo.
+- Nas batalhas IA contra IA os tanques ficam de vigia atrás das cristas, então quase nunca chegam perto o bastante pra levar carga ou molotov. É contigo: se tu mandar um tanque sozinho pra vila, ele vai sofrer.
+- Tanque não tem interior visível, e a torre arremessada é só a animação simples.
 - Qualquer soldado faz curativo de emergência; o padioleiro é só mais rápido. Ainda não tem maca. O ferido arrastado também não atira de pistola (no Defilade atira).
 - As animações são procedurais e simples (sem ossos nem captura de movimento); o mergulho ainda é um deslizar agachado.
 - Mapa fixo (o procedural vem no Marco 5). A vila do centro é a mesma do protótipo anterior.
@@ -90,7 +108,7 @@ Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cober
 
 ## Mods
 
-Armas, granadas e esquadrões estão em `data/weapons.json`, `data/grenades.json` e `data/factions.json` (incluindo as falas de cada lado, em `shouts`). Dá pra mudar alcance, cadência, dispersão, dano, pente, nomes e composição do esquadrão sem tocar em código.
+Armas, granadas, esquadrões e **tanques** estão em `data/weapons.json`, `data/grenades.json`, `data/factions.json` e `data/vehicles.json` (blindagem placa por placa com espessura e inclinação, penetração, tripulação, módulos, velocidade) (incluindo as falas de cada lado, em `shouts`). Dá pra mudar alcance, cadência, dispersão, dano, pente, nomes e composição do esquadrão sem tocar em código.
 
 ## Testes automáticos (para desenvolvimento)
 
@@ -100,4 +118,6 @@ Batalha IA contra IA sem janela, que imprime um resumo no final:
 godot --headless --path . --fixed-fps 30 -- --autobattle --seconds=480 --seed=1
 ```
 
-Outras opções depois do `--`: `--play-soviet` (jogar com os soviéticos), `--test-orders`, `--test-grenade`, `--test-rescue`, `--shots=10,20 --shot-dir=PASTA` (salva screenshots).
+Outras opções depois do `--`: `--play-soviet` (jogar com os soviéticos), `--no-tanks` (só infantaria), `--test-armor` (tabela de penetração), `--test-at` (um tanque sozinho na frente dos soviéticos, pra testar molotov e carga), `--test-orders`, `--test-grenade`, `--test-rescue`, `--test-vault`, `--shots=10,20 --shot-dir=PASTA` (salva screenshots). Depuração: `--debug-tanks`, `--debug-shots`, `--debug-armor`, `--debug-clear`.
+
+Os testes de modo (`--test-grenade` etc.) precisam de `--autobattle --seconds=40` junto. `tools/run_tests.sh` roda várias batalhas e o teste de tanque sozinho e falha se aparecer erro de script.

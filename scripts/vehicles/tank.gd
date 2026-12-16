@@ -1,0 +1,1860 @@
+extends AnimatableBody3D
+## A tank. Everything that happens to it is simulated piece by piece:
+##  - armour: every plate has a thickness and a slope; a shell's penetration
+##    (which falls with range) is compared with the plate's effective
+##    thickness along the shell's path. Steep angles make shells ricochet.
+##  - inside: crew members and modules (engine, fuel, ammunition, transmission,
+##    gun, radio) are boxes in the hull. A penetrating shell flies through
+##    them, its explosive filler bursts, and spall from the plate sprays a cone
+##    of fragments. Each crewman is wounded or killed on his own.
+##  - consequences: no driver = no movement until someone changes seats, no
+##    loader = slow reload, a hit fuel tank burns, a hit ammo rack can cook off.
+##  - crews bail out when the tank burns or can neither move nor fight.
+## The AI is "automatic": the tank escorts its squad, picks targets, stops to
+## fire, angles its armour and keeps away from enemy infantry at close range.
+
+const TankModel = preload("res://scripts/vehicles/tank_model.gd")
+const Shell = preload("res://scripts/combat/shell.gd")
+
+const MASK_WORLD := 1
+const MASK_UNITS := 2
+const MASK_VEHICLE := 4
+const GRAVITY := 9.8
+const STATION_ORDER := ["commander", "driver", "loader", "radio"]
+
+var battle
+var team := 0
+var def: Dictionary = {}
+var kind := ""
+var faction: Dictionary = {}
+var display_name := ""
+var short_name := ""
+var number := 0
+var lane_z := 0.0
+var home_x := 0.0
+
+# motion
+var heading := 0.0  # yaw of the hull (radians); forward is -Z rotated by heading
+var speed := 0.0
+var path := PackedVector3Array()
+var path_index := 0
+var reverse_move := false
+var order_goal = null  # player's move order
+var hold_position := false
+var halt_timer := 0.0
+var stuck_timer := 0.0
+var _last_goal = null
+var _ground_n := Vector3.UP
+var _y := 0.0
+
+# weapons
+var turret_yaw := 0.0
+var gun_pitch := 0.0
+var target = null
+var focus_target = null
+var shots_at_target := 0
+var ammo := {}
+var loaded := ""
+var want_round := "AP"
+var reload_left := 0.0
+var weapon: Dictionary = {}  # the MG currently firing (read by battle.fire_shot)
+var coax_def: Dictionary = {}
+var hull_def: Dictionary = {}
+var coax_cool := 0.0
+var coax_burst := 0
+var coax_ammo := 0
+var hull_cool := 0.0
+var hull_burst := 0
+var hull_ammo := 0
+var hull_target = null
+var mg_target = null
+var last_fired_time := -100.0
+var think_timer := 0.0
+var aim_time := 0.0
+var range_error := 0.0
+
+# crew and damage
+var crew: Array = []
+var modules: Array = []
+var track_broken := [false, false]
+var track_repair := 0.0
+var gun_state := 0  # 0 ok, 1 damaged, 2 destroyed
+var turret_jammed := false
+var vision_damage := {}
+var on_fire := false
+var fire_left := 0.0
+var nerve := 100.0
+var buttoned := false
+var last_smallarms := -100.0
+var last_hit_time := -100.0
+var shock_timer := 0.0
+var state := "active"  # active / knocked_out / abandoned
+var fate := ""
+var seen := true
+var selected := false
+var kills := 0
+var hits_taken := 0
+var pens_taken := 0
+var experience := 0.5
+var clear_shot := true
+var blocked_time := 0.0
+var test_dummy := false  # armour test: never bails out, never moves
+
+# nodes
+var model
+var hull_shape: CollisionShape3D
+var turret_shape: CollisionShape3D
+var status_label: Label3D
+var ring: MeshInstance3D
+var ring_mat: StandardMaterial3D
+var engine_sound: AudioStreamPlayer3D
+var fire_fx: Node3D
+var smoke_fx: Node3D
+
+
+func setup(b, t: int, k: String, d: Dictionary, f: Dictionary, num: int, pos: Vector3, crew_names: Array) -> void:
+	battle = b
+	team = t
+	kind = k
+	def = d
+	faction = f
+	number = num
+	short_name = d.get("short", k)
+	display_name = "%s #%d" % [short_name, num]
+	experience = randf_range(0.35, 0.75) if team == 0 else randf_range(0.3, 0.75)
+	heading = -PI * 0.5 if team == 0 else PI * 0.5  # face the enemy (east for team 0)
+	home_x = pos.x
+	lane_z = pos.z
+	var am: Dictionary = d["gun"]["ammo"]
+	for key in am.keys():
+		ammo[key] = int(am[key]["count"])
+	coax_def = battle.weapons.get(d.get("coax", ""), {})
+	hull_def = battle.weapons.get(d.get("hull_mg", ""), {})
+	coax_ammo = int(coax_def.get("reserve", 0)) + int(coax_def.get("mag", 0))
+	hull_ammo = int(hull_def.get("reserve", 0)) + int(hull_def.get("mag", 0))
+	var i := 0
+	for c in d["crew"]:
+		var p: Array = c["pos"]
+		crew.append({
+			"name": crew_names[i] if i < crew_names.size() else "Crewman %d" % i,
+			"title": c["title"], "home": c["station"], "seat": c["station"],
+			"pos": Vector3(p[0], p[1], p[2]), "health": 100.0, "alive": true, "moving": 0.0, "out": false,
+		})
+		i += 1
+	for m in d["modules"]:
+		var mp: Array = m["pos"]
+		var ms: Array = m["size"]
+		modules.append({"id": m["id"], "pos": Vector3(mp[0], mp[1], mp[2]), "size": Vector3(ms[0], ms[1], ms[2]), "state": 0})
+	# The gun breech sits in the turret, just behind the mantlet.
+	var tp: Array = d["turret"]["pos"]
+	var ts: Array = d["turret"]["size"]
+	modules.append({"id": "gun", "pos": Vector3(tp[0], tp[1] + 0.35, tp[2] - ts[2] * 0.2), "size": Vector3(0.35, 0.35, 0.9), "state": 0})
+	for v in d.get("vision", []):
+		vision_damage[v["id"]] = 0
+	loaded = "AP"
+	ammo["AP"] -= 1
+	_build()
+	_y = battle.terrain.h(pos)
+	global_position = Vector3(pos.x, _y, pos.z)
+	_align(1.0)
+
+
+# ---------------------------------------------------------------- queries
+
+func is_active() -> bool:
+	return state == "active"
+
+
+func is_alive() -> bool:
+	return state == "active"
+
+
+func is_tank() -> bool:
+	return true
+
+
+func is_moving() -> bool:
+	return absf(speed) > 0.5
+
+
+func crew_alive() -> int:
+	var n := 0
+	for c in crew:
+		if c["alive"] and not c["out"]:
+			n += 1
+	return n
+
+
+func manned(station: String) -> bool:
+	for c in crew:
+		if c["alive"] and c["seat"] == station and c["moving"] <= 0.0:
+			return true
+	return false
+
+
+func _crew_at(station: String) -> Variant:
+	for c in crew:
+		if c["alive"] and c["seat"] == station:
+			return c
+	return null
+
+
+func module_state(id: String) -> int:
+	var worst := 0
+	for m in modules:
+		if m["id"] == id:
+			worst = maxi(worst, m["state"])
+	return worst
+
+
+func can_move() -> bool:
+	return is_active() and not track_broken[0] and not track_broken[1] and module_state("engine") < 2 \
+		and module_state("transmission") < 2 and manned("driver")
+
+
+func can_fire() -> bool:
+	return is_active() and gun_state < 2 and manned("commander") and (loaded != "" or ammo_total() > 0)
+
+
+func ammo_total() -> int:
+	var n := 0
+	for k in ammo.keys():
+		n += ammo[k]
+	return n
+
+
+func hull_forward() -> Vector3:
+	return -global_transform.basis.z
+
+
+func turret_forward() -> Vector3:
+	return (global_transform.basis * Basis(Vector3.UP, turret_yaw)) * Vector3(0, 0, -1)
+
+
+func _turret_pivot_local() -> Vector3:
+	var tp: Array = def["turret"]["pos"]
+	return Vector3(tp[0], tp[1], tp[2])
+
+
+func muzzle_position() -> Vector3:
+	var gb := Basis(Vector3.UP, turret_yaw) * Basis(Vector3.RIGHT, gun_pitch)
+	var local := _turret_pivot_local() + Basis(Vector3.UP, turret_yaw) * Vector3(0, 0.35, 0) + gb * Vector3(0, 0, -float(def["muzzle"]))
+	return global_transform * local
+
+
+func observer_eye() -> Vector3:
+	var tp := _turret_pivot_local()
+	var h: float = def["turret"]["size"][1]
+	return global_transform * (tp + Vector3(0.0, h + 0.45, 0.0))
+
+
+func head_position() -> Vector3:
+	var tp := _turret_pivot_local()
+	var h: float = def["turret"]["size"][1]
+	return global_transform * (tp + Vector3(0.0, h + 0.08, 0.0))
+
+
+## A point just above the engine deck: with head_position, what an observer looks for.
+func deck_point() -> Vector3:
+	var hh: float = def["hull_height"]
+	return global_transform * Vector3(0.0, hh + 0.08, float(def["length"]) * 0.3)
+
+
+func aim_point() -> Vector3:
+	return global_transform * Vector3(0.0, float(def["hull_height"]) * 0.7, 0.0)
+
+
+func center() -> Vector3:
+	return aim_point()
+
+
+## Where a rifleman aims to blind the tank: the nearest vision slit or the commander's head.
+func vision_target(from: Vector3) -> Vector3:
+	var best := aim_point()
+	var best_d := INF
+	for v in def.get("vision", []):
+		var p := _vision_global(v)
+		var out := (p - global_position)
+		out.y = 0.0
+		var cand := p + out.normalized() * 0.15
+		var d := cand.distance_to(from)
+		if d < best_d:
+			best_d = d
+			best = cand
+	return best
+
+
+func _vision_global(v: Dictionary) -> Vector3:
+	var p: Array = v["pos"]
+	var lp := Vector3(p[0], p[1], p[2])
+	if lp.y > float(def["hull_height"]) - 0.05:
+		lp = _rotate_turret(lp)
+	return global_transform * lp
+
+
+func _rotate_turret(lp: Vector3) -> Vector3:
+	var piv := _turret_pivot_local()
+	return piv + Basis(Vector3.UP, turret_yaw) * (lp - piv)
+
+
+## Multiplier on the distance at which enemies spot this tank: it is big and loud.
+func concealment_factor() -> float:
+	var f := 1.9
+	if is_moving():
+		f *= 1.25
+	return f
+
+
+## How far the crew can see, and in which directions.
+func view_range() -> float:
+	var r := 140.0 if not buttoned and manned("commander") else 75.0
+	var dmg := 0
+	for k in vision_damage.keys():
+		dmg += vision_damage[k]
+	r *= maxf(0.35, 1.0 - dmg * 0.15)
+	if not manned("commander"):
+		r *= 0.75
+	return r
+
+
+func can_see_dir(to: Vector3) -> bool:
+	if not buttoned and manned("commander"):
+		return true
+	to.y = 0.0
+	if to.length() < 0.1:
+		return true
+	to = to.normalized()
+	var tf := turret_forward()
+	tf.y = 0.0
+	var hf := hull_forward()
+	hf.y = 0.0
+	if vision_damage.get("gunsight", 0) < 2 and tf.normalized().dot(to) > cos(deg_to_rad(40.0)):
+		return true
+	if vision_damage.get("commander", 0) < 2 and tf.normalized().dot(to) > cos(deg_to_rad(80.0)):
+		return true
+	if vision_damage.get("driver", 0) < 2 and hf.normalized().dot(to) > cos(deg_to_rad(45.0)):
+		return true
+	return false
+
+
+func status_text() -> String:
+	if state == "knocked_out":
+		return "KNOCKED OUT" + (" (%s)" % fate if fate != "" else "")
+	if state == "abandoned":
+		return "ABANDONED"
+	var parts: Array[String] = []
+	if on_fire:
+		parts.append("ON FIRE")
+	if track_broken[0] or track_broken[1]:
+		parts.append("TRACK OFF" + (" (repair %d%%)" % int(track_repair * 100.0 / 35.0) if track_repair > 0.0 else ""))
+	if module_state("engine") == 2:
+		parts.append("ENGINE DEAD")
+	elif module_state("engine") == 1:
+		parts.append("engine hit")
+	if module_state("transmission") == 2:
+		parts.append("TRANSMISSION")
+	if gun_state == 2:
+		parts.append("GUN DESTROYED")
+	elif gun_state == 1:
+		parts.append("gun damaged")
+	if turret_jammed:
+		parts.append("TURRET JAMMED")
+	if not manned("driver"):
+		parts.append("no driver")
+	if not manned("commander"):
+		parts.append("no gunner")
+	if parts.is_empty():
+		if reload_left > 0.0:
+			parts.append("loading %s" % want_round)
+		elif target != null:
+			parts.append("engaging")
+		elif is_moving():
+			parts.append("moving")
+		else:
+			parts.append("ready")
+	return ", ".join(parts)
+
+
+# ---------------------------------------------------------------- orders
+
+func order_move(goal: Vector3, _take_cover := false, _from_player := true) -> bool:
+	order_goal = goal
+	hold_position = false
+	return _plan_to(goal, false)
+
+
+func stop() -> void:
+	path = PackedVector3Array()
+	path_index = 0
+
+
+func _plan_to(goal: Vector3, reverse: bool) -> bool:
+	var p: PackedVector3Array = battle.vgrid.find_path(global_position, goal)
+	if p.is_empty():
+		return false
+	path = p
+	path_index = 0
+	reverse_move = reverse
+	_last_goal = goal
+	return true
+
+
+# ---------------------------------------------------------------- simulation
+
+func _physics_process(delta: float) -> void:
+	if battle == null or not battle.ready_done or battle.get_tree().paused:
+		return
+	_update_crew(delta)
+	_update_fire(delta)
+	if state != "active":
+		speed = move_toward(speed, 0.0, 6.0 * delta)
+		_update_visuals(delta)
+		return
+	shock_timer = maxf(0.0, shock_timer - delta)
+	halt_timer = maxf(0.0, halt_timer - delta)
+	buttoned = battle.sim_time - last_smallarms < 15.0 or battle.sim_time - last_hit_time < 25.0 \
+		or _enemy_infantry_near(35.0) or vision_damage.get("commander", 0) >= 2
+	think_timer -= delta
+	if think_timer <= 0.0:
+		think_timer = 0.5
+		_think()
+	if not test_dummy:
+		_drive(delta)
+	_aim_and_fire(delta)
+	_machine_guns(delta)
+	_repair(delta)
+	_check_bail()
+	_update_visuals(delta)
+
+
+func _update_crew(delta: float) -> void:
+	for c in crew:
+		if c["moving"] > 0.0:
+			c["moving"] -= delta
+	if state != "active":
+		return
+	# Somebody takes over an empty vital station (gunner first, then driver).
+	for station in STATION_ORDER:
+		if _crew_at(station) != null:
+			continue
+		var has := false
+		for x in def["crew"]:
+			if x["station"] == station:
+				has = true
+		if not has:
+			continue
+		var idx := STATION_ORDER.find(station)
+		var pick = null
+		var pick_cur := idx
+		for c in crew:
+			if not c["alive"] or c["moving"] > 0.0:
+				continue
+			var cur := STATION_ORDER.find(c["seat"])
+			if cur > pick_cur:
+				pick_cur = cur
+				pick = c
+		if pick != null:
+			pick["seat"] = station
+			pick["moving"] = randf_range(5.0, 8.0) * (1.4 if pick["health"] < 50.0 else 1.0)
+			battle.log_event("%s: %s takes over as %s" % [display_name, pick["name"], _station_word(station)])
+
+
+func _station_word(s: String) -> String:
+	match s:
+		"commander":
+			return "gunner"
+		"radio":
+			return "radio operator"
+	return s
+
+
+func _think() -> void:
+	if test_dummy:
+		return
+	_hd_timer -= 0.5
+	# A crew that got shaken settles down again once nobody has hit them for a while.
+	if battle.sim_time - last_hit_time > 30.0 and nerve < 75.0 and nerve >= 12.0:
+		nerve = minf(75.0, nerve + 0.6 * (0.6 + experience))
+	_pick_target()
+	_plan_movement()
+
+
+## Targets: enemy tanks first (the one that can hurt us most), then infantry.
+func _pick_target() -> void:
+	var best = null
+	var best_score := INF
+	var rng := 500.0
+	var tanks: Array = battle.visible_enemy_tanks(team)
+	for e in tanks:
+		var d: float = global_position.distance_to(e.global_position)
+		if d > rng or not _gun_los(e):
+			continue
+		var score := d
+		if e == focus_target:
+			score -= 1000.0
+		if e.can_fire():
+			score -= 120.0
+		if _can_penetrate(e, d):
+			score -= 150.0  # shoot the one we can actually hurt
+		if e == target:
+			score -= 40.0  # keep on the same target: the gunner has its range
+		if score < best_score:
+			best_score = score
+			best = e
+	if best == null:
+		for e in battle.visible_enemies(team):
+			var d: float = global_position.distance_to(e.global_position)
+			if d > 350.0 or not can_see_dir(e.global_position - global_position):
+				continue
+			var score := d
+			if e == focus_target:
+				score -= 1000.0
+			if e.role == "mg":
+				score -= 30.0
+			if e == target:
+				score -= 70.0  # stay on the man we are already laid on
+			if score < best_score and battle.has_los(observer_eye(), e.aim_point(), [get_rid()]):
+				best_score = score
+				best = e
+	if best != target:
+		# Swinging to a target next to the old one costs little; a new one means a new lay.
+		var small_swing: bool = target != null and is_instance_valid(target) and best != null \
+			and target.global_position.distance_to(best.global_position) < 25.0 and not best.has_method("is_tank")
+		target = best
+		shots_at_target = 0
+		if small_swing:
+			aim_time = maxf(aim_time, 0.5)
+		else:
+			aim_time = 1.2 + (1.0 - experience) * 1.6
+			if not manned("loader"):
+				aim_time += 1.0
+			range_error = randf_range(-0.12, 0.12) * (1.4 - experience)
+	mg_target = null
+	if target != null and not target.has_method("is_tank"):
+		mg_target = target
+	if target != null:
+		want_round = "AP" if target.has_method("is_tank") or ammo.get("HE", 0) <= 0 else "HE"
+		# AP in the breech, infantry in the sights and no enemy tank around: swap for HE.
+		var tank_threat = null
+		for e in battle.last_known[team].keys():
+			if is_instance_valid(e) and e.has_method("is_tank") and e.is_active() and battle.sim_time - float(battle.last_known[team][e]["time"]) < 8.0:
+				tank_threat = e
+		if tank_threat != null:
+			want_round = "AP"
+		if loaded != "" and loaded != want_round and ammo.get(want_round, 0) > 0 and reload_left <= 0.0 and gun_state < 2:
+			# Wrong round in the breech: unload it and load the right one.
+			ammo[loaded] += 1
+			loaded = ""
+			reload_left = float(def["gun"]["reload"]) * 0.8
+
+
+func _gun_los(e) -> bool:
+	var from := head_position() + Vector3(0.0, 0.1, 0.0)
+	return battle.tank_los(from, e, [get_rid()])
+
+
+func _enemy_infantry_near(r: float) -> bool:
+	for e in battle.visible_enemies(team):
+		if e.global_position.distance_to(global_position) < r:
+			return true
+	return false
+
+
+func _friends_near(r: float) -> int:
+	var n := 0
+	for s in battle.active_soldiers(team):
+		if s.global_position.distance_to(global_position) < r:
+			n += 1
+	return n
+
+
+## Where to drive: escort the squad, stop to shoot, angle the armour, back away
+## from infantry that gets too close, retreat when crippled.
+func _plan_movement() -> void:
+	if not can_move():
+		stop()
+		return
+	var target_tank = target if target != null and target.has_method("is_tank") else null
+	# Crippled or shaken: back off toward our side of the map.
+	var shaken := nerve < 40.0 or (fate == "retreating" and nerve < 60.0)
+	if (gun_state >= 2 or ammo_total() <= 0 and loaded == "") or shaken:
+		var home := Vector3(home_x, 0.0, global_position.z)
+		if global_position.distance_to(home) > 12.0 and (path.is_empty() or _last_goal == null or (_last_goal as Vector3).distance_to(home) > 5.0):
+			var threat = battle.latest_threat_pos(team, global_position, 250.0, 20.0)
+			var back := threat != null and global_position.distance_to(threat) < 150.0
+			_plan_to(home, back)
+			if fate != "retreating":
+				fate = "retreating"
+				battle.log_event("%s is pulling back" % display_name)
+		return
+	if fate == "retreating":
+		fate = ""
+		battle.log_event("%s returns to the fight" % display_name)
+	# Enemy infantry closing in without our own infantry around: back away.
+	var close_inf := false
+	for e in battle.visible_enemies(team):
+		if e.global_position.distance_to(global_position) < 22.0:
+			close_inf = true
+	if close_inf and _friends_near(25.0) < 2 and (path.is_empty() or not reverse_move):
+		var away := Vector3(home_x, 0.0, global_position.z) - global_position
+		away.y = 0.0
+		var goal: Vector3 = battle.clamp_to_map(global_position + away.normalized() * 25.0)
+		if _plan_to(goal, true):
+			battle.log_event("%s backs away from enemy infantry" % display_name)
+		return
+	if order_goal != null:
+		if global_position.distance_to(order_goal) < 4.0:
+			order_goal = null
+			hold_position = true
+		elif path.is_empty():
+			_plan_to(order_goal, false)
+		return
+	if hold_position:
+		return
+	# A tank in our sights: stop and fight; if our gun cannot hurt its front, move to its flank.
+	if target_tank != null:
+		var d: float = global_position.distance_to(target_tank.global_position)
+		if blocked_time > 2.5 and can_move():
+			# The muzzle sees only the ground in front: move up (or sideways) for a clear shot.
+			if path.is_empty():
+				var to_t: Vector3 = target_tank.global_position - global_position
+				to_t.y = 0.0
+				to_t = to_t.normalized()
+				var lat := to_t.cross(Vector3.UP) * (1.0 if randf() < 0.5 else -1.0)
+				var spot: Vector3 = battle.clamp_to_map(global_position + to_t * 9.0 + lat * randf_range(0.0, 8.0))
+				if _plan_to(spot, false):
+					blocked_time = 0.0
+					battle.log_event("%s moves up for a clear shot" % display_name)
+			return
+		# The fastest tank goes round if our guns cannot hurt the enemy front; the others hold and shoot.
+		if _can_penetrate(target_tank, d) or d < 110.0 or not _is_flanker():
+			if _hd_goal != null and not path.is_empty():
+				return  # still rolling into the hull-down spot
+			_hd_goal = null
+			if _seek_hull_down(target_tank):
+				return
+			stop()
+			_angle_hull(target_tank)
+			return
+		var tf: Vector3 = target_tank.hull_forward()
+		var to_me: Vector3 = (global_position - target_tank.global_position).normalized()
+		var side := signf(tf.cross(Vector3.UP).dot(to_me))
+		if side == 0.0:
+			side = 1.0
+		var flank: Vector3 = target_tank.global_position + tf.cross(Vector3.UP) * side * 70.0 - tf * 20.0
+		flank = battle.clamp_to_map(flank)
+		if path.is_empty() or _last_goal == null or (_last_goal as Vector3).distance_to(flank) > 25.0:
+			if _plan_to(flank, false):
+				battle.log_event("%s manoeuvres for a flank shot" % display_name)
+		return
+	# Escort: stay with (a little ahead of) our squad, or push down the lane.
+	var goal := _escort_goal()
+	if (goal - global_position).length() < 10.0:
+		stop()
+		return
+	if path.is_empty() or _last_goal == null or (_last_goal as Vector3).distance_to(goal) > 12.0:
+		_plan_to(goal, false)
+
+
+var _hd_goal = null
+var _hd_timer := 0.0
+
+
+## Hull down: look for a spot close by where our gun clears the crest but the
+## enemy sees only our turret. Both sides use it, so the ground is shared fairly.
+func _seek_hull_down(e) -> bool:
+	if _hd_timer > 0.0 or not can_move():
+		return false
+	_hd_timer = 10.0
+	var to: Vector3 = e.global_position - global_position
+	to.y = 0.0
+	if to.length() < 1.0:
+		return false
+	to = to.normalized()
+	var lat := to.cross(Vector3.UP)
+	var etp: Array = e.def["turret"]["pos"]
+	var ets: Array = e.def["turret"]["size"]
+	var their_turret: Vector3 = e.global_transform * Vector3(etp[0], float(etp[1]) + float(ets[1]) * 0.45, etp[2])
+	var their_eye: Vector3 = e.observer_eye()
+	var muzzle_h: float = float(def["turret"]["pos"][1]) + 0.4
+	var hull_h: float = float(def["hull_height"]) * 0.6
+	var space := get_world_3d().direct_space_state
+	var best = null
+	var best_score := -INF
+	for f in [-10.0, -6.0, -3.0, 0.0, 3.0, 6.0]:
+		for l in [-6.0, 0.0, 6.0]:
+			var p: Vector3 = global_position + to * f + lat * l
+			p.y = battle.terrain.h(p)
+			if not battle.vgrid.is_walkable(battle.vgrid.world_to_cell(p)):
+				continue
+			var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * muzzle_h, their_turret, MASK_WORLD)
+			if not space.intersect_ray(q).is_empty():
+				continue  # our gun would only hit the ground
+			var score := -(absf(f) + absf(l)) * 0.15
+			var q2 := PhysicsRayQueryParameters3D.create(their_eye, p + Vector3.UP * hull_h, MASK_WORLD)
+			if not space.intersect_ray(q2).is_empty():
+				score += 10.0  # hull hidden from them
+			if score > best_score:
+				best_score = score
+				best = p
+	if best == null or (best as Vector3).distance_to(global_position) < 2.0:
+		return false
+	var back: bool = (best - global_position).dot(to) < 0.0
+	if _plan_to(best, back):
+		_hd_goal = best
+		if best_score > 5.0:
+			battle.log_event("%s moves into a hull-down position" % display_name)
+		return true
+	return false
+
+
+func _is_flanker() -> bool:
+	var best = null
+	var best_v := -1.0
+	for t in battle.active_tanks(team):
+		if not t.can_move():
+			continue
+		var v: float = t.def["speed_field"]
+		if v > best_v or (v == best_v and t.number < best.number):
+			best_v = v
+			best = t
+	return best == self and battle.active_tanks(team).size() > 1
+
+
+func _escort_goal() -> Vector3:
+	var dir := 1.0 if team == 0 else -1.0
+	var men: Array = []
+	for s in battle.active_soldiers(team):
+		if s.squad_id >= 0 and absf(s.global_position.z - lane_z) < 40.0:
+			men.append(s)
+	var threat = battle.latest_threat_pos(team, global_position, 220.0, 20.0)
+	if men.is_empty():
+		var x := global_position.x + dir * 25.0
+		if threat != null:
+			x = threat.x - dir * 90.0
+		return battle.clamp_to_map(Vector3(x, 0.0, lane_z))
+	var c := Vector3.ZERO
+	var front := -INF
+	for s in men:
+		c += s.global_position
+		front = maxf(front, s.global_position.x * dir)
+	c /= men.size()
+	# Hang back a little behind the leading men once contact is made: overwatch.
+	var x2: float = (front - (15.0 if threat != null else -5.0)) * dir
+	return battle.clamp_to_map(Vector3(x2, 0.0, lane_z))
+
+
+func _can_penetrate(e, d: float) -> bool:
+	var ap: Dictionary = def["gun"]["ammo"].get("AP", {})
+	if ap.is_empty():
+		return false
+	var pen := pen_at(ap, d)
+	var to_me: Vector3 = global_position - e.global_position
+	to_me.y = 0.0
+	to_me = to_me.normalized()
+	var facing: float = e.hull_forward().dot(to_me)
+	var arm: Dictionary = e.def["armor"]["hull"]
+	var plate: Array = arm["front"] if facing > 0.6 else (arm["rear"] if facing < -0.6 else arm["side"])
+	var cosang := cos(deg_to_rad(float(plate[1]))) * maxf(0.4, absf(facing) if absf(facing) > 0.6 else sqrt(1.0 - facing * facing))
+	return pen * 0.95 > float(plate[0]) / maxf(cosang, 0.2)
+
+
+## Present the front, turned ~25 degrees: the plate gets thicker along the shell's path.
+func _angle_hull(e) -> void:
+	if turret_jammed:
+		return
+	var to: Vector3 = e.global_position - global_position
+	to.y = 0.0
+	var want := atan2(-to.x, -to.z)
+	var their: Dictionary = e.def["gun"]["ammo"].get("AP", {})
+	var d := to.length()
+	var my_front: Array = def["armor"]["hull"]["front"]
+	# Angle only if it helps against their gun; otherwise face square on (shorter target).
+	if not their.is_empty() and pen_at(their, d) > float(my_front[0]) * 0.85:
+		want += deg_to_rad(25.0) * (1.0 if fposmod(number, 2) == 0 else -1.0)
+	_turn_toward(want, 0.5)
+
+
+var _turn_goal = null
+
+
+func _turn_toward(yaw: float, _dt: float) -> void:
+	_turn_goal = yaw
+
+
+static func pen_at(ap: Dictionary, d: float) -> float:
+	var p100 := float(ap.get("pen100", 0.0))
+	var p500 := float(ap.get("pen500", p100))
+	var per_m := (p100 - p500) / 400.0
+	return maxf(p500 * 0.4, p100 - per_m * (d - 100.0))
+
+
+# ---------------------------------------------------------------- driving
+
+func _drive(delta: float) -> void:
+	var mobile := can_move() and not test_dummy
+	var engine_ok := module_state("engine") == 0 and module_state("transmission") == 0
+	var max_v: float = def["speed_field"]
+	var zone: String = battle.terrain.zone_at(global_position.x, global_position.z)
+	if absf(global_position.z) < 2.5:
+		max_v = def["speed_road"]
+	elif zone == "field":
+		max_v *= 0.9
+	if not engine_ok:
+		max_v *= 0.5
+	var want_v := 0.0
+	var want_yaw = null
+	if mobile and halt_timer <= 0.0 and path_index < path.size():
+		var tgt: Vector3 = path[path_index]
+		var to := tgt - global_position
+		to.y = 0.0
+		var dist := to.length()
+		var last := path_index == path.size() - 1
+		if dist < (2.0 if last else 3.5):
+			path_index += 1
+			if path_index >= path.size():
+				stop()
+		else:
+			var yaw := atan2(-to.x, -to.z)
+			if reverse_move:
+				yaw = wrapf(yaw + PI, -PI, PI)
+			want_yaw = yaw
+			var diff := absf(wrapf(yaw - heading, -PI, PI))
+			var v := max_v if not reverse_move else float(def["reverse"])
+			want_v = v * clampf(1.0 - diff / deg_to_rad(50.0), 0.0, 1.0)
+			if last:
+				want_v = minf(want_v, maxf(1.5, dist * 0.8))
+			if reverse_move:
+				want_v = -want_v
+	elif mobile and _turn_goal != null:
+		want_yaw = _turn_goal
+	if want_yaw != null:
+		var diff2 := wrapf(float(want_yaw) - heading, -PI, PI)
+		var rate := deg_to_rad(float(def["turn_rate"])) * (0.6 if not engine_ok else 1.0)
+		heading = wrapf(heading + clampf(diff2, -rate * delta, rate * delta), -PI, PI)
+		if absf(diff2) < 0.02 and _turn_goal != null and path_index >= path.size():
+			_turn_goal = null
+	# Uphill slows; obstacles and other tanks stop us.
+	var fwd := Vector3(-sin(heading), 0.0, -cos(heading))
+	var probe: Vector3 = global_position + fwd * signf(want_v) * (float(def["length"]) * 0.5 + 1.5)
+	if want_v != 0.0:
+		if not battle.vgrid.is_walkable_world(probe) and battle.vgrid.is_walkable_world(global_position):
+			want_v = 0.0
+			stuck_timer += delta
+		for o in battle.tanks:
+			if o == self:
+				continue
+			var rel: Vector3 = o.global_position - global_position
+			rel.y = 0.0
+			if rel.length() < 7.0 and rel.normalized().dot(fwd * signf(want_v)) > 0.5:
+				want_v = 0.0
+				stuck_timer += delta
+	if stuck_timer > 4.0:
+		stuck_timer = 0.0
+		if _last_goal != null:
+			# Try a little to the side.
+			var side := fwd.cross(Vector3.UP) * (8.0 if randf() < 0.5 else -8.0)
+			_plan_to(battle.clamp_to_map(global_position + side - fwd * 3.0), false)
+	var grade: float = (battle.terrain.h(global_position + fwd * 2.0) - battle.terrain.h(global_position - fwd * 2.0)) / 4.0
+	if want_v > 0.0 and grade > 0.05:
+		want_v *= clampf(1.0 - grade * 3.0, 0.3, 1.0)
+	var acc := 2.2 if absf(want_v) > absf(speed) else 4.5
+	speed = move_toward(speed, want_v, acc * delta)
+	if absf(speed) > 0.01:
+		var step := fwd * speed * delta
+		var np: Vector3 = global_position + step
+		if battle.vgrid.is_walkable_world(np) or not battle.vgrid.is_walkable_world(global_position):
+			global_position = Vector3(np.x, global_position.y, np.z)
+			model.roll_wheels(speed * delta)
+			_crush_check()
+		else:
+			speed = 0.0
+	_align(delta)
+
+
+## Sit on the terrain: pitch and roll from the ground under the four corners.
+func _align(delta: float) -> void:
+	var L: float = def["length"] * 0.42
+	var W: float = def["width"] * 0.42
+	var fwd := Vector3(-sin(heading), 0.0, -cos(heading))
+	var right := Vector3(cos(heading), 0.0, -sin(heading))
+	var p: Vector3 = global_position
+	var hf: float = battle.terrain.h(p + fwd * L)
+	var hr: float = battle.terrain.h(p - fwd * L)
+	var hl: float = battle.terrain.h(p - right * W)
+	var hri: float = battle.terrain.h(p + right * W)
+	var y := (hf + hr + hl + hri) * 0.25
+	var f3 := (fwd * 2.0 * L + Vector3(0.0, hf - hr, 0.0)).normalized()
+	var r3 := (right * 2.0 * W + Vector3(0.0, hri - hl, 0.0)).normalized()
+	var n := r3.cross(f3).normalized()
+	if n.y < 0.0:
+		n = -n
+	var k := clampf(delta * 8.0, 0.0, 1.0)
+	_ground_n = _ground_n.lerp(n, k).normalized()
+	_y = lerpf(_y, y, k)
+	var fproj := (fwd - _ground_n * fwd.dot(_ground_n)).normalized()
+	var back := -fproj
+	var x := _ground_n.cross(back).normalized()
+	global_transform = Transform3D(Basis(x, _ground_n, back), Vector3(p.x, _y, p.z))
+
+
+## Enemy soldiers under the tracks are crushed; friends jump aside.
+func _crush_check() -> void:
+	if absf(speed) < 1.0:
+		return
+	var inv := global_transform.affine_inverse()
+	var hl: float = def["length"] * 0.5 + 0.3
+	var hw: float = def["width"] * 0.5 + 0.2
+	for s in battle.soldiers:
+		if not (s.is_active() or s.is_down()):
+			continue
+		var lp: Vector3 = inv * s.global_position
+		if absf(lp.x) < hw and absf(lp.z) < hl:
+			if s.team != team:
+				battle.log_event("%s is crushed under %s" % [s.display_name, display_name])
+				s.take_blast(500.0, 0.0, global_position, self)
+			else:
+				s.global_position += global_transform.basis.x * signf(lp.x if lp.x != 0.0 else 1.0) * (hw - absf(lp.x) + 0.5)
+
+
+# ---------------------------------------------------------------- gunnery
+
+func _aim_and_fire(delta: float) -> void:
+	# Loading.
+	if reload_left > 0.0 and gun_state < 2:
+		var rate := 1.0
+		if not manned("loader"):
+			rate = 0.42  # the gunner loads for himself
+		if shock_timer > 0.0:
+			rate *= 0.3
+		var lc = _crew_at("loader")
+		if lc != null and lc["health"] < 50.0:
+			rate *= 0.7
+		reload_left -= delta * rate
+		if reload_left <= 0.0:
+			if ammo.get(want_round, 0) > 0:
+				loaded = want_round
+			else:
+				for k in ammo.keys():
+					if ammo[k] > 0:
+						loaded = k
+						break
+			if loaded != "":
+				ammo[loaded] -= 1
+	elif loaded == "" and ammo_total() > 0 and gun_state < 2:
+		reload_left = float(def["gun"]["reload"])
+	if target != null and (not is_instance_valid(target) or not target.is_active()):
+		target = null
+	var aim_at = null
+	if target != null and battle.is_visible_to(team, target):
+		aim_at = _lead_point(target)
+	var traverse := deg_to_rad(float(def["traverse"]))
+	if not manned("commander"):
+		traverse *= 0.0
+	if turret_jammed:
+		traverse = 0.0
+	if aim_at != null:
+		var local: Vector3 = global_transform.affine_inverse() * aim_at
+		var piv := _turret_pivot_local() + Vector3(0, 0.35, 0)
+		var rel := local - piv
+		var want_yaw := atan2(-rel.x, -rel.z)
+		var horiz := Vector2(rel.x, rel.z).length()
+		var want_pitch := clampf(atan2(rel.y, horiz), deg_to_rad(-8.0), deg_to_rad(20.0))
+		var dy := wrapf(want_yaw - turret_yaw, -PI, PI)
+		turret_yaw = wrapf(turret_yaw + clampf(dy, -traverse * delta, traverse * delta), -PI, PI)
+		gun_pitch = move_toward(gun_pitch, want_pitch, deg_to_rad(8.0) * delta)
+		if turret_jammed and absf(dy) > 0.05 and can_move() and not is_moving():
+			_turn_toward(heading + dy, delta)
+		aim_time -= delta
+		if OS.get_cmdline_user_args().has("--debug-tanks") and Engine.get_physics_frames() % 30 == 0:
+			print("[tank] %s t=%.0f tgt=%s d=%.0f yawerr=%.3f pitcherr=%.3f aim_time=%.1f loaded=%s reload=%.1f speed=%.1f halt=%.1f gunner=%s" % [display_name, battle.sim_time, target.display_name, global_position.distance_to(target.global_position), wrapf(want_yaw - turret_yaw, -PI, PI), want_pitch - gun_pitch, aim_time, loaded, reload_left, speed, halt_timer, manned("commander")])
+		var on_target := absf(wrapf(want_yaw - turret_yaw, -PI, PI)) < 0.012 and absf(want_pitch - gun_pitch) < 0.01
+		var main_gun_job: bool = target.has_method("is_tank") or (loaded == "HE" and global_position.distance_to(target.global_position) > 60.0)
+		if target.has_method("is_tank"):
+			blocked_time = 0.0 if clear_shot else blocked_time + delta
+		if on_target and main_gun_job and (clear_shot or not target.has_method("is_tank")) and aim_time <= 0.0 and loaded != "" and gun_state < 2 and manned("commander"):
+			if is_moving():
+				halt_timer = 3.0  # short halt to fire
+			elif absf(speed) < 0.3:
+				_fire_main(aim_at)
+	else:
+		# Nothing to shoot: turret back to the front, slowly.
+		turret_yaw = move_toward(turret_yaw, 0.0, traverse * 0.4 * delta)
+		gun_pitch = move_toward(gun_pitch, 0.0, deg_to_rad(4.0) * delta)
+
+
+## Where to point the gun: the target's centre, plus lead for movement and
+## the gunner's estimate of the drop at his estimate of the range.
+func _lead_point(e) -> Vector3:
+	var p: Vector3 = e.aim_point() if e.has_method("is_tank") else e.global_position + Vector3(0.0, 0.4 if loaded == "HE" else 0.9, 0.0)
+	if e.has_method("is_tank"):
+		p = _tank_aim(e)
+	var d := muzzle_position().distance_to(p)
+	var v := _round_velocity(loaded if loaded != "" else want_round)
+	var t := d / v
+	if e.has_method("is_tank") and e.is_moving():
+		var lead: Vector3 = e.hull_forward() * e.speed * t * randf_range(0.6, 1.2)
+		p += lead
+	var est := d * (1.0 + range_error)
+	var te := est / v
+	p.y += 0.5 * GRAVITY * te * te
+	return p
+
+
+## Pick a part of the enemy tank the gun can actually see: hull (or the tracks,
+## if the gun cannot get through), else the turret when the hull is hidden by the ground.
+func _tank_aim(e) -> Vector3:
+	var cands: Array = []
+	if not _can_penetrate(e, global_position.distance_to(e.global_position)):
+		cands.append(_track_aim(e))
+	cands.append(e.aim_point())
+	var tp: Array = e.def["turret"]["pos"]
+	var ts: Array = e.def["turret"]["size"]
+	cands.append(e.global_transform * Vector3(tp[0], float(tp[1]) + float(ts[1]) * 0.45, tp[2]))
+	# Hull down: only the top of the turret shows over the crest.
+	cands.append(e.global_transform * Vector3(tp[0], float(tp[1]) + float(ts[1]) * 0.8, tp[2]))
+	var from := muzzle_position()
+	for c in cands:
+		if _clear_to(from, c, e):
+			clear_shot = true
+			return c
+	clear_shot = false
+	if OS.get_cmdline_user_args().has("--debug-clear") and Engine.get_physics_frames() % 60 == 0:
+		var q := PhysicsRayQueryParameters3D.create(from, cands[cands.size() - 1], MASK_WORLD | MASK_VEHICLE, [get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		print("[clear] %s -> %s from=%s to=%s hit=%s at=%s me=%s" % [display_name, e.display_name, from.snapped(Vector3.ONE * 0.1), (cands[cands.size() - 1] as Vector3).snapped(Vector3.ONE * 0.1), hit.get("collider"), (hit.get("position", Vector3.ZERO) as Vector3).snapped(Vector3.ONE * 0.1), global_position.snapped(Vector3.ONE * 0.1)])
+	return cands[cands.size() - 1]
+
+
+func _clear_to(from: Vector3, to: Vector3, e) -> bool:
+	var ex: Array[RID] = [get_rid()]
+	var q := PhysicsRayQueryParameters3D.create(from, to, MASK_WORLD | MASK_VEHICLE, ex)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.is_empty() or hit["collider"] == e
+
+
+func _track_aim(e) -> Vector3:
+	var L: float = e.def["length"]
+	var W: float = e.def["width"]
+	var tt: float = e.def["track_top"]
+	var best: Vector3 = e.aim_point()
+	var best_d := INF
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var lp := Vector3(sx * (W * 0.5 - 0.22), tt * 0.5, sz * L * 0.5)
+			var gp: Vector3 = e.global_transform * lp
+			var d: float = gp.distance_to(global_position)
+			if d < best_d:
+				best_d = d
+				best = gp
+	return best
+
+
+func _round_velocity(r: String) -> float:
+	var am: Dictionary = def["gun"]["ammo"]
+	if am.has(r):
+		return float(am[r]["velocity"])
+	return 700.0
+
+
+func _fire_main(aim_at: Vector3) -> void:
+	var muzzle := muzzle_position()
+	var dir := (aim_at - muzzle).normalized()
+	# Dispersion in mrad: the gun itself, the gunner, his state and the sight.
+	var sigma: float = float(def["gun"]["dispersion"]) + 0.3 + (1.0 - experience) * 1.2
+	var g = _crew_at("commander")
+	if g != null and g["health"] < 50.0:
+		sigma *= 1.5
+	if vision_damage.get("gunsight", 0) >= 1:
+		sigma *= 1.5 + vision_damage["gunsight"] * 0.5
+	if gun_state == 1:
+		sigma *= 1.6
+	if target != null and target.is_moving():
+		sigma *= 1.6
+	var yaw := randfn(0.0, sigma) * 0.001
+	var pitch := randfn(0.0, sigma) * 0.001
+	dir = dir.rotated(Vector3.UP, yaw)
+	var right := dir.cross(Vector3.UP)
+	if right.length() > 0.01:
+		dir = dir.rotated(right.normalized(), pitch)
+	var am: Dictionary = def["gun"]["ammo"][loaded]
+	var loaded_dbg := loaded
+	var s = Shell.new()
+	battle.world_root.add_child(s)
+	s.setup(battle, self, muzzle, dir * float(am["velocity"]), loaded, am, float(def["gun"]["caliber"]))
+	if OS.get_cmdline_user_args().has("--debug-shots") and target != null and target.has_method("is_tank"):
+		var me := display_name
+		var tn: String = target.display_name
+		var dist := global_position.distance_to(target.global_position)
+		var tmov: bool = target.is_moving()
+		var mymov := is_moving()
+		var tgt_node = target
+		var aim_rel: Vector3 = target.global_transform.affine_inverse() * aim_at
+		s.on_result = func(r):
+			var imp: Vector3 = s.global_position
+			var irel: Vector3 = tgt_node.global_transform.affine_inverse() * imp if is_instance_valid(tgt_node) else Vector3.ZERO
+			print("[shot] %s -> %s d=%.0f %s target_moving=%s me_moving=%s => %s aim_local=%s impact_local=%s" % [me, tn, dist, loaded_dbg, tmov, mymov, r.get("result", "?"), aim_rel.snapped(Vector3(0.1,0.1,0.1)), irel.snapped(Vector3(0.1,0.1,0.1))])
+	battle.on_tank_fired(self, muzzle, dir)
+	loaded = ""
+	reload_left = float(def["gun"]["reload"])
+	last_fired_time = battle.sim_time
+	shots_at_target += 1
+	# Watching the fall of shot: the next estimate is better.
+	range_error *= randf_range(0.2, 0.5)
+	if target != null and target.has_method("is_tank"):
+		want_round = "AP"
+
+
+## Coax MG (follows the turret) and hull MG (follows the hull) against infantry.
+func _machine_guns(delta: float) -> void:
+	coax_cool -= delta
+	hull_cool -= delta
+	if not coax_def.is_empty() and mg_target != null and is_instance_valid(mg_target) and mg_target.is_active() \
+			and manned("commander") and battle.is_visible_to(team, mg_target) and coax_ammo > 0:
+		var to: Vector3 = mg_target.aim_point() - global_position
+		var d := to.length()
+		if d < float(coax_def["range"]) and turret_forward().dot(to.normalized()) > 0.995 and coax_cool <= 0.0:
+			_fire_mg(coax_def, muzzle_position() - turret_forward() * float(def["muzzle"]) * 0.6, mg_target)
+			coax_ammo -= 1
+			coax_burst -= 1
+			if coax_burst <= 0:
+				coax_burst = int(coax_def["burst"])
+				coax_cool = float(coax_def["burst_pause"]) * randf_range(0.8, 1.5)
+			else:
+				coax_cool = float(coax_def["interval"])
+	if hull_def.is_empty() or not manned("radio") or hull_ammo <= 0 or hull_cool > 0.0:
+		return
+	if hull_target == null or not is_instance_valid(hull_target) or not hull_target.is_active() or not battle.is_visible_to(team, hull_target):
+		hull_target = null
+		var best_d := float(hull_def["range"])
+		for e in battle.visible_enemies(team):
+			var to2: Vector3 = e.global_position - global_position
+			var d2 := to2.length()
+			to2.y = 0.0
+			if d2 < best_d and hull_forward().dot(to2.normalized()) > 0.85 \
+					and battle.has_los(_hull_mg_pos(), e.aim_point(), [get_rid()]):
+				best_d = d2
+				hull_target = e
+		if hull_target == null:
+			hull_cool = 0.8
+			return
+	_fire_mg(hull_def, _hull_mg_pos(), hull_target)
+	hull_ammo -= 1
+	hull_burst -= 1
+	if hull_burst <= 0:
+		hull_burst = int(hull_def["burst"])
+		hull_cool = float(hull_def["burst_pause"]) * randf_range(0.8, 1.6)
+	else:
+		hull_cool = float(hull_def["interval"])
+
+
+func _hull_mg_pos() -> Vector3:
+	var L: float = def["length"]
+	var hh: float = def["hull_height"]
+	return global_transform * Vector3(-0.48, hh - 0.28, -L * 0.17 - 0.7)
+
+
+func _fire_mg(w: Dictionary, origin: Vector3, e) -> void:
+	weapon = w
+	var spread: float = float(w["spread"]) * (1.3 - experience * 0.5)
+	if is_moving():
+		spread *= 2.2
+	if buttoned:
+		spread *= 2.0  # aiming through a slit or the MG's own small sight
+	battle.fire_shot(self, origin, e.aim_point(), spread)
+	last_fired_time = battle.sim_time
+
+
+func on_kill() -> void:
+	kills += 1
+
+
+# ---------------------------------------------------------------- damage
+
+## Collision point -> which plate was hit, how thick and how steep along the shell's path.
+func hit_info(point: Vector3, normal: Vector3, dir: Vector3) -> Dictionary:
+	var inv := global_transform.affine_inverse()
+	var lp: Vector3 = inv * point
+	var hh: float = def["hull_height"]
+	var part := "turret" if lp.y > hh + 0.02 else "hull"
+	var frame: Basis = global_transform.basis
+	if part == "turret":
+		frame = frame * Basis(Vector3.UP, turret_yaw)
+	var fi := frame.inverse()
+	var ln: Vector3 = (fi * normal).normalized()
+	var ld: Vector3 = (fi * dir).normalized()
+	var facet := "side"
+	if ln.y > 0.7:
+		facet = "top"
+	elif ln.y < -0.7:
+		facet = "bottom"
+	elif absf(ln.z) >= absf(ln.x):
+		facet = "front" if ln.z < 0.0 else "rear"
+	var plate: Array = def["armor"][part][facet]
+	var t := float(plate[0])
+	var s := deg_to_rad(float(plate[1]))
+	var n_eff := Vector3.UP
+	match facet:
+		"front":
+			n_eff = Vector3(0.0, sin(s), -cos(s))
+		"rear":
+			n_eff = Vector3(0.0, sin(s), cos(s))
+		"side":
+			n_eff = Vector3(signf(ln.x) * cos(s), sin(s), 0.0)
+		"bottom":
+			n_eff = Vector3.DOWN
+	var cos_t := clampf(-ld.dot(n_eff), 0.0, 1.0)
+	# Track zone: low on the side, or the corners of the nose and tail.
+	var W: float = def["width"]
+	var track := false
+	if part == "hull" and lp.y < float(def["track_top"]) + 0.1:
+		if facet == "side" or absf(lp.x) > W * 0.5 - 0.45:
+			track = true
+	# Mantlet: the centre of the turret front.
+	var tlp := _turret_pivot_local()
+	var mantlet := part == "turret" and facet == "front" and absf((Basis(Vector3.UP, -turret_yaw) * (lp - tlp)).x) < 0.3
+	return {"local": lp, "dir": (inv.basis * dir).normalized(), "part": part, "facet": facet,
+		"thick": t, "cos": cos_t, "angle": rad_to_deg(acos(cos_t)), "track": track, "mantlet": mantlet,
+		"side": 0 if lp.x < 0.0 else 1}
+
+
+## A shell hit. Returns a dictionary: result = ricochet / nonpen / pen (+ details for the log).
+func shell_hit(point: Vector3, normal: Vector3, dir: Vector3, shell) -> Dictionary:
+	var info := hit_info(point, normal, dir)
+	var pen: float = shell.current_pen()
+	var cal: float = shell.caliber
+	var kind_s: String = shell.round_kind
+	hits_taken += 1
+	last_hit_time = battle.sim_time
+	var res := {"result": "nonpen", "facet": "%s %s" % [info["part"], info["facet"]], "angle": info["angle"], "eff": 0.0, "pen": pen}
+	if state != "active":
+		res["result"] = "wreck"
+		_wreck_hit(shell)
+		return res
+	if info["track"]:
+		var p_break := 0.85 if kind_s == "AP" else 0.65
+		if not track_broken[info["side"]] and randf() < p_break:
+			_break_track(info["side"])
+			res["track"] = true
+		pen -= 10.0  # road wheels and track links soak part of it
+	var t: float = info["thick"]
+	var angle: float = info["angle"]
+	var overmatch := cal / maxf(t, 1.0)
+	var p_rico := 0.0
+	if angle > 72.0:
+		p_rico = 1.0
+	elif angle > 55.0:
+		p_rico = (angle - 55.0) / 17.0
+	if overmatch > 2.5:
+		p_rico *= 0.25
+	elif overmatch > 1.6:
+		p_rico *= 0.6
+	if kind_s != "HE" and randf() < p_rico:
+		res["result"] = "ricochet"
+		battle.log_tank_hit(shell, self, res)
+		_shock(2.0, 3.0)
+		return res
+	var eff := t / maxf(info["cos"], 0.05)
+	res["eff"] = eff
+	var roll := pen * randfn(1.0, 0.05)
+	if roll > eff:
+		res["result"] = "pen"
+		pens_taken += 1
+		battle.log_tank_hit(shell, self, res)
+		_penetration(info, roll - eff, cal, shell)
+	else:
+		battle.log_tank_hit(shell, self, res)
+		_non_penetration(info, kind_s, cal)
+	return res
+
+
+func _non_penetration(info: Dictionary, kind_s: String, cal: float) -> void:
+	_shock(1.5, 5.0)
+	if info["mantlet"] and randf() < (0.35 if kind_s == "AP" else 0.2):
+		_damage_gun(1)
+	var lp: Vector3 = info["local"]
+	for v in def.get("vision", []):
+		var vp := _rotate_turret(Vector3(v["pos"][0], v["pos"][1], v["pos"][2])) if float(v["pos"][1]) > float(def["hull_height"]) - 0.05 else Vector3(v["pos"][0], v["pos"][1], v["pos"][2])
+		if vp.distance_to(lp) < (0.9 if kind_s == "HE" else 0.5) and randf() < 0.5:
+			_damage_vision(v["id"])
+	if kind_s == "HE" and not buttoned:
+		var cdr = _crew_at("commander")
+		if cdr != null and randf() < 0.25:
+			_wound(cdr, randf_range(30.0, 90.0), "shell splinters")
+
+
+## Inside the hull: the shell's path, the burst of its filler, and spall.
+func _penetration(info: Dictionary, residual: float, cal: float, shell) -> void:
+	var entry: Vector3 = info["local"]
+	var dir: Vector3 = info["dir"]
+	var t: float = info["thick"]
+	_shock(4.0, 22.0 + randf() * 15.0)
+	var kind_s: String = shell.round_kind
+	if info["mantlet"]:
+		_damage_gun(2 if randf() < 0.6 else 1)
+	if kind_s == "HE":
+		# A small HE round through thin plate: blast and fragments right behind it.
+		_burst(entry + dir * 0.3, 1.4, 90.0, 0.4, shell)
+		_spall(entry, dir, 3, 1.8, shell)
+		return
+	var travel := clampf(1.0 + residual / 8.0, 1.0, float(def["length"]))
+	_shell_path(entry, dir, travel, shell)
+	var filler := float(shell.ammo_def.get("filler", 0.0))
+	if filler > 0.0:
+		var at := entry + dir * minf(travel, randf_range(0.5, 1.3))
+		_burst(at, 1.3 + filler, 140.0 * filler + 40.0, 0.55 * filler + 0.2, shell)
+	_spall(entry, dir, 3 + int(t / 8.0), 2.3, shell)
+	if state == "active" and crew_alive() == 0:
+		_knock_out("crew killed", shell.shooter)
+
+
+func _shell_path(entry: Vector3, dir: Vector3, length: float, shell) -> void:
+	var hits: Array = []
+	for c in crew:
+		if not c["alive"]:
+			continue
+		var d := _seg_box(entry, dir, length, _crew_pos(c), Vector3(0.5, 0.8, 0.5))
+		if d >= 0.0:
+			hits.append([d, c])
+	for m in modules:
+		var d2 := _seg_box(entry, dir, length, _module_pos(m), m["size"])
+		if d2 >= 0.0:
+			hits.append([d2, m])
+	hits.sort_custom(func(a, b): return a[0] < b[0])
+	for h in hits:
+		var x = h[1]
+		if x.has("title"):
+			_wound(x, randf_range(110.0, 220.0), "the shell", shell.shooter)
+		else:
+			_damage_module(x, 2, 0.8, shell)
+
+
+func _burst(at: Vector3, radius: float, dmg: float, mod_chance: float, shell) -> void:
+	for c in crew:
+		if not c["alive"]:
+			continue
+		var d := _crew_pos(c).distance_to(at)
+		if d < radius:
+			_wound(c, dmg * (1.0 - d / radius) * randf_range(0.6, 1.3), "the burst", shell.shooter)
+	for m in modules:
+		if _module_pos(m).distance_to(at) < radius * 0.8 and randf() < mod_chance:
+			_damage_module(m, 2 if randf() < 0.5 else 1, 0.55, shell)
+
+
+func _spall(entry: Vector3, dir: Vector3, n: int, length: float, shell) -> void:
+	for i in range(n):
+		var d := dir
+		var axis := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
+		d = d.rotated(axis, randf_range(0.0, deg_to_rad(35.0))).rotated(dir, randf() * TAU).normalized()
+		var best_d := INF
+		var best = null
+		for c in crew:
+			if not c["alive"]:
+				continue
+			var hd := _seg_box(entry, d, length, _crew_pos(c), Vector3(0.45, 0.75, 0.45))
+			if hd >= 0.0 and hd < best_d:
+				best_d = hd
+				best = c
+		for m in modules:
+			var hm := _seg_box(entry, d, length, _module_pos(m), m["size"])
+			if hm >= 0.0 and hm < best_d:
+				best_d = hm
+				best = m
+		if best == null:
+			continue
+		if best.has("title"):
+			_wound(best, randf_range(20.0, 60.0), "spall", shell.shooter if shell != null else null)
+		elif randf() < 0.3:
+			_damage_module(best, 1, 0.3, shell)
+
+
+func _crew_pos(c: Dictionary) -> Vector3:
+	var p: Vector3 = c["pos"]
+	if p.y > float(def["hull_height"]) - 0.1:
+		return _rotate_turret(p)
+	return p
+
+
+func _module_pos(m: Dictionary) -> Vector3:
+	var p: Vector3 = m["pos"]
+	if p.y > float(def["hull_height"]) - 0.1:
+		return _rotate_turret(p)
+	return p
+
+
+## Distance along the segment to the box, or -1 if it misses (slab test).
+static func _seg_box(o: Vector3, d: Vector3, length: float, c: Vector3, size: Vector3) -> float:
+	var tmin := 0.0
+	var tmax := length
+	var lo := c - size * 0.5
+	var hi := c + size * 0.5
+	for a in range(3):
+		if absf(d[a]) < 0.00001:
+			if o[a] < lo[a] or o[a] > hi[a]:
+				return -1.0
+		else:
+			var t1 := (lo[a] - o[a]) / d[a]
+			var t2 := (hi[a] - o[a]) / d[a]
+			if t1 > t2:
+				var tt := t1
+				t1 = t2
+				t2 = tt
+			tmin = maxf(tmin, t1)
+			tmax = minf(tmax, t2)
+			if tmin > tmax:
+				return -1.0
+	return tmin
+
+
+func _wound(c: Dictionary, dmg: float, what: String, by = null) -> void:
+	if not c["alive"]:
+		return
+	c["health"] -= dmg
+	if c["health"] <= 0.0:
+		c["health"] = 0.0
+		c["alive"] = false
+		battle.stats["crew_killed"][team] += 1
+		battle.log_event("%s: %s (%s) killed by %s" % [display_name, c["name"], c["title"].to_lower(), what])
+		nerve -= 15.0
+		if by != null and is_instance_valid(by) and by.team != team:
+			by.on_kill()
+	else:
+		battle.log_event("%s: %s (%s) wounded by %s" % [display_name, c["name"], c["title"].to_lower(), what])
+		nerve -= 6.0
+
+
+func _damage_module(m: Dictionary, level: int, fire_mult: float, shell) -> void:
+	var before: int = m["state"]
+	m["state"] = maxi(before, level)
+	var changed: bool = m["state"] > before
+	var id: String = m["id"]
+	var shooter = shell.shooter if shell != null and is_instance_valid(shell.shooter) else null
+	match id:
+		"engine":
+			if changed:
+				battle.log_event("%s: engine %s" % [display_name, "destroyed" if m["state"] == 2 else "damaged"])
+			if randf() < (0.35 if m["state"] == 2 else 0.12) * fire_mult * 1.3:
+				_start_fire("engine", shooter)
+		"fuel":
+			if changed:
+				battle.log_event("%s: fuel tank hit" % display_name)
+			if randf() < 0.65 * fire_mult + 0.15:
+				_start_fire("fuel", shooter)
+		"ammo":
+			if changed:
+				battle.log_event("%s: ammunition rack hit" % display_name)
+			if state == "knocked_out" and fate == "ammunition explosion":
+				return
+			if randf() < 0.3 * fire_mult + 0.05:
+				_cook_off(shooter)
+			elif randf() < 0.3:
+				_start_fire("ammunition", shooter)
+		"transmission":
+			if changed:
+				battle.log_event("%s: transmission %s" % [display_name, "wrecked" if m["state"] == 2 else "damaged"])
+		"gun":
+			_damage_gun(m["state"])
+		"radio_set":
+			if before == 0:
+				battle.log_event("%s: radio destroyed" % display_name)
+
+
+func _damage_gun(level: int) -> void:
+	if level <= gun_state:
+		return
+	gun_state = level
+	for m in modules:
+		if m["id"] == "gun":
+			m["state"] = maxi(m["state"], level)
+	battle.log_event("%s: main gun %s" % [display_name, "destroyed" if level >= 2 else "damaged"])
+	if level >= 2:
+		loaded = ""
+		reload_left = 0.0
+	if randf() < 0.25 and not turret_jammed:
+		turret_jammed = true
+		battle.log_event("%s: turret ring jammed" % display_name)
+
+
+func _damage_vision(id: String) -> void:
+	if vision_damage.get(id, 0) >= 2:
+		return
+	vision_damage[id] = vision_damage.get(id, 0) + 1
+	var what := {"driver": "driver's visor", "commander": "commander's vision blocks", "gunsight": "gun sight"}
+	battle.log_event("%s: %s %s" % [display_name, what.get(id, id), "smashed" if vision_damage[id] >= 2 else "cracked"])
+
+
+func _break_track(side: int) -> void:
+	track_broken[side] = true
+	track_repair = 0.0
+	model.break_track(side)
+	battle.log_event("%s: %s track broken - immobilised!" % [display_name, "left" if side == 0 else "right"])
+	stop()
+
+
+func _shock(t: float, nerve_loss: float) -> void:
+	shock_timer = maxf(shock_timer, t)
+	nerve -= nerve_loss * (1.2 - experience * 0.5)
+
+
+func _start_fire(where: String, by) -> void:
+	if on_fire:
+		return
+	on_fire = true
+	fire_left = randf_range(40.0, 90.0)
+	battle.log_event("%s is on fire! (%s)" % [display_name, where])
+	fire_fx = battle.fx.fire(self, Vector3(0.0, float(def["hull_height"]) + 0.1, float(def["length"]) * 0.25))
+	if state == "active":
+		_bail_out("fire", by)
+
+
+func _cook_off(by) -> void:
+	if fate == "ammunition explosion":
+		return
+	battle.log_event("%s: AMMUNITION COOKS OFF!" % display_name)
+	for c in crew:
+		if c["alive"] and not c["out"]:
+			c["alive"] = false
+			c["health"] = 0.0
+			battle.stats["crew_killed"][team] += 1
+	var p: Vector3 = global_transform * (_turret_pivot_local() + Vector3(0, 0.4, 0))
+	battle.fx.explosion(p)
+	battle.fx.explosion(p + Vector3(0.0, 0.8, 0.0))
+	battle.sound.play("explosion", p, 10.0)
+	battle.blast(p, {"damage": 120.0, "radius": 8.0, "suppress_radius": 25.0}, team, null, self)
+	if turret_shape != null:
+		turret_shape.disabled = true
+	battle.fx.throw_turret(model, self)
+	on_fire = true
+	fire_left = randf_range(60.0, 120.0)
+	if fire_fx == null:
+		fire_fx = battle.fx.fire(self, Vector3(0.0, float(def["hull_height"]) + 0.2, 0.0))
+	if state != "knocked_out":
+		_knock_out("ammunition explosion", by)
+
+
+func _update_fire(delta: float) -> void:
+	if not on_fire:
+		return
+	fire_left -= delta
+	model.scorch(clampf(1.0 - fire_left / 60.0, 0.0, 0.85) + 0.1)
+	for c in crew:
+		if c["alive"] and not c["out"]:
+			c["health"] -= 12.0 * delta
+			if c["health"] <= 0.0:
+				c["alive"] = false
+				battle.stats["crew_killed"][team] += 1
+				battle.log_event("%s: %s burns to death" % [display_name, c["name"]])
+	if state != "knocked_out" and randf() < 0.012 * delta * 30.0 / 30.0:
+		_cook_off(null)
+		return
+	if fire_left <= 0.0:
+		on_fire = false
+		if fire_fx != null:
+			fire_fx.queue_free()
+			fire_fx = null
+		if smoke_fx == null:
+			smoke_fx = battle.fx.smoke_column(self, Vector3(0.0, float(def["hull_height"]), 0.0))
+
+
+## Small-arms fire: sparks, the crew buttons up, and vision slits can be smashed.
+func bullet_hit(point: Vector3, dir: Vector3, shooter) -> void:
+	last_smallarms = battle.sim_time
+	battle.fx.sparks(point, -dir)
+	if state != "active":
+		return
+	var lp: Vector3 = global_transform.affine_inverse() * point
+	if not buttoned:
+		var cv := _rotate_turret(Vector3(0.0, 0.0, 0.0))
+		for v in def.get("vision", []):
+			if v["id"] == "commander":
+				cv = _rotate_turret(Vector3(v["pos"][0], v["pos"][1], v["pos"][2]))
+		if lp.distance_to(cv) < 0.55 and randf() < 0.45:
+			var cdr = _crew_at("commander")
+			if cdr != null:
+				_wound(cdr, randf_range(60.0, 130.0), shooter.display_name if shooter != null and is_instance_valid(shooter) else "a bullet", shooter)
+				buttoned = true
+				return
+	for v in def.get("vision", []):
+		var vp := Vector3(v["pos"][0], v["pos"][1], v["pos"][2])
+		if vp.y > float(def["hull_height"]) - 0.05:
+			vp = _rotate_turret(vp)
+		if lp.distance_to(vp) < 0.3 and randf() < 0.3:
+			_damage_vision(v["id"])
+			return
+
+
+## Blast next to the tank (grenade, bundle charge, HE shell on the ground).
+func blast_hit(p: Vector3, def_b: Dictionary, by) -> void:
+	if state != "active":
+		return
+	var inv := global_transform.affine_inverse()
+	var lp: Vector3 = inv * p
+	var L: float = def["length"]
+	var W: float = def["width"]
+	var hh: float = def["hull_height"]
+	# Distance from the blast to the hull box.
+	var q := Vector3(clampf(lp.x, -W * 0.5, W * 0.5), clampf(lp.y, 0.0, hh), clampf(lp.z, -L * 0.5, L * 0.5))
+	var gap := lp.distance_to(q)
+	var cpen := float(def_b.get("contact_pen", 3.0))
+	if gap > 1.6:
+		return
+	last_hit_time = battle.sim_time
+	var power := cpen * clampf(1.0 - gap / 1.6, 0.0, 1.0)
+	_shock(2.0, power * 1.5)
+	# Tracks: the charge goes off on or right beside the running gear.
+	if lp.y < float(def["track_top"]) + 0.4 and absf(lp.x) > W * 0.5 - 0.6 and power > 8.0 and randf() < 0.85:
+		var side := 0 if lp.x < 0.0 else 1
+		if not track_broken[side]:
+			_break_track(side)
+	# On the deck: the thin top plate over the engine.
+	if lp.y > hh - 0.2 and power > float(def["armor"]["hull"]["top"][0]):
+		battle.log_event("%s: charge blows in the engine deck" % display_name)
+		for m in modules:
+			if m["id"] == "engine" and absf(lp.z - m["pos"].z) < 1.6:
+				_damage_module(m, 2, 1.0, null)
+		_spall(q, Vector3.DOWN, 4, 1.6, null)
+	elif power > float(def["armor"]["hull"]["side"][0]) and absf(lp.x) >= W * 0.5 - 0.1:
+		battle.log_event("%s: charge breaches the side" % display_name)
+		_spall(q, Vector3(-signf(lp.x), 0, 0), 5, 2.0, null)
+	# Fragments and blast through open hatches and slits.
+	if power > 4.0:
+		for v in def.get("vision", []):
+			if _vision_global(v).distance_to(p) < 1.5 and randf() < 0.6:
+				_damage_vision(v["id"])
+	if not buttoned and power > 6.0:
+		var cdr = _crew_at("commander")
+		if cdr != null:
+			_wound(cdr, randf_range(20.0, 80.0), "the blast", by)
+
+
+## Burning liquid splashed on the tank.
+func molotov_hit(p: Vector3, by) -> void:
+	if state != "active":
+		return
+	var lp: Vector3 = global_transform.affine_inverse() * p
+	var L: float = def["length"]
+	var hh: float = def["hull_height"]
+	_shock(2.0, 12.0)
+	vision_damage["driver"] = maxi(vision_damage.get("driver", 0), 1)
+	if lp.z > L * 0.05 and lp.y > hh - 0.4:
+		# Over the engine deck: it runs through the louvres.
+		if randf() < 0.55:
+			battle.log_event("%s: burning fuel pours into the engine bay" % display_name)
+			_start_fire("engine bay", by)
+			return
+	elif not buttoned and lp.y > hh - 0.1 and randf() < 0.3:
+		var cdr = _crew_at("commander")
+		if cdr != null:
+			_wound(cdr, randf_range(40.0, 90.0), "burning fuel", by)
+	battle.log_event("%s is splashed with burning fuel" % display_name)
+	if randf() < 0.15:
+		_start_fire("hull", by)
+
+
+func _wreck_hit(shell) -> void:
+	if shell != null and shell.round_kind == "AP" and not on_fire and randf() < 0.1:
+		on_fire = true
+		fire_left = randf_range(30.0, 60.0)
+		fire_fx = battle.fx.fire(self, Vector3(0.0, float(def["hull_height"]), 0.0))
+
+
+# ---------------------------------------------------------------- crew decisions
+
+func _repair(delta: float) -> void:
+	if not (track_broken[0] or track_broken[1]) or crew_alive() < 2:
+		return
+	# Only when nobody is shooting at them: the crew has to get out to do it.
+	if battle.sim_time - last_hit_time < 12.0 or battle.sim_time - last_smallarms < 8.0 or _enemy_infantry_near(80.0):
+		return
+	track_repair += delta
+	if track_repair >= 35.0:
+		for side in range(2):
+			if track_broken[side]:
+				track_broken[side] = false
+				model.repair_track(side)
+		track_repair = 0.0
+		battle.log_event("%s: the crew has fixed the track" % display_name)
+
+
+func _check_bail() -> void:
+	if state != "active" or test_dummy:
+		return
+	var alive := crew_alive()
+	if alive == 0:
+		_knock_out("crew killed", null)
+		return
+	var reason := ""
+	if nerve < 12.0:
+		reason = "crew's nerve breaks"
+	elif not can_fire() and not can_move() and shock_timer <= 0.0:
+		reason = "can neither move nor fight"
+	elif alive == 1 and def["crew"].size() > 2:
+		reason = "only one man left"
+	if reason != "":
+		_bail_out(reason, null)
+
+
+func _bail_out(reason: String, by) -> void:
+	if state != "active":
+		return
+	if test_dummy:
+		return
+	state = "abandoned"
+	fate = reason
+	target = null
+	stop()
+	battle.log_event("%s: crew bails out (%s)" % [display_name, reason])
+	battle.on_tank_lost(self, by)
+	var hatch_y := float(def["hull_height"]) + 0.4
+	var side_dir := 1.0
+	var threat = battle.latest_threat_pos(team, global_position, 300.0, 30.0)
+	if threat != null:
+		var rel: Vector3 = global_transform.affine_inverse() * threat
+		side_dir = -signf(rel.x) if rel.x != 0.0 else 1.0
+	var k := 0
+	for c in crew:
+		if not c["alive"]:
+			continue
+		var off := Vector3(side_dir * (float(def["width"]) * 0.5 + 1.2), 0.0, -1.0 + k * 1.1)
+		var p: Vector3 = global_transform * off
+		p.y = hatch_y
+		battle.spawn_crewman(self, c, p)
+		c["out"] = true
+		k += 1
+	model.set_hatch_open(true, false)
+
+
+func _knock_out(reason: String, by) -> void:
+	if state == "knocked_out":
+		return
+	var was_active := state == "active"
+	state = "knocked_out"
+	fate = reason
+	target = null
+	stop()
+	battle.log_event("%s KNOCKED OUT (%s)" % [display_name, reason])
+	if was_active:
+		battle.on_tank_lost(self, by)
+	model.scorch(0.35)
+	if smoke_fx == null and not on_fire:
+		smoke_fx = battle.fx.smoke_column(self, Vector3(0.0, float(def["hull_height"]), 0.0))
+
+
+## For the armour test range: put everything back as new.
+func reset_for_test() -> void:
+	state = "active"
+	fate = ""
+	nerve = 100.0
+	track_broken = [false, false]
+	gun_state = 0
+	turret_jammed = false
+	on_fire = false
+	for c in crew:
+		c["alive"] = true
+		c["health"] = 100.0
+		c["seat"] = c["home"]
+		c["moving"] = 0.0
+		c["out"] = false
+	for m in modules:
+		m["state"] = 0
+	for k in vision_damage.keys():
+		vision_damage[k] = 0
+	if turret_shape != null:
+		turret_shape.disabled = false
+	if fire_fx != null:
+		fire_fx.queue_free()
+		fire_fx = null
+
+
+# ---------------------------------------------------------------- visuals
+
+func _build() -> void:
+	collision_layer = MASK_VEHICLE
+	collision_mask = 0
+	sync_to_physics = false
+	var L: float = def["length"]
+	var W: float = def["width"]
+	var hh: float = def["hull_height"]
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(W, hh - 0.15, L)
+	hull_shape = CollisionShape3D.new()
+	hull_shape.shape = bs
+	hull_shape.position = Vector3(0.0, (hh + 0.15) * 0.5, 0.0)
+	add_child(hull_shape)
+	var ts: Array = def["turret"]["size"]
+	var tb := BoxShape3D.new()
+	tb.size = Vector3(ts[0], ts[1], ts[2])
+	turret_shape = CollisionShape3D.new()
+	turret_shape.shape = tb
+	add_child(turret_shape)
+	model = TankModel.new()
+	add_child(model)
+	model.build(def, faction, number)
+	_sync_turret_shape()
+	ring = MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = maxf(L, W) * 0.55
+	tm.outer_radius = maxf(L, W) * 0.55 + 0.12
+	ring.mesh = tm
+	ring.scale = Vector3(1.0, 0.05, 1.0)
+	ring_mat = StandardMaterial3D.new()
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.albedo_color = Color(0.3, 1.0, 0.4)
+	ring.material_override = ring_mat
+	ring.position = Vector3(0.0, 0.1, 0.0)
+	ring.visible = false
+	add_child(ring)
+	status_label = Label3D.new()
+	status_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	status_label.no_depth_test = true
+	status_label.fixed_size = true
+	status_label.pixel_size = 0.0007
+	status_label.font_size = 30
+	status_label.outline_size = 8
+	status_label.position = Vector3(0.0, hh + 1.9, 0.0)
+	add_child(status_label)
+	engine_sound = AudioStreamPlayer3D.new()
+	engine_sound.stream = battle.sound.engine_stream()
+	engine_sound.unit_size = 10.0
+	engine_sound.max_distance = 220.0
+	engine_sound.volume_db = -6.0
+	add_child(engine_sound)
+	engine_sound.play()
+
+
+func _sync_turret_shape() -> void:
+	var ts: Array = def["turret"]["size"]
+	var piv := _turret_pivot_local()
+	turret_shape.transform = Transform3D(Basis(Vector3.UP, turret_yaw), piv) * Transform3D(Basis(), Vector3(0.0, float(ts[1]) * 0.5, 0.0))
+
+
+func set_seen(b: bool) -> void:
+	seen = b
+	visible = b or state != "active"
+
+
+func _update_visuals(_delta: float) -> void:
+	_sync_turret_shape()
+	model.set_aim(turret_yaw, gun_pitch)
+	var cdr_alive: bool = _crew_at("commander") != null and _crew_at("commander")["home"] == "commander"
+	if state == "active":
+		model.set_hatch_open(not buttoned, cdr_alive)
+	ring.visible = selected and state == "active"
+	if engine_sound != null:
+		if state == "active" and module_state("engine") < 2:
+			engine_sound.pitch_scale = 0.75 + absf(speed) * 0.05
+			engine_sound.volume_db = -8.0 + minf(6.0, absf(speed))
+		elif engine_sound.playing:
+			engine_sound.stop()
+	var show: bool = team == battle.player_team or seen
+	status_label.visible = show and (state == "active" or selected)
+	var col := Color(0.6, 0.9, 1.0) if team == battle.player_team else Color(1.0, 0.55, 0.45)
+	var txt := "%s  crew %d/%d" % [display_name, crew_alive(), crew.size()]
+	if state == "active":
+		var issues := status_text()
+		txt += "\n" + issues
+	else:
+		txt += "\n" + status_text()
+		col = Color(0.7, 0.7, 0.7)
+	status_label.text = txt
+	status_label.modulate = col

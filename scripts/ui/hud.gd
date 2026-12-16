@@ -4,7 +4,7 @@ extends CanvasLayer
 const HELP := """LMB select / drag box    RMB move (they take cover at the destination)
 RMB on a visible enemy: focus fire    G throw grenade at cursor (they also throw on their own)
 Z stand  X crouch  C prone  V auto posture    H hold position (no auto cover)
-1-3 select squad (twice: centre camera)   ` select all   ESC deselect
+1-3 select squad, 4-7 select tank (twice: centre camera)   ` select all   ESC deselect
 SPACE pause (orders work while paused)    WASD pan  Q/E rotate  wheel zoom
 F1 hide help    R restart"""
 
@@ -113,10 +113,31 @@ func _process(_delta: float) -> void:
 		lines.append("%s[%d] %-14s %2d in action  %d down  %d pinned  morale %3d" % [
 			mark, sq + 1, battle.squad_name(battle.player_team, sq), active, down, pinned,
 			int(mor / maxf(1.0, active))])
+	var tk_i := 0
+	for t in battle.tanks:
+		if t.team != battle.player_team:
+			continue
+		lines.append("%s[%d] %-14s crew %d/%d  AP %3d HE %3d  %s" % [">" if t.selected else " ", battle.squad_count + 1 + tk_i,
+			t.display_name, t.crew_alive(), t.crew.size(), t.ammo.get("AP", 0), t.ammo.get("HE", 0), t.status_text()])
+		tk_i += 1
 	if not battle.selected.is_empty() and battle.selected.size() <= 10:
 		lines.append("")
 		for s in battle.selected:
 			if not is_instance_valid(s):
+				continue
+			if s.has_method("is_tank"):
+				lines.append(" %s - %s, %s" % [s.display_name, s.def["name"], s.def["gun"]["name"]])
+				for c in s.crew:
+					var st := "KIA" if not c["alive"] else ("bailed out" if c["out"] else "HP %d%s" % [int(c["health"]), " (changing seats)" if c["moving"] > 0.0 else ""])
+					lines.append("   %-28s %-17s at %-9s %s" % [c["name"], c["title"], s._station_word(c["seat"]), st])
+				var mods: Array[String] = []
+				for m in s.modules:
+					if m["state"] > 0:
+						mods.append("%s %s" % [m["id"], "destroyed" if m["state"] == 2 else "damaged"])
+				for v in s.vision_damage.keys():
+					if s.vision_damage[v] > 0:
+						mods.append("%s vision %s" % [v, "smashed" if s.vision_damage[v] >= 2 else "cracked"])
+				lines.append("   Damage: %s   Nerve %d   %s" % [", ".join(mods) if not mods.is_empty() else "none", int(s.nerve), "buttoned up" if s.buttoned else "commander head-out"])
 				continue
 			lines.append(" %-27s %-9s HP %3d  %-7s %2d/%-3d G%d  Morale %3d  Supp %3d  %s" % [
 				s.display_name, s.role, int(s.health), s.weapon["name"].left(7),
@@ -135,3 +156,6 @@ func _process(_delta: float) -> void:
 	var start := maxi(0, ev.size() - 9)
 	log_label.text = "\n".join(PackedStringArray(ev.slice(start)))
 	log_label.position = Vector2(vs.x - log_label.size.x - 12, 10)
+	# Long lines would run over the help text: drop the log below it.
+	if help_label.visible and log_label.position.x < help_label.position.x + help_label.size.x + 16:
+		log_label.position.y = help_label.position.y + help_label.size.y + 10

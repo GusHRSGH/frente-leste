@@ -38,6 +38,8 @@ func build(faction: Dictionary, weapon_type: String, role: String) -> void:
 	var c: Array = faction["color"]
 	var hc: Array = faction["helmet"]
 	var soviet := String(faction.get("grenade", "")) == "rgd33"
+	if role == "crew":
+		c = faction.get("crew_color", c)
 	tunic_mat = _mat(Color(c[0], c[1], c[2]))
 	var trouser_mat := _mat(Color(c[0], c[1], c[2]).darkened(0.18))
 	var helmet_mat := _mat(Color(hc[0], hc[1], hc[2]))
@@ -100,7 +102,25 @@ func build(faction: Dictionary, weapon_type: String, role: String) -> void:
 	hm.position = Vector3(0.0, 0.08, 0.0)
 	head.add_child(hm)
 	var helmet := MeshInstance3D.new()
-	if soviet:
+	if role == "crew":
+		# Tank crews: the padded Soviet tanker's helmet, or the German side cap.
+		if soviet:
+			var pad := SphereMesh.new()
+			pad.radius = 0.14
+			pad.height = 0.28
+			pad.radial_segments = 8
+			pad.rings = 4
+			helmet.mesh = pad
+			helmet.position = Vector3(0.0, 0.1, 0.0)
+			helmet.scale = Vector3(1.0, 0.85, 1.05)
+			helmet_mat = _mat(Color(0.14, 0.12, 0.1))
+		else:
+			var sc := BoxMesh.new()
+			sc.size = Vector3(0.12, 0.08, 0.24)
+			helmet.mesh = sc
+			helmet.position = Vector3(0.0, 0.2, 0.0)
+			helmet_mat = _mat(Color(0.06, 0.06, 0.06))
+	elif soviet:
 		var cap := SphereMesh.new()
 		cap.radius = 0.15
 		cap.height = 0.3

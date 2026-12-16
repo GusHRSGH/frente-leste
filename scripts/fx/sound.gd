@@ -19,6 +19,8 @@ func _ready() -> void:
 	_streams["impact"] = _make_impact()
 	_streams["crack"] = _make_crack()
 	_streams["explosion"] = _make_explosion()
+	_streams["cannon"] = _make_cannon()
+	_streams["clang"] = _make_clang()
 	for i in range(POOL):
 		var p := AudioStreamPlayer3D.new()
 		p.unit_size = 12.0
@@ -150,6 +152,59 @@ func _make_explosion() -> AudioStreamWAV:
 		var attack := minf(1.0, t / 0.002)
 		s[i] = (bang + boom + tail) * attack
 	return _to_wav(s)
+
+
+## Tank gun: a hard, short crack with a heavy thump and a long rolling echo.
+func _make_cannon() -> AudioStreamWAV:
+	var n := int(1.6 * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in range(n):
+		var t := float(i) / RATE
+		var noise := randf_range(-1.0, 1.0)
+		lp += (noise - lp) * 0.6
+		lp2 += (noise - lp2) * 0.02
+		var crack := lp * exp(-t / 0.025)
+		var thump := sin(TAU * (60.0 - 20.0 * t) * t) * exp(-t / 0.12)
+		var tail := lp2 * 5.0 * exp(-t / 0.5)
+		s[i] = (crack * 1.2 + thump + tail) * minf(1.0, t / 0.001)
+	return _to_wav(s)
+
+
+## Steel on steel: a shell bouncing off or punching through armour.
+func _make_clang() -> AudioStreamWAV:
+	var n := int(0.6 * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in range(n):
+		var t := float(i) / RATE
+		var ring := sin(TAU * 1150.0 * t) * 0.6 + sin(TAU * 1730.0 * t) * 0.4 + sin(TAU * 2480.0 * t) * 0.25
+		var hit := randf_range(-1.0, 1.0) * exp(-t / 0.01)
+		s[i] = ring * exp(-t / 0.18) + hit
+	return _to_wav(s)
+
+
+var _engine: AudioStreamWAV
+
+
+## Engine idle/drive loop shared by all tanks (pitch follows speed).
+func engine_stream() -> AudioStreamWAV:
+	if _engine != null:
+		return _engine
+	var n := RATE
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var lp := 0.0
+	for i in range(n):
+		var t := float(i) / RATE
+		lp += (randf_range(-1.0, 1.0) - lp) * 0.05
+		var firing := pow(maxf(0.0, sin(TAU * 32.0 * t)), 6.0)  # cylinders firing, 32 Hz
+		var rumble := sin(TAU * 32.0 * t) * 0.4 + sin(TAU * 64.0 * t) * 0.2
+		s[i] = firing * 0.8 + rumble + lp * 2.0
+	_engine = _to_wav(s, true)
+	return _engine
 
 
 func _make_wind() -> AudioStreamWAV:

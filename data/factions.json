@@ -64,11 +64,19 @@
       },
       {
         "role": "rifleman",
-        "weapon": "kar98k"
+        "weapon": "kar98k",
+        "at": {
+          "item": "bundle_de",
+          "count": 1
+        }
       },
       {
         "role": "rifleman",
-        "weapon": "kar98k"
+        "weapon": "kar98k",
+        "at": {
+          "item": "bundle_de",
+          "count": 1
+        }
       },
       {
         "role": "rifleman",
@@ -101,12 +109,35 @@
       "panic": "Weg hier!",
       "surrender": "Nicht schiessen!",
       "low_ammo": "Munition!",
-      "retreat": "Zurück!"
+      "retreat": "Zurück!",
+      "tank": "Panzer!",
+      "at_throw": "Ladung!",
+      "bail": "Raus! Raus!",
+      "molotov": "Feuer!"
     },
     "squad_names": [
       "1. Gruppe",
       "2. Gruppe",
       "3. Gruppe"
+    ],
+    "tanks": [
+      "pz38t",
+      "pz38t_c"
+    ],
+    "crew_weapon": "p08",
+    "crew_ranks": {
+      "commander": "Lt.",
+      "default": "Gefr."
+    },
+    "crew_color": [
+      0.1,
+      0.1,
+      0.11
+    ],
+    "tank_numbers": [
+      211,
+      212,
+      213
     ]
   },
   "soviet": {
@@ -170,15 +201,27 @@
       },
       {
         "role": "assistant",
-        "weapon": "mosin"
+        "weapon": "mosin",
+        "at": {
+          "item": "bundle_su",
+          "count": 1
+        }
       },
       {
         "role": "rifleman",
-        "weapon": "mosin"
+        "weapon": "mosin",
+        "at": {
+          "item": "molotov",
+          "count": 2
+        }
       },
       {
         "role": "rifleman",
-        "weapon": "mosin"
+        "weapon": "mosin",
+        "at": {
+          "item": "molotov",
+          "count": 2
+        }
       },
       {
         "role": "rifleman",
@@ -211,12 +254,38 @@
       "panic": "Bezhim!",
       "surrender": "Ne streljajte!",
       "low_ammo": "Patrony!",
-      "retreat": "Otkhodim!"
+      "retreat": "Otkhodim!",
+      "tank": "Tanki!",
+      "at_throw": "Svyazka!",
+      "bail": "Iz mashiny!",
+      "molotov": "Butylka!"
     },
     "squad_names": [
       "1st Section",
       "2nd Section",
       "3rd Section"
+    ],
+    "tanks": [
+      "t26",
+      "t26",
+      "t26",
+      "bt7"
+    ],
+    "crew_weapon": "tt33",
+    "crew_ranks": {
+      "commander": "Lt.",
+      "default": "Kpl."
+    },
+    "crew_color": [
+      0.2,
+      0.22,
+      0.24
+    ],
+    "tank_numbers": [
+      14,
+      15,
+      16,
+      17
     ]
   },
   "year": 1941

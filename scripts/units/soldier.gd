@@ -84,6 +84,14 @@ var rescue_phase := ""
 var treat_left := 0.0
 var rescue_kind := "down"  # "down": drag and save a downed man; "patch": bandage a walking wounded
 # Sniper
+var at_item := ""  # anti-tank: "bundle_de", "bundle_su" or "molotov"
+var at_count := 0
+var throw_item := ""
+var at_target = null
+var hunt_crawl := false
+var tank_hunt = null
+var hunt_timer := 0.0
+var hunt_refused := {}
 var shots_since_move := 0
 var relocate_timer := 0.0
 
@@ -123,8 +131,11 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 	grenades = int(f.get("grenades_per_man", 1))
 	if role == "mg" or role == "sniper":
 		grenades = mini(grenades, 1)
-	if role == "medic":
+	if role == "medic" or role == "crew":
 		grenades = 0
+	if slot.has("at"):
+		at_item = slot["at"]["item"]
+		at_count = int(slot["at"]["count"])
 	throw_cooldown = randf_range(5.0, 15.0)
 	global_position = pos
 	home_x = pos.x
@@ -734,6 +745,12 @@ func _think(now: float) -> void:
 			return
 	if throw_windup > 0.0 or dazed_timer > 0.0 or diving:
 		return
+	if _avoid_tanks():
+		return
+	_tank_fear()
+	if _tank_hunt():
+		_choose_target(threats)
+		return
 	if _consider_grenade():
 		return
 	if role == "sniper" and _sniper_think(threats):
@@ -803,7 +820,10 @@ func _update_grenade_state(delta: float) -> void:
 	if throw_windup > 0.0:
 		throw_windup -= delta
 		if throw_windup <= 0.0:
-			_release_grenade()
+			if throw_item != "":
+				_release_at()
+			else:
+				_release_grenade()
 	if grenade_threat != null:
 		if not is_instance_valid(grenade_threat) or not grenade_threat.is_live():
 			grenade_threat = null
@@ -959,6 +979,193 @@ func _consider_grenade() -> bool:
 	return start_throw(best, false)
 
 
+# ---------------------------------------------------------------- against tanks
+
+## Nothing else to shoot: aim at a tank's vision slits (or its commander's head).
+## It cannot hurt the armour, but it blinds the crew and makes them button up.
+func _tank_slit_target():
+	if role == "medic" or role == "crew" or tank_hunt != null:
+		return null
+	if not (role == "mg" or role == "sniper" or squad_index % 2 == 0):
+		return null
+	if total_ammo() < int(weapon["mag"]) * 2:
+		return null
+	var rmax := 300.0 if role == "sniper" else 150.0
+	var best = null
+	var best_d := rmax
+	for t in battle.visible_enemy_tanks(team):
+		var d: float = global_position.distance_to(t.global_position)
+		if d < best_d and battle.has_los(eye_position(), t.vision_target(global_position)):
+			best_d = d
+			best = t
+	return best
+
+
+## A tank rolling at us: jump out of its way.
+func _avoid_tanks() -> bool:
+	for t in battle.tanks:
+		if not t.is_active() or absf(t.speed) < 1.0:
+			continue
+		var rel: Vector3 = global_position - t.global_position
+		rel.y = 0.0
+		var d := rel.length()
+		if d > 10.0:
+			continue
+		var fwd: Vector3 = t.hull_forward() * signf(t.speed)
+		fwd.y = 0.0
+		fwd = fwd.normalized()
+		var ahead := rel.dot(fwd)
+		var lateral := absf(rel.dot(fwd.cross(Vector3.UP)))
+		if ahead > 0.0 and lateral < float(t.def["width"]) * 0.5 + 1.5:
+			var side: Vector3 = fwd.cross(Vector3.UP) * (1.0 if rel.dot(fwd.cross(Vector3.UP)) >= 0.0 else -1.0)
+			for dist in [5.0, 3.5]:
+				var p: Vector3 = global_position + side * dist
+				if battle.grid.is_walkable_world(p) and battle.grid.segment_clear(global_position, p):
+					if order_move(p, false, false):
+						diving = true
+						return true
+	return false
+
+
+## Tank terror: an enemy tank close by, and nothing to fight it with.
+func _tank_fear() -> void:
+	var t = battle.nearest_enemy_tank(team, global_position, 60.0)
+	if t == null or at_count > 0:
+		return
+	var d: float = global_position.distance_to(t.global_position)
+	var prot: float = battle.cover.protection(current_cover(), [t.global_position])
+	if prot > 0.5:
+		return
+	morale -= (1.0 - d / 60.0) * 1.2 * (1.3 - experience * 0.6)
+	if d < 30.0:
+		add_suppression(5.0, t.global_position)
+
+
+## Men with a bundle charge or Molotov go after enemy tanks within reach:
+## they work around to the side or rear (away from the turret) and throw.
+func _tank_hunt() -> bool:
+	hunt_timer -= 0.35
+	if at_count <= 0 or role == "crew" or state == State.PANIC or state == State.RETREATING or is_pinned() or morale < 35.0 or hold_position:
+		tank_hunt = null
+		return false
+	var best = null
+	var best_d := 95.0
+	for t in battle.visible_enemy_tanks(team):
+		if hunt_refused.has(t) and battle.sim_time < float(hunt_refused[t]):
+			continue
+		var d: float = global_position.distance_to(t.global_position)
+		# Running across open ground at an escorted tank is suicide: wait for
+		# it to come close, or go after it when its infantry is not around.
+		if d > 65.0 and t != tank_hunt and _tank_escorted(t):
+			continue
+		if d < best_d:
+			best_d = d
+			best = t
+	if best == null:
+		tank_hunt = null
+		return false
+	if tank_hunt != best:
+		# Not everyone has the nerve to go after a tank.
+		if randf() > 0.3 + experience * 0.35 + (morale - 50.0) / 150.0:
+			hunt_refused[best] = battle.sim_time + 15.0
+			return false
+		tank_hunt = best
+		hunt_timer = 0.0
+		var gd: Dictionary = battle.grenade_defs.get(at_item, {})
+		battle.log_event("%s goes after %s with a %s" % [display_name, best.display_name, gd.get("name", at_item)])
+		say("tank", false)
+	var gd2: Dictionary = battle.grenade_defs.get(at_item, {})
+	var rmax := float(gd2.get("max_throw", 12.0)) - 1.5
+	var tp: Vector3 = best.global_position
+	var d2 := global_position.distance_to(tp)
+	if d2 <= rmax and d2 >= 3.0 and battle.has_los(eye_position(), best.deck_point(), [best.get_rid()]):
+		return _start_at_throw(best)
+	# Close in on the blind side: freeze in cover while the turret looks our way,
+	# and crawl the last stretch.
+	var watching := _tank_watching(best)
+	hunt_crawl = d2 < 45.0 and watching
+	if watching and d2 < 70.0 and current_cover() != null and not is_moving():
+		return true
+	if hunt_timer <= 0.0 or not is_moving():
+		hunt_timer = 2.5
+		var tf: Vector3 = best.turret_forward()
+		tf.y = 0.0
+		tf = tf.normalized()
+		var away := global_position - tp
+		away.y = 0.0
+		away = away.normalized()
+		var side := tf.cross(Vector3.UP)
+		if side.dot(away) < 0.0:
+			side = -side
+		var dir := (side + away - tf * 0.6).normalized()
+		var goal: Vector3 = battle.clamp_to_map(tp + dir * maxf(rmax - 4.0, 5.0))
+		var cp = battle.cover.find_cover(self, goal, 5.0, [tp], tp, battle)
+		if cp != null:
+			move_to_cover(cp, false)
+		else:
+			order_move(goal, false, false)
+	return true
+
+
+func _tank_watching(t) -> bool:
+	var to: Vector3 = global_position - t.global_position
+	to.y = 0.0
+	if to.length() < 0.5:
+		return true
+	to = to.normalized()
+	var tf: Vector3 = t.turret_forward()
+	tf.y = 0.0
+	return tf.normalized().dot(to) > 0.75
+
+
+func _tank_escorted(t) -> bool:
+	for o in battle.visible_enemies(team):
+		if o.has_method("is_tank"):
+			continue
+		if o.global_position.distance_to(t.global_position) < 30.0:
+			return true
+	return false
+
+
+func _start_at_throw(t) -> bool:
+	if throw_windup > 0.0 or dazed_timer > 0.0:
+		return false
+	stop()
+	at_target = t
+	throw_item = at_item
+	throw_target = t.deck_point()
+	throw_windup = 1.1 * (1.2 - experience * 0.4)
+	throw_windup_total = throw_windup
+	var to: Vector3 = t.global_position - global_position
+	to.y = 0.0
+	if to.length() > 0.1:
+		facing = to.normalized()
+	say("molotov" if at_item == "molotov" else "at_throw")
+	return true
+
+
+func _release_at() -> void:
+	var t = at_target
+	var aim := throw_target
+	var d := global_position.distance_to(aim)
+	var flight := 0.55 + d * 0.045
+	if t != null and is_instance_valid(t):
+		aim = t.deck_point() + t.hull_forward() * t.speed * flight * 0.8
+		d = global_position.distance_to(aim)
+	var sigma := 0.25 + d * (0.05 - experience * 0.025)
+	if is_pinned():
+		sigma *= 1.6
+	aim += Vector3(randfn(0.0, sigma), 0.0, randfn(0.0, sigma))
+	battle.spawn_at_item(self, throw_item, aim, flight)
+	battle.log_event("%s throws a %s at %s" % [display_name, battle.grenade_defs.get(throw_item, {}).get("name", throw_item), t.display_name if t != null and is_instance_valid(t) else "the tank"])
+	at_count -= 1
+	throw_item = ""
+	at_target = null
+	throw_cooldown = randf_range(4.0, 7.0)
+	if at_count <= 0:
+		tank_hunt = null
+
+
 func total_ammo() -> int:
 	return ammo_mag + ammo_reserve
 
@@ -1035,6 +1242,8 @@ func _choose_target(threats: Array) -> void:
 			best_score = score
 			best_lean = _lean_choice
 			best_stand = _stand_choice
+	if best == null:
+		best = _tank_slit_target()
 	if best != target:
 		aim_timer = float(weapon.get("aim", 0.5)) * (1.2 - experience * 0.5)
 		target = best
@@ -1180,6 +1389,8 @@ func _update_posture() -> void:
 	elif is_pinned():
 		var cp = current_cover()
 		want = Posture.CROUCH if cp != null and suppression < 90.0 else Posture.PRONE
+	elif tank_hunt != null and hunt_crawl and is_moving():
+		want = Posture.PRONE
 	elif forced_posture >= 0:
 		want = forced_posture
 	elif is_moving():
@@ -1210,7 +1421,7 @@ func _combat(delta: float, now: float) -> void:
 	var aim_at = null
 	var suppressing := false
 	if target != null and is_instance_valid(target) and target.is_active() and battle.is_visible_to(team, target):
-		aim_at = target.aim_point()
+		aim_at = target.vision_target(global_position) if target.has_method("is_tank") else target.aim_point()
 	elif suppress_pos != null:
 		aim_at = suppress_pos + Vector3(randf_range(-1.5, 1.5), randf_range(0.3, 1.2), randf_range(-1.5, 1.5))
 		suppressing = true
