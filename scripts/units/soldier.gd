@@ -1,0 +1,723 @@
+extends CharacterBody3D
+## One soldier: movement, posture, cover use, suppression, morale and firing.
+## Bullets are physical rays, so cover protects because it really blocks them.
+
+enum Posture { STAND, CROUCH, PRONE }
+enum State { IDLE, MOVING, IN_COVER, RETREATING, PANIC, DEAD, FLED }
+
+const MASK_UNITS := 2
+const POSTURE_HEIGHT := [1.8, 1.2, 0.5]
+const POSTURE_SPEED := [3.6, 1.9, 0.6]
+const POSTURE_ACCURACY := [1.0, 0.8, 0.6]
+const PINNED_AT := 65.0
+
+var battle
+var team := 0
+var squad_index := 0
+var faction: Dictionary = {}
+var display_name := ""
+var role := "rifleman"
+var weapon: Dictionary = {}
+var experience := 0.5
+var health := 100.0
+var wounded := false
+var morale := 80.0
+var base_morale := 80.0
+var suppression := 0.0
+var last_suppressed_time := -100.0
+var last_hit_time := -100.0
+var last_fired_time := -100.0
+var ammo_mag := 0
+var ammo_reserve := 0
+var posture: int = Posture.STAND
+var forced_posture := -1
+var state: int = State.IDLE
+var hold_position := false
+var selected := false
+var seen := true
+var kills := 0
+var home_x := 0.0
+
+var path := PackedVector3Array()
+var path_index := 0
+var take_cover_on_arrival := false
+var cover_point = null
+var pending_cover = null
+var auto_cover_cooldown := 0.0
+var target = null
+var focus_target = null
+var suppress_pos = null
+var burst_left := 1
+var fire_cooldown := 0.0
+var reload_timer := 0.0
+var aim_timer := 0.0
+var think_timer := 0.0
+var lean := Vector3.ZERO
+var lean_timer := 0.0
+var peek_stand := false
+var _lean_choice := Vector3.ZERO
+var _stand_choice := false
+var facing := Vector3(0, 0, -1)
+
+var col: CollisionShape3D
+var capsule: CapsuleShape3D
+var pivot: Node3D
+var body_mat: StandardMaterial3D
+var ring: MeshInstance3D
+var ring_mat: StandardMaterial3D
+
+
+func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, nm: String, pos: Vector3) -> void:
+	battle = b
+	team = t
+	squad_index = idx
+	faction = f
+	role = slot["role"]
+	weapon = w
+	display_name = nm
+	experience = randf_range(0.2, 0.8)
+	if role == "officer":
+		experience = randf_range(0.6, 0.9)
+	base_morale = 55.0 + experience * 35.0
+	morale = base_morale
+	ammo_mag = int(w["mag"])
+	ammo_reserve = int(w["reserve"])
+	burst_left = int(w["burst"])
+	global_position = pos
+	home_x = pos.x
+	facing = Vector3(1, 0, 0) if team == 0 else Vector3(-1, 0, 0)
+	think_timer = randf() * 0.4
+	_build()
+
+
+# ---------------------------------------------------------------- queries
+
+func is_alive() -> bool:
+	return state != State.DEAD
+
+
+func is_active() -> bool:
+	return state != State.DEAD and state != State.FLED
+
+
+func is_dead() -> bool:
+	return state == State.DEAD
+
+
+func is_moving() -> bool:
+	return path_index < path.size()
+
+
+func is_pinned() -> bool:
+	return suppression >= PINNED_AT and state != State.PANIC
+
+
+func body_height() -> float:
+	return POSTURE_HEIGHT[posture]
+
+
+func eye_position() -> Vector3:
+	return global_position + lean + Vector3(0.0, maxf(body_height() - 0.15, 0.35), 0.0)
+
+
+## Where the soldier looks from when observing (they pop up to look around).
+func observer_eye() -> Vector3:
+	var h := 0.35 if posture == Posture.PRONE else 1.6
+	return global_position + Vector3(0.0, h, 0.0)
+
+
+func aim_point() -> Vector3:
+	return global_position + lean + Vector3(0.0, body_height() * 0.6, 0.0)
+
+
+func head_position() -> Vector3:
+	return global_position + lean + Vector3(0.0, body_height() - 0.12, 0.0)
+
+
+func current_cover():
+	if cover_point != null and cover_point.pos.distance_to(global_position) < 0.8:
+		return cover_point
+	return battle.cover.point_near(global_position)
+
+
+func protection_against(threats: Array) -> float:
+	return battle.cover.protection(current_cover(), threats)
+
+
+## Multiplier on the distance at which enemies spot this soldier.
+func concealment_factor() -> float:
+	var f := 1.0
+	if posture == Posture.PRONE:
+		f *= 0.45
+	elif posture == Posture.CROUCH:
+		f *= 0.8
+	if current_cover() != null:
+		f *= 0.75
+	if is_moving():
+		f *= 1.2
+	return f
+
+
+func status_text() -> String:
+	match state:
+		State.DEAD:
+			return "KIA"
+		State.FLED:
+			return "Fled"
+		State.PANIC:
+			return "PANIC"
+		State.RETREATING:
+			return "Falling back"
+	var s := ""
+	if is_pinned():
+		s = "PINNED"
+	elif suppression > 30.0:
+		s = "Suppressed"
+	elif reload_timer > 0.0:
+		s = "Reloading"
+	elif is_moving():
+		s = "Moving"
+	elif current_cover() != null:
+		s = "In cover"
+	else:
+		s = "In the open"
+	if hold_position:
+		s += " (hold)"
+	return s
+
+
+# ---------------------------------------------------------------- orders
+
+func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
+	if not is_active():
+		return false
+	if from_player and state == State.PANIC:
+		return false
+	var p: PackedVector3Array = battle.grid.find_path(global_position, goal)
+	if p.is_empty():
+		return false
+	path = p
+	path_index = 0
+	take_cover_on_arrival = take_cover
+	_release(pending_cover)
+	pending_cover = null
+	_set_cover(null)
+	if from_player:
+		auto_cover_cooldown = 2.0
+	return true
+
+
+func move_to_cover(cp, from_player: bool) -> bool:
+	if order_move(cp.pos, false, from_player):
+		pending_cover = cp
+		cp.reserved_by = self
+		return true
+	return false
+
+
+func stop() -> void:
+	path = PackedVector3Array()
+	path_index = 0
+
+
+# ---------------------------------------------------------------- damage & morale events
+
+func take_hit(dmg: float, head: bool, shooter) -> void:
+	if not is_alive():
+		return
+	if head:
+		dmg *= 2.5
+	health -= dmg
+	last_hit_time = battle.sim_time
+	suppression = minf(100.0, suppression + 30.0)
+	last_suppressed_time = battle.sim_time
+	morale -= 6.0
+	if health <= 0.0:
+		_die(shooter)
+		return
+	if health < 60.0 and not wounded:
+		wounded = true
+		battle.log_event("%s is wounded" % display_name)
+
+
+func add_suppression(amount: float, from_pos: Vector3) -> void:
+	if not is_active():
+		return
+	var prot: float = battle.cover.protection(current_cover(), [from_pos])
+	amount *= (1.0 - 0.5 * prot) * (1.25 - experience * 0.5)
+	suppression = minf(100.0, suppression + amount)
+	last_suppressed_time = battle.sim_time
+
+
+func on_friend_died(dead) -> void:
+	if not is_active():
+		return
+	if global_position.distance_to(dead.global_position) > 25.0:
+		return
+	morale -= 18.0 if dead.role == "officer" else 8.0
+	suppression = minf(100.0, suppression + 10.0)
+
+
+func on_kill() -> void:
+	kills += 1
+	morale = minf(100.0, morale + 6.0)
+
+
+# ---------------------------------------------------------------- simulation
+
+func _physics_process(delta: float) -> void:
+	if not is_active():
+		return
+	var now: float = battle.sim_time
+	if now - last_suppressed_time > 0.7:
+		suppression = maxf(0.0, suppression - 14.0 * delta)
+	_update_morale(delta, now)
+	auto_cover_cooldown -= delta
+	think_timer -= delta
+	if think_timer <= 0.0:
+		think_timer = 0.35
+		_think(now)
+	_move(delta)
+	_update_posture()
+	_combat(delta, now)
+	if lean_timer > 0.0:
+		lean_timer -= delta
+		if lean_timer <= 0.0:
+			lean = Vector3.ZERO
+			peek_stand = false
+	_apply_shape()
+	_update_visuals()
+
+
+func _update_morale(delta: float, now: float) -> void:
+	if suppression > 50.0:
+		morale -= 2.5 * delta * (suppression / 100.0) * (1.3 - experience * 0.6)
+	elif suppression < 15.0 and now - last_suppressed_time > 4.0:
+		var rate := 1.2
+		if battle.officer_near(self, 15.0):
+			rate += 2.0
+		morale = minf(base_morale, morale + rate * delta)
+	morale = clampf(morale, 0.0, 100.0)
+
+
+func _think(now: float) -> void:
+	var threats: Array = battle.threat_positions(team)
+	# Morale state machine.
+	if state != State.PANIC and morale < 10.0:
+		state = State.PANIC
+		battle.log_event("%s panics and runs!" % display_name)
+		_flee()
+	elif state == State.PANIC and morale >= 35.0:
+		state = State.IDLE
+		stop()
+		battle.log_event("%s regains his nerve" % display_name)
+	elif state != State.PANIC and state != State.RETREATING and morale < 25.0:
+		_enter_retreat(threats)
+	elif state == State.RETREATING and morale >= 45.0:
+		state = State.IDLE
+	if state == State.PANIC:
+		if not is_moving():
+			_flee()
+		return
+	# Smart soldiers: under fire in a bad spot, they find cover on their own.
+	if not is_moving() and not hold_position and auto_cover_cooldown <= 0.0 and not threats.is_empty():
+		var prot := protection_against(threats)
+		var under_fire := now - last_suppressed_time < 3.0
+		if prot < 0.45 and (under_fire or _nearest_dist(threats) < 50.0):
+			auto_cover_cooldown = 5.0
+			var cp = battle.cover.find_cover(self, global_position, 10.0, threats, Vector3.ZERO, battle)
+			if cp != null and cp.pos.distance_to(global_position) > 0.6:
+				move_to_cover(cp, false)
+	_choose_target(threats)
+
+
+func _enter_retreat(threats: Array) -> void:
+	state = State.RETREATING
+	battle.log_event("%s falls back" % display_name)
+	var goal := Vector3(home_x, 0.0, global_position.z)
+	var fallback := Vector3(battle.enemy_side_x(team), 0.0, global_position.z)
+	var cp = battle.cover.find_cover(self, goal, 12.0, threats, fallback, battle)
+	if cp != null:
+		move_to_cover(cp, false)
+	else:
+		order_move(goal, true, false)
+
+
+func _flee() -> void:
+	var edge := -39.5 if home_x < 0.0 else 39.5
+	order_move(Vector3(edge, 0.0, global_position.z), false, false)
+
+
+func _nearest_dist(points: Array) -> float:
+	var best := INF
+	for p in points:
+		best = minf(best, global_position.distance_to(p))
+	return best
+
+
+func _choose_target(threats: Array) -> void:
+	var best = null
+	var best_score := INF
+	var rng := float(weapon["range"])
+	var best_lean := Vector3.ZERO
+	var best_stand := false
+	for e in battle.visible_enemies(team):
+		var d: float = global_position.distance_to(e.global_position)
+		if d > rng:
+			continue
+		var score := d
+		if e == focus_target:
+			score -= 1000.0
+		if e.role == "mg":
+			score -= 15.0
+		elif e.role == "officer":
+			score -= 8.0
+		score += battle.cover.protection_at(e.global_position, [global_position]) * 20.0
+		if score >= best_score:
+			continue
+		if _can_hit(e):
+			best = e
+			best_score = score
+			best_lean = _lean_choice
+			best_stand = _stand_choice
+	if best != target:
+		aim_timer = float(weapon.get("aim", 0.5)) * (1.2 - experience * 0.5)
+		target = best
+	_lean_choice = best_lean
+	_stand_choice = best_stand
+	suppress_pos = null
+	if target == null and not threats.is_empty():
+		var want := role == "mg" or (randf() < 0.35 and ammo_reserve > int(weapon["reserve"]) / 2)
+		if want:
+			var p = battle.latest_threat_pos(team, global_position, rng)
+			if p != null:
+				suppress_pos = p
+
+
+## Can this soldier get a line of fire on e? Tries leaning around a corner
+## (high cover) or standing up to fire over a hedge/wall (low cover).
+func _can_hit(e) -> bool:
+	_lean_choice = Vector3.ZERO
+	_stand_choice = false
+	var eye := eye_position() - lean
+	if battle.has_los(eye, e.aim_point()) or battle.has_los(eye, e.head_position()):
+		return true
+	if posture == Posture.PRONE or is_moving():
+		return false
+	var stand_eye := global_position + Vector3(0.0, 1.65, 0.0)
+	if posture != Posture.STAND and battle.has_los(stand_eye, e.aim_point()):
+		_stand_choice = true
+		return true
+	var dir: Vector3 = e.global_position - global_position
+	dir.y = 0.0
+	var perp := dir.normalized().cross(Vector3.UP) * 0.6
+	for off in [perp, -perp]:
+		if battle.grid.is_walkable_world(global_position + off) and battle.has_los(eye + off, e.aim_point()):
+			_lean_choice = off
+			return true
+	return false
+
+
+func _move(delta: float) -> void:
+	if not is_moving():
+		return
+	if is_pinned():
+		return  # hit the dirt; the order resumes when suppression drops
+	var tgt: Vector3 = path[path_index]
+	var to := tgt - global_position
+	to.y = 0.0
+	var step := _speed() * delta
+	if to.length() <= step:
+		global_position = Vector3(tgt.x, 0.0, tgt.z)
+		path_index += 1
+		if path_index >= path.size():
+			_arrived()
+	else:
+		global_position += to.normalized() * step
+		if target == null:
+			facing = to.normalized()
+
+
+func _speed() -> float:
+	if state == State.PANIC:
+		return POSTURE_SPEED[Posture.STAND] * 1.1
+	var v: float = POSTURE_SPEED[posture]
+	if wounded:
+		v *= 0.6
+	return v
+
+
+func _arrived() -> void:
+	stop()
+	if state == State.PANIC:
+		if absf(global_position.x) > 37.5:
+			_flee_out()
+		return
+	var cp = null
+	if pending_cover != null and global_position.distance_to(pending_cover.pos) < 0.8:
+		cp = pending_cover
+	elif take_cover_on_arrival:
+		take_cover_on_arrival = false
+		var threats: Array = battle.threat_positions(team)
+		var fallback := Vector3(battle.enemy_side_x(team), 0.0, global_position.z)
+		cp = battle.cover.find_cover(self, global_position, 5.0, threats, fallback, battle)
+		if cp != null and cp.pos.distance_to(global_position) > 0.6:
+			move_to_cover(cp, false)
+			return
+	_release(pending_cover)
+	pending_cover = null
+	_set_cover(cp if cp != null else battle.cover.point_near(global_position))
+
+
+func _set_cover(cp) -> void:
+	if cover_point != null and cover_point != cp:
+		_release(cover_point)
+	cover_point = cp
+	if cp != null:
+		cp.reserved_by = self
+
+
+func _release(cp) -> void:
+	if cp != null and cp.reserved_by == self:
+		cp.reserved_by = null
+
+
+func _update_posture() -> void:
+	var want: int = Posture.STAND
+	if state == State.PANIC:
+		want = Posture.STAND
+	elif lean_timer > 0.0 and peek_stand:
+		want = Posture.STAND
+	elif is_pinned():
+		var cp = current_cover()
+		want = Posture.CROUCH if cp != null and suppression < 90.0 else Posture.PRONE
+	elif forced_posture >= 0:
+		want = forced_posture
+	elif is_moving():
+		want = Posture.CROUCH if suppression > 30.0 else Posture.STAND
+	elif current_cover() != null:
+		want = Posture.CROUCH
+	elif suppression > 35.0:
+		want = Posture.PRONE
+	elif target != null or suppress_pos != null:
+		want = Posture.CROUCH
+	posture = want
+
+
+func _combat(delta: float, now: float) -> void:
+	fire_cooldown -= delta
+	if reload_timer > 0.0:
+		reload_timer -= delta
+		if reload_timer <= 0.0:
+			var take := mini(int(weapon["mag"]) - ammo_mag, ammo_reserve)
+			ammo_mag += take
+			ammo_reserve -= take
+		return
+	if state == State.PANIC:
+		return
+	var aim_at = null
+	var suppressing := false
+	if target != null and is_instance_valid(target) and target.is_active() and battle.is_visible_to(team, target):
+		aim_at = target.aim_point()
+	elif suppress_pos != null:
+		aim_at = suppress_pos + Vector3(randf_range(-1.5, 1.5), randf_range(0.3, 1.2), randf_range(-1.5, 1.5))
+		suppressing = true
+	else:
+		target = null
+		return
+	var to: Vector3 = aim_at - global_position
+	to.y = 0.0
+	if to.length() > 0.1:
+		facing = to.normalized()
+	if is_moving() and weapon.get("type", "rifle") == "mg":
+		return  # an MG gunner cannot fire on the move
+	if aim_timer > 0.0:
+		aim_timer -= delta
+		return
+	if fire_cooldown > 0.0:
+		return
+	if ammo_mag <= 0:
+		if ammo_reserve > 0:
+			reload_timer = float(weapon["reload"])
+		return
+	if is_pinned() and randf() < 0.75:
+		fire_cooldown = 0.6  # too scared to return fire most of the time
+		return
+	if not suppressing and (_lean_choice != Vector3.ZERO or _stand_choice):
+		lean = _lean_choice
+		peek_stand = _stand_choice
+		lean_timer = 1.6
+		_update_posture()
+		_apply_shape()
+	var origin := eye_position() - Vector3(0.0, 0.1, 0.0)
+	var spread := _spread()
+	if suppressing:
+		spread *= 1.5
+	battle.fire_shot(self, origin, aim_at, spread)
+	ammo_mag -= 1
+	last_fired_time = now
+	burst_left -= 1
+	if burst_left > 0:
+		fire_cooldown = float(weapon["interval"])
+	else:
+		burst_left = int(weapon["burst"])
+		fire_cooldown = float(weapon["interval"]) + float(weapon["burst_pause"]) * randf_range(0.7, 1.4)
+	if is_pinned():
+		fire_cooldown *= 2.0
+
+
+func _spread() -> float:
+	var s := float(weapon["spread"])
+	s *= POSTURE_ACCURACY[posture]
+	s *= 1.0 + suppression / 35.0
+	s *= 1.35 - experience * 0.5
+	if is_moving():
+		s *= 2.5
+	if wounded:
+		s *= 1.5
+	if target != null and is_instance_valid(target) and target.is_moving():
+		s *= 1.4
+	return s
+
+
+func _die(killer) -> void:
+	state = State.DEAD
+	health = 0.0
+	collision_layer = 0
+	stop()
+	_release(pending_cover)
+	pending_cover = null
+	_set_cover(null)
+	posture = Posture.STAND
+	lean = Vector3.ZERO
+	battle.on_soldier_died(self, killer)
+	_update_visuals()
+
+
+func _flee_out() -> void:
+	state = State.FLED
+	collision_layer = 0
+	_set_cover(null)
+	visible = false
+	battle.on_soldier_fled(self)
+
+
+# ---------------------------------------------------------------- visuals
+
+func _build() -> void:
+	collision_layer = MASK_UNITS
+	collision_mask = 0
+	capsule = CapsuleShape3D.new()
+	capsule.radius = 0.25
+	capsule.height = 1.8
+	col = CollisionShape3D.new()
+	col.shape = capsule
+	add_child(col)
+
+	pivot = Node3D.new()
+	add_child(pivot)
+	var c: Array = faction["color"]
+	var hc: Array = faction["helmet"]
+	body_mat = StandardMaterial3D.new()
+	body_mat.albedo_color = Color(c[0], c[1], c[2])
+	body_mat.roughness = 0.9
+	var helmet_mat := StandardMaterial3D.new()
+	helmet_mat.albedo_color = Color(hc[0], hc[1], hc[2])
+	var gun_mat := StandardMaterial3D.new()
+	gun_mat.albedo_color = Color(0.12, 0.11, 0.10)
+
+	var body := MeshInstance3D.new()
+	var bm := CapsuleMesh.new()
+	bm.radius = 0.22
+	bm.height = 1.5
+	body.mesh = bm
+	body.material_override = body_mat
+	body.position.y = 0.75
+	pivot.add_child(body)
+
+	var head := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 0.14
+	hm.height = 0.24
+	head.mesh = hm
+	head.material_override = helmet_mat
+	head.position.y = 1.64
+	pivot.add_child(head)
+
+	var gun := MeshInstance3D.new()
+	var gm := BoxMesh.new()
+	gm.size = Vector3(0.05, 0.05, 1.1 if weapon.get("type", "") == "mg" else 0.95)
+	gun.mesh = gm
+	gun.material_override = gun_mat
+	gun.position = Vector3(0.17, 1.15, -0.35)
+	pivot.add_child(gun)
+
+	ring = MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.36
+	tm.outer_radius = 0.46
+	tm.rings = 24
+	tm.ring_segments = 6
+	ring.mesh = tm
+	ring.scale = Vector3(1.0, 0.15, 1.0)
+	ring.position.y = 0.03
+	ring_mat = StandardMaterial3D.new()
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = ring_mat
+	add_child(ring)
+	_apply_shape()
+
+
+func _apply_shape() -> void:
+	var h := maxf(body_height(), 0.5)
+	capsule.height = h
+	col.position = lean + Vector3(0.0, h * 0.5, 0.0)
+
+
+func set_seen(b: bool) -> void:
+	seen = b
+	pivot.visible = b
+
+
+func _update_visuals() -> void:
+	if state == State.DEAD:
+		pivot.rotation = Vector3(PI / 2.0, pivot.rotation.y, 0.0)
+		pivot.scale = Vector3.ONE
+		pivot.position = Vector3(0.0, 0.15, 0.0)
+		body_mat.albedo_color = body_mat.albedo_color.darkened(0.35)
+		ring.visible = false
+		return
+	match posture:
+		Posture.STAND:
+			pivot.rotation.x = 0.0
+			pivot.scale = Vector3.ONE
+			pivot.position = lean
+		Posture.CROUCH:
+			pivot.rotation.x = 0.0
+			pivot.scale = Vector3(1.0, 0.67, 1.0)
+			pivot.position = lean
+		Posture.PRONE:
+			pivot.rotation.x = -PI / 2.0
+			pivot.scale = Vector3.ONE
+			pivot.position = lean + Vector3(0.0, 0.22, 0.0)
+	pivot.rotation.y = atan2(-facing.x, -facing.z)
+	if team != battle.player_team:
+		ring.visible = false
+		return
+	ring.visible = true
+	var color := Color(0.55, 0.85, 0.55, 0.55)
+	if state == State.PANIC:
+		color = Color(1.0, 0.15, 0.15, 0.95)
+	elif state == State.RETREATING:
+		color = Color(1.0, 0.4, 0.2, 0.9)
+	elif is_pinned():
+		color = Color(1.0, 0.55, 0.1, 0.9)
+	elif suppression > 30.0:
+		color = Color(1.0, 0.9, 0.2, 0.85)
+	if selected:
+		color = Color(1.0, 1.0, 1.0, 1.0) if color.g > 0.8 and color.r < 0.6 else color.lightened(0.3)
+		ring.scale = Vector3(1.15, 0.3, 1.15)
+	else:
+		ring.scale = Vector3(1.0, 0.15, 1.0)
+	ring_mat.albedo_color = color

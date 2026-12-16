@@ -1,0 +1,38 @@
+{
+  "germany": {
+    "display": "Wehrmacht",
+    "color": [0.33, 0.37, 0.33],
+    "helmet": [0.24, 0.27, 0.24],
+    "ranks": {"officer": "Uffz.", "default": "Schtz."},
+    "first_names": ["Hans", "Karl", "Wilhelm", "Friedrich", "Otto", "Heinrich", "Ernst", "Walter", "Josef", "Paul", "Kurt", "Werner", "Helmut", "Gerhard", "Fritz"],
+    "last_names": ["Becker", "Schmidt", "Fischer", "Weber", "Wagner", "Hoffmann", "Schulz", "Koch", "Richter", "Klein", "Wolf", "Neumann", "Braun", "Krueger", "Hartmann"],
+    "squad": [
+      {"role": "officer", "weapon": "mp40"},
+      {"role": "mg", "weapon": "mg34"},
+      {"role": "assistant", "weapon": "kar98k"},
+      {"role": "rifleman", "weapon": "kar98k"},
+      {"role": "rifleman", "weapon": "kar98k"},
+      {"role": "rifleman", "weapon": "kar98k"},
+      {"role": "rifleman", "weapon": "kar98k"},
+      {"role": "rifleman", "weapon": "kar98k"}
+    ]
+  },
+  "soviet": {
+    "display": "Red Army",
+    "color": [0.47, 0.43, 0.29],
+    "helmet": [0.30, 0.34, 0.22],
+    "ranks": {"officer": "Sgt.", "default": "Pvt."},
+    "first_names": ["Ivan", "Pyotr", "Nikolai", "Aleksei", "Sergei", "Mikhail", "Vasily", "Dmitri", "Grigori", "Fyodor", "Andrei", "Yakov", "Pavel", "Boris", "Semyon"],
+    "last_names": ["Ivanov", "Petrov", "Smirnov", "Kuznetsov", "Popov", "Sokolov", "Lebedev", "Kozlov", "Novikov", "Morozov", "Volkov", "Zaitsev", "Orlov", "Fedorov", "Belov"],
+    "squad": [
+      {"role": "officer", "weapon": "ppsh41"},
+      {"role": "mg", "weapon": "dp28"},
+      {"role": "assistant", "weapon": "mosin"},
+      {"role": "rifleman", "weapon": "mosin"},
+      {"role": "rifleman", "weapon": "mosin"},
+      {"role": "rifleman", "weapon": "mosin"},
+      {"role": "rifleman", "weapon": "mosin"},
+      {"role": "smg", "weapon": "ppsh41"}
+    ]
+  }
+}

@@ -1,0 +1,112 @@
+extends Node3D
+## Short-lived combat effects: tracers, dust, blood. Placeholder art for Milestone 1.
+
+var _items: Array = []
+var _tracer_mat: StandardMaterial3D
+var _dust_mat: StandardMaterial3D
+var _blood_mat: StandardMaterial3D
+var _pool_mat: StandardMaterial3D
+var _marker_mat: StandardMaterial3D
+var _tracer_mesh: BoxMesh
+var _dust_mesh: SphereMesh
+var _blood_mesh: BoxMesh
+
+
+func _ready() -> void:
+	_tracer_mat = _unshaded(Color(1.0, 0.85, 0.45, 0.9))
+	_dust_mat = _unshaded(Color(0.55, 0.5, 0.42, 0.6))
+	_blood_mat = StandardMaterial3D.new()
+	_blood_mat.albedo_color = Color(0.45, 0.02, 0.02)
+	_pool_mat = StandardMaterial3D.new()
+	_pool_mat.albedo_color = Color(0.25, 0.01, 0.01)
+	_pool_mat.roughness = 0.3
+	_marker_mat = _unshaded(Color(1.0, 1.0, 1.0, 0.8))
+	_tracer_mesh = BoxMesh.new()
+	_tracer_mesh.size = Vector3(0.035, 0.035, 1.0)
+	_dust_mesh = SphereMesh.new()
+	_dust_mesh.radius = 0.15
+	_dust_mesh.height = 0.3
+	_blood_mesh = BoxMesh.new()
+	_blood_mesh.size = Vector3(0.06, 0.06, 0.06)
+
+
+func _unshaded(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = c
+	return m
+
+
+func _spawn(mesh: Mesh, mat: Material, pos: Vector3, life: float, vel := Vector3.ZERO, grow := 0.0) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	m.global_position = pos
+	_items.append({"node": m, "life": life, "vel": vel, "grow": grow})
+	return m
+
+
+func tracer(a: Vector3, b: Vector3) -> void:
+	var d := b - a
+	var length := d.length()
+	if length < 0.5:
+		return
+	var dir := d / length
+	if absf(dir.dot(Vector3.UP)) > 0.98:
+		return
+	var m := _spawn(_tracer_mesh, _tracer_mat, a + d * 0.5, 0.06)
+	m.look_at(b, Vector3.UP)
+	m.scale = Vector3(1.0, 1.0, length)
+
+
+func impact(p: Vector3) -> void:
+	_spawn(_dust_mesh, _dust_mat, p, 0.35, Vector3(0.0, 0.6, 0.0), 2.0)
+
+
+func blood_spray(p: Vector3, dir: Vector3) -> void:
+	for i in range(6):
+		var v := dir * randf_range(1.0, 3.0) + Vector3(randf_range(-1, 1), randf_range(0.5, 2.0), randf_range(-1, 1))
+		_spawn(_blood_mesh, _blood_mat, p, 0.6, v)
+
+
+func blood_pool(p: Vector3) -> void:
+	var m := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	var r := randf_range(0.5, 0.9)
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = 0.01
+	m.mesh = cm
+	m.material_override = _pool_mat
+	add_child(m)
+	m.global_position = Vector3(p.x, 0.012, p.z)
+
+
+func move_marker(p: Vector3) -> void:
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.5
+	tm.outer_radius = 0.6
+	var m := _spawn(tm, _marker_mat, p + Vector3(0, 0.05, 0), 0.7)
+	m.scale = Vector3(1.0, 0.1, 1.0)
+
+
+func _process(delta: float) -> void:
+	var keep: Array = []
+	for it in _items:
+		var n: MeshInstance3D = it["node"]
+		it["life"] -= delta
+		if it["life"] <= 0.0:
+			n.queue_free()
+			continue
+		var v: Vector3 = it["vel"]
+		n.global_position += v * delta
+		if n.mesh == _blood_mesh:
+			it["vel"] = v + Vector3(0.0, -9.8, 0.0) * delta
+		var g: float = it["grow"]
+		if g != 0.0:
+			n.scale += Vector3(g, g, g) * delta
+		keep.append(it)
+	_items = keep

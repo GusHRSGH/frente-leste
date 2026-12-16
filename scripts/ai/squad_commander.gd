@@ -1,0 +1,168 @@
+extends RefCounted
+## Squad-level AI. It does not cheat: it only knows what its soldiers have seen or heard.
+## advance: bounding overwatch (half the squad moves between covers, half watches)
+## engage:  MG + part of the squad hold and suppress, a maneuver team flanks
+## retreat: fall back to cover near the home edge
+
+var battle
+var team := 0
+var timer := 1.0
+var mode := "advance"
+var bound_group := 0
+var flank_timer := 4.0
+var flank_side := 1.0
+var initial_count := 0
+
+
+func _init(b, t: int) -> void:
+	battle = b
+	team = t
+	initial_count = battle.active_soldiers(team).size()
+	flank_side = 1.0 if randf() < 0.5 else -1.0
+
+
+func update(delta: float) -> void:
+	timer -= delta
+	flank_timer -= delta
+	if timer > 0.0:
+		return
+	timer = 3.0
+	var men: Array = battle.active_soldiers(team)
+	if men.is_empty():
+		return
+	var threats: Array = battle.threat_positions(team)
+	var avg_morale := 0.0
+	for s in men:
+		avg_morale += s.morale
+	avg_morale /= men.size()
+	var new_mode := "advance"
+	var outnumbered := threats.size() > men.size()
+	if (men.size() <= ceili(initial_count * 0.3) and outnumbered) or avg_morale < 32.0:
+		new_mode = "retreat"
+	elif mode == "retreat" and (avg_morale < 55.0 or not threats.is_empty()):
+		new_mode = "retreat"  # stay back until the men have recovered and contact is broken
+	elif not threats.is_empty():
+		new_mode = "engage"
+	if new_mode != mode:
+		var verb := new_mode
+		if mode == "retreat" and new_mode == "advance":
+			verb = "regroups and advances again"
+		mode = new_mode
+		battle.log_event("%s squad: %s" % [battle.team_name(team), verb])
+	match mode:
+		"advance":
+			_advance(men)
+		"engage":
+			_engage(men, threats)
+		"retreat":
+			_retreat(men, threats)
+
+
+func _controllable(s) -> bool:
+	return s.state != s.State.PANIC and s.state != s.State.RETREATING and not s.is_pinned() and not s.hold_position
+
+
+func _advance(men: Array) -> void:
+	for s in men:
+		if s.is_moving():
+			return  # wait until the bounding group is in position
+	bound_group = 1 - bound_group
+	var dir := Vector3(1, 0, 0) if team == 0 else Vector3(-1, 0, 0)
+	var fallback := Vector3(battle.enemy_side_x(team), 0.0, 0.0)
+	for s in men:
+		if s.squad_index % 2 != bound_group or not _controllable(s):
+			continue
+		var goal: Vector3 = s.global_position + dir * 11.0
+		goal.z = lerpf(goal.z, 0.0, 0.15)
+		goal = battle.clamp_to_map(goal)
+		var cp = battle.cover.find_cover(s, goal, 6.0, [], fallback, battle)
+		if cp != null:
+			s.move_to_cover(cp, false)
+		else:
+			s.order_move(goal, true, false)
+
+
+func _engage(men: Array, threats: Array) -> void:
+	var enemy_c := _centroid(threats)
+	var own: Array = []
+	for s in men:
+		own.append(s.global_position)
+	var own_c := _centroid(own)
+	var to_enemy := enemy_c - own_c
+	to_enemy.y = 0.0
+	var dist := to_enemy.length()
+	to_enemy = to_enemy.normalized() if dist > 0.1 else Vector3(1, 0, 0)
+
+	var maneuver: Array = []
+	var max_maneuver := maxi(1, men.size() / 3)
+	for s in men:
+		if (s.role == "rifleman" or s.role == "smg") and _controllable(s) and s.morale > 50.0 and maneuver.size() < max_maneuver:
+			maneuver.append(s)
+
+	# Base of fire: get into cover facing the enemy, close in if too far.
+	for s in men:
+		if maneuver.has(s) or not _controllable(s) or s.is_moving():
+			continue
+		if dist > 40.0:
+			var goal: Vector3 = battle.clamp_to_map(s.global_position + to_enemy * 10.0)
+			var cp = battle.cover.find_cover(s, goal, 6.0, threats, enemy_c, battle)
+			if cp != null:
+				s.move_to_cover(cp, false)
+		elif s.protection_against(threats) < 0.45:
+			var cp2 = battle.cover.find_cover(s, s.global_position, 9.0, threats, enemy_c, battle)
+			if cp2 != null:
+				s.move_to_cover(cp2, false)
+
+	# Maneuver team: flank to a covered position off the enemy's front, then assault.
+	if flank_timer <= 0.0 and not maneuver.is_empty():
+		flank_timer = 10.0
+		var perp := to_enemy.cross(Vector3.UP) * flank_side
+		var flank_goal: Vector3 = enemy_c - to_enemy * minf(dist * 0.6, 22.0) + perp * 14.0
+		flank_goal = battle.clamp_to_map(flank_goal)
+		var in_place := true
+		for s in maneuver:
+			if s.global_position.distance_to(flank_goal) > 10.0:
+				in_place = false
+		var goal := flank_goal
+		var verb := "flanking " + ("left" if flank_side > 0.0 else "right")
+		if in_place:
+			# Already on the flank: close in on the enemy from there.
+			goal = battle.clamp_to_map(enemy_c + (flank_goal - enemy_c).normalized() * 7.0)
+			verb = "assaulting"
+		var moved := 0
+		for s in maneuver:
+			if s.is_moving():
+				continue
+			var cp = battle.cover.find_cover(s, goal, 8.0, threats, enemy_c, battle)
+			if cp == null or cp.pos.distance_to(s.global_position) < 1.5:
+				continue
+			if s.move_to_cover(cp, false):
+				moved += 1
+		if moved > 0:
+			battle.log_event("%s squad: %d men %s" % [battle.team_name(team), moved, verb])
+		elif not in_place:
+			flank_side = -flank_side
+
+
+func _retreat(men: Array, threats: Array) -> void:
+	var home := -30.0 if team == 0 else 30.0
+	for s in men:
+		if not _controllable(s) or s.is_moving():
+			continue
+		if absf(s.global_position.x - home) < 8.0:
+			continue
+		var goal := Vector3(home, 0.0, s.global_position.z)
+		var cp = battle.cover.find_cover(s, goal, 10.0, threats, Vector3(battle.enemy_side_x(team), 0, 0), battle)
+		if cp != null:
+			s.move_to_cover(cp, false)
+		else:
+			s.order_move(goal, true, false)
+
+
+func _centroid(points: Array) -> Vector3:
+	var c := Vector3.ZERO
+	if points.is_empty():
+		return c
+	for p in points:
+		c += p
+	return c / points.size()
