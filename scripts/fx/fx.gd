@@ -8,6 +8,9 @@ var _dust_mat: StandardMaterial3D
 var _blood_mat: StandardMaterial3D
 var _pool_mat: StandardMaterial3D
 var _marker_mat: StandardMaterial3D
+var _smoke_mat: StandardMaterial3D
+var _dirt_mat: StandardMaterial3D
+var _scorch_mat: StandardMaterial3D
 var _tracer_mesh: BoxMesh
 var _dust_mesh: SphereMesh
 var _blood_mesh: BoxMesh
@@ -22,6 +25,12 @@ func _ready() -> void:
 	_pool_mat.albedo_color = Color(0.25, 0.01, 0.01)
 	_pool_mat.roughness = 0.3
 	_marker_mat = _unshaded(Color(1.0, 1.0, 1.0, 0.8))
+	_smoke_mat = _unshaded(Color(0.32, 0.29, 0.25, 0.55))
+	_dirt_mat = StandardMaterial3D.new()
+	_dirt_mat.albedo_color = Color(0.16, 0.13, 0.09)
+	_scorch_mat = StandardMaterial3D.new()
+	_scorch_mat.albedo_color = Color(0.07, 0.06, 0.05)
+	_scorch_mat.roughness = 1.0
 	_tracer_mesh = BoxMesh.new()
 	_tracer_mesh.size = Vector3(0.035, 0.035, 1.0)
 	_dust_mesh = SphereMesh.new()
@@ -95,6 +104,34 @@ func blood_pool(p: Vector3) -> void:
 	m.material_override = _pool_mat
 	add_child(m)
 	m.global_position = Vector3(p.x, 0.012, p.z)
+
+
+func explosion(p: Vector3) -> void:
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.7, 0.35)
+	light.light_energy = 8.0
+	light.omni_range = 10.0
+	add_child(light)
+	light.global_position = p + Vector3(0.0, 0.6, 0.0)
+	_lights.append({"node": light, "life": 0.12})
+	var flash := _spawn(_dust_mesh, _unshaded(Color(1.0, 0.8, 0.45, 0.9)), p, 0.09, Vector3.ZERO, 14.0)
+	flash.scale = Vector3(3.0, 3.0, 3.0)
+	for i in range(14):
+		var v := Vector3(randf_range(-3, 3), randf_range(1.0, 5.0), randf_range(-3, 3))
+		var m := _spawn(_dust_mesh, _smoke_mat, p + Vector3(randf_range(-0.4, 0.4), 0.2, randf_range(-0.4, 0.4)), randf_range(0.9, 1.8), v, randf_range(2.0, 4.0))
+		m.scale = Vector3(1.5, 1.5, 1.5)
+	for i in range(10):
+		var v := Vector3(randf_range(-6, 6), randf_range(3.0, 8.0), randf_range(-6, 6))
+		_spawn(_blood_mesh, _dirt_mat, p, 0.9, v)  # flying earth clods (fall with gravity)
+	var m := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.1
+	cm.bottom_radius = 1.1
+	cm.height = 0.01
+	m.mesh = cm
+	m.material_override = _scorch_mat
+	add_child(m)
+	m.global_position = Vector3(p.x, 0.011, p.z)
 
 
 func move_marker(p: Vector3) -> void:

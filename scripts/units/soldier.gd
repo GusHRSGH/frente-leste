@@ -59,6 +59,16 @@ var _lean_choice := Vector3.ZERO
 var _stand_choice := false
 var facing := Vector3(0, 0, -1)
 var scavenge_from = null
+# Grenades
+var grenades := 0
+var throw_cooldown := 0.0
+var throw_windup := 0.0
+var throw_target := Vector3.ZERO
+var grenade_threat = null
+var grenade_react := 0.0
+var diving := false
+var prone_timer := 0.0
+var dazed_timer := 0.0
 
 var col: CollisionShape3D
 var capsule: CapsuleShape3D
@@ -85,6 +95,10 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 	ammo_mag = int(w["mag"])
 	ammo_reserve = int(w["reserve"])
 	burst_left = int(w["burst"])
+	grenades = int(f.get("grenades_per_man", 1))
+	if role == "mg":
+		grenades = mini(grenades, 1)
+	throw_cooldown = randf_range(5.0, 15.0)
 	global_position = pos
 	home_x = pos.x
 	facing = Vector3(1, 0, 0) if team == 0 else Vector3(-1, 0, 0)
@@ -171,7 +185,11 @@ func status_text() -> String:
 		State.RETREATING:
 			return "Falling back"
 	var s := ""
-	if is_pinned():
+	if dazed_timer > 0.0:
+		s = "Dazed"
+	elif throw_windup > 0.0:
+		s = "Throwing grenade"
+	elif is_pinned():
 		s = "PINNED"
 	elif suppression > 30.0:
 		s = "Suppressed"
@@ -260,6 +278,26 @@ func on_friend_died(dead) -> void:
 	suppression = minf(100.0, suppression + 10.0)
 
 
+## Blast damage from a grenade. `frac` is distance / lethal radius.
+func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
+	if not is_alive():
+		return
+	health -= dmg
+	last_hit_time = battle.sim_time
+	morale -= 10.0
+	if health <= 0.0:
+		_die(thrower)
+		return
+	if health < 60.0 and not wounded:
+		wounded = true
+		battle.log_event("%s is wounded by fragments" % display_name)
+	if frac < 0.6 and throw_windup <= 0.0:
+		dazed_timer = randf_range(2.5, 4.5)
+		diving = false
+		stop()
+		battle.log_event("%s is knocked down by the blast" % display_name)
+
+
 func on_kill() -> void:
 	kills += 1
 	morale = minf(100.0, morale + 6.0)
@@ -274,6 +312,7 @@ func _physics_process(delta: float) -> void:
 	if now - last_suppressed_time > 0.7:
 		suppression = maxf(0.0, suppression - 14.0 * delta)
 	_update_morale(delta, now)
+	_update_grenade_state(delta)
 	auto_cover_cooldown -= delta
 	think_timer -= delta
 	if think_timer <= 0.0:
@@ -281,7 +320,8 @@ func _physics_process(delta: float) -> void:
 		_think(now)
 	_move(delta)
 	_update_posture()
-	_combat(delta, now)
+	if throw_windup <= 0.0 and dazed_timer <= 0.0:
+		_combat(delta, now)
 	if lean_timer > 0.0:
 		lean_timer -= delta
 		if lean_timer <= 0.0:
@@ -347,6 +387,10 @@ func _think(now: float) -> void:
 			battle.log_event("%s is out of ammunition and withdraws" % display_name)
 			_flee()
 			return
+	if throw_windup > 0.0 or dazed_timer > 0.0 or diving:
+		return
+	if _consider_grenade():
+		return
 	# Smart soldiers: under fire in a bad spot, they find cover on their own.
 	if not is_moving() and not hold_position and auto_cover_cooldown <= 0.0 and not threats.is_empty():
 		var prot := protection_against(threats)
@@ -357,6 +401,174 @@ func _think(now: float) -> void:
 			if cp != null and cp.pos.distance_to(global_position) > 0.6:
 				move_to_cover(cp, false)
 	_choose_target(threats)
+
+
+# ---------------------------------------------------------------- grenades
+
+func can_throw_now() -> bool:
+	return is_active() and grenades > 0 and throw_windup <= 0.0 and dazed_timer <= 0.0 \
+		and state != State.PANIC and state != State.RETREATING
+
+
+## Pull the pin and wind up. The grenade leaves the hand after a short delay.
+func start_throw(point: Vector3, from_player: bool) -> bool:
+	if not can_throw_now():
+		return false
+	if battle.plan_throw(self, point) < 0.0:
+		return false
+	stop()
+	throw_target = point
+	throw_windup = 0.9 * (1.2 - experience * 0.4)
+	var to := point - global_position
+	to.y = 0.0
+	if to.length() > 0.1:
+		facing = to.normalized()
+	if from_player:
+		throw_cooldown = 2.0
+	var shout := "Granate!" if faction.get("grenade", "") == "m24" else "Granata!"
+	battle.log_event("%s: \"%s\"" % [display_name, shout])
+	return true
+
+
+func _release_grenade() -> void:
+	var d := global_position.distance_to(throw_target)
+	var sigma := 0.4 + d * (0.075 - experience * 0.04)
+	if is_pinned():
+		sigma *= 1.6
+	var pt: Vector3 = battle.clamp_to_map(throw_target + Vector3(randfn(0.0, sigma), 0.0, randfn(0.0, sigma)))
+	var t: float = battle.plan_throw(self, pt)
+	if t < 0.0:
+		t = battle.plan_throw(self, throw_target)
+		pt = throw_target
+	if t < 0.0:
+		t = 0.8 + d * 0.035  # something moved into the way: it will bounce off
+	battle.spawn_grenade(self, pt, t)
+	grenades -= 1
+	throw_cooldown = randf_range(10.0, 16.0)
+
+
+func _update_grenade_state(delta: float) -> void:
+	throw_cooldown -= delta
+	prone_timer = maxf(0.0, prone_timer - delta)
+	if dazed_timer > 0.0:
+		dazed_timer -= delta
+		suppression = maxf(suppression, 40.0)
+	if throw_windup > 0.0:
+		throw_windup -= delta
+		if throw_windup <= 0.0:
+			_release_grenade()
+	if grenade_threat != null:
+		if not is_instance_valid(grenade_threat) or not grenade_threat.is_live():
+			grenade_threat = null
+		else:
+			grenade_react -= delta
+			if grenade_react <= 0.0 and dazed_timer <= 0.0:
+				var g = grenade_threat
+				grenade_threat = null
+				_react_to_grenade(g)
+
+
+func notice_grenade(g) -> void:
+	if not is_active():
+		return
+	if grenade_threat != null and is_instance_valid(grenade_threat) \
+			and grenade_threat.global_position.distance_to(global_position) < g.global_position.distance_to(global_position):
+		return
+	grenade_threat = g
+	grenade_react = randf_range(0.2, 0.6) * (1.4 - experience * 0.8)
+
+
+func _react_to_grenade(g) -> void:
+	var gp: Vector3 = g.global_position
+	var d := global_position.distance_to(gp)
+	if not g.get("shouted"):
+		g.set("shouted", true)
+		var shout := "Granate!" if faction.get("grenade", "") == "m24" else "Granata!"
+		battle.log_event("%s: \"%s\" (incoming)" % [display_name, shout])
+	# Rarely, a cool-headed man grabs it and throws it back.
+	if g.team != team and d < 2.4 and g.fuse > 1.8 and not g.thrown_back and state != State.PANIC \
+			and throw_windup <= 0.0 and randf() < 0.12 + experience * 0.2:
+		var to = null
+		if g.thrower != null and is_instance_valid(g.thrower):
+			to = g.thrower.global_position
+		else:
+			to = battle.latest_threat_pos(team, global_position, 25.0, 10.0)
+		if to != null and global_position.distance_to(to) < 28.0:
+			var sigma := 0.8 + global_position.distance_to(to) * 0.05
+			g.rethrow(self, battle.clamp_to_map(to + Vector3(randfn(0.0, sigma), 0.0, randfn(0.0, sigma))))
+			battle.stats["throwbacks"][team] += 1
+			battle.log_event("%s throws the grenade back!" % display_name)
+			return
+	if d > 8.0:
+		prone_timer = maxf(prone_timer, minf(g.fuse + 0.4, 3.0))
+		return
+	# Already behind something solid? Just get down.
+	if not battle.has_los(gp + Vector3(0.0, 0.25, 0.0), aim_point()) and d > 2.0:
+		prone_timer = maxf(prone_timer, g.fuse + 0.4)
+		return
+	# Dive away: prefer a spot the blast cannot see, otherwise the farthest one.
+	var away := global_position - gp
+	away.y = 0.0
+	if away.length() < 0.05:
+		away = Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1))
+	away = away.normalized()
+	var best = null
+	var best_score := -INF
+	for ang in [0.0, 0.6, -0.6, 1.2, -1.2]:
+		for dist in [4.5, 3.0]:
+			var p: Vector3 = global_position + away.rotated(Vector3.UP, ang) * dist
+			if not battle.grid.is_walkable_world(p) or not battle.grid.segment_clear(global_position, p):
+				continue
+			var score := p.distance_to(gp)
+			if not battle.has_los(gp + Vector3(0.0, 0.25, 0.0), p + Vector3(0.0, 0.4, 0.0)):
+				score += 10.0
+			if score > best_score:
+				best_score = score
+				best = p
+	if best != null and order_move(best, false, false):
+		diving = true
+	else:
+		prone_timer = maxf(prone_timer, g.fuse + 0.4)
+
+
+## AI: lob a grenade at enemies dug in behind cover, or bunched up.
+func _consider_grenade() -> bool:
+	if grenades <= 0 or throw_cooldown > 0.0 or is_moving() or is_pinned() or not can_throw_now():
+		return false
+	if not battle.team_may_throw(team) or randf() > 0.3:
+		return false
+	var gd: Dictionary = battle.grenade_def_for(self)
+	var max_r := float(gd.get("max_throw", 25.0)) - 2.0
+	var best = null
+	var best_score := 0.0
+	for e in battle.active_soldiers(1 - team):
+		var pos = null
+		if battle.is_visible_to(team, e):
+			pos = e.global_position
+		elif battle.last_known[team].has(e) and battle.sim_time - battle.last_known[team][e]["time"] < 5.0:
+			pos = battle.last_known[team][e]["pos"]
+		if pos == null:
+			continue
+		var d := global_position.distance_to(pos)
+		if d < 8.0 or d > max_r:
+			continue
+		var score := 0.0
+		if battle.cover.protection_at(pos, [global_position]) > 0.4:
+			score += 1.0
+		if e != target:
+			score += 0.5
+		for o in battle.active_soldiers(1 - team):
+			if o != e and o.global_position.distance_to(pos) < 4.0:
+				score += 0.6
+		if score < 1.0 or score <= best_score:
+			continue
+		if battle.friend_near(self, pos, 7.0):
+			continue
+		best = pos
+		best_score = score
+	if best == null:
+		return false
+	return start_throw(best, false)
 
 
 func total_ammo() -> int:
@@ -470,7 +682,9 @@ func _can_hit(e) -> bool:
 func _move(delta: float) -> void:
 	if not is_moving():
 		return
-	if is_pinned():
+	if dazed_timer > 0.0:
+		return
+	if is_pinned() and not diving:
 		return  # hit the dirt; the order resumes when suppression drops
 	var tgt: Vector3 = path[path_index]
 	var to := tgt - global_position
@@ -488,6 +702,8 @@ func _move(delta: float) -> void:
 
 
 func _speed() -> float:
+	if diving:
+		return 5.0
 	if state == State.PANIC:
 		return POSTURE_SPEED[Posture.STAND] * 1.1
 	var v: float = POSTURE_SPEED[posture]
@@ -498,6 +714,9 @@ func _speed() -> float:
 
 func _arrived() -> void:
 	stop()
+	if diving:
+		diving = false
+		prone_timer = 2.0
 	if state == State.PANIC:
 		if absf(global_position.x) > 37.5:
 			_flee_out()
@@ -533,7 +752,13 @@ func _release(cp) -> void:
 
 func _update_posture() -> void:
 	var want: int = Posture.STAND
-	if state == State.PANIC:
+	if dazed_timer > 0.0 or prone_timer > 0.0:
+		want = Posture.PRONE
+	elif diving:
+		want = Posture.CROUCH
+	elif throw_windup > 0.0:
+		want = Posture.STAND  # you have to get up to throw: the dangerous moment
+	elif state == State.PANIC:
 		want = Posture.STAND
 	elif lean_timer > 0.0 and peek_stand:
 		want = Posture.STAND
@@ -633,6 +858,9 @@ func _spread() -> float:
 
 
 func _die(killer) -> void:
+	if throw_windup > 0.0 and throw_windup < 0.6:
+		battle.drop_grenade(self)
+	throw_windup = 0.0
 	state = State.DEAD
 	health = 0.0
 	collision_layer = 0
@@ -797,7 +1025,13 @@ func _update_visuals() -> void:
 func _update_status_label() -> void:
 	var text := ""
 	var color := Color(1.0, 0.9, 0.3)
-	if state == State.PANIC:
+	if dazed_timer > 0.0:
+		text = "DAZED"
+		color = Color(1.0, 0.6, 0.3)
+	elif throw_windup > 0.0:
+		text = "GRENADE!"
+		color = Color(1.0, 0.85, 0.5)
+	elif state == State.PANIC:
 		text = "PANIC"
 		color = Color(1.0, 0.25, 0.2)
 	elif state == State.RETREATING:

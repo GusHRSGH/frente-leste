@@ -21,6 +21,7 @@ const Hud = preload("res://scripts/ui/hud.gd")
 const Fx = preload("res://scripts/fx/fx.gd")
 const Overlay = preload("res://scripts/ui/overlay.gd")
 const Sound = preload("res://scripts/fx/sound.gd")
+const Grenade = preload("res://scripts/combat/grenade.gd")
 
 const MASK_WORLD := 1
 const MASK_UNITS := 2
@@ -37,6 +38,9 @@ var units_root: Node3D
 var soldiers: Array = []
 var weapons: Dictionary = {}
 var factions: Dictionary = {}
+var grenade_defs: Dictionary = {}
+var live_grenades: Array = []
+var last_team_grenade := [-100.0, -100.0]
 var player_team := 0
 var autobattle := false
 var autobattle_seconds := 240.0
@@ -50,11 +54,12 @@ var event_log: Array = []
 var ready_done := false
 var game_over := false
 var winner := -1
-var stats := {"shots": [0, 0], "hits": [0, 0], "kills": [0, 0], "fled": [0, 0], "engaged": [0, 0], "covered": [0, 0]}
+var stats := {"shots": [0, 0], "hits": [0, 0], "kills": [0, 0], "fled": [0, 0], "engaged": [0, 0], "covered": [0, 0], "grenades": [0, 0], "blasts": [0, 0], "throwbacks": [0, 0], "gkills": [0, 0], "gwounds": [0, 0]}
 var _dragging := false
 var _drag_start := Vector2.ZERO
 var _space: PhysicsDirectSpaceState3D
 var test_orders := false
+var test_grenade := false
 var _orders_sent := false
 var shot_times: Array = []
 var shot_dir := "user://"
@@ -75,6 +80,8 @@ func _ready() -> void:
 			player_team = 1
 		elif a == "--test-orders":
 			test_orders = true
+		elif a == "--test-grenade":
+			test_grenade = true
 		elif a.begins_with("--shots="):
 			for t in a.get_slice("=", 1).split(","):
 				shot_times.append(float(t))
@@ -84,6 +91,7 @@ func _ready() -> void:
 			cam_override = a.get_slice("=", 1)
 	weapons = _load_json("res://data/weapons.json")
 	factions = _load_json("res://data/factions.json")
+	grenade_defs = _load_json("res://data/grenades.json")
 
 	world_root = Node3D.new()
 	world_root.name = "World"
@@ -337,6 +345,11 @@ func _physics_process(delta: float) -> void:
 		_command(camera_rig.cam.unproject_position(Vector3(-15.0, 0.0, 2.0)))
 		Input.warp_mouse(camera_rig.cam.unproject_position(Vector3(-19.0, 0.0, 6.0)))
 		print("[test] ordered %d soldiers; moving: %d" % [selected.size(), selected.filter(func(x): return x.is_moving()).size()])
+	if test_grenade and not _orders_sent and sim_time > 0.5:
+		_orders_sent = true
+		var s0 = active_soldiers(player_team)[3]
+		var ok: bool = s0.start_throw(s0.global_position + Vector3(14.0, 0.0, 1.0), true)
+		print("[test] grenade throw started: %s" % ok)
 	if not game_over:
 		_check_end()
 	if autobattle and (sim_time >= autobattle_seconds or (game_over and sim_time > 1.0)):
@@ -439,7 +452,10 @@ func _dist_point_segment(p: Vector3, a: Vector3, b: Vector3) -> float:
 
 
 func on_soldier_died(s, killer) -> void:
-	if killer != null and is_instance_valid(killer):
+	if killer != null and is_instance_valid(killer) and killer.team == s.team:
+		log_event("%s killed by friendly grenade" % s.display_name)
+		killer = null
+	elif killer != null and is_instance_valid(killer):
 		stats["kills"][killer.team] += 1
 		killer.on_kill()
 		log_event("%s killed by %s" % [s.display_name, killer.display_name])
@@ -507,7 +523,8 @@ func _finish_autobattle() -> void:
 			stats["kills"][team], stats["fled"][team]])
 	for team in range(2):
 		var e: int = stats["engaged"][team]
-		print("%-10s time in cover while enemy known: %d%%" % [team_name(team), 100 * stats["covered"][team] / maxi(e, 1)])
+		print("%-10s time in cover while enemy known: %d%% | grenades thrown %d, blasts %d, thrown back %d, killed %d, hurt %d" % [
+			team_name(team), 100 * stats["covered"][team] / maxi(e, 1), stats["grenades"][team], stats["blasts"][team], stats["throwbacks"][team], stats["gkills"][team], stats["gwounds"][team]])
 	for s in soldiers:
 		if s.is_active():
 			print("  %-28s %-6s pos(%5.1f,%5.1f) %-14s morale %3d ammo %d/%d visible_foes %d threats %d" % [
@@ -552,6 +569,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_select_by_number(event.keycode - KEY_1, event.shift_pressed)
 			KEY_QUOTELEFT:
 				_select(active_soldiers(player_team), false)
+			KEY_G:
+				_order_grenade(get_viewport().get_mouse_position())
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
@@ -658,3 +677,130 @@ func _command(pos: Vector2) -> void:
 		var off := Vector3((i % cols - (cols - 1) * 0.5) * 2.2, 0.0, (i / cols - (n - 1) / cols * 0.5) * 2.2)
 		s.focus_target = null
 		s.order_move(clamp_to_map(point + off), true, true)
+
+
+# ---------------------------------------------------------------- grenades
+
+func grenade_def_for(s) -> Dictionary:
+	return grenade_defs.get(s.faction.get("grenade", ""), {})
+
+
+## A team throws at most one grenade every few seconds (squad discipline,
+## and so a whole squad never empties its pouches at the same target).
+func team_may_throw(team: int) -> bool:
+	return sim_time - last_team_grenade[team] > 5.0
+
+
+## Plan an arc from the thrower's hand to `to`. Returns the flight time, or -1.0 if blocked.
+func plan_throw(s, to: Vector3) -> float:
+	var from: Vector3 = s.global_position + Vector3(0.0, 1.7, 0.0)
+	var d := from.distance_to(to)
+	for t in [0.75 + d * 0.035, 1.0 + d * 0.05, 1.3 + d * 0.06]:
+		if Grenade.arc_clear(self, from, to, t):
+			return t
+	return -1.0
+
+
+func spawn_grenade(s, to: Vector3, flight_time: float) -> void:
+	var gd := grenade_def_for(s)
+	var from: Vector3 = s.global_position + Vector3(0.0, 1.7, 0.0)
+	var g = Grenade.new()
+	world_root.add_child(g)
+	var fuse: float = float(gd.get("fuse", 4.0)) + randf_range(-0.3, 0.3)
+	g.setup(self, gd, s, from, Grenade.launch_velocity(from, to, flight_time), fuse)
+	live_grenades.append(g)
+	last_team_grenade[s.team] = sim_time
+	stats["grenades"][s.team] += 1
+
+
+## Shot while winding up: the pin is already out and the grenade drops at his feet.
+func drop_grenade(s) -> void:
+	var gd := grenade_def_for(s)
+	var from: Vector3 = s.global_position + Vector3(0.0, 1.2, 0.0)
+	var g = Grenade.new()
+	world_root.add_child(g)
+	var v := Vector3(randf_range(-1.0, 1.0), 0.5, randf_range(-1.0, 1.0))
+	g.setup(self, gd, s, from, v, float(gd.get("fuse", 4.0)) * randf_range(0.5, 0.9))
+	live_grenades.append(g)
+	log_event("%s drops his grenade!" % s.display_name)
+
+
+func grenade_landed(g) -> void:
+	var p: Vector3 = g.global_position
+	var nearest := INF
+	for s in soldiers:
+		if s.is_active() and s.team != g.team:
+			nearest = minf(nearest, s.global_position.distance_to(p))
+	if autobattle and OS.get_cmdline_user_args().has("--log-grenades"):
+		print("[grenade] landed %.1f m from nearest enemy" % nearest)
+	for s in soldiers:
+		if not s.is_active():
+			continue
+		var d: float = s.global_position.distance_to(p)
+		if d > 9.0:
+			continue
+		# They notice it if they can see it land, or it is right next to them.
+		if d < 3.0 or has_los(s.observer_eye(), p + Vector3(0.0, 0.2, 0.0)):
+			s.notice_grenade(g)
+
+
+func explode(g) -> void:
+	live_grenades.erase(g)
+	var p: Vector3 = g.global_position + Vector3(0.0, 0.15, 0.0)
+	var gd: Dictionary = g.def
+	var radius := float(gd.get("radius", 9.0))
+	var sup_r := float(gd.get("suppress_radius", 16.0))
+	var thrower = g.thrower if is_instance_valid(g.thrower) else null
+	fx.explosion(p)
+	sound.play("explosion", p, 6.0)
+	stats["blasts"][g.team] += 1
+	for s in soldiers.duplicate():
+		if not s.is_active():
+			continue
+		var d: float = s.global_position.distance_to(p)
+		if d > sup_r:
+			continue
+		# Walls stop blast and fragments: count how much of the body is exposed.
+		var exposed := 0.0
+		for q in [s.head_position(), s.aim_point(), s.global_position + Vector3(0.0, 0.2, 0.0)]:
+			if has_los(p, q):
+				exposed += 1.0 / 3.0
+		var sup := 95.0 * (1.0 - d / sup_r)
+		s.add_suppression(sup * (0.5 + 0.5 * exposed), p)
+		if exposed <= 0.0 or d > radius:
+			continue
+		var dmg := float(gd.get("damage", 180.0)) * pow(1.0 - d / radius, 2.0) * exposed
+		if s.posture == Soldier.Posture.PRONE and d > 1.5:
+			dmg *= 0.45  # fragments fly up and out; lying flat is the drill
+		s.take_blast(dmg, d / radius, p, thrower)
+		if s.is_dead():
+			stats["gkills"][g.team] += 1
+		else:
+			stats["gwounds"][g.team] += 1
+		if thrower != null and s.team != g.team:
+			report_heard(s.team, thrower)
+
+
+func _order_grenade(pos: Vector2) -> void:
+	if selected.is_empty():
+		return
+	var cam: Camera3D = camera_rig.cam
+	var from := cam.project_ray_origin(pos)
+	var dir := cam.project_ray_normal(pos)
+	if absf(dir.y) < 0.001:
+		return
+	var point := clamp_to_map(from + dir * (-from.y / dir.y))
+	var best = null
+	var best_d := INF
+	for s in selected:
+		if not s.can_throw_now():
+			continue
+		var d: float = s.global_position.distance_to(point)
+		if d < best_d and d <= float(grenade_def_for(s).get("max_throw", 25.0)):
+			best = s
+			best_d = d
+	if best == null:
+		log_event("No one selected can throw a grenade there")
+		return
+	if not best.start_throw(point, true):
+		log_event("%s has no clear throw" % best.display_name)

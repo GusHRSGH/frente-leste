@@ -82,7 +82,9 @@
         "role": "rifleman",
         "weapon": "kar98k"
       }
-    ]
+    ],
+    "grenade": "m24",
+    "grenades_per_man": 2
   },
   "soviet": {
     "display": "Red Army",
@@ -167,7 +169,9 @@
         "role": "rifleman",
         "weapon": "mosin"
       }
-    ]
+    ],
+    "grenade": "rgd33",
+    "grenades_per_man": 2
   },
   "year": 1941
 }

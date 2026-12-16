@@ -18,6 +18,7 @@ func _ready() -> void:
 	_streams["smg"] = _make_shot(0.22, 0.03, 110.0, 0.6, 0.55)
 	_streams["impact"] = _make_impact()
 	_streams["crack"] = _make_crack()
+	_streams["explosion"] = _make_explosion()
 	for i in range(POOL):
 		var p := AudioStreamPlayer3D.new()
 		p.unit_size = 12.0
@@ -128,6 +129,26 @@ func _make_crack() -> AudioStreamWAV:
 		var hp := noise - prev  # crude highpass: the snap is all high frequencies
 		prev = noise
 		s[i] = hp * exp(-t / 0.006) * 0.9
+	return _to_wav(s)
+
+
+## Grenade: a hard bang, a deep boom and a long rumbling, lowpassed tail.
+func _make_explosion() -> AudioStreamWAV:
+	var n := int(1.8 * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in range(n):
+		var t := float(i) / RATE
+		var noise := randf_range(-1.0, 1.0)
+		lp += (noise - lp) * 0.35
+		lp2 += (noise - lp2) * 0.015
+		var bang := lp * exp(-t / 0.04)
+		var boom := sin(TAU * (45.0 - 15.0 * t) * t) * exp(-t / 0.25) * 0.9
+		var tail := lp2 * 6.0 * exp(-t / 0.55)
+		var attack := minf(1.0, t / 0.002)
+		s[i] = (bang + boom + tail) * attack
 	return _to_wav(s)
 
 

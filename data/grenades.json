@@ -1,0 +1,4 @@
+{
+  "m24": {"name": "M24 Stielhandgranate", "fuse": 4.5, "damage": 190, "radius": 9.0, "suppress_radius": 16.0, "max_throw": 30.0},
+  "rgd33": {"name": "RGD-33", "fuse": 3.8, "damage": 180, "radius": 11.0, "suppress_radius": 16.0, "max_throw": 26.0}
+}
