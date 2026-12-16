@@ -12,6 +12,7 @@ var bound_group := 0
 var flank_timer := 4.0
 var flank_side := 1.0
 var initial_count := 0
+var last_contact = null
 
 
 func _init(b, t: int) -> void:
@@ -31,6 +32,8 @@ func update(delta: float) -> void:
 	if men.is_empty():
 		return
 	var threats: Array = battle.threat_positions(team)
+	if not threats.is_empty():
+		last_contact = _centroid(threats)
 	var avg_morale := 0.0
 	for s in men:
 		avg_morale += s.morale
@@ -67,13 +70,26 @@ func _advance(men: Array) -> void:
 		if s.is_moving():
 			return  # wait until the bounding group is in position
 	bound_group = 1 - bound_group
-	var dir := Vector3(1, 0, 0) if team == 0 else Vector3(-1, 0, 0)
-	var fallback := Vector3(battle.enemy_side_x(team), 0.0, 0.0)
+	# Head for the last place the enemy was seen; otherwise sweep toward their side.
+	var objective := Vector3(battle.enemy_side_x(team), 0.0, 0.0)
+	if last_contact != null:
+		objective = last_contact
+	var own_c := Vector3.ZERO
+	for s in men:
+		own_c += s.global_position
+	own_c /= men.size()
+	if own_c.distance_to(objective) < 8.0:
+		# Reached it and found nobody: search a random spot on the far half of the map.
+		last_contact = Vector3(randf_range(-30.0, 30.0), 0.0, randf_range(-24.0, 24.0))
+		objective = last_contact
+		battle.log_event("%s squad: searching the area" % battle.team_name(team))
+	var fallback := objective
 	for s in men:
 		if s.squad_index % 2 != bound_group or not _controllable(s):
 			continue
-		var goal: Vector3 = s.global_position + dir * 11.0
-		goal.z = lerpf(goal.z, 0.0, 0.15)
+		var dir: Vector3 = objective - s.global_position
+		dir.y = 0.0
+		var goal: Vector3 = s.global_position + dir.normalized() * minf(11.0, dir.length())
 		goal = battle.clamp_to_map(goal)
 		var cp = battle.cover.find_cover(s, goal, 6.0, [], fallback, battle)
 		if cp != null:
@@ -96,7 +112,7 @@ func _engage(men: Array, threats: Array) -> void:
 	var maneuver: Array = []
 	var max_maneuver := maxi(1, men.size() / 3)
 	for s in men:
-		if (s.role == "rifleman" or s.role == "smg") and _controllable(s) and s.morale > 50.0 and maneuver.size() < max_maneuver:
+		if (s.role == "rifleman" or s.role == "smg") and _controllable(s) and s.morale > 50.0 and s.total_ammo() > 0 and maneuver.size() < max_maneuver:
 			maneuver.append(s)
 
 	# Base of fire: get into cover facing the enemy, close in if too far.

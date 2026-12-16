@@ -240,7 +240,7 @@ func threat_positions(team: int) -> Array:
 	return out
 
 
-func latest_threat_pos(team: int, from: Vector3, max_range: float):
+func latest_threat_pos(team: int, from: Vector3, max_range: float, max_age := 12.0):
 	var best = null
 	var best_t := -INF
 	var lk: Dictionary = last_known[team]
@@ -250,9 +250,23 @@ func latest_threat_pos(team: int, from: Vector3, max_range: float):
 		var info: Dictionary = lk[e]
 		var t := float(info["time"])
 		var p: Vector3 = info["pos"]
-		if sim_time - t < 12.0 and t > best_t and from.distance_to(p) < max_range:
+		if sim_time - t < max_age and t > best_t and from.distance_to(p) < max_range:
 			best_t = t
 			best = p
+	return best
+
+
+## Nearest dead soldier carrying ammo this soldier can use.
+func find_ammo_body(s, r: float):
+	var best = null
+	var best_d := r
+	for o in soldiers:
+		if not o.is_dead() or o.total_ammo() <= 0 or o.ammo_type() != s.ammo_type():
+			continue
+		var d: float = o.global_position.distance_to(s.global_position)
+		if d < best_d:
+			best_d = d
+			best = o
 	return best
 
 

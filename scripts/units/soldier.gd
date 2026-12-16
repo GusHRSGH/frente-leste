@@ -58,6 +58,7 @@ var peek_stand := false
 var _lean_choice := Vector3.ZERO
 var _stand_choice := false
 var facing := Vector3(0, 0, -1)
+var scavenge_from = null
 
 var col: CollisionShape3D
 var capsule: CapsuleShape3D
@@ -307,7 +308,7 @@ func _think(now: float) -> void:
 		state = State.PANIC
 		battle.log_event("%s panics and runs!" % display_name)
 		_flee()
-	elif state == State.PANIC and morale >= 35.0:
+	elif state == State.PANIC and morale >= 35.0 and total_ammo() > 0:
 		state = State.IDLE
 		stop()
 		battle.log_event("%s regains his nerve" % display_name)
@@ -319,6 +320,32 @@ func _think(now: float) -> void:
 		if not is_moving():
 			_flee()
 		return
+	# Low on ammo: take compatible rounds from the dead (same caliber only).
+	if scavenge_from != null:
+		if not is_instance_valid(scavenge_from) or scavenge_from.total_ammo() <= 0:
+			scavenge_from = null
+		elif global_position.distance_to(scavenge_from.global_position) < 1.3:
+			_take_ammo(scavenge_from)
+			scavenge_from = null
+		elif not is_moving():
+			if not order_move(scavenge_from.global_position, false, false):
+				scavenge_from = null
+		if scavenge_from != null:
+			_choose_target(threats)
+			return
+	elif total_ammo() < int(weapon["mag"]) and not is_pinned() and not hold_position:
+		var body = battle.find_ammo_body(self, 18.0)
+		if body != null and order_move(body.global_position, false, false):
+			scavenge_from = body
+			battle.log_event("%s is low on ammo, going for %s's rounds" % [display_name, body.display_name])
+			return
+		if total_ammo() == 0 and battle.find_ammo_body(self, 60.0) == null and (team != battle.player_team or battle.autobattle):
+			# Nothing left to fight with: withdraw off the map.
+			state = State.PANIC
+			morale = minf(morale, 30.0)
+			battle.log_event("%s is out of ammunition and withdraws" % display_name)
+			_flee()
+			return
 	# Smart soldiers: under fire in a bad spot, they find cover on their own.
 	if not is_moving() and not hold_position and auto_cover_cooldown <= 0.0 and not threats.is_empty():
 		var prot := protection_against(threats)
@@ -329,6 +356,26 @@ func _think(now: float) -> void:
 			if cp != null and cp.pos.distance_to(global_position) > 0.6:
 				move_to_cover(cp, false)
 	_choose_target(threats)
+
+
+func total_ammo() -> int:
+	return ammo_mag + ammo_reserve
+
+
+func ammo_type() -> String:
+	return weapon.get("ammo", weapon.get("name", ""))
+
+
+func _take_ammo(body) -> void:
+	var cap := int(weapon["reserve"]) + int(weapon["mag"]) - total_ammo()
+	var take := mini(cap, body.total_ammo())
+	if take <= 0:
+		return
+	var from_reserve := mini(take, body.ammo_reserve)
+	body.ammo_reserve -= from_reserve
+	body.ammo_mag -= take - from_reserve
+	ammo_reserve += take
+	battle.log_event("%s takes %d rounds from %s" % [display_name, take, body.display_name])
 
 
 func _enter_retreat(threats: Array) -> void:
@@ -387,9 +434,10 @@ func _choose_target(threats: Array) -> void:
 	_stand_choice = best_stand
 	suppress_pos = null
 	if target == null and not threats.is_empty():
-		var want := role == "mg" or (randf() < 0.35 and ammo_reserve > int(weapon["reserve"]) / 2)
+		var max_age := 6.0 if role == "mg" else 4.0
+		var want := (role == "mg" and total_ammo() > int(weapon["mag"])) or (randf() < 0.3 and ammo_reserve > int(weapon["reserve"]) / 2)
 		if want:
-			var p = battle.latest_threat_pos(team, global_position, rng)
+			var p = battle.latest_threat_pos(team, global_position, rng, max_age)
 			if p != null:
 				suppress_pos = p
 
@@ -514,6 +562,9 @@ func _combat(delta: float, now: float) -> void:
 			ammo_reserve -= take
 		return
 	if state == State.PANIC:
+		return
+	if ammo_reserve > 0 and (ammo_mag <= 0 or (target == null and suppress_pos == null and ammo_mag < int(weapon["mag"]) / 2)):
+		reload_timer = float(weapon["reload"])
 		return
 	var aim_at = null
 	var suppressing := false

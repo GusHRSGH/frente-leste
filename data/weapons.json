@@ -1,8 +1,8 @@
 {
-  "kar98k": {"name": "Kar98k", "type": "rifle", "range": 300, "interval": 1.6, "burst": 1, "burst_pause": 0.0, "spread": 0.55, "damage": 110, "mag": 5, "reserve": 75, "reload": 3.2, "suppression": 12, "aim": 0.9},
-  "mosin": {"name": "Mosin-Nagant 91/30", "type": "rifle", "range": 300, "interval": 1.7, "burst": 1, "burst_pause": 0.0, "spread": 0.6, "damage": 110, "mag": 5, "reserve": 75, "reload": 3.5, "suppression": 12, "aim": 0.9},
-  "mg34": {"name": "MG 34", "type": "mg", "range": 400, "interval": 0.075, "burst": 9, "burst_pause": 1.1, "spread": 1.4, "damage": 100, "mag": 50, "reserve": 300, "reload": 6.0, "suppression": 11, "aim": 0.6},
-  "dp28": {"name": "DP-28", "type": "mg", "range": 400, "interval": 0.1, "burst": 7, "burst_pause": 1.2, "spread": 1.5, "damage": 100, "mag": 47, "reserve": 235, "reload": 6.5, "suppression": 10, "aim": 0.6},
-  "mp40": {"name": "MP 40", "type": "smg", "range": 90, "interval": 0.11, "burst": 5, "burst_pause": 0.7, "spread": 2.4, "damage": 65, "mag": 32, "reserve": 160, "reload": 3.0, "suppression": 6, "aim": 0.4},
-  "ppsh41": {"name": "PPSh-41", "type": "smg", "range": 90, "interval": 0.065, "burst": 7, "burst_pause": 0.8, "spread": 2.8, "damage": 60, "mag": 71, "reserve": 213, "reload": 4.0, "suppression": 6, "aim": 0.4}
+  "kar98k": {"name": "Kar98k", "type": "rifle", "range": 300, "interval": 1.6, "burst": 1, "burst_pause": 0.0, "spread": 0.55, "damage": 110, "mag": 5, "reserve": 75, "reload": 3.2, "suppression": 12, "aim": 0.9, "ammo": "7.92x57mm"},
+  "mosin": {"name": "Mosin-Nagant 91/30", "type": "rifle", "range": 300, "interval": 1.7, "burst": 1, "burst_pause": 0.0, "spread": 0.6, "damage": 110, "mag": 5, "reserve": 75, "reload": 3.5, "suppression": 12, "aim": 0.9, "ammo": "7.62x54mmR"},
+  "mg34": {"name": "MG 34", "type": "mg", "range": 400, "interval": 0.075, "burst": 9, "burst_pause": 1.1, "spread": 1.4, "damage": 100, "mag": 50, "reserve": 300, "reload": 6.0, "suppression": 11, "aim": 0.6, "ammo": "7.92x57mm"},
+  "dp28": {"name": "DP-28", "type": "mg", "range": 400, "interval": 0.1, "burst": 7, "burst_pause": 1.2, "spread": 1.5, "damage": 100, "mag": 47, "reserve": 235, "reload": 6.5, "suppression": 10, "aim": 0.6, "ammo": "7.62x54mmR"},
+  "mp40": {"name": "MP 40", "type": "smg", "range": 90, "interval": 0.11, "burst": 5, "burst_pause": 0.7, "spread": 2.4, "damage": 65, "mag": 32, "reserve": 160, "reload": 3.0, "suppression": 6, "aim": 0.4, "ammo": "9x19mm"},
+  "ppsh41": {"name": "PPSh-41", "type": "smg", "range": 90, "interval": 0.065, "burst": 7, "burst_pause": 0.8, "spread": 2.8, "damage": 60, "mag": 71, "reserve": 213, "reload": 4.0, "suppression": 6, "aim": 0.4, "ammo": "7.62x25mm"}
 }
