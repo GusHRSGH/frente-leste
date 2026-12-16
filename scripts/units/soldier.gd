@@ -746,9 +746,13 @@ func set_seen(b: bool) -> void:
 
 func _update_visuals() -> void:
 	if state == State.DEAD:
-		pivot.rotation = Vector3(PI / 2.0, pivot.rotation.y, 0.0)
-		pivot.scale = Vector3.ONE
-		pivot.position = Vector3(0.0, 0.15, 0.0)
+		# Fall over (backwards or sideways), not snap to the ground.
+		var fall_x := PI / 2.0 if randf() < 0.6 else -PI / 2.0
+		var tw := create_tween().set_parallel(true)
+		tw.tween_property(pivot, "rotation:x", fall_x, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(pivot, "rotation:z", randf_range(-0.4, 0.4), 0.45)
+		tw.tween_property(pivot, "scale", Vector3.ONE, 0.2)
+		tw.tween_property(pivot, "position", Vector3(0.0, 0.15, 0.0), 0.45)
 		body_mat.albedo_color = body_mat.albedo_color.darkened(0.35)
 		ring.visible = false
 		status_label.visible = false

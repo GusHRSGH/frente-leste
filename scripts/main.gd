@@ -125,7 +125,10 @@ func _ready() -> void:
 	cover.build(_space, grid)
 	_spawn_team(0)
 	_spawn_team(1)
-	commanders.append(Commander.new(self, 1 - player_team))
+	var enemy_ai = Commander.new(self, 1 - player_team)
+	if not autobattle:
+		enemy_ai.timer = 10.0  # the enemy waits a little before moving out
+	commanders.append(enemy_ai)
 	if autobattle:
 		commanders.append(Commander.new(self, player_team))
 	log_event("Cover points generated from map geometry: %d" % cover.points.size())
@@ -134,6 +137,10 @@ func _ready() -> void:
 	ready_done = true
 	if autobattle:
 		_self_test()
+	elif not test_orders and shot_times.is_empty():
+		# Deployment phase: the battle starts paused so the player can place the squad.
+		get_tree().paused = true
+		hud.set_paused(true, "DEPLOYMENT - give orders, then press SPACE to start")
 
 
 func _load_json(path: String) -> Dictionary:
@@ -410,6 +417,7 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 		if randf() < 0.4:
 			sound.play("impact", impact, -10.0)
 	sound.shot(w.get("type", "rifle"), origin)
+	fx.muzzle_flash(origin + dir * 0.6)
 	for s in soldiers:
 		if s.team == shooter.team or not s.is_active() or s == victim:
 			continue
@@ -540,6 +548,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_tree().reload_current_scene()
 			KEY_ESCAPE:
 				_select([], false)
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+				_select_by_number(event.keycode - KEY_1, event.shift_pressed)
+			KEY_QUOTELEFT:
+				_select(active_soldiers(player_team), false)
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
@@ -556,6 +568,23 @@ func _unhandled_input(event: InputEvent) -> void:
 			_command(event.position)
 	elif event is InputEventMouseMotion and _dragging:
 		hud.set_drag(Rect2(_drag_start, event.position - _drag_start).abs(), true)
+
+
+var _last_number := -1
+var _last_number_time := -10.0
+
+
+## Number keys select a soldier; pressing the same number twice centres the camera on him.
+func _select_by_number(i: int, add: bool) -> void:
+	for s in active_soldiers(player_team):
+		if s.squad_index == i:
+			var now := Time.get_ticks_msec() / 1000.0
+			if _last_number == i and now - _last_number_time < 0.4:
+				camera_rig.position = Vector3(s.global_position.x, 0.0, s.global_position.z)
+			_last_number = i
+			_last_number_time = now
+			_select([s], add)
+			return
 
 
 func _set_posture(p: int) -> void:

@@ -16,6 +16,9 @@ Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 | Tecla | Ação |
 | --- | --- |
 | Clique esquerdo / arrastar | Seleciona soldado / caixa de seleção (Shift adiciona) |
+| 1 a 8 | Seleciona o soldado pelo número (apertar duas vezes centraliza a câmera nele) |
+| ` (crase) | Seleciona o esquadrão todo |
+| Esc | Tira a seleção |
 | Clique direito no chão | Move; ao chegar, os soldados procuram cobertura sozinhos |
 | Clique direito em inimigo visível | Fogo concentrado nele |
 | Z / X / C / V | Em pé / agachado / deitado / postura automática |
@@ -27,7 +30,16 @@ Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 | F1 | Esconde a ajuda |
 | R | Reinicia |
 
-A cor do anel embaixo dos teus soldados mostra o estado: verde normal, amarelo suprimido, laranja **pinned** (preso no chão), vermelho em pânico ou recuando.
+A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e aperta Espaço.
+
+## Como ler a tela
+
+- **Anel embaixo dos teus soldados:** verde normal, amarelo suprimido, laranja **pinned** (preso no chão), vermelho em pânico ou recuando.
+- **Texto em cima da cabeça:** SUPPRESSED, PINNED, PANIC, FALLING BACK, RELOADING, NO AMMO, TAKING AMMO, WOUNDED.
+- **Prévia de cobertura:** com soldados selecionados, aparecem marcadores em volta do cursor. Verde = protegido das ameaças conhecidas, amarelo = proteção parcial, cinza = exposto. Marcador alto = cobertura alta (o soldado se inclina pra atirar), baixo = cobertura baixa (atira por cima).
+- **"?" vermelho:** onde um inimigo foi visto ou ouvido pela última vez. Vai sumindo em 20 segundos.
+- **Linha branca:** o caminho que os soldados selecionados vão seguir.
+- **Som:** tiro de fuzil, metralhadora e submetralhadora são diferentes; o estalo seco é bala passando perto de um soldado teu. Os sons são gerados por código (placeholder).
 
 ## O que o Marco 1 testa
 
@@ -39,9 +51,12 @@ A cor do anel embaixo dos teus soldados mostra o estado: verde normal, amarelo s
 - **Névoa de guerra com linha de visão real**: tu só vê inimigo que algum soldado teu está enxergando. Deitado e em cobertura é mais difícil de ver; quem atira se revela.
 - **IA tática sem trapaça**: a IA só sabe o que os soldados dela viram ou ouviram. Avança em lances (metade cobre, metade corre), monta base de fogo com a metralhadora, manda um time flanquear e depois assaltar, recua quando está em desvantagem e se reagrupa.
 
+- **Munição por calibre**: com pouca bala, o soldado vai até um morto que use o mesmo calibre e pega a munição (o fuzileiro alemão pode pegar 7,92 mm da MG 34; o soviético, 7,62 mm do DP-28). Sem munição e sem nada por perto, o soldado da IA se retira.
+
 ## Limitações conhecidas (vêm nos próximos marcos)
 
-- Munição acaba e não tem como repor. Algumas batalhas terminam empatadas porque os dois lados ficam sem bala. O saque dos mortos vem no Marco 3.
+- Saque de armas do inimigo e inventário completo vêm no Marco 3.
+- Nas batalhas IA contra IA, os soviéticos vencem cerca de 60% das vezes. Com armamento igual vira empate técnico: a diferença é a segunda PPSh-41 do esquadrão soviético. Deixado assim de propósito (decisão de design pendente).
 - Sem tanques (Marco 2), sem controle direto (Marco 3), sem animação: os soldados são cápsulas.
 - Ferido não cai nem pode ser resgatado ainda.
 - Mapa fixo, feito à mão (o procedural vem no Marco 5).

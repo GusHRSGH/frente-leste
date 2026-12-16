@@ -2,6 +2,7 @@ extends Node3D
 ## Short-lived combat effects: tracers, dust, blood. Placeholder art for Milestone 1.
 
 var _items: Array = []
+var _lights: Array = []
 var _tracer_mat: StandardMaterial3D
 var _dust_mat: StandardMaterial3D
 var _blood_mat: StandardMaterial3D
@@ -62,6 +63,17 @@ func tracer(a: Vector3, b: Vector3) -> void:
 	m.scale = Vector3(1.0, 1.0, length)
 
 
+func muzzle_flash(p: Vector3) -> void:
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.75, 0.4)
+	light.light_energy = 2.5
+	light.omni_range = 4.0
+	light.shadow_enabled = false
+	add_child(light)
+	light.global_position = p
+	_lights.append({"node": light, "life": 0.05})
+
+
 func impact(p: Vector3) -> void:
 	_spawn(_dust_mesh, _dust_mat, p, 0.35, Vector3(0.0, 0.6, 0.0), 2.0)
 
@@ -110,3 +122,11 @@ func _process(delta: float) -> void:
 			n.scale += Vector3(g, g, g) * delta
 		keep.append(it)
 	_items = keep
+	var keep_l: Array = []
+	for l in _lights:
+		l["life"] -= delta
+		if l["life"] <= 0.0:
+			l["node"].queue_free()
+		else:
+			keep_l.append(l)
+	_lights = keep_l
