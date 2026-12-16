@@ -66,6 +66,7 @@ var pivot: Node3D
 var body_mat: StandardMaterial3D
 var ring: MeshInstance3D
 var ring_mat: StandardMaterial3D
+var status_label: Label3D
 
 
 func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, nm: String, pos: Vector3) -> void:
@@ -647,6 +648,7 @@ func _die(killer) -> void:
 
 func _flee_out() -> void:
 	state = State.FLED
+	status_label.visible = false
 	collision_layer = 0
 	_set_cover(null)
 	visible = false
@@ -717,6 +719,17 @@ func _build() -> void:
 	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	ring.material_override = ring_mat
 	add_child(ring)
+
+	status_label = Label3D.new()
+	status_label.font_size = 40
+	status_label.outline_size = 10
+	status_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	status_label.no_depth_test = true
+	status_label.fixed_size = true
+	status_label.pixel_size = 0.00024
+	status_label.position.y = 2.2
+	status_label.visible = false
+	add_child(status_label)
 	_apply_shape()
 
 
@@ -738,6 +751,7 @@ func _update_visuals() -> void:
 		pivot.position = Vector3(0.0, 0.15, 0.0)
 		body_mat.albedo_color = body_mat.albedo_color.darkened(0.35)
 		ring.visible = false
+		status_label.visible = false
 		return
 	match posture:
 		Posture.STAND:
@@ -755,7 +769,9 @@ func _update_visuals() -> void:
 	pivot.rotation.y = atan2(-facing.x, -facing.z)
 	if team != battle.player_team:
 		ring.visible = false
+		status_label.visible = false
 		return
+	_update_status_label()
 	ring.visible = true
 	var color := Color(0.55, 0.85, 0.55, 0.55)
 	if state == State.PANIC:
@@ -772,3 +788,35 @@ func _update_visuals() -> void:
 	else:
 		ring.scale = Vector3(1.0, 0.15, 1.0)
 	ring_mat.albedo_color = color
+
+
+func _update_status_label() -> void:
+	var text := ""
+	var color := Color(1.0, 0.9, 0.3)
+	if state == State.PANIC:
+		text = "PANIC"
+		color = Color(1.0, 0.25, 0.2)
+	elif state == State.RETREATING:
+		text = "FALLING BACK"
+		color = Color(1.0, 0.5, 0.25)
+	elif is_pinned():
+		text = "PINNED"
+		color = Color(1.0, 0.55, 0.15)
+	elif total_ammo() == 0:
+		text = "NO AMMO"
+		color = Color(1.0, 0.3, 0.3)
+	elif scavenge_from != null:
+		text = "TAKING AMMO"
+		color = Color(0.8, 0.85, 1.0)
+	elif suppression > 30.0:
+		text = "SUPPRESSED"
+	elif reload_timer > 0.0:
+		text = "RELOADING"
+		color = Color(0.8, 0.85, 1.0)
+	if wounded:
+		text = ("WOUNDED  " + text).strip_edges()
+		if color == Color(1.0, 0.9, 0.3) and text == "WOUNDED":
+			color = Color(1.0, 0.4, 0.4)
+	status_label.text = text
+	status_label.modulate = color
+	status_label.visible = text != ""

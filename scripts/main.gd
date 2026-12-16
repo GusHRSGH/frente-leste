@@ -19,6 +19,7 @@ const Commander = preload("res://scripts/ai/squad_commander.gd")
 const CameraRig = preload("res://scripts/camera_rig.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const Fx = preload("res://scripts/fx/fx.gd")
+const Overlay = preload("res://scripts/ui/overlay.gd")
 
 const MASK_WORLD := 1
 const MASK_UNITS := 2
@@ -107,6 +108,9 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.battle = self
 	add_child(hud)
+	var overlay = Overlay.new()
+	overlay.battle = self
+	add_child(overlay)
 
 	# Physics bodies need a couple of frames before rays can hit them.
 	await get_tree().physics_frame
@@ -319,6 +323,7 @@ func _physics_process(delta: float) -> void:
 		_orders_sent = true
 		_select(active_soldiers(player_team), false)
 		_command(camera_rig.cam.unproject_position(Vector3(-15.0, 0.0, 2.0)))
+		Input.warp_mouse(camera_rig.cam.unproject_position(Vector3(-19.0, 0.0, 6.0)))
 		print("[test] ordered %d soldiers; moving: %d" % [selected.size(), selected.filter(func(x): return x.is_moving()).size()])
 	if not game_over:
 		_check_end()
