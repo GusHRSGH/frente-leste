@@ -63,6 +63,7 @@ var _space: PhysicsDirectSpaceState3D
 var test_orders := false
 var test_grenade := false
 var test_rescue := false
+var test_vault := false
 var _orders_sent := false
 var shot_times: Array = []
 var shot_dir := "user://"
@@ -87,6 +88,8 @@ func _ready() -> void:
 			test_grenade = true
 		elif a == "--test-rescue":
 			test_rescue = true
+		elif a == "--test-vault":
+			test_vault = true
 		elif a.begins_with("--shots="):
 			for t in a.get_slice("=", 1).split(","):
 				shot_times.append(float(t))
@@ -359,6 +362,13 @@ func _physics_process(delta: float) -> void:
 		var s0 = active_soldiers(player_team)[3]
 		var ok: bool = s0.start_throw(s0.global_position + Vector3(14.0, 0.0, 1.0), true)
 		print("[test] grenade throw started: %s" % ok)
+	if test_vault and not _orders_sent and sim_time > 0.5:
+		_orders_sent = true
+		var v = active_soldiers(player_team)[0]
+		v.global_position = Vector3(-20.5, 0.0, 1.5)
+		v.order_move(Vector3(-20.5, 0.0, 6.5), false, true)
+		v.say("grenade_incoming", false)
+		print("[test] vault path: %s" % v.path)
 	if test_rescue and not _orders_sent and sim_time > 0.5:
 		_orders_sent = true
 		var w = active_soldiers(player_team)[2]
@@ -575,6 +585,12 @@ func _self_test() -> void:
 	var p: PackedVector3Array = grid.find_path(Vector3(-34, 0, 0), Vector3(34, 0, 0))
 	print("[test] path west->east: %d waypoints" % p.size())
 	var inside: PackedVector3Array = grid.find_path(Vector3(-34, 0, 0), Vector3(-12.5, 0, -10.5))
+	var over: PackedVector3Array = grid.find_path(Vector3(-20.5, 0, 1.5), Vector3(-20.5, 0, 5.5))
+	var climbs := 0
+	for q in over:
+		if grid.is_vault(grid.world_to_cell(q)):
+			climbs += 1
+	print("[test] path over low wall: %d waypoints, %d on the wall" % [over.size(), climbs])
 	print("[test] path into house A: %d waypoints" % inside.size())
 	var high := 0
 	for cp in cover.points:

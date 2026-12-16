@@ -963,7 +963,8 @@ func _move(delta: float) -> void:
 		return
 	if dazed_timer > 0.0:
 		return
-	if is_pinned() and not diving and state != State.DOWN:
+	var climbing: bool = battle.grid.is_vault(battle.grid.world_to_cell(global_position))
+	if is_pinned() and not diving and state != State.DOWN and not climbing:
 		return  # hit the dirt; the order resumes when suppression drops
 	var tgt: Vector3 = path[path_index]
 	var to := tgt - global_position
@@ -981,6 +982,8 @@ func _move(delta: float) -> void:
 
 
 func _speed() -> float:
+	if battle.grid.is_vault(battle.grid.world_to_cell(global_position)):
+		return 1.6  # climbing over a low wall
 	if diving:
 		return 5.0
 	if state == State.DOWN:
@@ -1311,15 +1314,16 @@ func _update_visuals() -> void:
 		return
 	_gun.visible = state != State.SURRENDERED
 	_arms.visible = state == State.SURRENDERED
+	var lift: float = battle.grid.vault_lift(global_position)
 	match posture:
 		Posture.STAND:
 			pivot.rotation.x = 0.0
 			pivot.scale = Vector3.ONE
-			pivot.position = lean
+			pivot.position = lean + Vector3(0.0, lift, 0.0)
 		Posture.CROUCH:
 			pivot.rotation.x = 0.0
 			pivot.scale = Vector3(1.0, 0.67, 1.0)
-			pivot.position = lean
+			pivot.position = lean + Vector3(0.0, lift, 0.0)
 		Posture.PRONE:
 			pivot.rotation.x = -PI / 2.0
 			pivot.scale = Vector3.ONE

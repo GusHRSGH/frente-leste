@@ -7,6 +7,9 @@ const SIZE := Vector2i(80, 60)
 const BODY_RADIUS := 0.3
 
 var astar := AStarGrid2D.new()
+## Cells holding a low wall: passable (soldiers climb over) but nobody stands there.
+## Value is the axis the wall runs along ("x" or "z").
+var vault := {}
 
 
 func _init() -> void:
@@ -30,8 +33,23 @@ func in_bounds(c: Vector2i) -> bool:
 	return c.x >= 0 and c.y >= 0 and c.x < SIZE.x and c.y < SIZE.y
 
 
+## Somewhere a soldier can stand.
 func is_walkable(c: Vector2i) -> bool:
-	return in_bounds(c) and not astar.is_point_solid(c)
+	return in_bounds(c) and not astar.is_point_solid(c) and not vault.has(c)
+
+
+func is_vault(c: Vector2i) -> bool:
+	return vault.has(c)
+
+
+## How high a soldier at p is lifted while climbing a low wall (0 elsewhere).
+func vault_lift(p: Vector3) -> float:
+	var c := world_to_cell(p)
+	if not vault.has(c):
+		return 0.0
+	var centre := cell_to_world(c)
+	var off: float = absf(p.z - centre.z) if vault[c] == "x" else absf(p.x - centre.x)
+	return 0.75 * clampf(1.0 - off * 2.0, 0.0, 1.0)
 
 
 func is_walkable_world(p: Vector3) -> bool:
@@ -50,6 +68,22 @@ func block_box(center: Vector3, size: Vector3) -> void:
 			var c := Vector2i(cx, cz)
 			if in_bounds(c):
 				astar.set_point_solid(c, true)
+
+
+## A low wall: crossing it costs extra time, so paths only climb when it saves a detour.
+func vault_box(center: Vector3, size: Vector3) -> void:
+	var min_x := center.x - size.x * 0.5 - ORIGIN.x
+	var max_x := center.x + size.x * 0.5 - ORIGIN.x
+	var min_z := center.z - size.z * 0.5 - ORIGIN.y
+	var max_z := center.z + size.z * 0.5 - ORIGIN.y
+	var eps := 0.02
+	var axis := "x" if size.x >= size.z else "z"
+	for cx in range(floori(min_x + eps), ceili(max_x - eps)):
+		for cz in range(floori(min_z + eps), ceili(max_z - eps)):
+			var c := Vector2i(cx, cz)
+			if in_bounds(c) and not astar.is_point_solid(c):
+				vault[c] = axis
+				astar.set_point_weight_scale(c, 3.0)
 
 
 func nearest_walkable(c: Vector2i) -> Vector2i:

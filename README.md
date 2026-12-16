@@ -21,6 +21,7 @@ Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 | Esc | Tira a seleção |
 | Clique direito no chão | Move; ao chegar, os soldados procuram cobertura sozinhos |
 | Clique direito em inimigo visível | Fogo concentrado nele |
+| G | O soldado selecionado mais perto lança granada onde está o cursor |
 | Z / X / C / V | Em pé / agachado / deitado / postura automática |
 | H | Segurar posição (não procura cobertura sozinho) |
 | Espaço | Pausa (dá pra dar ordens pausado) |
@@ -35,7 +36,9 @@ A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e
 ## Como ler a tela
 
 - **Anel embaixo dos teus soldados:** verde normal, amarelo suprimido, laranja **pinned** (preso no chão), vermelho em pânico ou recuando.
-- **Texto em cima da cabeça:** SUPPRESSED, PINNED, PANIC, FALLING BACK, RELOADING, NO AMMO, TAKING AMMO, WOUNDED.
+- **Texto em cima da cabeça:** SUPPRESSED, PINNED, PANIC, FALLING BACK, RELOADING, NO AMMO, TAKING AMMO, WOUNDED, GRENADE!, DAZED, DOWN (com os segundos até sangrar até a morte), RESCUE, SURRENDERED.
+- **Balão branco mais acima:** o que o soldado gritou, na língua dele ("Granate!", "Deckung!", "Sani!" / "Granata!", "Lozhis!", "Sanitar!").
+- **Anel vermelho piscando:** soldado teu caído, esperando resgate.
 - **Prévia de cobertura:** com soldados selecionados, aparecem marcadores em volta do cursor. Verde = protegido das ameaças conhecidas, amarelo = proteção parcial, cinza = exposto. Marcador alto = cobertura alta (o soldado se inclina pra atirar), baixo = cobertura baixa (atira por cima).
 - **"?" vermelho:** onde um inimigo foi visto ou ouvido pela última vez. Vai sumindo em 20 segundos.
 - **Linha branca:** o caminho que os soldados selecionados vão seguir.
@@ -50,19 +53,25 @@ A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e
 - **Moral**: cai com supressão, ferimento e morte de colega (pior se for o oficial), e sobe perto do oficial quando o fogo para. Abaixo de 25 o soldado recua; abaixo de 10 entra em pânico e foge do mapa.
 - **Névoa de guerra com linha de visão real**: tu só vê inimigo que algum soldado teu está enxergando. Deitado e em cobertura é mais difícil de ver; quem atira se revela.
 - **IA tática sem trapaça**: a IA só sabe o que os soldados dela viram ou ouviram. Avança em lances (metade cobre, metade corre), monta base de fogo com a metralhadora, manda um time flanquear e depois assaltar, recua quando está em desvantagem e se reagrupa.
+- **Granadas** (inspirado no Defilade): o soldado lança sozinho em inimigo entrincheirado ou agrupado a 8–28 m, e precisa levantar pra lançar (fica exposto; se levar tiro com o pino puxado, a granada cai no pé dele). A granada voa em arco de verdade, quica na parede e explode depois do pavio. Parede bloqueia estilhaço; deitado reduz o dano. Quem vê a granada cair grita e mergulha pra um lugar que a explosão não alcança, ou, raramente, pega e devolve. Quem fica perto da explosão fica atordoado por alguns segundos.
+- **Feridos e resgate** (inspirado no Defilade): tiro no corpo que mataria derruba em vez de matar (tiro na cabeça mata). O caído rasteja pra cobertura se consegue, grita pelo padioleiro e sangra até morrer em 45–80 s. O colega mais perto corre até ele, arrasta pra cobertura e faz o curativo, enquanto o resto do esquadrão dá fogo de cobertura. Quem volta fica com menos vida máxima; caindo pela terceira vez, morre.
+- **Rendição rara**: soldado sozinho, com moral no chão e inimigo a menos de 12 m pode se render. O prisioneiro fala: a posição dos colegas dele aparece pro outro lado.
+- **Pular muro baixo**: os muros de pedra baixos dá pra pular (mais devagar); o caminho só passa por cima quando compensa em relação a dar a volta. Cerca viva e parede de casa não.
+- **Fim de munição**: sem pente reserva, metralhadora e submetralhadora param de dar rajada e passam a tiro único mirado.
 - **Munição por calibre**: com pouca bala, o soldado vai até um morto que use o mesmo calibre e pega a munição (o fuzileiro alemão pode pegar 7,92 mm da MG 34; o soviético, 7,62 mm do DP-28). Sem munição e sem nada por perto, o soldado da IA se retira.
 
 ## Limitações conhecidas (vêm nos próximos marcos)
 
 - Saque de armas do inimigo e inventário completo vêm no Marco 3.
-- A batalha se passa em 1941. O esquadrão soviético usa armamento da época: sargento com SVT-40 (fuzil semiautomático), metralhadora DP-28, e fuzis Mosin (em 1941 a PPSh-41 ainda era rara nos esquadrões). Em 20 batalhas IA contra IA deu 10 a 9, com 1 empate: equilibrado.
+- A batalha se passa em 1941. O esquadrão soviético usa armamento da época: sargento com SVT-40 (fuzil semiautomático), metralhadora DP-28, e fuzis Mosin (em 1941 a PPSh-41 ainda era rara nos esquadrões). Com granadas e feridos, 20 batalhas IA contra IA deram 11 a 9 pros alemães (duração média de 1 min e meio).
 - Sem tanques (Marco 2), sem controle direto (Marco 3), sem animação: os soldados são cápsulas.
-- Ferido não cai nem pode ser resgatado ainda.
+- Ainda não tem médico dedicado nem maca: qualquer soldado faz o curativo. O ferido arrastado também não atira de pistola (no Defilade atira).
+- As "animações" de mergulho, arrasto e pulo de muro são só a cápsula deslizando/subindo.
 - Mapa fixo, feito à mão (o procedural vem no Marco 5).
 
 ## Mods
 
-Armas e esquadrões estão em `data/weapons.json` e `data/factions.json`. Dá pra mudar alcance, cadência, dispersão, dano, pente, nomes e composição do esquadrão sem tocar em código.
+Armas, granadas e esquadrões estão em `data/weapons.json`, `data/grenades.json` e `data/factions.json` (incluindo as falas de cada lado, em `shouts`). Dá pra mudar alcance, cadência, dispersão, dano, pente, nomes e composição do esquadrão sem tocar em código.
 
 ## Testes automáticos (para desenvolvimento)
 
@@ -72,4 +81,4 @@ Batalha IA contra IA sem janela, que imprime um resumo no final:
 godot --headless --path . --fixed-fps 30 -- --autobattle --seconds=480 --seed=1
 ```
 
-Outras opções depois do `--`: `--play-soviet` (jogar com os soviéticos), `--test-orders`, `--shots=10,20 --shot-dir=PASTA` (salva screenshots).
+Outras opções depois do `--`: `--play-soviet` (jogar com os soviéticos), `--test-orders`, `--test-grenade`, `--test-rescue`, `--shots=10,20 --shot-dir=PASTA` (salva screenshots).

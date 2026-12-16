@@ -104,7 +104,7 @@ func _ground() -> void:
 	root.add_child(road)
 
 
-func add_box(center: Vector3, size: Vector3, color: Color) -> void:
+func add_box(center: Vector3, size: Vector3, color: Color, vaultable := false) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = MASK_WORLD
 	body.collision_mask = 0
@@ -121,16 +121,18 @@ func add_box(center: Vector3, size: Vector3, color: Color) -> void:
 	mesh.material_override = _mat(color)
 	body.add_child(mesh)
 	root.add_child(body)
-	if center.y - size.y * 0.5 < 0.5:
+	if vaultable:
+		grid.vault_box(center, size)
+	elif center.y - size.y * 0.5 < 0.5:
 		grid.block_box(center, size)
 
 
 func _wall_x(z: float, x0: float, x1: float, h: float, t: float, color: Color) -> void:
-	add_box(Vector3((x0 + x1) * 0.5, h * 0.5, z), Vector3(x1 - x0, h, t), color)
+	add_box(Vector3((x0 + x1) * 0.5, h * 0.5, z), Vector3(x1 - x0, h, t), color, h <= 1.0 and t <= 0.5)
 
 
 func _wall_z(x: float, z0: float, z1: float, h: float, t: float, color: Color) -> void:
-	add_box(Vector3(x, h * 0.5, (z0 + z1) * 0.5), Vector3(t, h, z1 - z0), color)
+	add_box(Vector3(x, h * 0.5, (z0 + z1) * 0.5), Vector3(t, h, z1 - z0), color, h <= 1.0 and t <= 0.5)
 
 
 ## A rectangular house without roof (so the isometric camera sees inside).
