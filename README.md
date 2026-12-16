@@ -1,6 +1,6 @@
-# Front Leste: Marco 1 (esquadrão contra esquadrão)
+# Frente Leste: pelotão contra pelotão
 
-Protótipo do primeiro marco do documento de design: 10 alemães contra 10 soviéticos numa vila em ruínas, só infantaria, com bonecos low-poly animados por código.
+Protótipo jogável: um pelotão alemão (3 grupos de 10) contra um pelotão soviético (3 seções de 10) num campo de 300 x 300 m em volta de uma vila em ruínas, em 1941. Só infantaria por enquanto (os tanques vêm no próximo passo), com bonecos low-poly animados por código.
 
 ## Como rodar
 
@@ -20,7 +20,7 @@ Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 | Tecla | Ação |
 | --- | --- |
 | Clique esquerdo / arrastar | Seleciona soldado / caixa de seleção (Shift adiciona) |
-| 1 a 9 e 0 | Seleciona o soldado pelo número (apertar duas vezes centraliza a câmera nele) |
+| 1 / 2 / 3 | Seleciona o grupo inteiro (apertar duas vezes centraliza a câmera nele) |
 | ` (crase) | Seleciona o esquadrão todo |
 | Esc | Tira a seleção |
 | Clique direito no chão | Move; ao chegar, os soldados procuram cobertura sozinhos |
@@ -37,6 +37,16 @@ Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 
 A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e aperta Espaço.
 
+Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cobertura, granada, resgate, curativo. Os grupos inimigos avançam cada um pela sua faixa do mapa e vão ajudar onde o pelotão deles fizer contato. Uma partida dura em média uns 7 minutos de jogo.
+
+## O campo de batalha
+
+- **Relevo de verdade**: morros suaves, uma crista baixa na frente de cada linha de partida (de cima dá pra vigiar; atrás dela ninguém te vê), uma **ravina** de 4,5 m de fundo cruzando o mapa ao sul da vila (caminho coberto pra flanquear) e crateras de artilharia. O terreno bloqueia visão e bala de verdade, e beirada de cratera ou de ravina vira cobertura sozinha.
+- **Trigal**: não protege de bala, mas esconde. Agachado no trigo é difícil de ver; deitado, quase invisível.
+- **Bosques**: os troncos param bala e dão cobertura; dentro do bosque é mais difícil ver alguém.
+- **Duas fazendas em ruínas** nas cristas, carcaças de veículos e postes ao longo da estrada.
+- O mapa é espelhado: os dois lados têm exatamente o mesmo terreno.
+
 ## Como ler a tela
 
 - **Anel embaixo dos teus soldados:** verde normal, amarelo suprimido, laranja **pinned** (preso no chão), vermelho em pânico ou recuando.
@@ -48,9 +58,9 @@ A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e
 - **Linha branca:** o caminho que os soldados selecionados vão seguir.
 - **Som:** tiro de fuzil, metralhadora e submetralhadora são diferentes; o estalo seco é bala passando perto de um soldado teu. Os sons são gerados por código (placeholder).
 
-## O que o Marco 1 testa
+## Mecânicas
 
-- **Cobertura pela geometria**: na largada, o jogo lança raios em 8 direções a partir de cada ponto perto de obstáculo. Se o raio na altura do joelho bate em algo, ali é cobertura; se bate também na altura da cabeça, é cobertura alta. São 584 pontos gerados nesse mapa, sem nada marcado à mão.
+- **Cobertura pela geometria**: na largada, o jogo lança raios em 8 direções a partir de cada ponto perto de obstáculo. Se o raio na altura do joelho bate em algo, ali é cobertura; se bate também na altura da cabeça, é cobertura alta. No mapa atual são mais de 7.600 pontos, sem nada marcado à mão.
 - **Tiro físico**: cada bala é um raio. A cobertura protege porque bloqueia o raio de verdade, não porque existe um bônus de defesa.
 - **Inclinar e levantar pra atirar**: atrás de cobertura alta o soldado se inclina pela quina; atrás de muro baixo ou cerca viva ele levanta pra atirar. Enquanto faz isso, fica exposto.
 - **Supressão**: bala passando a menos de 2,5 m aumenta a supressão. Suprimido erra mais; acima de 65 fica **pinned** (deita, para de avançar e quase não atira).
@@ -71,11 +81,12 @@ A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e
 ## Limitações conhecidas (vêm nos próximos marcos)
 
 - Saque de armas do inimigo e inventário completo vêm no Marco 3.
-- A batalha se passa em 1941. O esquadrão soviético usa armamento da época: sargento com SVT-40 (fuzil semiautomático), metralhadora DP-28, e fuzis Mosin (em 1941 a PPSh-41 ainda era rara nos esquadrões). Com granadas, feridos, padioleiro e sniper, 20 batalhas IA contra IA deram 11 a 9 pros soviéticos (duração média de 2 min e 20 s).
+- A batalha se passa em 1941. O esquadrão soviético usa armamento da época: sargento com SVT-40 (fuzil semiautomático), metralhadora DP-28, e fuzis Mosin (em 1941 a PPSh-41 ainda era rara nos esquadrões). Com pelotões no mapa grande, 20 batalhas IA contra IA deram 11 a 8 pros alemães e 1 empate por tempo (duração média de 7 min).
 - Sem tanques (Marco 2) e sem controle direto (Marco 3).
 - Qualquer soldado faz curativo de emergência; o padioleiro é só mais rápido. Ainda não tem maca. O ferido arrastado também não atira de pistola (no Defilade atira).
 - As animações são procedurais e simples (sem ossos nem captura de movimento); o mergulho ainda é um deslizar agachado.
-- Mapa fixo, feito à mão (o procedural vem no Marco 5).
+- Mapa fixo (o procedural vem no Marco 5). A vila do centro é a mesma do protótipo anterior.
+- Ordens são por soldado ou por seleção; ainda não tem ordem de grupo do tipo "flanquear pela esquerda".
 
 ## Mods
 

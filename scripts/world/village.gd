@@ -19,16 +19,20 @@ const WALL_T := 0.3
 
 var root: Node3D
 var grid
+var terrain
+var base_y := 0.0  # ground height under what is being placed
 var _materials := {}
+var _rng := RandomNumberGenerator.new()
 
 
-func build(parent: Node3D, nav_grid) -> void:
+func build(parent: Node3D, nav_grid, ground) -> void:
 	root = Node3D.new()
 	root.name = "Village"
 	parent.add_child(root)
 	grid = nav_grid
-
-	_ground()
+	terrain = ground
+	_rng.seed = 1941
+	base_y = 0.0
 	_house(-12, -10, 9, 7, "south", ["west", "east", "north"], 3.0, C_PLASTER)
 	_house(10, 9, 7, 7, "north", ["south", "east", "west"], 3.0, C_PLASTER)
 	_house(2, -15, 7, 5, "west", [], 1.3, C_RUIN)
@@ -67,6 +71,8 @@ func build(parent: Node3D, nav_grid) -> void:
 			Vector2(-18.5, -16.5), Vector2(-33.5, 12.5), Vector2(33.5, -12.5)]:
 		add_box(Vector3(p.x, 2.0, p.y), Vector3(0.6, 4.0, 0.6), C_TRUNK)
 
+	_outskirts()
+
 
 func _mat(color: Color) -> StandardMaterial3D:
 	if not _materials.has(color):
@@ -77,38 +83,11 @@ func _mat(color: Color) -> StandardMaterial3D:
 	return _materials[color]
 
 
-func _ground() -> void:
-	var body := StaticBody3D.new()
-	body.collision_layer = MASK_WORLD
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(80.0, 1.0, 60.0)
-	shape.shape = box
-	shape.position.y = -0.5
-	body.add_child(shape)
-	var mesh := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(80.0, 1.0, 60.0)
-	mesh.mesh = bm
-	mesh.position.y = -0.5
-	mesh.material_override = _mat(C_GROUND)
-	body.add_child(mesh)
-	root.add_child(body)
-	# Road (visual only).
-	var road := MeshInstance3D.new()
-	var rm := BoxMesh.new()
-	rm.size = Vector3(80.0, 0.02, 4.0)
-	road.mesh = rm
-	road.position = Vector3(0.0, 0.01, 0.0)
-	road.material_override = _mat(C_ROAD)
-	root.add_child(road)
-
-
 func add_box(center: Vector3, size: Vector3, color: Color, vaultable := false) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = MASK_WORLD
 	body.collision_mask = 0
-	body.position = center
+	body.position = center + Vector3(0.0, base_y, 0.0)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size
@@ -193,3 +172,96 @@ func _wall_piece(along_x: bool, fixed: float, a: float, b: float, y0: float, y1:
 		add_box(Vector3(mid, (y0 + y1) * 0.5, fixed), Vector3(length, y1 - y0, WALL_T), color)
 	else:
 		add_box(Vector3(fixed, (y0 + y1) * 0.5, mid), Vector3(WALL_T, y1 - y0, length), color)
+
+
+# ---------------------------------------------------------------- outside the village
+
+func _at(x: float, z: float) -> void:
+	base_y = terrain.height_at(x, z) - 0.15  # sink a little so nothing floats on slopes
+
+
+func _outskirts() -> void:
+	# Two ruined farmsteads on the ridges: natural strongpoints for each side.
+	for f in [Vector2(-92, 58), Vector2(92, 58)]:
+		base_y = terrain.height_at(f.x, f.y)
+		var sx := 1.0 if f.x > 0.0 else -1.0
+		_house(f.x, f.y, 7, 7, "east" if sx < 0.0 else "west", ["north", "south"], 3.0, C_PLASTER)
+		_house(f.x - sx * 1.0, f.y + 9.0, 9, 5, "north", [], 1.4, C_RUIN)
+		_wall_x(f.y - 6.5, f.x - 7.0, f.x + 7.0, 0.9, 0.4, C_STONE)
+		add_box(Vector3(f.x + sx * 6.5, 0.5, f.y + 2.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
+	# Woods: trunks block bullets and movement, crowns are only visual.
+	var crown_mesh := SphereMesh.new()
+	crown_mesh.radius = 1.8
+	crown_mesh.height = 3.4
+	crown_mesh.radial_segments = 7
+	crown_mesh.rings = 4
+	var crown_mat := _mat(Color(0.16, 0.22, 0.11))
+	for r in terrain.WOODS:
+		var x0: float = r.position.x
+		while x0 < r.end.x:
+			var z0: float = r.position.y
+			while z0 < r.end.y:
+				var x := floorf(x0 + _rng.randf_range(0.0, 3.5)) + 0.5
+				var z := floorf(z0 + _rng.randf_range(0.0, 3.5)) + 0.5
+				if terrain.slope_at(x, z) < 0.6 and absf(z) > 4.0:
+					_at(x, z)
+					var tall := _rng.randf_range(5.0, 8.0)
+					add_box(Vector3(x, tall * 0.5, z), Vector3(0.5, tall, 0.5), C_TRUNK)
+					var crown := MeshInstance3D.new()
+					crown.mesh = crown_mesh
+					crown.material_override = crown_mat
+					crown.position = Vector3(x, base_y + tall + 0.6, z)
+					var k := _rng.randf_range(0.8, 1.3)
+					crown.scale = Vector3(k, k, k)
+					root.add_child(crown)
+				z0 += 5.0
+			x0 += 5.0
+	# Wheat: knee-to-waist high, hides men who crouch or lie in it (no protection).
+	var tuft := BoxMesh.new()
+	tuft.size = Vector3(0.7, 0.95, 0.7)
+	var tuft_mat := StandardMaterial3D.new()
+	tuft_mat.albedo_color = Color(0.55, 0.47, 0.22)
+	tuft_mat.roughness = 1.0
+	tuft.material = tuft_mat
+	var xforms: Array[Transform3D] = []
+	for r in terrain.FIELDS:
+		var x1: float = r.position.x
+		while x1 < r.end.x:
+			var z1: float = r.position.y
+			while z1 < r.end.y:
+				var x := x1 + _rng.randf_range(-0.4, 0.4)
+				var z := z1 + _rng.randf_range(-0.4, 0.4)
+				if terrain.zone_at(x, z) == "field":
+					var hh := _rng.randf_range(0.75, 1.05)
+					var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(1.0, hh, 1.0))
+					xforms.append(Transform3D(b, Vector3(x, terrain.height_at(x, z) + 0.45 * hh, z)))
+				z1 += 1.4
+			x1 += 1.4
+		# A few haystacks: real (if soft) cover in open fields.
+		for i in range(4):
+			var hx := floorf(_rng.randf_range(r.position.x + 6.0, r.end.x - 6.0)) + 0.5
+			var hz := floorf(_rng.randf_range(r.position.y + 6.0, r.end.y - 6.0)) + 0.5
+			if terrain.zone_at(hx, hz) == "field":
+				_at(hx, hz)
+				add_box(Vector3(hx, 0.9, hz), Vector3(2.0, 1.8, 2.0), Color(0.5, 0.42, 0.2))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = tuft
+	mm.instance_count = xforms.size()
+	for i in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mmi)
+	# Burnt-out vehicles and telegraph poles along the road.
+	for w in [Vector3(-62.0, 0.0, 4.0), Vector3(-118.0, 0.0, -4.5), Vector3(62.0, 0.0, 4.0), Vector3(118.0, 0.0, -4.5)]:
+		_at(w.x, w.z)
+		add_box(Vector3(w.x, 0.9, w.z), Vector3(4.0, 1.8, 2.0), C_WRECK)
+	var px := -146.5
+	while px < 146.0:
+		if absf(px) > 44.0:
+			_at(px, 3.5)
+			add_box(Vector3(px, 3.0, 3.5), Vector3(0.25, 6.0, 0.25), C_TRUNK)
+		px += 25.0
+	base_y = 0.0

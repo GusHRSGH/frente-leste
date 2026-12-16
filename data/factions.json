@@ -102,7 +102,12 @@
       "surrender": "Nicht schiessen!",
       "low_ammo": "Munition!",
       "retreat": "Zurück!"
-    }
+    },
+    "squad_names": [
+      "1. Gruppe",
+      "2. Gruppe",
+      "3. Gruppe"
+    ]
   },
   "soviet": {
     "display": "Red Army",
@@ -207,7 +212,12 @@
       "surrender": "Ne streljajte!",
       "low_ammo": "Patrony!",
       "retreat": "Otkhodim!"
-    }
+    },
+    "squad_names": [
+      "1st Section",
+      "2nd Section",
+      "3rd Section"
+    ]
   },
   "year": 1941
 }

@@ -6,13 +6,14 @@ var cam: Camera3D
 var yaw := 45.0
 var pitch := 55.0
 var distance := 40.0
+var terrain = null
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	cam = Camera3D.new()
 	cam.fov = 35.0
-	cam.far = 400.0
+	cam.far = 900.0
 	add_child(cam)
 	cam.current = true
 	_update_cam()
@@ -36,8 +37,10 @@ func _process(delta: float) -> void:
 	var fwd := Vector3(-sin(y), 0.0, -cos(y))
 	var right := Vector3(cos(y), 0.0, -sin(y))
 	position += (right * move.x - fwd * move.y) * distance * 0.9 * delta
-	position.x = clampf(position.x, -40.0, 40.0)
-	position.z = clampf(position.z, -30.0, 30.0)
+	position.x = clampf(position.x, -148.0, 148.0)
+	position.z = clampf(position.z, -148.0, 148.0)
+	if terrain != null:
+		position.y = lerpf(position.y, terrain.height_at(position.x, position.z), minf(1.0, delta * 4.0))
 	_update_cam()
 
 
@@ -46,7 +49,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			distance = maxf(12.0, distance * 0.9)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			distance = minf(95.0, distance * 1.1)
+			distance = minf(220.0, distance * 1.1)
 
 
 func _update_cam() -> void:

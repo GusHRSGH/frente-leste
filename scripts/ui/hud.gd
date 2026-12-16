@@ -4,7 +4,7 @@ extends CanvasLayer
 const HELP := """LMB select / drag box    RMB move (they take cover at the destination)
 RMB on a visible enemy: focus fire    G throw grenade at cursor (they also throw on their own)
 Z stand  X crouch  C prone  V auto posture    H hold position (no auto cover)
-1-9, 0 select soldier (twice: centre camera)   ` select all   ESC deselect
+1-3 select squad (twice: centre camera)   ` select all   ESC deselect
 SPACE pause (orders work while paused)    WASD pan  Q/E rotate  wheel zoom
 F1 hide help    R restart"""
 
@@ -90,14 +90,40 @@ func _process(_delta: float) -> void:
 	end_label.position = Vector2((vs.x - end_label.size.x) * 0.5, vs.y * 0.4)
 
 	var lines: Array[String] = []
-	for s in battle.soldiers:
-		if s.team != battle.player_team or not (s.is_active() or s.is_down()):
-			continue
-		var mark := ">" if s.selected else " "
-		if battle.selected.is_empty() or s.selected:
-			lines.append("%s%d %-27s %-9s HP %3d  %-7s %2d/%-3d G%d  Morale %3d  Supp %3d  %s" % [
-				mark, s.squad_index + 1, s.display_name, s.role, int(s.health), s.weapon["name"].left(7),
+	# One line per squad, then details of the selected men (if not too many).
+	for sq in range(battle.squad_count):
+		var active := 0
+		var down := 0
+		var mor := 0.0
+		var pinned := 0
+		var sel := 0
+		for s in battle.soldiers:
+			if s.team != battle.player_team or s.squad_id != sq:
+				continue
+			if s.is_active():
+				active += 1
+				mor += s.morale
+				if s.is_pinned():
+					pinned += 1
+				if s.selected:
+					sel += 1
+			elif s.is_down():
+				down += 1
+		var mark := ">" if sel > 0 else " "
+		lines.append("%s[%d] %-14s %2d in action  %d down  %d pinned  morale %3d" % [
+			mark, sq + 1, battle.squad_name(battle.player_team, sq), active, down, pinned,
+			int(mor / maxf(1.0, active))])
+	if not battle.selected.is_empty() and battle.selected.size() <= 10:
+		lines.append("")
+		for s in battle.selected:
+			if not is_instance_valid(s):
+				continue
+			lines.append(" %-27s %-9s HP %3d  %-7s %2d/%-3d G%d  Morale %3d  Supp %3d  %s" % [
+				s.display_name, s.role, int(s.health), s.weapon["name"].left(7),
 				s.ammo_mag, s.ammo_reserve, s.grenades, int(s.morale), int(s.suppression), s.status_text()])
+	elif battle.selected.size() > 10:
+		lines.append("")
+		lines.append(" %d men selected" % battle.selected.size())
 	var own: Array = battle.active_soldiers(battle.player_team)
 	lines.append("%s: %d in action    Enemy contacts: %d    Time %s" % [
 		battle.team_name(battle.player_team), own.size(), battle.visible_enemies(battle.player_team).size(),

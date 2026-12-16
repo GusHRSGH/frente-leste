@@ -62,12 +62,7 @@ func _process(_delta: float) -> void:
 
 func _mouse_ground():
 	var cam: Camera3D = battle.camera_rig.cam
-	var mp := get_viewport().get_mouse_position()
-	var from := cam.project_ray_origin(mp)
-	var dir := cam.project_ray_normal(mp)
-	if absf(dir.y) < 0.001:
-		return null
-	return from + dir * (-from.y / dir.y)
+	return battle.mouse_ground(get_viewport().get_mouse_position())
 
 
 func _update_cover_preview() -> void:
@@ -144,7 +139,7 @@ func _update_paths() -> void:
 			continue
 		var prev: Vector3 = s.global_position + Vector3(0.0, 0.08, 0.0)
 		for i in range(s.path_index, s.path.size()):
-			var p: Vector3 = s.path[i] + Vector3(0.0, 0.08, 0.0)
+			var p: Vector3 = battle.terrain.on_ground(s.path[i]) + Vector3(0.0, 0.12, 0.0)
 			lines.append(prev)
 			lines.append(p)
 			prev = p

@@ -13,12 +13,16 @@ var flank_timer := 4.0
 var flank_side := 1.0
 var initial_count := 0
 var last_contact = null
+var squad := 0
+var lane_z := 0.0
 
 
-func _init(b, t: int) -> void:
+func _init(b, t: int, sq := 0) -> void:
 	battle = b
 	team = t
-	initial_count = battle.active_soldiers(team).size()
+	squad = sq
+	lane_z = battle.LANES[sq] if sq < battle.LANES.size() else 0.0
+	initial_count = battle.squad_members(team, squad).size()
 	flank_side = 1.0 if randf() < 0.5 else -1.0
 
 
@@ -28,12 +32,25 @@ func update(delta: float) -> void:
 	if timer > 0.0:
 		return
 	timer = 3.0
-	var men: Array = battle.active_soldiers(team)
+	var men: Array = battle.squad_members(team, squad)
 	if men.is_empty():
 		return
-	var threats: Array = battle.threat_positions(team)
+	var own: Array = []
+	for s in men:
+		own.append(s.global_position)
+	var own_c := _centroid(own)
+	# Only enemies near this squad matter to it; others are another squad's fight.
+	var threats: Array = []
+	for t in battle.threat_positions(team):
+		if own_c.distance_to(t) < 110.0:
+			threats.append(t)
 	if not threats.is_empty():
 		last_contact = _centroid(threats)
+	elif last_contact == null:
+		# Nobody near us: go and help where the platoon has contact.
+		var p = battle.latest_threat_pos(team, own_c, 140.0, 20.0)
+		if p != null:
+			last_contact = p
 	var avg_morale := 0.0
 	for s in men:
 		avg_morale += s.morale
@@ -51,7 +68,7 @@ func update(delta: float) -> void:
 		if mode == "retreat" and new_mode == "advance":
 			verb = "regroups and advances again"
 		mode = new_mode
-		battle.log_event("%s squad: %s" % [battle.team_name(team), verb])
+		battle.log_event("%s %s: %s" % [battle.team_name(team), battle.squad_name(team, squad), verb])
 	match mode:
 		"advance":
 			_advance(men)
@@ -70,26 +87,28 @@ func _advance(men: Array) -> void:
 		if s.is_moving() and s.role != "sniper" and s.rescuing == null:
 			return  # wait until the bounding group is in position
 	bound_group = 1 - bound_group
-	# Head for the last place the enemy was seen; otherwise sweep toward their side.
-	var objective := Vector3(battle.enemy_side_x(team), 0.0, 0.0)
+	# Head for the last place the enemy was seen; otherwise sweep down our lane.
+	var objective := Vector3(battle.enemy_side_x(team), 0.0, lane_z)
+	var bound := 24.0  # long bounds while nothing is known
 	if last_contact != null:
 		objective = last_contact
+		bound = 12.0
 	var own_c := Vector3.ZERO
 	for s in men:
 		own_c += s.global_position
 	own_c /= men.size()
 	if own_c.distance_to(objective) < 8.0:
 		# Reached it and found nobody: search a random spot on the far half of the map.
-		last_contact = Vector3(randf_range(-30.0, 30.0), 0.0, randf_range(-24.0, 24.0))
+		last_contact = Vector3(randf_range(-110.0, 110.0), 0.0, clampf(lane_z + randf_range(-50.0, 50.0), -130.0, 130.0))
 		objective = last_contact
-		battle.log_event("%s squad: searching the area" % battle.team_name(team))
+		battle.log_event("%s %s: searching the area" % [battle.team_name(team), battle.squad_name(team, squad)])
 	var fallback := objective
 	for s in men:
 		if s.squad_index % 2 != bound_group or not _controllable(s):
 			continue
 		var dir: Vector3 = objective - s.global_position
 		dir.y = 0.0
-		var goal: Vector3 = s.global_position + dir.normalized() * minf(11.0, dir.length())
+		var goal: Vector3 = s.global_position + dir.normalized() * minf(bound, dir.length())
 		goal = battle.clamp_to_map(goal)
 		var cp = battle.cover.find_cover(s, goal, 6.0, [], fallback, battle)
 		if cp != null:
@@ -155,19 +174,20 @@ func _engage(men: Array, threats: Array) -> void:
 			if s.move_to_cover(cp, false):
 				moved += 1
 		if moved > 0:
-			battle.log_event("%s squad: %d men %s" % [battle.team_name(team), moved, verb])
+			battle.log_event("%s %s: %d men %s" % [battle.team_name(team), battle.squad_name(team, squad), moved, verb])
 		elif not in_place:
 			flank_side = -flank_side
 
 
 func _retreat(men: Array, threats: Array) -> void:
-	var home := -30.0 if team == 0 else 30.0
+	var home: float = -battle.SPAWN_X if team == 0 else battle.SPAWN_X
 	for s in men:
 		if not _controllable(s) or s.is_moving():
 			continue
 		if absf(s.global_position.x - home) < 8.0:
 			continue
-		var goal := Vector3(home, 0.0, s.global_position.z)
+		var back: float = signf(home - s.global_position.x) * minf(30.0, absf(home - s.global_position.x))
+		var goal: Vector3 = battle.clamp_to_map(Vector3(s.global_position.x + back, 0.0, s.global_position.z))
 		var cp = battle.cover.find_cover(s, goal, 10.0, threats, Vector3(battle.enemy_side_x(team), 0, 0), battle)
 		if cp != null:
 			s.move_to_cover(cp, false)

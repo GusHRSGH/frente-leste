@@ -103,7 +103,7 @@ func blood_pool(p: Vector3) -> void:
 	m.mesh = cm
 	m.material_override = _pool_mat
 	add_child(m)
-	m.global_position = Vector3(p.x, 0.012, p.z)
+	m.global_position = Vector3(p.x, p.y + 0.012, p.z)
 
 
 func explosion(p: Vector3) -> void:
@@ -131,7 +131,7 @@ func explosion(p: Vector3) -> void:
 	m.mesh = cm
 	m.material_override = _scorch_mat
 	add_child(m)
-	m.global_position = Vector3(p.x, 0.011, p.z)
+	m.global_position = Vector3(p.x, p.y - 0.13, p.z)
 
 
 func move_marker(p: Vector3) -> void:

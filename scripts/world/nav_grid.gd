@@ -2,8 +2,8 @@ extends RefCounted
 ## Walkability grid (1 m cells) with A* pathfinding and path smoothing.
 ## Obstacles are axis-aligned boxes; any cell they overlap becomes solid.
 
-const ORIGIN := Vector2(-40.0, -30.0)
-const SIZE := Vector2i(80, 60)
+const ORIGIN := Vector2(-150.0, -150.0)
+const SIZE := Vector2i(300, 300)
 const BODY_RADIUS := 0.3
 
 var astar := AStarGrid2D.new()
@@ -86,6 +86,21 @@ func vault_box(center: Vector3, size: Vector3) -> void:
 				astar.set_point_weight_scale(c, 3.0)
 
 
+## Steep ground: cliffs block, slopes cost extra (climbing out of the ravine is slow).
+func apply_terrain(terrain) -> void:
+	for x in range(SIZE.x):
+		for y in range(SIZE.y):
+			var c := Vector2i(x, y)
+			if astar.is_point_solid(c):
+				continue
+			var p := cell_to_world(c)
+			var s: float = terrain.slope_at(p.x, p.z)
+			if s > 1.25:
+				astar.set_point_solid(c, true)
+			elif not vault.has(c) and s > 0.25:
+				astar.set_point_weight_scale(c, 1.0 + s * 2.5)
+
+
 func nearest_walkable(c: Vector2i) -> Vector2i:
 	if is_walkable(c):
 		return c
@@ -125,7 +140,7 @@ func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var cur := Vector3(from.x, 0.0, from.z)
 	var i := 0
 	while i < pts.size():
-		var j := pts.size() - 1
+		var j := mini(pts.size() - 1, i + 40)  # look-ahead window keeps long paths cheap
 		while j > i and not segment_clear(cur, pts[j]):
 			j -= 1
 		out.append(pts[j])

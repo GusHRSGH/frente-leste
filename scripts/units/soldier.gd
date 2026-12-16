@@ -16,6 +16,7 @@ const PINNED_AT := 65.0
 var battle
 var team := 0
 var squad_index := 0
+var squad_id := 0
 var faction: Dictionary = {}
 var display_name := ""
 var role := "rifleman"
@@ -204,6 +205,12 @@ func concealment_factor() -> float:
 		f *= 1.2
 	elif role == "sniper":
 		f *= 0.65  # camouflaged and patient
+	match battle.terrain.zone_at(global_position.x, global_position.z):
+		"field":
+			# Standing wheat: hides a man who crouches, almost erases one lying down.
+			f *= [0.9, 0.55, 0.3][posture]
+		"wood":
+			f *= 0.6
 	return f
 
 
@@ -438,6 +445,7 @@ func _process_down(delta: float) -> void:
 			say("medic")
 	if rescuer == null:
 		_move(delta)
+	_snap_to_ground()
 	_update_posture()
 	_apply_shape()
 	_update_visuals()
@@ -642,6 +650,7 @@ func _physics_process(delta: float) -> void:
 		think_timer = 0.35
 		_think(now)
 	_move(delta)
+	_snap_to_ground()
 	_update_rescue(delta)
 	_update_posture()
 	if throw_windup <= 0.0 and dazed_timer <= 0.0 and rescue_phase != "drag" and rescue_phase != "treat":
@@ -974,7 +983,8 @@ func _enter_retreat(threats: Array) -> void:
 	state = State.RETREATING
 	battle.log_event("%s falls back" % display_name)
 	say("retreat", false)
-	var goal := Vector3(home_x, 0.0, global_position.z)
+	var back := signf(home_x - global_position.x) * minf(35.0, absf(home_x - global_position.x))
+	var goal: Vector3 = battle.clamp_to_map(Vector3(global_position.x + back, 0.0, global_position.z))
 	var fallback := Vector3(battle.enemy_side_x(team), 0.0, global_position.z)
 	var cp = battle.cover.find_cover(self, goal, 12.0, threats, fallback, battle)
 	if cp != null:
@@ -984,7 +994,7 @@ func _enter_retreat(threats: Array) -> void:
 
 
 func _flee() -> void:
-	var edge := -39.5 if home_x < 0.0 else 39.5
+	var edge: float = -(battle.MAP_HALF - 0.5) if home_x < 0.0 else battle.MAP_HALF - 0.5
 	order_move(Vector3(edge, 0.0, global_position.z), false, false)
 
 
@@ -1092,6 +1102,10 @@ func _move(delta: float) -> void:
 			facing = to.normalized()
 
 
+func _snap_to_ground() -> void:
+	global_position.y = battle.terrain.h(global_position)
+
+
 func _speed() -> float:
 	if battle.grid.is_vault(battle.grid.world_to_cell(global_position)):
 		return 1.6  # climbing over a low wall
@@ -1115,7 +1129,7 @@ func _arrived() -> void:
 		diving = false
 		prone_timer = 2.0
 	if state == State.PANIC:
-		if absf(global_position.x) > 37.5:
+		if absf(global_position.x) > battle.MAP_HALF - 2.5:
 			_flee_out()
 		return
 	var cp = null

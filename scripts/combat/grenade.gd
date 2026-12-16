@@ -97,8 +97,9 @@ func _physics_process(delta: float) -> void:
 				resting = true
 	else:
 		global_position = to
-	if global_position.y < RADIUS:
-		global_position.y = RADIUS
+	var ground: float = battle.terrain.h(global_position)
+	if global_position.y < ground + RADIUS:
+		global_position.y = ground + RADIUS
 		velocity = Vector3.ZERO
 		resting = true
 		if not landed:

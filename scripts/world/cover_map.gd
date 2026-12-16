@@ -23,16 +23,20 @@ var by_cell := {}
 var grid
 
 
-func build(space: PhysicsDirectSpaceState3D, nav_grid) -> void:
+func build(space: PhysicsDirectSpaceState3D, nav_grid, terrain = null) -> void:
 	grid = nav_grid
 	points.clear()
 	by_cell.clear()
 	for x in range(grid.SIZE.x):
 		for y in range(grid.SIZE.y):
 			var c := Vector2i(x, y)
-			if not grid.is_walkable(c) or not _near_obstacle(c):
+			if not grid.is_walkable(c):
 				continue
 			var p: Vector3 = grid.cell_to_world(c)
+			if terrain != null:
+				p.y = terrain.h(p)
+			if not _near_obstacle(c) and not (terrain != null and _terrain_lip(terrain, p)):
+				continue
 			var cp := CoverPoint.new()
 			cp.pos = p
 			cp.cell = c
@@ -54,6 +58,14 @@ func _near_obstacle(c: Vector2i) -> bool:
 			var n: Vector2i = c + Vector2i(dx, dy)
 			if grid.in_bounds(n) and not grid.is_walkable(n):
 				return true
+	return false
+
+
+## A bank, crater rim or ravine edge right next to the cell: the ground itself is cover.
+func _terrain_lip(terrain, p: Vector3) -> bool:
+	for o in [Vector3(1.2, 0, 0), Vector3(-1.2, 0, 0), Vector3(0, 0, 1.2), Vector3(0, 0, -1.2)]:
+		if terrain.h(p + o) - p.y > 0.45:
+			return true
 	return false
 
 

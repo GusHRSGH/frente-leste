@@ -14,6 +14,7 @@ extends Node3D
 const NavGrid = preload("res://scripts/world/nav_grid.gd")
 const CoverMap = preload("res://scripts/world/cover_map.gd")
 const Village = preload("res://scripts/world/village.gd")
+const Terrain = preload("res://scripts/world/terrain.gd")
 const Soldier = preload("res://scripts/units/soldier.gd")
 const Commander = preload("res://scripts/ai/squad_commander.gd")
 const CameraRig = preload("res://scripts/camera_rig.gd")
@@ -29,6 +30,12 @@ const FACTION_IDS := ["germany", "soviet"]
 
 var grid
 var cover
+var terrain
+var squad_count := 3
+const MAP_HALF := 150.0
+const VIEW_RANGE := 90.0
+const SPAWN_X := 135.0
+const LANES := [-45.0, 0.0, 45.0]
 var fx
 var sound
 var hud
@@ -106,8 +113,12 @@ func _ready() -> void:
 	world_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world_root)
 	_setup_environment()
+	terrain = Terrain.new()
+	terrain.generate(1941)
+	terrain.build(world_root)
 	grid = NavGrid.new()
-	Village.new().build(world_root, grid)
+	Village.new().build(world_root, grid, terrain)
+	grid.apply_terrain(terrain)
 	units_root = Node3D.new()
 	units_root.name = "Units"
 	world_root.add_child(units_root)
@@ -119,7 +130,9 @@ func _ready() -> void:
 	world_root.add_child(sound)
 	camera_rig = CameraRig.new()
 	add_child(camera_rig)
-	camera_rig.position = Vector3(-22.0 if player_team == 0 else 22.0, 0.0, 0.0)
+	camera_rig.position = Vector3(-115.0 if player_team == 0 else 115.0, 0.0, 0.0)
+	camera_rig.distance = 75.0
+	camera_rig.terrain = terrain
 	if cam_override != "":
 		var c := cam_override.split(",")
 		camera_rig.position = Vector3(float(c[0]), 0.0, float(c[1]))
@@ -138,17 +151,18 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	_space = get_world_3d().direct_space_state
 	cover = CoverMap.new()
-	cover.build(_space, grid)
+	cover.build(_space, grid, terrain)
 	_spawn_team(0)
 	_spawn_team(1)
-	var enemy_ai = Commander.new(self, 1 - player_team)
-	if not autobattle:
-		enemy_ai.timer = 10.0  # the enemy waits a little before moving out
-	commanders.append(enemy_ai)
-	if autobattle:
-		commanders.append(Commander.new(self, player_team))
+	for sq in range(squad_count):
+		var enemy_ai = Commander.new(self, 1 - player_team, sq)
+		if not autobattle:
+			enemy_ai.timer = 10.0 + sq * 4.0  # the enemy waits a little before moving out
+		commanders.append(enemy_ai)
+		if autobattle:
+			commanders.append(Commander.new(self, player_team, sq))
 	log_event("Cover points generated from map geometry: %d" % cover.points.size())
-	log_event("You command the %s. The enemy is somewhere to the %s." % [
+	log_event("You command a %s platoon (3 squads). The enemy is somewhere to the %s." % [
 		team_name(player_team), "east" if player_team == 0 else "west"])
 	ready_done = true
 	if autobattle:
@@ -175,7 +189,7 @@ func _setup_environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.40, 0.42, 0.45)
-	env.fog_density = 0.003
+	env.fog_density = 0.0011
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 0.85
 	env.adjustment_contrast = 1.08
@@ -187,24 +201,57 @@ func _setup_environment() -> void:
 	sun.light_color = Color(0.9, 0.92, 1.0)
 	sun.light_energy = 0.9
 	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 260.0
 	add_child(sun)
 
 
 func _spawn_team(team: int) -> void:
 	var f: Dictionary = factions[FACTION_IDS[team]]
 	var squad: Array = f["squad"]
-	var x := -37.0 if team == 0 else 37.0
+	var x := -SPAWN_X if team == 0 else SPAWN_X
 	var used := {}
-	for i in range(squad.size()):
-		var slot: Dictionary = squad[i]
-		var z := (i - squad.size() / 2.0) * 2.2
-		var pos := Vector3(x + randf_range(-1.0, 1.0), 0.0, z)
-		pos = grid.cell_to_world(grid.nearest_walkable(grid.world_to_cell(pos)))
-		var s = Soldier.new()
-		s.name = "%s_%d" % [FACTION_IDS[team], i]
-		units_root.add_child(s)
-		s.setup(self, team, i, f, slot, weapons[slot["weapon"]], _make_name(f, slot, used), pos)
-		soldiers.append(s)
+	for sq in range(squad_count):
+		var lane: float = LANES[sq]
+		for i in range(squad.size()):
+			var slot: Dictionary = squad[i]
+			var z := lane + (i - squad.size() / 2.0) * 2.4
+			var pos := Vector3(x + randf_range(-1.5, 1.5) + (i % 2) * 2.0 * signf(-x), 0.0, z)
+			pos = grid.cell_to_world(grid.nearest_walkable(grid.world_to_cell(pos)))
+			pos.y = terrain.h(pos)
+			var s = Soldier.new()
+			s.name = "%s_%d_%d" % [FACTION_IDS[team], sq, i]
+			s.squad_id = sq
+			units_root.add_child(s)
+			s.setup(self, team, i, f, slot, weapons[slot["weapon"]], _make_name(f, slot, used), pos)
+			soldiers.append(s)
+
+
+func squad_name(team: int, sq: int) -> String:
+	var names: Array = factions[FACTION_IDS[team]].get("squad_names", ["1st Squad", "2nd Squad", "3rd Squad"])
+	return names[sq] if sq < names.size() else "Squad %d" % (sq + 1)
+
+
+func squad_members(team: int, sq: int) -> Array:
+	var out: Array = []
+	for s in soldiers:
+		if s.team == team and s.squad_id == sq and s.is_active():
+			out.append(s)
+	return out
+
+
+## Where the mouse points on the ground (real terrain, not a flat plane).
+func mouse_ground(pos: Vector2):
+	var cam: Camera3D = camera_rig.cam
+	var from := cam.project_ray_origin(pos)
+	var dir := cam.project_ray_normal(pos)
+	if _space != null:
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * 600.0, MASK_WORLD)
+		var hit := _space.intersect_ray(q)
+		if not hit.is_empty():
+			return hit["position"]
+	if absf(dir.y) < 0.001:
+		return null
+	return from + dir * (-from.y / dir.y)
 
 
 func _make_name(f: Dictionary, slot: Dictionary, used: Dictionary) -> String:
@@ -227,11 +274,12 @@ func team_name(team: int) -> String:
 
 
 func enemy_side_x(team: int) -> float:
-	return 34.0 if team == 0 else -34.0
+	return SPAWN_X - 5.0 if team == 0 else -(SPAWN_X - 5.0)
 
 
 func clamp_to_map(p: Vector3) -> Vector3:
-	return Vector3(clampf(p.x, -38.5, 38.5), 0.0, clampf(p.z, -28.5, 28.5))
+	var lim := MAP_HALF - 1.5
+	return Vector3(clampf(p.x, -lim, lim), 0.0, clampf(p.z, -lim, lim))
 
 
 func active_soldiers(team: int) -> Array:
@@ -389,11 +437,11 @@ func _update_visibility() -> void:
 			var firing: bool = sim_time - e.last_fired_time < 1.0
 			for s in mine:
 				var d: float = s.global_position.distance_to(e.global_position)
-				var r: float = 45.0 * e.concealment_factor()
+				var r: float = VIEW_RANGE * e.concealment_factor()
 				if s.role == "sniper":
 					r *= 1.5  # telescopic sight
 				if firing:
-					r = maxf(r, 110.0)
+					r = maxf(r, 220.0)
 				if d > r:
 					continue
 				var eye: Vector3 = s.observer_eye()
@@ -671,8 +719,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				_select([], false)
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				_select_by_number(event.keycode - KEY_1, event.shift_pressed)
-			KEY_0:
-				_select_by_number(9, event.shift_pressed)
 			KEY_QUOTELEFT:
 				_select(active_soldiers(player_team), false)
 			KEY_G:
@@ -700,16 +746,23 @@ var _last_number_time := -10.0
 
 
 ## Number keys select a soldier; pressing the same number twice centres the camera on him.
+## Keys 1-3 select a whole squad; pressing twice centres the camera on it.
 func _select_by_number(i: int, add: bool) -> void:
-	for s in active_soldiers(player_team):
-		if s.squad_index == i:
-			var now := Time.get_ticks_msec() / 1000.0
-			if _last_number == i and now - _last_number_time < 0.4:
-				camera_rig.position = Vector3(s.global_position.x, 0.0, s.global_position.z)
-			_last_number = i
-			_last_number_time = now
-			_select([s], add)
-			return
+	if i >= squad_count:
+		return
+	var men := squad_members(player_team, i)
+	if men.is_empty():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if _last_number == i and now - _last_number_time < 0.4:
+		var c := Vector3.ZERO
+		for m in men:
+			c += m.global_position
+		c /= men.size()
+		camera_rig.position = Vector3(c.x, 0.0, c.z)
+	_last_number = i
+	_last_number_time = now
+	_select(men, add)
 
 
 func _set_posture(p: int) -> void:
@@ -769,15 +822,13 @@ func _command(pos: Vector2) -> void:
 			s.focus_target = enemy
 		log_event("Focus fire on %s" % enemy.display_name)
 		return
-	var cam: Camera3D = camera_rig.cam
-	var from := cam.project_ray_origin(pos)
-	var dir := cam.project_ray_normal(pos)
-	if absf(dir.y) < 0.001:
+	var g = mouse_ground(pos)
+	if g == null:
 		return
-	var point := clamp_to_map(from + dir * (-from.y / dir.y))
-	fx.move_marker(point)
+	var point := clamp_to_map(g)
+	fx.move_marker(terrain.on_ground(point))
 	var n := selected.size()
-	var cols := ceili(sqrt(n))
+	var cols := ceili(sqrt(n)) if n <= 12 else 6
 	for i in range(n):
 		var s = selected[i]
 		var off := Vector3((i % cols - (cols - 1) * 0.5) * 2.2, 0.0, (i / cols - (n - 1) / cols * 0.5) * 2.2)
@@ -799,6 +850,7 @@ func team_may_throw(team: int) -> bool:
 
 ## Plan an arc from the thrower's hand to `to`. Returns the flight time, or -1.0 if blocked.
 func plan_throw(s, to: Vector3) -> float:
+	to = terrain.on_ground(to)
 	var from: Vector3 = s.global_position + Vector3(0.0, 1.7, 0.0)
 	var d := from.distance_to(to)
 	for t in [0.75 + d * 0.035, 1.0 + d * 0.05, 1.3 + d * 0.06]:
@@ -808,6 +860,7 @@ func plan_throw(s, to: Vector3) -> float:
 
 
 func spawn_grenade(s, to: Vector3, flight_time: float) -> void:
+	to = terrain.on_ground(to)
 	var gd := grenade_def_for(s)
 	var from: Vector3 = s.global_position + Vector3(0.0, 1.7, 0.0)
 	var g = Grenade.new()
@@ -890,12 +943,10 @@ func explode(g) -> void:
 func _order_grenade(pos: Vector2) -> void:
 	if selected.is_empty():
 		return
-	var cam: Camera3D = camera_rig.cam
-	var from := cam.project_ray_origin(pos)
-	var dir := cam.project_ray_normal(pos)
-	if absf(dir.y) < 0.001:
+	var g = mouse_ground(pos)
+	if g == null:
 		return
-	var point := clamp_to_map(from + dir * (-from.y / dir.y))
+	var point: Vector3 = terrain.on_ground(clamp_to_map(g))
 	var best = null
 	var best_d := INF
 	for s in selected:
