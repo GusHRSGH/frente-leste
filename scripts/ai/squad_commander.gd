@@ -62,7 +62,7 @@ func update(delta: float) -> void:
 
 
 func _controllable(s) -> bool:
-	return s.state != s.State.PANIC and s.state != s.State.RETREATING and not s.is_pinned() and not s.hold_position
+	return s.state != s.State.PANIC and s.state != s.State.RETREATING and not s.is_pinned() and not s.hold_position and s.rescuing == null and s.throw_windup <= 0.0
 
 
 func _advance(men: Array) -> void:

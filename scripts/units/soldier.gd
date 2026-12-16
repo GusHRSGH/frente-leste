@@ -3,7 +3,7 @@ extends CharacterBody3D
 ## Bullets are physical rays, so cover protects because it really blocks them.
 
 enum Posture { STAND, CROUCH, PRONE }
-enum State { IDLE, MOVING, IN_COVER, RETREATING, PANIC, DEAD, FLED }
+enum State { IDLE, MOVING, IN_COVER, RETREATING, PANIC, DEAD, FLED, DOWN }
 
 const MASK_UNITS := 2
 const POSTURE_HEIGHT := [1.8, 1.2, 0.5]
@@ -69,7 +69,18 @@ var grenade_react := 0.0
 var diving := false
 var prone_timer := 0.0
 var dazed_timer := 0.0
+# Wounds: a soldier who would die from a body hit goes down instead, bleeds,
+# and can be dragged to cover and patched up by a comrade.
+var max_health := 100.0
+var times_downed := 0
+var bleed_left := 0.0
+var medic_call_timer := 0.0
+var rescuer = null
+var rescuing = null
+var rescue_phase := ""
+var treat_left := 0.0
 
+var _died_lying := false
 var col: CollisionShape3D
 var capsule: CapsuleShape3D
 var pivot: Node3D
@@ -113,7 +124,11 @@ func is_alive() -> bool:
 
 
 func is_active() -> bool:
-	return state != State.DEAD and state != State.FLED
+	return state != State.DEAD and state != State.FLED and state != State.DOWN
+
+
+func is_down() -> bool:
+	return state == State.DOWN
 
 
 func is_dead() -> bool:
@@ -176,6 +191,12 @@ func concealment_factor() -> float:
 
 func status_text() -> String:
 	match state:
+		State.DOWN:
+			if rescuer != null and rescuer.rescue_phase == "treat":
+				return "Being patched up"
+			if rescuer != null and rescuer.rescue_phase == "drag":
+				return "Being dragged"
+			return "DOWN, bleeding (%ds)" % int(bleed_left)
 		State.DEAD:
 			return "KIA"
 		State.FLED:
@@ -185,7 +206,13 @@ func status_text() -> String:
 		State.RETREATING:
 			return "Falling back"
 	var s := ""
-	if dazed_timer > 0.0:
+	if rescue_phase == "go":
+		s = "Running to help %s" % rescuing.display_name.get_slice(" ", 2)
+	elif rescue_phase == "drag":
+		s = "Dragging %s" % rescuing.display_name.get_slice(" ", 2)
+	elif rescue_phase == "treat":
+		s = "Patching up %s" % rescuing.display_name.get_slice(" ", 2)
+	elif dazed_timer > 0.0:
 		s = "Dazed"
 	elif throw_windup > 0.0:
 		s = "Throwing grenade"
@@ -213,6 +240,8 @@ func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
 		return false
 	if from_player and state == State.PANIC:
 		return false
+	if from_player and rescuing != null:
+		_end_rescue()
 	var p: PackedVector3Array = battle.grid.find_path(global_position, goal)
 	if p.is_empty():
 		return false
@@ -249,11 +278,17 @@ func take_hit(dmg: float, head: bool, shooter) -> void:
 		dmg *= 2.5
 	health -= dmg
 	last_hit_time = battle.sim_time
+	if state == State.DOWN:
+		_die(shooter)
+		return
 	suppression = minf(100.0, suppression + 30.0)
 	last_suppressed_time = battle.sim_time
 	morale -= 6.0
 	if health <= 0.0:
-		_die(shooter)
+		if head or health < -45.0 or times_downed >= 2:
+			_die(shooter)
+		else:
+			_go_down(shooter)
 		return
 	if health < 60.0 and not wounded:
 		wounded = true
@@ -284,9 +319,15 @@ func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
 		return
 	health -= dmg
 	last_hit_time = battle.sim_time
+	if state == State.DOWN:
+		_die(thrower)
+		return
 	morale -= 10.0
 	if health <= 0.0:
-		_die(thrower)
+		if health < -45.0 or times_downed >= 2:
+			_die(thrower)
+		else:
+			_go_down(thrower)
 		return
 	if health < 60.0 and not wounded:
 		wounded = true
@@ -298,6 +339,163 @@ func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
 		battle.log_event("%s is knocked down by the blast" % display_name)
 
 
+# ---------------------------------------------------------------- wounds & rescue
+
+func _go_down(by) -> void:
+	if throw_windup > 0.0 and throw_windup < 0.6:
+		battle.drop_grenade(self)
+	throw_windup = 0.0
+	_end_rescue()
+	state = State.DOWN
+	times_downed += 1
+	health = 1.0
+	wounded = true
+	bleed_left = randf_range(45.0, 80.0) / float(times_downed)
+	medic_call_timer = randf_range(0.5, 1.5)
+	stop()
+	diving = false
+	dazed_timer = 0.0
+	target = null
+	focus_target = null
+	suppress_pos = null
+	scavenge_from = null
+	lean = Vector3.ZERO
+	lean_timer = 0.0
+	_release(pending_cover)
+	pending_cover = null
+	_set_cover(null)
+	posture = Posture.PRONE
+	battle.on_soldier_down(self, by)
+	# If he still can, he crawls to the nearest cover.
+	if randf() < 0.6:
+		var threats: Array = battle.threat_positions(team)
+		var cp = battle.cover.find_cover(self, global_position, 5.0, threats, Vector3.ZERO, battle)
+		if cp != null and cp.pos.distance_to(global_position) > 0.8:
+			var p: PackedVector3Array = battle.grid.find_path(global_position, cp.pos)
+			if not p.is_empty():
+				path = p
+				path_index = 0
+				pending_cover = cp
+				cp.reserved_by = self
+
+
+func _process_down(delta: float) -> void:
+	if rescuer != null and (not is_instance_valid(rescuer) or not rescuer.is_active() or rescuer.rescuing != self):
+		rescuer = null
+	var treated: bool = rescuer != null and rescuer.rescue_phase == "treat"
+	if not treated:
+		bleed_left -= delta
+		if bleed_left <= 0.0:
+			battle.log_event("%s succumbs to his wounds" % display_name)
+			battle.stats["bled_out"][team] += 1
+			_die(null)
+			return
+	medic_call_timer -= delta
+	if medic_call_timer <= 0.0:
+		medic_call_timer = randf_range(7.0, 12.0)
+		if rescuer == null:
+			battle.log_event("%s: \"%s\"" % [display_name, "Sani!" if team == 0 else "Sanitar!"])
+	if rescuer == null:
+		_move(delta)
+	_update_posture()
+	_apply_shape()
+	_update_visuals()
+
+
+func can_rescue() -> bool:
+	return is_active() and rescuing == null and state != State.PANIC and state != State.RETREATING \
+		and not is_pinned() and suppression < 45.0 and throw_windup <= 0.0 and dazed_timer <= 0.0 \
+		and not diving and morale > 35.0 and not hold_position and scavenge_from == null
+
+
+func start_rescue(d) -> bool:
+	if not order_move(d.global_position, false, false):
+		return false
+	rescuing = d
+	d.rescuer = self
+	rescue_phase = "go"
+	battle.log_event("%s runs to help %s" % [display_name, d.display_name])
+	battle.request_covering_fire(team)
+	return true
+
+
+func _end_rescue() -> void:
+	if rescuing != null and is_instance_valid(rescuing) and rescuing.rescuer == self:
+		rescuing.rescuer = null
+	rescuing = null
+	rescue_phase = ""
+
+
+func _rescue_think(threats: Array) -> void:
+	if not is_instance_valid(rescuing) or rescuing.state != State.DOWN:
+		_end_rescue()
+		return
+	var d: float = global_position.distance_to(rescuing.global_position)
+	if rescue_phase == "go":
+		if d < 1.3:
+			stop()
+			# Safe already? Treat him where he lies. Otherwise drag him into cover.
+			if threats.is_empty() or battle.cover.protection_at(rescuing.global_position, threats) >= 0.6:
+				_begin_treatment()
+				return
+			var home := Vector3(home_x, 0.0, global_position.z)
+			var center: Vector3 = global_position + (home - global_position).normalized() * 5.0
+			var cp = battle.cover.find_cover(self, center, 10.0, threats, Vector3.ZERO, battle)
+			if cp != null and cp.pos.distance_to(global_position) < 16.0 and move_to_cover(cp, false):
+				rescue_phase = "drag"
+				battle.request_covering_fire(team)
+				battle.log_event("%s drags %s to cover" % [display_name, rescuing.display_name])
+			else:
+				_begin_treatment()
+		elif not is_moving():
+			if not order_move(rescuing.global_position, false, false):
+				_end_rescue()
+	elif rescue_phase == "drag":
+		if not is_moving():
+			_begin_treatment()
+
+
+func _begin_treatment() -> void:
+	rescue_phase = "treat"
+	treat_left = randf_range(7.0, 11.0)
+
+
+## Called every physics frame: pull the wounded along, or count down the first aid.
+func _update_rescue(delta: float) -> void:
+	if rescuing == null or not is_instance_valid(rescuing):
+		return
+	if rescue_phase == "drag":
+		var back := -facing
+		back.y = 0.0
+		var p: Vector3 = global_position + back.normalized() * 0.9
+		if battle.grid.is_walkable_world(p):
+			rescuing.global_position = p
+		rescuing.facing = facing
+	elif rescue_phase == "treat":
+		var to: Vector3 = rescuing.global_position - global_position
+		to.y = 0.0
+		if to.length() > 0.1:
+			facing = to.normalized()
+		treat_left -= delta
+		if treat_left <= 0.0:
+			rescuing.recover()
+			battle.log_event("%s patched up %s" % [display_name, rescuing.display_name])
+			_end_rescue()
+
+
+## Patched up: back in the fight, but weaker each time he goes down.
+func recover() -> void:
+	state = State.IDLE
+	rescuer = null
+	max_health = maxf(35.0, 100.0 - 30.0 * times_downed)
+	health = max_health
+	morale = minf(base_morale, 45.0)
+	suppression = 30.0
+	last_suppressed_time = battle.sim_time
+	battle.stats["rescued"][team] += 1
+	_set_cover(battle.cover.point_near(global_position))
+
+
 func on_kill() -> void:
 	kills += 1
 	morale = minf(100.0, morale + 6.0)
@@ -306,6 +504,9 @@ func on_kill() -> void:
 # ---------------------------------------------------------------- simulation
 
 func _physics_process(delta: float) -> void:
+	if state == State.DOWN:
+		_process_down(delta)
+		return
 	if not is_active():
 		return
 	var now: float = battle.sim_time
@@ -319,8 +520,9 @@ func _physics_process(delta: float) -> void:
 		think_timer = 0.35
 		_think(now)
 	_move(delta)
+	_update_rescue(delta)
 	_update_posture()
-	if throw_windup <= 0.0 and dazed_timer <= 0.0:
+	if throw_windup <= 0.0 and dazed_timer <= 0.0 and rescue_phase != "drag" and rescue_phase != "treat":
 		_combat(delta, now)
 	if lean_timer > 0.0:
 		lean_timer -= delta
@@ -357,9 +559,17 @@ func _think(now: float) -> void:
 		_enter_retreat(threats)
 	elif state == State.RETREATING and morale >= 45.0:
 		state = State.IDLE
+	if state == State.PANIC or state == State.RETREATING:
+		if rescuing != null:
+			_end_rescue()
 	if state == State.PANIC:
 		if not is_moving():
 			_flee()
+		return
+	if rescuing != null:
+		_rescue_think(threats)
+		if rescue_phase == "go":
+			_choose_target(threats)
 		return
 	# Low on ammo: take compatible rounds from the dead (same caliber only).
 	if scavenge_from != null:
@@ -649,6 +859,9 @@ func _choose_target(threats: Array) -> void:
 	if target == null and not threats.is_empty():
 		var max_age := 6.0 if role == "mg" else 4.0
 		var want := (role == "mg" and total_ammo() > int(weapon["mag"])) or (randf() < 0.3 and ammo_reserve > int(weapon["reserve"]) / 2)
+		if battle.sim_time < battle.covering_fire_until[team] and ammo_reserve > 0:
+			want = true  # a comrade is being dragged to safety: keep their heads down
+			max_age = 12.0
 		if want:
 			var p = battle.latest_threat_pos(team, global_position, rng, max_age)
 			if p != null:
@@ -684,7 +897,7 @@ func _move(delta: float) -> void:
 		return
 	if dazed_timer > 0.0:
 		return
-	if is_pinned() and not diving:
+	if is_pinned() and not diving and state != State.DOWN:
 		return  # hit the dirt; the order resumes when suppression drops
 	var tgt: Vector3 = path[path_index]
 	var to := tgt - global_position
@@ -704,6 +917,10 @@ func _move(delta: float) -> void:
 func _speed() -> float:
 	if diving:
 		return 5.0
+	if state == State.DOWN:
+		return 0.35  # crawling
+	if rescue_phase == "drag":
+		return 1.3
 	if state == State.PANIC:
 		return POSTURE_SPEED[Posture.STAND] * 1.1
 	var v: float = POSTURE_SPEED[posture]
@@ -752,7 +969,11 @@ func _release(cp) -> void:
 
 func _update_posture() -> void:
 	var want: int = Posture.STAND
-	if dazed_timer > 0.0 or prone_timer > 0.0:
+	if state == State.DOWN:
+		want = Posture.PRONE
+	elif rescue_phase == "drag" or rescue_phase == "treat":
+		want = Posture.CROUCH
+	elif dazed_timer > 0.0 or prone_timer > 0.0:
 		want = Posture.PRONE
 	elif diving:
 		want = Posture.CROUCH
@@ -861,7 +1082,10 @@ func _die(killer) -> void:
 	if throw_windup > 0.0 and throw_windup < 0.6:
 		battle.drop_grenade(self)
 	throw_windup = 0.0
+	_end_rescue()
+	var was_down := state == State.DOWN
 	state = State.DEAD
+	_died_lying = was_down
 	health = 0.0
 	collision_layer = 0
 	stop()
@@ -973,6 +1197,11 @@ func set_seen(b: bool) -> void:
 
 
 func _update_visuals() -> void:
+	if state == State.DEAD and _died_lying:
+		body_mat.albedo_color = body_mat.albedo_color.darkened(0.35)
+		ring.visible = false
+		status_label.visible = false
+		return
 	if state == State.DEAD:
 		# Fall over (backwards or sideways), not snap to the ground.
 		var fall_x := PI / 2.0 if randf() < 0.6 else -PI / 2.0
@@ -1006,7 +1235,9 @@ func _update_visuals() -> void:
 	_update_status_label()
 	ring.visible = true
 	var color := Color(0.55, 0.85, 0.55, 0.55)
-	if state == State.PANIC:
+	if state == State.DOWN:
+		color = Color(0.9, 0.1, 0.1, 0.6 + 0.35 * sin(battle.sim_time * 5.0))
+	elif state == State.PANIC:
 		color = Color(1.0, 0.15, 0.15, 0.95)
 	elif state == State.RETREATING:
 		color = Color(1.0, 0.4, 0.2, 0.9)
@@ -1025,7 +1256,17 @@ func _update_visuals() -> void:
 func _update_status_label() -> void:
 	var text := ""
 	var color := Color(1.0, 0.9, 0.3)
-	if dazed_timer > 0.0:
+	if state == State.DOWN:
+		if rescuer != null:
+			text = "DOWN - BEING HELPED"
+			color = Color(0.7, 0.9, 1.0)
+		else:
+			text = "DOWN - %ds" % int(bleed_left)
+			color = Color(1.0, 0.25, 0.25)
+	elif rescue_phase != "":
+		text = "RESCUE"
+		color = Color(0.7, 0.9, 1.0)
+	elif dazed_timer > 0.0:
 		text = "DAZED"
 		color = Color(1.0, 0.6, 0.3)
 	elif throw_windup > 0.0:
@@ -1051,7 +1292,7 @@ func _update_status_label() -> void:
 	elif reload_timer > 0.0:
 		text = "RELOADING"
 		color = Color(0.8, 0.85, 1.0)
-	if wounded:
+	if wounded and state != State.DOWN:
 		text = ("WOUNDED  " + text).strip_edges()
 		if color == Color(1.0, 0.9, 0.3) and text == "WOUNDED":
 			color = Color(1.0, 0.4, 0.4)

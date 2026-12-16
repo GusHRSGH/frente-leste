@@ -91,7 +91,7 @@ func _process(_delta: float) -> void:
 
 	var lines: Array[String] = []
 	for s in battle.soldiers:
-		if s.team != battle.player_team or not s.is_active():
+		if s.team != battle.player_team or not (s.is_active() or s.is_down()):
 			continue
 		var mark := ">" if s.selected else " "
 		if battle.selected.is_empty() or s.selected:

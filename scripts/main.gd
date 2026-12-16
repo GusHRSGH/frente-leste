@@ -41,6 +41,8 @@ var factions: Dictionary = {}
 var grenade_defs: Dictionary = {}
 var live_grenades: Array = []
 var last_team_grenade := [-100.0, -100.0]
+var covering_fire_until := [-100.0, -100.0]
+var _rescue_timer := 0.0
 var player_team := 0
 var autobattle := false
 var autobattle_seconds := 240.0
@@ -54,12 +56,13 @@ var event_log: Array = []
 var ready_done := false
 var game_over := false
 var winner := -1
-var stats := {"shots": [0, 0], "hits": [0, 0], "kills": [0, 0], "fled": [0, 0], "engaged": [0, 0], "covered": [0, 0], "grenades": [0, 0], "blasts": [0, 0], "throwbacks": [0, 0], "gkills": [0, 0], "gwounds": [0, 0]}
+var stats := {"shots": [0, 0], "hits": [0, 0], "kills": [0, 0], "fled": [0, 0], "engaged": [0, 0], "covered": [0, 0], "grenades": [0, 0], "blasts": [0, 0], "throwbacks": [0, 0], "gkills": [0, 0], "gwounds": [0, 0], "downed": [0, 0], "rescued": [0, 0], "bled_out": [0, 0]}
 var _dragging := false
 var _drag_start := Vector2.ZERO
 var _space: PhysicsDirectSpaceState3D
 var test_orders := false
 var test_grenade := false
+var test_rescue := false
 var _orders_sent := false
 var shot_times: Array = []
 var shot_dir := "user://"
@@ -82,6 +85,8 @@ func _ready() -> void:
 			test_orders = true
 		elif a == "--test-grenade":
 			test_grenade = true
+		elif a == "--test-rescue":
+			test_rescue = true
 		elif a.begins_with("--shots="):
 			for t in a.get_slice("=", 1).split(","):
 				shot_times.append(float(t))
@@ -334,6 +339,10 @@ func _physics_process(delta: float) -> void:
 		_update_visibility()
 	for c in commanders:
 		c.update(delta)
+	_rescue_timer -= delta
+	if _rescue_timer <= 0.0:
+		_rescue_timer = 1.0
+		_assign_rescues()
 	for s in soldiers:
 		if s.is_active() and not threat_positions(s.team).is_empty() and Engine.get_physics_frames() % 15 == 0:
 			stats["engaged"][s.team] += 1
@@ -350,6 +359,12 @@ func _physics_process(delta: float) -> void:
 		var s0 = active_soldiers(player_team)[3]
 		var ok: bool = s0.start_throw(s0.global_position + Vector3(14.0, 0.0, 1.0), true)
 		print("[test] grenade throw started: %s" % ok)
+	if test_rescue and not _orders_sent and sim_time > 0.5:
+		_orders_sent = true
+		var w = active_soldiers(player_team)[2]
+		w.global_position += Vector3(6.0, 0.0, 0.0)
+		w._go_down(null)
+		print("[test] %s is down: %s" % [w.display_name, w.is_down()])
 	if not game_over:
 		_check_end()
 	if autobattle and (sim_time >= autobattle_seconds or (game_over and sim_time > 1.0)):
@@ -469,6 +484,42 @@ func on_soldier_died(s, killer) -> void:
 			o.on_friend_died(s)
 
 
+func on_soldier_down(s, by) -> void:
+	stats["downed"][s.team] += 1
+	if by != null and is_instance_valid(by) and by.team != s.team:
+		by.on_kill()
+	log_event("%s is down!" % s.display_name)
+	selected.erase(s)
+	s.selected = false
+	for o in soldiers:
+		if o.team == s.team and o != s and o.is_active() and o.global_position.distance_to(s.global_position) < 25.0:
+			o.morale -= 5.0
+
+
+func request_covering_fire(team: int) -> void:
+	covering_fire_until[team] = sim_time + 10.0
+
+
+## Each wounded man without help gets the nearest comrade able to go (with some hesitation).
+func _assign_rescues() -> void:
+	for d in soldiers:
+		if not d.is_down() or d.rescuer != null:
+			continue
+		var best = null
+		var best_d := 25.0
+		for s in active_soldiers(d.team):
+			if not s.can_rescue():
+				continue
+			var dist: float = s.global_position.distance_to(d.global_position)
+			if s.role == "mg":
+				dist += 10.0  # the gunner keeps the gun firing if anyone else can go
+			if dist < best_d:
+				best_d = dist
+				best = s
+		if best != null and randf() < 0.6:
+			best.start_rescue(d)
+
+
 func on_soldier_fled(s) -> void:
 	stats["fled"][s.team] += 1
 	log_event("%s fled the battlefield" % s.display_name)
@@ -518,9 +569,9 @@ func _finish_autobattle() -> void:
 	set_physics_process(false)
 	print("==== AUTOBATTLE SUMMARY (%.0f s simulated) ====" % sim_time)
 	for team in range(2):
-		print("%-10s alive %d | shots %d | hits %d | kills %d | fled %d" % [
+		print("%-10s alive %d | shots %d | hits %d | kills %d | fled %d | downed %d, rescued %d, bled out %d" % [
 			team_name(team), active_soldiers(team).size(), stats["shots"][team], stats["hits"][team],
-			stats["kills"][team], stats["fled"][team]])
+			stats["kills"][team], stats["fled"][team], stats["downed"][team], stats["rescued"][team], stats["bled_out"][team]])
 	for team in range(2):
 		var e: int = stats["engaged"][team]
 		print("%-10s time in cover while enemy known: %d%% | grenades thrown %d, blasts %d, thrown back %d, killed %d, hurt %d" % [
@@ -755,7 +806,7 @@ func explode(g) -> void:
 	sound.play("explosion", p, 6.0)
 	stats["blasts"][g.team] += 1
 	for s in soldiers.duplicate():
-		if not s.is_active():
+		if not s.is_active() and not s.is_down():
 			continue
 		var d: float = s.global_position.distance_to(p)
 		if d > sup_r:
@@ -773,7 +824,7 @@ func explode(g) -> void:
 		if s.posture == Soldier.Posture.PRONE and d > 1.5:
 			dmg *= 0.45  # fragments fly up and out; lying flat is the drill
 		s.take_blast(dmg, d / radius, p, thrower)
-		if s.is_dead():
+		if s.is_dead() or s.is_down():
 			stats["gkills"][g.team] += 1
 		else:
 			stats["gwounds"][g.team] += 1
