@@ -20,6 +20,7 @@ const CameraRig = preload("res://scripts/camera_rig.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const Fx = preload("res://scripts/fx/fx.gd")
 const Overlay = preload("res://scripts/ui/overlay.gd")
+const Sound = preload("res://scripts/fx/sound.gd")
 
 const MASK_WORLD := 1
 const MASK_UNITS := 2
@@ -28,6 +29,7 @@ const FACTION_IDS := ["germany", "soviet"]
 var grid
 var cover
 var fx
+var sound
 var hud
 var camera_rig
 var world_root: Node3D
@@ -96,6 +98,9 @@ func _ready() -> void:
 	fx = Fx.new()
 	fx.name = "Fx"
 	world_root.add_child(fx)
+	sound = Sound.new()
+	sound.name = "Sound"
+	world_root.add_child(sound)
 	camera_rig = CameraRig.new()
 	add_child(camera_rig)
 	camera_rig.position = Vector3(-22.0 if player_team == 0 else 22.0, 0.0, 0.0)
@@ -402,12 +407,17 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 		fx.blood_spray(impact, dir)
 	elif not hit.is_empty():
 		fx.impact(impact)
+		if randf() < 0.4:
+			sound.play("impact", impact, -10.0)
+	sound.shot(w.get("type", "rifle"), origin)
 	for s in soldiers:
 		if s.team == shooter.team or not s.is_active() or s == victim:
 			continue
 		var d := _dist_point_segment(s.aim_point(), origin, impact)
 		if d < 2.5:
 			s.add_suppression(float(w["suppression"]) * (1.0 - d / 2.5), origin)
+			if s.team == player_team and d < 1.5:
+				sound.near_miss(s.aim_point())
 			report_heard(s.team, shooter)
 	if victim != null:
 		report_heard(victim.team, shooter)
