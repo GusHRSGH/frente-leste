@@ -1,4 +1,6 @@
 extends CharacterBody3D
+
+const SoldierModel = preload("res://scripts/units/soldier_model.gd")
 ## One soldier: movement, posture, cover use, suppression, morale and firing.
 ## Bullets are physical rays, so cover protects because it really blocks them.
 
@@ -83,12 +85,15 @@ var treat_left := 0.0
 var _died_lying := false
 var speech_label: Label3D
 var speech_timer := 0.0
-var _arms: MeshInstance3D
-var _gun: MeshInstance3D
+var _last_pos := Vector3.ZERO
+var _move_speed := 0.0
+var throw_windup_total := 1.0
+var _drag_dir := Vector3.ZERO
+var _drag_prev := Vector3.ZERO
 var col: CollisionShape3D
 var capsule: CapsuleShape3D
 var pivot: Node3D
-var body_mat: StandardMaterial3D
+var model
 var ring: MeshInstance3D
 var ring_mat: StandardMaterial3D
 var status_label: Label3D
@@ -116,6 +121,7 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 	throw_cooldown = randf_range(5.0, 15.0)
 	global_position = pos
 	home_x = pos.x
+	_last_pos = pos
 	facing = Vector3(1, 0, 0) if team == 0 else Vector3(-1, 0, 0)
 	think_timer = randf() * 0.4
 	_build()
@@ -502,6 +508,10 @@ func _rescue_think(threats: Array) -> void:
 			var cp = battle.cover.find_cover(self, center, 10.0, threats, Vector3.ZERO, battle)
 			if cp != null and cp.pos.distance_to(global_position) < 16.0 and move_to_cover(cp, false):
 				rescue_phase = "drag"
+				target = null
+				suppress_pos = null
+				_drag_prev = global_position
+				_drag_dir = Vector3.ZERO
 				battle.request_covering_fire(team)
 				battle.log_event("%s drags %s to cover" % [display_name, rescuing.display_name])
 			else:
@@ -524,12 +534,19 @@ func _update_rescue(delta: float) -> void:
 	if rescuing == null or not is_instance_valid(rescuing):
 		return
 	if rescue_phase == "drag":
-		var back := -facing
-		back.y = 0.0
-		var p: Vector3 = global_position + back.normalized() * 0.9
+		# Walk backwards, pulling him by the shoulders: he trails behind, head first.
+		var mv := global_position - _drag_prev
+		mv.y = 0.0
+		_drag_prev = global_position
+		if mv.length() > 0.005:
+			_drag_dir = mv.normalized()
+		if _drag_dir == Vector3.ZERO:
+			_drag_dir = -facing
+		facing = -_drag_dir
+		var p: Vector3 = global_position - _drag_dir * 0.95
 		if battle.grid.is_walkable_world(p):
 			rescuing.global_position = p
-		rescuing.facing = facing
+		rescuing.facing = -_drag_dir
 	elif rescue_phase == "treat":
 		var to: Vector3 = rescuing.global_position - global_position
 		to.y = 0.0
@@ -569,6 +586,7 @@ func _physics_process(delta: float) -> void:
 		_process_down(delta)
 		return
 	if state == State.SURRENDERED:
+		_update_visuals()
 		return
 	if not is_active():
 		return
@@ -696,6 +714,7 @@ func start_throw(point: Vector3, from_player: bool) -> bool:
 	stop()
 	throw_target = point
 	throw_windup = 0.9 * (1.2 - experience * 0.4)
+	throw_windup_total = throw_windup
 	var to := point - global_position
 	to.y = 0.0
 	if to.length() > 0.1:
@@ -1159,7 +1178,7 @@ func _die(killer) -> void:
 	_end_rescue()
 	var was_down := state == State.DOWN
 	state = State.DEAD
-	_died_lying = was_down
+	_died_lying = was_down or posture == Posture.PRONE
 	health = 0.0
 	collision_layer = 0
 	stop()
@@ -1195,42 +1214,9 @@ func _build() -> void:
 
 	pivot = Node3D.new()
 	add_child(pivot)
-	var c: Array = faction["color"]
-	var hc: Array = faction["helmet"]
-	body_mat = StandardMaterial3D.new()
-	body_mat.albedo_color = Color(c[0], c[1], c[2])
-	body_mat.roughness = 0.9
-	var helmet_mat := StandardMaterial3D.new()
-	helmet_mat.albedo_color = Color(hc[0], hc[1], hc[2])
-	var gun_mat := StandardMaterial3D.new()
-	gun_mat.albedo_color = Color(0.12, 0.11, 0.10)
-
-	var body := MeshInstance3D.new()
-	var bm := CapsuleMesh.new()
-	bm.radius = 0.22
-	bm.height = 1.5
-	body.mesh = bm
-	body.material_override = body_mat
-	body.position.y = 0.75
-	pivot.add_child(body)
-
-	var head := MeshInstance3D.new()
-	var hm := SphereMesh.new()
-	hm.radius = 0.14
-	hm.height = 0.24
-	head.mesh = hm
-	head.material_override = helmet_mat
-	head.position.y = 1.64
-	pivot.add_child(head)
-
-	var gun := MeshInstance3D.new()
-	_gun = gun
-	var gm := BoxMesh.new()
-	gm.size = Vector3(0.05, 0.05, 1.1 if weapon.get("type", "") == "mg" else 0.95)
-	gun.mesh = gm
-	gun.material_override = gun_mat
-	gun.position = Vector3(0.17, 1.15, -0.35)
-	pivot.add_child(gun)
+	model = SoldierModel.new()
+	pivot.add_child(model)
+	model.build(faction, String(weapon.get("type", "rifle")), role)
 
 	ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()
@@ -1246,16 +1232,6 @@ func _build() -> void:
 	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	ring.material_override = ring_mat
 	add_child(ring)
-
-	# Raised hands (only shown when surrendering).
-	_arms = MeshInstance3D.new()
-	var am := BoxMesh.new()
-	am.size = Vector3(0.5, 0.5, 0.07)
-	_arms.mesh = am
-	_arms.material_override = body_mat
-	_arms.position = Vector3(0.0, 1.85, 0.0)
-	_arms.visible = false
-	pivot.add_child(_arms)
 
 	speech_label = Label3D.new()
 	speech_label.font_size = 44
@@ -1296,7 +1272,7 @@ func set_seen(b: bool) -> void:
 
 func _update_visuals() -> void:
 	if state == State.DEAD and _died_lying:
-		body_mat.albedo_color = body_mat.albedo_color.darkened(0.35)
+		model.darken(0.35)
 		ring.visible = false
 		status_label.visible = false
 		return
@@ -1306,28 +1282,21 @@ func _update_visuals() -> void:
 		var tw := create_tween().set_parallel(true)
 		tw.tween_property(pivot, "rotation:x", fall_x, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_property(pivot, "rotation:z", randf_range(-0.4, 0.4), 0.45)
-		tw.tween_property(pivot, "scale", Vector3.ONE, 0.2)
-		tw.tween_property(pivot, "position", Vector3(0.0, 0.15, 0.0), 0.45)
-		body_mat.albedo_color = body_mat.albedo_color.darkened(0.35)
+		tw.tween_property(pivot, "position", Vector3(0.0, 0.12, 0.0), 0.45)
+		model.darken(0.35)
 		ring.visible = false
 		status_label.visible = false
 		return
-	_gun.visible = state != State.SURRENDERED
-	_arms.visible = state == State.SURRENDERED
 	var lift: float = battle.grid.vault_lift(global_position)
-	match posture:
-		Posture.STAND:
-			pivot.rotation.x = 0.0
-			pivot.scale = Vector3.ONE
-			pivot.position = lean + Vector3(0.0, lift, 0.0)
-		Posture.CROUCH:
-			pivot.rotation.x = 0.0
-			pivot.scale = Vector3(1.0, 0.67, 1.0)
-			pivot.position = lean + Vector3(0.0, lift, 0.0)
-		Posture.PRONE:
-			pivot.rotation.x = -PI / 2.0
-			pivot.scale = Vector3.ONE
-			pivot.position = lean + Vector3(0.0, 0.22, 0.0)
+	pivot.position = lean + Vector3(0.0, lift, 0.0)
+	var dt := get_physics_process_delta_time()
+	if dt > 0.0:
+		var mv := global_position - _last_pos
+		mv.y = 0.0
+		_move_speed = lerpf(_move_speed, mv.length() / dt, 0.3)
+	_last_pos = global_position
+	if seen or team == battle.player_team:
+		model.animate(dt, _model_pose())
 	pivot.rotation.y = atan2(-facing.x, -facing.z)
 	if team != battle.player_team:
 		ring.visible = false
@@ -1354,6 +1323,32 @@ func _update_visuals() -> void:
 	else:
 		ring.scale = Vector3(1.0, 0.15, 1.0)
 	ring_mat.albedo_color = color
+
+
+## What the body should be doing, for the procedural animation.
+func _model_pose() -> Dictionary:
+	var moving := _move_speed > 0.15
+	var p := {"moving": moving, "speed": _move_speed, "gun": "carry", "pose": "stand"}
+	var engaging := (target != null or suppress_pos != null) and state != State.PANIC
+	if engaging and (not moving or posture == Posture.PRONE):
+		p["gun"] = "aim"
+	if state == State.SURRENDERED:
+		p["pose"] = "surrender"
+	elif state == State.DOWN:
+		p["pose"] = "down"
+	elif throw_windup > 0.0:
+		p["pose"] = "throw"
+		p["throw_t"] = clampf(1.0 - throw_windup / maxf(throw_windup_total, 0.01), 0.0, 1.0)
+	elif rescue_phase == "drag":
+		p["pose"] = "drag"
+	elif rescue_phase == "treat":
+		p["pose"] = "kneel"
+		p["gun"] = "slung"
+	elif posture == Posture.PRONE:
+		p["pose"] = "prone"
+	elif posture == Posture.CROUCH:
+		p["pose"] = "crouch"
+	return p
 
 
 func _update_status_label() -> void:
