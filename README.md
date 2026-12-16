@@ -50,7 +50,6 @@ A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e
 - **Moral**: cai com supressão, ferimento e morte de colega (pior se for o oficial), e sobe perto do oficial quando o fogo para. Abaixo de 25 o soldado recua; abaixo de 10 entra em pânico e foge do mapa.
 - **Névoa de guerra com linha de visão real**: tu só vê inimigo que algum soldado teu está enxergando. Deitado e em cobertura é mais difícil de ver; quem atira se revela.
 - **IA tática sem trapaça**: a IA só sabe o que os soldados dela viram ou ouviram. Avança em lances (metade cobre, metade corre), monta base de fogo com a metralhadora, manda um time flanquear e depois assaltar, recua quando está em desvantagem e se reagrupa.
-
 - **Munição por calibre**: com pouca bala, o soldado vai até um morto que use o mesmo calibre e pega a munição (o fuzileiro alemão pode pegar 7,92 mm da MG 34; o soviético, 7,62 mm do DP-28). Sem munição e sem nada por perto, o soldado da IA se retira.
 
 ## Limitações conhecidas (vêm nos próximos marcos)
