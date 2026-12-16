@@ -55,7 +55,7 @@ A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e
 ## Limitações conhecidas (vêm nos próximos marcos)
 
 - Saque de armas do inimigo e inventário completo vêm no Marco 3.
-- Nas batalhas IA contra IA, os soviéticos vencem cerca de 60% das vezes. Com armamento igual vira empate técnico: a diferença é a segunda PPSh-41 do esquadrão soviético. Deixado assim de propósito (decisão de design pendente).
+- A batalha se passa em 1941. O esquadrão soviético usa armamento da época: sargento com SVT-40 (fuzil semiautomático), metralhadora DP-28, fuzis Mosin e uma única PPSh-41. Em 20 batalhas IA contra IA deu 10 a 9, com 1 empate: equilibrado.
 - Sem tanques (Marco 2), sem controle direto (Marco 3), sem animação: os soldados são cápsulas.
 - Ferido não cai nem pode ser resgatado ainda.
 - Mapa fixo, feito à mão (o procedural vem no Marco 5).
