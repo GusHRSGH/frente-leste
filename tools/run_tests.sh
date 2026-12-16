@@ -10,7 +10,7 @@ SECONDS_LIMIT="${2:-480}"
 "$GODOT" --headless --path . --import >/dev/null 2>&1
 fail=0; wins_g=0; wins_s=0; draws=0; total_len=0
 for seed in $(seq 1 "$SEEDS"); do
-  out=$("$GODOT" --headless --path . --fixed-fps 30 -- --autobattle --seconds="$SECONDS_LIMIT" --seed="$seed" 2>&1 \
+  out=$(timeout 300 "$GODOT" --headless --path . --fixed-fps 30 -- --autobattle --seconds="$SECONDS_LIMIT" --seed="$seed" 2>&1 \
         | grep -v 'Parameter "m" is null\|mesh_storage.h')
   if echo "$out" | grep -qE "SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Invalid get|Invalid set"; then
     echo "seed $seed: SCRIPT ERROR"; echo "$out" | grep -E -A2 "SCRIPT ERROR|Invalid" | head -10; fail=1; continue

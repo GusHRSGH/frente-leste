@@ -56,7 +56,7 @@ var event_log: Array = []
 var ready_done := false
 var game_over := false
 var winner := -1
-var stats := {"shots": [0, 0], "hits": [0, 0], "kills": [0, 0], "fled": [0, 0], "engaged": [0, 0], "covered": [0, 0], "grenades": [0, 0], "blasts": [0, 0], "throwbacks": [0, 0], "gkills": [0, 0], "gwounds": [0, 0], "downed": [0, 0], "rescued": [0, 0], "bled_out": [0, 0]}
+var stats := {"shots": [0, 0], "hits": [0, 0], "kills": [0, 0], "fled": [0, 0], "engaged": [0, 0], "covered": [0, 0], "grenades": [0, 0], "blasts": [0, 0], "throwbacks": [0, 0], "gkills": [0, 0], "gwounds": [0, 0], "downed": [0, 0], "rescued": [0, 0], "bled_out": [0, 0], "surrendered": [0, 0]}
 var _dragging := false
 var _drag_start := Vector2.ZERO
 var _space: PhysicsDirectSpaceState3D
@@ -496,6 +496,24 @@ func on_soldier_down(s, by) -> void:
 			o.morale -= 5.0
 
 
+## A prisoner talks: his comrades' current positions become known to the captors.
+func on_soldier_surrendered(s) -> void:
+	stats["surrendered"][s.team] += 1
+	selected.erase(s)
+	s.selected = false
+	log_event("%s surrenders!" % s.display_name)
+	var captors: int = 1 - s.team
+	var n := 0
+	for e in active_soldiers(s.team):
+		last_known[captors][e] = {"pos": e.global_position, "time": sim_time}
+		n += 1
+	if n > 0:
+		log_event("The prisoner talks: %d enemy positions revealed" % n)
+	for o in active_soldiers(s.team):
+		if o.global_position.distance_to(s.global_position) < 30.0:
+			o.morale -= 4.0
+
+
 func request_covering_fire(team: int) -> void:
 	covering_fire_until[team] = sim_time + 10.0
 
@@ -569,9 +587,9 @@ func _finish_autobattle() -> void:
 	set_physics_process(false)
 	print("==== AUTOBATTLE SUMMARY (%.0f s simulated) ====" % sim_time)
 	for team in range(2):
-		print("%-10s alive %d | shots %d | hits %d | kills %d | fled %d | downed %d, rescued %d, bled out %d" % [
+		print("%-10s alive %d | shots %d | hits %d | kills %d | fled %d | downed %d, rescued %d, bled out %d, surrendered %d" % [
 			team_name(team), active_soldiers(team).size(), stats["shots"][team], stats["hits"][team],
-			stats["kills"][team], stats["fled"][team], stats["downed"][team], stats["rescued"][team], stats["bled_out"][team]])
+			stats["kills"][team], stats["fled"][team], stats["downed"][team], stats["rescued"][team], stats["bled_out"][team], stats["surrendered"][team]])
 	for team in range(2):
 		var e: int = stats["engaged"][team]
 		print("%-10s time in cover while enemy known: %d%% | grenades thrown %d, blasts %d, thrown back %d, killed %d, hurt %d" % [

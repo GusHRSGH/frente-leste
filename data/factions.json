@@ -84,7 +84,17 @@
       }
     ],
     "grenade": "m24",
-    "grenades_per_man": 2
+    "grenades_per_man": 2,
+    "shouts": {
+      "grenade_throw": "Granate!",
+      "grenade_incoming": "Deckung!",
+      "medic": "Sani!",
+      "rescue": "Ich hol dich raus!",
+      "panic": "Weg hier!",
+      "surrender": "Nicht schiessen!",
+      "low_ammo": "Munition!",
+      "retreat": "Zurück!"
+    }
   },
   "soviet": {
     "display": "Red Army",
@@ -171,7 +181,17 @@
       }
     ],
     "grenade": "rgd33",
-    "grenades_per_man": 2
+    "grenades_per_man": 2,
+    "shouts": {
+      "grenade_throw": "Granata!",
+      "grenade_incoming": "Lozhis!",
+      "medic": "Sanitar!",
+      "rescue": "Derzhis, bratok!",
+      "panic": "Bezhim!",
+      "surrender": "Ne streljajte!",
+      "low_ammo": "Patrony!",
+      "retreat": "Otkhodim!"
+    }
   },
   "year": 1941
 }

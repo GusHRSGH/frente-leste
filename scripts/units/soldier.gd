@@ -3,7 +3,7 @@ extends CharacterBody3D
 ## Bullets are physical rays, so cover protects because it really blocks them.
 
 enum Posture { STAND, CROUCH, PRONE }
-enum State { IDLE, MOVING, IN_COVER, RETREATING, PANIC, DEAD, FLED, DOWN }
+enum State { IDLE, MOVING, IN_COVER, RETREATING, PANIC, DEAD, FLED, DOWN, SURRENDERED }
 
 const MASK_UNITS := 2
 const POSTURE_HEIGHT := [1.8, 1.2, 0.5]
@@ -81,6 +81,10 @@ var rescue_phase := ""
 var treat_left := 0.0
 
 var _died_lying := false
+var speech_label: Label3D
+var speech_timer := 0.0
+var _arms: MeshInstance3D
+var _gun: MeshInstance3D
 var col: CollisionShape3D
 var capsule: CapsuleShape3D
 var pivot: Node3D
@@ -124,7 +128,7 @@ func is_alive() -> bool:
 
 
 func is_active() -> bool:
-	return state != State.DEAD and state != State.FLED and state != State.DOWN
+	return state != State.DEAD and state != State.FLED and state != State.DOWN and state != State.SURRENDERED
 
 
 func is_down() -> bool:
@@ -191,6 +195,8 @@ func concealment_factor() -> float:
 
 func status_text() -> String:
 	match state:
+		State.SURRENDERED:
+			return "Surrendered"
 		State.DOWN:
 			if rescuer != null and rescuer.rescue_phase == "treat":
 				return "Being patched up"
@@ -278,7 +284,7 @@ func take_hit(dmg: float, head: bool, shooter) -> void:
 		dmg *= 2.5
 	health -= dmg
 	last_hit_time = battle.sim_time
-	if state == State.DOWN:
+	if state == State.DOWN or state == State.SURRENDERED:
 		_die(shooter)
 		return
 	suppression = minf(100.0, suppression + 30.0)
@@ -319,7 +325,7 @@ func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
 		return
 	health -= dmg
 	last_hit_time = battle.sim_time
-	if state == State.DOWN:
+	if state == State.DOWN or state == State.SURRENDERED:
 		_die(thrower)
 		return
 	morale -= 10.0
@@ -337,6 +343,27 @@ func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
 		diving = false
 		stop()
 		battle.log_event("%s is knocked down by the blast" % display_name)
+
+
+# ---------------------------------------------------------------- speech
+
+## Shout a line in the soldier's own language (bubble over his head + event log).
+func say(key: String, log_it := true) -> void:
+	var lines: Dictionary = faction.get("shouts", {})
+	if not lines.has(key):
+		return
+	var text: String = lines[key]
+	speech_label.text = text
+	speech_timer = 1.8
+	if log_it:
+		battle.log_event("%s: \"%s\"" % [display_name, text])
+
+
+func _update_speech(delta: float) -> void:
+	if speech_timer > 0.0:
+		speech_timer -= delta
+	speech_label.visible = speech_timer > 0.0 and state != State.DEAD and state != State.FLED \
+		and (team == battle.player_team or seen)
 
 
 # ---------------------------------------------------------------- wounds & rescue
@@ -394,12 +421,43 @@ func _process_down(delta: float) -> void:
 	if medic_call_timer <= 0.0:
 		medic_call_timer = randf_range(7.0, 12.0)
 		if rescuer == null:
-			battle.log_event("%s: \"%s\"" % [display_name, "Sani!" if team == 0 else "Sanitar!"])
+			say("medic")
 	if rescuer == null:
 		_move(delta)
 	_update_posture()
 	_apply_shape()
 	_update_visuals()
+
+
+## Rare: broken, alone and with the enemy right on top of him, he gives up.
+func _consider_surrender() -> bool:
+	if role == "officer" or morale >= 20.0 or randf() > 0.04:
+		return false
+	if battle.friend_near(self, global_position, 15.0):
+		return false
+	var close := false
+	for e in battle.visible_enemies(team):
+		if e.global_position.distance_to(global_position) < 12.0:
+			close = true
+			break
+	if not close:
+		return false
+	state = State.SURRENDERED
+	_end_rescue()
+	stop()
+	throw_windup = 0.0
+	target = null
+	suppress_pos = null
+	_release(pending_cover)
+	pending_cover = null
+	_set_cover(null)
+	posture = Posture.STAND
+	lean = Vector3.ZERO
+	say("surrender", false)
+	battle.on_soldier_surrendered(self)
+	_apply_shape()
+	_update_visuals()
+	return true
 
 
 func can_rescue() -> bool:
@@ -415,6 +473,7 @@ func start_rescue(d) -> bool:
 	d.rescuer = self
 	rescue_phase = "go"
 	battle.log_event("%s runs to help %s" % [display_name, d.display_name])
+	say("rescue", false)
 	battle.request_covering_fire(team)
 	return true
 
@@ -504,8 +563,12 @@ func on_kill() -> void:
 # ---------------------------------------------------------------- simulation
 
 func _physics_process(delta: float) -> void:
+	if speech_label != null:
+		_update_speech(delta)
 	if state == State.DOWN:
 		_process_down(delta)
+		return
+	if state == State.SURRENDERED:
 		return
 	if not is_active():
 		return
@@ -550,6 +613,7 @@ func _think(now: float) -> void:
 	if state != State.PANIC and morale < 10.0:
 		state = State.PANIC
 		battle.log_event("%s panics and runs!" % display_name)
+		say("panic", false)
 		_flee()
 	elif state == State.PANIC and morale >= 35.0 and total_ammo() > 0:
 		state = State.IDLE
@@ -565,6 +629,8 @@ func _think(now: float) -> void:
 	if state == State.PANIC:
 		if not is_moving():
 			_flee()
+		return
+	if _consider_surrender():
 		return
 	if rescuing != null:
 		_rescue_think(threats)
@@ -589,6 +655,7 @@ func _think(now: float) -> void:
 		if body != null and order_move(body.global_position, false, false):
 			scavenge_from = body
 			battle.log_event("%s is low on ammo, going for %s's rounds" % [display_name, body.display_name])
+			say("low_ammo", false)
 			return
 		if total_ammo() == 0 and battle.find_ammo_body(self, 60.0) == null and (team != battle.player_team or battle.autobattle):
 			# Nothing left to fight with: withdraw off the map.
@@ -635,8 +702,7 @@ func start_throw(point: Vector3, from_player: bool) -> bool:
 		facing = to.normalized()
 	if from_player:
 		throw_cooldown = 2.0
-	var shout := "Granate!" if faction.get("grenade", "") == "m24" else "Granata!"
-	battle.log_event("%s: \"%s\"" % [display_name, shout])
+	say("grenade_throw")
 	return true
 
 
@@ -693,8 +759,7 @@ func _react_to_grenade(g) -> void:
 	var d := global_position.distance_to(gp)
 	if not g.get("shouted"):
 		g.set("shouted", true)
-		var shout := "Granate!" if faction.get("grenade", "") == "m24" else "Granata!"
-		battle.log_event("%s: \"%s\" (incoming)" % [display_name, shout])
+		say("grenade_incoming")
 	# Rarely, a cool-headed man grabs it and throws it back.
 	if g.team != team and d < 2.4 and g.fuse > 1.8 and not g.thrown_back and state != State.PANIC \
 			and throw_windup <= 0.0 and randf() < 0.12 + experience * 0.2:
@@ -804,6 +869,7 @@ func _take_ammo(body) -> void:
 func _enter_retreat(threats: Array) -> void:
 	state = State.RETREATING
 	battle.log_event("%s falls back" % display_name)
+	say("retreat", false)
 	var goal := Vector3(home_x, 0.0, global_position.z)
 	var fallback := Vector3(battle.enemy_side_x(team), 0.0, global_position.z)
 	var cp = battle.cover.find_cover(self, goal, 12.0, threats, fallback, battle)
@@ -1055,7 +1121,12 @@ func _combat(delta: float, now: float) -> void:
 	ammo_mag -= 1
 	last_fired_time = now
 	burst_left -= 1
-	if burst_left > 0:
+	var low_ammo := ammo_reserve == 0 and ammo_mag < int(weapon["mag"]) / 2
+	if low_ammo:
+		# Last rounds: no more bursts, every shot is aimed.
+		burst_left = 1
+		fire_cooldown = maxf(float(weapon["interval"]) * 1.5, 0.7)
+	elif burst_left > 0:
 		fire_cooldown = float(weapon["interval"])
 	else:
 		burst_left = int(weapon["burst"])
@@ -1150,6 +1221,7 @@ func _build() -> void:
 	pivot.add_child(head)
 
 	var gun := MeshInstance3D.new()
+	_gun = gun
 	var gm := BoxMesh.new()
 	gm.size = Vector3(0.05, 0.05, 1.1 if weapon.get("type", "") == "mg" else 0.95)
 	gun.mesh = gm
@@ -1171,6 +1243,29 @@ func _build() -> void:
 	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	ring.material_override = ring_mat
 	add_child(ring)
+
+	# Raised hands (only shown when surrendering).
+	_arms = MeshInstance3D.new()
+	var am := BoxMesh.new()
+	am.size = Vector3(0.5, 0.5, 0.07)
+	_arms.mesh = am
+	_arms.material_override = body_mat
+	_arms.position = Vector3(0.0, 1.85, 0.0)
+	_arms.visible = false
+	pivot.add_child(_arms)
+
+	speech_label = Label3D.new()
+	speech_label.font_size = 44
+	speech_label.outline_size = 12
+	speech_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	speech_label.no_depth_test = true
+	speech_label.fixed_size = true
+	speech_label.pixel_size = 0.00026
+	speech_label.position.y = 2.75
+	speech_label.modulate = Color(1.0, 1.0, 1.0)
+	speech_label.outline_modulate = Color(0.0, 0.0, 0.0, 0.85)
+	speech_label.visible = false
+	add_child(speech_label)
 
 	status_label = Label3D.new()
 	status_label.font_size = 40
@@ -1214,6 +1309,8 @@ func _update_visuals() -> void:
 		ring.visible = false
 		status_label.visible = false
 		return
+	_gun.visible = state != State.SURRENDERED
+	_arms.visible = state == State.SURRENDERED
 	match posture:
 		Posture.STAND:
 			pivot.rotation.x = 0.0
@@ -1235,7 +1332,9 @@ func _update_visuals() -> void:
 	_update_status_label()
 	ring.visible = true
 	var color := Color(0.55, 0.85, 0.55, 0.55)
-	if state == State.DOWN:
+	if state == State.SURRENDERED:
+		color = Color(0.85, 0.85, 0.85, 0.5)
+	elif state == State.DOWN:
 		color = Color(0.9, 0.1, 0.1, 0.6 + 0.35 * sin(battle.sim_time * 5.0))
 	elif state == State.PANIC:
 		color = Color(1.0, 0.15, 0.15, 0.95)
@@ -1256,7 +1355,10 @@ func _update_visuals() -> void:
 func _update_status_label() -> void:
 	var text := ""
 	var color := Color(1.0, 0.9, 0.3)
-	if state == State.DOWN:
+	if state == State.SURRENDERED:
+		text = "SURRENDERED"
+		color = Color(0.85, 0.85, 0.85)
+	elif state == State.DOWN:
 		if rescuer != null:
 			text = "DOWN - BEING HELPED"
 			color = Color(0.7, 0.9, 1.0)
