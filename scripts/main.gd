@@ -390,6 +390,8 @@ func _update_visibility() -> void:
 			for s in mine:
 				var d: float = s.global_position.distance_to(e.global_position)
 				var r: float = 45.0 * e.concealment_factor()
+				if s.role == "sniper":
+					r *= 1.5  # telescopic sight
 				if firing:
 					r = maxf(r, 110.0)
 				if d > r:
@@ -539,13 +541,30 @@ func _assign_rescues() -> void:
 			if not s.can_rescue():
 				continue
 			var dist: float = s.global_position.distance_to(d.global_position)
-			if s.role == "mg":
+			if s.role == "medic" and dist < 45.0:
+				dist = 0.0  # this is his job
+			if s.role == "mg" or s.role == "sniper":
 				dist += 10.0  # the gunner keeps the gun firing if anyone else can go
 			if dist < best_d:
 				best_d = dist
 				best = s
-		if best != null and randf() < 0.6:
+		if best != null and (best.role == "medic" or randf() < 0.6):
 			best.start_rescue(d)
+	# Medics also bandage walking wounded when it is quiet around them.
+	for m in soldiers:
+		if m.role != "medic" or not m.can_rescue() or m.suppression > 20.0:
+			continue
+		var pick = null
+		var pick_d := 20.0
+		for w in active_soldiers(m.team):
+			if w == m or w.rescuer != null or w.health >= w.max_health * 0.75:
+				continue
+			var dist: float = m.global_position.distance_to(w.global_position)
+			if dist < pick_d:
+				pick_d = dist
+				pick = w
+		if pick != null:
+			m.start_patch(pick)
 
 
 func on_soldier_fled(s) -> void:
@@ -652,6 +671,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_select([], false)
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				_select_by_number(event.keycode - KEY_1, event.shift_pressed)
+			KEY_0:
+				_select_by_number(9, event.shift_pressed)
 			KEY_QUOTELEFT:
 				_select(active_soldiers(player_team), false)
 			KEY_G:

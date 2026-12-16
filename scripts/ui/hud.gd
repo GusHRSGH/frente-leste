@@ -4,7 +4,7 @@ extends CanvasLayer
 const HELP := """LMB select / drag box    RMB move (they take cover at the destination)
 RMB on a visible enemy: focus fire    G throw grenade at cursor (they also throw on their own)
 Z stand  X crouch  C prone  V auto posture    H hold position (no auto cover)
-1-8 select soldier (twice: centre camera)   ` select all   ESC deselect
+1-9, 0 select soldier (twice: centre camera)   ` select all   ESC deselect
 SPACE pause (orders work while paused)    WASD pan  Q/E rotate  wheel zoom
 F1 hide help    R restart"""
 

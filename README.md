@@ -1,8 +1,12 @@
 # Front Leste: Marco 1 (esquadrão contra esquadrão)
 
-Protótipo do primeiro marco do documento de design: 8 alemães contra 8 soviéticos numa vila em ruínas, só infantaria, com gráfico de formas simples.
+Protótipo do primeiro marco do documento de design: 10 alemães contra 10 soviéticos numa vila em ruínas, só infantaria, com bonecos low-poly animados por código.
 
 ## Como rodar
+
+**Jeito fácil (Windows):** abre o `FrenteLeste.exe` (vem num zip separado). Não precisa instalar nada. O Windows pode avisar que o arquivo é de "editor desconhecido": clica em "Mais informações" → "Executar assim mesmo".
+
+**Pelo Godot (pra mexer no projeto):**
 
 1. Baixe o **Godot 4.3** (versão padrão, não precisa da .NET): https://godotengine.org/download/archive/4.3-stable/
 2. Descompacte esta pasta em qualquer lugar.
@@ -16,7 +20,7 @@ Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 | Tecla | Ação |
 | --- | --- |
 | Clique esquerdo / arrastar | Seleciona soldado / caixa de seleção (Shift adiciona) |
-| 1 a 8 | Seleciona o soldado pelo número (apertar duas vezes centraliza a câmera nele) |
+| 1 a 9 e 0 | Seleciona o soldado pelo número (apertar duas vezes centraliza a câmera nele) |
 | ` (crase) | Seleciona o esquadrão todo |
 | Esc | Tira a seleção |
 | Clique direito no chão | Move; ao chegar, os soldados procuram cobertura sozinhos |
@@ -54,6 +58,10 @@ A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e
 - **Névoa de guerra com linha de visão real**: tu só vê inimigo que algum soldado teu está enxergando. Deitado e em cobertura é mais difícil de ver; quem atira se revela.
 - **IA tática sem trapaça**: a IA só sabe o que os soldados dela viram ou ouviram. Avança em lances (metade cobre, metade corre), monta base de fogo com a metralhadora, manda um time flanquear e depois assaltar, recua quando está em desvantagem e se reagrupa.
 - **Granadas** (inspirado no Defilade): o soldado lança sozinho em inimigo entrincheirado ou agrupado a 8–28 m, e precisa levantar pra lançar (fica exposto; se levar tiro com o pino puxado, a granada cai no pé dele). A granada voa em arco de verdade, quica na parede e explode depois do pavio. Parede bloqueia estilhaço; deitado reduz o dano. Quem vê a granada cair grita e mergulha pra um lugar que a explosão não alcança, ou, raramente, pega e devolve. Quem fica perto da explosão fica atordoado por alguns segundos.
+- **Esquadrão de 10**: sargento, metralhador, municiador, 5 fuzileiros, **padioleiro** e **atirador de elite**.
+- **Padioleiro** (braçadeira com cruz vermelha, só pistola): corre atrás de quem caiu a até 45 m, faz o curativo 2x mais rápido e, quando o fogo acalma, enfaixa quem está ferido mas de pé.
+- **Atirador de elite** (Kar98k com luneta ZF39 / Mosin com luneta PU): enxerga mais longe, é mais difícil de ver, prioriza oficial, metralhador e o sniper inimigo, nunca atira "no escuro" e troca de posição depois de alguns tiros. Age sozinho, fora das ordens do esquadrão.
+- **Bonecos animados**: andar, agachar, mirar, deitar, rastejar, lançar granada, arrastar ferido andando de costas, ferido deitado de barriga pra cima, mãos pro alto. Capacete e equipamento diferentes pra cada lado (Stahlhelm e cantil vs. SSh-40 e o capote enrolado no ombro).
 - **Feridos e resgate** (inspirado no Defilade): tiro no corpo que mataria derruba em vez de matar (tiro na cabeça mata). O caído rasteja pra cobertura se consegue, grita pelo padioleiro e sangra até morrer em 45–80 s. O colega mais perto corre até ele, arrasta pra cobertura e faz o curativo, enquanto o resto do esquadrão dá fogo de cobertura. Quem volta fica com menos vida máxima; caindo pela terceira vez, morre.
 - **Rendição rara**: soldado sozinho, com moral no chão e inimigo a menos de 12 m pode se render. O prisioneiro fala: a posição dos colegas dele aparece pro outro lado.
 - **Pular muro baixo**: os muros de pedra baixos dá pra pular (mais devagar); o caminho só passa por cima quando compensa em relação a dar a volta. Cerca viva e parede de casa não.
@@ -63,10 +71,10 @@ A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e
 ## Limitações conhecidas (vêm nos próximos marcos)
 
 - Saque de armas do inimigo e inventário completo vêm no Marco 3.
-- A batalha se passa em 1941. O esquadrão soviético usa armamento da época: sargento com SVT-40 (fuzil semiautomático), metralhadora DP-28, e fuzis Mosin (em 1941 a PPSh-41 ainda era rara nos esquadrões). Com granadas e feridos, 20 batalhas IA contra IA deram 11 a 9 pros alemães (duração média de 1 min e meio).
-- Sem tanques (Marco 2), sem controle direto (Marco 3), sem animação: os soldados são cápsulas.
-- Ainda não tem médico dedicado nem maca: qualquer soldado faz o curativo. O ferido arrastado também não atira de pistola (no Defilade atira).
-- As "animações" de mergulho, arrasto e pulo de muro são só a cápsula deslizando/subindo.
+- A batalha se passa em 1941. O esquadrão soviético usa armamento da época: sargento com SVT-40 (fuzil semiautomático), metralhadora DP-28, e fuzis Mosin (em 1941 a PPSh-41 ainda era rara nos esquadrões). Com granadas, feridos, padioleiro e sniper, 20 batalhas IA contra IA deram 11 a 9 pros soviéticos (duração média de 2 min e 20 s).
+- Sem tanques (Marco 2) e sem controle direto (Marco 3).
+- Qualquer soldado faz curativo de emergência; o padioleiro é só mais rápido. Ainda não tem maca. O ferido arrastado também não atira de pistola (no Defilade atira).
+- As animações são procedurais e simples (sem ossos nem captura de movimento); o mergulho ainda é um deslizar agachado.
 - Mapa fixo, feito à mão (o procedural vem no Marco 5).
 
 ## Mods

@@ -81,6 +81,10 @@ var rescuer = null
 var rescuing = null
 var rescue_phase := ""
 var treat_left := 0.0
+var rescue_kind := "down"  # "down": drag and save a downed man; "patch": bandage a walking wounded
+# Sniper
+var shots_since_move := 0
+var relocate_timer := 0.0
 
 var _died_lying := false
 var speech_label: Label3D
@@ -116,8 +120,10 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 	ammo_reserve = int(w["reserve"])
 	burst_left = int(w["burst"])
 	grenades = int(f.get("grenades_per_man", 1))
-	if role == "mg":
+	if role == "mg" or role == "sniper":
 		grenades = mini(grenades, 1)
+	if role == "medic":
+		grenades = 0
 	throw_cooldown = randf_range(5.0, 15.0)
 	global_position = pos
 	home_x = pos.x
@@ -196,6 +202,8 @@ func concealment_factor() -> float:
 		f *= 0.75
 	if is_moving():
 		f *= 1.2
+	elif role == "sniper":
+		f *= 0.65  # camouflaged and patient
 	return f
 
 
@@ -472,12 +480,25 @@ func can_rescue() -> bool:
 		and not diving and morale > 35.0 and not hold_position and scavenge_from == null
 
 
+## Medic: bandage a walking wounded comrade (heals up to his current max health).
+func start_patch(w) -> bool:
+	if not order_move(w.global_position, false, false):
+		return false
+	rescuing = w
+	w.rescuer = self
+	rescue_phase = "go"
+	rescue_kind = "patch"
+	battle.log_event("%s goes to bandage %s" % [display_name, w.display_name])
+	return true
+
+
 func start_rescue(d) -> bool:
 	if not order_move(d.global_position, false, false):
 		return false
 	rescuing = d
 	d.rescuer = self
 	rescue_phase = "go"
+	rescue_kind = "down"
 	battle.log_event("%s runs to help %s" % [display_name, d.display_name])
 	say("rescue", false)
 	battle.request_covering_fire(team)
@@ -492,10 +513,21 @@ func _end_rescue() -> void:
 
 
 func _rescue_think(threats: Array) -> void:
-	if not is_instance_valid(rescuing) or rescuing.state != State.DOWN:
+	var ok: bool = is_instance_valid(rescuing) and (rescuing.state == State.DOWN if rescue_kind == "down" else rescuing.is_active())
+	if not ok:
 		_end_rescue()
 		return
 	var d: float = global_position.distance_to(rescuing.global_position)
+	if rescue_kind == "patch":
+		if rescue_phase == "go":
+			if d < 1.4:
+				stop()
+				_begin_treatment()
+			elif not is_moving() and not order_move(rescuing.global_position, false, false):
+				_end_rescue()
+		elif d > 2.2:
+			_end_rescue()  # he walked off
+		return
 	if rescue_phase == "go":
 		if d < 1.3:
 			stop()
@@ -527,6 +559,10 @@ func _rescue_think(threats: Array) -> void:
 func _begin_treatment() -> void:
 	rescue_phase = "treat"
 	treat_left = randf_range(7.0, 11.0)
+	if rescue_kind == "patch":
+		treat_left = randf_range(4.0, 6.0)
+	if role == "medic":
+		treat_left *= 0.5  # trained, with a proper kit
 
 
 ## Called every physics frame: pull the wounded along, or count down the first aid.
@@ -554,8 +590,13 @@ func _update_rescue(delta: float) -> void:
 			facing = to.normalized()
 		treat_left -= delta
 		if treat_left <= 0.0:
-			rescuing.recover()
-			battle.log_event("%s patched up %s" % [display_name, rescuing.display_name])
+			if rescue_kind == "patch":
+				rescuing.health = rescuing.max_health
+				rescuing.wounded = false
+				battle.log_event("%s bandaged %s" % [display_name, rescuing.display_name])
+			else:
+				rescuing.recover()
+				battle.log_event("%s patched up %s" % [display_name, rescuing.display_name])
 			_end_rescue()
 
 
@@ -685,6 +726,8 @@ func _think(now: float) -> void:
 	if throw_windup > 0.0 or dazed_timer > 0.0 or diving:
 		return
 	if _consider_grenade():
+		return
+	if role == "sniper" and _sniper_think(threats):
 		return
 	# Smart soldiers: under fire in a bad spot, they find cover on their own.
 	if not is_moving() and not hold_position and auto_cover_cooldown <= 0.0 and not threats.is_empty():
@@ -825,6 +868,48 @@ func _react_to_grenade(g) -> void:
 		prone_timer = maxf(prone_timer, g.fuse + 0.4)
 
 
+## Snipers work alone: overwatch from cover behind the squad, and move after a few shots.
+func _sniper_think(threats: Array) -> bool:
+	relocate_timer -= 0.35
+	if is_moving() or hold_position:
+		return false
+	var must_move: bool = shots_since_move >= 3 and battle.sim_time - last_fired_time > 1.5
+	if not must_move and (target != null or relocate_timer > 0.0):
+		return false
+	relocate_timer = randf_range(18.0, 26.0)
+	var home := Vector3(home_x, 0.0, global_position.z)
+	var center := Vector3.ZERO
+	if not threats.is_empty():
+		# 35-45 m back from the nearest known enemy, on our side.
+		var t: Vector3 = threats[0]
+		for q in threats:
+			if global_position.distance_to(q) < global_position.distance_to(t):
+				t = q
+		var back: Vector3 = home - t
+		back.y = 0.0
+		center = t + back.normalized() * randf_range(35.0, 45.0) + Vector3(0.0, 0.0, randf_range(-8.0, 8.0))
+	else:
+		var friends: Array = battle.active_soldiers(team)
+		var c := Vector3.ZERO
+		for f in friends:
+			c += f.global_position
+		c /= maxf(1.0, friends.size())
+		var back2: Vector3 = home - c
+		back2.y = 0.0
+		center = c + back2.normalized() * 10.0 if back2.length() > 1.0 else c
+	center = battle.clamp_to_map(center)
+	var cur = current_cover()
+	var cp = battle.cover.find_cover(self, center, 12.0, threats, Vector3(battle.enemy_side_x(team), 0.0, 0.0), battle)
+	if cp == null or cp == cur or cp.pos.distance_to(global_position) < 3.0:
+		return false
+	if move_to_cover(cp, false):
+		if must_move:
+			battle.log_event("%s changes position" % display_name)
+		shots_since_move = 0
+		return true
+	return false
+
+
 ## AI: lob a grenade at enemies dug in behind cover, or bunched up.
 func _consider_grenade() -> bool:
 	if grenades <= 0 or throw_cooldown > 0.0 or is_moving() or is_pinned() or not can_throw_now():
@@ -923,7 +1008,12 @@ func _choose_target(threats: Array) -> void:
 		var score := d
 		if e == focus_target:
 			score -= 1000.0
-		if e.role == "mg":
+		if role == "sniper":
+			if e.role == "officer":
+				score -= 40.0
+			elif e.role == "mg" or e.role == "sniper":
+				score -= 30.0
+		elif e.role == "mg":
 			score -= 15.0
 		elif e.role == "officer":
 			score -= 8.0
@@ -944,7 +1034,9 @@ func _choose_target(threats: Array) -> void:
 	if target == null and not threats.is_empty():
 		var max_age := 6.0 if role == "mg" else 4.0
 		var want := (role == "mg" and total_ammo() > int(weapon["mag"])) or (randf() < 0.3 and ammo_reserve > int(weapon["reserve"]) / 2)
-		if battle.sim_time < battle.covering_fire_until[team] and ammo_reserve > 0:
+		if role == "sniper" or role == "medic":
+			want = false  # snipers never give away their position on a guess
+		elif battle.sim_time < battle.covering_fire_until[team] and ammo_reserve > 0:
 			want = true  # a comrade is being dragged to safety: keep their heads down
 			max_age = 12.0
 		if want:
@@ -1142,6 +1234,7 @@ func _combat(delta: float, now: float) -> void:
 	battle.fire_shot(self, origin, aim_at, spread)
 	ammo_mag -= 1
 	last_fired_time = now
+	shots_since_move += 1
 	burst_left -= 1
 	var low_ammo := ammo_reserve == 0 and ammo_mag < int(weapon["mag"]) / 2
 	if low_ammo:

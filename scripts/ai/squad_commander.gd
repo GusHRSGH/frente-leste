@@ -62,12 +62,12 @@ func update(delta: float) -> void:
 
 
 func _controllable(s) -> bool:
-	return s.state != s.State.PANIC and s.state != s.State.RETREATING and not s.is_pinned() and not s.hold_position and s.rescuing == null and s.throw_windup <= 0.0
+	return s.state != s.State.PANIC and s.state != s.State.RETREATING and not s.is_pinned() and not s.hold_position and s.rescuing == null and s.throw_windup <= 0.0 and s.role != "sniper"
 
 
 func _advance(men: Array) -> void:
 	for s in men:
-		if s.is_moving():
+		if s.is_moving() and s.role != "sniper" and s.rescuing == null:
 			return  # wait until the bounding group is in position
 	bound_group = 1 - bound_group
 	# Head for the last place the enemy was seen; otherwise sweep toward their side.

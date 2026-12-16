@@ -81,6 +81,14 @@
       {
         "role": "rifleman",
         "weapon": "kar98k"
+      },
+      {
+        "role": "medic",
+        "weapon": "p08"
+      },
+      {
+        "role": "sniper",
+        "weapon": "kar98k_zf"
       }
     ],
     "grenade": "m24",
@@ -178,6 +186,14 @@
       {
         "role": "rifleman",
         "weapon": "mosin"
+      },
+      {
+        "role": "medic",
+        "weapon": "tt33"
+      },
+      {
+        "role": "sniper",
+        "weapon": "mosin_pu"
       }
     ],
     "grenade": "rgd33",
