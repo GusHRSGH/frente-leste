@@ -36,11 +36,11 @@ Commits na ordem:
 | 617b4d2 | Fatia 0: menu, opções, pausa, PT/EN, dificuldade, relatório |
 | 9cb3ddb | Fatia 3: clima (4 presets), luz, som ambiente, cenário, efeitos |
 | f6d53ce | **Fatia 1**: modo captura com 5 bandeiras no vale de 500 m, pontos de comando, reforços, minimapa, cartões de unidade, formação em linha (arrastar botão direito), pontos de rota com Shift, câmera na borda da tela |
-| (branch `slice-anim`) | **Fatia de animação**: corpo com esqueleto em código, ragdoll, animações, armas, insígnias, câmera de perto. Ainda não foi para o master. |
+| d0d9a5b | **Fatia de animação**: corpo com esqueleto em código, ragdoll, animações, armas, insígnias, câmera de perto (já no master) |
 
 Na Fatia 1, a IA contra IA deu partidas de 20–36 min (média ~27, meta 25) e equilíbrio 2×2. O usuário jogou e achou "insano".
 
-### Fatia de animação e design dos soldados (feita, na branch `slice-anim`)
+### Fatia de animação e design dos soldados (feita, no master)
 
 O usuário pediu: "animações para os bonecos, mais estilo Defilade". As 30 respostas do questionário:
 
