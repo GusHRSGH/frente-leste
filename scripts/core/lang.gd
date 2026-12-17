@@ -60,6 +60,13 @@ func w(s: String) -> String:
 		return _words[s.to_lower()]
 	if _ui.has(s):
 		return _ui[s]
+	# "Red Army MG team 2": the side's name, then the unit's name and number.
+	for side in ["Red Army ", "Wehrmacht "]:
+		if s.begins_with(side) and s.length() > side.length():
+			return w(side.strip_edges()) + " " + w(s.substr(side.length()))
+	var sp := s.rfind(" ")
+	if sp > 0 and s.substr(sp + 1).is_valid_int():
+		return w(s.substr(0, sp)) + s.substr(sp)
 	# A generated sentence inside another one ("X is down! - SPACE to continue").
 	if s.contains(" "):
 		return sentence(s)

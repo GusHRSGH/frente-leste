@@ -182,13 +182,21 @@ func _at(x: float, z: float) -> void:
 
 func _outskirts() -> void:
 	# Two ruined farmsteads on the ridges: natural strongpoints for each side.
-	for f in [Vector2(-92, 58), Vector2(92, 58)]:
+	for f in terrain.layout["farms"]:
 		base_y = terrain.height_at(f.x, f.y)
 		var sx := 1.0 if f.x > 0.0 else -1.0
 		_house(f.x, f.y, 7, 7, "east" if sx < 0.0 else "west", ["north", "south"], 3.0, C_PLASTER)
 		_house(f.x - sx * 1.0, f.y + 9.0, 9, 5, "north", [], 1.4, C_RUIN)
 		_wall_x(f.y - 6.5, f.x - 7.0, f.x + 7.0, 0.9, 0.4, C_STONE)
 		add_box(Vector3(f.x + sx * 6.5, 0.5, f.y + 2.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
+		if terrain.HALF > 200.0:
+			# On the big map the farms are capture points: give them more to fight from.
+			_house(f.x + sx * 11.0, f.y - 1.0, 5, 6, "south", ["north"], 3.0, C_PLASTER)
+			_wall_z(f.x - sx * 9.5, f.y - 8.0, f.y + 4.0, 0.9, 0.4, C_STONE)
+			_wall_x(f.y + 16.5, f.x + minf(sx * 10.0, -sx * 2.0), f.x + maxf(sx * 10.0, -sx * 2.0), 1.2, 0.8, C_HEDGE)
+			_wall_x(f.y - 14.5, f.x + minf(-sx * 2.0, -sx * 14.0), f.x + maxf(-sx * 2.0, -sx * 14.0), 1.2, 0.8, C_HEDGE)
+			add_box(Vector3(f.x - sx * 3.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
+			add_box(Vector3(f.x - sx * 2.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
 	# Woods: trunks block bullets and movement, crowns are only visual.
 	var crown_mesh := SphereMesh.new()
 	crown_mesh.radius = 1.8
@@ -259,11 +267,11 @@ func _outskirts() -> void:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mmi)
 	# Burnt-out vehicles and telegraph poles along the road.
-	for w in [Vector3(-62.0, 0.0, 4.0), Vector3(-118.0, 0.0, -4.5), Vector3(62.0, 0.0, 4.0), Vector3(118.0, 0.0, -4.5)]:
+	for w in terrain.layout["wrecks"]:
 		_at(w.x, w.z)
 		add_box(Vector3(w.x, 0.9, w.z), Vector3(4.0, 1.8, 2.0), C_WRECK)
-	var px := -146.5
-	while px < 146.0:
+	var px: float = -terrain.HALF + 3.5
+	while px < terrain.HALF - 4.0:
 		if absf(px) > 44.0:
 			_at(px, 3.5)
 			add_box(Vector3(px, 3.0, 3.5), Vector3(0.25, 6.0, 0.25), C_TRUNK)

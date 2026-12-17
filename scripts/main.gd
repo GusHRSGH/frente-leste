@@ -48,12 +48,18 @@ var spectator := false
 var background := false
 var sun: DirectionalLight3D
 signal battle_finished
-const MAP_HALF := 150.0
+var MAP_HALF := 150.0
+var map_id := "village300"
+var mode := "skirmish"
+var capture: Capture = null
+var squad_labels := [{}, {}]
+var minimap: Minimap
+var map_def: Dictionary = {}
 const VIEW_RANGE := 90.0
 var weather: Weather
 var weather_choice := 0
-const SPAWN_X := 135.0
-const LANES := [-45.0, 0.0, 45.0]
+var SPAWN_X := 135.0
+var LANES: Array = [-45.0, 0.0, 45.0]
 var fx
 var sound
 var hud
@@ -98,6 +104,8 @@ var test_orders := false
 var test_grenade := false
 var test_rescue := false
 var test_vault := false
+var test_waypoints := false
+var _wp_goal := Vector3.ZERO
 var _orders_sent := false
 var shot_times: Array = []
 var shot_dir := "user://"
@@ -119,6 +127,12 @@ func _ready() -> void:
 		squad_count = clampi(int(b.get("squads", 3)), 1, 3)
 		difficulty = clampi(int(b.get("difficulty", 1)), 0, 2)
 		weather_choice = int(b.get("weather", 0))
+		map_id = str(b.get("map", "village300"))
+		mode = str(b.get("mode", "skirmish"))
+		if background:
+			# Behind the menu: always the small, quick battle.
+			map_id = "village300"
+			mode = "skirmish"
 		if spectator or background:
 			autobattle = true
 			difficulty = 1
@@ -137,6 +151,10 @@ func _ready() -> void:
 			ui_test = a.get_slice("=", 1)
 		elif a.begins_with("--lang="):
 			Settings.game["language"] = a.get_slice("=", 1)
+		elif a.begins_with("--mode="):
+			mode = a.get_slice("=", 1)
+		elif a.begins_with("--map="):
+			map_id = a.get_slice("=", 1)
 		elif a.begins_with("--weather="):
 			weather_choice = int(a.get_slice("=", 1))
 		elif a.begins_with("--squads="):
@@ -155,6 +173,8 @@ func _ready() -> void:
 			test_rescue = true
 		elif a == "--test-vault":
 			test_vault = true
+		elif a == "--test-waypoints":
+			test_waypoints = true
 		elif a.begins_with("--shots="):
 			for t in a.get_slice("=", 1).split(","):
 				shot_times.append(float(t))
@@ -182,10 +202,15 @@ func _ready() -> void:
 	world_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world_root)
 	_setup_environment()
+	map_def = MapDefs.get_map(map_id)
+	MAP_HALF = float(map_def["half"])
+	SPAWN_X = float(map_def["spawn_x"])
+	LANES = map_def["lanes"]
 	terrain = Terrain.new()
+	terrain.configure(map_def)
 	terrain.generate(1941)
 	terrain.build(world_root)
-	grid = NavGrid.new()
+	grid = NavGrid.new(MAP_HALF)
 	Village.new().build(world_root, grid, terrain)
 	vgrid = _build_vehicle_grid()
 	grid.apply_terrain(terrain)
@@ -201,7 +226,7 @@ func _ready() -> void:
 	world_root.add_child(sound)
 	camera_rig = CameraRig.new()
 	add_child(camera_rig)
-	camera_rig.position = Vector3(-115.0 if player_team == 0 else 115.0, 0.0, 0.0)
+	camera_rig.position = Vector3(-(SPAWN_X - 20.0) if player_team == 0 else SPAWN_X - 20.0, 0.0, 0.0)
 	camera_rig.distance = 75.0
 	camera_rig.terrain = terrain
 	weather.dress(camera_rig, terrain.material)
@@ -215,13 +240,18 @@ func _ready() -> void:
 	if background:
 		camera_rig.orbit = true
 		camera_rig.position = Vector3(0.0, 0.0, 0.0)
-		camera_rig.distance = 110.0
+		camera_rig.distance = 110.0 * MAP_HALF / 150.0
 	hud = Hud.new()
 	hud.battle = self
 	add_child(hud)
 	var overlay = Overlay.new()
 	overlay.battle = self
 	add_child(overlay)
+	if not background:
+		minimap = Minimap.new(self)
+		hud.add_child(minimap)
+		hud.cards = UnitCards.new(self)
+		hud.add_child(hud.cards)
 	if background:
 		hud.visible = false
 		overlay.visible = false
@@ -253,6 +283,17 @@ func _ready() -> void:
 		for sq in range(team_squads[player_team]):
 			commanders.append(Commander.new(self, player_team, sq))
 	_apply_difficulty()
+	if mode == "capture":
+		capture = Capture.new()
+		capture.name = "Capture"
+		world_root.add_child(capture)
+		capture.setup(self)
+		var cui := CaptureUi.new(self)
+		hud.add_child(cui)
+		hud.capture_ui = cui
+		hud._build_help()
+		if background:
+			cui.visible = false
 	if ui_test != "":
 		_run_ui_test()
 	log_event("Cover points generated from map geometry: %d" % cover.points.size())
@@ -288,30 +329,85 @@ func _setup_environment() -> void:
 	sun.shadow_enabled = int(Settings.video["shadows"]) > 0
 
 
+var _used_names := [{}, {}]
+
+
 func _spawn_team(team: int) -> void:
 	var f: Dictionary = factions[FACTION_IDS[team]]
 	var squad: Array = f["squad"]
 	var x := -SPAWN_X if team == 0 else SPAWN_X
-	var used := {}
 	for sq in range(team_squads[team]):
-		var lane: float = lane_for(team, sq)
-		for i in range(squad.size()):
-			var slot: Dictionary = squad[i]
-			var z := lane + (i - squad.size() / 2.0) * 2.4
-			var pos := Vector3(x + randf_range(-1.5, 1.5) + (i % 2) * 2.0 * signf(-x), 0.0, z)
-			pos = grid.cell_to_world(grid.nearest_walkable(grid.world_to_cell(pos)))
-			pos.y = terrain.h(pos)
-			var s = Soldier.new()
-			s.name = "%s_%d_%d" % [FACTION_IDS[team], sq, i]
-			s.squad_id = sq
-			units_root.add_child(s)
-			s.setup(self, team, i, f, slot, weapons[slot["weapon"]], _make_name(f, slot, used), pos)
-			soldiers.append(s)
+		_place_squad(team, sq, squad, Vector3(x, 0.0, lane_for(team, sq)))
+
+
+func _place_squad(team: int, sq: int, slots: Array, at: Vector3) -> void:
+	var f: Dictionary = factions[FACTION_IDS[team]]
+	var x := at.x
+	for i in range(slots.size()):
+		var slot: Dictionary = slots[i]
+		var z := at.z + (i - slots.size() / 2.0) * 2.4
+		var pos := Vector3(x + randf_range(-1.5, 1.5) + (i % 2) * 2.0 * signf(-x), 0.0, z)
+		var cell: Vector2i = grid.nearest_walkable(grid.world_to_cell(clamp_to_map(pos)))
+		if cell.x < 0:
+			cell = grid.nearest_walkable(grid.world_to_cell(clamp_to_map(Vector3(x, 0.0, at.z))))
+		pos = grid.cell_to_world(cell)
+		pos.y = terrain.h(pos)
+		var s = Soldier.new()
+		s.name = "%s_%d_%d" % [FACTION_IDS[team], sq, i]
+		s.squad_id = sq
+		units_root.add_child(s)
+		s.setup(self, team, i, f, slot, weapons[slot["weapon"]], _make_name(f, slot, _used_names[team]), pos)
+		soldiers.append(s)
+		if team != player_team and difficulty != 1:
+			_harden(s)
+
+
+## A new squad in the middle of the battle (capture mode reinforcements). Returns its number.
+func spawn_squad(team: int, slots: Array, at: Vector3, label: String) -> int:
+	var sq: int = team_squads[team]
+	team_squads[team] += 1
+	if label != "":
+		squad_labels[team][sq] = label
+	_place_squad(team, sq, slots, at)
+	if commander_teams().has(team):
+		var c = Commander.new(self, team, sq)
+		if team != player_team:
+			c.think_interval = [4.5, 3.0, 2.2][difficulty]
+			c.flank_interval = [16.0, 10.0, 7.0][difficulty]
+		commanders.append(c)
+		if capture != null:
+			capture.plan.call_deferred(team)
+	return sq
+
+
+## Which teams the AI commands: always the enemy, and the player's side when nobody plays it.
+func commander_teams() -> Array:
+	return [0, 1] if autobattle else [1 - player_team]
+
+
+func end_battle(w: int, reason: String) -> void:
+	if game_over:
+		return
+	game_over = true
+	winner = w
+	end_reason = reason
+	log_event(reason)
+	log_event(("%s win." % team_name(w)) if w >= 0 else "Draw.")
+	_on_game_over()
 
 
 func squad_name(team: int, sq: int) -> String:
+	if squad_labels[team].has(sq):
+		return str(squad_labels[team][sq])
 	var names: Array = factions[FACTION_IDS[team]].get("squad_names", ["1st Squad", "2nd Squad", "3rd Squad"])
-	return names[sq] if sq < names.size() else "Squad %d" % (sq + 1)
+	if sq < names.size():
+		return names[sq]
+	# Rifle squads bought later keep counting.
+	var rifle := 0
+	for k in range(sq + 1):
+		if not squad_labels[team].has(k):
+			rifle += 1
+	return str(factions[FACTION_IDS[team]].get("squad_name_fmt", "Squad %d")) % rifle
 
 
 func squad_members(team: int, sq: int) -> Array:
@@ -359,16 +455,45 @@ func _spawn_tanks(team: int) -> void:
 		tanks.append(t)
 
 
+## A tank bought in the capture mode: it drives in from our edge.
+func spawn_tank(team: int, kind: String, z: float):
+	if not vehicle_defs.has(kind):
+		return null
+	var f: Dictionary = factions[FACTION_IDS[team]]
+	var used := {}
+	var names: Array = []
+	for cd in vehicle_defs[kind]["crew"]:
+		names.append(_crew_name(f, cd["station"], used))
+	var num := 0
+	var nums: Array = f.get("tank_numbers", [])
+	for t in tanks:
+		if t.team == team:
+			num = maxi(num, t.number)
+	num = maxi(num + 1, int(nums[0]) if not nums.is_empty() else 100)
+	var t = Tank.new()
+	t.name = "%s_tank_r%d" % [FACTION_IDS[team], num]
+	units_root.add_child(t)
+	t.setup(self, team, kind, vehicle_defs[kind], f, num, _tank_spawn_point(team, z), names)
+	tanks.append(t)
+	if team != player_team and difficulty != 1:
+		_harden(t)
+	return t
+
+
 ## Behind our start line, on open ground a tank can drive from (not in the woods).
 func _tank_spawn_point(team: int, z: float) -> Vector3:
 	var sx := -1.0 if team == 0 else 1.0
 	for dz in [0.0, 6.0, -6.0, 12.0, -12.0, 18.0, -18.0, 26.0, -26.0]:
-		for x in [142.0, 136.0, 130.0, 124.0, 118.0]:
-			var p := Vector3(sx * x, 0.0, z + dz)
+		for back in [8.0, 14.0, 20.0, 26.0, 32.0]:
+			var p := Vector3(sx * (MAP_HALF - back), 0.0, z + dz)
 			var c: Vector2i = vgrid.world_to_cell(p)
-			if vgrid.is_walkable(c) and not vgrid.find_path(p, Vector3(0.0, 0.0, z)).is_empty():
+			var taken := false
+			for t in tanks:
+				if is_instance_valid(t) and t.global_position.distance_to(vgrid.cell_to_world(c)) < 8.0:
+					taken = true
+			if not taken and vgrid.is_walkable(c) and not vgrid.find_path(p, Vector3(0.0, 0.0, z)).is_empty():
 				return vgrid.cell_to_world(c)
-	return Vector3(sx * 130.0, 0.0, z)
+	return Vector3(sx * (MAP_HALF - 20.0), 0.0, z)
 
 
 func _crew_name(f: Dictionary, station: String, used: Dictionary) -> String:
@@ -385,10 +510,10 @@ func _crew_name(f: Dictionary, station: String, used: Dictionary) -> String:
 ## The tanks' own walkability grid: every obstacle grows by ~2 m (half a hull
 ## plus margin), woods are closed (trees), and slopes a tank cannot climb too.
 func _build_vehicle_grid():
-	var vg = NavGrid.new()
+	var vg = NavGrid.new(MAP_HALF)
 	var r := 2
-	for x in range(NavGrid.SIZE.x):
-		for y in range(NavGrid.SIZE.y):
+	for x in range(vg.SIZE.x):
+		for y in range(vg.SIZE.y):
 			var c := Vector2i(x, y)
 			if not (grid.astar.is_point_solid(c) or grid.vault.has(c)):
 				continue
@@ -399,10 +524,10 @@ func _build_vehicle_grid():
 					var nb := c + Vector2i(dx, dy)
 					if vg.in_bounds(nb):
 						vg.astar.set_point_solid(nb, true)
-	for x in range(NavGrid.SIZE.x):
-		for y in range(NavGrid.SIZE.y):
+	for x in range(vg.SIZE.x):
+		for y in range(vg.SIZE.y):
 			var c := Vector2i(x, y)
-			if x < 3 or y < 3 or x >= NavGrid.SIZE.x - 3 or y >= NavGrid.SIZE.y - 3:
+			if x < 3 or y < 3 or x >= vg.SIZE.x - 3 or y >= vg.SIZE.y - 3:
 				vg.astar.set_point_solid(c, true)
 				continue
 			if vg.astar.is_point_solid(c):
@@ -652,6 +777,32 @@ func _physics_process(delta: float) -> void:
 		v.order_move(Vector3(-20.5, 0.0, 6.5), false, true)
 		v.say("grenade_incoming", false)
 		print("[test] vault path: %s" % v.path)
+	if test_waypoints and not _orders_sent and sim_time > 0.5:
+		# Squad 1 and a tank: form a line 30 m ahead, then (queued) walk on to a second point.
+		_orders_sent = true
+		var men: Array = squad_members(player_team, 0)
+		var sx := -1.0 if player_team == 0 else 1.0
+		var c := Vector3.ZERO
+		for m in men:
+			c += m.global_position
+		c /= men.size()
+		var tk: Array = active_tanks(player_team).slice(0, 1)
+		_select(men + tk, false)
+		var la := clamp_to_map(c + Vector3(-sx * 30.0, 0.0, -14.0))
+		var lb := clamp_to_map(c + Vector3(-sx * 30.0, 0.0, 14.0))
+		command_world((la + lb) * 0.5, false, la, lb)
+		_wp_goal = clamp_to_map(c + Vector3(-sx * 55.0, 0.0, 0.0))
+		command_world(_wp_goal, true)
+		print("[test] waypoints queued: %s" % [men.map(func(m): return m.waypoints.size())])
+	if test_waypoints and _orders_sent and int(sim_time * 30.0) % 300 == 0:
+		var men2: Array = squad_members(player_team, 0)
+		var dsum := 0.0
+		for m in men2:
+			dsum += Vector2(m.global_position.x - _wp_goal.x, m.global_position.z - _wp_goal.z).length()
+		var tk2: Array = active_tanks(player_team)
+		print("[test] t=%.0f men avg distance to final point %.1f, waypoints left %d, tank %.1f" % [sim_time, dsum / maxf(1, men2.size()),
+			men2.reduce(func(acc, m): return acc + m.waypoints.size(), 0),
+			tk2[0].global_position.distance_to(_wp_goal) if not tk2.is_empty() else -1.0])
 	if test_rescue and not _orders_sent and sim_time > 0.5:
 		_orders_sent = true
 		var w = active_soldiers(player_team)[2]
@@ -843,6 +994,8 @@ func on_soldier_died(s, killer) -> void:
 		log_event("%s killed by %s" % [s.display_name, killer.display_name])
 	else:
 		log_event("%s killed" % s.display_name)
+	if capture != null:
+		capture.on_loss(s.team, false)
 	fx.blood_pool(s.global_position)
 	selected.erase(s)
 	s.selected = false
@@ -1031,6 +1184,10 @@ func build_report() -> Dictionary:
 			"grenades": stats["grenades"][team], "at_throws": stats["at_throws"][team],
 			"tank_shots": stats["tank_shots"][team], "tank_hits": stats["tank_hits"][team], "pens": stats["pens"][team],
 			"tanks": tank_lines, "mvp": mvp, "mvp_kills": mvp_kills})
+		if capture != null:
+			sides[team]["vp"] = int(ceil(capture.vp[team]))
+			sides[team]["flags"] = capture.owned(team)
+			sides[team]["bought"] = capture.bought[team]
 	return {"winner": winner, "player_team": player_team, "spectator": spectator, "reason": end_reason,
 		"time": time_string(), "sides": sides, "difficulty": difficulty}
 
@@ -1039,17 +1196,20 @@ func build_report() -> Dictionary:
 func _apply_difficulty() -> void:
 	if difficulty == 1:
 		return
-	var enemy := 1 - player_team
-	var dx: float = [-0.15, 0.0, 0.1][difficulty]
-	for s in soldiers:
-		if s.team != enemy:
-			continue
-		s.experience = clampf(s.experience + dx, 0.05, 0.95)
-		s.base_morale = 55.0 + s.experience * 35.0
-		s.morale = s.base_morale
 	for t in tanks:
-		if t.team == enemy:
-			t.experience = clampf(t.experience + dx, 0.1, 0.9)
+		if t.team == 1 - player_team:
+			_harden(t)
+
+
+## Enemy quality from the difficulty, for one man or tank (also for reinforcements).
+func _harden(u) -> void:
+	var dx: float = [-0.15, 0.0, 0.1][difficulty]
+	if u.has_method("is_tank"):
+		u.experience = clampf(u.experience + dx, 0.1, 0.9)
+		return
+	u.experience = clampf(u.experience + dx, 0.05, 0.95)
+	u.base_morale = 55.0 + u.experience * 35.0
+	u.morale = u.base_morale
 
 
 func _apply_settings() -> void:
@@ -1075,6 +1235,8 @@ func lane_for(team: int, sq: int) -> float:
 
 
 func _check_end() -> void:
+	if capture != null:
+		return  # the capture mode decides (victory points, time)
 	for team in range(2):
 		# Tanks cannot hold ground alone: once the infantry is gone, they withdraw.
 		# A last couple of stragglers facing a whole platoon slip away as well.
@@ -1132,6 +1294,15 @@ func _run_ui_test() -> void:
 			hud._open_options()
 		"report":
 			hud.show_report(build_report())
+		"capture":
+			# Player view of the capture mode: a squad selected, reinforcements panel open,
+			# one squad already bought and on its way.
+			_select(squad_members(player_team, 0), false)
+			if hud.capture_ui != null:
+				capture.buy(player_team, capture.catalog(player_team)[2])
+				hud.capture_ui.toggle_panel()
+			if OS.get_environment("UI_DRAG") != "":
+				rdrag_line = [clamp_to_map(camera_rig.position + Vector3(14, 0, -14)), clamp_to_map(camera_rig.position + Vector3(14, 0, 14))]
 		"fx":
 			# Effects close up: a burning patch, a smoking wreck and two blasts.
 			var c: Vector3 = terrain.on_ground(camera_rig.position)
@@ -1154,6 +1325,9 @@ func _run_ui_test() -> void:
 			get_tree().quit()
 			return
 	await get_tree().create_timer(1.0, true, false, true).timeout
+	# Slow software renderers: make sure the frame on screen shows the latest state.
+	for i in range(3):
+		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/ui_%s.png" % [shot_dir, ui_test])
 	print("[test] ui screenshot %s" % ui_test)
 	get_tree().quit()
@@ -1201,6 +1375,13 @@ func _finish_autobattle() -> void:
 			print("  %-28s %-6s pos(%5.1f,%5.1f) %-14s morale %3d ammo %d/%d visible_foes %d threats %d" % [
 				s.display_name, s.role, s.global_position.x, s.global_position.z, s.status_text(), int(s.morale),
 				s.ammo_mag, s.ammo_reserve, visible_enemies(s.team).size(), threat_positions(s.team).size()])
+	if capture != null:
+		var fl := ""
+		for f in capture.flags:
+			fl += "%s:%s " % [f.letter, "-" if f.owner < 0 else ("G" if f.owner == 0 else "S")]
+		print("capture: flags %s| VP %.0f / %.0f | CP %.0f / %.0f | bought %d / %d | squads %d / %d | tanks %d / %d" % [fl,
+			capture.vp[0], capture.vp[1], capture.cp[0], capture.cp[1], capture.bought[0], capture.bought[1],
+			team_squads[0], team_squads[1], active_tanks(0).size(), active_tanks(1).size()])
 	print("winner: %s" % (team_name(winner) if winner >= 0 else "none (time limit)"))
 	get_tree().quit()
 
@@ -1221,6 +1402,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_game_paused(not _user_paused)
 		elif event.is_action_pressed("toggle_help"):
 			hud.toggle_help()
+		elif event.is_action_pressed("toggle_minimap") and minimap != null:
+			minimap.visible = not minimap.visible
 		elif event.is_action_pressed("restart"):
 			restart()
 		elif spectator and event.is_action_pressed("speed_up"):
@@ -1247,6 +1430,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select(active_soldiers(player_team) + active_tanks(player_team), false)
 		elif event.is_action_pressed("grenade"):
 			_order_grenade(get_viewport().get_mouse_position())
+		elif event.is_action_pressed("reinforce") and hud.capture_ui != null:
+			hud.capture_ui.toggle_panel()
 		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
 			_select_by_number(event.keycode - KEY_1, event.shift_pressed)
 		return
@@ -1264,12 +1449,33 @@ func _unhandled_input(event: InputEvent) -> void:
 					_click_select(event.position, event.shift_pressed)
 				else:
 					_box_select(Rect2(_drag_start, event.position - _drag_start).abs(), event.shift_pressed)
-		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-			_command(event.position)
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			if event.pressed:
+				_rdragging = true
+				_rdrag_start = event.position
+			elif _rdragging:
+				_rdragging = false
+				rdrag_line = []
+				if _rdrag_start.distance_to(event.position) < 24.0:
+					_command(event.position)
+				else:
+					# Right-drag: the line the men should form, from where it started to where it ended.
+					var a = mouse_ground(_rdrag_start)
+					var b = mouse_ground(event.position)
+					if a != null and b != null:
+						command_world(clamp_to_map((a + b) * 0.5), event.shift_pressed, clamp_to_map(a), clamp_to_map(b))
 	elif event is InputEventMouseMotion and _dragging:
 		hud.set_drag(Rect2(_drag_start, event.position - _drag_start).abs(), true)
+	elif event is InputEventMouseMotion and _rdragging and _rdrag_start.distance_to(event.position) >= 24.0:
+		var a2 = mouse_ground(_rdrag_start)
+		var b2 = mouse_ground(event.position)
+		rdrag_line = [] if a2 == null or b2 == null else [clamp_to_map(a2), clamp_to_map(b2)]
 
 
+var _rdragging := false
+var _rdrag_start := Vector2.ZERO
+## While the right button is dragged: the line being drawn (the overlay previews the slots).
+var rdrag_line: Array = []
 var _last_number := -1
 var _last_number_time := -10.0
 
@@ -1277,6 +1483,7 @@ var _last_number_time := -10.0
 ## Number keys select a soldier; pressing the same number twice centres the camera on him.
 ## Keys 1-3 select a whole squad; pressing twice centres the camera on it.
 func _select_by_number(i: int, add: bool) -> void:
+	var squad_count: int = team_squads[player_team]
 	if i >= squad_count:
 		# 4, 5, 6...: the platoon's tanks.
 		var mine: Array = []
@@ -1390,24 +1597,98 @@ func _command(pos: Vector2) -> void:
 	var g = mouse_ground(pos)
 	if g == null:
 		return
-	var point := clamp_to_map(g)
-	fx.move_marker(terrain.on_ground(point))
+	command_world(clamp_to_map(g), Input.is_key_pressed(KEY_SHIFT))
+
+
+## Move order for the selection. The men spread along a line across the direction of
+## travel (or along the line the player dragged with the right button), keeping their
+## left-to-right order so nobody crosses the others' paths; tanks stay a little behind.
+## With queue (Shift) the point is added to each unit's list of waypoints.
+func command_world(point: Vector3, queue := false, line_a = null, line_b = null) -> void:
+	if selected.is_empty():
+		return
 	var men: Array = []
-	var k := 0
+	var veh: Array = []
 	for x in selected:
+		if not is_instance_valid(x) or not x.is_active():
+			continue
 		if x.has_method("is_tank"):
-			x.focus_target = null
-			x.order_move(clamp_to_map(point + Vector3(0.0, 0.0, k * 7.0)), false, true)
-			k += 1
+			veh.append(x)
 		else:
 			men.append(x)
+	var slots: Dictionary = formation(men, veh, point, queue, line_a, line_b)
+	fx.move_marker(terrain.on_ground(point))
+	for u in slots.keys():
+		var goal: Vector3 = clamp_to_map(slots[u])
+		u.focus_target = null
+		if queue and (u.is_moving() or not u.waypoints.is_empty() or (u.has_method("is_tank") and u.order_goal != null)):
+			u.waypoints.append(goal)
+			continue
+		u.waypoints.clear()
+		if u.has_method("is_tank"):
+			u.order_move(goal, false, true)
+		else:
+			u.order_move(goal, true, true)
+
+
+## Where each unit of an order goes. Returns {unit: point}.
+func formation(men: Array, veh: Array, point: Vector3, queue: bool, line_a = null, line_b = null) -> Dictionary:
+	var out := {}
+	var all: Array = men + veh
+	if all.is_empty():
+		return out
+	var c := Vector3.ZERO
+	for u in all:
+		c += _order_origin(u, queue)
+	c /= all.size()
+	var dir := point - c
+	dir.y = 0.0
+	if dir.length() < 1.0:
+		var y := deg_to_rad(camera_rig.yaw)
+		dir = Vector3(-sin(y), 0.0, -cos(y))
+	dir = dir.normalized()
+	var axis := Vector3(-dir.z, 0.0, dir.x)
+	var spacing := 3.0
+	var center := point
+	if line_a != null and line_b != null:
+		var ab: Vector3 = line_b - line_a
+		ab.y = 0.0
+		if ab.length() > 2.0:
+			axis = ab.normalized()
+			center = (line_a + line_b) * 0.5
+			# Face away from where the men come from.
+			dir = Vector3(axis.z, 0.0, -axis.x)
+			if dir.dot(center - c) < 0.0:
+				dir = -dir
+			spacing = clampf(ab.length() / maxf(1.0, men.size() - 1), 1.5, 12.0)
 	var n := men.size()
-	var cols := ceili(sqrt(n)) if n <= 12 else 6
-	for i in range(n):
-		var s = men[i]
-		var off := Vector3((i % cols - (cols - 1) * 0.5) * 2.2, 0.0, (i / cols - (n - 1) / cols * 0.5) * 2.2)
-		s.focus_target = null
-		s.order_move(clamp_to_map(point + off), true, true)
+	if n > 0:
+		var rows := 1 if n <= 12 or spacing > 2.9 and line_a != null else 2
+		var per_row := ceili(n / float(rows))
+		var sorted_men: Array = men.duplicate()
+		sorted_men.sort_custom(func(a, b): return _order_origin(a, queue).dot(axis) < _order_origin(b, queue).dot(axis))
+		for i in range(n):
+			var row := i % rows
+			var col := i / rows
+			var off: float = (col - (per_row - 1) * 0.5) * spacing
+			out[sorted_men[i]] = center + axis * off - dir * row * 2.5
+	var m := veh.size()
+	if m > 0:
+		var sorted_veh: Array = veh.duplicate()
+		sorted_veh.sort_custom(func(a, b): return _order_origin(a, queue).dot(axis) < _order_origin(b, queue).dot(axis))
+		var back := 12.0 if n > 0 else 0.0
+		for i in range(m):
+			out[sorted_veh[i]] = center - dir * back + axis * (i - (m - 1) * 0.5) * 10.0
+	return out
+
+
+## Where a unit will be when this order starts: its last queued waypoint, or where it is.
+func _order_origin(u, queue: bool) -> Vector3:
+	if queue and not u.waypoints.is_empty():
+		return u.waypoints[u.waypoints.size() - 1]
+	if queue and u.has_method("is_tank") and u.order_goal != null:
+		return u.order_goal
+	return u.global_position
 
 
 # ---------------------------------------------------------------- grenades
@@ -1575,6 +1856,8 @@ func log_tank_hit(shell, t, res: Dictionary) -> void:
 
 func on_tank_lost(t, by) -> void:
 	stats["tanks_lost"][t.team] += 1
+	if capture != null:
+		capture.on_loss(t.team, true)
 	if by != null and is_instance_valid(by) and by.team != t.team:
 		by.on_kill()
 		if not by.has_method("is_tank"):

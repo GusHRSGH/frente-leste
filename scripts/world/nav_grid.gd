@@ -2,8 +2,8 @@ extends RefCounted
 ## Walkability grid (1 m cells) with A* pathfinding and path smoothing.
 ## Obstacles are axis-aligned boxes; any cell they overlap becomes solid.
 
-const ORIGIN := Vector2(-150.0, -150.0)
-const SIZE := Vector2i(300, 300)
+var ORIGIN := Vector2(-150.0, -150.0)
+var SIZE := Vector2i(300, 300)
 const BODY_RADIUS := 0.3
 
 var astar := AStarGrid2D.new()
@@ -12,7 +12,9 @@ var astar := AStarGrid2D.new()
 var vault := {}
 
 
-func _init() -> void:
+func _init(half := 150.0) -> void:
+	ORIGIN = Vector2(-half, -half)
+	SIZE = Vector2i(int(half * 2.0), int(half * 2.0))
 	astar.region = Rect2i(Vector2i.ZERO, SIZE)
 	astar.cell_size = Vector2.ONE
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES

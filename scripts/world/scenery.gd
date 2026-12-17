@@ -43,8 +43,14 @@ func sway_material(strength: float, base: float, wet: bool) -> ShaderMaterial:
 	return m
 
 
+var H := 150.0
+var K := 1.0  # area relative to the 300 m map
+
+
 func build(parent: Node3D, terrain, weather_preset: int, fx) -> void:
 	_rng.seed = 4141
+	H = terrain.HALF
+	K = (H / 150.0) * (H / 150.0)
 	var root := Node3D.new()
 	root.name = "Scenery"
 	parent.add_child(root)
@@ -106,9 +112,9 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 	var green := Color(0.17, 0.24, 0.09)
 	if preset == 3:
 		green = Color(0.14, 0.22, 0.09)
-	for i in range(18000):
-		var x := _rng.randf_range(-148.0, 148.0)
-		var z := _rng.randf_range(-148.0, 148.0)
+	for i in range(int(18000 * minf(K, 2.2))):
+		var x := _rng.randf_range(-H + 2.0, H - 2.0)
+		var z := _rng.randf_range(-H + 2.0, H - 2.0)
 		var zone: String = terrain.zone_at(x, z)
 		if zone == "field" or absf(z) < 4.0:
 			continue
@@ -130,9 +136,9 @@ func _flowers(root: Node3D, terrain, preset: int) -> void:
 	var xforms: Array = []
 	var colors: Array = []
 	var palette := [Color(0.85, 0.82, 0.7), Color(0.85, 0.75, 0.2), Color(0.55, 0.35, 0.7), Color(0.8, 0.25, 0.2)]
-	for patch in range(60):
-		var cx := _rng.randf_range(-140.0, 140.0)
-		var cz := _rng.randf_range(-140.0, 140.0)
+	for patch in range(int(60 * K)):
+		var cx := _rng.randf_range(-H + 10.0, H - 10.0)
+		var cz := _rng.randf_range(-H + 10.0, H - 10.0)
 		if not _open_ground(terrain, cx, cz):
 			continue
 		var col: Color = palette[_rng.randi_range(0, palette.size() - 1)]
@@ -156,9 +162,9 @@ func _stones(root: Node3D, terrain) -> void:
 	sm.rings = 2
 	var xforms: Array = []
 	var colors: Array = []
-	for i in range(500):
-		var x := _rng.randf_range(-148.0, 148.0)
-		var z := _rng.randf_range(-148.0, 148.0)
+	for i in range(int(500 * K)):
+		var x := _rng.randf_range(-H + 2.0, H - 2.0)
+		var z := _rng.randf_range(-H + 2.0, H - 2.0)
 		if absf(z) < 5.0 or terrain.zone_at(x, z) == "field":
 			continue
 		var y: float = terrain.height_at(x, z)
@@ -181,9 +187,9 @@ func _shrubs(root: Node3D, terrain, windy: bool, wet: bool) -> void:
 	sm.rings = 3
 	var xforms: Array = []
 	var colors: Array = []
-	for i in range(260):
-		var x := _rng.randf_range(-145.0, 145.0)
-		var z := _rng.randf_range(-145.0, 145.0)
+	for i in range(int(260 * K)):
+		var x := _rng.randf_range(-H + 5.0, H - 5.0)
+		var z := _rng.randf_range(-H + 5.0, H - 5.0)
 		if not _open_ground(terrain, x, z):
 			continue
 		var y: float = terrain.height_at(x, z)
@@ -200,7 +206,7 @@ func _far_smoke(root: Node3D, fx) -> void:
 	for p in [Vector3(230.0, 0.0, 140.0), Vector3(-260.0, 0.0, -110.0), Vector3(190.0, 0.0, -230.0)]:
 		var holder := Node3D.new()
 		root.add_child(holder)
-		holder.position = p
+		holder.position = p * (H / 150.0)
 		var col: CPUParticles3D = fx._smoke(Color(0.16, 0.15, 0.14, 0.6), 2.2)
 		col.scale_amount_min = 6.0
 		col.scale_amount_max = 10.0

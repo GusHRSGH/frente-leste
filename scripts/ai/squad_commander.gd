@@ -18,6 +18,18 @@ var lane_z := 0.0
 ## Difficulty: how often the squad re-thinks and how soon it sends a flank team.
 var think_interval := 3.0
 var flank_interval := 10.0
+## Capture mode: the flag this squad must take or hold (null in the other modes).
+var flag_goal = null
+var flag_radius := 18.0
+var flag_letter := ""
+
+
+func set_flag(p: Vector3, r: float, letter: String) -> void:
+	flag_goal = p
+	flag_radius = r
+	flag_letter = letter
+	last_contact = null
+	battle.log_event("%s: heading for flag %s" % [battle.team_name(team) + " " + battle.squad_name(team, squad), letter])
 
 
 func _init(b, t: int, sq := 0) -> void:
@@ -49,7 +61,7 @@ func update(delta: float) -> void:
 			threats.append(t)
 	if not threats.is_empty():
 		last_contact = _centroid(threats)
-	elif last_contact == null:
+	elif last_contact == null and flag_goal == null:
 		# Nobody near us: go and help where the platoon has contact.
 		var p = battle.latest_threat_pos(team, own_c, 140.0, 20.0)
 		if p != null:
@@ -100,6 +112,15 @@ func _advance(men: Array) -> void:
 	for s in men:
 		own_c += s.global_position
 	own_c /= men.size()
+	if flag_goal != null:
+		# Capture mode: the flag comes first; a contact only matters if it is on the way.
+		if last_contact == null or (last_contact as Vector3).distance_to(flag_goal) > 60.0:
+			objective = flag_goal
+			bound = 30.0 if own_c.distance_to(flag_goal) > 80.0 else 14.0
+			last_contact = null
+		if own_c.distance_to(flag_goal) < flag_radius * 0.7:
+			_hold_flag(men)
+			return
 	if own_c.distance_to(objective) < 8.0:
 		# Reached it and found nobody: search a random spot on the far half of the map.
 		last_contact = Vector3(randf_range(-110.0, 110.0), 0.0, clampf(lane_z + randf_range(-50.0, 50.0), -130.0, 130.0))
@@ -118,6 +139,24 @@ func _advance(men: Array) -> void:
 			s.move_to_cover(cp, false)
 		else:
 			s.order_move(goal, true, false)
+
+
+## On the flag: spread out into cover inside the circle, facing the enemy's side.
+func _hold_flag(men: Array) -> void:
+	var enemy_dir := Vector3(battle.enemy_side_x(team), 0.0, flag_goal.z)
+	var threats: Array = battle.threat_positions(team)
+	for s in men:
+		if not _controllable(s) or s.is_moving():
+			continue
+		var d: float = s.global_position.distance_to(flag_goal)
+		if d < flag_radius * 0.85 and s.current_cover() != null:
+			continue
+		var spot: Vector3 = flag_goal + Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)) * flag_radius * 0.55
+		var cp = battle.cover.find_cover(s, spot, flag_radius * 0.5, threats, enemy_dir, battle)
+		if cp != null and cp.pos.distance_to(flag_goal) < flag_radius * 0.95:
+			s.move_to_cover(cp, false)
+		elif d > flag_radius * 0.8:
+			s.order_move(battle.clamp_to_map(spot), true, false)
 
 
 func _engage(men: Array, threats: Array) -> void:

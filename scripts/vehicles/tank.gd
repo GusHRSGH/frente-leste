@@ -40,6 +40,7 @@ var path := PackedVector3Array()
 var path_index := 0
 var reverse_move := false
 var order_goal = null  # player's move order
+var waypoints: Array = []  # queued move points (Shift + right click)
 var hold_position := false
 var halt_timer := 0.0
 var stuck_timer := 0.0
@@ -606,6 +607,8 @@ func _plan_movement() -> void:
 		if global_position.distance_to(order_goal) < 4.0:
 			order_goal = null
 			hold_position = true
+			if not waypoints.is_empty():
+				order_move(waypoints.pop_front())
 		elif path.is_empty():
 			_plan_to(order_goal, false)
 		return
@@ -721,8 +724,14 @@ func _is_flanker() -> bool:
 	return best == self and battle.active_tanks(team).size() > 1
 
 
+## Capture mode: the flag the AI wants this tank to support (null otherwise).
+var capture_goal = null
+
+
 func _escort_goal() -> Vector3:
 	var dir := 1.0 if team == 0 else -1.0
+	if capture_goal != null:
+		return _capture_escort(capture_goal, dir)
 	var men: Array = []
 	for s in battle.active_soldiers(team):
 		if s.squad_id >= 0 and absf(s.global_position.z - lane_z) < 40.0:
@@ -742,6 +751,24 @@ func _escort_goal() -> Vector3:
 	# Hang back a little behind the leading men once contact is made: overwatch.
 	var x2: float = (front - (15.0 if threat != null else -5.0)) * dir
 	return battle.clamp_to_map(Vector3(x2, 0.0, lane_z))
+
+
+## Support the infantry going for a flag: stay a little behind the men near it, or wait
+## short of the flag (on our side of it) until they get there.
+func _capture_escort(flag: Vector3, dir: float) -> Vector3:
+	var men: Array = []
+	for s in battle.active_soldiers(team):
+		if s.squad_id >= 0 and s.global_position.distance_to(flag) < 70.0:
+			men.append(s)
+	var back := Vector3(-dir, 0.0, 0.0)
+	if men.is_empty():
+		return battle.clamp_to_map(flag + back * 45.0)
+	var c := Vector3.ZERO
+	for s in men:
+		c += s.global_position
+	c /= men.size()
+	var threat = battle.latest_threat_pos(team, global_position, 220.0, 20.0)
+	return battle.clamp_to_map(c + back * (18.0 if threat != null else 6.0))
 
 
 func _can_penetrate(e, d: float) -> bool:
@@ -1809,7 +1836,7 @@ func _build() -> void:
 	status_label.no_depth_test = true
 	status_label.fixed_size = true
 	status_label.pixel_size = 0.0007
-	status_label.font_size = 30
+	status_label.font_size = 22
 	status_label.outline_size = 8
 	status_label.position = Vector3(0.0, hh + 1.9, 0.0)
 	add_child(status_label)

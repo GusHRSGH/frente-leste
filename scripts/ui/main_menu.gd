@@ -47,6 +47,9 @@ func _ready() -> void:
 	Engine.time_scale = 1.0
 	_form = Settings.battle.duplicate()
 	_form["spectator"] = false
+	if args.has("--menu-capture"):
+		_form["mode"] = "capture"
+		_form["map"] = "valley500"
 	_static_bg = ColorRect.new()
 	_static_bg.color = Color(0.16, 0.17, 0.14)
 	_static_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -169,15 +172,33 @@ func _page_main() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 30)
 	_body.add_child(gap)
-	_body.add_child(UiKit.label(L.t("Coming next: capture points, reinforcements, driving tanks by hand."), 14, UiKit.C_DIM))
+	_body.add_child(UiKit.label(L.t("Coming next: driving tanks by hand, Panzer III and T-34, off-map artillery."), 14, UiKit.C_DIM))
 
 
 func _page_battle(watch: bool) -> void:
 	_body.add_child(UiKit.label(L.t("Watch AI against AI") if watch else L.t("New battle"), 24, UiKit.C_TEXT))
-	var modes := UiKit.choice_row([L.t("Platoon against platoon"), L.t("Capture points (coming soon)")], 0, func(_i): pass)
-	(modes.get_child(1) as Button).disabled = true
+	var mode_i := 1 if str(_form.get("mode", "platoon")) == "capture" else 0
+	var map_i := 1 if str(_form.get("map", "village300")) == "valley500" else 0
+	var mode_desc := UiKit.label("", 14, UiKit.C_DIM)
+	mode_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mode_desc.custom_minimum_size = Vector2(560, 0)
+	var set_mode_desc := func(i: int):
+		mode_desc.text = L.t(["Wipe out or rout the enemy platoon.",
+			"Five flags. Hold more flags than the enemy and its victory points bleed away. Flags earn command points for reinforcements. About 25 minutes."][i])
+	var map_row := UiKit.choice_row([L.t("Village on the ridge (300 m)"), L.t("River valley (500 m)")], map_i,
+		func(i): _form["map"] = MapDefs.IDS[i])
+	var modes := UiKit.choice_row([L.t("Platoon against platoon"), L.t("Capture points")], mode_i,
+		func(i):
+			_form["mode"] = ["platoon", "capture"][i]
+			set_mode_desc.call(i)
+			# The long battle is made for the big map: switch to it (it can be changed back).
+			if i == 1 and str(_form.get("map", "")) != "valley500":
+				_form["map"] = "valley500"
+				(map_row.get_child(1) as Button).button_pressed = true)
+	set_mode_desc.call(mode_i)
 	_body.add_child(UiKit.field(L.t("Mode"), modes))
-	_body.add_child(UiKit.field(L.t("Map"), UiKit.choice_row([L.t("Village on the ridge (300 m)")], 0, func(_i): pass)))
+	_body.add_child(mode_desc)
+	_body.add_child(UiKit.field(L.t("Map"), map_row))
 	if not watch:
 		_body.add_child(UiKit.field(L.t("Side"), UiKit.choice_row([L.w("Wehrmacht"), L.w("Red Army")], int(_form["side"]),
 			func(i): _form["side"] = i)))
@@ -226,6 +247,16 @@ func _start_battle(watch: bool) -> void:
 		_battle = null
 	Engine.time_scale = 1.0
 	get_tree().paused = false
+	# Building a big map takes some seconds: say so before the screen freezes.
+	var shade := ColorRect.new()
+	shade.color = Color(0.05, 0.05, 0.04, 0.92)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
+	var msg := UiKit.label(L.t("Loading the battlefield..."), 30, UiKit.C_TEXT)
+	msg.set_anchors_preset(Control.PRESET_CENTER)
+	shade.add_child(msg)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	get_tree().change_scene_to_file(MAIN_SCENE)
 
 

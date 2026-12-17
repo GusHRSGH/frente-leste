@@ -1,6 +1,6 @@
 # Frente Leste 1941: pelotão e tanques leves
 
-Protótipo jogável: um pelotão alemão (3 grupos de 10) com **2 Panzer 38(t)** contra um pelotão soviético (3 seções de 10) com **3 T-26 e 1 BT-7**, num campo de 300 x 300 m em volta de uma vila em ruínas, em 1941. Tudo low-poly, modelado e animado por código.
+Protótipo jogável da Frente Leste em 1941: pelotões alemães e soviéticos com tanques leves (**Panzer 38(t)** contra **T-26 e BT-7**), em dois modos: pelotão contra pelotão num campo de 300 x 300 m, ou **captura de pontos** com cinco bandeiras e reforços num vale de 500 x 500 m. Tudo low-poly, modelado e animado por código.
 
 ## Como rodar
 
@@ -19,7 +19,7 @@ Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 
 O jogo abre no **menu principal**, com uma batalha de IA rolando ao fundo:
 
-- **Nova batalha:** escolhe o modo (por enquanto *Pelotão contra pelotão*; *Captura de pontos* vem na próxima fatia), o lado (Wehrmacht ou Exército Vermelho), a dificuldade, quantos grupos cada lado tem (1 a 3) e se tem tanques.
+- **Nova batalha:** escolhe o modo (*Pelotão contra pelotão* ou *Captura de pontos*), o mapa (*Aldeia da colina*, 300 m, ou *Vale do rio*, 500 m), o lado (Wehrmacht ou Exército Vermelho), a dificuldade, quantos grupos cada lado tem (1 a 3) e se tem tanques.
 - **Assistir IA contra IA:** modo espectador. As teclas `-` e `=` mudam a velocidade (x0,25 até x8).
 - **Opções:** Vídeo (janela/tela cheia, tamanho, sombras, escala da interface, limite de FPS, batalha ao fundo do menu), Áudio (geral, efeitos, ambiente), Jogo (idioma, velocidade da câmera, ajuda, registro de eventos, pausar quando um homem cai, pausar quando aparece tanque inimigo) e **Teclas** (clica na tecla e aperta a nova; se ela já era de outra ação, as duas trocam). Tudo é salvo sozinho.
 - **Idioma:** português ou inglês, troca na hora, até no meio da batalha (o registro de eventos já mostrado também muda). Os gritos dos soldados continuam em alemão e russo.
@@ -37,9 +37,13 @@ As teclas abaixo são as padrão; todas (menos números, Esc e mouse) podem ser 
 | Tecla | Ação |
 | --- | --- |
 | Clique esquerdo / arrastar | Seleciona soldado / caixa de seleção (Shift adiciona) |
-| 1 / 2 / 3 | Seleciona o grupo inteiro (com menos grupos, os tanques começam no número seguinte) (apertar duas vezes centraliza a câmera nele) |
-| 4 a 7 | Seleciona um tanque (alemão: 4 e 5; jogando de soviético, 4 a 7) (duas vezes centraliza). Clique direito no chão move o tanque; em tanque ou soldado inimigo, manda ele atirar ali |
+| 1 a 9 | Seleciona pelo número do cartão: primeiro os grupos, depois os tanques (duas vezes centraliza a câmera). Clique direito no chão move o tanque; em tanque ou soldado inimigo, manda ele atirar ali |
 | ` (crase) | Seleciona o esquadrão todo |
+| Clique nos cartões (canto inferior esquerdo) | Seleciona o grupo/tanque do cartão (duas vezes centraliza; Shift adiciona) |
+| Arrastar com o botão direito | Os selecionados formam uma linha ao longo do traço, na mesma ordem esquerda-direita em que estão (ninguém cruza o caminho do outro) |
+| Shift + clique direito | Adiciona um ponto de rota: eles terminam a ordem atual e seguem pro próximo (só o último ponto termina em cobertura) |
+| B | Painel de reforços (modo Captura de pontos) |
+| M | Mostra/esconde o minimapa. Clique esquerdo nele move a câmera; clique direito manda os selecionados pra lá |
 | Esc | Menu de pausa (clicar no chão vazio tira a seleção) |
 | Clique direito no chão | Move; ao chegar, os soldados procuram cobertura sozinhos |
 | Clique direito em inimigo visível | Fogo concentrado nele |
@@ -47,7 +51,7 @@ As teclas abaixo são as padrão; todas (menos números, Esc e mouse) podem ser 
 | Z / X / C / V | Em pé / agachado / deitado / postura automática |
 | H | Segurar posição (não procura cobertura sozinho) |
 | Espaço | Pausa (dá pra dar ordens pausado) |
-| WASD ou setas | Move a câmera |
+| WASD ou setas | Move a câmera (o mouse encostado na borda da tela também; dá pra desligar em Opções → Jogo) |
 | Q / E | Gira a câmera |
 | Roda do mouse | Zoom |
 | F1 | Esconde a ajuda |
@@ -65,6 +69,19 @@ Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cober
 - **Bosques**: os troncos param bala e dão cobertura; dentro do bosque é mais difícil ver alguém.
 - **Duas fazendas em ruínas** nas cristas, carcaças de veículos e postes ao longo da estrada.
 - O mapa é espelhado: os dois lados têm exatamente o mesmo terreno.
+
+## Captura de pontos (Vale do rio, 500 m)
+
+A partida longa: **cinco bandeiras** (A a E), uns **25 minutos**.
+
+- **Bandeiras:** A e B começam alemãs, D e E soviéticas, a C (a vila do centro) começa neutra. Uma bandeira vira pro lado que tem gente dentro do círculo enquanto o outro não tem ninguém (um tanque com tripulação conta como dois homens; mais gente vira mais rápido). Com os dois lados dentro, ela fica **disputada** (círculo amarelo) e não mexe. Pra tomar a bandeira do inimigo, primeiro tu baixa ela até neutra, depois sobe a tua.
+- **Pontos de vitória:** cada lado começa com 500. Enquanto o inimigo tem mais bandeiras que tu, os teus vão sangrando (mais rápido quanto maior a diferença, e bem mais rápido se ele tem todas). Cada homem e tanque perdido também custa. Zerou, perdeu. Se o tempo (40 min) acabar, ganha quem tem mais pontos.
+- **Pontos de comando (PC):** entram o tempo todo, um pouco mais rápido pra cada bandeira tua. Com eles tu compra **reforços** no painel (tecla **B**): grupo de fuzileiros (10), grupo de assalto (6, com submetralhadoras), equipe de MG (3), dupla de atiradores (2), padioleiros (2) e tanques (Pz 38(t); do lado soviético T-26 e BT-7). Eles chegam pela tua borda do mapa, na altura da tua bandeira mais recuada, depois de 20 a 45 segundos. Limite: 60 homens e 4 tanques por lado.
+- **A IA** planeja os dois lados do mesmo jeito: cada grupo recebe uma bandeira pra tomar ou segurar (a próxima linha de bandeiras, nunca pulando lá pro fundo do inimigo), um grupo fica guardando a bandeira da frente, quem vê bandeira sua sendo atacada volta pra defender, e os tanques apoiam o grupo que está indo pra bandeira. A IA também junta pontos e compra reforços.
+- **Na tela:** no topo, a barra de pontos de vitória (alemão à esquerda, soviético à direita), as cinco bandeiras (a cor sobe e desce conforme são tomadas; borda amarela = disputada), o tempo que falta e os teus PC. No canto inferior direito, o **minimapa** com as bandeiras, os teus homens, os inimigos que alguém teu está vendo agora e pra onde a câmera olha. No canto inferior esquerdo, os **cartões**: um por grupo (um ponto por homem: branco inteiro, amarelo pregado, vermelho caído; barra de moral; o que o grupo está fazendo) e um por tanque (tripulação, munição, estado).
+- **O mapa:** a vila no centro, duas aldeias nas encostas do norte (B e D) e duas fazendas depois da ravina, no sul (A e E). Cada lado começa atrás da sua própria crista. A ravina cruza o mapa todo e é o caminho coberto pra chegar nas fazendas.
+
+Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depois de escolher o modo), mas lá fica tudo bem mais apertado.
 
 ## Clima, luz e som
 
@@ -131,15 +148,17 @@ Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cober
 - Tanque não tem interior visível, e a torre arremessada é só a animação simples.
 - Qualquer soldado faz curativo de emergência; o padioleiro é só mais rápido. Ainda não tem maca. O ferido arrastado também não atira de pistola (no Defilade atira).
 - As animações são procedurais e simples (sem ossos nem captura de movimento); o mergulho ainda é um deslizar agachado.
-- Por enquanto só um modo (pelotão contra pelotão) e um mapa; a captura de pontos com reforços e o mapa de 500 m vêm na próxima fatia.
+- Na captura de pontos ainda não tem o que vem da etapa 4 (Panzer III, T-34, fuzil anticarro, morteiro) nem apoio fora do mapa (artilharia, fumaça): vêm na próxima fatia, junto com dirigir tanque na mão.
+- O mapa de 500 m leva uns 10 segundos pra ser montado quando a batalha começa (terreno, caminhos e os 16 mil pontos de cobertura são calculados na hora).
+- A IA de captura é simples: ela não tenta adivinhar onde tu vai atacar, só reage ao que os homens dela veem. Ela também não guarda reforço pra uma ofensiva grande, compra conforme junta.
 - A tradução do registro de eventos é feita por modelos de frase: se aparecer alguma linha em inglês no meio do português, é frase que escapou do dicionário (`data/lang/pt.json`).
 - O som é todo sintetizado pelo próprio jogo (não tem gravação). Eu conferi por espectrograma, mas não consigo ouvir: se algo soar estranho, me fala.
 - As capturas de tela foram feitas num renderizador de software; numa placa de vídeo de verdade a luz e a névoa podem ficar um pouco diferentes.
 - Sem cercas de madeira por enquanto: ficariam atravessando soldados e dando a falsa impressão de cobertura.
 - Não tem vozes gravadas ainda, então não tem volume de voz nas opções.
 - A batalha ao fundo do menu é uma batalha de verdade e pesa igual a uma partida; em PC fraco, desliga em Opções → Vídeo.
-- Mapa fixo (o procedural vem no Marco 5). A vila do centro é a mesma do protótipo anterior.
-- Ordens são por soldado ou por seleção; ainda não tem ordem de grupo do tipo "flanquear pela esquerda".
+- Dois mapas fixos (o procedural vem no Marco 5). A vila do centro é a mesma nos dois.
+- As ordens de grupo são de formação (linha, fila de pontos); ainda não tem ordem pronta do tipo "flanquear pela esquerda".
 
 ## Mods
 

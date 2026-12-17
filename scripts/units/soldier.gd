@@ -44,6 +44,8 @@ var home_x := 0.0
 var path := PackedVector3Array()
 var path_index := 0
 var take_cover_on_arrival := false
+## Player's queued move points (Shift + right click).
+var waypoints: Array = []
 var cover_point = null
 var pending_cover = null
 var auto_cover_cooldown := 0.0
@@ -1338,9 +1340,15 @@ func _arrived() -> void:
 		diving = false
 		prone_timer = 2.0
 	if state == State.PANIC:
+		waypoints.clear()
 		if absf(global_position.x) > battle.MAP_HALF - 2.5:
 			_flee_out()
 		return
+	if not waypoints.is_empty() and state != State.DOWN and state != State.SURRENDERED:
+		var nxt: Vector3 = waypoints.pop_front()
+		# Only the last point of the route ends in cover; on the way they keep moving.
+		if order_move(nxt, waypoints.is_empty(), true):
+			return
 	var cp = null
 	if pending_cover != null and global_position.distance_to(pending_cover.pos) < 0.8:
 		cp = pending_cover

@@ -134,15 +134,45 @@ func _update_threat_markers() -> void:
 func _update_paths() -> void:
 	_path_mesh.clear_surfaces()
 	var lines := PackedVector3Array()
+	var up := Vector3(0.0, 0.12, 0.0)
 	for s in battle.selected:
-		if not is_instance_valid(s) or not s.is_moving():
+		if not is_instance_valid(s):
 			continue
 		var prev: Vector3 = s.global_position + Vector3(0.0, 0.08, 0.0)
-		for i in range(s.path_index, s.path.size()):
-			var p: Vector3 = battle.terrain.on_ground(s.path[i]) + Vector3(0.0, 0.12, 0.0)
+		if s.is_moving():
+			for i in range(s.path_index, s.path.size()):
+				var p: Vector3 = battle.terrain.on_ground(s.path[i]) + up
+				lines.append(prev)
+				lines.append(p)
+				prev = p
+		elif s.has_method("is_tank") and s.order_goal != null:
+			prev = battle.terrain.on_ground(s.order_goal) + up
+		# Queued waypoints: straight legs, with a small cross at each point.
+		for w in s.waypoints:
+			var q: Vector3 = battle.terrain.on_ground(w) + up
 			lines.append(prev)
-			lines.append(p)
-			prev = p
+			lines.append(q)
+			lines.append(q + Vector3(-0.5, 0, -0.5))
+			lines.append(q + Vector3(0.5, 0, 0.5))
+			lines.append(q + Vector3(-0.5, 0, 0.5))
+			lines.append(q + Vector3(0.5, 0, -0.5))
+			prev = q
+	# Right-drag preview: the line and where each man will stand.
+	if battle.rdrag_line.size() == 2:
+		var a: Vector3 = battle.rdrag_line[0]
+		var b: Vector3 = battle.rdrag_line[1]
+		lines.append(battle.terrain.on_ground(a) + up)
+		lines.append(battle.terrain.on_ground(b) + up)
+		var men: Array = []
+		var veh: Array = []
+		for u in battle.selected:
+			if is_instance_valid(u) and u.is_active():
+				(veh if u.has_method("is_tank") else men).append(u)
+		var slots: Dictionary = battle.formation(men, veh, (a + b) * 0.5, false, a, b)
+		for u in slots.keys():
+			var q2: Vector3 = battle.terrain.on_ground(slots[u]) + up
+			lines.append(q2 + Vector3(0, 0, 0))
+			lines.append(q2 + Vector3(0, 1.2, 0))
 	if lines.is_empty():
 		return
 	_path_mesh.surface_begin(Mesh.PRIMITIVE_LINES, _path_mat)

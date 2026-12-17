@@ -24,6 +24,8 @@ const ACTIONS := {
 	"hold": [KEY_H, "Hold position"],
 	"grenade": [KEY_G, "Throw grenade"],
 	"select_all": [KEY_QUOTELEFT, "Select all"],
+	"reinforce": [KEY_B, "Reinforcements"],
+	"toggle_minimap": [KEY_M, "Show / hide minimap"],
 	"toggle_help": [KEY_F1, "Show / hide help"],
 	"restart": [KEY_R, "Restart"],
 	"speed_up": [KEY_EQUAL, "Faster (spectator)"],
@@ -32,10 +34,10 @@ const ACTIONS := {
 
 var video := {"fullscreen": false, "resolution": "1600x900", "shadows": 2, "ui_scale": 1.0, "max_fps": 0, "menu_background": true}
 var audio := {"master": 0.8, "sfx": 1.0, "ambient": 0.8}
-var game := {"camera_speed": 1.0, "show_help": true, "show_log": true, "language": "pt", "autopause_down": false, "autopause_tank": true}
+var game := {"camera_speed": 1.0, "show_help": true, "show_log": true, "language": "pt", "autopause_down": false, "autopause_tank": true, "edge_pan": true}
 var keys := {}
 ## The battle the menu sets up: read by main.gd when it starts.
-var battle := {"mode": "platoon", "side": 0, "difficulty": 1, "tanks": true, "squads": 3, "weather": 0, "spectator": false}
+var battle := {"mode": "platoon", "map": "village300", "side": 0, "difficulty": 1, "tanks": true, "squads": 3, "weather": 0, "spectator": false}
 ## True while the main menu runs a battle in the background.
 var background := false
 
