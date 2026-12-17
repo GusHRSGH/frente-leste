@@ -135,7 +135,9 @@ O usuário pediu: "animações para os bonecos, mais estilo Defilade". As 30 res
   - **Feito na 1ª rodada (dez/2026):** mapa `ukr_village` (vila ucraniana 400 m, gerada por seed, metade oeste espelhada). Casas com interior, telhado que some de perto, destruição por peça, fogo na palha, crateras que deformam o terreno, ordem de guarnecer casa (botão direito dentro dela), trincheiras, girassol.
     - Código: `scripts/world/gen/ukr_village_gen.gd` (planta), `scripts/world/structures/` (`structures.gd` gerente, `building.gd`, `piece_body.gd`, `geo.gd` primitivas, `ukr_build.gd` construtores).
     - Teste: `--map=ukr_village --map-seed=N --test-structures`.
-    - Falta: floresta, rio com ponte, cidade; hora do dia; modos ataque/defesa e travessia; os mapas antigos não usam o sistema novo.
+  - **Feito na 2ª rodada (dez/2026):** mapa `by_forest` (floresta bielorrussa 320 m, gerada, espelhada). ~3000 árvores como peças destrutíveis (`scripts/world/structures/forest_build.gd`, agrupadas em Buildings de 16 m; obus derruba e vira tronco deitado `deadwood`). Copa na camada `canopy` com shader que abre um círculo em volta da câmera (`Structures.canopy_material`). Terreno: `forest`, `clearings`, `meadows`, `swamps` (zona `swamp`: lento, sem tanque, água plana em `swamp_level`), `thickets` (zona `thicket`: esconde muito). Casas de toras (`khata` com `style: log`), cerca de varas (`fence kind: pole`), `logpile`, `abatis` (zaseka).
+    - Gerador: `scripts/world/gen/by_forest_gen.gd`. Mapas gerados listados em `MapDefs.GENERATED`.
+    - Falta: rio com ponte, cidade; hora do dia; modos ataque/defesa e travessia; os mapas antigos não usam o sistema novo.
 
 ## Arquitetura (o essencial)
 

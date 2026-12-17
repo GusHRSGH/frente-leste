@@ -235,6 +235,11 @@ func concealment_factor() -> float:
 			f *= [0.6, 0.3, 0.2][posture]
 		"orchard":
 			f *= 0.7
+		"thicket":
+			# Young firs, close together: you see someone only when you nearly walk into him.
+			f *= [0.45, 0.28, 0.18][posture]
+		"swamp":
+			f *= [0.9, 0.7, 0.55][posture]  # reeds and hummocks
 	return f
 
 
@@ -1365,6 +1370,8 @@ func _speed() -> float:
 	var v: float = POSTURE_SPEED[posture]
 	if wounded:
 		v *= 0.6
+	if not battle.terrain.SWAMPS.is_empty() and battle.terrain.zone_at(global_position.x, global_position.z) == "swamp":
+		v *= 0.55  # knee-deep in the bog
 	return v
 
 

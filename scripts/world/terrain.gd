@@ -21,7 +21,7 @@ const C_RAVINE := Color(0.19, 0.17, 0.12)
 ## The whole map is mirrored across x = 0 so neither side gets better ground.
 var RAVINE: Array = []
 const RAVINE_HALF_W := 10.0
-const RAVINE_DEPTH := 4.5
+var RAVINE_DEPTH := 4.5
 
 ## Areas: wheat fields and woods (x0, z0, x1, z1).
 var FIELDS: Array = []
@@ -33,6 +33,13 @@ var FLATS: Array = []
 var TALL: Array = []
 var ORCHARDS: Array = []
 var ROADS: Array = []
+## Forest maps: woods everywhere except clearings (circles [centre, r]), meadows (rects),
+## roads and yards. Swamps and thickets are circles too.
+var FOREST := false
+var CLEARINGS: Array = []
+var MEADOWS: Array = []
+var SWAMPS: Array = []
+var THICKETS: Array = []
 var RIDGE_X := 95.0
 var layout: Dictionary = {}
 
@@ -63,6 +70,12 @@ func configure(map: Dictionary) -> void:
 	TALL = map.get("sunflowers", [])
 	ORCHARDS = map.get("orchards", [])
 	ROADS = map.get("roads", [])
+	FOREST = bool(map.get("forest", false))
+	CLEARINGS = map.get("clearings", [])
+	MEADOWS = map.get("meadows", [])
+	SWAMPS = map.get("swamps", [])
+	THICKETS = map.get("thickets", [])
+	RAVINE_DEPTH = float(map.get("ravine_depth", 4.5))
 	if map.has("flats"):
 		FLATS = map["flats"]
 		return
@@ -181,6 +194,15 @@ func _raw(x: float, z: float) -> float:
 	var rd := _ravine_dist(x, z)
 	if rd < RAVINE_HALF_W:
 		h -= RAVINE_DEPTH * (1.0 - smoothstep(3.0, RAVINE_HALF_W, rd))
+	if not SWAMPS.is_empty():
+		# The bog: the ground sinks to just round the water level, with tussocks above it.
+		for i in range(SWAMPS.size()):
+			var s: Array = SWAMPS[i]
+			var dd := Vector2(x, z).distance_to(s[0])
+			var w := clampf((float(s[1]) - dd) / 6.0, 0.0, 1.0)
+			if w > 0.0:
+				var hum := _noise.get_noise_2d(x * 7.0, z * 7.0) * 0.35 - 0.05
+				h = lerpf(h, swamp_level(i) + hum, w)
 	for c in _craters_near(x, z):
 		var d2: float = Vector2(x, z).distance_to(c[0])
 		var r2: float = c[1]
@@ -297,10 +319,43 @@ func zone_at(x: float, z: float) -> String:
 	for r in FIELDS:
 		if r.has_point(Vector2(x, z)) and _ravine_dist(x, z) > 7.0 and absf(z) > 3.0:
 			return "field"
+	if FOREST or not SWAMPS.is_empty():
+		for r in ROADS:
+			if r.has_point(p2):
+				return ""
+		for s in SWAMPS:
+			if p2.distance_to(s[0]) < float(s[1]):
+				return "swamp"
+	if FOREST:
+		for m in MEADOWS:
+			if m.has_point(p2):
+				return ""
+		for c in CLEARINGS:
+			if p2.distance_to(c[0]) < float(c[1]):
+				return ""
+		for c in THICKETS:
+			if p2.distance_to(c[0]) < float(c[1]):
+				return "thicket"
+		return "wood"
 	for r in WOODS:
 		if r.has_point(Vector2(x, z)):
 			return "wood"
 	return ""
+
+
+## The still water of swamp i.
+func swamp_level(i: int) -> float:
+	var c: Vector2 = SWAMPS[i][0]
+	return _noise_base(c.x, c.y) - 0.45
+
+
+## How deep in the swamp (0 at its edge, 1 in the middle).
+func swamp_depth(x: float, z: float) -> float:
+	var best := 0.0
+	for s in SWAMPS:
+		var d := Vector2(x, z).distance_to(s[0])
+		best = maxf(best, clampf((float(s[1]) - d) / 6.0, 0.0, 1.0))
+	return best
 
 
 ## Steepest rise to a neighbouring sample: used to block cliffs and slow climbs.
@@ -444,9 +499,14 @@ func _color(x: float, z: float) -> Color:
 	elif zone == "orchard":
 		c = C_GRASS2.lerp(C_WOOD, 0.4)
 	elif zone == "wood":
-		c = C_WOOD
+		c = C_WOOD if not FOREST else Color(0.27, 0.22, 0.13).lerp(Color(0.2, 0.23, 0.11), 0.5 + n * 0.5)
+	elif zone == "thicket":
+		c = Color(0.12, 0.15, 0.07)
+	elif zone == "swamp":
+		var wet := swamp_depth(x, z)
+		c = Color(0.21, 0.23, 0.1).lerp(Color(0.1, 0.12, 0.07), wet * (0.6 + 0.4 * n))
 	var flat_d := Vector2(x, z).length()
-	if flat_d < 40.0:
+	if flat_d < 40.0 and not FOREST:
 		c = c.lerp(C_MUD, clampf((40.0 - flat_d) / 8.0, 0.0, 1.0))
 	if absf(z) < 2.2:
 		c = C_ROAD

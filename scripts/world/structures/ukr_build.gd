@@ -73,6 +73,10 @@ func build_plan(structures: Structures, ground, plan: Array, seed_v: int) -> voi
 				tractor(e)
 			"cart":
 				cart(e)
+			"logpile":
+				logpile(e)
+			"abatis":
+				abatis(e)
 	for b in mgr.buildings:
 		b.rebuild()
 
@@ -332,7 +336,14 @@ func khata(e: Dictionary) -> void:
 	var wins := {"n": 2, "s": 2, "e": 1, "w": 1}
 	if long_x:
 		wins[door] = 2
-	four_walls(b, c, w, d, base, h, t, doors, wins, "clay", white, "white", trim)
+	# Belarusian houses: bare horizontal logs, white carved frames, a steep gable roof.
+	var log_style := str(e.get("style", "")) == "log"
+	var wall_kind := "log" if log_style else "clay"
+	var wall_col: Color = LOG.lerp(WOOD_GREY, rng.randf() * 0.6) if log_style else white
+	var wall_style := "log" if log_style else "white"
+	if log_style:
+		trim = [Color(0.86, 0.85, 0.8), Color(0.3, 0.45, 0.62), Color(0.86, 0.85, 0.8)][rng.randi() % 3]
+	four_walls(b, c, w, d, base, h, t, doors, wins, wall_kind, wall_col, wall_style, trim)
 	if ruined:
 		b.soot = 0.8
 		_rubble_inside(b, Color(0.3, 0.26, 0.2))
@@ -345,7 +356,7 @@ func khata(e: Dictionary) -> void:
 		var px := floorf(sx) + 0.5
 		var pd := floorf(r.get_center().y) + 0.5
 		wall_line(b, false, px, r.position.y, r.end.y, base, h, 0.24,
-			[{"a": pd - 0.6, "b": pd + 0.6, "bot": 0.0, "top": 2.0, "type": "gap"}], "clay", white, 1.0, "white", trim, false)
+			[{"a": pd - 0.6, "b": pd + 0.6, "bot": 0.0, "top": 2.0, "type": "gap"}], wall_kind, wall_col, 1.0, wall_style, trim, false)
 	# The stove (pich) in the main room's corner by the partition, mouth to the front.
 	var main_x0 := (sx + 0.4) if sini_left else r.position.x
 	var main_x1 := r.end.x if sini_left else (sx - 0.4)
@@ -409,6 +420,14 @@ func khata(e: Dictionary) -> void:
 	var rh := 2.6 + rng.randf_range(-0.2, 0.3)
 	var straw := THATCH.lerp(THATCH_OLD, rng.randf())
 	var rc := Vector3(c.x, roof_base - 0.25, c.y)
+	if log_style:
+		# Gable roof of boards (or straw), the gable end boarded with a carved fascia.
+		var boards := rng.randf() < 0.6
+		var rcol: Color = WOOD_GREY.darkened(0.2) if boards else straw
+		b.add_op(func(g): g.gable_roof(rc + Vector3(0, 0.25, 0), rw, rd, rh + 0.3, rcol, wall_col.darkened(0.1), long_x, 0.08 if boards else 0.3), -1, 1, "roof")
+		b.roof = "plank" if boards else "thatch"
+		_roof_piece(b, c, w + 0.6, d + 0.6, base, h, "roof" if boards else "thatch")
+		return
 	b.add_op(func(g): g.hip_roof(rc, rw, rd, rh, straw, 0.32), -1, 1, "roof")
 	b.add_op(func(g): g.hip_roof(rc + Vector3(0, 0.22, 0), rw - 0.5, rd - 0.5, rh - 0.12, straw.lightened(0.04), 0.05), -1, 0, "roof")
 	var ridge := Vector3(c.x, roof_base - 0.25 + rh + 0.05, c.y)
@@ -642,6 +661,8 @@ func fence(e: Dictionary) -> void:
 					_plank_fence(b, along_x, fixed, p0, p1, gy)
 				"stone":
 					_stone_wall(b, along_x, fixed, p0, p1, gy)
+				"pole":
+					_pole_fence(b, along_x, fixed, p0, p1, gy)
 				_:
 					_wattle(b, along_x, fixed, p0, p1, gy)
 
@@ -696,6 +717,96 @@ func _plank_fence(b: Building, ax: bool, fixed: float, p0: float, p1: float, gy:
 		var px := p0 + (k + 0.5) * (p1 - p0) / nb
 		var hh := h + rng.randf_range(-0.05, 0.1)
 		b.add_box_op(_w(ax, fixed, px, gy + hh * 0.5, -0.02, 1.0), _sz(ax, 0.17, hh, 0.03), col.lightened(rng.randf_range(-0.06, 0.06)), i, 0.0, 0)
+
+
+## Pole fence (zherdi), the Belarusian kind: posts and three or four long poles laid
+## between them. You see and shoot straight through it; it only slows you down.
+func _pole_fence(b: Building, ax: bool, fixed: float, p0: float, p1: float, gy: float) -> void:
+	var h := 1.25
+	var c := _w(ax, fixed, (p0 + p1) * 0.5, gy + h * 0.5, 0.0, 1.0)
+	var i := b.add_piece(c, _sz(ax, p1 - p0, h, 0.15), "wattle", {"nav": "vault", "soft": true, "body": false, "col": WOOD_GREY})
+	var col := WOOD_GREY.lerp(Color(0.36, 0.32, 0.26), rng.randf())
+	for sp in [p0 + 0.1, p1 - 0.1]:
+		var sb := _w(ax, fixed, sp, gy, 0.0, 1.0)
+		b.add_op(func(g): g.cyl(sb, 0.06, h + 0.15, WOOD_DARK, 5), i, 1)
+	var rows := 3 + (rng.randi() % 2)
+	for k in range(rows):
+		var y := gy + 0.3 + k * (h - 0.35) / (rows - 1) + rng.randf_range(-0.05, 0.05)
+		var sag := rng.randf_range(-0.06, 0.0)
+		var a := _w(ax, fixed, p0 - 0.15, y, 0.07, 1.0)
+		var e2 := _w(ax, fixed, p1 + 0.15, y + sag, 0.07, 1.0)
+		var pcol := col.lightened(rng.randf_range(-0.05, 0.05))
+		b.add_op(func(g): g.log_between(a, e2, 0.045, pcol, 4), i, 0)
+
+
+## A stack of felled pine logs at the sawmill: about the best cover in the forest.
+func logpile(e: Dictionary) -> void:
+	var c: Vector2 = e["c"]
+	var ax := bool(e.get("along_x", true))
+	var length := float(e.get("len", 6.0))
+	var base := _gy(c.x, c.y)
+	var b := mgr.new_building("logpile", Vector3(c.x, base, c.y))
+	var rows := 3 + rng.randi() % 2
+	var hh := rows * 0.4 + 0.1
+	var depth := 2.4
+	var i := b.add_piece(Vector3(c.x, base + hh * 0.5, c.y), _sz(ax, length, hh, depth), "logpile", {"nav": "block", "col": LOG})
+	b.add_box_op(Vector3(c.x, base + hh * 0.45, c.y), _sz(ax, length - 0.2, hh * 0.9, depth - 0.3), LOG.darkened(0.25), i, 0.0, 2)
+	for row in range(rows):
+		var n := 6 - row
+		for k in range(n):
+			var off := (k - (n - 1) * 0.5) * 0.4
+			var y := base + 0.22 + row * 0.37
+			var jit := rng.randf_range(-0.25, 0.25)
+			var a := Vector3(c.x, y, c.y) + (Vector3(-length * 0.5 + jit, 0, off) if ax else Vector3(off, 0, -length * 0.5 + jit))
+			var e2 := Vector3(c.x, y, c.y) + (Vector3(length * 0.5 + jit, 0, off) if ax else Vector3(off, 0, length * 0.5 + jit))
+			var lc := LOG.lerp(Color(0.55, 0.42, 0.28), rng.randf() * 0.5)
+			b.add_op(func(g): g.log_between(a, e2, 0.19, lc, 6), i, 0)
+			# The sawn ends, pale.
+			b.add_op(func(g): g.cyl(e2 - (Vector3(0.01, 0, 0) if ax else Vector3(0, 0, 0.01)), 0.17, 0.02, Color(0.72, 0.6, 0.42), 6, -1.0, Basis(Vector3(0, 0, 1), -PI * 0.5) if ax else Basis(Vector3(1, 0, 0), PI * 0.5)), i, 0)
+	# Stakes holding the stack.
+	for s in [-1.0, 1.0]:
+		for t2 in [-1.0, 1.0]:
+			var sp := Vector3(c.x, base, c.y) + (Vector3(s * length * 0.42, 0, t2 * depth * 0.55) if ax else Vector3(t2 * depth * 0.55, 0, s * length * 0.42))
+			b.add_op(func(g): g.cyl(sp, 0.06, hh + 0.2, WOOD_DARK, 5), i, 0)
+
+
+## Abatis (zaseka): trees felled crosswise with their crowns towards the enemy, the old
+## forest obstacle. Men climb through slowly and can shoot from behind it; tanks cannot
+## pass until high explosive clears it.
+func abatis(e: Dictionary) -> void:
+	var a: Vector2 = e["a"]
+	var bpt: Vector2 = e["b"]
+	var toward := float(e.get("facing", 1.0))  # +1: crowns point to +x
+	var ax := absf(bpt.x - a.x) >= absf(bpt.y - a.y)
+	var s0 := minf(a.x, bpt.x) if ax else minf(a.y, bpt.y)
+	var s1 := maxf(a.x, bpt.x) if ax else maxf(a.y, bpt.y)
+	var fixed := a.y if ax else a.x
+	var mid := (s0 + s1) * 0.5
+	var b := mgr.new_building("abatis", Vector3(mid if ax else fixed, _gy(mid if ax else fixed, fixed if ax else mid), fixed if ax else mid))
+	var n := maxi(1, ceili((s1 - s0) / 3.0))
+	var step := (s1 - s0) / n
+	for k in range(n):
+		var p0 := s0 + step * k
+		var pm := p0 + step * 0.5
+		var gy := _gy(pm if ax else fixed, fixed if ax else pm)
+		var c := _w(ax, fixed, pm, gy + 0.55, 0.0, 1.0)
+		var i := b.add_piece(c, _sz(ax, step, 1.1, 2.2), "deadwood", {"nav": "vault", "tank_block": true, "col": LOG})
+		# Each tree lies across the line, trunk back, branches forward.
+		var dir := Vector3(toward, 0, 0) if not ax else Vector3(0, 0, toward)
+		var root := c - dir * 1.6 + Vector3(0, -0.35, 0) + (Vector3(rng.randf_range(-0.5, 0.5), 0, 0) if ax else Vector3(0, 0, rng.randf_range(-0.5, 0.5)))
+		var tip := c + dir * 2.0 + Vector3(0, 0.1, 0)
+		var bark := Color(0.32, 0.25, 0.18).lerp(LOG, rng.randf() * 0.5)
+		b.add_op(func(g): g.log_between(root, tip, 0.2, bark, 6), i, 1)
+		for br in range(5):
+			var bp := root.lerp(tip, 0.35 + br * 0.13)
+			var side := (Vector3(0, 0, 1) if not ax else Vector3(1, 0, 0)) * (1.0 if br % 2 == 0 else -1.0)
+			var be := bp + side * rng.randf_range(0.6, 1.3) + dir * 0.6 + Vector3(0, rng.randf_range(0.2, 0.8), 0)
+			b.add_op(func(g): g.log_between(bp, be, 0.05, bark.darkened(0.1), 4), i, 0)
+		# Sharpened stubs pointing at the enemy.
+		var sc := tip + Vector3(0, 0.15, 0)
+		var dcol := Color(0.24, 0.26, 0.15)
+		var bs := rng.randi()
+		b.add_op(func(g): g.blob(sc, 0.9, dcol, bs, 0.5, 3, 6), i, 1)
 
 
 func _stone_wall(b: Building, ax: bool, fixed: float, p0: float, p1: float, gy: float) -> void:

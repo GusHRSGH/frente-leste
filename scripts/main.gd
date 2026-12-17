@@ -216,7 +216,7 @@ func _ready() -> void:
 	world_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world_root)
 	_setup_environment()
-	if map_seed < 0 and map_id == "ukr_village":
+	if map_seed < 0 and map_id in MapDefs.GENERATED:
 		map_seed = randi() % 1000000
 	map_def = MapDefs.get_map(map_id, map_seed)
 	MAP_HALF = float(map_def["half"])
@@ -234,7 +234,12 @@ func _ready() -> void:
 	if map_def.has("plan"):
 		structures.dig_craters = true
 		UkrBuild.new().build_plan(structures, terrain, map_def["plan"], map_seed)
-		log_event("Map: generated village, seed %d (%d buildings and fences)" % [map_seed, structures.buildings.size()])
+		if map_def.get("forest", false):
+			var fb := ForestBuild.new()
+			fb.build(structures, terrain, grid, map_def, map_seed)
+			log_event("Map: generated forest, seed %d (%d trees)" % [map_seed, fb.trees_made])
+		else:
+			log_event("Map: generated village, seed %d (%d buildings and fences)" % [map_seed, structures.buildings.size()])
 	vgrid = _build_vehicle_grid()
 	grid.apply_terrain(terrain)
 	units_root = Node3D.new()
@@ -562,7 +567,7 @@ func _vehicle_cell_rules(vg, c: Vector2i) -> void:
 		vg.astar.set_point_solid(c, true)
 		return
 	var p: Vector3 = vg.cell_to_world(c)
-	if terrain.zone_at(p.x, p.z) == "wood":
+	if terrain.zone_at(p.x, p.z) in ["wood", "thicket", "swamp"]:
 		vg.astar.set_point_solid(c, true)
 		return
 	var sl: float = terrain.slope_at(p.x, p.z)
@@ -1776,6 +1781,17 @@ func _structures_test() -> void:
 		var y0: float = terrain.h(open)
 		blast(open + Vector3(0, 0.1, 0), he, 1, null)
 		print("[test] crater: ground %.2f -> %.2f, craters %d" % [y0, terrain.h(open), structures.craters_dug])
+		if structures.has_trees:
+			# A shell next to a pine: it should come down and leave a log to hide behind.
+			var near: Array = structures.pieces_near(Vector3(-80, terrain.h(Vector3(-80, 0, -40)) + 1.0, -40), 12.0).filter(func(e): return e[0].pieces[e[1]].has("tree"))
+			if not near.is_empty():
+				var tb: Building = near[0][0]
+				var ti: int = near[0][1]
+				var tc: Vector3 = tb.pieces[ti]["c"]
+				var logs_before: int = tb.pieces.filter(func(p): return p["kind"] == "deadwood" and p["alive"]).size()
+				blast(tc + Vector3(1.5, -1.0, 0.0), he, 1, null)
+				var logs_after: int = tb.pieces.filter(func(p): return p["kind"] == "deadwood" and p["alive"]).size()
+				print("[test] shell by a tree at %s: tree down %s, logs %d -> %d, walkable over log %s" % [str(tc), not tb.pieces[ti]["alive"], logs_before, logs_after, grid.is_vault(grid.world_to_cell(tb.pieces[tb.pieces.size() - 1]["c"]))])
 		# A fence crushed by a tank driving along x.
 		var fences: Array = structures.buildings.filter(func(b): return b.kind == "fence")
 		var f0: Building = fences[0]

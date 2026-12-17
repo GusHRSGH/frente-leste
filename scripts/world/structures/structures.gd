@@ -14,6 +14,7 @@ const HP := {
 	"stone": 1100.0, "sandbag": 1700.0, "wire": 160.0, "hedgehog": 99999.0, "straw": 260.0,
 	"thatch": 900.0, "roof": 1100.0, "rubble": 99999.0, "trunk": 700.0, "stove": 2500.0,
 	"earth": 2600.0, "wreck": 99999.0, "well": 900.0,
+	"pine": 520.0, "spruce": 460.0, "birch": 340.0, "sapling": 220.0, "deadwood": 2400.0, "logpile": 3500.0,
 }
 ## How much a rifle or MG bullet does to each kind (most walls shrug it off).
 const BULLET := {"plank": 6.0, "wattle": 9.0, "straw": 5.0, "wire": 1.5}
@@ -22,6 +23,31 @@ var battle
 var grid
 var terrain
 var material: StandardMaterial3D
+## Tree crowns: opened up in a circle round where the camera looks, so men under the
+## trees stay visible.
+var canopy_material: ShaderMaterial
+const CANOPY_SHADER := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 cut_center = vec3(0.0);
+uniform float cut_radius = 0.0;
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	ALBEDO = pow(COLOR.rgb, vec3(2.2));
+	ROUGHNESS = 0.95;
+	if (cut_radius > 0.0) {
+		float d = distance(wpos.xz, cut_center.xz);
+		float keep = clamp((d - cut_radius * 0.7) / (cut_radius * 0.3), 0.0, 1.0);
+		float n = fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453);
+		if (n > keep) {
+			discard;
+		}
+	}
+}
+"""
 var buildings: Array = []
 var _cells := {}
 var _rng := RandomNumberGenerator.new()
@@ -34,6 +60,7 @@ var craters_dug := 0
 ## Only the generated maps dig new craters (the old maps' houses are not pieces).
 var dig_craters := false
 var _burning: Array = []
+var has_trees := false
 
 
 func setup(b, nav_grid, ground, seed_v: int) -> void:
@@ -46,6 +73,10 @@ func setup(b, nav_grid, ground, seed_v: int) -> void:
 	material.vertex_color_use_as_albedo = true
 	material.vertex_color_is_srgb = true
 	material.roughness = 0.92
+	var sh := Shader.new()
+	sh.code = CANOPY_SHADER
+	canopy_material = ShaderMaterial.new()
+	canopy_material.shader = sh
 
 
 func hp_for(kind: String) -> float:
@@ -228,6 +259,9 @@ func _add_rubble(b: Building, pc: Dictionary, how: String, from: Vector3) -> voi
 	var col: Color = pc["col"]
 	var ground: float = terrain.height_at(c.x, c.z)
 	if how == "none":
+		return
+	if pc.has("tree"):
+		_fell_tree(b, pc, from)
 		return
 	if how == "heap" and s.y > 0.7:
 		var long_x := s.x >= s.z
@@ -448,6 +482,10 @@ func _process(delta: float) -> void:
 	for b in buildings:
 		if b.dirty:
 			b.rebuild()
+	if has_trees and battle != null and battle.camera_rig != null:
+		var cr = battle.camera_rig
+		canopy_material.set_shader_parameter("cut_center", cr.position)
+		canopy_material.set_shader_parameter("cut_radius", clampf(cr.distance * 0.55, 9.0, 70.0) if cr.distance < 170.0 else 0.0)
 	_roof_t -= delta
 	if _roof_t > 0.0 or battle == null or battle.camera_rig == null:
 		return
@@ -464,3 +502,34 @@ func _process(delta: float) -> void:
 			var c: Vector3 = b.position
 			hide = Vector2(c.x - look.x, c.z - look.z).length() < reach
 		b.set_roof_hidden(hide)
+
+
+## A tree goes down: the trunk falls away from the blast and lies there as a log you
+## can hide behind or climb over; the crown lies crushed at its end.
+func _fell_tree(b: Building, pc: Dictionary, from: Vector3) -> void:
+	var tr: Dictionary = pc["tree"]
+	var c: Vector3 = pc["c"]
+	var foot := Vector3(c.x, terrain.height_at(c.x, c.z), c.z)
+	var away := Vector3(c.x - from.x, 0.0, c.z - from.z)
+	if away.length() < 0.2:
+		away = Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1))
+	# The log lies along x or z (the pieces are boxes on the grid).
+	var dir := Vector3(signf(away.x), 0, 0) if absf(away.x) >= absf(away.z) else Vector3(0, 0, signf(away.z))
+	var length := clampf(float(tr["h"]) * 0.6, 3.0, 8.0)
+	var rad := clampf(float(tr["r"]), 0.12, 0.3)
+	var mid := foot + dir * (length * 0.5 + 0.4) + Vector3(0, rad, 0)
+	mid.y = maxf(terrain.height_at(mid.x, mid.z), foot.y) + rad
+	var size := Vector3(length if dir.x != 0.0 else rad * 2.2, rad * 2.0 + 0.2, rad * 2.2 if dir.x != 0.0 else length)
+	var bark: Color = tr["bark"]
+	var crown: Color = tr["crown"]
+	if tr["h"] > 4.0:
+		var li := b.add_piece(mid, size, "deadwood", {"nav": "vault", "soft": true, "rubble": "none", "col": bark})
+		var a := foot + Vector3(0, rad, 0) + dir * 0.4
+		var e := a + dir * length
+		e.y = terrain.height_at(e.x, e.z) + rad
+		b.add_op(func(g): g.log_between(a, e, rad, bark, 6), li, 1)
+		var cs := _rng.randi()
+		var cc := e + dir * 1.2 + Vector3(0, 0.6, 0)
+		b.add_op(func(g): g.blob(cc, 1.6, crown.darkened(0.15), cs, 0.45, 3, 6), li, 1)
+	# A splintered stump stays.
+	b.add_op(func(g): g.cyl(foot - Vector3(0, 0.1, 0), rad * 1.1, 0.7, bark.darkened(0.2), 6, rad * 0.7), -1, 0)

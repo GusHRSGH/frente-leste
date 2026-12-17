@@ -186,7 +186,7 @@ func _page_battle(watch: bool) -> void:
 		mode_desc.text = L.t(["Wipe out or rout the enemy platoon.",
 			"Five flags. Hold more flags than the enemy and its victory points bleed away. Flags earn command points for reinforcements. About 25 minutes."][i])
 	var map_row := UiKit.choice_row([L.t("Village on the ridge (300 m)"), L.t("River valley (500 m)"),
-		L.t("Ukrainian village (400 m, new every battle)")], map_i,
+		L.t("Ukrainian village (400 m, new every battle)"), L.t("Belarusian forest (320 m, new every battle)")], map_i,
 		func(i): _form["map"] = MapDefs.IDS[i])
 	var modes := UiKit.choice_row([L.t("Platoon against platoon"), L.t("Capture points")], mode_i,
 		func(i):

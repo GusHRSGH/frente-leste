@@ -279,6 +279,8 @@ func _outskirts() -> void:
 		add_box(Vector3(w.x, 0.9, w.z), Vector3(4.0, 1.8, 2.0), C_WRECK)
 	var px: float = -terrain.HALF + 3.5
 	var pole_z := 3.5 if str(terrain.layout.get("kind", "")) != "generated" else 4.5
+	if terrain.FOREST:
+		px = INF  # no telegraph line through the forest
 	while px < terrain.HALF - 4.0:
 		if absf(px) > 44.0:
 			_at(px, pole_z)

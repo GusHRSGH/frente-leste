@@ -88,6 +88,22 @@ O terceiro mapa do menu é **gerado na hora**: cada partida sorteia uma vila dif
 - **Girassol** esconde mais que trigo: agachado ou deitado lá dentro é quase impossível te ver. Pomar esconde um pouco.
 - Funciona nos dois modos (pelotão contra pelotão e captura com as cinco bandeiras: A kolkhoz, B khutir, C praça da igreja, D e E no espelho).
 
+## Floresta bielorrussa (320 m, nova a cada batalha)
+
+O quarto mapa do menu também é **gerado na hora**, com a metade leste espelhada. É mata fechada: combate de perto, pouca visão, e tanque só anda por estrada e clareira.
+
+- **A mata:** uns 3 mil pinheiros (casca cinza embaixo e alaranjada em cima), abetos escuros e bétulas brancas, samambaia, arbusto, toco e galho no chão. Troncos velhos caídos (com a raiz arrancada) dão cobertura baixa e se pula por cima. Manchas de **capoeira** (abetinho novo bem junto) escondem quase tudo: só se vê quem está ali quando se tromba com ele.
+- **A copa some perto da câmera:** num círculo em volta de onde tu olha, as copas se desfazem pra tu enxergar os soldados embaixo. De longe a floresta aparece inteira.
+- **Árvore é destrutível:** o tronco segura bala e serve de cobertura. Granada de canhão perto **derruba a árvore**, que cai pro lado oposto da explosão e vira um tronco deitado (cobertura que se pula), deixando o toco lascado.
+- **O que tem no mapa:**
+  - No meio, um **povoado na clareira** com casas de **toras sem caiação** (moldura branca ou azul nas janelas, telhado de duas águas de tábua ou palha), galpão, lenha empilhada, cerca de varas (*zherdi*, dá pra ver e atirar através) e o poço.
+  - A noroeste, a **serraria** (A): pilhas de toras (a melhor cobertura da floresta), galpão e carroça.
+  - A sudoeste, o **pântano**: água parada preta, montinhos de capim, junco e bétulas mortas. **Anda-se devagar** lá dentro e tanque não entra; uma **estrada de toras** (*gat'*) atravessa. Do lado, o **prado de feno** com o celeiro (B).
+  - Um **riacho** no fundo de uma baixada ao norte.
+  - **Obras de 1941:** *zaseka* (árvores derrubadas atravessadas na estrada, com a copa pro inimigo: soldado passa por cima, tanque não), abrigo de toras (*zemlyanka*), ninho de MG, tocas na borda da clareira.
+- **Tanques:** só estrada, clareira, prado e o aceiro (faixa aberta) na borda de cada lado.
+- Funciona nos dois modos (bandeiras: A serraria, B prado do pântano, C povoado, D e E no espelho).
+
 ## Captura de pontos (Vale do rio, 500 m)
 
 A partida longa: **cinco bandeiras** (A a E), uns **25 minutos**.
@@ -175,8 +191,8 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
 - Cerca de madeira só na vila gerada. Ela é de verdade: vime e tábua param pouca bala e quebram com tiro, então não confia nelas como cobertura.
 - Não tem vozes gravadas ainda, então não tem volume de voz nas opções.
 - A batalha ao fundo do menu é uma batalha de verdade e pesa igual a uma partida; em PC fraco, desliga em Opções → Vídeo.
-- Os dois mapas antigos continuam fixos e sem destruição (as casas deles são do sistema velho). Só a *Vila ucraniana* tem casa com interior, destruição e cratera nova.
-- Na vila gerada ainda não tem floresta bielorrussa, rio com ponte nem cidade pequena: são os próximos tipos de mapa. Também não tem hora do dia (noite, amanhecer) nem os modos ataque/defesa e travessia.
+- Os dois mapas antigos continuam fixos e sem destruição (as casas deles são do sistema velho). Só os mapas gerados (*Vila ucraniana* e *Floresta bielorrussa*) têm casa com interior, destruição e cratera nova.
+- Ainda faltam os mapas de rio com ponte e de cidade pequena. Também não tem hora do dia (noite, amanhecer) nem os modos ataque/defesa e travessia.
 - As ordens de grupo são de formação (linha, fila de pontos); ainda não tem ordem pronta do tipo "flanquear pela esquerda".
 
 ## Mods
@@ -191,7 +207,7 @@ Batalha IA contra IA sem janela, que imprime um resumo no final:
 godot --headless --path . --fixed-fps 30 -- --autobattle --seconds=480 --seed=1
 ```
 
-Outras opções depois do `--`: `--play-soviet` (jogar com os soviéticos), `--no-tanks` (só infantaria), `--test-armor` (tabela de penetração), `--test-at` (um tanque sozinho na frente dos soviéticos, pra testar molotov e carga), `--test-orders`, `--test-grenade`, `--test-rescue`, `--test-vault`, `--test-structures` (na vila gerada: obus numa casa, incêndio, cratera, tanque na cerca e um grupo entrando na casa), `--map=ukr_village --map-seed=N` (escolhe a vila gerada número N), `--shots=10,20 --shot-dir=PASTA` (salva screenshots). Depuração: `--debug-tanks`, `--debug-shots`, `--debug-armor`, `--debug-clear`.
+Outras opções depois do `--`: `--play-soviet` (jogar com os soviéticos), `--no-tanks` (só infantaria), `--test-armor` (tabela de penetração), `--test-at` (um tanque sozinho na frente dos soviéticos, pra testar molotov e carga), `--test-orders`, `--test-grenade`, `--test-rescue`, `--test-vault`, `--test-structures` (na vila gerada: obus numa casa, incêndio, cratera, tanque na cerca e um grupo entrando na casa), `--map=ukr_village|by_forest --map-seed=N` (escolhe o mapa gerado número N; na floresta o `--test-structures` também derruba uma árvore), `--shots=10,20 --shot-dir=PASTA` (salva screenshots). Depuração: `--debug-tanks`, `--debug-shots`, `--debug-armor`, `--debug-clear`.
 
 Pra jogar pelo terminal sem passar pelo menu basta passar qualquer opção depois do `--` (o menu só aparece sem argumentos). Outras: `--difficulty=0|1|2`, `--squads=1|2|3`, `--spectator`, `--lang=pt|en`. Testes de interface (com janela): `--menu --menu-page=main|new|watch|options --menu-shot=SEGUNDOS --shot-dir=PASTA` fotografa o menu; `--menu --menu-auto=start` aperta "Começar" sozinho; `--ui-test=pause|options|report --shot-dir=PASTA` fotografa a pausa, as opções ou o relatório.
 

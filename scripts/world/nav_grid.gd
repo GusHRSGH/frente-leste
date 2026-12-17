@@ -183,6 +183,8 @@ func apply_terrain_cell(terrain, c: Vector2i) -> void:
 		return
 	var p := cell_to_world(c)
 	var s: float = terrain.slope_at(p.x, p.z)
+	if not terrain.SWAMPS.is_empty() and terrain.zone_at(p.x, p.z) == "swamp":
+		s = maxf(s, 0.5)  # the bog is slow: paths go round it when they can
 	if s > 1.25:
 		_terrain_solid[c] = true
 		astar.set_point_solid(c, true)
