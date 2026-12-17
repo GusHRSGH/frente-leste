@@ -116,6 +116,22 @@ O usuário pediu: "animações para os bonecos, mais estilo Defilade". As 30 res
 
 - **Fatia 2:** dirigir tanque na mão; painel do tanque; Panzer III e T-34; fuzil anticarro; morteiro leve de 50 mm; artilharia fora do mapa e fumaça compradas com pontos de comando.
   - Os itens anticarro e de morteiro e a artilharia também entram no catálogo de reforços em `data/factions.json`.
+- **Mocap:** o usuário vai gravar mocap com o celular (Rokoko Vision, FBX). O roteiro dos clipes está em `docs/mocap/ROTEIRO.md`, com um lote piloto de 5 clipes. Os clipes entram em `docs/mocap/clipes/`. As animações do Defilade não podem ser copiadas, só a sensação.
+- **Mapas e estruturas** (questionário de dez/2026):
+  - Paisagens: vila ucraniana, floresta bielorrussa, rio com ponte e cidade pequena. Todas fictícias, mas com cara autêntica da região.
+  - Tamanho: varia por mapa. Cidade e floresta são menores; rio e estepe, maiores.
+  - Os mapas são **gerados aleatoriamente** a cada partida, a partir do tipo.
+  - **Destruição completa:** tanque derruba muro e cerca, artilharia abre buraco na casa, telhado de palha pega fogo e desaba.
+  - **Casas com interior:** soldado entra pela porta e atira da janela; o telhado some quando a câmera chega perto.
+  - Elementos no mapa:
+    - trincheiras e crateras
+    - fortificações: sacos de areia, ninho de MG, arame farpado, ouriço tcheco, bunker
+    - vegetação densa: trigo e girassol que escondem soldado deitado, sebes, palheiros
+  - **Terreno deforma** com explosões, e a cratera vira cobertura.
+  - Estruturas **detalhadas como os bonecos**: toras, janelas entalhadas, fogão de barro, móveis, ícones.
+  - Modos: captura, ataque e defesa, escaramuça e travessia (tomar ou explodir a ponte).
+  - Hora do dia: amanhecer, dia, entardecer ou noite, sorteada ou escolhida no menu.
+  - **PC do usuário é médio** (GTX 1650 / RX 570). Detalhe e destruição precisam de LOD e de opções de gráfico baixo.
 
 ## Arquitetura (o essencial)
 
