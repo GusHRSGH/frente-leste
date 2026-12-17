@@ -62,7 +62,7 @@ def rear(x, t, off=0.0):
 
 def build():
     lib.reset()
-    paint = lib.mat_textured("Paint_4BO", lib.paint_image("t34_4bo", (0.2, 0.235, 0.12), seed=34), 0.85)
+    paint = lib.mat_textured("Paint_4BO", lib.paint_image("t34_4bo", (0.15, 0.18, 0.08), seed=34), 0.85)
     steel = lib.mat_metal("Steel", (0.12, 0.115, 0.105), 0.6, 0.7)
     track = lib.mat_metal("Track", (0.26, 0.24, 0.215), 0.75, 0.25)
     rubber = lib.mat_plain("Rubber", (0.05, 0.05, 0.05), 0.92)

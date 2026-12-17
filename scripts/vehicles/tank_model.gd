@@ -34,6 +34,7 @@ var body: Node3D  # hull, turret and stowage: pitches when braking and accelerat
 var _gear: Dictionary = {}
 var _wheels_hq := [[], []]  # per side: [{"mi", "z", "dy"}]
 var _ends_hq := [[], []]  # per side: [sprocket mi, idler mi]
+var _rollers_hq := [[], []]  # per side: [mi, z, y, r] return rollers
 var _links := [[null, null], [null, null]]  # per side: [LinkA, LinkB] MultiMeshInstance3D
 var _track_s := [0.0, 0.0]  # how far each track has run
 var _wheel_a := [0.0, 0.0]
@@ -80,6 +81,10 @@ func build(def: Dictionary, faction: Dictionary, number: int) -> void:
 			_tracks(def, 5, 0.415, false)
 			_hull_t34(def)
 			_turret_t34(def)
+		"pz3", "pz4", "kv1", "pz2", "t40", "t60":
+			var g: Dictionary = def.get("gear", {})
+			_tracks(def, g.get("wheels_z", [0, 0, 0, 0]).size(), float(g.get("wheel_r", 0.3)), not g.get("rollers", []).is_empty())
+			_generic(def)
 		_:
 			_tracks(def, 4, 0.39, true)
 			_hull_pz38t(def)
@@ -256,6 +261,28 @@ func _turret_t34(def: Dictionary) -> void:
 		turret_parts.append(buf)
 
 
+## Any other tank at Normal/Basic detail: boxes sized from its data.
+func _generic(def: Dictionary) -> void:
+	var L: float = def["length"]
+	var W: float = def["width"]
+	var hb: float = def["hull_bottom"]
+	var hh: float = def["hull_height"]
+	var top: float = def["track_top"]
+	_box(self, Vector3(W - 0.66, top - hb + 0.1, L * 0.9), Vector3(0.0, (hb + top) * 0.5, 0.0), _lower)
+	_box(self, Vector3(W - 0.1, hh - top, L * 0.78), Vector3(0.0, (top + hh) * 0.5, 0.15), _base)
+	_box(self, Vector3(W - 0.66, 0.06, 0.8), Vector3(0.0, top + 0.05, -L * 0.42), _lower, Vector3(-0.9, 0.0, 0.0))
+	var s: Array = def["turret"]["size"]
+	_tbox(Vector3(s[0] * 0.9, s[1], s[2] * 0.75), Vector3(0.0, s[1] * 0.5, 0.05), _base)
+	var cal: float = float(def["gun"]["caliber"])
+	var tp: Array = def["turret"]["pos"]
+	_gun(def, Vector3(0.0, s[1] * 0.45, -s[2] * 0.36), clampf(cal / 1000.0 * 0.75, 0.02, 0.07),
+		maxf(0.8, float(def["muzzle"]) - s[2] * 0.36 - 0.2), Vector3(0.5, 0.36, 0.2))
+	hatch = Node3D.new()
+	hatch.position = Vector3(-0.3, s[1] + 0.02, 0.2)
+	turret.add_child(hatch)
+	turret_parts.append(_box(hatch, Vector3(0.5, 0.04, 0.5), Vector3(0.25, 0.0, 0.0), _base))
+
+
 ## Conical Soviet turret (T-26 obr. 1939 / BT-7 obr. 1937) with its rear bustle.
 func _turret_conical(def: Dictionary, r_top: float, r_bot: float, h: float, bustle: float) -> void:
 	var cone := _tcyl(r_top, r_bot, h, Vector3(0.0, h * 0.5, 0.0), _base)
@@ -291,7 +318,7 @@ func _markings(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 	var W: float = def["width"]
 	var hh: float = def["hull_height"]
 	var top: float = def["track_top"]
-	if kind == "pz38t":
+	if kind == "pz38t" and not hq:
 		# Balkenkreuz on the hull sides: a white outline with a black cross inside.
 		for side in [-1.0, 1.0]:
 			var x: float = side * (W * 0.5 - 0.05)
@@ -314,8 +341,11 @@ func _markings(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 		l.rotation = Vector3(0.0, side * PI / 2, 0.0)
 		if hq:
 			# Painted on the sloped (30 degree) turret side.
-			l.position = Vector3(side * 0.8, 0.34, 0.1)
-			l.basis = Basis(Vector3.BACK, side * 0.52) * Basis(Vector3.UP, side * PI / 2)
+			var np: Array = _gear.get("num", [0.8, 0.34, 0.1, 0.52])
+			l.position = Vector3(side * float(np[0]), float(np[1]), float(np[2]))
+			l.basis = Basis(Vector3.BACK, side * float(np[3])) * Basis(Vector3.UP, side * PI / 2)
+			l.pixel_size = float(np[4]) if np.size() > 4 else 0.0045
+			l.position += l.basis.z * 0.02  # clear of the plate, so the far digits do not sink into it
 		turret.add_child(l)
 		number_labels.append(l)
 
@@ -384,11 +414,14 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 	var tint := Color(1.0, 1.0, 1.0).lerp(Color(1.05, 1.02, 0.9), rng.randf())
 	body = Node3D.new()
 	add_child(body)
-	_part(body, parts, "Hull", Vector3.ZERO, cache, dust, tint)
+	var hname: String = def.get("hull_model", "Hull")
+	var tname: String = def.get("turret_model", "Turret")
+	var htname: String = def.get("hatch_model", "Hatch")
+	_part(body, parts, hname, Vector3.ZERO, cache, dust, tint)
 	turret = Node3D.new()
-	turret.position = parts["Turret"].position
+	turret.position = parts[tname].position
 	body.add_child(turret)
-	turret_parts.append(_part(turret, parts, "Turret", Vector3.ZERO, cache, dust, tint, turret.position.y))
+	turret_parts.append(_part(turret, parts, tname, Vector3.ZERO, cache, dust, tint, turret.position.y))
 	var gname := "Gun_" + String(def.get("gun_model", "f34"))
 	if not parts.has(gname):
 		for k in parts.keys():
@@ -400,12 +433,18 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 	turret.add_child(gun)
 	turret_parts.append(_part(gun, parts, gname, Vector3.ZERO, cache, dust, tint, parts[gname].position.y))
 	hatch = Node3D.new()
-	hatch.position = parts["Hatch"].position - turret.position
+	hatch.position = parts[htname].position - turret.position
 	turret.add_child(hatch)
-	turret_parts.append(_part(hatch, parts, "Hatch", Vector3.ZERO, cache, dust, tint, parts["Hatch"].position.y))
+	turret_parts.append(_part(hatch, parts, htname, Vector3.ZERO, cache, dust, tint, parts[htname].position.y))
 	# Stowage: each tank carries its own mix.
 	for k in parts.keys():
 		if String(k).begins_with("Opt_") and rng.randf() < 0.5:
+			_part(body, parts, k, Vector3.ZERO, cache, dust, tint)
+		elif String(k).begins_with("TOpt_") and rng.randf() < 0.5 or String(k).begins_with("TVar_") and String(k).substr(5) in def.get("show", []):
+			var tmi := _part(turret, parts, k, Vector3.ZERO, cache, dust, tint, turret.position.y)
+			tmi.position = parts[k].position - turret.position
+			turret_parts.append(tmi)
+		elif String(k).begins_with("Var_") and String(k).substr(4) in def.get("show", []):
 			_part(body, parts, k, Vector3.ZERO, cache, dust, tint)
 	# Running gear.
 	var tx: float = _gear["track_x"]
@@ -420,6 +459,10 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 			_wheels_hq[si].append({"mi": mi, "z": float(z), "dy": 0.0})
 		var spd: Array = _gear["sprocket"]
 		var idl: Array = _gear["idler"]
+		if parts.has("Roller"):
+			for rd in _gear.get("rollers", []):
+				var rmi := _part(tn, parts, "Roller", Vector3(side * tx, rd[1], rd[0]), cache, dust, tint, rd[1])
+				_rollers_hq[si].append([rmi, float(rd[0]), float(rd[1]), float(rd[2])])
 		_ends_hq[si] = [_part(tn, parts, "Sprocket", Vector3(side * tx, spd[1], spd[0]), cache, dust, tint, spd[1]),
 			_part(tn, parts, "Idler", Vector3(side * tx, idl[1], idl[0]), cache, dust, tint, idl[1])]
 		var n: int = int(_gear.get("links", 72))
@@ -439,8 +482,27 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 	_update_gear(0.0, true)
 	_markings(def, faction, number, kind)
 	_commander(faction, def)
-	commander_fig.position = Vector3(-0.22, 0.95, 0.25)
+	var cp: Array = _gear.get("cmd", [-0.22, 0.95, 0.25])
+	commander_fig.position = Vector3(cp[0], cp[1], cp[2])
+	_crosses(faction)
 	set_hatch_open(false)
+
+
+## Balkenkreuz on both hull sides (1941: white outline round a black cross), where the
+## vehicle's gear data puts it.
+func _crosses(_faction: Dictionary) -> void:
+	if not _gear.has("cross"):
+		return
+	var cp: Array = _gear["cross"]
+	var white := _mat(Color(0.86, 0.86, 0.83))
+	var black := _mat(Color(0.04, 0.04, 0.04))
+	var s: float = float(cp[3]) if cp.size() > 3 else 0.34
+	for side in [-1.0, 1.0]:
+		var p := Vector3(side * float(cp[0]), float(cp[1]), float(cp[2]))
+		_box(body, Vector3(0.012, s, s * 0.28), p, white)
+		_box(body, Vector3(0.012, s * 0.28, s), p, white)
+		_box(body, Vector3(0.02, s * 0.84, s * 0.14), p, black)
+		_box(body, Vector3(0.02, s * 0.14, s * 0.84), p, black)
 
 
 func _collect(n: Node, out: Dictionary) -> void:
@@ -456,11 +518,11 @@ func _part(parent: Node3D, parts: Dictionary, pname: String, at: Vector3, cache:
 	var src: MeshInstance3D = parts[pname]
 	var mi := MeshInstance3D.new()
 	mi.mesh = src.mesh
-	mi.position = at if at != Vector3.ZERO or pname == "Turret" or pname.begins_with("Gun_") or pname == "Hatch" else src.position
+	mi.position = at if at != Vector3.ZERO or pname.begins_with("Turret") or pname.begins_with("Gun_") or pname.begins_with("Hatch") else src.position
 	for i in src.mesh.get_surface_count():
 		mi.set_surface_override_material(i, _hq_mat(src.mesh.surface_get_material(i), cache, dust, tint))
 	parent.add_child(mi)
-	if base_y != 0.0 or pname == "Hull":
+	if base_y != 0.0 or pname.begins_with("Hull"):
 		mi.set_instance_shader_parameter("base_y", base_y)
 	return mi
 
@@ -555,6 +617,11 @@ func _update_gear(delta: float, first: bool) -> void:
 			var mi: MeshInstance3D = wd["mi"]
 			mi.transform = Transform3D(base * Basis(Vector3.RIGHT, spin if si == 0 else -spin), Vector3(side * tx, wy + wd["dy"], wd["z"]))
 			circles.append([wd["z"], wy + wd["dy"], r + lt * 0.5])
+		for rd in _rollers_hq[si]:
+			var rmi: MeshInstance3D = rd[0]
+			rmi.transform = Transform3D(base * Basis(Vector3.RIGHT, (_wheel_a[si] / float(rd[3])) * (1.0 if si == 0 else -1.0)),
+				Vector3(side * tx, rd[2], rd[1]))
+			circles.append([rd[1], rd[2], float(rd[3]) + lt * 0.5])
 		circles.append([float(spd[0]), float(spd[1]), float(spd[2]) - 0.02 + lt * 0.5])
 		var ends: Array = _ends_hq[si]
 		ends[0].transform = Transform3D(base * Basis(Vector3.RIGHT, (_wheel_a[si] / float(spd[2])) * (1.0 if si == 0 else -1.0)),
@@ -629,7 +696,7 @@ func _lay_links(si: int, circles: Array) -> void:
 func set_hatch_open(open: bool, commander_alive := true) -> void:
 	if hatch != null:
 		if hq:
-			hatch.rotation = Vector3(-1.95 if open else 0.0, 0.0, 0.0)
+			hatch.rotation = Vector3(float(_gear.get("hatch_open", -1.95)) if open else 0.0, 0.0, 0.0)
 		else:
 			hatch.rotation = Vector3(0.0, 0.0, 1.9 if open else 0.0)
 	if commander_fig != null:

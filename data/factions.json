@@ -251,6 +251,27 @@
 				"cost": 260,
 				"arrive": 45,
 				"tank": "pz38t"
+			},
+			{
+				"id": "pz2",
+				"name": "Pz II",
+				"cost": 180,
+				"arrive": 40,
+				"tank": "pz2"
+			},
+			{
+				"id": "pz3",
+				"name": "Pz III",
+				"cost": 340,
+				"arrive": 55,
+				"tank": "pz3"
+			},
+			{
+				"id": "pz4",
+				"name": "Pz IV",
+				"cost": 360,
+				"arrive": 55,
+				"tank": "pz4"
 			}
 		],
 		"squad_name_fmt": "%d. Gruppe"
@@ -528,6 +549,20 @@
 				"cost": 420,
 				"arrive": 60,
 				"tank": "t34"
+			},
+			{
+				"id": "t40",
+				"name": "T-40",
+				"cost": 140,
+				"arrive": 40,
+				"tank": "t40"
+			},
+			{
+				"id": "kv1",
+				"name": "KV-1",
+				"cost": 520,
+				"arrive": 70,
+				"tank": "kv1"
 			}
 		],
 		"squad_name_fmt": "Section %d"

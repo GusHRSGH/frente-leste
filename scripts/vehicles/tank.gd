@@ -20,7 +20,7 @@ const MASK_WORLD := 1
 const MASK_UNITS := 2
 const MASK_VEHICLE := 4
 const GRAVITY := 9.8
-const STATION_ORDER := ["commander", "driver", "loader", "radio"]
+const STATION_ORDER := ["commander", "gunner", "driver", "loader", "radio"]
 
 var battle
 var team := 0
@@ -86,6 +86,8 @@ var on_fire := false
 var fire_left := 0.0
 var nerve := 100.0
 var buttoned := false
+var has_gunner := false  # a five-man crew: the commander only commands
+var clip_left := 0  # autocannon rounds left in the magazine
 var last_smallarms := -100.0
 var last_hit_time := -100.0
 var shock_timer := 0.0
@@ -152,6 +154,10 @@ func setup(b, t: int, k: String, d: Dictionary, f: Dictionary, num: int, pos: Ve
 	modules.append({"id": "gun", "pos": Vector3(tp[0], tp[1] + 0.35, tp[2] - ts[2] * 0.2), "size": Vector3(0.35, 0.35, 0.9), "state": 0})
 	for v in d.get("vision", []):
 		vision_damage[v["id"]] = 0
+	for c in d["crew"]:
+		if c["station"] == "gunner":
+			has_gunner = true
+	clip_left = int(d["gun"].get("clip", 0))
 	loaded = "AP"
 	ammo["AP"] -= 1
 	_build()
@@ -193,6 +199,12 @@ func manned(station: String) -> bool:
 	return false
 
 
+## Who lays the main gun: a separate gunner in the five-man tanks (Pz III, Pz IV, KV-1),
+## the commander himself everywhere else.
+func gun_manned() -> bool:
+	return manned("gunner") if has_gunner else manned("commander")
+
+
 func _crew_at(station: String) -> Variant:
 	for c in crew:
 		if c["alive"] and c["seat"] == station:
@@ -214,7 +226,7 @@ func can_move() -> bool:
 
 
 func can_fire() -> bool:
-	return is_active() and gun_state < 2 and manned("commander") and (loaded != "" or ammo_total() > 0)
+	return is_active() and gun_state < 2 and gun_manned() and (loaded != "" or ammo_total() > 0)
 
 
 func ammo_total() -> int:
@@ -463,7 +475,7 @@ func _update_crew(delta: float) -> void:
 func _station_word(s: String) -> String:
 	match s:
 		"commander":
-			return "gunner"
+			return "commander" if has_gunner else "gunner"
 		"radio":
 			return "radio operator"
 	return s
@@ -529,6 +541,8 @@ func _pick_target() -> void:
 			aim_time = 1.2 + (1.0 - experience) * 1.6
 			if not manned("loader"):
 				aim_time += 1.0
+			elif has_gunner and manned("commander"):
+				aim_time *= 0.75  # the commander spots and hands the target over
 			range_error = randf_range(-0.12, 0.12) * (1.4 - experience)
 	mg_target = null
 	if target != null and not target.has_method("is_tank"):
@@ -981,7 +995,7 @@ func _aim_and_fire(delta: float) -> void:
 	if target != null and battle.is_visible_to(team, target):
 		aim_at = _lead_point(target)
 	var traverse := deg_to_rad(float(def["traverse"]))
-	if not manned("commander"):
+	if not gun_manned():
 		traverse *= 0.0
 	if turret_jammed:
 		traverse = 0.0
@@ -1004,7 +1018,7 @@ func _aim_and_fire(delta: float) -> void:
 		var main_gun_job: bool = target.has_method("is_tank") or (loaded == "HE" and global_position.distance_to(target.global_position) > 60.0)
 		if target.has_method("is_tank"):
 			blocked_time = 0.0 if clear_shot else blocked_time + delta
-		if on_target and main_gun_job and (clear_shot or not target.has_method("is_tank")) and aim_time <= 0.0 and loaded != "" and gun_state < 2 and manned("commander"):
+		if on_target and main_gun_job and (clear_shot or not target.has_method("is_tank")) and aim_time <= 0.0 and loaded != "" and gun_state < 2 and gun_manned():
 			if is_moving():
 				halt_timer = 3.0  # short halt to fire
 			elif absf(speed) < 0.3:
@@ -1129,6 +1143,12 @@ func _fire_main(aim_at: Vector3) -> void:
 	battle.on_tank_fired(self, muzzle, dir)
 	loaded = ""
 	reload_left = float(def["gun"]["reload"])
+	if def["gun"].has("clip"):
+		# Autocannon: a magazine of rounds at the cyclic rate, then a magazine change.
+		clip_left -= 1
+		if clip_left <= 0:
+			clip_left = int(def["gun"]["clip"])
+			reload_left = float(def["gun"]["clip_reload"])
 	last_fired_time = battle.sim_time
 	shots_at_target += 1
 	# Watching the fall of shot: the next estimate is better.
@@ -1142,7 +1162,7 @@ func _machine_guns(delta: float) -> void:
 	coax_cool -= delta
 	hull_cool -= delta
 	if not coax_def.is_empty() and mg_target != null and is_instance_valid(mg_target) and mg_target.is_active() \
-			and manned("commander") and battle.is_visible_to(team, mg_target) and coax_ammo > 0:
+			and gun_manned() and battle.is_visible_to(team, mg_target) and coax_ammo > 0:
 		var to: Vector3 = mg_target.aim_point() - global_position
 		var d := to.length()
 		if d < float(coax_def["range"]) and turret_forward().dot(to.normalized()) > 0.995 and coax_cool <= 0.0:

@@ -138,7 +138,7 @@ Como funciona:
 - **Próximos do rodízio:** capacete M35, Mosin, túnica alemã, rosto, MP40, gimnastyorka...
   - Corpo e uniforme precisam do mesmo esqueleto de 39 ossos de `body_mesh.gd`, então ficam pra depois das primeiras armas.
 
-### Remodelagem dos tanques (questionário de dez/2026, a fazer)
+### Remodelagem dos tanques (questionário de dez/2026; modelos feitos, dano e tripulação a fazer)
 
 O usuário pediu "bem preciso". Decisões:
 - **Elenco (9 tanques):** os 4 atuais (Pz 38(t) C/E, T-26 obr. 1939, BT-7 obr. 1937) remodelados, mais Panzer III, T-34, KV-1, Panzer IV Ausf. E/F, Pz II e T-40/T-60.
@@ -159,6 +159,30 @@ O usuário pediu "bem preciso". Decisões:
 - Teste: `--tanks=pz38t,pz38t|t34,t26` escolhe os tanques iniciais (alemães|soviéticos).
 - Corrigido junto: tanque que cortava caminho a 3,5 m do ponto da rota e ficava travado de frente pra um declive (ex.: a vaga soviética z −24 no village300).
 - Falta no T-34: comandante ainda é o boneco antigo; furo no ponto do impacto, peças caindo e esteira rompida caída ficam pra etapa de dano de todos os tanques.
+
+**Feito: os outros 8 tanques** (dez/2026). Ficha de cada um em `docs/modelos/`.
+
+| Tanque | Script | Variantes (ids no vehicles.json) |
+|---|---|---|
+| Pz III | `pz3.py` | H 5 cm (`pz3`), F 3,7 cm (`pz3_f`) |
+| Pz IV | `pz4.py` | E (`pz4`), F (`pz4_f`) |
+| Pz II | `pz2.py` | C (`pz2`), F (`pz2_f`) |
+| Pz 38(t) | `pz38t.py` | E (`pz38t`), C (`pz38t_c`) |
+| KV-1 | `kv1.py` | obr. 1940 L-11 (`kv1_40`), obr. 1941 F-32 (`kv1`), KV-1E (`kv1e`) |
+| T-40/T-60 | `t40.py` (o nome do glb escolhe qual) | `t40`, `t60` (sorteado como variante do t40) |
+| T-26 | `t26.py` | obr. 1933 (`t26_33`), obr. 1939 (`t26`) |
+| BT-7 | `bt7.py` | obr. 1937 (`bt7`), obr. 1935 (`bt7_35`) |
+
+- `tools/blender/tank_lib.py`: peças comuns (materiais, rodas, motriz, tensora, roletes, elos, cúpula, MG em esfera, rebites, parafusos, ferramentas, carga sorteada). `soviet45.py`: as duas torres de 45 mm do T-26/BT-7.
+- `tools/tank_data.py` (rodar com `python`): escreve as entradas de tanque no `vehicles.json` (dados de jogo, `gear`, variantes) e calcula o número de elos. **Edite o tank_data.py, não o json à mão**, senão a próxima rodada apaga.
+- Convenções das peças no glb, lidas por `tank_model._build_hq`:
+  - `Hull`, `Turret`, `Hatch`, `Gun_<id>`; nomes trocáveis por `hull_model`/`turret_model`/`hatch_model` no def (ex.: `Turret_33`).
+  - `Var_<tag>`: peça do casco que aparece só se a tag está em `def.show`. `TVar_<tag>`: o mesmo, presa na torre.
+  - `Opt_*`: carga do casco (sorteada). `TOpt_*`: carga da torre (50%). Peças de torre exportam com `origin` no pivô da torre.
+  - `gear`: `rollers` (roletes de retorno), `cross` (Balkenkreuz), `num` [x, y, z, inclinação, pixel_size], `cmd` (comandante), `hatch_open`.
+- `tank.gd`: estação `gunner` (com atirador separado o tanque mira 25% mais rápido); `gun.clip`/`clip_reload` para canhão automático (Pz II, T-60, DShK do T-40).
+- Reforços novos: Pz II 180, Pz III 340, Pz IV 360; T-40 140, KV-1 520.
+- O T-60 é fora de época (chegou à frente em set/1941); ficou por pedido do elenco.
 
 ### Fatias seguintes, já combinadas com o usuário
 

@@ -163,7 +163,7 @@ def hull(part, pts, mat):
     before = set(part.bm.faces)
     vs = [part.bm.verts.new(P(*p)) for p in pts]
     res = bmesh.ops.convex_hull(part.bm, input=vs, use_existing_faces=False)
-    junk = [g for g in res["geom_interior"] + res["geom_unused"] if isinstance(g, bmesh.types.BMVert)]
+    junk = list({g for g in res["geom_interior"] + res["geom_unused"] if isinstance(g, bmesh.types.BMVert)})
     if junk:
         bmesh.ops.delete(part.bm, geom=junk, context="VERTS")
     new = [f for f in part.bm.faces if f not in before]
@@ -203,6 +203,43 @@ def lathe(part, prof, c, mat, seg=24):
                 part.face([r0[k], r1[k], r1[k1], r0[k1]], mat,
                           [(i / len(rings), k / seg), (i / len(rings) + 0.1, k / seg),
                            (i / len(rings) + 0.1, (k + 1) / seg), (i / len(rings), (k + 1) / seg)])
+
+
+def lathe_y(part, prof, c, mat, seg=24, sx=1.0, sz=1.0):
+    """Revolve a profile [(radius, y_offset), ...] around a vertical axis through c
+    (sx, sz stretch it into an ellipse: conical turrets, cupolas)."""
+    rings = []
+    for r, dy in prof:
+        if r < 1e-5:
+            rings.append([part.bm.verts.new(P(c[0], c[1] + dy, c[2]))])
+            continue
+        ring = []
+        for k in range(seg):
+            a = math.tau * k / seg
+            ring.append(part.bm.verts.new(P(c[0] + math.cos(a) * r * sx, c[1] + dy, c[2] + math.sin(a) * r * sz)))
+        rings.append(ring)
+    for i in range(len(rings) - 1):
+        r0, r1 = rings[i], rings[i + 1]
+        for k in range(seg):
+            k1 = (k + 1) % seg
+            if len(r0) == 1 and len(r1) == 1:
+                continue
+            if len(r0) == 1:
+                part.face([r0[0], r1[k1], r1[k]], mat)
+            elif len(r1) == 1:
+                part.face([r0[k], r0[k1], r1[0]], mat)
+            else:
+                part.face([r0[k], r0[k1], r1[k1], r1[k]], mat)
+
+
+def prism(part, xh, prof, mat, x0=0.0):
+    """A solid with the convex side profile [(y, z), ...], extruded across x0 +- xh."""
+    hull(part, [(x0 + s * xh, y, z) for s in (-1, 1) for y, z in prof], mat)
+
+
+def frustum(part, y0, y1, bot, top, mat, cx=0.0, cz=0.0):
+    """Convex solid between two horizontal outlines [(x, z), ...] at heights y0 and y1."""
+    hull(part, [(cx + x, y0, cz + z) for x, z in bot] + [(cx + x, y1, cz + z) for x, z in top], mat)
 
 
 def paint_image(name, base, size=512, seed=1, chips=0.012, mottle=0.08):
