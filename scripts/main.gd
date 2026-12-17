@@ -50,6 +50,8 @@ var sun: DirectionalLight3D
 signal battle_finished
 const MAP_HALF := 150.0
 const VIEW_RANGE := 90.0
+var weather: Weather
+var weather_choice := 0
 const SPAWN_X := 135.0
 const LANES := [-45.0, 0.0, 45.0]
 var fx
@@ -116,6 +118,7 @@ func _ready() -> void:
 		no_tanks = not bool(b.get("tanks", true))
 		squad_count = clampi(int(b.get("squads", 3)), 1, 3)
 		difficulty = clampi(int(b.get("difficulty", 1)), 0, 2)
+		weather_choice = int(b.get("weather", 0))
 		if spectator or background:
 			autobattle = true
 			difficulty = 1
@@ -134,6 +137,8 @@ func _ready() -> void:
 			ui_test = a.get_slice("=", 1)
 		elif a.begins_with("--lang="):
 			Settings.game["language"] = a.get_slice("=", 1)
+		elif a.begins_with("--weather="):
+			weather_choice = int(a.get_slice("=", 1))
 		elif a.begins_with("--squads="):
 			squad_count = clampi(int(a.get_slice("=", 1)), 1, 3)
 		elif a.begins_with("--seconds="):
@@ -190,6 +195,7 @@ func _ready() -> void:
 	fx = Fx.new()
 	fx.name = "Fx"
 	world_root.add_child(fx)
+	Scenery.new().build(world_root, terrain, weather.preset, fx)
 	sound = Sound.new()
 	sound.name = "Sound"
 	world_root.add_child(sound)
@@ -198,6 +204,8 @@ func _ready() -> void:
 	camera_rig.position = Vector3(-115.0 if player_team == 0 else 115.0, 0.0, 0.0)
 	camera_rig.distance = 75.0
 	camera_rig.terrain = terrain
+	weather.dress(camera_rig, terrain.material)
+	sound.setup(camera_rig, weather.preset)
 	if cam_override != "":
 		var c := cam_override.split(",")
 		camera_rig.position = Vector3(float(c[0]), 0.0, float(c[1]))
@@ -248,6 +256,7 @@ func _ready() -> void:
 	if ui_test != "":
 		_run_ui_test()
 	log_event("Cover points generated from map geometry: %d" % cover.points.size())
+	log_event("Weather: %s" % weather.display_name())
 	if spectator or background:
 		log_event("%s (%d squads, %d tanks) against %s (%d squads, %d tanks)." % [team_name(0), team_squads[0], active_tanks(0).size(),
 			team_name(1), team_squads[1], active_tanks(1).size()])
@@ -269,29 +278,14 @@ func _load_json(path: String) -> Dictionary:
 
 
 func _setup_environment() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.36, 0.38, 0.40)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.58, 0.64)
-	env.ambient_light_energy = 0.35
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.40, 0.42, 0.45)
-	env.fog_density = 0.0011
-	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.85
-	env.adjustment_contrast = 1.08
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
-	sun.light_color = Color(0.9, 0.92, 1.0)
-	sun.light_energy = 0.9
+	weather = Weather.new()
+	weather.name = "Weather"
+	weather.battle = self
+	add_child(weather)
+	weather.process_mode = Node.PROCESS_MODE_PAUSABLE
+	weather.setup(self, weather_choice)
+	sun = weather.sun
 	sun.shadow_enabled = int(Settings.video["shadows"]) > 0
-	sun.directional_shadow_max_distance = 260.0
-	add_child(sun)
 
 
 func _spawn_team(team: int) -> void:
@@ -680,7 +674,7 @@ func _update_visibility() -> void:
 			var firing: bool = sim_time - e.last_fired_time < 1.0
 			for s in mine:
 				var d: float = s.global_position.distance_to(e.global_position)
-				var r: float = VIEW_RANGE * e.concealment_factor()
+				var r: float = VIEW_RANGE * weather.visibility * e.concealment_factor()
 				if s.role == "sniper":
 					r *= 1.5  # telescopic sight
 				if firing:
@@ -695,7 +689,7 @@ func _update_visibility() -> void:
 				# Tank crews look through slits and periscopes (or head-out from the hatch).
 				for t in my_tanks:
 					var d2: float = t.global_position.distance_to(e.global_position)
-					var r2: float = t.view_range() * e.concealment_factor()
+					var r2: float = t.view_range() * weather.visibility * e.concealment_factor()
 					if firing:
 						r2 = maxf(r2, 180.0)
 					if d2 > r2 or not t.can_see_dir(e.global_position - t.global_position):
@@ -711,7 +705,7 @@ func _update_visibility() -> void:
 			var seen_it := false
 			for s in mine:
 				var d3: float = s.global_position.distance_to(e.global_position)
-				var r3: float = VIEW_RANGE * e.concealment_factor()
+				var r3: float = VIEW_RANGE * weather.visibility * e.concealment_factor()
 				if s.role == "sniper":
 					r3 *= 1.3
 				if firing2:
@@ -722,7 +716,7 @@ func _update_visibility() -> void:
 			if not seen_it:
 				for t in my_tanks:
 					var d4: float = t.global_position.distance_to(e.global_position)
-					var r4: float = t.view_range() * (1.3 if not e.is_moving() else 1.4)
+					var r4: float = t.view_range() * weather.visibility * (1.3 if not e.is_moving() else 1.4)
 					if firing2:
 						r4 = maxf(r4, 400.0)
 					if d4 <= r4 and t.can_see_dir(e.global_position - t.global_position) and tank_los(t.observer_eye(), e, [t.get_rid()]):
@@ -1061,6 +1055,10 @@ func _apply_difficulty() -> void:
 func _apply_settings() -> void:
 	if sun != null:
 		sun.shadow_enabled = int(Settings.video["shadows"]) > 0
+	if weather != null:
+		# Ambient occlusion only on the high setting (Forward+ renderer).
+		weather.env.ssao_enabled = int(Settings.video["shadows"]) >= 2
+		weather.env.ssao_intensity = 1.6
 	var sz := Settings.shadow_size()
 	if sz > 0:
 		RenderingServer.directional_shadow_atlas_set_size(sz, true)
@@ -1134,6 +1132,27 @@ func _run_ui_test() -> void:
 			hud._open_options()
 		"report":
 			hud.show_report(build_report())
+		"fx":
+			# Effects close up: a burning patch, a smoking wreck and two blasts.
+			var c: Vector3 = terrain.on_ground(camera_rig.position)
+			var holder := Node3D.new()
+			world_root.add_child(holder)
+			holder.global_position = c + Vector3(-6.0, 0.0, 4.0)
+			var only := OS.get_environment("FX_ONLY")
+			if only != "boom":
+				fx.fire(holder, Vector3(0, 0.5, 0))
+				fx.fire_patch(c + Vector3(6.0, 0.0, 6.0), 30.0)
+			await get_tree().create_timer(2.5, true, false, true).timeout
+			if only != "fire":
+				fx.explosion(terrain.on_ground(c + Vector3(-2.0, 0.0, -6.0)))
+			await get_tree().create_timer(float(OS.get_environment("FX_DT")) if OS.get_environment("FX_DT") != "" else 1.2, true, false, true).timeout
+			if only != "fire":
+				fx.explosion(terrain.on_ground(c + Vector3(5.0, 0.0, -3.0)))
+			await get_tree().create_timer(0.35, true, false, true).timeout
+			get_viewport().get_texture().get_image().save_png("%s/ui_fx.png" % shot_dir)
+			print("[test] ui screenshot fx")
+			get_tree().quit()
+			return
 	await get_tree().create_timer(1.0, true, false, true).timeout
 	get_viewport().get_texture().get_image().save_png("%s/ui_%s.png" % [shot_dir, ui_test])
 	print("[test] ui screenshot %s" % ui_test)

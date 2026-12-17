@@ -9,8 +9,8 @@ const HALF := 150.0
 const N := 301  # samples per side (1 m spacing)
 const MASK_WORLD := 1
 
-const C_GRASS := Color(0.17, 0.18, 0.10)
-const C_GRASS2 := Color(0.21, 0.20, 0.12)
+const C_GRASS := Color(0.15, 0.19, 0.09)
+const C_GRASS2 := Color(0.20, 0.22, 0.11)
 const C_MUD := Color(0.20, 0.17, 0.12)
 const C_ROAD := Color(0.29, 0.25, 0.18)
 const C_FIELD := Color(0.43, 0.37, 0.17)
@@ -34,6 +34,9 @@ var heights := PackedFloat32Array()
 var craters: Array = []
 var _noise := FastNoiseLite.new()
 var _noise2 := FastNoiseLite.new()
+
+
+var material: StandardMaterial3D
 
 
 func generate(rng_seed: int) -> void:
@@ -179,6 +182,7 @@ func build(parent: Node3D) -> void:
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 1.0
 	mi.material_override = mat
+	material = mat
 	mi.name = "Terrain"
 	var body := StaticBody3D.new()
 	body.collision_layer = MASK_WORLD

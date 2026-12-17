@@ -246,12 +246,16 @@ func _outskirts() -> void:
 				add_box(Vector3(hx, 0.9, hz), Vector3(2.0, 1.8, 2.0), Color(0.5, 0.42, 0.2))
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
 	mm.mesh = tuft
 	mm.instance_count = xforms.size()
 	for i in range(xforms.size()):
 		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, Color(0.55, 0.47, 0.22).lerp(Color(0.62, 0.55, 0.28), _rng.randf()))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
+	# The wheat waves in the wind (visual only).
+	mmi.material_override = Scenery.new().sway_material(0.22, 0.475, false)
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mmi)
 	# Burnt-out vehicles and telegraph poles along the road.

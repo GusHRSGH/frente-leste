@@ -35,7 +35,7 @@ var audio := {"master": 0.8, "sfx": 1.0, "ambient": 0.8}
 var game := {"camera_speed": 1.0, "show_help": true, "show_log": true, "language": "pt", "autopause_down": false, "autopause_tank": true}
 var keys := {}
 ## The battle the menu sets up: read by main.gd when it starts.
-var battle := {"mode": "platoon", "side": 0, "difficulty": 1, "tanks": true, "squads": 3, "spectator": false}
+var battle := {"mode": "platoon", "side": 0, "difficulty": 1, "tanks": true, "squads": 3, "weather": 0, "spectator": false}
 ## True while the main menu runs a battle in the background.
 var background := false
 
@@ -120,6 +120,17 @@ func _ensure_buses() -> void:
 			var i := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(i, b)
 			AudioServer.set_bus_send(i, "Master")
+			if b == "SFX":
+				# A touch of open-air reverb: shots roll off the houses and the treeline.
+				var rv := AudioEffectReverb.new()
+				rv.room_size = 0.75
+				rv.damping = 0.6
+				rv.spread = 1.0
+				rv.predelay_msec = 70.0
+				rv.hipass = 0.15
+				rv.dry = 1.0
+				rv.wet = 0.12
+				AudioServer.add_bus_effect(i, rv)
 
 
 func _apply_audio() -> void:

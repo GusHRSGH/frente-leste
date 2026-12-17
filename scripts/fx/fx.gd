@@ -14,6 +14,14 @@ var _scorch_mat: StandardMaterial3D
 var _tracer_mesh: BoxMesh
 var _dust_mesh: SphereMesh
 var _blood_mesh: BoxMesh
+var _puff_mesh: QuadMesh
+var _puff_smoke: StandardMaterial3D
+var _puff_dust: StandardMaterial3D
+var _puff_fire: StandardMaterial3D
+var _soft_tex: GradientTexture2D
+## Craters and scorch marks stay for the whole battle (oldest removed past the cap).
+var _decals: Array = []
+const MAX_DECALS := 160
 
 
 func _ready() -> void:
@@ -38,6 +46,71 @@ func _ready() -> void:
 	_dust_mesh.height = 0.3
 	_blood_mesh = BoxMesh.new()
 	_blood_mesh.size = Vector3(0.06, 0.06, 0.06)
+	_puff_mesh = QuadMesh.new()
+	_puff_mesh.size = Vector2(1.0, 1.0)
+	_puff_smoke = _soft_mat(Color(0.22, 0.20, 0.18, 0.9), false)
+	_puff_dust = _soft_mat(Color(0.52, 0.46, 0.36, 0.6), false)
+	_puff_fire = _soft_mat(Color(1.0, 0.55, 0.18, 0.9), true)
+
+
+## Round, soft-edged sprite: smoke, dust and flames are camera-facing quads with it.
+func _soft_texture() -> GradientTexture2D:
+	if _soft_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.3, Color(1, 1, 1, 0.6))
+		g.add_point(0.65, Color(1, 1, 1, 0.18))
+		_soft_tex = GradientTexture2D.new()
+		_soft_tex.gradient = g
+		_soft_tex.fill = GradientTexture2D.FILL_RADIAL
+		_soft_tex.fill_from = Vector2(0.5, 0.5)
+		_soft_tex.fill_to = Vector2(0.5, 0.0)
+		_soft_tex.width = 64
+		_soft_tex.height = 64
+	return _soft_tex
+
+
+## Lit smoke (takes the colour of the evening sun or the grey rain light), or
+## glowing additive flames.
+func _soft_mat(c: Color, glow: bool) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _soft_texture()
+	m.albedo_color = c
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.shadows_disabled = true
+	if glow:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.albedo_color = c
+	else:
+		m.roughness = 1.0
+		m.disable_receive_shadows = true
+	return m
+
+
+## A soft puff that grows and fades away.
+func _puff(mat: Material, p: Vector3, size: float, life: float, vel: Vector3, grow: float) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = _puff_mesh
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	m.global_position = p
+	m.scale = Vector3(size, size, size)
+	m.rotation.z = randf() * TAU
+	_items.append({"node": m, "life": life, "life0": life, "vel": vel, "grow": grow})
+
+
+func _keep_decal(n: Node3D) -> void:
+	_decals.append(n)
+	if _decals.size() > MAX_DECALS:
+		var old: Node = _decals.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
 
 
 func _unshaded(c: Color) -> StandardMaterial3D:
@@ -84,7 +157,7 @@ func muzzle_flash(p: Vector3) -> void:
 
 
 func impact(p: Vector3) -> void:
-	_spawn(_dust_mesh, _dust_mat, p, 0.35, Vector3(0.0, 0.6, 0.0), 2.0)
+	_puff(_puff_dust, p + Vector3(0, 0.15, 0), 0.5, 0.6, Vector3(0.0, 0.7, 0.0), 1.6)
 
 
 func blood_spray(p: Vector3, dir: Vector3) -> void:
@@ -110,28 +183,51 @@ func explosion(p: Vector3) -> void:
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.7, 0.35)
 	light.light_energy = 8.0
-	light.omni_range = 10.0
+	light.omni_range = 12.0
 	add_child(light)
 	light.global_position = p + Vector3(0.0, 0.6, 0.0)
-	_lights.append({"node": light, "life": 0.12})
-	var flash := _spawn(_dust_mesh, _unshaded(Color(1.0, 0.8, 0.45, 0.9)), p, 0.09, Vector3.ZERO, 14.0)
-	flash.scale = Vector3(3.0, 3.0, 3.0)
-	for i in range(14):
-		var v := Vector3(randf_range(-3, 3), randf_range(1.0, 5.0), randf_range(-3, 3))
-		var m := _spawn(_dust_mesh, _smoke_mat, p + Vector3(randf_range(-0.4, 0.4), 0.2, randf_range(-0.4, 0.4)), randf_range(0.9, 1.8), v, randf_range(2.0, 4.0))
-		m.scale = Vector3(1.5, 1.5, 1.5)
+	_lights.append({"node": light, "life": 0.14})
+	# Fireball, then a column of dirty smoke and a low ring of dust.
+	for i in range(4):
+		_puff(_puff_fire, p + Vector3(randf_range(-0.5, 0.5), randf_range(0.3, 1.2), randf_range(-0.5, 0.5)), 1.6, 0.22, Vector3(0, 2.0, 0), 9.0)
+	for i in range(12):
+		var v := Vector3(randf_range(-1.8, 1.8), randf_range(2.0, 5.0), randf_range(-1.8, 1.8))
+		_puff(_puff_smoke, p + Vector3(randf_range(-0.8, 0.8), 0.6, randf_range(-0.8, 0.8)), randf_range(2.2, 3.4), randf_range(3.5, 6.0), v, randf_range(1.2, 2.0))
+	for i in range(8):
+		var a := TAU * i / 8.0
+		var v2 := Vector3(cos(a), 0.15, sin(a)) * randf_range(3.0, 5.0)
+		_puff(_puff_dust, p + Vector3(0, 0.4, 0), 1.4, randf_range(1.2, 2.0), v2, 1.5)
 	for i in range(10):
 		var v := Vector3(randf_range(-6, 6), randf_range(3.0, 8.0), randf_range(-6, 6))
 		_spawn(_blood_mesh, _dirt_mat, p, 0.9, v)  # flying earth clods (fall with gravity)
+	# The crater stays: a scorched disc and clods of earth thrown around it.
+	var crater := Node3D.new()
+	add_child(crater)
+	crater.global_position = p
 	var m := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 1.1
-	cm.bottom_radius = 1.1
+	cm.top_radius = randf_range(1.0, 1.4)
+	cm.bottom_radius = cm.top_radius
 	cm.height = 0.01
+	cm.radial_segments = 10
 	m.mesh = cm
 	m.material_override = _scorch_mat
-	add_child(m)
-	m.global_position = Vector3(p.x, p.y - 0.13, p.z)
+	m.position = Vector3(0, -0.12, 0)
+	m.rotation.y = randf() * TAU
+	crater.add_child(m)
+	for i in range(7):
+		var c := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		var k := randf_range(0.12, 0.3)
+		bm.size = Vector3(k, k * 0.6, k)
+		c.mesh = bm
+		c.material_override = _dirt_mat
+		var a2 := randf() * TAU
+		var r := randf_range(1.0, 2.4)
+		c.position = Vector3(cos(a2) * r, -0.05, sin(a2) * r)
+		c.rotation = Vector3(randf(), randf() * TAU, randf())
+		crater.add_child(c)
+	_keep_decal(crater)
 
 
 ## Big gun: flash, a blast of smoke and dust thrown up around the muzzle.
@@ -143,12 +239,10 @@ func muzzle_blast(p: Vector3, dir: Vector3) -> void:
 	add_child(light)
 	light.global_position = p
 	_lights.append({"node": light, "life": 0.08})
-	var flash := _spawn(_dust_mesh, _unshaded(Color(1.0, 0.8, 0.4, 0.95)), p + dir * 0.4, 0.07, Vector3.ZERO, 10.0)
-	flash.scale = Vector3(2.5, 2.5, 2.5)
+	_puff(_puff_fire, p + dir * 0.5, 1.6, 0.08, Vector3.ZERO, 12.0)
 	for i in range(8):
 		var v := dir * randf_range(2.0, 7.0) + Vector3(randf_range(-1.5, 1.5), randf_range(0.0, 1.2), randf_range(-1.5, 1.5))
-		var m := _spawn(_dust_mesh, _smoke_mat, p, randf_range(0.8, 1.6), v, randf_range(2.0, 3.5))
-		m.scale = Vector3(1.3, 1.3, 1.3)
+		_puff(_puff_smoke, p, randf_range(1.0, 1.6), randf_range(1.2, 2.2), v, randf_range(1.2, 2.2))
 
 
 func sparks(p: Vector3, n: Vector3) -> void:
@@ -171,17 +265,15 @@ func penetration(p: Vector3, outward: Vector3) -> void:
 	light.global_position = p + outward * 0.5
 	_lights.append({"node": light, "life": 0.1})
 	for i in range(4):
-		var m := _spawn(_dust_mesh, _smoke_mat, p + outward * 0.3, randf_range(0.6, 1.2), outward * 1.5 + Vector3(0, 1, 0), 2.5)
-		m.scale = Vector3(0.8, 0.8, 0.8)
+		_puff(_puff_smoke, p + outward * 0.3, 0.8, randf_range(0.8, 1.5), outward * 1.5 + Vector3(0, 1, 0), 1.8)
 
 
 func shell_dirt(p: Vector3) -> void:
 	for i in range(6):
 		var v := Vector3(randf_range(-2.5, 2.5), randf_range(2.0, 6.0), randf_range(-2.5, 2.5))
 		_spawn(_blood_mesh, _dirt_mat, p, 0.8, v)
-	for i in range(4):
-		var m := _spawn(_dust_mesh, _dust_mat, p + Vector3(0, 0.2, 0), randf_range(0.6, 1.2), Vector3(randf_range(-1, 1), 1.5, randf_range(-1, 1)), 3.0)
-		m.scale = Vector3(1.4, 1.4, 1.4)
+	for i in range(5):
+		_puff(_puff_dust, p + Vector3(0, 0.3, 0), 1.3, randf_range(1.0, 1.8), Vector3(randf_range(-1.5, 1.5), 1.6, randf_range(-1.5, 1.5)), 1.8)
 
 
 ## Flames and black smoke attached to a burning vehicle; free the node to put it out.
@@ -189,26 +281,7 @@ func fire(parent: Node3D, offset: Vector3) -> Node3D:
 	var root := Node3D.new()
 	parent.add_child(root)
 	root.position = offset
-	var flames := CPUParticles3D.new()
-	var fm := SphereMesh.new()
-	fm.radius = 0.25
-	fm.height = 0.5
-	fm.radial_segments = 6
-	fm.rings = 3
-	flames.mesh = fm
-	flames.material_override = _unshaded(Color(1.0, 0.5, 0.12, 0.85))
-	flames.amount = 30
-	flames.lifetime = 0.7
-	flames.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	flames.emission_box_extents = Vector3(0.7, 0.1, 0.8)
-	flames.direction = Vector3.UP
-	flames.spread = 15.0
-	flames.gravity = Vector3(0, 2.0, 0)
-	flames.initial_velocity_min = 1.0
-	flames.initial_velocity_max = 2.5
-	flames.scale_amount_min = 0.8
-	flames.scale_amount_max = 1.8
-	flames.local_coords = false
+	var flames := _flames(22, Vector3(0.7, 0.1, 0.8), 0.8, 0.75)
 	root.add_child(flames)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.55, 0.2)
@@ -230,26 +303,64 @@ func smoke_column(parent: Node3D, offset: Vector3) -> Node3D:
 
 func _smoke(c: Color, rate: float) -> CPUParticles3D:
 	var smoke := CPUParticles3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 1.0
-	sm.radial_segments = 6
-	sm.rings = 3
-	smoke.mesh = sm
-	smoke.material_override = _unshaded(c)
-	smoke.amount = int(24 * rate)
-	smoke.lifetime = 6.0
+	smoke.mesh = _puff_mesh
+	smoke.material_override = _soft_mat(Color(1, 1, 1, 1), false)
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(c.r, c.g, c.b, 0.0))
+	ramp.set_color(1, Color(c.r * 1.3, c.g * 1.3, c.b * 1.3, 0.0))
+	ramp.add_point(0.1, Color(c.r, c.g, c.b, c.a))
+	ramp.add_point(0.6, Color(c.r * 1.2, c.g * 1.2, c.b * 1.2, c.a * 0.6))
+	smoke.color_ramp = ramp
+	smoke.amount = int(26 * rate)
+	smoke.lifetime = 8.0
 	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	smoke.emission_sphere_radius = 0.5
 	smoke.direction = Vector3.UP
 	smoke.spread = 12.0
-	smoke.gravity = Vector3(0.6, 0.8, 0.2)
+	smoke.gravity = Vector3(0.7, 0.7, 0.25)
 	smoke.initial_velocity_min = 1.2
 	smoke.initial_velocity_max = 2.2
-	smoke.scale_amount_min = 1.0
+	smoke.angle_min = 0.0
+	smoke.angle_max = 360.0
+	smoke.scale_amount_min = 1.6
 	smoke.scale_amount_max = 2.6
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.5))
+	grow.add_point(Vector2(1, 3.0))
+	smoke.scale_amount_curve = grow
 	smoke.local_coords = false
 	return smoke
+
+
+## Camera-facing flames that glow (additive), yellow at the base, red and gone at the top.
+func _flames(amount: int, box: Vector3, life: float, size: float) -> CPUParticles3D:
+	var f := CPUParticles3D.new()
+	f.mesh = _puff_mesh
+	f.material_override = _soft_mat(Color(1, 1, 1, 1), true)
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 0.75, 0.3, 0.45))
+	ramp.set_color(1, Color(0.5, 0.08, 0.02, 0.0))
+	ramp.add_point(0.4, Color(0.95, 0.38, 0.08, 0.35))
+	f.color_ramp = ramp
+	f.amount = amount
+	f.lifetime = life
+	f.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	f.emission_box_extents = box
+	f.direction = Vector3.UP
+	f.spread = 15.0
+	f.gravity = Vector3(0, 2.5, 0)
+	f.initial_velocity_min = 0.8
+	f.initial_velocity_max = 2.2
+	f.angle_min = 0.0
+	f.angle_max = 360.0
+	f.scale_amount_min = size * 0.7
+	f.scale_amount_max = size * 1.3
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0, 1.0))
+	shrink.add_point(Vector2(1, 0.3))
+	f.scale_amount_curve = shrink
+	f.local_coords = false
+	return f
 
 
 ## Ammunition explosion: the turret is torn off and lands next to the hull.
@@ -277,23 +388,7 @@ func fire_patch(p: Vector3, life: float) -> void:
 	var holder := Node3D.new()
 	add_child(holder)
 	holder.global_position = p
-	var flames := CPUParticles3D.new()
-	var fm := SphereMesh.new()
-	fm.radius = 0.2
-	fm.height = 0.4
-	fm.radial_segments = 6
-	fm.rings = 3
-	flames.mesh = fm
-	flames.material_override = _unshaded(Color(1.0, 0.5, 0.12, 0.85))
-	flames.amount = 20
-	flames.lifetime = 0.6
-	flames.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	flames.emission_box_extents = Vector3(1.2, 0.05, 1.2)
-	flames.direction = Vector3.UP
-	flames.spread = 15.0
-	flames.gravity = Vector3(0, 2.0, 0)
-	flames.initial_velocity_min = 0.8
-	flames.initial_velocity_max = 2.0
+	var flames := _flames(16, Vector3(1.2, 0.05, 1.2), 0.65, 0.6)
 	holder.add_child(flames)
 	var tw := create_tween()
 	tw.tween_interval(life)
@@ -323,6 +418,11 @@ func _process(delta: float) -> void:
 		var g: float = it["grow"]
 		if g != 0.0:
 			n.scale += Vector3(g, g, g) * delta
+		if it.has("life0"):
+			# Puffs slow down as they spread, and fade out over their life.
+			it["vel"] = v * (1.0 - minf(0.9, delta * 1.2))
+			var age := clampf(1.0 - it["life"] / float(it["life0"]), 0.0, 1.0)
+			n.transparency = age * age
 		keep.append(it)
 	_items = keep
 	var keep_l: Array = []

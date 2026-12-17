@@ -1,0 +1,213 @@
+class_name Scenery
+extends RefCounted
+## Visual-only dressing of the battlefield: tufts of grass and wheat that sway in the
+## wind, wild flowers, stones, small shrubs, and smoke rising from burning villages
+## beyond the map edge. Nothing here blocks movement, bullets or sight, so the
+## battle plays exactly the same with or without it.
+
+const SWAY_SHADER := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform float sway = 0.12;
+uniform float base = 0.0;
+uniform float roughness_v = 1.0;
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float h = max(VERTEX.y + base, 0.0);
+	float gust = 0.6 + 0.4 * sin(TIME * 0.4 + wp.x * 0.02);
+	VERTEX.x += sin(TIME * 1.7 + wp.x * 0.35 + wp.z * 0.21) * sway * h * gust;
+	VERTEX.z += cos(TIME * 1.3 + wp.z * 0.3 + wp.x * 0.1) * sway * 0.6 * h * gust;
+	NORMAL = vec3(0.0, 1.0, 0.0);
+}
+void fragment() {
+	// Lit like the ground under it, whichever side of the blade faces the camera.
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = roughness_v;
+}
+"""
+
+var _rng := RandomNumberGenerator.new()
+var _shader: Shader
+
+
+func sway_material(strength: float, base: float, wet: bool) -> ShaderMaterial:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SWAY_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = _shader
+	m.set_shader_parameter("sway", strength)
+	m.set_shader_parameter("base", base)
+	m.set_shader_parameter("roughness_v", 0.55 if wet else 1.0)
+	return m
+
+
+func build(parent: Node3D, terrain, weather_preset: int, fx) -> void:
+	_rng.seed = 4141
+	var root := Node3D.new()
+	root.name = "Scenery"
+	parent.add_child(root)
+	var windy := weather_preset == 3
+	var wet := weather_preset == 3
+	_grass(root, terrain, windy, wet, weather_preset)
+	_flowers(root, terrain, weather_preset)
+	_stones(root, terrain)
+	_shrubs(root, terrain, windy, wet)
+	_far_smoke(root, fx)
+
+
+## Three crossed blades, dark at the root and light at the tip.
+func _tuft_mesh(h: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in range(3):
+		var a := k * PI / 3.0
+		var d := Vector3(cos(a), 0.0, sin(a)) * 0.22
+		var lean := Vector3(sin(a * 2.0), 0.0, cos(a * 3.0)) * 0.08
+		for tri in [[-d, d, lean + Vector3(0, h, 0)]]:
+			st.set_color(Color(0.55, 0.6, 0.5))
+			st.add_vertex(tri[0])
+			st.set_color(Color(0.55, 0.6, 0.5))
+			st.add_vertex(tri[1])
+			st.set_color(Color(1.15, 1.15, 1.0))
+			st.add_vertex(tri[2])
+	return st.commit()
+
+
+func _multimesh(root: Node3D, mesh: Mesh, mat: Material, xforms: Array, colors: Array, shadows := false) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, colors[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+
+
+func _open_ground(terrain, x: float, z: float) -> bool:
+	if absf(z) < 5.0:
+		return false  # the road
+	if Vector2(x, z).length() < 30.0:
+		return false  # the village square
+	return terrain.zone_at(x, z) == ""
+
+
+func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
+	var xforms: Array = []
+	var colors: Array = []
+	var dry := Color(0.30, 0.30, 0.14)
+	var green := Color(0.17, 0.24, 0.09)
+	if preset == 3:
+		green = Color(0.14, 0.22, 0.09)
+	for i in range(18000):
+		var x := _rng.randf_range(-148.0, 148.0)
+		var z := _rng.randf_range(-148.0, 148.0)
+		var zone: String = terrain.zone_at(x, z)
+		if zone == "field" or absf(z) < 4.0:
+			continue
+		if zone == "wood" and _rng.randf() < 0.5:
+			continue
+		var y: float = terrain.height_at(x, z)
+		var s := _rng.randf_range(0.7, 1.4)
+		var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.8, 1.3), s))
+		xforms.append(Transform3D(b, Vector3(x, y - 0.03, z)))
+		colors.append(green.lerp(dry, _rng.randf() * 0.6))
+	_multimesh(root, _tuft_mesh(0.42), sway_material(0.35 if windy else 0.16, 0.0, wet), xforms, colors)
+
+
+func _flowers(root: Node3D, terrain, preset: int) -> void:
+	if preset == 3:
+		return
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.09, 0.09, 0.09)
+	var xforms: Array = []
+	var colors: Array = []
+	var palette := [Color(0.85, 0.82, 0.7), Color(0.85, 0.75, 0.2), Color(0.55, 0.35, 0.7), Color(0.8, 0.25, 0.2)]
+	for patch in range(60):
+		var cx := _rng.randf_range(-140.0, 140.0)
+		var cz := _rng.randf_range(-140.0, 140.0)
+		if not _open_ground(terrain, cx, cz):
+			continue
+		var col: Color = palette[_rng.randi_range(0, palette.size() - 1)]
+		for i in range(_rng.randi_range(10, 30)):
+			var x := cx + _rng.randfn(0.0, 2.0)
+			var z := cz + _rng.randfn(0.0, 2.0)
+			var y: float = terrain.height_at(x, z) + _rng.randf_range(0.25, 0.4)
+			xforms.append(Transform3D(Basis(), Vector3(x, y, z)))
+			colors.append(col)
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 1.0
+	_multimesh(root, bm, m, xforms, colors)
+
+
+func _stones(root: Node3D, terrain) -> void:
+	var sm := SphereMesh.new()
+	sm.radius = 0.3
+	sm.height = 0.36
+	sm.radial_segments = 5
+	sm.rings = 2
+	var xforms: Array = []
+	var colors: Array = []
+	for i in range(500):
+		var x := _rng.randf_range(-148.0, 148.0)
+		var z := _rng.randf_range(-148.0, 148.0)
+		if absf(z) < 5.0 or terrain.zone_at(x, z) == "field":
+			continue
+		var y: float = terrain.height_at(x, z)
+		var s := _rng.randf_range(0.4, 1.1)
+		var b := Basis.from_euler(Vector3(_rng.randf(), _rng.randf() * TAU, _rng.randf())).scaled(Vector3(s * 1.3, s * 0.6, s))
+		xforms.append(Transform3D(b, Vector3(x, y, z)))
+		var g := _rng.randf_range(0.28, 0.42)
+		colors.append(Color(g, g * 0.97, g * 0.92))
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.95
+	_multimesh(root, sm, m, xforms, colors, true)
+
+
+func _shrubs(root: Node3D, terrain, windy: bool, wet: bool) -> void:
+	var sm := SphereMesh.new()
+	sm.radius = 0.45
+	sm.height = 0.7
+	sm.radial_segments = 6
+	sm.rings = 3
+	var xforms: Array = []
+	var colors: Array = []
+	for i in range(260):
+		var x := _rng.randf_range(-145.0, 145.0)
+		var z := _rng.randf_range(-145.0, 145.0)
+		if not _open_ground(terrain, x, z):
+			continue
+		var y: float = terrain.height_at(x, z)
+		var s := _rng.randf_range(0.6, 1.2)
+		xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * 0.8, s)), Vector3(x, y + 0.15, z)))
+		colors.append(Color(0.14, 0.2, 0.09).lerp(Color(0.22, 0.24, 0.12), _rng.randf()))
+	_multimesh(root, sm, sway_material(0.12 if windy else 0.05, 0.35, wet), xforms, colors, true)
+
+
+## Burning villages and wrecks beyond the map: the war goes on around this field.
+func _far_smoke(root: Node3D, fx) -> void:
+	if fx == null:
+		return
+	for p in [Vector3(230.0, 0.0, 140.0), Vector3(-260.0, 0.0, -110.0), Vector3(190.0, 0.0, -230.0)]:
+		var holder := Node3D.new()
+		root.add_child(holder)
+		holder.position = p
+		var col: CPUParticles3D = fx._smoke(Color(0.16, 0.15, 0.14, 0.6), 2.2)
+		col.scale_amount_min = 6.0
+		col.scale_amount_max = 10.0
+		col.lifetime = 24.0
+		col.initial_velocity_min = 3.0
+		col.initial_velocity_max = 5.0
+		col.gravity = Vector3(1.2, 0.4, 0.3)
+		col.emission_sphere_radius = 4.0
+		col.preprocess = 24.0
+		holder.add_child(col)

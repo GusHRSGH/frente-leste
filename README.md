@@ -66,6 +66,16 @@ Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cober
 - **Duas fazendas em ruínas** nas cristas, carcaças de veículos e postes ao longo da estrada.
 - O mapa é espelhado: os dois lados têm exatamente o mesmo terreno.
 
+## Clima, luz e som
+
+- **Quatro opções de clima** em Nova batalha → Clima: *Fim de tarde* (sol baixo dourado, sombras longas, grilos), *Manhã com névoa* (neblina que vai levantando ao longo de uns 5 minutos), *Chuva* (céu fechado, terreno molhado e brilhante, barulho de chuva) e *Sorteado* (padrão: cada partida cai num diferente).
+- **O clima mexe no jogo**: na névoa os soldados enxergam ~55% da distância normal no começo (vai subindo até ~95% quando a névoa abre); na chuva, ~75%. Vale pros dois lados, e pra IA também.
+- **Som ambiente em camadas**: vento, passarinhos (que calam quando o tiroteio começa e voltam depois da calma), grilos no fim de tarde, e uma **frente distante** com tiros de artilharia e rajadas de metralhadora bem longe, pra lembrar que a guerra não é só ali.
+- **Tiro de longe soa diferente**: a mais de ~110 m da câmera o tiro chega abafado e grave, como "estalo + eco"; perto é seco e alto, com eco nas paredes.
+- **Efeitos**: explosão com bola de fogo, coluna de fumaça e anel de poeira; a **cratera fica** no chão (as últimas 160 ficam); fogo e fumaça de tanque queimando; colunas de fumaça no horizonte.
+- **Mapa mais vivo**: capim, flores, pedras e arbustos que balançam com o vento, e o trigal ondulando. Isso é **só visual**: não bloqueia bala, nem visão, nem movimento (quem esconde de verdade continua sendo o trigal e o bosque).
+- Oclusão de ambiente (SSAO) liga com Sombras em "Alta" nas Opções.
+
 ## Como ler a tela
 
 - **Anel embaixo dos teus soldados:** verde normal, amarelo suprimido, laranja **pinned** (preso no chão), vermelho em pânico ou recuando.
@@ -123,6 +133,9 @@ Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cober
 - As animações são procedurais e simples (sem ossos nem captura de movimento); o mergulho ainda é um deslizar agachado.
 - Por enquanto só um modo (pelotão contra pelotão) e um mapa; a captura de pontos com reforços e o mapa de 500 m vêm na próxima fatia.
 - A tradução do registro de eventos é feita por modelos de frase: se aparecer alguma linha em inglês no meio do português, é frase que escapou do dicionário (`data/lang/pt.json`).
+- O som é todo sintetizado pelo próprio jogo (não tem gravação). Eu conferi por espectrograma, mas não consigo ouvir: se algo soar estranho, me fala.
+- As capturas de tela foram feitas num renderizador de software; numa placa de vídeo de verdade a luz e a névoa podem ficar um pouco diferentes.
+- Sem cercas de madeira por enquanto: ficariam atravessando soldados e dando a falsa impressão de cobertura.
 - Não tem vozes gravadas ainda, então não tem volume de voz nas opções.
 - A batalha ao fundo do menu é uma batalha de verdade e pesa igual a uma partida; em PC fraco, desliga em Opções → Vídeo.
 - Mapa fixo (o procedural vem no Marco 5). A vila do centro é a mesma do protótipo anterior.

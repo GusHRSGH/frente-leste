@@ -194,6 +194,8 @@ func _page_battle(watch: bool) -> void:
 				set_desc.call(i))))
 		set_desc.call(int(_form["difficulty"]))
 		_body.add_child(desc)
+	_body.add_child(UiKit.field(L.t("Weather"), UiKit.choice_row([L.t("Random"), L.t("Evening"), L.t("Misty morning"), L.t("Rain")], int(_form.get("weather", 0)),
+		func(i): _form["weather"] = i)))
 	_body.add_child(UiKit.field(L.t("Squads per side"), UiKit.choice_row(["1", "2", "3"], int(_form["squads"]) - 1,
 		func(i): _form["squads"] = i + 1)))
 	_body.add_child(UiKit.field(L.t("Tanks"), UiKit.choice_row([L.t("Yes"), L.t("No")], 0 if _form["tanks"] else 1,
