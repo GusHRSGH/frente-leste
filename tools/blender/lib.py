@@ -117,18 +117,128 @@ class Part:
                 loop[self.uv].uv = uv
         return f
 
-    def finish(self, smooth_angle=50.0):
+    def finish(self, smooth_angle=50.0, origin=None, box_uv=0.0, recalc=True):
+        """origin: a game-frame pivot; the object is placed there with its vertices relative
+        to it (geometry is still given in absolute game coordinates).
+        box_uv: if > 0, faces of materials named Paint* get box-projected UVs (metres * box_uv)."""
+        if box_uv > 0.0:
+            for f in self.bm.faces:
+                if not self.mats[f.material_index].name.startswith("Paint"):
+                    continue
+                n = f.normal if f.normal.length > 0 else None
+                if n is None:
+                    f.normal_update()
+                    n = f.normal
+                ax = max(range(3), key=lambda i: abs(n[i]))
+                for loop in f.loops:
+                    co = loop.vert.co
+                    if ax == 0:
+                        uv = (co.y, co.z)
+                    elif ax == 1:
+                        uv = (co.x, co.z)
+                    else:
+                        uv = (co.x, co.y)
+                    loop[self.uv].uv = (uv[0] * box_uv, uv[1] * box_uv)
         me = bpy.data.meshes.new(self.name)
-        bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
+        if recalc:
+            bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
+        if origin is not None:
+            o = P(*origin)
+            bmesh.ops.translate(self.bm, vec=(-o[0], -o[1], -o[2]), verts=self.bm.verts)
         self.bm.to_mesh(me)
         self.bm.free()
         for m in self.mats:
             me.materials.append(m)
         ob = bpy.data.objects.new(self.name, me)
         bpy.context.scene.collection.objects.link(ob)
+        if origin is not None:
+            ob.location = P(*origin)
         mod = ob.modifiers.new("smooth", "EDGE_SPLIT")
         mod.split_angle = math.radians(smooth_angle)
         return ob
+
+
+def hull(part, pts, mat):
+    """A convex solid around the given game-frame points (armour plates, turrets), flat-shaded."""
+    before = set(part.bm.faces)
+    vs = [part.bm.verts.new(P(*p)) for p in pts]
+    res = bmesh.ops.convex_hull(part.bm, input=vs, use_existing_faces=False)
+    junk = [g for g in res["geom_interior"] + res["geom_unused"] if isinstance(g, bmesh.types.BMVert)]
+    if junk:
+        bmesh.ops.delete(part.bm, geom=junk, context="VERTS")
+    new = [f for f in part.bm.faces if f not in before]
+    # Merge the coplanar triangles back into whole plates.
+    bmesh.ops.dissolve_limit(part.bm, angle_limit=math.radians(0.5), verts=[],
+                             edges=list({e for f in new for e in f.edges}), delimit=set())
+    k = part.slot(mat)
+    for f in part.bm.faces:
+        if f not in before:
+            f.material_index = k
+            f.smooth = False
+
+
+def lathe(part, prof, c, mat, seg=24):
+    """Revolve a profile [(radius, x_offset), ...] around an axis parallel to game X through c."""
+    rings = []
+    for r, dx in prof:
+        if r < 1e-5:
+            rings.append([part.bm.verts.new(P(c[0] + dx, c[1], c[2]))])
+            continue
+        ring = []
+        for k in range(seg):
+            a = math.tau * k / seg
+            ring.append(part.bm.verts.new(P(c[0] + dx, c[1] + math.cos(a) * r, c[2] + math.sin(a) * r)))
+        rings.append(ring)
+    for i in range(len(rings) - 1):
+        r0, r1 = rings[i], rings[i + 1]
+        for k in range(seg):
+            k1 = (k + 1) % seg
+            if len(r0) == 1 and len(r1) == 1:
+                continue
+            if len(r0) == 1:
+                part.face([r0[0], r1[k], r1[k1]], mat)
+            elif len(r1) == 1:
+                part.face([r0[k], r1[0], r0[k1]], mat)
+            else:
+                part.face([r0[k], r1[k], r1[k1], r0[k1]], mat,
+                          [(i / len(rings), k / seg), (i / len(rings) + 0.1, k / seg),
+                           (i / len(rings) + 0.1, (k + 1) / seg), (i / len(rings), (k + 1) / seg)])
+
+
+def paint_image(name, base, size=512, seed=1, chips=0.012, mottle=0.08):
+    """Worn single-colour paint: broad mottling, fine grain, small chips showing dark primer and steel."""
+    rnd = random.Random(seed)
+    img = bpy.data.images.new(name, size, size, alpha=False)
+    px = [0.0] * (size * size * 4)
+    chip_mask = [0.0] * (size * size)
+    for _ in range(int(size * size * chips / 30)):
+        cx, cy = rnd.randrange(size), rnd.randrange(size)
+        rr = rnd.uniform(0.8, 3.2)
+        for dy in range(-4, 5):
+            for dx in range(-4, 5):
+                if dx * dx + dy * dy * rnd.uniform(0.6, 1.6) <= rr * rr:
+                    chip_mask[((cy + dy) % size) * size + (cx + dx) % size] = 1.0
+    for j in range(size):
+        v = j / size
+        for i in range(size):
+            u = i / size
+            m = (_noise1(u * 5.0 + 13.1 * math.floor(v * 5.0), seed) - 0.5) * 0.5 \
+                + (_noise1(v * 7.0 + u * 3.0, seed + 2) - 0.5) * 0.6 \
+                + (_noise1(u * 61.0 + v * 59.0, seed + 4) - 0.5) * 0.25
+            k = 1.0 + m * mottle * 2.0
+            streak = (_noise1(u * 140.0, seed + 6) - 0.5) * 0.05
+            o = (j * size + i) * 4
+            ch = chip_mask[j * size + i]
+            for c in range(3):
+                col = base[c] * (k + streak)
+                if ch:
+                    col = 0.09 if c < 2 else 0.085
+                px[o + c] = max(0.0, col)
+            px[o + 3] = 1.0
+    img.pixels = px
+    img.file_format = "PNG"
+    img.pack()
+    return img
 
 
 def section(cx, top, bottom, hw, n=12, sq=0.35):

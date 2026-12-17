@@ -23,6 +23,28 @@ var _black: StandardMaterial3D
 var _metal: StandardMaterial3D
 var _wheel_r := 0.35
 
+const WeaponMesh = preload("res://scripts/units/weapon_mesh.gd")
+const HQ_DIR := "res://assets/models/vehicles/"
+
+## Detailed models (Blender .glb, "Soldier detail: Detailed"): the hull pitches on its
+## suspension, every road wheel follows the ground and the tracks are real links.
+var hq := false
+var height_fn: Callable  # world point -> ground height, set by the tank before build()
+var body: Node3D  # hull, turret and stowage: pitches when braking and accelerating
+var _gear: Dictionary = {}
+var _wheels_hq := [[], []]  # per side: [{"mi", "z", "dy"}]
+var _ends_hq := [[], []]  # per side: [sprocket mi, idler mi]
+var _links := [[null, null], [null, null]]  # per side: [LinkA, LinkB] MultiMeshInstance3D
+var _track_s := [0.0, 0.0]  # how far each track has run
+var _wheel_a := [0.0, 0.0]
+var _last_speed := 0.0
+var _last_yaw := INF
+var _pitch := 0.0
+var _pitch_v := 0.0
+var _paint_mats: Array = []
+var _frame := 0
+static var _paint_shader: Shader
+
 
 func build(def: Dictionary, faction: Dictionary, number: int) -> void:
 	var c: Array = def["color"]
@@ -35,6 +57,9 @@ func build(def: Dictionary, faction: Dictionary, number: int) -> void:
 	_black = _mat(Color(0.03, 0.03, 0.03))
 	_metal = _mat(_c.darkened(0.05))
 	var kind: String = def.get("model", "pz38t")
+	if WeaponMesh.detail() >= 2 and def.has("gear") and ResourceLoader.exists(HQ_DIR + kind + ".glb"):
+		_build_hq(def, faction, number, kind)
+		return
 	var L: float = def["length"]
 	var W: float = def["width"]
 	var td: Dictionary = def["turret"]
@@ -51,6 +76,10 @@ func build(def: Dictionary, faction: Dictionary, number: int) -> void:
 			_tracks(def, 4, 0.41, false)
 			_hull_bt7(def)
 			_turret_conical(def, 0.64, 0.76, 0.6, 0.5)
+		"t34":
+			_tracks(def, 5, 0.415, false)
+			_hull_t34(def)
+			_turret_t34(def)
 		_:
 			_tracks(def, 4, 0.39, true)
 			_hull_pz38t(def)
@@ -194,6 +223,39 @@ func _hull_bt7(def: Dictionary) -> void:
 		_cyl(self, 0.1, 0.1, 0.5, Vector3(side * 0.35, hh - 0.2, L * 0.5 + 0.15), _dark, Vector3(PI / 2, 0, 0))
 
 
+## T-34 (code fallback for Normal/Basic detail): sloped glacis and sponsons, welded turret.
+func _hull_t34(def: Dictionary) -> void:
+	var L: float = def["length"]
+	var W: float = def["width"]
+	var hb: float = def["hull_bottom"]
+	var hh: float = def["hull_height"]
+	_box(self, Vector3(1.86, 0.6, L * 0.9), Vector3(0.0, hb + 0.3, 0.1), _lower)
+	_box(self, Vector3(2.2, hh - 0.98, 4.0), Vector3(0.0, (0.98 + hh) * 0.5, 0.3), _base)
+	for side in [-1.0, 1.0]:
+		_box(self, Vector3(0.06, 0.66, 4.9), Vector3(side * 1.28, 1.24, 0.1), _base, Vector3(0.0, 0.0, side * 0.7))
+	_box(self, Vector3(2.4, 0.06, 1.45), Vector3(0.0, 1.14, -2.33), _base, Vector3(-1.05, 0.0, 0.0))
+	_box(self, Vector3(1.86, 0.06, 0.62), Vector3(0.0, 0.6, -2.71), _lower, Vector3(0.92, 0.0, 0.0))
+	_box(self, Vector3(2.2, 0.06, 0.76), Vector3(0.0, 1.24, 2.58), _base, Vector3(0.82, 0.0, 0.0))
+	_box(self, Vector3(0.6, 0.06, 0.5), Vector3(-0.42, 1.2, -2.25), _dark, Vector3(-1.05, 0.0, 0.0))
+	_sphere(self, 0.13, Vector3(0.46, 1.12, -2.38), _dark)
+	_box(self, Vector3(1.2, 0.04, 1.2), Vector3(0.0, hh + 0.01, 1.42), _dark)
+
+
+func _turret_t34(def: Dictionary) -> void:
+	_tbox(Vector3(1.5, 0.8, 1.45), Vector3(0.0, 0.4, -0.08), _base)
+	_tbox(Vector3(1.15, 0.6, 0.6), Vector3(0.0, 0.48, 0.8), _base)
+	hatch = Node3D.new()
+	hatch.position = Vector3(-0.48, 0.82, 0.2)
+	turret.add_child(hatch)
+	var lid := _box(hatch, Vector3(0.96, 0.05, 0.82), Vector3(0.48, 0.0, 0.0), _base)
+	turret_parts.append(lid)
+	var l11: bool = def.get("gun_model", "") == "l11"
+	_gun(def, Vector3(0.0, 0.36, -0.62), 0.058, 2.2 if l11 else 3.05, Vector3(0.7, 0.5, 0.26))
+	if l11:
+		var buf := _cyl(gun, 0.1, 0.1, 0.6, Vector3(0.0, 0.15, -0.55), _base, Vector3(PI / 2, 0, 0))
+		turret_parts.append(buf)
+
+
 ## Conical Soviet turret (T-26 obr. 1939 / BT-7 obr. 1937) with its rear bustle.
 func _turret_conical(def: Dictionary, r_top: float, r_bot: float, h: float, bustle: float) -> void:
 	var cone := _tcyl(r_top, r_bot, h, Vector3(0.0, h * 0.5, 0.0), _base)
@@ -250,6 +312,10 @@ func _markings(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 		var half: float = s[0] * 0.5 + 0.02 if kind == "pz38t" else 0.75
 		l.position = Vector3(side * half, 0.36, 0.1)
 		l.rotation = Vector3(0.0, side * PI / 2, 0.0)
+		if hq:
+			# Painted on the sloped (30 degree) turret side.
+			l.position = Vector3(side * 0.8, 0.34, 0.1)
+			l.basis = Basis(Vector3.BACK, side * 0.52) * Basis(Vector3.UP, side * PI / 2)
 		turret.add_child(l)
 		number_labels.append(l)
 
@@ -275,11 +341,297 @@ func _commander(faction: Dictionary, def: Dictionary) -> void:
 	commander_fig.position = Vector3(p.x + 0.27 if def.get("model", "") == "pz38t" else 0.35, p.y + 0.12, 0.25 if def.get("model", "") == "pz38t" else 0.0)
 
 
+# ---------------------------------------------------------------- detailed model
+
+const PAINT_SHADER := """
+shader_type spatial;
+uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform vec3 tint = vec3(1.0);
+uniform float dust = 0.5;
+uniform float scorch = 0.0;
+instance uniform float base_y = 0.0;
+varying float vy;
+varying float up;
+void vertex() {
+	vy = VERTEX.y + base_y;
+	up = (MODEL_MATRIX * vec4(NORMAL, 0.0)).y;
+}
+void fragment() {
+	vec3 c = texture(tex, UV).rgb * tint;
+	vec3 dcol = vec3(0.44, 0.38, 0.27);
+	// Dust thickest low on the hull and on flat tops; a little everywhere.
+	float d = dust * (0.05 + 0.6 * smoothstep(1.2, 0.3, vy) + 0.25 * clamp(up, 0.0, 1.0));
+	c = mix(c, dcol, clamp(d, 0.0, 0.8));
+	float lum = dot(c, vec3(0.33));
+	vec3 burnt = mix(vec3(0.07, 0.06, 0.055), vec3(0.24, 0.12, 0.06), clamp(lum * 2.2, 0.0, 1.0));
+	c = mix(c, burnt, scorch);
+	ALBEDO = c;
+	ROUGHNESS = 0.82 + scorch * 0.15;
+}
+"""
+
+
+func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) -> void:
+	hq = true
+	_gear = def["gear"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = number * 7919 + kind.hash()
+	var scn: Node = (load(HQ_DIR + kind + ".glb") as PackedScene).instantiate()
+	var parts := {}
+	_collect(scn, parts)
+	var cache := {}
+	var dust := rng.randf_range(0.12, 0.5)
+	var tint := Color(1.0, 1.0, 1.0).lerp(Color(1.05, 1.02, 0.9), rng.randf())
+	body = Node3D.new()
+	add_child(body)
+	_part(body, parts, "Hull", Vector3.ZERO, cache, dust, tint)
+	turret = Node3D.new()
+	turret.position = parts["Turret"].position
+	body.add_child(turret)
+	turret_parts.append(_part(turret, parts, "Turret", Vector3.ZERO, cache, dust, tint, turret.position.y))
+	var gname := "Gun_" + String(def.get("gun_model", "f34"))
+	if not parts.has(gname):
+		for k in parts.keys():
+			if String(k).begins_with("Gun_"):
+				gname = k
+				break
+	gun = Node3D.new()
+	gun.position = parts[gname].position - turret.position
+	turret.add_child(gun)
+	turret_parts.append(_part(gun, parts, gname, Vector3.ZERO, cache, dust, tint, parts[gname].position.y))
+	hatch = Node3D.new()
+	hatch.position = parts["Hatch"].position - turret.position
+	turret.add_child(hatch)
+	turret_parts.append(_part(hatch, parts, "Hatch", Vector3.ZERO, cache, dust, tint, parts["Hatch"].position.y))
+	# Stowage: each tank carries its own mix.
+	for k in parts.keys():
+		if String(k).begins_with("Opt_") and rng.randf() < 0.5:
+			_part(body, parts, k, Vector3.ZERO, cache, dust, tint)
+	# Running gear.
+	var tx: float = _gear["track_x"]
+	var wy: float = _gear["wheel_y"]
+	for si in 2:
+		var side := -1.0 if si == 0 else 1.0
+		var tn := Node3D.new()
+		add_child(tn)
+		track_nodes[si] = tn
+		for z in _gear["wheels_z"]:
+			var mi := _part(tn, parts, "Wheel", Vector3(side * tx, wy, z), cache, dust, tint, wy)
+			_wheels_hq[si].append({"mi": mi, "z": float(z), "dy": 0.0})
+		var spd: Array = _gear["sprocket"]
+		var idl: Array = _gear["idler"]
+		_ends_hq[si] = [_part(tn, parts, "Sprocket", Vector3(side * tx, spd[1], spd[0]), cache, dust, tint, spd[1]),
+			_part(tn, parts, "Idler", Vector3(side * tx, idl[1], idl[0]), cache, dust, tint, idl[1])]
+		var n: int = int(_gear.get("links", 72))
+		for li in 2:
+			var src: MeshInstance3D = parts["LinkA" if li == 0 else "LinkB"]
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = src.mesh
+			mm.instance_count = n / 2
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.material_override = _hq_mat(src.mesh.surface_get_material(0), cache, dust, tint)
+			mmi.position = Vector3(side * tx, 0.0, 0.0)
+			tn.add_child(mmi)
+			_links[si][li] = mmi
+	scn.free()
+	_update_gear(0.0, true)
+	_markings(def, faction, number, kind)
+	_commander(faction, def)
+	commander_fig.position = Vector3(-0.22, 0.95, 0.25)
+	set_hatch_open(false)
+
+
+func _collect(n: Node, out: Dictionary) -> void:
+	if n is MeshInstance3D:
+		out[String(n.name)] = n
+	for ch in n.get_children():
+		_collect(ch, out)
+
+
+## A copy of one part of the glb, with this tank's own materials.
+func _part(parent: Node3D, parts: Dictionary, pname: String, at: Vector3, cache: Dictionary, dust: float,
+		tint: Color, base_y := 0.0) -> MeshInstance3D:
+	var src: MeshInstance3D = parts[pname]
+	var mi := MeshInstance3D.new()
+	mi.mesh = src.mesh
+	mi.position = at if at != Vector3.ZERO or pname == "Turret" or pname.begins_with("Gun_") or pname == "Hatch" else src.position
+	for i in src.mesh.get_surface_count():
+		mi.set_surface_override_material(i, _hq_mat(src.mesh.surface_get_material(i), cache, dust, tint))
+	parent.add_child(mi)
+	if base_y != 0.0 or pname == "Hull":
+		mi.set_instance_shader_parameter("base_y", base_y)
+	return mi
+
+
+func _hq_mat(m: Material, cache: Dictionary, dust: float, tint: Color) -> Material:
+	if m == null:
+		return null
+	if cache.has(m):
+		return cache[m]
+	var out: Material
+	if m.resource_name.begins_with("Paint") and m is BaseMaterial3D:
+		if _paint_shader == null:
+			_paint_shader = Shader.new()
+			_paint_shader.code = PAINT_SHADER
+		var sm := ShaderMaterial.new()
+		sm.shader = _paint_shader
+		sm.set_shader_parameter("tex", (m as BaseMaterial3D).albedo_texture)
+		sm.set_shader_parameter("dust", dust)
+		sm.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+		_paint_mats.append(sm)
+		out = sm
+	else:
+		var d: BaseMaterial3D = m.duplicate()
+		d.set_meta("base", d.albedo_color)
+		mats.append(d)
+		out = d
+	cache[m] = out
+	return out
+
+
+## Called every frame by the tank: track travel, wheel spin, suspension, hull pitch.
+func tick(delta: float, speed: float) -> void:
+	if not hq or delta <= 0.0:
+		return
+	var yaw := global_transform.basis.get_euler().y
+	var w := 0.0
+	if _last_yaw != INF:
+		w = wrapf(yaw - _last_yaw, -PI, PI) / delta
+	_last_yaw = yaw
+	var tx: float = _gear["track_x"]
+	# Left turn (w > 0): the left track slows, the right one speeds up.
+	var v := [speed - w * tx, speed + w * tx]
+	for si in 2:
+		if not track_broken_hq(si):
+			_track_s[si] += v[si] * delta
+			_wheel_a[si] += v[si] * delta
+	var acc := (speed - _last_speed) / delta
+	_last_speed = speed
+	var want := clampf(acc * 0.012, -0.045, 0.035)
+	_pitch_v += ((want - _pitch) * 45.0 - _pitch_v * 8.0) * delta
+	_pitch += _pitch_v * delta
+	body.transform = Transform3D(Basis(), Vector3(0.0, 0.9, 0.0)) * Transform3D(Basis(Vector3.RIGHT, _pitch), Vector3.ZERO) \
+		* Transform3D(Basis(), Vector3(0.0, -0.9, 0.0))
+	if not is_visible_in_tree():
+		return
+	# Far away nobody sees the links: update less often, and not at all past 140 m.
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var d := 0.0 if cam == null else cam.global_position.distance_to(global_position)
+	_frame += 1
+	if d > 140.0 or (d > 60.0 and _frame % 3 != 0):
+		return
+	_update_gear(delta * (1.0 if d <= 60.0 else 3.0), false)
+
+
+func track_broken_hq(si: int) -> bool:
+	var mmi: MultiMeshInstance3D = _links[si][0]
+	return mmi != null and not mmi.visible
+
+
+func _update_gear(delta: float, first: bool) -> void:
+	var r: float = _gear["wheel_r"]
+	var wy: float = _gear["wheel_y"]
+	var lt: float = _gear["link_t"]
+	var tx: float = _gear["track_x"]
+	var spd: Array = _gear["sprocket"]
+	var idl: Array = _gear["idler"]
+	var inv := global_transform.affine_inverse() if is_inside_tree() else Transform3D()
+	var k := 1.0 if first else clampf(delta * 14.0, 0.0, 1.0)
+	for si in 2:
+		var side := -1.0 if si == 0 else 1.0
+		var base := Basis(Vector3.UP, PI) if si == 0 else Basis()
+		var spin: float = _wheel_a[si] / r
+		var circles: Array = []  # [z, y, radius of the track's centre line]
+		circles.append([float(idl[0]), float(idl[1]), float(idl[2]) + lt * 0.5])
+		for wd in _wheels_hq[si]:
+			if is_inside_tree() and height_fn.is_valid():
+				var gp: Vector3 = global_transform * Vector3(side * tx, 0.0, wd["z"])
+				var g: float = height_fn.call(gp)
+				var ly: float = (inv * Vector3(gp.x, g, gp.z)).y
+				var want: float = clampf(ly + lt + r - wy, -0.1, 0.16)
+				wd["dy"] = lerpf(wd["dy"], want, k)
+			var mi: MeshInstance3D = wd["mi"]
+			mi.transform = Transform3D(base * Basis(Vector3.RIGHT, spin if si == 0 else -spin), Vector3(side * tx, wy + wd["dy"], wd["z"]))
+			circles.append([wd["z"], wy + wd["dy"], r + lt * 0.5])
+		circles.append([float(spd[0]), float(spd[1]), float(spd[2]) - 0.02 + lt * 0.5])
+		var ends: Array = _ends_hq[si]
+		ends[0].transform = Transform3D(base * Basis(Vector3.RIGHT, (_wheel_a[si] / float(spd[2])) * (1.0 if si == 0 else -1.0)),
+			Vector3(side * tx, spd[1], spd[0]))
+		ends[1].transform = Transform3D(base * Basis(Vector3.RIGHT, (_wheel_a[si] / float(idl[2])) * (1.0 if si == 0 else -1.0)),
+			Vector3(side * tx, idl[1], idl[0]))
+		_lay_links(si, circles)
+
+
+## Lay the links around the convex outline of the wheels (the track is under tension).
+func _lay_links(si: int, circles: Array) -> void:
+	var pts: Array = []
+	for c in circles:
+		for a in 20:
+			var ang := TAU * a / 20.0
+			pts.append(Vector2(c[0] + cos(ang) * c[2], c[1] + sin(ang) * c[2]))
+	var poly := Geometry2D.convex_hull(PackedVector2Array(pts))  # closed: last == first
+	var nseg := poly.size() - 1
+	if nseg < 3:
+		return
+	# Run the loop so that its bottom moves backwards (+Z) as the tank drives forward.
+	var lowest := 0
+	for i in nseg:
+		if poly[i].y < poly[lowest].y:
+			lowest = i
+	if (poly[lowest + 1] - poly[lowest]).x < 0.0:
+		poly.reverse()
+	var lens := PackedFloat32Array()
+	var total := 0.0
+	for i in nseg:
+		var l := poly[i].distance_to(poly[i + 1])
+		lens.append(l)
+		total += l
+	var centre := Vector2.ZERO
+	for i in nseg:
+		centre += poly[i]
+	centre /= nseg
+	var n: int = int(_gear.get("links", 72))
+	var pitch := total / n
+	var off := fposmod(_track_s[si], pitch * 2.0)
+	var mma: MultiMesh = _links[si][0].multimesh
+	var mmb: MultiMesh = _links[si][1].multimesh
+	var seg := 0
+	var seg_start := 0.0
+	for j in n:
+		var s := fposmod(j * pitch + off, total)
+		if s < seg_start:
+			seg = 0
+			seg_start = 0.0
+		while seg < nseg - 1 and s > seg_start + lens[seg]:
+			seg_start += lens[seg]
+			seg += 1
+		var a: Vector2 = poly[seg]
+		var b: Vector2 = poly[seg + 1]
+		var t := clampf((s - seg_start) / maxf(lens[seg], 1e-5), 0.0, 1.0)
+		var p := a.lerp(b, t)
+		var tan2 := (b - a).normalized()
+		var nrm := Vector2(-tan2.y, tan2.x)
+		if nrm.dot(centre - p) < 0.0:
+			nrm = -nrm
+		var zax := Vector3(0.0, tan2.y, tan2.x)
+		var yax := Vector3(0.0, nrm.y, nrm.x)
+		var xf := Transform3D(Basis(yax.cross(zax), yax, zax), Vector3(0.0, p.y, p.x))
+		if j % 2 == 0:
+			mma.set_instance_transform(j / 2, xf)
+		else:
+			mmb.set_instance_transform(j / 2, xf)
+
+
 # ---------------------------------------------------------------- runtime
 
 func set_hatch_open(open: bool, commander_alive := true) -> void:
 	if hatch != null:
-		hatch.rotation = Vector3(0.0, 0.0, 1.9 if open else 0.0)
+		if hq:
+			hatch.rotation = Vector3(-1.95 if open else 0.0, 0.0, 0.0)
+		else:
+			hatch.rotation = Vector3(0.0, 0.0, 1.9 if open else 0.0)
 	if commander_fig != null:
 		commander_fig.visible = open and commander_alive
 
@@ -299,6 +651,10 @@ func break_track(side: int) -> void:
 	var tn: Node3D = track_nodes[side]
 	if tn == null:
 		return
+	if hq:
+		for mmi in _links[side]:
+			mmi.visible = false
+		return
 	for ch in tn.get_children():
 		if ch is MeshInstance3D and ch.material_override == _track:
 			ch.visible = false
@@ -314,6 +670,8 @@ func repair_track(side: int) -> void:
 
 ## Burnt-out or knocked-out look.
 func scorch(amount: float) -> void:
+	for sm in _paint_mats:
+		sm.set_shader_parameter("scorch", amount)
 	for m in mats:
 		var base: Color = m.get_meta("base")
 		m.albedo_color = base.lerp(Color(0.13, 0.1, 0.08), amount)

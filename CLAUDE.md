@@ -138,6 +138,28 @@ Como funciona:
 - **Próximos do rodízio:** capacete M35, Mosin, túnica alemã, rosto, MP40, gimnastyorka...
   - Corpo e uniforme precisam do mesmo esqueleto de 39 ossos de `body_mesh.gd`, então ficam pra depois das primeiras armas.
 
+### Remodelagem dos tanques (questionário de dez/2026, a fazer)
+
+O usuário pediu "bem preciso". Decisões:
+- **Elenco (9 tanques):** os 4 atuais (Pz 38(t) C/E, T-26 obr. 1939, BT-7 obr. 1937) remodelados, mais Panzer III, T-34, KV-1, Panzer IV Ausf. E/F, Pz II e T-40/T-60.
+- **Variantes reais misturadas,** sorteadas na proporção de junho de 1941 (ex.: T-34 obr. 1940 com L-11 e obr. 1941 com F-34; Pz III com 3,7 cm e 5 cm).
+- **Tripulação:** comandante na escotilha com binóculo fora de combate; tripulantes saem pelas escotilhas reais quando atingido, às vezes em chamas. Usa os bonecos (`role: crew`).
+- **Esteiras:** elos individuais que andam e dobram na roda motriz; rodas sobem e descem com o terreno; o casco inclina ao frear e arrancar.
+- **Pintura:** histórica e gasta. Alemão Panzergrau, soviético 4BO; cruz, número tático, símbolo de divisão, slogans soviéticos; poeira, lama, tinta descascada.
+- **Dano:** furo de penetração ou marca de ricochete no ponto do impacto; peças que caem (esteira rompida, para-lamas, ferramentas, escotilha); carcaça queimada e torre arremessada.
+- **Equipamento externo:** kit fiel de fábrica e bagagem variada por tanque.
+- **Escopo:** só modelos e unidades (blindagem e canhão com dados reais, jogáveis e nos reforços). Dirigir na mão e painel continuam na Fatia 2.
+- Modelos pelo pipeline do Blender (ficha em `docs/modelos/` antes de cada um); o modelo em código continua como reserva nos detalhes Normal e Básico.
+
+**Feito: T-34** (obr. 1940 com L-11, `t34_40`, e obr. 1941 com F-34, `t34`; sorteio por `"variants"` no `vehicles.json`, resolvido em `main.spawn_tank`). Nos reforços soviéticos por 420.
+- `tools/blender/t34.py` gera `assets/models/vehicles/t34.glb` com peças separadas: Hull, Turret, Gun_f34/Gun_l11, Hatch, Wheel, Sprocket, Idler, LinkA/LinkB, Opt_* (carga sorteada). Lê rodas e esteira de `"gear"` no `vehicles.json`.
+- `tank_model.gd` `_build_hq`: monta as peças; `tick(delta, speed)` (chamado por `tank._update_visuals`) roda a esteira (72 elos em MultiMesh pelo contorno convexo das rodas), cada roda segue o chão via `height_fn`, e o `body` inclina ao frear/arrancar. Esteira mais lenta do lado de dentro na curva. Atualiza menos de longe e para acima de 140 m.
+- Pintura: shader `PAINT_SHADER` (textura gasta do Blender + poeira por altura e em cima + `scorch`).
+- Galeria: `G --path . -s tools/tank_gallery.gd -- out.png t34,t34_40 three_q|side|front|rear|top|close|track [velocidade] --detail=2`.
+- Teste: `--tanks=pz38t,pz38t|t34,t26` escolhe os tanques iniciais (alemães|soviéticos).
+- Corrigido junto: tanque que cortava caminho a 3,5 m do ponto da rota e ficava travado de frente pra um declive (ex.: a vaga soviética z −24 no village300).
+- Falta no T-34: comandante ainda é o boneco antigo; furo no ponto do impacto, peças caindo e esteira rompida caída ficam pra etapa de dano de todos os tanques.
+
 ### Fatias seguintes, já combinadas com o usuário
 
 - **Fatia 2:** dirigir tanque na mão; painel do tanque; Panzer III e T-34; fuzil anticarro; morteiro leve de 50 mm; artilharia fora do mapa e fumaça compradas com pontos de comando.

@@ -449,6 +449,12 @@ func squad_members(team: int, sq: int) -> Array:
 func _spawn_tanks(team: int) -> void:
 	var f: Dictionary = factions[FACTION_IDS[team]]
 	var kinds: Array = f.get("tanks", []).duplicate()
+	# Test flag: --tanks=GERMAN,IDS|SOVIET,IDS overrides the starting tanks.
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--tanks="):
+			var sides := a.get_slice("=", 1).split("|")
+			if sides.size() > team:
+				kinds = Array(sides[team].split(",", false))
 	if difficulty == 0 and team != player_team and kinds.size() > 1:
 		kinds.pop_back()  # easy: one enemy tank fewer
 	var n := kinds.size()
@@ -487,6 +493,15 @@ func _spawn_tanks(team: int) -> void:
 func spawn_tank(team: int, kind: String, z: float):
 	if not vehicle_defs.has(kind):
 		return null
+	# Real variants in their June 1941 proportions (e.g. T-34 with the F-34 or the L-11 gun).
+	var vars: Array = vehicle_defs[kind].get("variants", [])
+	if not vars.is_empty():
+		var r := randf()
+		for v in vars:
+			r -= float(v[1])
+			if r <= 0.0 and vehicle_defs.has(str(v[0])):
+				kind = str(v[0])
+				break
 	var f: Dictionary = factions[FACTION_IDS[team]]
 	var used := {}
 	var names: Array = []

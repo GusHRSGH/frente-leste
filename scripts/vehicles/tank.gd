@@ -837,7 +837,10 @@ func _drive(delta: float) -> void:
 		to.y = 0.0
 		var dist := to.length()
 		var last := path_index == path.size() - 1
-		if dist < (2.0 if last else 3.5):
+		# Cut the corner to the next point only if the straight line there is clear;
+		# otherwise drive on to this point first (or we nose into what the path went round).
+		var reached: bool = dist < 2.0 if last else (dist < 1.2 or (dist < 3.5 and battle.vgrid.segment_clear(global_position, path[path_index + 1])))
+		if reached:
 			path_index += 1
 			if path_index >= path.size():
 				stop()
@@ -1817,6 +1820,7 @@ func _build() -> void:
 	turret_shape.shape = tb
 	add_child(turret_shape)
 	model = TankModel.new()
+	model.height_fn = func(p: Vector3) -> float: return battle.terrain.h(p)
 	add_child(model)
 	model.build(def, faction, number)
 	_sync_turret_shape()
@@ -1866,6 +1870,7 @@ func set_seen(b: bool) -> void:
 func _update_visuals(_delta: float) -> void:
 	_sync_turret_shape()
 	model.set_aim(turret_yaw, gun_pitch)
+	model.tick(_delta, speed if state == "active" else 0.0)
 	var cdr_alive: bool = _crew_at("commander") != null and _crew_at("commander")["home"] == "commander"
 	if state == "active":
 		model.set_hatch_open(not buttoned, cdr_alive)

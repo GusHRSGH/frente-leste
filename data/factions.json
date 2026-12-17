@@ -521,6 +521,13 @@
 				"cost": 240,
 				"arrive": 45,
 				"tank": "bt7"
+			},
+			{
+				"id": "t34",
+				"name": "T-34",
+				"cost": 420,
+				"arrive": 60,
+				"tank": "t34"
 			}
 		],
 		"squad_name_fmt": "Section %d"
