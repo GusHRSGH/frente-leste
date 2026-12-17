@@ -29,6 +29,10 @@ var WOODS: Array = []
 
 ## Flat ground for buildings: centre and radius.
 var FLATS: Array = []
+## Sunflowers (taller than a man), orchards and side lanes, on the generated maps.
+var TALL: Array = []
+var ORCHARDS: Array = []
+var ROADS: Array = []
 var RIDGE_X := 95.0
 var layout: Dictionary = {}
 
@@ -56,6 +60,12 @@ func configure(map: Dictionary) -> void:
 		zmin = minf(zmin, rp.y)
 		zmax = maxf(zmax, rp.y)
 	_rav_z = Vector2(zmin - 60.0, zmax + 60.0)
+	TALL = map.get("sunflowers", [])
+	ORCHARDS = map.get("orchards", [])
+	ROADS = map.get("roads", [])
+	if map.has("flats"):
+		FLATS = map["flats"]
+		return
 	FLATS = [[Vector2(0, 0), 46.0]]
 	for f in map["farms"]:
 		FLATS.append([f, 13.0 if HALF < 200.0 else 19.0])
@@ -81,10 +91,76 @@ func generate(rng_seed: int) -> void:
 		craters.append([c, r, d])
 		craters.append([Vector2(-c.x, c.y), r, d])
 	_index_craters()
+	_index_flats()
+	_index_orchards()
 	heights.resize(N * N)
 	for iz in range(N):
 		for ix in range(N):
 			heights[iz * N + ix] = _raw(ix - HALF, iz - HALF)
+	_trench_zone = Rect2()
+	for t in layout.get("trenches", []):
+		_dig_trench(t[0], t[1])
+		for p in [t[0], t[1]]:
+			var q := Vector2(absf(p.x), p.y)
+			if _trench_zone.size == Vector2.ZERO:
+				_trench_zone = Rect2(q, Vector2(0.01, 0.01))
+			else:
+				_trench_zone = _trench_zone.expand(q)
+
+
+## A trench: a ditch ~1.3 m deep with the spoil thrown up on both lips.
+func _dig_trench(a: Vector2, b: Vector2) -> void:
+	var ix0 := clampi(floori(minf(a.x, b.x) - 3.0 + HALF), 0, N - 1)
+	var ix1 := clampi(ceili(maxf(a.x, b.x) + 3.0 + HALF), 0, N - 1)
+	var iz0 := clampi(floori(minf(a.y, b.y) - 3.0 + HALF), 0, N - 1)
+	var iz1 := clampi(ceili(maxf(a.y, b.y) + 3.0 + HALF), 0, N - 1)
+	var ab := b - a
+	for iz in range(iz0, iz1 + 1):
+		for ix in range(ix0, ix1 + 1):
+			var p := Vector2(ix - HALF, iz - HALF)
+			var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+			var d := p.distance_to(a + ab * t)
+			var i := iz * N + ix
+			if d < 1.6:
+				heights[i] = minf(heights[i], _raw(p.x, p.y) - 1.35 * (1.0 - smoothstep(0.55, 1.6, d)))
+			elif d < 2.8:
+				heights[i] = maxf(heights[i], _raw(p.x, p.y) + 0.35 * (1.0 - absf(d - 2.2) / 0.6))
+
+
+var _flat_cells := {}
+var _trench_zone := Rect2()  # |x|, z box round all trenches (they are mirrored)
+
+
+## Flat yards bucketed in 32 m cells, so each height sample checks only its neighbours.
+func _index_flats() -> void:
+	_flat_cells.clear()
+	for f in FLATS:
+		var c: Vector2 = f[0]
+		var reach := float(f[1]) + 16.0
+		for kx in range(floori((c.x - reach) / 32.0), floori((c.x + reach) / 32.0) + 1):
+			for kz in range(floori((c.y - reach) / 32.0), floori((c.y + reach) / 32.0) + 1):
+				var k := Vector2i(kx, kz)
+				if not _flat_cells.has(k):
+					_flat_cells[k] = []
+				_flat_cells[k].append(f)
+
+
+var _orch_cells := {}
+
+
+func _index_orchards() -> void:
+	_orch_cells.clear()
+	for r in ORCHARDS:
+		for kx in range(floori(r.position.x / 32.0), floori(r.end.x / 32.0) + 1):
+			for kz in range(floori(r.position.y / 32.0), floori(r.end.y / 32.0) + 1):
+				var k := Vector2i(kx, kz)
+				if not _orch_cells.has(k):
+					_orch_cells[k] = []
+				_orch_cells[k].append(r)
+
+
+func _flats_near(x: float, z: float) -> Array:
+	return _flat_cells.get(Vector2i(floori(x / 32.0), floori(z / 32.0)), [])
 
 
 func _raw(x: float, z: float) -> float:
@@ -93,7 +169,7 @@ func _raw(x: float, z: float) -> float:
 	var h := _noise_base(x, z)
 	var flat_w := 0.0
 	var flat_h := 0.0
-	for f in FLATS:
+	for f in _flats_near(x, z):
 		var d: float = Vector2(x, z).distance_to(f[0])
 		var r: float = f[1]
 		var w := 1.0 - smoothstep(r, r + 14.0, d)
@@ -122,7 +198,10 @@ func _noise_base(x: float, z: float) -> float:
 
 func _near_farm(c: Vector2) -> bool:
 	for i in range(1, FLATS.size()):
-		if c.distance_to(FLATS[i][0]) < 24.0:
+		if c.distance_to(FLATS[i][0]) < maxf(24.0, float(FLATS[i][1]) + 10.0):
+			return true
+	for r in ROADS:
+		if r.grow(4.0).has_point(c):
 			return true
 	return false
 
@@ -190,10 +269,31 @@ func on_ground(p: Vector3) -> Vector3:
 	return Vector3(p.x, height_at(p.x, p.z), p.z)
 
 
+## Is there a trench here (for the colour of the ground)?
+func _in_trench(x: float, z: float) -> bool:
+	if not _trench_zone.grow(3.0).has_point(Vector2(absf(x), z)):
+		return false
+	for t in layout.get("trenches", []):
+		var a: Vector2 = t[0]
+		var ab: Vector2 = t[1] - a
+		var p := Vector2(x, z)
+		var k := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		if p.distance_to(a + ab * k) < 2.6:
+			return true
+	return false
+
+
 func zone_at(x: float, z: float) -> String:
-	for i in range(1, FLATS.size()):
-		if Vector2(x, z).distance_to(FLATS[i][0]) < float(FLATS[i][1]) + 2.0:
+	var p2 := Vector2(x, z)
+	for r in _orch_cells.get(Vector2i(floori(x / 32.0), floori(z / 32.0)), []):
+		if r.has_point(p2):
+			return "orchard"
+	for f in _flats_near(x, z):
+		if float(f[1]) < 40.0 and p2.distance_to(f[0]) < float(f[1]) + 2.0:
 			return ""  # farmyard
+	for r in TALL:
+		if r.has_point(p2) and _ravine_dist(x, z) > 7.0 and absf(z) > 3.0:
+			return "tall"
 	for r in FIELDS:
 		if r.has_point(Vector2(x, z)) and _ravine_dist(x, z) > 7.0 and absf(z) > 3.0:
 			return "field"
@@ -212,70 +312,125 @@ func slope_at(x: float, z: float) -> float:
 	return s
 
 
+## The ground is drawn in square chunks, so a new crater only rebuilds the chunks it touches.
+const CHUNK := 50
+var colors := PackedColorArray()
+var _chunks := {}
+var _body: StaticBody3D
+var _hm: HeightMapShape3D
+
+
 func build(parent: Node3D) -> void:
-	var verts := PackedVector3Array()
-	var cols := PackedColorArray()
-	var uvs := PackedVector2Array()
-	var norms := PackedVector3Array()
-	var idx := PackedInt32Array()
-	verts.resize(N * N)
-	cols.resize(N * N)
-	uvs.resize(N * N)
-	norms.resize(N * N)
+	colors.resize(N * N)
 	for iz in range(N):
 		for ix in range(N):
-			var x := ix - HALF
-			var z := iz - HALF
+			colors[iz * N + ix] = _color(ix - HALF, iz - HALF)
+	material = StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 1.0
+	_body = StaticBody3D.new()
+	_body.name = "Terrain"
+	_body.collision_layer = MASK_WORLD
+	_body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	_hm = HeightMapShape3D.new()
+	_hm.map_width = N
+	_hm.map_depth = N
+	_hm.map_data = heights
+	shape.shape = _hm
+	_body.add_child(shape)
+	parent.add_child(_body)
+	var nc := ceili(float(N - 1) / CHUNK)
+	for cz in range(nc):
+		for cx in range(nc):
+			_build_chunk(Vector2i(cx, cz))
+
+
+func _build_chunk(k: Vector2i) -> void:
+	var x0 := k.x * CHUNK
+	var z0 := k.y * CHUNK
+	var x1 := mini(x0 + CHUNK, N - 1)
+	var z1 := mini(z0 + CHUNK, N - 1)
+	var w := x1 - x0 + 1
+	var d := z1 - z0 + 1
+	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	verts.resize(w * d)
+	cols.resize(w * d)
+	norms.resize(w * d)
+	for iz in range(z0, z1 + 1):
+		for ix in range(x0, x1 + 1):
 			var i := iz * N + ix
-			verts[i] = Vector3(x, heights[i], z)
-			cols[i] = _color(x, z)
-			uvs[i] = Vector2(x, z) * 0.1
+			var j := (iz - z0) * w + (ix - x0)
+			verts[j] = Vector3(ix - HALF, heights[i], iz - HALF)
+			cols[j] = colors[i]
 			var hl := heights[i - 1] if ix > 0 else heights[i]
 			var hr := heights[i + 1] if ix < N - 1 else heights[i]
 			var hd := heights[i - N] if iz > 0 else heights[i]
 			var hu := heights[i + N] if iz < N - 1 else heights[i]
-			norms[i] = Vector3(hl - hr, 2.0, hd - hu).normalized()
-	idx.resize((N - 1) * (N - 1) * 6)
-	var k := 0
-	for iz in range(N - 1):
-		for ix in range(N - 1):
-			var a := iz * N + ix
-			idx[k] = a
-			idx[k + 1] = a + 1
-			idx[k + 2] = a + N
-			idx[k + 3] = a + 1
-			idx[k + 4] = a + N + 1
-			idx[k + 5] = a + N
-			k += 6
+			norms[j] = Vector3(hl - hr, 2.0, hd - hu).normalized()
+	idx.resize((w - 1) * (d - 1) * 6)
+	var n := 0
+	for iz in range(d - 1):
+		for ix in range(w - 1):
+			var a := iz * w + ix
+			idx[n] = a
+			idx[n + 1] = a + 1
+			idx[n + 2] = a + w
+			idx[n + 3] = a + 1
+			idx[n + 4] = a + w + 1
+			idx[n + 5] = a + w
+			n += 6
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = norms
 	arrays[Mesh.ARRAY_COLOR] = cols
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mi := MeshInstance3D.new()
+	var mi: MeshInstance3D = _chunks.get(k)
+	if mi == null:
+		mi = MeshInstance3D.new()
+		mi.material_override = material
+		_body.add_child(mi)
+		_chunks[k] = mi
 	mi.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.0
-	mi.material_override = mat
-	material = mat
-	mi.name = "Terrain"
-	var body := StaticBody3D.new()
-	body.collision_layer = MASK_WORLD
-	body.collision_mask = 0
-	var shape := CollisionShape3D.new()
-	var hm := HeightMapShape3D.new()
-	hm.map_width = N
-	hm.map_depth = N
-	hm.map_data = heights
-	shape.shape = hm
-	body.add_child(shape)
-	body.add_child(mi)
-	parent.add_child(body)
+
+
+## A shell or grenade digs a crater: the ground sinks, a rim of earth is thrown up and
+## the soil around goes dark. Gameplay (feet, cover, rays) sees the new ground at once.
+## Returns false when the spot cannot change (outside the map).
+func deform(at: Vector3, radius: float, depth: float) -> bool:
+	if absf(at.x) > HALF - 2.0 or absf(at.z) > HALF - 2.0 or radius < 0.3:
+		return false
+	var reach := radius + 1.2
+	var ix0 := clampi(floori(at.x - reach + HALF), 0, N - 1)
+	var ix1 := clampi(ceili(at.x + reach + HALF), 0, N - 1)
+	var iz0 := clampi(floori(at.z - reach + HALF), 0, N - 1)
+	var iz1 := clampi(ceili(at.z + reach + HALF), 0, N - 1)
+	var c2 := Vector2(at.x, at.z)
+	for iz in range(iz0, iz1 + 1):
+		for ix in range(ix0, ix1 + 1):
+			var p := Vector2(ix - HALF, iz - HALF)
+			var d := p.distance_to(c2)
+			var i := iz * N + ix
+			if d < radius:
+				var k := 1.0 - (d / radius) * (d / radius)
+				heights[i] -= depth * k
+				colors[i] = colors[i].lerp(Color(0.10, 0.085, 0.065), 0.55 + 0.3 * k)
+			elif d < reach:
+				heights[i] += depth * 0.35 * (1.0 - (d - radius) / 1.2)
+				colors[i] = colors[i].lerp(Color(0.16, 0.13, 0.10), 0.4)
+	_hm.map_data = heights
+	var k0 := Vector2i(maxi(0, ix0 - 1) / CHUNK, maxi(0, iz0 - 1) / CHUNK)
+	var k1 := Vector2i(mini(N - 2, ix1 + 1) / CHUNK, mini(N - 2, iz1 + 1) / CHUNK)
+	for kz in range(k0.y, k1.y + 1):
+		for kx in range(k0.x, k1.x + 1):
+			_build_chunk(Vector2i(kx, kz))
+	return true
 
 
 func _color(x: float, z: float) -> Color:
@@ -284,6 +439,10 @@ func _color(x: float, z: float) -> Color:
 	var zone := zone_at(x, z)
 	if zone == "field":
 		c = C_FIELD.lerp(C_FIELD.darkened(0.15), 0.5 + n * 0.5)
+	elif zone == "tall":
+		c = Color(0.24, 0.21, 0.11).lerp(Color(0.2, 0.2, 0.1), 0.5 + n * 0.5)
+	elif zone == "orchard":
+		c = C_GRASS2.lerp(C_WOOD, 0.4)
 	elif zone == "wood":
 		c = C_WOOD
 	var flat_d := Vector2(x, z).length()
@@ -291,6 +450,11 @@ func _color(x: float, z: float) -> Color:
 		c = c.lerp(C_MUD, clampf((40.0 - flat_d) / 8.0, 0.0, 1.0))
 	if absf(z) < 2.2:
 		c = C_ROAD
+	for r in ROADS:
+		if r.has_point(Vector2(x, z)):
+			c = C_ROAD.lerp(C_MUD, 0.3 + 0.2 * n)
+	if _in_trench(x, z):
+		c = c.lerp(Color(0.2, 0.16, 0.11), 0.8)
 	var rd := _ravine_dist(x, z)
 	if rd < RAVINE_HALF_W - 2.0:
 		c = c.lerp(C_RAVINE, 0.7)

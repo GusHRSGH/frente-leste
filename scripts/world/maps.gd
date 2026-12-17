@@ -4,12 +4,14 @@ extends RefCounted
 ## only the western half is listed for pairs, and mirror() adds the eastern twin.
 ## Rect2 areas are (x0, z0, width, depth).
 
-const IDS := ["village300", "valley500"]
+const IDS := ["village300", "valley500", "ukr_village"]
 
 
-static func get_map(id: String) -> Dictionary:
+static func get_map(id: String, seed_v := 1941) -> Dictionary:
 	if id == "valley500":
 		return _valley()
+	if id == "ukr_village":
+		return UkrVillageGen.make(seed_v)
 	return _village()
 
 

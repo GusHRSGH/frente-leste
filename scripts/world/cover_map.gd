@@ -178,6 +178,8 @@ func find_cover(soldier, center: Vector3, radius: float, threats: Array, fallbac
 				continue
 			if battle.friend_near(soldier, cp.pos, 1.2):
 				continue
+			if battle.structures != null and battle.structures.is_hazard(cp.pos):
+				continue
 			var prot := protection(cp, ths)
 			if prot <= 0.0:
 				continue

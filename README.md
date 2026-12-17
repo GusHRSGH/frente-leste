@@ -70,6 +70,24 @@ Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cober
 - **Duas fazendas em ruínas** nas cristas, carcaças de veículos e postes ao longo da estrada.
 - O mapa é espelhado: os dois lados têm exatamente o mesmo terreno.
 
+## Vila ucraniana (400 m, nova a cada batalha)
+
+O terceiro mapa do menu é **gerado na hora**: cada partida sorteia uma vila diferente (mesmo tipo de lugar, arranjo novo). A metade leste é o espelho da oeste, então continua justo pros dois lados.
+
+- **Como é a vila:** uma rua de terra comprida com as chácaras dos dois lados. Cada uma tem a **khata** (casa caiada de barro, rodapé escuro, janelas pintadas com moldura entalhada e postigos, telhado grosso de palha), a **komora** (celeiro de toras), o **khliv** (estábulo de tábuas), palheiros, poço de alavanca, cerca de vime com portão e o pomar de cerejeira ou macieira no fundo. Algumas casas já estão em ruínas. Na praça do meio, a **igreja de madeira** com cúpulas e o soviete da vila. Ao sul, depois da ravina, o **kolkhoz** (estábulos de tijolo, trator abandonado, carroça); ao norte, uma **khutir** (fazenda isolada). Girassol e trigo nos campos, bosques nas bordas.
+- **Dentro das casas:** parede divisória com vão de porta, o **fogão de barro** com a boca e as panelas, o canto dos ícones com a toalha bordada (rushnyk), mesa, bancos, cama com travesseiros, baú. O **telhado some** quando a câmera chega perto, pra tu ver quem está lá dentro.
+- **Entrar na casa:** com soldados selecionados, clica com o botão direito **dentro** de uma casa. O grupo se espalha pelas janelas e portas e atira dali. Peitoril de janela dá pra pular (o soldado entra e sai pela janela).
+- **Destruição:** cada pedaço de parede, cerca, telhado e móvel tem vida própria.
+  - Bala fura e derruba tábua, vime e palha; parede de barro, toras e tijolo só caem com explosivo.
+  - Granada de canhão abre buraco na parede; granada de mão quebra cerca e parede fina.
+  - **Tanque passa por cima** de cerca, carroça, palheiro e arame e deixa tudo no chão.
+  - Caiu parede demais, o **telhado desaba** (e machuca quem está dentro). Os escombros viram monte que dá pra pular e que serve de cobertura.
+  - **Palha pega fogo:** molotov ou granada de canhão podem incendiar o telhado e o palheiro. O fogo espalha pras casas vizinhas, quem está dentro sai correndo, e no fim o telhado cai e sobram as paredes pretas.
+- **Crateras novas:** explosão em campo aberto **cava o chão de verdade**. A cratera vira cobertura (a IA usa), muda o caminho dos tanques e fica até o fim.
+- **Linhas de defesa:** cada lado tem uma trincheira em zigue-zague na sua crista, ninhos de MG com sacos de areia, um bunker de toras, arame farpado na frente e ouriços tchecos na estrada (só bloqueiam tanque).
+- **Girassol** esconde mais que trigo: agachado ou deitado lá dentro é quase impossível te ver. Pomar esconde um pouco.
+- Funciona nos dois modos (pelotão contra pelotão e captura com as cinco bandeiras: A kolkhoz, B khutir, C praça da igreja, D e E no espelho).
+
 ## Captura de pontos (Vale do rio, 500 m)
 
 A partida longa: **cinco bandeiras** (A a E), uns **25 minutos**.
@@ -154,10 +172,11 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
 - A tradução do registro de eventos é feita por modelos de frase: se aparecer alguma linha em inglês no meio do português, é frase que escapou do dicionário (`data/lang/pt.json`).
 - O som é todo sintetizado pelo próprio jogo (não tem gravação). Eu conferi por espectrograma, mas não consigo ouvir: se algo soar estranho, me fala.
 - As capturas de tela foram feitas num renderizador de software; numa placa de vídeo de verdade a luz e a névoa podem ficar um pouco diferentes.
-- Sem cercas de madeira por enquanto: ficariam atravessando soldados e dando a falsa impressão de cobertura.
+- Cerca de madeira só na vila gerada. Ela é de verdade: vime e tábua param pouca bala e quebram com tiro, então não confia nelas como cobertura.
 - Não tem vozes gravadas ainda, então não tem volume de voz nas opções.
 - A batalha ao fundo do menu é uma batalha de verdade e pesa igual a uma partida; em PC fraco, desliga em Opções → Vídeo.
-- Dois mapas fixos (o procedural vem no Marco 5). A vila do centro é a mesma nos dois.
+- Os dois mapas antigos continuam fixos e sem destruição (as casas deles são do sistema velho). Só a *Vila ucraniana* tem casa com interior, destruição e cratera nova.
+- Na vila gerada ainda não tem floresta bielorrussa, rio com ponte nem cidade pequena: são os próximos tipos de mapa. Também não tem hora do dia (noite, amanhecer) nem os modos ataque/defesa e travessia.
 - As ordens de grupo são de formação (linha, fila de pontos); ainda não tem ordem pronta do tipo "flanquear pela esquerda".
 
 ## Mods
@@ -172,7 +191,7 @@ Batalha IA contra IA sem janela, que imprime um resumo no final:
 godot --headless --path . --fixed-fps 30 -- --autobattle --seconds=480 --seed=1
 ```
 
-Outras opções depois do `--`: `--play-soviet` (jogar com os soviéticos), `--no-tanks` (só infantaria), `--test-armor` (tabela de penetração), `--test-at` (um tanque sozinho na frente dos soviéticos, pra testar molotov e carga), `--test-orders`, `--test-grenade`, `--test-rescue`, `--test-vault`, `--shots=10,20 --shot-dir=PASTA` (salva screenshots). Depuração: `--debug-tanks`, `--debug-shots`, `--debug-armor`, `--debug-clear`.
+Outras opções depois do `--`: `--play-soviet` (jogar com os soviéticos), `--no-tanks` (só infantaria), `--test-armor` (tabela de penetração), `--test-at` (um tanque sozinho na frente dos soviéticos, pra testar molotov e carga), `--test-orders`, `--test-grenade`, `--test-rescue`, `--test-vault`, `--test-structures` (na vila gerada: obus numa casa, incêndio, cratera, tanque na cerca e um grupo entrando na casa), `--map=ukr_village --map-seed=N` (escolhe a vila gerada número N), `--shots=10,20 --shot-dir=PASTA` (salva screenshots). Depuração: `--debug-tanks`, `--debug-shots`, `--debug-armor`, `--debug-clear`.
 
 Pra jogar pelo terminal sem passar pelo menu basta passar qualquer opção depois do `--` (o menu só aparece sem argumentos). Outras: `--difficulty=0|1|2`, `--squads=1|2|3`, `--spectator`, `--lang=pt|en`. Testes de interface (com janela): `--menu --menu-page=main|new|watch|options --menu-shot=SEGUNDOS --shot-dir=PASTA` fotografa o menu; `--menu --menu-auto=start` aperta "Começar" sozinho; `--ui-test=pause|options|report --shot-dir=PASTA` fotografa a pausa, as opções ou o relatório.
 

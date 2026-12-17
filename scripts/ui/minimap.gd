@@ -40,6 +40,15 @@ func _bake() -> void:
 			var dh: float = t.height_at(x - 1.5, z - 1.5) - t.height_at(x + 1.5, z + 1.5)
 			c = c.lightened(clampf(dh * 0.12, 0.0, 0.4)) if dh > 0.0 else c.darkened(clampf(-dh * 0.12, 0.0, 0.4))
 			img.set_pixel(ix, iy, c.lightened(0.15))
+	# Houses and barns of the generated maps, as dark roofs.
+	if battle.structures != null:
+		for b in battle.structures.buildings:
+			if b.footprint.size == Vector2.ZERO:
+				continue
+			var r: Rect2 = b.footprint.grow(0.6)
+			for iy in range(maxi(0, floori((r.position.y + _half) / step)), mini(RES, ceili((r.end.y + _half) / step))):
+				for ix in range(maxi(0, floori((r.position.x + _half) / step)), mini(RES, ceili((r.end.x + _half) / step))):
+					img.set_pixel(ix, iy, Color(0.36, 0.3, 0.24))
 	_tex = ImageTexture.create_from_image(img)
 
 

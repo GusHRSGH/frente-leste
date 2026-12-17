@@ -33,6 +33,13 @@ func build(parent: Node3D, nav_grid, ground) -> void:
 	terrain = ground
 	_rng.seed = 1941
 	base_y = 0.0
+	if str(terrain.layout.get("kind", "")) == "generated":
+		# The generated maps bring their own buildings (Structures); here only the
+		# woods, the fields and the telegraph line.
+		_rng.seed = int(terrain.layout.get("seed", 1941))
+		_outskirts()
+		_sunflowers()
+		return
 	_house(-12, -10, 9, 7, "south", ["west", "east", "north"], 3.0, C_PLASTER)
 	_house(10, 9, 7, 7, "north", ["south", "east", "west"], 3.0, C_PLASTER)
 	_house(2, -15, 7, 5, "west", [], 1.3, C_RUIN)
@@ -271,9 +278,60 @@ func _outskirts() -> void:
 		_at(w.x, w.z)
 		add_box(Vector3(w.x, 0.9, w.z), Vector3(4.0, 1.8, 2.0), C_WRECK)
 	var px: float = -terrain.HALF + 3.5
+	var pole_z := 3.5 if str(terrain.layout.get("kind", "")) != "generated" else 4.5
 	while px < terrain.HALF - 4.0:
 		if absf(px) > 44.0:
-			_at(px, 3.5)
-			add_box(Vector3(px, 3.0, 3.5), Vector3(0.25, 6.0, 0.25), C_TRUNK)
+			_at(px, pole_z)
+			add_box(Vector3(px, 3.0, pole_z), Vector3(0.25, 6.0, 0.25), C_TRUNK)
 		px += 25.0
 	base_y = 0.0
+
+
+## Sunflowers: taller than a man, heads turned east. They hide anyone who is not standing.
+func _sunflowers() -> void:
+	if terrain.TALL.is_empty():
+		return
+	var g := Geo.new()
+	var stem := Color(0.3, 0.38, 0.16)
+	g.cyl(Vector3.ZERO, 0.03, 1.0, stem, 4, 0.02)
+	for k in range(3):
+		var y := 0.3 + k * 0.22
+		var a := k * 2.1
+		var d := Vector3(cos(a), 0.0, sin(a))
+		var side := d.cross(Vector3.UP) * 0.12
+		g.quad_o(Vector3(0, y, 0), Vector3(0, y, 0) + d * 0.32 + side + Vector3(0, 0.05, 0), Vector3(0, y, 0) + d * 0.42 + Vector3(0, -0.04, 0), Vector3(0, y, 0) + d * 0.3 - side, Vector3.UP, Color(0.26, 0.36, 0.13))
+	var head := Vector3(0.08, 1.02, 0.0)
+	var face := Basis(Vector3(0, 0, 1), -PI * 0.5 + 0.35)  # tilted, facing +x (east)
+	g.cyl(head - face * Vector3(0, 0.02, 0), 0.2, 0.05, Color(0.85, 0.66, 0.12), 9, -1.0, face)
+	g.cyl(head, 0.11, 0.06, Color(0.24, 0.16, 0.08), 8, -1.0, face)
+	var mesh := g.to_mesh()
+	var xforms: Array[Transform3D] = []
+	var cols: Array[Color] = []
+	for r in terrain.TALL:
+		var x1: float = r.position.x
+		while x1 < r.end.x:
+			var z1: float = r.position.y
+			while z1 < r.end.y:
+				var x := x1 + _rng.randf_range(-0.3, 0.3)
+				var z := z1 + _rng.randf_range(-0.3, 0.3)
+				if terrain.zone_at(x, z) == "tall":
+					var hh := _rng.randf_range(1.5, 2.1)
+					var b := Basis(Vector3.UP, _rng.randf_range(-0.35, 0.35)).scaled(Vector3(hh, hh, hh))
+					xforms.append(Transform3D(b, Vector3(x, terrain.height_at(x, z) - 0.05, z)))
+					cols.append(Color(1, 1, 1).darkened(_rng.randf() * 0.2))
+				z1 += 0.85
+			x1 += 0.85
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, cols[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = Scenery.new().sway_material(0.06, 0.0, false)
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = 260.0
+	root.add_child(mmi)

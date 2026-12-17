@@ -132,6 +132,10 @@ O usuário pediu: "animações para os bonecos, mais estilo Defilade". As 30 res
   - Modos: captura, ataque e defesa, escaramuça e travessia (tomar ou explodir a ponte).
   - Hora do dia: amanhecer, dia, entardecer ou noite, sorteada ou escolhida no menu.
   - **PC do usuário é médio** (GTX 1650 / RX 570). Detalhe e destruição precisam de LOD e de opções de gráfico baixo.
+  - **Feito na 1ª rodada (dez/2026):** mapa `ukr_village` (vila ucraniana 400 m, gerada por seed, metade oeste espelhada). Casas com interior, telhado que some de perto, destruição por peça, fogo na palha, crateras que deformam o terreno, ordem de guarnecer casa (botão direito dentro dela), trincheiras, girassol.
+    - Código: `scripts/world/gen/ukr_village_gen.gd` (planta), `scripts/world/structures/` (`structures.gd` gerente, `building.gd`, `piece_body.gd`, `geo.gd` primitivas, `ukr_build.gd` construtores).
+    - Teste: `--map=ukr_village --map-seed=N --test-structures`.
+    - Falta: floresta, rio com ponte, cidade; hora do dia; modos ataque/defesa e travessia; os mapas antigos não usam o sistema novo.
 
 ## Arquitetura (o essencial)
 
@@ -165,7 +169,7 @@ O usuário pediu: "animações para os bonecos, mais estilo Defilade". As 30 res
   - `scripts/core/capture.gd`: modo captura.
 - **Mundo:**
   - `scripts/world/`: terreno (`terrain.gd`, com mapa de alturas e `height_at`), nav_grid, cover_map, village (casas e muros), scenery, weather.
-  - Mapas em `scripts/world/maps.gd` (`MapDefs`: village300, valley500).
+  - Mapas em `scripts/world/maps.gd` (`MapDefs`: village300, valley500, ukr_village gerado). `battle.structures` (Structures) existe em todo mapa, mas só tem peças no gerado.
 - **Dados:** `data/weapons.json`, `factions.json`, `vehicles.json`, `grenades.json`, `lang/pt.json`.
 - **UI:** `scripts/ui/` (hud, capture_ui, minimap, unit_cards, options_panel, overlay, ui_kit).
 - **Traduções:**

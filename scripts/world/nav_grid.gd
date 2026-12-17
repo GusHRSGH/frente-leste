@@ -10,6 +10,42 @@ var astar := AStarGrid2D.new()
 ## Cells holding a low wall: passable (soldiers climb over) but nobody stands there.
 ## Value is the axis the wall runs along ("x" or "z").
 var vault := {}
+## How many obstacles cover each cell, so a destroyed one only frees the cell when
+## nothing else stands there. Cells closed by the ground itself are kept apart.
+var _solid_n := {}
+var _vault_n := {}
+var _terrain_solid := {}
+var _terrain_weight := {}
+## Obstacles a tank simply drives over (fences, wire, sandbags, low walls): counted so
+## the tanks' own grid can leave those cells open.
+var _soft_n := {}
+## Cells only tanks cannot cross (anti-tank obstacles): men walk between the beams.
+var tank_block := {}
+
+
+func soft_box(center: Vector3, size: Vector3, delta: int) -> void:
+	for c in box_cells(center, size):
+		var n := int(_soft_n.get(c, 0)) + delta
+		if n > 0:
+			_soft_n[c] = n
+		else:
+			_soft_n.erase(c)
+
+
+func tank_block_box(center: Vector3, size: Vector3, delta: int) -> void:
+	for c in box_cells(center, size):
+		var n := int(tank_block.get(c, 0)) + delta
+		if n > 0:
+			tank_block[c] = n
+		else:
+			tank_block.erase(c)
+
+
+## Is there something here a tank cannot drive through?
+func hard_for_tanks(c: Vector2i) -> bool:
+	if tank_block.has(c):
+		return true
+	return int(_solid_n.get(c, 0)) + int(_vault_n.get(c, 0)) - int(_soft_n.get(c, 0)) > 0
 
 
 func _init(half := 150.0) -> void:
@@ -58,49 +94,102 @@ func is_walkable_world(p: Vector3) -> bool:
 	return is_walkable(world_to_cell(p))
 
 
-## Marks every cell overlapped by the box footprint as solid.
-func block_box(center: Vector3, size: Vector3) -> void:
+## The cells a box footprint overlaps.
+func box_cells(center: Vector3, size: Vector3) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
 	var min_x := center.x - size.x * 0.5 - ORIGIN.x
 	var max_x := center.x + size.x * 0.5 - ORIGIN.x
 	var min_z := center.z - size.z * 0.5 - ORIGIN.y
 	var max_z := center.z + size.z * 0.5 - ORIGIN.y
 	var eps := 0.02
-	for cx in range(floori(min_x + eps), ceili(max_x - eps)):
-		for cz in range(floori(min_z + eps), ceili(max_z - eps)):
+	for cx in range(floori(min_x + eps), maxi(floori(min_x + eps) + 1, ceili(max_x - eps))):
+		for cz in range(floori(min_z + eps), maxi(floori(min_z + eps) + 1, ceili(max_z - eps))):
 			var c := Vector2i(cx, cz)
 			if in_bounds(c):
-				astar.set_point_solid(c, true)
+				out.append(c)
+	return out
+
+
+## Marks every cell overlapped by the box footprint as solid.
+func block_box(center: Vector3, size: Vector3) -> void:
+	for c in box_cells(center, size):
+		_solid_n[c] = int(_solid_n.get(c, 0)) + 1
+		astar.set_point_solid(c, true)
+
+
+## An obstacle is gone (destroyed): its cells open again unless something else is there.
+func unblock_box(center: Vector3, size: Vector3) -> void:
+	for c in box_cells(center, size):
+		var n := int(_solid_n.get(c, 0)) - 1
+		if n > 0:
+			_solid_n[c] = n
+			continue
+		_solid_n.erase(c)
+		if not _terrain_solid.has(c):
+			astar.set_point_solid(c, false)
+			if vault.has(c):
+				astar.set_point_weight_scale(c, 3.0)
 
 
 ## A low wall: crossing it costs extra time, so paths only climb when it saves a detour.
 func vault_box(center: Vector3, size: Vector3) -> void:
-	var min_x := center.x - size.x * 0.5 - ORIGIN.x
-	var max_x := center.x + size.x * 0.5 - ORIGIN.x
-	var min_z := center.z - size.z * 0.5 - ORIGIN.y
-	var max_z := center.z + size.z * 0.5 - ORIGIN.y
-	var eps := 0.02
 	var axis := "x" if size.x >= size.z else "z"
-	for cx in range(floori(min_x + eps), ceili(max_x - eps)):
-		for cz in range(floori(min_z + eps), ceili(max_z - eps)):
-			var c := Vector2i(cx, cz)
-			if in_bounds(c) and not astar.is_point_solid(c):
-				vault[c] = axis
-				astar.set_point_weight_scale(c, 3.0)
+	for c in box_cells(center, size):
+		_vault_n[c] = int(_vault_n.get(c, 0)) + 1
+		if not astar.is_point_solid(c):
+			vault[c] = axis
+			astar.set_point_weight_scale(c, 3.0)
+
+
+func unvault_box(center: Vector3, size: Vector3) -> void:
+	for c in box_cells(center, size):
+		var n := int(_vault_n.get(c, 0)) - 1
+		if n > 0:
+			_vault_n[c] = n
+			continue
+		_vault_n.erase(c)
+		vault.erase(c)
+		astar.set_point_weight_scale(c, float(_terrain_weight.get(c, 1.0)))
 
 
 ## Steep ground: cliffs block, slopes cost extra (climbing out of the ravine is slow).
 func apply_terrain(terrain) -> void:
 	for x in range(SIZE.x):
 		for y in range(SIZE.y):
-			var c := Vector2i(x, y)
-			if astar.is_point_solid(c):
+			apply_terrain_cell(terrain, Vector2i(x, y))
+
+
+## The ground changed here (a new crater): redo the slope rules for these cells.
+func apply_terrain_area(terrain, center: Vector3, radius: float) -> void:
+	var cc := world_to_cell(center)
+	var r := ceili(radius)
+	for dx in range(-r, r + 1):
+		for dy in range(-r, r + 1):
+			var c := cc + Vector2i(dx, dy)
+			if not in_bounds(c):
 				continue
-			var p := cell_to_world(c)
-			var s: float = terrain.slope_at(p.x, p.z)
-			if s > 1.25:
-				astar.set_point_solid(c, true)
-			elif not vault.has(c) and s > 0.25:
-				astar.set_point_weight_scale(c, 1.0 + s * 2.5)
+			if _terrain_solid.has(c):
+				_terrain_solid.erase(c)
+				if not _solid_n.has(c):
+					astar.set_point_solid(c, false)
+			_terrain_weight.erase(c)
+			if not vault.has(c):
+				astar.set_point_weight_scale(c, 1.0)
+			apply_terrain_cell(terrain, c)
+
+
+func apply_terrain_cell(terrain, c: Vector2i) -> void:
+	if astar.is_point_solid(c):
+		return
+	var p := cell_to_world(c)
+	var s: float = terrain.slope_at(p.x, p.z)
+	if s > 1.25:
+		_terrain_solid[c] = true
+		astar.set_point_solid(c, true)
+	elif s > 0.25:
+		_terrain_weight[c] = 1.0 + s * 2.5
+		if not vault.has(c):
+			astar.set_point_weight_scale(c, 1.0 + s * 2.5)
 
 
 func nearest_walkable(c: Vector2i) -> Vector2i:

@@ -139,7 +139,11 @@ func _physics_process(delta: float) -> void:
 
 
 func _he_burst(p: Vector3, skip) -> void:
-	var he: Dictionary = ammo_def.get("he", {"damage": 120.0, "radius": 5.0, "suppress_radius": 12.0})
+	var he: Dictionary = ammo_def.get("he", {"damage": 120.0, "radius": 5.0, "suppress_radius": 12.0}).duplicate()
+	# Against walls a shell does far more than a grenade: it is the gun's job.
+	he["struct_power"] = caliber * 13.0
+	he["struct_radius"] = 2.2 + caliber / 30.0
+	he["fire"] = 0.3
 	battle.blast(p + Vector3(0.0, 0.1, 0.0), he, team, shooter, skip)
 
 

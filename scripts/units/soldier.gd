@@ -230,6 +230,11 @@ func concealment_factor() -> float:
 			f *= [0.9, 0.55, 0.3][posture]
 		"wood":
 			f *= 0.6
+		"tall":
+			# Sunflowers are taller than a man: only a standing soldier shows his head.
+			f *= [0.6, 0.3, 0.2][posture]
+		"orchard":
+			f *= 0.7
 	return f
 
 
@@ -919,6 +924,8 @@ func _react_to_grenade(g) -> void:
 			if score > best_score:
 				best_score = score
 				best = p
+	if best != null:
+		_keep_order()
 	if best != null and order_move(best, false, false):
 		diving = true
 	else:
@@ -1049,6 +1056,7 @@ func _avoid_tanks() -> bool:
 			for dist in [5.0, 3.5]:
 				var p: Vector3 = global_position + side * dist
 				if battle.grid.is_walkable_world(p) and battle.grid.segment_clear(global_position, p):
+					_keep_order()
 					if order_move(p, false, false):
 						diving = true
 						return true
@@ -1358,6 +1366,15 @@ func _speed() -> float:
 	if wounded:
 		v *= 0.6
 	return v
+
+
+## Jumping aside (a tank, a grenade) must not cancel where he was going: the
+## destination goes back on the route and he carries on once he is up again.
+func _keep_order() -> void:
+	if is_moving() and not diving:
+		var dest: Vector3 = pending_cover.pos if pending_cover != null else path[path.size() - 1]
+		if waypoints.is_empty() or (waypoints[0] as Vector3).distance_to(dest) > 0.5:
+			waypoints.push_front(dest)
 
 
 func _arrived() -> void:

@@ -51,6 +51,8 @@ var sun: DirectionalLight3D
 signal battle_finished
 var MAP_HALF := 150.0
 var map_id := "village300"
+var map_seed := -1  # generated maps: which village (--map-seed=N, else random)
+var structures: Structures
 var mode := "skirmish"
 var capture: Capture = null
 var squad_labels := [{}, {}]
@@ -103,6 +105,9 @@ var _drag_start := Vector2.ZERO
 var _space: PhysicsDirectSpaceState3D
 var test_orders := false
 var test_grenade := false
+var test_structures := false
+var _st_step := 0
+var _st_house: Building = null
 var test_rescue := false
 var test_vault := false
 var test_waypoints := false
@@ -158,6 +163,8 @@ func _ready() -> void:
 			mode = a.get_slice("=", 1)
 		elif a.begins_with("--map="):
 			map_id = a.get_slice("=", 1)
+		elif a.begins_with("--map-seed="):
+			map_seed = int(a.get_slice("=", 1))
 		elif a.begins_with("--weather="):
 			weather_choice = int(a.get_slice("=", 1))
 		elif a.begins_with("--squads="):
@@ -174,6 +181,8 @@ func _ready() -> void:
 			test_grenade = true
 		elif a == "--test-rescue":
 			test_rescue = true
+		elif a == "--test-structures":
+			test_structures = true
 		elif a == "--test-vault":
 			test_vault = true
 		elif a == "--test-waypoints":
@@ -207,16 +216,25 @@ func _ready() -> void:
 	world_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world_root)
 	_setup_environment()
-	map_def = MapDefs.get_map(map_id)
+	if map_seed < 0 and map_id == "ukr_village":
+		map_seed = randi() % 1000000
+	map_def = MapDefs.get_map(map_id, map_seed)
 	MAP_HALF = float(map_def["half"])
 	SPAWN_X = float(map_def["spawn_x"])
 	LANES = map_def["lanes"]
 	terrain = Terrain.new()
 	terrain.configure(map_def)
-	terrain.generate(1941)
+	terrain.generate(1941 if not map_def.has("seed") else map_seed)
 	terrain.build(world_root)
 	grid = NavGrid.new(MAP_HALF)
 	Village.new().build(world_root, grid, terrain)
+	structures = Structures.new()
+	world_root.add_child(structures)
+	structures.setup(self, grid, terrain, map_seed)
+	if map_def.has("plan"):
+		structures.dig_craters = true
+		UkrBuild.new().build_plan(structures, terrain, map_def["plan"], map_seed)
+		log_event("Map: generated village, seed %d (%d buildings and fences)" % [map_seed, structures.buildings.size()])
 	vgrid = _build_vehicle_grid()
 	grid.apply_terrain(terrain)
 	units_root = Node3D.new()
@@ -520,7 +538,7 @@ func _build_vehicle_grid():
 	for x in range(vg.SIZE.x):
 		for y in range(vg.SIZE.y):
 			var c := Vector2i(x, y)
-			if not (grid.astar.is_point_solid(c) or grid.vault.has(c)):
+			if not grid.hard_for_tanks(c):
 				continue
 			for dx in range(-r, r + 1):
 				for dy in range(-r, r + 1):
@@ -532,21 +550,50 @@ func _build_vehicle_grid():
 	for x in range(vg.SIZE.x):
 		for y in range(vg.SIZE.y):
 			var c := Vector2i(x, y)
-			if x < 3 or y < 3 or x >= vg.SIZE.x - 3 or y >= vg.SIZE.y - 3:
-				vg.astar.set_point_solid(c, true)
-				continue
 			if vg.astar.is_point_solid(c):
 				continue
-			var p: Vector3 = vg.cell_to_world(c)
-			if terrain.zone_at(p.x, p.z) == "wood":
-				vg.astar.set_point_solid(c, true)
-				continue
-			var sl: float = terrain.slope_at(p.x, p.z)
-			if sl > 0.55:
-				vg.astar.set_point_solid(c, true)
-			elif sl > 0.12:
-				vg.astar.set_point_weight_scale(c, 1.0 + sl * 5.0)
+			_vehicle_cell_rules(vg, c)
 	return vg
+
+
+## Map edge, woods and steep slopes, for one cell of the tanks' grid.
+func _vehicle_cell_rules(vg, c: Vector2i) -> void:
+	if c.x < 3 or c.y < 3 or c.x >= vg.SIZE.x - 3 or c.y >= vg.SIZE.y - 3:
+		vg.astar.set_point_solid(c, true)
+		return
+	var p: Vector3 = vg.cell_to_world(c)
+	if terrain.zone_at(p.x, p.z) == "wood":
+		vg.astar.set_point_solid(c, true)
+		return
+	var sl: float = terrain.slope_at(p.x, p.z)
+	if sl > 0.55:
+		vg.astar.set_point_solid(c, true)
+	elif sl > 0.12:
+		vg.astar.set_point_weight_scale(c, 1.0 + sl * 5.0)
+
+
+## Something was destroyed or the ground changed: redo the tanks' grid around it.
+func refresh_vehicle_grid(center: Vector3, radius: float) -> void:
+	var cc: Vector2i = vgrid.world_to_cell(center)
+	var r := ceili(radius)
+	for dx in range(-r, r + 1):
+		for dy in range(-r, r + 1):
+			var c: Vector2i = cc + Vector2i(dx, dy)
+			if not vgrid.in_bounds(c):
+				continue
+			vgrid.astar.set_point_solid(c, false)
+			vgrid.astar.set_point_weight_scale(c, 1.0)
+			var blocked := false
+			for ox in range(-2, 3):
+				for oy in range(-2, 3):
+					if ox * ox + oy * oy > 5:
+						continue
+					if grid.hard_for_tanks(c + Vector2i(ox, oy)):
+						blocked = true
+			if blocked:
+				vgrid.astar.set_point_solid(c, true)
+			else:
+				_vehicle_cell_rules(vgrid, c)
 
 
 func active_tanks(team: int) -> Array:
@@ -770,6 +817,8 @@ func _physics_process(delta: float) -> void:
 		_command(camera_rig.cam.unproject_position(Vector3(-15.0, 0.0, 2.0)))
 		Input.warp_mouse(camera_rig.cam.unproject_position(Vector3(-19.0, 0.0, 6.0)))
 		print("[test] ordered %d soldiers; moving: %d" % [selected.size(), selected.filter(func(x): return x.is_moving()).size()])
+	if test_structures:
+		_structures_test()
 	if test_grenade and not _orders_sent and sim_time > 0.5:
 		_orders_sent = true
 		var s0 = active_soldiers(player_team)[3]
@@ -1442,6 +1491,13 @@ func _finish_autobattle() -> void:
 		print("capture: flags %s| VP %.0f / %.0f | CP %.0f / %.0f | bought %d / %d | squads %d / %d | tanks %d / %d" % [fl,
 			capture.vp[0], capture.vp[1], capture.cp[0], capture.cp[1], capture.bought[0], capture.bought[1],
 			team_squads[0], team_squads[1], active_tanks(0).size(), active_tanks(1).size()])
+	if structures != null and structures.dig_craters:
+		var burnt := 0
+		for b in structures.buildings:
+			if b.burnt:
+				burnt += 1
+		print("structures: pieces destroyed %d | roofs collapsed %d | burnt %d | craters %d" % [
+			structures.destroyed_pieces, structures.collapsed_houses, burnt, structures.craters_dug])
 	print("winner: %s" % (team_name(winner) if winner >= 0 else "none (time limit)"))
 	get_tree().quit()
 
@@ -1678,6 +1734,10 @@ func command_world(point: Vector3, queue := false, line_a = null, line_b = null)
 			veh.append(x)
 		else:
 			men.append(x)
+	if not queue and line_a == null and not men.is_empty() and _garrison(men, point):
+		men = []
+		if veh.is_empty():
+			return
 	var slots: Dictionary = formation(men, veh, point, queue, line_a, line_b)
 	fx.move_marker(terrain.on_ground(point))
 	for u in slots.keys():
@@ -1691,6 +1751,113 @@ func command_world(point: Vector3, queue := false, line_a = null, line_b = null)
 			u.order_move(goal, false, true)
 		else:
 			u.order_move(goal, true, true)
+
+
+## --test-structures: shell a house, set one on fire, dig a crater, run over a fence and
+## put a squad into a house; prints what happened.
+func _structures_test() -> void:
+	var houses: Array = structures.buildings.filter(func(b): return b.has_interior and b.kind == "khata")
+	houses.sort_custom(func(a, b): return a.centre().distance_to(Vector3(-40, 0, 0)) < b.centre().distance_to(Vector3(-40, 0, 0)))
+	if houses.size() < 3:
+		return
+	if _st_step == 0 and sim_time > 1.0:
+		_st_step = 1
+		var h0: Building = houses[0]
+		var wall := h0.centre() + Vector3(0.0, 1.2, h0.footprint.size.y * 0.5 * signf(-h0.centre().z if h0.centre().z != 0.0 else 1.0))
+		var he := {"damage": 300.0, "radius": 6.0, "suppress_radius": 14.0, "struct_power": 76.0 * 13.0, "struct_radius": 2.2 + 76.0 / 30.0, "fire": 0.0}
+		var before := structures.destroyed_pieces
+		blast(wall, he, 1, null)
+		print("[test] shell on house at %s: %d pieces destroyed" % [str(h0.centre()), structures.destroyed_pieces - before])
+		var h1: Building = houses[1]
+		structures.ignite(h1)
+		print("[test] house at %s burning: %s" % [str(h1.centre()), h1.burning])
+		var open := Vector3(-30.0, 0.0, -150.0)
+		open.y = terrain.h(open)
+		var y0: float = terrain.h(open)
+		blast(open + Vector3(0, 0.1, 0), he, 1, null)
+		print("[test] crater: ground %.2f -> %.2f, craters %d" % [y0, terrain.h(open), structures.craters_dug])
+		# A fence crushed by a tank driving along x.
+		var fences: Array = structures.buildings.filter(func(b): return b.kind == "fence")
+		var f0: Building = fences[0]
+		var alive := f0.pieces.filter(func(p): return p["alive"]).size()
+		var fc: Vector3 = f0.pieces[0]["c"]
+		structures.crush(Transform3D(Basis(), fc), 3.0, 1.5)
+		print("[test] fence crushed: %d -> %d pieces" % [alive, f0.pieces.filter(func(p): return p["alive"]).size()])
+		# Garrison the house nearest the first squad.
+		var men: Array = active_soldiers(player_team).filter(func(s): return s.squad_id == active_soldiers(player_team)[0].squad_id)
+		var target: Building = null
+		for b in structures.buildings:
+			if b.has_interior and b.kind == "khata" and b != h1 and (target == null or b.centre().distance_to(men[0].global_position) < target.centre().distance_to(men[0].global_position)):
+				target = b
+		_st_house = target
+		for s in men:
+			s.hold_position = true  # in autobattle the squad AI would move them on
+		print("[test] garrison %d men into house at %s: %s" % [men.size(), str(target.centre()), _garrison(men, target.centre())])
+	if _st_step == 1 and sim_time > 75.0:
+		_st_step = 2
+		var inside := soldiers.filter(func(s): return s.is_active() and _st_house.contains(s.global_position)).size()
+		print("[test] after 75 s: %d men inside the house; burning %d; pieces destroyed %d" % [inside, structures._burning.size(), structures.destroyed_pieces])
+
+
+## An order to a point inside a house: the men spread to its windows and doors.
+## Returns false when the point is not in a house with room inside.
+func _garrison(men: Array, point: Vector3) -> bool:
+	var b: Building = structures.building_at(point) if structures != null else null
+	if b == null or not b.has_interior or b.burning or cover == null:
+		return false
+	var spots: Array = []
+	for cp in cover.by_cell.values():
+		var cc: Vector2i = grid.world_to_cell(cp.pos)
+		if b.contains(cp.pos) and grid.is_walkable(cc) and not grid.is_vault(cc):
+			var owner = cp.reserved_by
+			if owner != null and is_instance_valid(owner) and owner.is_active() and not men.has(owner):
+				continue
+			spots.append(cp)
+	if spots.is_empty():
+		return false
+	# Spread out: take the spots in turn, each as far as possible from those taken.
+	var picked: Array = []
+	spots.sort_custom(func(a, c): return a.pos.distance_to(point) < c.pos.distance_to(point))
+	picked.append(spots[0])
+	while picked.size() < mini(men.size(), spots.size()):
+		var best = null
+		var best_d := -1.0
+		for cp in spots:
+			if picked.has(cp):
+				continue
+			var d := INF
+			for q in picked:
+				d = minf(d, cp.pos.distance_to(q.pos))
+			if d > best_d:
+				best_d = d
+				best = cp
+		picked.append(best)
+	# More men than windows: the rest stand on free floor inside.
+	var floor_cells: Array = []
+	var r := b.footprint
+	for cz in range(floori(r.position.y) + 1, ceili(r.end.y) - 1):
+		for cx in range(floori(r.position.x) + 1, ceili(r.end.x) - 1):
+			var c: Vector2i = grid.world_to_cell(Vector3(cx + 0.5, 0.0, cz + 0.5))
+			if grid.is_walkable(c) and not grid.is_vault(c):
+				var wp: Vector3 = grid.cell_to_world(c)
+				if b.contains(wp) and not picked.any(func(q): return q.pos.distance_to(wp) < 1.0):
+					floor_cells.append(wp)
+	floor_cells.sort_custom(func(a, c): return a.distance_to(b.centre()) < c.distance_to(b.centre()))
+	fx.move_marker(terrain.on_ground(point))
+	for i in range(men.size()):
+		var s = men[i]
+		s.focus_target = null
+		s.waypoints.clear()
+		var ok := false
+		if i < picked.size():
+			ok = s.move_to_cover(picked[i], true)
+		if not ok and not floor_cells.is_empty():
+			var k: int = (i * 3) % floor_cells.size()
+			ok = s.order_move(terrain.on_ground(floor_cells[k]), false, true)
+		if not ok:
+			s.order_move(picked[i % picked.size()].pos, false, true)
+	log_event("%d men take up positions in the house" % men.size())
+	return true
 
 
 ## Where each unit of an order goes. Returns {unit: point}.
@@ -1841,6 +2008,11 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 	var out := [0, 0]
 	fx.explosion(p)
 	sound.play("explosion", p, 6.0)
+	# Walls, fences and roofs; a crater in open ground.
+	var spow := float(gd.get("struct_power", float(gd.get("damage", 180.0)) * 0.9))
+	structures.blast(p, spow, float(gd.get("struct_radius", radius * 0.4)), float(gd.get("fire", 0.04)))
+	if p.y - terrain.h(p) < 0.8:
+		structures.crater(p, spow)
 	for t in tanks:
 		if t != skip_tank:
 			t.blast_hit(p, gd, thrower)
@@ -2020,6 +2192,8 @@ func molotov_burst(g, collider, p: Vector3) -> void:
 	if hit_tank != null:
 		hit_tank.molotov_hit(p, thrower)
 	var gp: Vector3 = terrain.on_ground(p)
+	# Thatch and hay catch at once; a burning house is no place to stay.
+	structures.blast(p, 1.0, 3.0, 0.9)
 	fx.fire_patch(gp if hit_tank == null else p, life)
 	fire_zones.append({"pos": gp, "r": float(gd.get("radius", 2.5)), "until": sim_time + life, "team": g.team})
 

@@ -178,21 +178,22 @@ func _page_main() -> void:
 func _page_battle(watch: bool) -> void:
 	_body.add_child(UiKit.label(L.t("Watch AI against AI") if watch else L.t("New battle"), 24, UiKit.C_TEXT))
 	var mode_i := 1 if str(_form.get("mode", "platoon")) == "capture" else 0
-	var map_i := 1 if str(_form.get("map", "village300")) == "valley500" else 0
+	var map_i := maxi(0, MapDefs.IDS.find(str(_form.get("map", "village300"))))
 	var mode_desc := UiKit.label("", 14, UiKit.C_DIM)
 	mode_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mode_desc.custom_minimum_size = Vector2(560, 0)
 	var set_mode_desc := func(i: int):
 		mode_desc.text = L.t(["Wipe out or rout the enemy platoon.",
 			"Five flags. Hold more flags than the enemy and its victory points bleed away. Flags earn command points for reinforcements. About 25 minutes."][i])
-	var map_row := UiKit.choice_row([L.t("Village on the ridge (300 m)"), L.t("River valley (500 m)")], map_i,
+	var map_row := UiKit.choice_row([L.t("Village on the ridge (300 m)"), L.t("River valley (500 m)"),
+		L.t("Ukrainian village (400 m, new every battle)")], map_i,
 		func(i): _form["map"] = MapDefs.IDS[i])
 	var modes := UiKit.choice_row([L.t("Platoon against platoon"), L.t("Capture points")], mode_i,
 		func(i):
 			_form["mode"] = ["platoon", "capture"][i]
 			set_mode_desc.call(i)
 			# The long battle is made for the big map: switch to it (it can be changed back).
-			if i == 1 and str(_form.get("map", "")) != "valley500":
+			if i == 1 and str(_form.get("map", "")) == "village300":
 				_form["map"] = "valley500"
 				(map_row.get_child(1) as Button).button_pressed = true)
 	set_mode_desc.call(mode_i)
