@@ -423,6 +423,29 @@ func fire_patch(p: Vector3, life: float) -> void:
 	tw.tween_callback(holder.queue_free)
 
 
+## A smoke shell's cloud: a dozen big soft puffs of white-grey smoke low over the ground,
+## drifting slowly downwind and thinning out towards the end of its life. (Big sprites of
+## their own size: the scale of a CPUParticles3D particle does not reach a billboard.)
+func smoke_screen(p: Vector3, life: float, radius: float) -> void:
+	var mat := _soft_mat(Color(0.88, 0.88, 0.85, 0.72), false)
+	# Puffs seen from above cut into the ground: fade them out where they touch it.
+	mat.proximity_fade_enabled = true
+	mat.proximity_fade_distance = 4.0
+	var drift := Vector3(0.25, 0.03, 0.08)
+	for i in range(12):
+		var qm := QuadMesh.new()
+		var size := radius * randf_range(1.1, 1.7)
+		qm.size = Vector2(size, size)
+		var m := MeshInstance3D.new()
+		m.mesh = qm
+		m.material_override = mat
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+		var off := Vector3(randfn(0.0, radius * 0.4), randf_range(0.3, 0.8) * radius * 0.5, randfn(0.0, radius * 0.4))
+		m.global_position = p + off
+		var l := life * randf_range(0.8, 1.05)
+		_items.append({"node": m, "life": l, "life0": l, "vel": drift * randf_range(0.6, 1.4), "grow": 0.004, "keep_vel": true})
+
 func move_marker(p: Vector3) -> void:
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.5
@@ -448,7 +471,8 @@ func _process(delta: float) -> void:
 			n.scale += Vector3(g, g, g) * delta
 		if it.has("life0"):
 			# Puffs slow down as they spread, and fade out over their life.
-			it["vel"] = v * (1.0 - minf(0.9, delta * 1.2))
+			if not it.has("keep_vel"):
+				it["vel"] = v * (1.0 - minf(0.9, delta * 1.2))
 			var age := clampf(1.0 - it["life"] / float(it["life0"]), 0.0, 1.0)
 			n.transparency = age * age
 		keep.append(it)

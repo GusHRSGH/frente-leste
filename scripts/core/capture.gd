@@ -299,7 +299,8 @@ func _ai_buy(team: int) -> void:
 	if cat.is_empty():
 		return
 	if _ai_wish[team] == null:
-		var weights := {"rifle": 3.0, "assault": 2.0, "mg": 2.0, "sniper": 0.8, "medics": 0.8}
+		var weights := {"rifle": 3.0, "assault": 2.0, "mg": 2.0, "sniper": 0.8, "medics": 0.8, "mortar": 0.9,
+			"atr": 0.4 + 0.5 * tank_count(1 - team)}
 		var total := 0.0
 		var pick: Array = []
 		for item in cat:

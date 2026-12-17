@@ -127,7 +127,32 @@ ui = {
 "SURRENDERED": "RENDIDO", "DOWN - BEING HELPED": "CAÍDO - SENDO SOCORRIDO", "RESCUE": "SOCORRO",
 "DAZED": "ATORDOADO", "GRENADE!": "GRANADA!", "FALLING BACK": "RECUANDO", "NO AMMO": "SEM MUNIÇÃO",
 "TAKING AMMO": "PEGANDO MUNIÇÃO", "SUPPRESSED": "SUPRIMIDO", "RELOADING": "RECARREGANDO", "WOUNDED": "FERIDO",
-# tank status (exact)
+# fatia 2: driving a tank, the panel, AT rifle, mortar, fire support
+"You command %s": "Você comanda o %s",
+"%s is out of action": "%s está fora de combate",
+"Load %s": "Carregar %s",
+"Select one of your tanks first": "Selecione um dos seus tanques primeiro",
+"gun destroyed": "canhão destruído", "loading": "carregando", "out of ammunition": "sem munição",
+"Drive the selected tank": "Dirigir o tanque selecionado",
+"Artillery and smoke": "Artilharia e fumaça",
+"WASD drive  mouse aim  LMB fire  RMB sight  wheel zoom  1-%d round  %s/ESC leave":
+ "WASD dirigir  mouse mira  botão esq. atira  botão dir. luneta  roda zoom  1-%d munição  %s/ESC sair",
+"FIRE": "FOGO", "ok": "ok", "changing seats": "trocando de posto", "READY": "PRONTO", "magazine %d": "carregador %d",
+"%s  coax %d": "%s  coaxial %d", "reverse": "ré", "stopped": "parado", "ahead": "à frente", "immobilised": "imobilizado",
+"Fire support (%s)": "Apoio de fogo (%s)",
+"Then click the target. An officer must see it.": "Depois clique no alvo. Um oficial precisa enxergá-lo.",
+"%s: click the target (right click cancels)": "%s: clique no alvo (botão direito cancela)",
+"Lands about %d s after the call": "Cai uns %d s depois do pedido",
+"%s: the battery is laying the guns": "%s: a bateria está apontando as peças",
+"%s: correcting from the ranging round": "%s: corrigindo pelo tiro de regulação",
+"%s: firing, %d rounds left": "%s: atirando, faltam %d disparos",
+"%s: shot, over": "%s: disparo, câmbio",
+"Fire mission cancelled": "Missão de fogo cancelada",
+"no officer can see that spot": "nenhum oficial enxerga esse ponto",
+"a fire mission is already under way": "já há uma missão de fogo em andamento",
+"no officer left to call it in": "não sobrou oficial para pedir o fogo",
+"%s artillery and smoke (an officer must see the target)": "%s artilharia e fumaça (um oficial precisa ver o alvo)",
+"%s drive the selected tank (WASD, mouse aims, RMB sight)": "%s dirigir o tanque selecionado (WASD, mouse mira, botão dir. luneta)",# tank status (exact)
 "ABANDONED": "ABANDONADO", "ON FIRE": "EM CHAMAS", "TRACK OFF": "LAGARTA SOLTA", "ENGINE DEAD": "MOTOR MORTO",
 "engine hit": "motor atingido", "TRANSMISSION": "TRANSMISSÃO", "GUN DESTROYED": "CANHÃO DESTRUÍDO",
 "gun damaged": "canhão danificado", "TURRET JAMMED": "TORRE TRAVADA", "no driver": "sem motorista",
@@ -146,7 +171,9 @@ log = {
 "Time is up.": "O tempo acabou.",
 "%s win.": "Vitória: {0}.",
 "Draw.": "Empate.",
-# status patterns
+"You take command of %s": "Você assume o comando do {0}",
+"%s calls in %s": "{0} pede {1}",
+"%s: fire mission, %d rounds": "{0}: missão de fogo, {1} disparos",# status patterns
 "DOWN, bleeding (%ds)": "CAÍDO, sangrando ({0}s)",
 "DOWN - %ds": "CAÍDO - {0}s",
 "Running to help %s": "Correndo para ajudar {0}",
@@ -270,7 +297,12 @@ words = {
 "M24 Stielhandgranate": "uma M24", "RGD-33": "uma RGD-33",
 "rifleman": "fuzileiro", "mg": "metralh.", "assistant": "auxiliar", "officer": "oficial", "medic": "padioleiro",
 "sniper": "franco-atirador", "crew": "tripulante",
-"ammo": "munição", "radio_set": "rádio", "transmission": "transmissão", "gunsight": "mira",
+"AT rifle team": "Equipe de fuzil anticarro", "Light mortar": "Morteiro leve",
+"8 cm mortar barrage": "barragem de morteiro 8 cm", "10.5 cm barrage": "barragem de 10,5 cm",
+"82 mm mortar barrage": "barragem de morteiro 82 mm", "122 mm barrage": "barragem de 122 mm", "Smoke screen": "cortina de fumaça",
+"atr": "fuzil AC", "mortar": "morteiro", "the bullet": "a bala",
+"too close for the mortar": "perto demais para o morteiro", "out of mortar range": "fora do alcance do morteiro",
+"no mortar rounds left": "sem granadas de morteiro","ammo": "munição", "radio_set": "rádio", "transmission": "transmissão", "gunsight": "mira",
 }
 for part in ["hull", "turret"]:
     pp = {"hull": "casco", "turret": "torre"}[part]

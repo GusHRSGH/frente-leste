@@ -41,7 +41,7 @@ func setup(b, who, from: Vector3, vel: Vector3, kind: String, am: Dictionary, ca
 	_excl.append(who.get_rid())
 	_mesh = MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.09, 0.09, 2.2)
+	bm.size = Vector3(0.09, 0.09, 2.2) if cal >= 20.0 else Vector3(0.035, 0.035, 1.4)
 	_mesh.mesh = bm
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -50,6 +50,20 @@ func setup(b, who, from: Vector3, vel: Vector3, kind: String, am: Dictionary, ca
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
 	_orient()
+
+
+## A mortar bomb: no tracer, a long flight up and down, and a whistle on the way in.
+var _mortar := false
+var _whistled := false
+
+
+func make_mortar() -> void:
+	_mortar = true
+	life = 40.0
+	var m: StandardMaterial3D = _mesh.material_override
+	m.albedo_color = Color(0.16, 0.17, 0.14)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	(_mesh.mesh as BoxMesh).size = Vector3(0.06, 0.06, 0.25)
 
 
 func current_pen() -> float:
@@ -81,9 +95,15 @@ func _physics_process(delta: float) -> void:
 	var to := from + velocity * delta
 	var q := PhysicsRayQueryParameters3D.create(from, to, mask, _excl)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if _mortar and velocity.y < 0.0 and not _whistled:
+		var ground: float = battle.terrain.height_at(to.x, to.z)
+		if from.y - ground < absf(velocity.y) * 1.6:
+			_whistled = true
+			battle.sound.play("whistle", Vector3(to.x, ground + 6.0, to.z), -4.0)
 	if hit.is_empty():
 		travelled += from.distance_to(to)
-		_suppress_along(from, to)
+		if not _mortar or from.y - battle.terrain.height_at(from.x, from.z) < 6.0:
+			_suppress_along(from, to)
 		global_position = to
 		_orient()
 		return

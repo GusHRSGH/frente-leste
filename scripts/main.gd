@@ -67,6 +67,8 @@ var fx
 var sound
 var hud
 var camera_rig
+var driver: TankDriver  # direct control of one of our tanks
+var support: Support  # off-map fire support
 var world_root: Node3D
 var units_root: Node3D
 var soldiers: Array = []
@@ -200,6 +202,12 @@ func _ready() -> void:
 			no_tanks = true
 		elif a == "--test-at":
 			test_at = true
+		elif a == "--test-support":
+			test_support = 1
+		elif a.begins_with("--test-buy="):
+			test_buy = a.get_slice("=", 1).split(",")
+		elif a.begins_with("--test-drive"):
+			test_drive = a.get_slice("=", 1) if a.contains("=") else "drive"
 		elif a == "--test-armor":
 			test_armor = true
 			autobattle = true
@@ -280,6 +288,11 @@ func _ready() -> void:
 		hud.add_child(minimap)
 		hud.cards = UnitCards.new(self)
 		hud.add_child(hud.cards)
+		hud.tank_panel = TankPanel.new(self)
+		hud.add_child(hud.tank_panel)
+	driver = TankDriver.new()
+	driver.battle = self
+	add_child(driver)
 	if background:
 		hud.visible = false
 		overlay.visible = false
@@ -322,6 +335,14 @@ func _ready() -> void:
 		hud._build_help()
 		if background:
 			cui.visible = false
+	support = Support.new()
+	support.name = "Support"
+	world_root.add_child(support)
+	support.setup(self)
+	if not background:
+		var sp := SupportPanel.new(self)
+		hud.add_child(sp)
+		hud.support_panel = sp
 	if ui_test != "":
 		_run_ui_test()
 	log_event("Cover points generated from map geometry: %d" % cover.points.size())
@@ -646,6 +667,8 @@ func nearest_enemy_tank(team: int, from: Vector3, r: float):
 ## Can an observer at `from` see tank e (its turret top or engine deck)?
 ## A ray that stops on e itself counts as seeing it.
 func tank_los(from: Vector3, e, exclude: Array = []) -> bool:
+	if smoke_blocks(from, e.global_position + Vector3(0.0, 1.2, 0.0)):
+		return false
 	var ex: Array[RID] = []
 	ex.assign(exclude)
 	for p in [e.head_position(), e.deck_point()]:
@@ -707,7 +730,36 @@ func active_soldiers(team: int) -> Array:
 	return out
 
 
+## Smoke clouds on the field: {pos, r, until}. They block sight, not bullets or blast.
+var smokes: Array = []
+
+
+## Does a smoke cloud hide b from a? (the segment against each cloud's sphere)
+func smoke_blocks(a: Vector3, b: Vector3) -> bool:
+	if smokes.is_empty():
+		return false
+	var ab := b - a
+	var len2 := ab.length_squared()
+	if len2 < 0.01:
+		return false
+	for sm in smokes:
+		var c: Vector3 = sm["pos"]
+		var r: float = sm["r"]
+		var t := clampf((c - a).dot(ab) / len2, 0.0, 1.0)
+		if (a + ab * t).distance_squared_to(c) < r * r:
+			return true
+	return false
+
+
+## Can a see b: solid things and smoke.
 func has_los(a: Vector3, b: Vector3, exclude: Array = []) -> bool:
+	if smoke_blocks(a, b):
+		return false
+	return has_los_solid(a, b, exclude)
+
+
+## Only solid things block it: blast, fragments, grenades rolling.
+func has_los_solid(a: Vector3, b: Vector3, exclude: Array = []) -> bool:
 	var q: PhysicsRayQueryParameters3D
 	if exclude.is_empty():
 		q = PhysicsRayQueryParameters3D.create(a, b, MASK_WORLD | MASK_VEHICLE)
@@ -1384,7 +1436,118 @@ func _check_end() -> void:
 
 # ---------------------------------------------------------------- headless testing
 
+## --test-drive[=sight]: take over our first tank, drive it forward, lay the gun on the
+## nearest enemy tank we can see (else on a point ahead) and fire when the gun is on.
+var test_drive := ""
+var _td_fire := 0.0
+var _td_shots := 0
+
+
+func _test_drive_tick(delta: float) -> void:
+	if driver == null or not ready_done or game_over:
+		return
+	if not driver.active():
+		if sim_time > 1.0 and sim_time < 2.0:
+			var mine := active_tanks(player_team)
+			if not mine.is_empty():
+				driver.scripted = true
+				driver.take(mine[0])
+				camera_rig.sight = test_drive == "sight"
+				print("[drive] took %s" % mine[0].display_name)
+		return
+	var t = driver.tank
+	t.drive_throttle = 1.0 if sim_time < 14.0 else 0.0
+	t.drive_steer = 0.3 if sim_time > 6.0 and sim_time < 9.0 else 0.0
+	var tgt = null
+	var best := 600.0
+	for e in visible_enemy_tanks(player_team):
+		var d: float = e.global_position.distance_to(t.global_position)
+		if d < best:
+			best = d
+			tgt = e
+	var look_at_p: Vector3 = tgt.aim_point() if tgt != null else t.global_position + t.hull_forward() * 150.0 + Vector3(0, 1.5, 0)
+	var eye: Vector3 = camera_rig.cam.global_position
+	var dir := (look_at_p - eye).normalized()
+	camera_rig.drive_yaw = rad_to_deg(atan2(-dir.x, -dir.z))
+	camera_rig.drive_pitch = rad_to_deg(asin(clampf(dir.y, -1.0, 1.0)))
+	_td_fire -= delta
+	if tgt != null and _td_fire <= 0.0 and t.fire_block() == "" and t.gun_direction().angle_to(t.manual_aim - t.muzzle_position()) < 0.01:
+		_td_fire = 2.0
+		_td_shots += 1
+		print("[drive] t=%.1f fires %s at %s d=%.0f moving=%s" % [sim_time, t.loaded, tgt.display_name, best, t.is_moving()])
+		t.request_fire()
+	if Engine.get_physics_frames() % 90 == 0:
+		print("[drive] t=%.0f pos=%s speed=%.1f km/h heading=%.0f turret=%.0f loaded=%s block=%s aim=%s" % [sim_time, t.global_position.snapped(Vector3.ONE), t.speed * 3.6, rad_to_deg(t.heading), rad_to_deg(t.turret_yaw), t.loaded, t.fire_block(), driver.aim_point.snapped(Vector3.ONE)])
+
+
+## --test-buy=atr,mortar (capture mode): both sides get these reinforcements for free at once.
+var test_buy: PackedStringArray = []
+
+
+## --test-support: our officer calls smoke 70 m ahead at 8 s, then the heaviest barrage
+## on the nearest enemy he can see (or 120 m ahead) at 30 s; the camera watches.
+var test_support := 0
+
+
+func _test_support_tick() -> void:
+	if test_support == 0 or not ready_done:
+		return
+	var team := player_team
+	var off = null
+	for s in active_soldiers(team):
+		if s.role == "officer":
+			off = s
+			break
+	if off == null:
+		return
+	var ahead := Vector3(1.0 if team == 0 else -1.0, 0.0, 0.0)
+	if test_support == 1 and sim_time > 8.0:
+		test_support = 2
+		support.pts[team] = 2000.0
+		var p: Vector3 = terrain.on_ground(clamp_to_map(off.global_position + ahead * 70.0))
+		for dist in [70.0, 55.0, 40.0, 28.0]:
+			for ang in [0.0, 0.5, -0.5, 1.0, -1.0]:
+				var c: Vector3 = terrain.on_ground(clamp_to_map(off.global_position + ahead.rotated(Vector3.UP, ang) * dist))
+				if support.observer_for(team, c) != null:
+					p = c
+					break
+			if support.observer_for(team, p) != null:
+				break
+		var cat: Array = support.catalog(team)
+		var why: String = support.call_fire(team, cat[cat.size() - 1], p)
+		print("[support] smoke at %s: %s" % [p.snapped(Vector3.ONE), why if why != "" else "called"])
+		camera_rig.position = Vector3(p.x - ahead.x * 25.0, 0.0, p.z)
+		camera_rig.distance = 55.0
+	elif test_support == 2 and sim_time < 45.0 and not smokes.is_empty():
+		var sp: Vector3 = smokes[0]["pos"]
+		camera_rig.position = Vector3(sp.x - ahead.x * 20.0, 0.0, sp.z)
+	elif test_support == 2 and sim_time > 45.0:
+		var tgt = null
+		for e in visible_enemies(team):
+			if tgt == null or e.global_position.distance_to(off.global_position) < tgt.global_position.distance_to(off.global_position):
+				tgt = e
+		var p2: Vector3 = tgt.global_position if tgt != null else terrain.on_ground(clamp_to_map(off.global_position + ahead * 120.0))
+		var why2: String = support.call_fire(team, support.catalog(team)[1], p2)
+		if why2 == "":
+			test_support = 3
+			print("[support] barrage at %s" % p2.snapped(Vector3.ONE))
+			camera_rig.position = Vector3(p2.x - ahead.x * 30.0, 0.0, p2.z)
+			camera_rig.distance = 70.0
+		elif Engine.get_physics_frames() % 60 == 0:
+			print("[support] barrage refused: %s" % why2)
+
+
 func _process(_delta: float) -> void:
+	_test_support_tick()
+	if test_drive != "":
+		_test_drive_tick(_delta)
+	if not test_buy.is_empty() and ready_done and sim_time > 1.0 and capture != null:
+		for team in [0, 1]:
+			for item in capture.catalog(team):
+				if item["id"] in test_buy:
+					capture.cp[team] += float(item["cost"])
+					capture.buy(team, item)
+		test_buy = []
 	if shot_times.is_empty() or not ready_done:
 		return
 	if follow_cam > 0.0 and (camera_rig.follow == null or not camera_rig.follow.is_alive()):
@@ -1527,6 +1690,9 @@ func _finish_autobattle() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not ready_done or background:
 		return
+	if driver != null and driver.handle_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			hud.toggle_pause_menu()
@@ -1569,11 +1735,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed("grenade"):
 			_order_grenade(get_viewport().get_mouse_position())
 		elif event.is_action_pressed("reinforce") and hud.capture_ui != null:
+			if hud.support_panel != null and hud.support_panel.panel.visible:
+				hud.support_panel.toggle_panel()
 			hud.capture_ui.toggle_panel()
+		elif event.is_action_pressed("drive_tank"):
+			_take_tank()
+		elif event.is_action_pressed("support") and hud.support_panel != null:
+			if hud.capture_ui != null and hud.capture_ui.panel.visible:
+				hud.capture_ui.toggle_panel()
+			hud.support_panel.toggle_panel()
 		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
 			_select_by_number(event.keycode - KEY_1, event.shift_pressed)
 		return
 	if autobattle or hud.menu_open():
+		return
+	if support != null and support.pending != null and event is InputEventMouseButton and event.pressed:
+		# Picking the target of a fire mission.
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			var gp = mouse_ground(event.position)
+			if gp != null:
+				support.player_click(terrain.on_ground(clamp_to_map(gp)))
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			support.pending = null
+			hud.flash(L.t("Fire mission cancelled"))
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -1650,6 +1835,25 @@ func _select_by_number(i: int, add: bool) -> void:
 	_last_number = i
 	_last_number_time = now
 	_select(men, add)
+
+
+## Take direct control of the selected tank (or the only one we have).
+func _take_tank() -> void:
+	if driver == null or spectator or autobattle:
+		return
+	var pick = null
+	for s in selected:
+		if is_instance_valid(s) and s.has_method("is_tank") and s.is_active():
+			pick = s
+			break
+	if pick == null:
+		var mine := active_tanks(player_team)
+		if mine.size() == 1:
+			pick = mine[0]
+	if pick == null:
+		hud.flash(L.t("Select one of your tanks first"))
+		return
+	driver.take(pick)
 
 
 func _set_posture(p: int) -> void:
@@ -2056,7 +2260,7 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 		# Walls stop blast and fragments: count how much of the body is exposed.
 		var exposed := 0.0
 		for q in [s.head_position(), s.aim_point(), s.global_position + Vector3(0.0, 0.2, 0.0)]:
-			if has_los(p, q):
+			if has_los_solid(p, q):
 				exposed += 1.0 / 3.0
 		var sup := 95.0 * (1.0 - d / sup_r)
 		s.add_suppression(sup * (0.5 + 0.5 * exposed), p)
@@ -2363,10 +2567,23 @@ func _order_grenade(pos: Vector2) -> void:
 	if g == null:
 		return
 	var point: Vector3 = terrain.on_ground(clamp_to_map(g))
+	# A mortar among the selected: G is a fire mission on that point, not a grenade.
+	var mortars: Array = []
+	for s in selected:
+		if is_instance_valid(s) and s.has_method("is_mortar") and s.is_mortar() and s.is_active():
+			mortars.append(s)
+	if not mortars.is_empty():
+		for m in mortars:
+			var why: String = m.order_mortar(point)
+			if why == "":
+				log_event("%s: fire mission, %d rounds" % [m.display_name, m.mortar_rounds_left])
+			else:
+				log_event("%s: %s" % [m.display_name, why])
+		return
 	var best = null
 	var best_d := INF
 	for s in selected:
-		if not s.can_throw_now():
+		if not s.has_method("can_throw_now") or not s.can_throw_now():
 			continue
 		var d: float = s.global_position.distance_to(point)
 		if d < best_d and d <= float(grenade_def_for(s).get("max_throw", 25.0)):

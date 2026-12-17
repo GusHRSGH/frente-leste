@@ -69,7 +69,7 @@ static func arc_clear(b, from: Vector3, to: Vector3, t: float) -> bool:
 		var p := from + v * tt + Vector3(0.0, -0.5 * GRAVITY * tt * tt, 0.0)
 		if i == steps:
 			p.y += 0.3
-		if not b.has_los(prev, p):
+		if not b.has_los_solid(prev, p):
 			return i >= steps - 1  # hitting the ground or a wall right at the end is fine
 		prev = p
 	return true

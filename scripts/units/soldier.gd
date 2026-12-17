@@ -1,6 +1,8 @@
 extends CharacterBody3D
 
 const SoldierModel = preload("res://scripts/units/soldier_model.gd")
+const WeaponMesh = preload("res://scripts/units/weapon_mesh.gd")
+const Shell = preload("res://scripts/combat/shell.gd")
 ## One soldier: movement, posture, cover use, suppression, morale and firing.
 ## Bullets are physical rays, so cover protects because it really blocks them.
 
@@ -154,6 +156,20 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 
 
 # ---------------------------------------------------------------- queries
+
+## An anti-tank rifle (PzB 39, PTRD): hunts tanks first, fires a real armour-piercing bullet.
+func is_atr() -> bool:
+	return String(weapon.get("type", "")) == "atr"
+
+
+func is_mortar() -> bool:
+	return String(weapon.get("type", "")) == "mortar"
+
+
+## Crew-served weapons that cannot be fired on the move.
+func _heavy_weapon() -> bool:
+	return String(weapon.get("type", "")) in ["mg", "atr", "mortar"]
+
 
 func is_alive() -> bool:
 	return state != State.DEAD
@@ -907,7 +923,7 @@ func _react_to_grenade(g) -> void:
 		prone_timer = maxf(prone_timer, minf(g.fuse + 0.4, 3.0))
 		return
 	# Already behind something solid? Just get down.
-	if not battle.has_los(gp + Vector3(0.0, 0.25, 0.0), aim_point()) and d > 2.0:
+	if not battle.has_los_solid(gp + Vector3(0.0, 0.25, 0.0), aim_point()) and d > 2.0:
 		prone_timer = maxf(prone_timer, g.fuse + 0.4)
 		return
 	# Dive away: prefer a spot the blast cannot see, otherwise the farthest one.
@@ -924,7 +940,7 @@ func _react_to_grenade(g) -> void:
 			if not battle.grid.is_walkable_world(p) or not battle.grid.segment_clear(global_position, p):
 				continue
 			var score := p.distance_to(gp)
-			if not battle.has_los(gp + Vector3(0.0, 0.25, 0.0), p + Vector3(0.0, 0.4, 0.0)):
+			if not battle.has_los_solid(gp + Vector3(0.0, 0.25, 0.0), p + Vector3(0.0, 0.4, 0.0)):
 				score += 10.0
 			if score > best_score:
 				best_score = score
@@ -1071,7 +1087,7 @@ func _avoid_tanks() -> bool:
 ## Tank terror: an enemy tank close by, and nothing to fight it with.
 func _tank_fear() -> void:
 	var t = battle.nearest_enemy_tank(team, global_position, 60.0)
-	if t == null or at_count > 0:
+	if t == null or at_count > 0 or is_atr():
 		return
 	var d: float = global_position.distance_to(t.global_position)
 	var prot: float = battle.cover.protection(current_cover(), [t.global_position])
@@ -1253,12 +1269,57 @@ func _nearest_dist(points: Array) -> float:
 	return best
 
 
+## The AT rifleman's tank: the nearest he can see in range, a flank or rear shot preferred.
+func _atr_tank_target():
+	var best = null
+	var best_score := INF
+	var eye := eye_position()
+	for t in battle.visible_enemy_tanks(team):
+		var d: float = global_position.distance_to(t.global_position)
+		if d > float(weapon["range"]):
+			continue
+		var to: Vector3 = (global_position - t.global_position)
+		to.y = 0.0
+		var facing_us: float = t.hull_forward().dot(to.normalized())
+		var score := d + facing_us * 80.0
+		if t == focus_target:
+			score -= 1000.0
+		if score < best_score and battle.has_los(eye, t.aim_point(), [t.get_rid()]):
+			best = t
+			best_score = score
+	return best
+
+
 func _choose_target(threats: Array) -> void:
 	var best = null
 	var best_score := INF
 	var rng := float(weapon["range"])
 	var best_lean := Vector3.ZERO
 	var best_stand := false
+	if is_mortar():
+		var mt = _mortar_target()
+		if mt != target:
+			_mortar_adjust = 0
+		target = mt
+		suppress_pos = null
+		return
+	if is_atr():
+		var tk = _atr_tank_target()
+		if tk != null:
+			if tk != target:
+				aim_timer = float(weapon.get("aim", 0.5)) * (1.2 - experience * 0.5)
+				target = tk
+			_lean_choice = Vector3.ZERO
+			_stand_choice = false
+			suppress_pos = null
+			return
+		# No tank: the big rifle takes the odd shot at men close by, but keeps half its
+		# rounds for the tanks.
+		if total_ammo() <= int(weapon["reserve"]) / 2:
+			target = null
+			suppress_pos = null
+			return
+		rng = minf(rng, 200.0)
 	for e in battle.visible_enemies(team):
 		var d: float = global_position.distance_to(e.global_position)
 		if d > rng:
@@ -1294,7 +1355,7 @@ func _choose_target(threats: Array) -> void:
 	if target == null and not threats.is_empty():
 		var max_age := 6.0 if role == "mg" else 4.0
 		var want := (role == "mg" and total_ammo() > int(weapon["mag"])) or (randf() < 0.3 and ammo_reserve > int(weapon["reserve"]) / 2)
-		if role == "sniper" or role == "medic":
+		if role == "sniper" or role == "medic" or is_atr():
 			want = false  # snipers never give away their position on a guess
 		elif battle.sim_time < battle.covering_fire_until[team] and ammo_reserve > 0:
 			want = true  # a comrade is being dragged to safety: keep their heads down
@@ -1453,6 +1514,8 @@ func _update_posture() -> void:
 		want = forced_posture
 	elif is_moving():
 		want = Posture.CROUCH if suppression > 30.0 else Posture.STAND
+	elif is_atr() and target != null:
+		want = Posture.PRONE  # down behind the bipod
 	elif current_cover() != null:
 		want = Posture.CROUCH
 	elif suppression > 35.0:
@@ -1464,6 +1527,9 @@ func _update_posture() -> void:
 
 func _combat(delta: float, now: float) -> void:
 	fire_cooldown -= delta
+	if is_mortar():
+		_mortar_combat(delta)
+		return
 	if reload_timer > 0.0:
 		reload_timer -= delta
 		if reload_timer <= 0.0:
@@ -1479,7 +1545,10 @@ func _combat(delta: float, now: float) -> void:
 	var aim_at = null
 	var suppressing := false
 	if target != null and is_instance_valid(target) and target.is_active() and battle.is_visible_to(team, target):
-		aim_at = target.vision_target(global_position) if target.has_method("is_tank") else target.aim_point()
+		if target.has_method("is_tank"):
+			aim_at = _atr_aim(target) if is_atr() else target.vision_target(global_position)
+		else:
+			aim_at = target.aim_point()
 	elif suppress_pos != null:
 		aim_at = suppress_pos + Vector3(randf_range(-1.5, 1.5), randf_range(0.3, 1.2), randf_range(-1.5, 1.5))
 		suppressing = true
@@ -1490,8 +1559,8 @@ func _combat(delta: float, now: float) -> void:
 	to.y = 0.0
 	if to.length() > 0.1:
 		facing = to.normalized()
-	if is_moving() and weapon.get("type", "rifle") == "mg":
-		return  # an MG gunner cannot fire on the move
+	if is_moving() and _heavy_weapon():
+		return  # an MG or AT rifle cannot be fired on the move
 	if aim_timer > 0.0:
 		aim_timer -= delta
 		return
@@ -1514,7 +1583,10 @@ func _combat(delta: float, now: float) -> void:
 	var spread := _spread()
 	if suppressing:
 		spread *= 1.5
-	battle.fire_shot(self, origin, aim_at, spread)
+	if is_atr() and not suppressing and target != null and target.has_method("is_tank"):
+		_fire_atr(origin, aim_at, spread)
+	else:
+		battle.fire_shot(self, origin, aim_at, spread)
 	model.on_fire()
 	ammo_mag -= 1
 	last_fired_time = now
@@ -1532,6 +1604,184 @@ func _combat(delta: float, now: float) -> void:
 		fire_cooldown = float(weapon["interval"]) + float(weapon["burst_pause"]) * randf_range(0.7, 1.4)
 	if is_pinned():
 		fire_cooldown *= 2.0
+
+
+# ---------------------------------------------------------------- light mortar
+
+## Time set up in place (the tube goes down on its baseplate, the sight is laid).
+var mortar_setup := 0.0
+## A fire mission from the player: a point on the ground and how many rounds.
+var mortar_mission = null
+var mortar_rounds_left := 0
+## Rounds fired at the same target: each one is corrected from the last.
+var _mortar_adjust := 0
+var _mortar_mi: MeshInstance3D
+
+
+## The crew picks what the platoon can see: infantry, MGs and bunched groups first,
+## never close to our own men.
+func _mortar_target():
+	var best = null
+	var best_score := INF
+	var rmin := float(weapon.get("min_range", 50.0))
+	var rmax := float(weapon["range"])
+	var foes: Array = battle.visible_enemies(team)
+	for e in foes:
+		if e.has_method("is_tank"):
+			continue
+		var d := Vector2(e.global_position.x - global_position.x, e.global_position.z - global_position.z).length()
+		if d < rmin or d > rmax:
+			continue
+		var score := d * 0.3
+		if e == focus_target:
+			score -= 1000.0
+		if e.role == "mg":
+			score -= 60.0
+		for o in foes:
+			if o != e and not o.has_method("is_tank") and o.global_position.distance_to(e.global_position) < 8.0:
+				score -= 25.0
+		if score >= best_score:
+			continue
+		var friendly_near := false
+		for f in battle.active_soldiers(team):
+			if f.global_position.distance_to(e.global_position) < 15.0:
+				friendly_near = true
+				break
+		if not friendly_near:
+			best = e
+			best_score = score
+	return best
+
+
+## The player's fire mission. Returns "" or why it cannot be done.
+func order_mortar(point: Vector3, rounds := 4) -> String:
+	var d := Vector2(point.x - global_position.x, point.z - global_position.z).length()
+	if d < float(weapon.get("min_range", 50.0)):
+		return "too close for the mortar"
+	if d > float(weapon["range"]):
+		return "out of mortar range"
+	if total_ammo() <= 0:
+		return "no mortar rounds left"
+	if is_moving():
+		stop()
+	mortar_mission = point
+	mortar_rounds_left = mini(rounds, total_ammo())
+	_mortar_adjust = 0
+	return ""
+
+
+func _mortar_combat(delta: float) -> void:
+	if state == State.PANIC or is_moving() or dazed_timer > 0.0:
+		mortar_setup = 0.0
+		return
+	var aim = null
+	if mortar_mission != null:
+		aim = mortar_mission
+	elif target != null and is_instance_valid(target) and target.is_active() and battle.is_visible_to(team, target):
+		aim = target.global_position
+	if aim == null:
+		mortar_setup = minf(mortar_setup + delta, float(weapon.get("setup", 6.0)))
+		return
+	var to: Vector3 = aim - global_position
+	to.y = 0.0
+	if to.length() > 0.1:
+		facing = to.normalized()
+	mortar_setup += delta
+	if mortar_setup < float(weapon.get("setup", 6.0)) or fire_cooldown > 0.0:
+		return
+	if total_ammo() <= 0:
+		mortar_mission = null
+		return
+	if not _fire_mortar(aim):
+		mortar_mission = null
+		return
+	if ammo_mag > 0:
+		ammo_mag -= 1
+	else:
+		ammo_reserve -= 1
+	last_fired_time = battle.sim_time
+	fire_cooldown = float(weapon["interval"]) * randf_range(0.9, 1.3) * (1.5 if is_pinned() else 1.0)
+	if mortar_mission != null:
+		mortar_rounds_left -= 1
+		if mortar_rounds_left <= 0:
+			mortar_mission = null
+
+
+## A round up in a high arc: the high-angle solution for the charge's muzzle velocity, with
+## a range and line error that shrinks as the crew corrects onto the target.
+func _fire_mortar(aim: Vector3) -> bool:
+	var sh: Dictionary = weapon["shell"]
+	var v := float(sh["velocity"])
+	var from := global_position + facing * 0.75 + Vector3(0.0, 0.5, 0.0)
+	var flat := Vector3(aim.x - from.x, 0.0, aim.z - from.z)
+	var d := flat.length()
+	if d < 1.0:
+		return false
+	var dir := flat / d
+	var perp := dir.cross(Vector3.UP)
+	var err := float(sh.get("error", 0.06)) * maxf(0.35, 1.0 - 0.2 * _mortar_adjust) * (1.35 - experience * 0.5)
+	if is_pinned():
+		err *= 1.5
+	var p: Vector3 = aim + dir * randfn(0.0, d * err) + perp * randfn(0.0, d * err * 0.4)
+	_mortar_adjust += 1
+	flat = Vector3(p.x - from.x, 0.0, p.z - from.z)
+	d = flat.length()
+	dir = flat / maxf(d, 0.01)
+	var h: float = battle.terrain.height_at(p.x, p.z) - from.y
+	var g := 9.8
+	var disc := v * v * v * v - g * (g * d * d + 2.0 * h * v * v)
+	if disc < 0.0:
+		return false
+	var theta := atan((v * v + sqrt(disc)) / (g * d))
+	var vel := dir * cos(theta) * v + Vector3.UP * sin(theta) * v
+	var s = Shell.new()
+	battle.world_root.add_child(s)
+	s.setup(battle, self, from, vel, "HE", {"velocity": v, "he": sh["he"]}, 30.0)
+	s.make_mortar()
+	if OS.get_cmdline_user_args().has("--debug-shots"):
+		var aim0 := aim
+		s.on_result = func(r): print("[mortar] %s d=%.0f miss=%.1f m => %s" % [display_name, d, Vector2(s.global_position.x - aim0.x, s.global_position.z - aim0.z).length(), r.get("result", "?")])
+	battle.sound.play("mortar", from, 2.0)
+	return true
+
+
+func _update_mortar_mesh() -> void:
+	if _mortar_mi == null:
+		_mortar_mi = MeshInstance3D.new()
+		_mortar_mi.mesh = WeaponMesh.get_weapon(String(weapon.get("name", "")), "mortar")["mesh"]
+		_mortar_mi.transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(65.0)), Vector3(0.12, 0.02, -0.8))
+		pivot.add_child(_mortar_mi)
+	_mortar_mi.visible = state != State.DEAD and mortar_setup > 1.0 and not is_moving()
+
+
+## Where to put an AT rifle bullet: the hull side or the turret ring area, led for a moving tank.
+func _atr_aim(t) -> Vector3:
+	var p: Vector3 = t.aim_point()
+	var at: Dictionary = weapon.get("at", {})
+	var v := float(at.get("velocity", 1000.0))
+	var flight := global_position.distance_to(p) / v
+	return p + t.hull_forward() * float(t.speed) * flight
+
+
+func _fire_atr(origin: Vector3, aim_at: Vector3, spread_deg: float) -> void:
+	var at: Dictionary = weapon["at"]
+	var dir := (aim_at - origin).normalized()
+	dir = dir.rotated(Vector3.UP, deg_to_rad(randfn(0.0, spread_deg)))
+	var right := dir.cross(Vector3.UP)
+	if right.length() > 0.01:
+		dir = dir.rotated(right.normalized(), deg_to_rad(randfn(0.0, spread_deg * 0.6)))
+	var am := {"velocity": float(at["velocity"]), "pen100": float(at["pen100"]), "pen500": float(at["pen500"])}
+	var s = Shell.new()
+	battle.world_root.add_child(s)
+	s.setup(battle, self, origin, dir * float(at["velocity"]), "AP", am, float(at["caliber"]))
+	if OS.get_cmdline_user_args().has("--debug-shots"):
+		var tn: String = target.display_name
+		var dd := origin.distance_to(aim_at)
+		s.on_result = func(r): print("[atr] %s -> %s d=%.0f => %s" % [display_name, tn, dd, r.get("result", "?")])
+	battle.sound.play("rifle", origin, 8.0)
+	battle.fx.muzzle_blast(origin + dir * 1.2, dir)
+	# The muzzle blast raises dust and gives the team away.
+	battle.report_heard(1 - team, self)
 
 
 func _spread() -> float:
@@ -1678,6 +1928,8 @@ func _update_visuals() -> void:
 		model.animate(dt, _model_pose())
 		_update_env(dt)
 	pivot.rotation.y = atan2(-facing.x, -facing.z)
+	if is_mortar() and (seen or team == battle.player_team):
+		_update_mortar_mesh()
 	if team != battle.player_team:
 		ring.visible = false
 		status_label.visible = false
@@ -1726,8 +1978,15 @@ func _model_pose() -> Dictionary:
 			p["aim_pitch"] = clampf(atan2(aim_at.y - global_position.y, maxf(flat, 1.0)), -0.5, 0.5)
 	if reload_timer > 0.0:
 		p["reload_t"] = clampf(1.0 - reload_timer / maxf(float(weapon["reload"]), 0.1), 0.0, 1.0)
-	if String(weapon.get("type", "")) == "mg" and posture == Posture.PRONE and not moving:
+	if String(weapon.get("type", "")) in ["mg", "atr"] and posture == Posture.PRONE and not moving:
 		p["mg_deployed"] = true
+	if is_mortar():
+		# The tube rides on the back; set up, the crewman kneels at it with his hands free.
+		if mortar_setup > 1.0 and not moving:
+			p["gun"] = "none"
+			p["pose_hint"] = "kneel"
+		else:
+			p["gun"] = "slung"
 	if role == "officer" and speech_timer > 0.0:
 		p["calling"] = true
 	if state == State.SURRENDERED:
@@ -1748,6 +2007,8 @@ func _model_pose() -> Dictionary:
 		p["pose"] = "crawl" if moving else "prone"
 	elif posture == Posture.CROUCH:
 		p["pose"] = "crouch"
+	if p.has("pose_hint") and p["pose"] in ["stand", "crouch"]:
+		p["pose"] = p["pose_hint"]
 	return p
 
 

@@ -1015,7 +1015,7 @@ func _place_gun(dt: float, p: Dictionary, first: bool) -> void:
 		"prone_aim":
 			var fwd := Vector3(0.0, 0.0, -1.0)
 			var shoulder := (_glob[UA_R] as Transform3D).origin
-			var by := 0.27 if type != "mg" else 0.24
+			var by := 0.27 if type not in ["mg", "atr"] else 0.24
 			var pos := Vector3(0.09, by, shoulder.z - 0.04) - level * Vector3(0.0, 0.0, butt - 0.02)
 			tgt = Transform3D(level * Basis.from_euler(Vector3(_sway.y, _sway.x, 0.0)), pos)
 		"prone_carry":
@@ -1030,7 +1030,7 @@ func _place_gun(dt: float, p: Dictionary, first: bool) -> void:
 			elif type == "smg":
 				dir = Vector3(-0.2, -0.25, -1.0).normalized()
 				tgt = Transform3D(Basis.looking_at(dir, Vector3.UP), ch * Vector3(0.1, -0.02, -0.24))
-			elif type == "mg":
+			elif type in ["mg", "atr"]:
 				dir = Vector3(-0.1, -0.15, -1.0).normalized()
 				tgt = Transform3D(Basis.looking_at(dir, Vector3.UP), ch * Vector3(0.16, -0.08, -0.22))
 			else:
@@ -1054,7 +1054,7 @@ func _place_gun(dt: float, p: Dictionary, first: bool) -> void:
 	# The reload moves the hands; the rifle comes off the shoulder for it
 	if _recoil > 0.0 and mode in ["aim", "prone_aim"]:
 		var r := _recoil * _recoil
-		var kick := 0.05 if type == "rifle" else 0.025
+		var kick := 0.05 if type == "rifle" else (0.09 if type == "atr" else 0.025)
 		tgt.origin += tgt.basis * Vector3(0.0, 0.004 * r, kick * r)
 		tgt.basis = tgt.basis * Basis(Vector3.RIGHT, 0.12 * r * (0.5 if type in ["smg", "mg"] else 1.0))
 	var k := 1.0 if first else 1.0 - exp(-dt * 16.0)
@@ -1094,7 +1094,7 @@ func _reload_hands(t: float, type: String) -> void:
 	var mag: Vector3 = _gun_xf * (gun_def.get("mag", Vector3(0, -0.08, -0.15)) as Vector3)
 	var top: Vector3 = _gun_xf * Vector3(0.0, 0.07, -0.06)
 	match type:
-		"rifle":
+		"rifle", "atr":
 			# Stripper clip: right hand to the pouch, to the receiver, press the rounds down, close the bolt
 			var h: Vector3 = _hand_tgt[1]
 			if t < 0.25:

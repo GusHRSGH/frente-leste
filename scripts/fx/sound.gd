@@ -13,7 +13,7 @@ const RATE := 22050
 const POOL := 28
 const FAR_POOL := 10
 const FAR_DIST := 110.0
-const FAR_OF := {"rifle": "far_small", "smg": "far_small", "mg": "far_small", "cannon": "far_big", "explosion": "far_big"}
+const FAR_OF := {"rifle": "far_small", "smg": "far_small", "mg": "far_small", "cannon": "far_big", "explosion": "far_big", "mortar": "far_small", "artillery": "far_big"}
 
 static var _cache := {}
 
@@ -234,6 +234,9 @@ func _all_streams() -> Dictionary:
 	_cache["explosion"] = _make_explosion()
 	_cache["cannon"] = _make_cannon()
 	_cache["clang"] = _make_clang()
+	_cache["mortar"] = _make_shot(0.7, 0.015, 48.0, 0.9, 0.12)
+	_cache["artillery"] = _make_cannon()
+	_cache["whistle"] = _make_whistle()
 	_cache["far_small"] = _make_far(false)
 	_cache["far_big"] = _make_far(true)
 	_cache["wind"] = _make_wind()
@@ -413,6 +416,23 @@ func _make_explosion() -> AudioStreamWAV:
 		var attack := minf(1.0, t / 0.002)
 		s[i] = (bang + boom + tail) * attack
 	_echo(s, 0.38, 0.22)
+	return _to_wav(s)
+
+
+## An incoming bomb or shell: a falling whistle that ends in the burst.
+func _make_whistle() -> AudioStreamWAV:
+	var n := int(1.6 * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var ph := 0.0
+	var lp := 0.0
+	for i in range(n):
+		var t := float(i) / RATE
+		var f := lerpf(1300.0, 520.0, t / 1.6)
+		ph += TAU * f / RATE
+		lp += (randf_range(-1.0, 1.0) - lp) * 0.2
+		var env := minf(1.0, t / 0.9) * (1.0 - smoothstep(1.45, 1.6, t))
+		s[i] = (sin(ph) * 0.35 + lp * 0.15) * env
 	return _to_wav(s)
 
 

@@ -15,6 +15,8 @@ var drag_border: ReferenceRect
 
 var capture_ui: CaptureUi
 var cards: UnitCards
+var tank_panel: TankPanel
+var support_panel: SupportPanel
 var _flash_left := 0.0
 var _dim: ColorRect
 var _pause_menu: PanelContainer
@@ -22,6 +24,7 @@ var _options: OptionsPanel
 var _report: Control
 var _pause_text := ""
 var _lang := ""
+var _was_driving := false
 
 
 func _ready() -> void:
@@ -105,6 +108,8 @@ func _build_help() -> void:
 		lines.append(L.tf("%s follow a soldier (zoom in close with the wheel)", [_k("follow")]))
 		if battle != null and battle.capture != null:
 			lines.append(L.tf("%s reinforcements (bought with command points; flags earn them)", [_k("reinforce")]))
+		lines.append(L.tf("%s drive the selected tank (WASD, mouse aims, RMB sight)", [_k("drive_tank")]))
+		lines.append(L.tf("%s artillery and smoke (an officer must see the target)", [_k("support")]))
 		lines.append(L.tf("%s hide help    %s restart    ESC menu", [_k("toggle_help"), _k("restart")]))
 	help_label.text = "\n".join(PackedStringArray(lines))
 
@@ -339,6 +344,16 @@ func _process(delta: float) -> void:
 	if battle == null:
 		return
 	var vs := get_viewport().get_visible_rect().size
+	# Driving a tank: its own panel replaces the order help, the unit lines and the cards.
+	var driving: bool = battle.driver != null and battle.driver.active()
+	info_label.visible = not driving
+	if cards != null:
+		cards.visible = not driving
+	if driving:
+		help_label.visible = false
+	elif _was_driving:
+		help_label.visible = bool(Settings.game["show_help"])
+	_was_driving = driving
 	# The capture mode's flag bar sits at the top centre: the help goes below it.
 	help_label.position = Vector2(12, 96 if capture_ui != null and capture_ui.visible else 10)
 	pause_label.position = Vector2((vs.x - pause_label.size.x) * 0.5, info_label.position.y - pause_label.size.y - 18)
@@ -387,7 +402,8 @@ func _process(delta: float) -> void:
 	info_label.position = Vector2(12, vs.y - info_label.size.y - 12 - cards_h)
 
 	# The reinforcements panel takes the right side while it is open.
-	log_label.visible = bool(Settings.game["show_log"]) and not (capture_ui != null and capture_ui.panel.visible)
+	log_label.visible = bool(Settings.game["show_log"]) and not (capture_ui != null and capture_ui.panel.visible) \
+		and not (support_panel != null and support_panel.panel.visible)
 	if log_label.visible:
 		var ev: Array = battle.event_log
 		var start := maxi(0, ev.size() - 9)

@@ -1,571 +1,757 @@
 {
-	"germany": {
-		"display": "Wehrmacht",
-		"color": [
-			0.33,
-			0.37,
-			0.33
-		],
-		"helmet": [
-			0.24,
-			0.27,
-			0.24
-		],
-		"ranks": {
-			"officer": "Uffz.",
-			"default": "Schtz."
-		},
-		"first_names": [
-			"Hans",
-			"Karl",
-			"Wilhelm",
-			"Friedrich",
-			"Otto",
-			"Heinrich",
-			"Ernst",
-			"Walter",
-			"Josef",
-			"Paul",
-			"Kurt",
-			"Werner",
-			"Helmut",
-			"Gerhard",
-			"Fritz"
-		],
-		"last_names": [
-			"Becker",
-			"Schmidt",
-			"Fischer",
-			"Weber",
-			"Wagner",
-			"Hoffmann",
-			"Schulz",
-			"Koch",
-			"Richter",
-			"Klein",
-			"Wolf",
-			"Neumann",
-			"Braun",
-			"Krueger",
-			"Hartmann"
-		],
-		"squad": [
-			{
-				"role": "officer",
-				"weapon": "mp40"
-			},
-			{
-				"role": "mg",
-				"weapon": "mg34"
-			},
-			{
-				"role": "assistant",
-				"weapon": "kar98k"
-			},
-			{
-				"role": "rifleman",
-				"weapon": "kar98k",
-				"at": {
-					"item": "bundle_de",
-					"count": 1
-				}
-			},
-			{
-				"role": "rifleman",
-				"weapon": "kar98k",
-				"at": {
-					"item": "bundle_de",
-					"count": 1
-				}
-			},
-			{
-				"role": "rifleman",
-				"weapon": "kar98k"
-			},
-			{
-				"role": "rifleman",
-				"weapon": "kar98k"
-			},
-			{
-				"role": "rifleman",
-				"weapon": "kar98k"
-			},
-			{
-				"role": "medic",
-				"weapon": "p08"
-			},
-			{
-				"role": "sniper",
-				"weapon": "kar98k_zf"
-			}
-		],
-		"grenade": "m24",
-		"grenades_per_man": 2,
-		"shouts": {
-			"grenade_throw": "Granate!",
-			"grenade_incoming": "Deckung!",
-			"medic": "Sani!",
-			"rescue": "Ich hol dich raus!",
-			"panic": "Weg hier!",
-			"surrender": "Nicht schiessen!",
-			"low_ammo": "Munition!",
-			"retreat": "Zurück!",
-			"tank": "Panzer!",
-			"at_throw": "Ladung!",
-			"bail": "Raus! Raus!",
-			"molotov": "Feuer!"
-		},
-		"squad_names": [
-			"1. Gruppe",
-			"2. Gruppe",
-			"3. Gruppe",
-			"4. Gruppe"
-		],
-		"tanks": [
-			"pz38t",
-			"pz38t_c"
-		],
-		"crew_weapon": "p08",
-		"crew_ranks": {
-			"commander": "Lt.",
-			"default": "Gefr."
-		},
-		"crew_color": [
-			0.1,
-			0.1,
-			0.11
-		],
-		"tank_numbers": [
-			211,
-			212,
-			213
-		],
-		"reinforcements": [
-			{
-				"id": "rifle",
-				"name": "Rifle squad",
-				"label": "Gruppe",
-				"cost": 150,
-				"slots": "squad",
-				"arrive": 30
-			},
-			{
-				"id": "assault",
-				"name": "Assault squad",
-				"label": "Stoßtrupp",
-				"cost": 130,
-				"arrive": 30,
-				"slots": [
-					{
-						"role": "officer",
-						"weapon": "mp40"
-					},
-					{
-						"role": "rifleman",
-						"weapon": "mp40"
-					},
-					{
-						"role": "rifleman",
-						"weapon": "mp40"
-					},
-					{
-						"role": "rifleman",
-						"weapon": "mp40"
-					},
-					{
-						"role": "rifleman",
-						"weapon": "kar98k",
-						"at": {
-							"item": "bundle_de",
-							"count": 1
-						}
-					},
-					{
-						"role": "rifleman",
-						"weapon": "kar98k",
-						"at": {
-							"item": "bundle_de",
-							"count": 1
-						}
-					}
-				]
-			},
-			{
-				"id": "mg",
-				"name": "MG team",
-				"label": "MG-Trupp",
-				"cost": 80,
-				"arrive": 25,
-				"slots": [
-					{
-						"role": "mg",
-						"weapon": "mg34"
-					},
-					{
-						"role": "assistant",
-						"weapon": "kar98k"
-					},
-					{
-						"role": "rifleman",
-						"weapon": "kar98k"
-					}
-				]
-			},
-			{
-				"id": "sniper",
-				"name": "Sniper pair",
-				"label": "Scharfschützen",
-				"cost": 70,
-				"arrive": 25,
-				"slots": [
-					{
-						"role": "sniper",
-						"weapon": "kar98k_zf"
-					},
-					{
-						"role": "rifleman",
-						"weapon": "kar98k"
-					}
-				]
-			},
-			{
-				"id": "medics",
-				"name": "Medics",
-				"label": "Sanitäter",
-				"cost": 50,
-				"arrive": 20,
-				"slots": [
-					{
-						"role": "medic",
-						"weapon": "p08"
-					},
-					{
-						"role": "medic",
-						"weapon": "p08"
-					}
-				]
-			},
-			{
-				"id": "pz38t",
-				"name": "Pz 38(t)",
-				"cost": 260,
-				"arrive": 45,
-				"tank": "pz38t"
-			},
-			{
-				"id": "pz2",
-				"name": "Pz II",
-				"cost": 180,
-				"arrive": 40,
-				"tank": "pz2"
-			},
-			{
-				"id": "pz3",
-				"name": "Pz III",
-				"cost": 340,
-				"arrive": 55,
-				"tank": "pz3"
-			},
-			{
-				"id": "pz4",
-				"name": "Pz IV",
-				"cost": 360,
-				"arrive": 55,
-				"tank": "pz4"
-			}
-		],
-		"squad_name_fmt": "%d. Gruppe"
-	},
-	"soviet": {
-		"display": "Red Army",
-		"color": [
-			0.47,
-			0.43,
-			0.29
-		],
-		"helmet": [
-			0.3,
-			0.34,
-			0.22
-		],
-		"ranks": {
-			"officer": "Sgt.",
-			"default": "Pvt."
-		},
-		"first_names": [
-			"Ivan",
-			"Pyotr",
-			"Nikolai",
-			"Aleksei",
-			"Sergei",
-			"Mikhail",
-			"Vasily",
-			"Dmitri",
-			"Grigori",
-			"Fyodor",
-			"Andrei",
-			"Yakov",
-			"Pavel",
-			"Boris",
-			"Semyon"
-		],
-		"last_names": [
-			"Ivanov",
-			"Petrov",
-			"Smirnov",
-			"Kuznetsov",
-			"Popov",
-			"Sokolov",
-			"Lebedev",
-			"Kozlov",
-			"Novikov",
-			"Morozov",
-			"Volkov",
-			"Zaitsev",
-			"Orlov",
-			"Fedorov",
-			"Belov"
-		],
-		"squad": [
-			{
-				"role": "officer",
-				"weapon": "svt40"
-			},
-			{
-				"role": "mg",
-				"weapon": "dp28"
-			},
-			{
-				"role": "assistant",
-				"weapon": "mosin",
-				"at": {
-					"item": "bundle_su",
-					"count": 1
-				}
-			},
-			{
-				"role": "rifleman",
-				"weapon": "mosin",
-				"at": {
-					"item": "molotov",
-					"count": 2
-				}
-			},
-			{
-				"role": "rifleman",
-				"weapon": "mosin",
-				"at": {
-					"item": "molotov",
-					"count": 2
-				}
-			},
-			{
-				"role": "rifleman",
-				"weapon": "mosin"
-			},
-			{
-				"role": "rifleman",
-				"weapon": "mosin"
-			},
-			{
-				"role": "rifleman",
-				"weapon": "mosin"
-			},
-			{
-				"role": "medic",
-				"weapon": "tt33"
-			},
-			{
-				"role": "sniper",
-				"weapon": "mosin_pu"
-			}
-		],
-		"grenade": "rgd33",
-		"grenades_per_man": 2,
-		"shouts": {
-			"grenade_throw": "Granata!",
-			"grenade_incoming": "Lozhis!",
-			"medic": "Sanitar!",
-			"rescue": "Derzhis, bratok!",
-			"panic": "Bezhim!",
-			"surrender": "Ne streljajte!",
-			"low_ammo": "Patrony!",
-			"retreat": "Otkhodim!",
-			"tank": "Tanki!",
-			"at_throw": "Svyazka!",
-			"bail": "Iz mashiny!",
-			"molotov": "Butylka!"
-		},
-		"squad_names": [
-			"1st Section",
-			"2nd Section",
-			"3rd Section",
-			"4th Section"
-		],
-		"tanks": [
-			"t26",
-			"t26",
-			"t26",
-			"bt7"
-		],
-		"crew_weapon": "tt33",
-		"crew_ranks": {
-			"commander": "Lt.",
-			"default": "Kpl."
-		},
-		"crew_color": [
-			0.2,
-			0.22,
-			0.24
-		],
-		"tank_numbers": [
-			14,
-			15,
-			16,
-			17
-		],
-		"reinforcements": [
-			{
-				"id": "rifle",
-				"name": "Rifle section",
-				"label": "Section",
-				"cost": 140,
-				"slots": "squad",
-				"arrive": 30
-			},
-			{
-				"id": "assault",
-				"name": "Assault group",
-				"label": "Assault group",
-				"cost": 130,
-				"arrive": 30,
-				"slots": [
-					{
-						"role": "officer",
-						"weapon": "svt40"
-					},
-					{
-						"role": "rifleman",
-						"weapon": "ppsh41"
-					},
-					{
-						"role": "rifleman",
-						"weapon": "ppsh41"
-					},
-					{
-						"role": "rifleman",
-						"weapon": "ppsh41"
-					},
-					{
-						"role": "rifleman",
-						"weapon": "mosin",
-						"at": {
-							"item": "molotov",
-							"count": 2
-						}
-					},
-					{
-						"role": "rifleman",
-						"weapon": "mosin",
-						"at": {
-							"item": "bundle_su",
-							"count": 1
-						}
-					}
-				]
-			},
-			{
-				"id": "mg",
-				"name": "MG team",
-				"label": "MG team",
-				"cost": 80,
-				"arrive": 25,
-				"slots": [
-					{
-						"role": "mg",
-						"weapon": "dp28"
-					},
-					{
-						"role": "assistant",
-						"weapon": "mosin"
-					},
-					{
-						"role": "rifleman",
-						"weapon": "mosin"
-					}
-				]
-			},
-			{
-				"id": "sniper",
-				"name": "Sniper pair",
-				"label": "Snipers",
-				"cost": 70,
-				"arrive": 25,
-				"slots": [
-					{
-						"role": "sniper",
-						"weapon": "mosin_pu"
-					},
-					{
-						"role": "rifleman",
-						"weapon": "mosin"
-					}
-				]
-			},
-			{
-				"id": "medics",
-				"name": "Medics",
-				"label": "Medics",
-				"cost": 50,
-				"arrive": 20,
-				"slots": [
-					{
-						"role": "medic",
-						"weapon": "tt33"
-					},
-					{
-						"role": "medic",
-						"weapon": "tt33"
-					}
-				]
-			},
-			{
-				"id": "t26",
-				"name": "T-26",
-				"cost": 220,
-				"arrive": 45,
-				"tank": "t26"
-			},
-			{
-				"id": "bt7",
-				"name": "BT-7",
-				"cost": 240,
-				"arrive": 45,
-				"tank": "bt7"
-			},
-			{
-				"id": "t34",
-				"name": "T-34",
-				"cost": 420,
-				"arrive": 60,
-				"tank": "t34"
-			},
-			{
-				"id": "t40",
-				"name": "T-40",
-				"cost": 140,
-				"arrive": 40,
-				"tank": "t40"
-			},
-			{
-				"id": "kv1",
-				"name": "KV-1",
-				"cost": 520,
-				"arrive": 70,
-				"tank": "kv1"
-			}
-		],
-		"squad_name_fmt": "Section %d"
-	},
-	"year": 1941
+  "germany": {
+    "display": "Wehrmacht",
+    "color": [
+      0.33,
+      0.37,
+      0.33
+    ],
+    "helmet": [
+      0.24,
+      0.27,
+      0.24
+    ],
+    "ranks": {
+      "officer": "Uffz.",
+      "default": "Schtz."
+    },
+    "first_names": [
+      "Hans",
+      "Karl",
+      "Wilhelm",
+      "Friedrich",
+      "Otto",
+      "Heinrich",
+      "Ernst",
+      "Walter",
+      "Josef",
+      "Paul",
+      "Kurt",
+      "Werner",
+      "Helmut",
+      "Gerhard",
+      "Fritz"
+    ],
+    "last_names": [
+      "Becker",
+      "Schmidt",
+      "Fischer",
+      "Weber",
+      "Wagner",
+      "Hoffmann",
+      "Schulz",
+      "Koch",
+      "Richter",
+      "Klein",
+      "Wolf",
+      "Neumann",
+      "Braun",
+      "Krueger",
+      "Hartmann"
+    ],
+    "squad": [
+      {
+        "role": "officer",
+        "weapon": "mp40"
+      },
+      {
+        "role": "mg",
+        "weapon": "mg34"
+      },
+      {
+        "role": "assistant",
+        "weapon": "kar98k"
+      },
+      {
+        "role": "rifleman",
+        "weapon": "kar98k",
+        "at": {
+          "item": "bundle_de",
+          "count": 1
+        }
+      },
+      {
+        "role": "rifleman",
+        "weapon": "kar98k",
+        "at": {
+          "item": "bundle_de",
+          "count": 1
+        }
+      },
+      {
+        "role": "rifleman",
+        "weapon": "kar98k"
+      },
+      {
+        "role": "rifleman",
+        "weapon": "kar98k"
+      },
+      {
+        "role": "rifleman",
+        "weapon": "kar98k"
+      },
+      {
+        "role": "medic",
+        "weapon": "p08"
+      },
+      {
+        "role": "sniper",
+        "weapon": "kar98k_zf"
+      }
+    ],
+    "grenade": "m24",
+    "grenades_per_man": 2,
+    "shouts": {
+      "grenade_throw": "Granate!",
+      "grenade_incoming": "Deckung!",
+      "medic": "Sani!",
+      "rescue": "Ich hol dich raus!",
+      "panic": "Weg hier!",
+      "surrender": "Nicht schiessen!",
+      "low_ammo": "Munition!",
+      "retreat": "Zurück!",
+      "tank": "Panzer!",
+      "at_throw": "Ladung!",
+      "bail": "Raus! Raus!",
+      "molotov": "Feuer!"
+    },
+    "squad_names": [
+      "1. Gruppe",
+      "2. Gruppe",
+      "3. Gruppe",
+      "4. Gruppe"
+    ],
+    "tanks": [
+      "pz38t",
+      "pz38t_c"
+    ],
+    "crew_weapon": "p08",
+    "crew_ranks": {
+      "commander": "Lt.",
+      "default": "Gefr."
+    },
+    "crew_color": [
+      0.1,
+      0.1,
+      0.11
+    ],
+    "tank_numbers": [
+      211,
+      212,
+      213
+    ],
+    "reinforcements": [
+      {
+        "id": "rifle",
+        "name": "Rifle squad",
+        "label": "Gruppe",
+        "cost": 150,
+        "slots": "squad",
+        "arrive": 30
+      },
+      {
+        "id": "assault",
+        "name": "Assault squad",
+        "label": "Stoßtrupp",
+        "cost": 130,
+        "arrive": 30,
+        "slots": [
+          {
+            "role": "officer",
+            "weapon": "mp40"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mp40"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mp40"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mp40"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "kar98k",
+            "at": {
+              "item": "bundle_de",
+              "count": 1
+            }
+          },
+          {
+            "role": "rifleman",
+            "weapon": "kar98k",
+            "at": {
+              "item": "bundle_de",
+              "count": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "mg",
+        "name": "MG team",
+        "label": "MG-Trupp",
+        "cost": 80,
+        "arrive": 25,
+        "slots": [
+          {
+            "role": "mg",
+            "weapon": "mg34"
+          },
+          {
+            "role": "assistant",
+            "weapon": "kar98k"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "kar98k"
+          }
+        ]
+      },
+      {
+        "id": "sniper",
+        "name": "Sniper pair",
+        "label": "Scharfschützen",
+        "cost": 70,
+        "arrive": 25,
+        "slots": [
+          {
+            "role": "sniper",
+            "weapon": "kar98k_zf"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "kar98k"
+          }
+        ]
+      },
+      {
+        "id": "atr",
+        "name": "AT rifle team",
+        "label": "Panzerbüchsentrupp",
+        "cost": 90,
+        "arrive": 25,
+        "slots": [
+          {
+            "role": "atr",
+            "weapon": "pzb39"
+          },
+          {
+            "role": "atr",
+            "weapon": "pzb39"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "kar98k"
+          }
+        ]
+      },
+      {
+        "id": "mortar",
+        "name": "Light mortar",
+        "label": "leGrW-Trupp",
+        "cost": 100,
+        "arrive": 30,
+        "slots": [
+          {
+            "role": "mortar",
+            "weapon": "legrw36"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "kar98k"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "kar98k"
+          }
+        ]
+      },
+      {
+        "id": "medics",
+        "name": "Medics",
+        "label": "Sanitäter",
+        "cost": 50,
+        "arrive": 20,
+        "slots": [
+          {
+            "role": "medic",
+            "weapon": "p08"
+          },
+          {
+            "role": "medic",
+            "weapon": "p08"
+          }
+        ]
+      },
+      {
+        "id": "pz38t",
+        "name": "Pz 38(t)",
+        "cost": 260,
+        "arrive": 45,
+        "tank": "pz38t"
+      },
+      {
+        "id": "pz2",
+        "name": "Pz II",
+        "cost": 180,
+        "arrive": 40,
+        "tank": "pz2"
+      },
+      {
+        "id": "pz3",
+        "name": "Pz III",
+        "cost": 340,
+        "arrive": 55,
+        "tank": "pz3"
+      },
+      {
+        "id": "pz4",
+        "name": "Pz IV",
+        "cost": 360,
+        "arrive": 55,
+        "tank": "pz4"
+      }
+    ],
+    "squad_name_fmt": "%d. Gruppe",
+    "support": [
+      {
+        "id": "mortar81",
+        "name": "8 cm mortar barrage",
+        "cost": 120,
+        "caliber": 81,
+        "delay": 20,
+        "rounds": 10,
+        "spread": 28,
+        "error": 35,
+        "interval": 1.0,
+        "struct": 200,
+        "he": {
+          "damage": 230.0,
+          "radius": 10.0,
+          "suppress_radius": 26.0
+        }
+      },
+      {
+        "id": "howitzer",
+        "name": "10.5 cm barrage",
+        "cost": 230,
+        "caliber": 105,
+        "delay": 35,
+        "rounds": 8,
+        "spread": 40,
+        "error": 50,
+        "interval": 1.4,
+        "struct": 450,
+        "he": {
+          "damage": 320.0,
+          "radius": 15.0,
+          "suppress_radius": 38.0
+        }
+      },
+      {
+        "id": "smoke",
+        "name": "Smoke screen",
+        "cost": 70,
+        "caliber": 81,
+        "delay": 20,
+        "rounds": 5,
+        "spread": 22,
+        "error": 30,
+        "interval": 1.0,
+        "smoke": {
+          "life": 60.0,
+          "r": 9.0
+        }
+      }
+    ]
+  },
+  "soviet": {
+    "display": "Red Army",
+    "color": [
+      0.47,
+      0.43,
+      0.29
+    ],
+    "helmet": [
+      0.3,
+      0.34,
+      0.22
+    ],
+    "ranks": {
+      "officer": "Sgt.",
+      "default": "Pvt."
+    },
+    "first_names": [
+      "Ivan",
+      "Pyotr",
+      "Nikolai",
+      "Aleksei",
+      "Sergei",
+      "Mikhail",
+      "Vasily",
+      "Dmitri",
+      "Grigori",
+      "Fyodor",
+      "Andrei",
+      "Yakov",
+      "Pavel",
+      "Boris",
+      "Semyon"
+    ],
+    "last_names": [
+      "Ivanov",
+      "Petrov",
+      "Smirnov",
+      "Kuznetsov",
+      "Popov",
+      "Sokolov",
+      "Lebedev",
+      "Kozlov",
+      "Novikov",
+      "Morozov",
+      "Volkov",
+      "Zaitsev",
+      "Orlov",
+      "Fedorov",
+      "Belov"
+    ],
+    "squad": [
+      {
+        "role": "officer",
+        "weapon": "svt40"
+      },
+      {
+        "role": "mg",
+        "weapon": "dp28"
+      },
+      {
+        "role": "assistant",
+        "weapon": "mosin",
+        "at": {
+          "item": "bundle_su",
+          "count": 1
+        }
+      },
+      {
+        "role": "rifleman",
+        "weapon": "mosin",
+        "at": {
+          "item": "molotov",
+          "count": 2
+        }
+      },
+      {
+        "role": "rifleman",
+        "weapon": "mosin",
+        "at": {
+          "item": "molotov",
+          "count": 2
+        }
+      },
+      {
+        "role": "rifleman",
+        "weapon": "mosin"
+      },
+      {
+        "role": "rifleman",
+        "weapon": "mosin"
+      },
+      {
+        "role": "rifleman",
+        "weapon": "mosin"
+      },
+      {
+        "role": "medic",
+        "weapon": "tt33"
+      },
+      {
+        "role": "sniper",
+        "weapon": "mosin_pu"
+      }
+    ],
+    "grenade": "rgd33",
+    "grenades_per_man": 2,
+    "shouts": {
+      "grenade_throw": "Granata!",
+      "grenade_incoming": "Lozhis!",
+      "medic": "Sanitar!",
+      "rescue": "Derzhis, bratok!",
+      "panic": "Bezhim!",
+      "surrender": "Ne streljajte!",
+      "low_ammo": "Patrony!",
+      "retreat": "Otkhodim!",
+      "tank": "Tanki!",
+      "at_throw": "Svyazka!",
+      "bail": "Iz mashiny!",
+      "molotov": "Butylka!"
+    },
+    "squad_names": [
+      "1st Section",
+      "2nd Section",
+      "3rd Section",
+      "4th Section"
+    ],
+    "tanks": [
+      "t26",
+      "t26",
+      "t26",
+      "bt7"
+    ],
+    "crew_weapon": "tt33",
+    "crew_ranks": {
+      "commander": "Lt.",
+      "default": "Kpl."
+    },
+    "crew_color": [
+      0.2,
+      0.22,
+      0.24
+    ],
+    "tank_numbers": [
+      14,
+      15,
+      16,
+      17
+    ],
+    "reinforcements": [
+      {
+        "id": "rifle",
+        "name": "Rifle section",
+        "label": "Section",
+        "cost": 140,
+        "slots": "squad",
+        "arrive": 30
+      },
+      {
+        "id": "assault",
+        "name": "Assault group",
+        "label": "Assault group",
+        "cost": 130,
+        "arrive": 30,
+        "slots": [
+          {
+            "role": "officer",
+            "weapon": "svt40"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "ppsh41"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "ppsh41"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "ppsh41"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin",
+            "at": {
+              "item": "molotov",
+              "count": 2
+            }
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin",
+            "at": {
+              "item": "bundle_su",
+              "count": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "mg",
+        "name": "MG team",
+        "label": "MG team",
+        "cost": 80,
+        "arrive": 25,
+        "slots": [
+          {
+            "role": "mg",
+            "weapon": "dp28"
+          },
+          {
+            "role": "assistant",
+            "weapon": "mosin"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          }
+        ]
+      },
+      {
+        "id": "sniper",
+        "name": "Sniper pair",
+        "label": "Snipers",
+        "cost": 70,
+        "arrive": 25,
+        "slots": [
+          {
+            "role": "sniper",
+            "weapon": "mosin_pu"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          }
+        ]
+      },
+      {
+        "id": "atr",
+        "name": "AT rifle team",
+        "label": "Расчёт ПТР",
+        "cost": 90,
+        "arrive": 25,
+        "slots": [
+          {
+            "role": "atr",
+            "weapon": "ptrd41"
+          },
+          {
+            "role": "atr",
+            "weapon": "ptrd41"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          }
+        ]
+      },
+      {
+        "id": "mortar",
+        "name": "Light mortar",
+        "label": "Расчёт миномёта",
+        "cost": 100,
+        "arrive": 30,
+        "slots": [
+          {
+            "role": "mortar",
+            "weapon": "rm40"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          }
+        ]
+      },
+      {
+        "id": "medics",
+        "name": "Medics",
+        "label": "Medics",
+        "cost": 50,
+        "arrive": 20,
+        "slots": [
+          {
+            "role": "medic",
+            "weapon": "tt33"
+          },
+          {
+            "role": "medic",
+            "weapon": "tt33"
+          }
+        ]
+      },
+      {
+        "id": "t26",
+        "name": "T-26",
+        "cost": 220,
+        "arrive": 45,
+        "tank": "t26"
+      },
+      {
+        "id": "bt7",
+        "name": "BT-7",
+        "cost": 240,
+        "arrive": 45,
+        "tank": "bt7"
+      },
+      {
+        "id": "t34",
+        "name": "T-34",
+        "cost": 420,
+        "arrive": 60,
+        "tank": "t34"
+      },
+      {
+        "id": "t40",
+        "name": "T-40",
+        "cost": 140,
+        "arrive": 40,
+        "tank": "t40"
+      },
+      {
+        "id": "kv1",
+        "name": "KV-1",
+        "cost": 520,
+        "arrive": 70,
+        "tank": "kv1"
+      }
+    ],
+    "squad_name_fmt": "Section %d",
+    "support": [
+      {
+        "id": "mortar82",
+        "name": "82 mm mortar barrage",
+        "cost": 120,
+        "caliber": 82,
+        "delay": 22,
+        "rounds": 10,
+        "spread": 32,
+        "error": 40,
+        "interval": 1.0,
+        "struct": 200,
+        "he": {
+          "damage": 235.0,
+          "radius": 10.0,
+          "suppress_radius": 26.0
+        }
+      },
+      {
+        "id": "howitzer",
+        "name": "122 mm barrage",
+        "cost": 250,
+        "caliber": 122,
+        "delay": 40,
+        "rounds": 8,
+        "spread": 45,
+        "error": 55,
+        "interval": 1.6,
+        "struct": 550,
+        "he": {
+          "damage": 360.0,
+          "radius": 17.0,
+          "suppress_radius": 42.0
+        }
+      },
+      {
+        "id": "smoke",
+        "name": "Smoke screen",
+        "cost": 70,
+        "caliber": 82,
+        "delay": 22,
+        "rounds": 5,
+        "spread": 22,
+        "error": 30,
+        "interval": 1.0,
+        "smoke": {
+          "life": 60.0,
+          "r": 9.0
+        }
+      }
+    ]
+  },
+  "year": 1941
 }

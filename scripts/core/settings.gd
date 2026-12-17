@@ -26,6 +26,8 @@ const ACTIONS := {
 	"grenade": [KEY_G, "Throw grenade"],
 	"select_all": [KEY_QUOTELEFT, "Select all"],
 	"reinforce": [KEY_B, "Reinforcements"],
+	"drive_tank": [KEY_T, "Drive the selected tank"],
+	"support": [KEY_N, "Artillery and smoke"],
 	"toggle_minimap": [KEY_M, "Show / hide minimap"],
 	"toggle_help": [KEY_F1, "Show / hide help"],
 	"restart": [KEY_R, "Restart"],

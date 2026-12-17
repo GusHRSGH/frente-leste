@@ -187,8 +187,16 @@ O usuário pediu "bem preciso". Decisões:
 
 ### Fatias seguintes, já combinadas com o usuário
 
-- **Fatia 2:** dirigir tanque na mão; painel do tanque; Panzer III e T-34; fuzil anticarro; morteiro leve de 50 mm; artilharia fora do mapa e fumaça compradas com pontos de comando.
-  - Os itens anticarro e de morteiro e a artilharia também entram no catálogo de reforços em `data/factions.json`.
+- **Fatia 2 (feita, dez/2026):** dirigir tanque na mão; painel do tanque; fuzil anticarro; morteiro leve de 50 mm; artilharia fora do mapa e fumaça. (Panzer III e T-34 já vieram na remodelagem.)
+  - Questionário: WASD + mouse mira; câmera atrás + luneta do atirador; painel com silhueta e dano, tripulação, munição e recarga, velocímetro e direção; artilharia exige **oficial vivo com linha de visão** ao alvo.
+  - Dirigir: tecla T (`drive_tank`), `scripts/vehicles/tank_driver.gd` (`battle.driver`), modo manual em `tank.gd` (`_manual_gun`, `fire_block`, `select_round`, `gun_direction`), câmera de perseguição e luneta em `camera_rig.gd`, painel `scripts/ui/tank_panel.gd` (TankPanel, tudo em `_draw`).
+  - Fuzil anticarro: armas `pzb39`/`ptrd41` (type `atr`, bloco `at` vira um Shell AP). Soldado: `is_atr()`, `_atr_tank_target`, `_fire_atr`. Calibre < 20 mm no tanque usa o ramo `small` de `_penetration`/`_shell_path` (bala que fere e quebra pouco).
+  - Morteiro: armas `legrw36`/`rm40` (type `mortar`, bloco `shell`). Soldado: `_mortar_target`, `_mortar_combat`, `order_mortar` (tecla G com morteiro selecionado). Shell `make_mortar()` com assobio.
+  - Apoio: `scripts/core/support.gd` (Support, `battle.support`), painel `scripts/ui/support_panel.gd` (tecla N). Catálogo em `factions.json` → `"support"`. Pontos: `capture.cp` no modo captura, senão reserva própria. Fases: rádio → tiro de regulação → correção → salva. IA pede em grupos agrupados, guarda 170 pontos na captura.
+  - Fumaça: `fx.smoke_screen` (sprites grandes; a escala de CPUParticles3D não chega no billboard) e `battle.smokes`; `has_los` checa fumaça, `has_los_solid` só o mundo (explosão e granada usam esse).
+  - Reforços novos: "atr" 90 e "mortar" 100 nos dois lados.
+  - Testes: `--test-drive[=sight]`, `--test-buy=atr,mortar` (captura), `--test-support`, `--debug-shots` (imprime tiros manuais, `[atr]`, `[mortar]`). `tools/fx_smoke_test.gd` renderiza a fumaça isolada.
+  - Fraco/não verificado: jogo real com mouse e teclado (só testado por script); IA contra IA na captura deu 4×2 pros soviéticos em 6 seeds (variância alta); boneco do morteiro só ajoelha ao lado do tubo; PTRD fora de época (ago/set 1941).
 - **Mocap:** o usuário vai gravar mocap com o celular (Rokoko Vision, FBX). O roteiro dos clipes está em `docs/mocap/ROTEIRO.md`, com um lote piloto de 5 clipes. Os clipes entram em `docs/mocap/clipes/`. As animações do Defilade não podem ser copiadas, só a sensação.
 - **Mapas e estruturas** (questionário de dez/2026):
   - Paisagens: vila ucraniana, floresta bielorrussa, rio com ponte e cidade pequena. Todas fictícias, mas com cara autêntica da região.

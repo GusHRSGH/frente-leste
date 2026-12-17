@@ -43,11 +43,13 @@ As teclas abaixo são as padrão; todas (menos números, Esc e mouse) podem ser 
 | Arrastar com o botão direito | Os selecionados formam uma linha ao longo do traço, na mesma ordem esquerda-direita em que estão (ninguém cruza o caminho do outro) |
 | Shift + clique direito | Adiciona um ponto de rota: eles terminam a ordem atual e seguem pro próximo (só o último ponto termina em cobertura) |
 | B | Painel de reforços (modo Captura de pontos) |
+| T | Assume o comando do tanque selecionado (T ou Esc de novo devolve pra IA). Veja "Dirigir tanque" |
+| N | Painel de apoio de fogo: barragem de morteiro, de obus e cortina de fumaça. Escolhe o item e clica no alvo |
 | M | Mostra/esconde o minimapa. Clique esquerdo nele move a câmera; clique direito manda os selecionados pra lá |
 | Esc | Menu de pausa (clicar no chão vazio tira a seleção) |
 | Clique direito no chão | Move; ao chegar, os soldados procuram cobertura sozinhos |
 | Clique direito em inimigo visível | Fogo concentrado nele |
-| G | O soldado selecionado mais perto lança granada onde está o cursor |
+| G | O soldado selecionado mais perto lança granada onde está o cursor. Com um morteiro selecionado, pede uma missão de 4 disparos ali |
 | Z / X / C / V | Em pé / agachado / deitado / postura automática |
 | H | Segurar posição (não procura cobertura sozinho) |
 | Espaço | Pausa (dá pra dar ordens pausado) |
@@ -173,16 +175,31 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
   - Sem nada pra lançar, os soldados **atiram nas frestas de visão**, pra cegar e forçar a tripulação a fechar, e fogem do caminho de tanque andando.
 - **Teste de blindagem** (`--test-armor`): cada canhão contra cada tanque, a 100/300/500 m, de frente/lado/traseira e com 30° de ângulo. Bate com o histórico: o 37 mm alemão fura o T-26 e o BT-7 em qualquer face; o 45 mm soviético só fura a frente do 38(t) Ausf. E de perto (~100 m) e de frente reta, mas fura lado e traseira sempre.
 
+## Dirigir tanque, fuzil anticarro, morteiro e artilharia (Fatia 2)
+
+- **Dirigir tanque na mão**: seleciona um tanque teu e aperta **T**.
+  - **WASD** dirige (A/D giram o casco), o **mouse** mira a torre, **botão esquerdo** atira, **botão direito** alterna entre a câmera atrás do tanque e a **luneta do atirador** (a roda do mouse dá zoom na luneta). **1, 2, 3** escolhem a munição (AP, HE...) do próximo carregamento.
+  - O anel na mira mostra pra onde o canhão aponta de verdade: verde = pronto e na mira, amarelo = pronto mas a torre ainda girando, vermelho = não dá (recarregando, sem atirador, canhão destruído).
+  - **Painel do tanque** no canto inferior esquerdo: silhueta com os módulos coloridos pelo dano (lagarta vermelha se rompeu), tripulação posto a posto, munição e barra de recarga, velocímetro e bússola (casco, torre e câmera).
+  - A luneta é diferente por lado: alemã com retículo de postes, soviética com chevron e marcas de distância.
+- **Fuzil anticarro** (reforço "Equipe de fuzil anticarro", 90 pontos): alemão PzB 39, soviético PTRD-41. Dois atiradores e um fuzileiro. Deitam e caçam tanques leves; furam Pz II, Pz 38(t), T-26, BT-7, T-40 e o lado dos médios de perto. Guardam metade da munição pra tanque e só atiram em infantaria até 200 m.
+- **Morteiro leve** (reforço "Morteiro leve", 100 pontos): alemão leGrW 36, soviético 50-PM 40 (50 mm). Monta em uns 6 s e atira sozinho em infantaria visível (prefere MG e grupos), mas não perto dos teus homens. O primeiro disparo erra mais, depois ajusta. Com ele selecionado, **G** pede uma missão de 4 disparos no cursor.
+- **Apoio fora do mapa** (tecla **N**): barragem de morteiro 8 cm / 82 mm, barragem de obus 10,5 cm / 122 mm e cortina de fumaça.
+  - Paga com pontos de comando (no modo captura, os mesmos dos reforços; nos outros modos, uma reserva que enche devagar).
+  - **Precisa de um oficial vivo que enxergue o alvo** (o círculo no cursor fica verde ou vermelho).
+  - Leva tempo: a bateria aponta (20 a 40 s), manda um tiro de regulação, corrige (melhor se o oficial ainda vê o ponto) e só então vem a salva. Dá pra ouvir o assobio antes de cair.
+  - A fumaça dura uns 60 s e corta a visão de soldados e tanques.
+  - A IA também pede apoio quando vê infantaria agrupada longe dos homens dela.
+
 ## Limitações conhecidas (vêm nos próximos marcos)
 
 - Saque de armas do inimigo e inventário completo vêm no Marco 3.
 - A batalha se passa em 1941. O esquadrão soviético usa armamento da época: sargento com SVT-40 (fuzil semiautomático), metralhadora DP-28, e fuzis Mosin (em 1941 a PPSh-41 ainda era rara nos esquadrões). Com tanques, 16 batalhas IA contra IA deram 10 a 5 pros alemães e 1 empate por tempo. A tripulação alemã é melhor; os soviéticos compensam com número.
-- Sem controle direto (Marco 3). Panzer III, T-34, fuzil anticarro e morteiro vêm no próximo passo.
 - Nas batalhas IA contra IA os tanques ficam de vigia atrás das cristas, então quase nunca chegam perto o bastante pra levar carga ou molotov. É contigo: se tu mandar um tanque sozinho pra vila, ele vai sofrer.
 - Tanque não tem interior visível, e a torre arremessada é só a animação simples.
 - Qualquer soldado faz curativo de emergência; o padioleiro é só mais rápido. Ainda não tem maca. O ferido arrastado também não atira de pistola (no Defilade atira).
 - As animações são procedurais e simples (sem ossos nem captura de movimento); o mergulho ainda é um deslizar agachado.
-- Na captura de pontos ainda não tem o que vem da etapa 4 (Panzer III, T-34, fuzil anticarro, morteiro) nem apoio fora do mapa (artilharia, fumaça): vêm na próxima fatia, junto com dirigir tanque na mão.
+- O PTRD-41 só chegou à frente em agosto/setembro de 1941; está no jogo pra os soviéticos terem fuzil anticarro (em junho eles praticamente não tinham).
 - O mapa de 500 m leva uns 10 segundos pra ser montado quando a batalha começa (terreno, caminhos e os 16 mil pontos de cobertura são calculados na hora).
 - A IA de captura é simples: ela não tenta adivinhar onde tu vai atacar, só reage ao que os homens dela veem. Ela também não guarda reforço pra uma ofensiva grande, compra conforme junta.
 - A tradução do registro de eventos é feita por modelos de frase: se aparecer alguma linha em inglês no meio do português, é frase que escapou do dicionário (`data/lang/pt.json`).
@@ -207,7 +224,7 @@ Batalha IA contra IA sem janela, que imprime um resumo no final:
 godot --headless --path . --fixed-fps 30 -- --autobattle --seconds=480 --seed=1
 ```
 
-Outras opções depois do `--`: `--play-soviet` (jogar com os soviéticos), `--no-tanks` (só infantaria), `--test-armor` (tabela de penetração), `--test-at` (um tanque sozinho na frente dos soviéticos, pra testar molotov e carga), `--test-orders`, `--test-grenade`, `--test-rescue`, `--test-vault`, `--test-structures` (na vila gerada: obus numa casa, incêndio, cratera, tanque na cerca e um grupo entrando na casa), `--map=ukr_village|by_forest --map-seed=N` (escolhe o mapa gerado número N; na floresta o `--test-structures` também derruba uma árvore), `--shots=10,20 --shot-dir=PASTA` (salva screenshots). Depuração: `--debug-tanks`, `--debug-shots`, `--debug-armor`, `--debug-clear`.
+Outras opções depois do `--`: `--play-soviet` (jogar com os soviéticos), `--no-tanks` (só infantaria), `--test-armor` (tabela de penetração), `--test-at` (um tanque sozinho na frente dos soviéticos, pra testar molotov e carga), `--test-orders`, `--test-grenade`, `--test-rescue`, `--test-vault`, `--test-drive` (a IA dirige um tanque no modo manual; `--test-drive=sight` usa a luneta), `--test-buy=atr,mortar` (no modo captura, compra esses reforços de graça pros dois lados), `--test-support` (pede fumaça e barragem), `--test-structures` (na vila gerada: obus numa casa, incêndio, cratera, tanque na cerca e um grupo entrando na casa), `--map=ukr_village|by_forest --map-seed=N` (escolhe o mapa gerado número N; na floresta o `--test-structures` também derruba uma árvore), `--shots=10,20 --shot-dir=PASTA` (salva screenshots). Depuração: `--debug-tanks`, `--debug-shots`, `--debug-armor`, `--debug-clear`.
 
 Pra jogar pelo terminal sem passar pelo menu basta passar qualquer opção depois do `--` (o menu só aparece sem argumentos). Outras: `--difficulty=0|1|2`, `--squads=1|2|3`, `--spectator`, `--lang=pt|en`. Testes de interface (com janela): `--menu --menu-page=main|new|watch|options --menu-shot=SEGUNDOS --shot-dir=PASTA` fotografa o menu; `--menu --menu-auto=start` aperta "Começar" sozinho; `--ui-test=pause|options|report --shot-dir=PASTA` fotografa a pausa, as opções ou o relatório.
 

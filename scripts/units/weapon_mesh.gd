@@ -146,6 +146,24 @@ static func get_weapon_code(name: String, type: String) -> Dictionary:
 		d["muzzle"] = 0.85
 		d["bipod"] = true
 		d["mag"] = Vector3(0.0, 0.1, -0.1)
+	elif n.begins_with("pzb"):
+		_pzb39(mb)
+		d["lh"] = Vector3(0.0, 0.02, 0.3)  # left hand over the folded stock, prone
+		d["muzzle"] = 1.25
+		d["butt"] = 0.42
+		d["bipod"] = true
+		d["mag"] = Vector3(0.0, 0.02, -0.08)
+	elif n.begins_with("ptrd"):
+		_ptrd(mb)
+		d["lh"] = Vector3(0.0, 0.0, 0.36)
+		d["muzzle"] = 1.55
+		d["butt"] = 0.5
+		d["bipod"] = true
+		d["mag"] = Vector3(0.04, 0.03, -0.06)
+	elif type == "mortar":
+		_mortar(mb, n.begins_with("50"))
+		d["muzzle"] = 0.5
+		d["lh"] = Vector3(0.0, 0.0, -0.3)
 	elif type == "pistol":
 		if n.begins_with("tt"):
 			_tt(mb)
@@ -281,6 +299,54 @@ static func _dp28(mb) -> void:
 	mb.cyl(Transform3D(Basis(), Vector3(0.0, 0.095, -0.1)), 0.035, 0.035, 0.012, 6, STEEL_WORN, BodyMesh.METAL, 0)
 	for sx: float in [-1.0, 1.0]:
 		_b(mb, Vector3(sx * 0.06, -0.13, -0.6), Vector3(0.012, 0.26, 0.012), STEEL, Basis(Vector3.BACK, sx * 0.3))
+
+
+## Panzerbüchse 39: a long thin barrel with a muzzle cone, the falling-block breech with its
+## two side cartridge boxes, a pistol grip, the folding stock with its pad, bipod at the front.
+static func _pzb39(mb) -> void:
+	_b(mb, Vector3(0.0, -0.05, 0.02), Vector3(0.03, 0.1, 0.035), Color(0.14, 0.1, 0.08), Basis(Vector3.RIGHT, -0.25))  # grip
+	_b(mb, Vector3(0.0, 0.01, -0.06), Vector3(0.055, 0.075, 0.26), STEEL)  # receiver with the breech block
+	_b(mb, Vector3(0.0, -0.03, 0.02), Vector3(0.012, 0.03, 0.06), STEEL)  # trigger guard
+	for sx: float in [-1.0, 1.0]:
+		_b(mb, Vector3(sx * 0.05, 0.0, -0.06), Vector3(0.04, 0.07, 0.1), STEEL_WORN)  # ready boxes, 10 rounds each
+	# The stock unfolded: a tube to a padded butt
+	_tube(mb, 0.08, 0.36, 0.014, 0.015, STEEL)
+	_b(mb, Vector3(0.0, 0.0, 0.4), Vector3(0.05, 0.13, 0.05), Color(0.16, 0.12, 0.08))
+	_tube(mb, -0.19, -1.18, 0.013, 0.025, STEEL, 0.0, 7)  # barrel
+	_tube(mb, -1.16, -1.25, 0.021, 0.025, STEEL, 0.0, 7)  # muzzle cone
+	_b(mb, Vector3(0.0, 0.06, -0.08), Vector3(0.012, 0.025, 0.04), STEEL)  # rear sight
+	_b(mb, Vector3(0.0, 0.05, -1.1), Vector3(0.008, 0.02, 0.01), STEEL)  # front sight
+	_b(mb, Vector3(-0.03, 0.03, -0.24), Vector3(0.012, 0.012, 0.12), STEEL)  # carrying handle
+	for sx: float in [-1.0, 1.0]:
+		_b(mb, Vector3(sx * 0.07, -0.13, -0.3), Vector3(0.014, 0.28, 0.014), STEEL, Basis(Vector3.BACK, sx * 0.35))
+
+
+## PTRD-41: two metres of gun. A big box muzzle brake, the barrel with its bipod clamp half
+## way, the round receiver, a wooden grip block and the padded tubular stock.
+static func _ptrd(mb) -> void:
+	_b(mb, Vector3(0.0, -0.05, 0.03), Vector3(0.035, 0.1, 0.05), WOOD, Basis(Vector3.RIGHT, -0.2))  # grip block
+	_tube(mb, 0.05, -0.2, 0.03, 0.015, STEEL, 0.0, 8)  # receiver
+	_b(mb, Vector3(0.06, 0.02, -0.04), Vector3(0.06, 0.014, 0.014), STEEL)  # bolt handle
+	_tube(mb, 0.05, 0.42, 0.022, 0.0, STEEL_WORN, 0.0, 7)  # stock tube with the recoil spring
+	_b(mb, Vector3(0.0, -0.02, 0.46), Vector3(0.06, 0.15, 0.06), Color(0.2, 0.16, 0.1))  # leather pad
+	_b(mb, Vector3(0.0, -0.06, 0.3), Vector3(0.04, 0.04, 0.12), WOOD)  # cheek/grip piece under the stock
+	_tube(mb, -0.2, -1.42, 0.017, 0.015, STEEL, 0.0, 7)  # barrel
+	_b(mb, Vector3(0.0, 0.015, -1.5), Vector3(0.07, 0.05, 0.13), STEEL)  # muzzle brake
+	_b(mb, Vector3(0.0, 0.0, -0.62), Vector3(0.05, 0.05, 0.05), STEEL)  # bipod clamp
+	_b(mb, Vector3(0.0, 0.04, -0.5), Vector3(0.03, 0.03, 0.12), STEEL)  # carrying handle
+	_b(mb, Vector3(-0.035, 0.05, -0.12), Vector3(0.01, 0.04, 0.03), STEEL)  # sight, offset left
+	for sx: float in [-1.0, 1.0]:
+		_b(mb, Vector3(sx * 0.08, -0.15, -0.62), Vector3(0.015, 0.32, 0.015), STEEL, Basis(Vector3.BACK, sx * 0.35))
+
+
+## A light mortar standing on its baseplate (tube up the -Z axis of the "weapon" frame).
+static func _mortar(mb, soviet: bool) -> void:
+	var tube_c := Color(0.2, 0.22, 0.16) if not soviet else Color(0.17, 0.2, 0.13)
+	_tube(mb, 0.0, -0.46, 0.03, 0.0, tube_c, 0.0, 9)
+	_tube(mb, -0.44, -0.5, 0.036, 0.0, STEEL, 0.0, 9)
+	_b(mb, Vector3(0.0, 0.0, 0.03), Vector3(0.3 if soviet else 0.34, 0.03, 0.22), tube_c.darkened(0.2))  # baseplate
+	_b(mb, Vector3(0.0, -0.11, -0.2), Vector3(0.04, 0.22, 0.03), STEEL, Basis(Vector3.RIGHT, 0.5))  # elevating leg
+	_b(mb, Vector3(0.04, 0.03, -0.12), Vector3(0.03, 0.04, 0.05), STEEL)  # sight
 
 
 static func _luger(mb) -> void:

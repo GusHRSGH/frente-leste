@@ -193,7 +193,7 @@ func find_cover(soldier, center: Vector3, radius: float, threats: Array, fallbac
 		var cp = cands[i][1]
 		var t := _nearest(ths, cp.pos)
 		# Verify with a real ray: a crouched soldier there must be hidden from the threat.
-		if battle.has_los(t + Vector3(0.0, 1.5, 0.0), cp.pos + Vector3(0.0, 0.7, 0.0)):
+		if battle.has_los_solid(t + Vector3(0.0, 1.5, 0.0), cp.pos + Vector3(0.0, 0.7, 0.0)):
 			continue
 		return cp
 	return null

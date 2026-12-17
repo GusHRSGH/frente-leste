@@ -102,6 +102,12 @@ var experience := 0.5
 var clear_shot := true
 var blocked_time := 0.0
 var test_dummy := false  # armour test: never bails out, never moves
+# Direct control: the player drives (WASD) and lays the gun (mouse) himself.
+var manual := false
+var drive_throttle := 0.0  # -1 (reverse) .. 1 (full ahead)
+var drive_steer := 0.0  # -1 left .. 1 right
+var manual_aim = null  # the world point under the player's crosshair
+var _manual_fire := false
 
 # nodes
 var model
@@ -430,7 +436,18 @@ func _physics_process(delta: float) -> void:
 	think_timer -= delta
 	if think_timer <= 0.0:
 		think_timer = 0.5
-		_think()
+		if manual:
+			_manual_think()
+		else:
+			_think()
+	if manual:
+		_manual_drive(delta)
+		_manual_gun(delta)
+		_machine_guns(delta)
+		_repair(delta)
+		_check_bail()
+		_update_visuals(delta)
+		return
 	if not test_dummy:
 		_drive(delta)
 	_aim_and_fire(delta)
@@ -830,6 +847,114 @@ static func pen_at(ap: Dictionary, d: float) -> float:
 	return maxf(p500 * 0.4, p100 - per_m * (d - 100.0))
 
 
+# ---------------------------------------------------------------- direct control
+
+## The player takes the tank over (or hands it back to the crew).
+func set_manual(on: bool) -> void:
+	manual = on
+	drive_throttle = 0.0
+	drive_steer = 0.0
+	manual_aim = null
+	_manual_fire = false
+	stop()
+	order_goal = null
+	waypoints.clear()
+	target = null
+	focus_target = null
+	mg_target = null
+	halt_timer = 0.0
+	_turn_goal = null
+	_hd_goal = null
+
+
+func request_fire() -> void:
+	_manual_fire = true
+
+
+## Why the gun cannot fire right now ("" if it can): for the panel.
+func fire_block() -> String:
+	if gun_state >= 2:
+		return "gun destroyed"
+	if not gun_manned():
+		return "no gunner"
+	if loaded == "":
+		return "loading" if ammo_total() > 0 else "out of ammunition"
+	return ""
+
+
+## The player picked a round: if another one is in the breech, the loader swaps it.
+func select_round(r: String) -> void:
+	if not def["gun"]["ammo"].has(r):
+		return
+	want_round = r
+	if loaded != "" and loaded != r and ammo.get(r, 0) > 0 and gun_state < 2:
+		ammo[loaded] += 1
+		loaded = ""
+		reload_left = float(def["gun"]["reload"]) * 0.8
+		if def["gun"].has("clip"):
+			clip_left = int(def["gun"]["clip"])
+			reload_left = float(def["gun"]["clip_reload"])
+
+
+## The gunner's sight: in the turret face, left of the gun.
+func sight_position() -> Vector3:
+	var ts: Array = def["turret"]["size"]
+	var lp := _turret_pivot_local() + Vector3(-0.32, 0.42, -float(ts[2]) * 0.5 - 0.12)
+	return global_transform * _rotate_turret(lp)
+
+
+## Where the gun actually points (it lags behind the crosshair while the turret swings).
+func gun_direction() -> Vector3:
+	return (global_transform.basis * Basis(Vector3.UP, turret_yaw) * Basis(Vector3.RIGHT, gun_pitch)) * Vector3(0, 0, -1)
+
+
+## Driven by the player, the crew still works the coaxial MG: it fires at infantry
+## the gun happens to be laid on.
+func _manual_think() -> void:
+	mg_target = null
+	if coax_def.is_empty():
+		return
+	var best_dot := 0.99
+	var fwd := turret_forward()
+	for e in battle.visible_enemies(team):
+		var to: Vector3 = e.aim_point() - muzzle_position()
+		if to.length() > float(coax_def["range"]):
+			continue
+		var dot := fwd.dot(to.normalized())
+		if dot > best_dot:
+			best_dot = dot
+			mg_target = e
+
+
+func _manual_drive(delta: float) -> void:
+	_drive(delta)
+
+
+func _manual_gun(delta: float) -> void:
+	_load_gun(delta)
+	var traverse := deg_to_rad(float(def["traverse"]))
+	if not gun_manned() or turret_jammed:
+		traverse = 0.0
+	if manual_aim != null:
+		var aim: Vector3 = manual_aim
+		# The gunner sets the range on his sight: the drop is taken care of.
+		var d := muzzle_position().distance_to(aim)
+		var t := d / _round_velocity(loaded if loaded != "" else want_round)
+		aim.y += 0.5 * GRAVITY * t * t
+		var local: Vector3 = global_transform.affine_inverse() * aim
+		var rel := local - (_turret_pivot_local() + Vector3(0, 0.35, 0))
+		var want_yaw := atan2(-rel.x, -rel.z)
+		var want_pitch := clampf(atan2(rel.y, Vector2(rel.x, rel.z).length()), deg_to_rad(-8.0), deg_to_rad(20.0))
+		var dy := wrapf(want_yaw - turret_yaw, -PI, PI)
+		turret_yaw = wrapf(turret_yaw + clampf(dy, -traverse * delta, traverse * delta), -PI, PI)
+		if gun_manned():
+			gun_pitch = move_toward(gun_pitch, want_pitch, deg_to_rad(10.0) * delta)
+	if _manual_fire:
+		_manual_fire = false
+		if fire_block() == "":
+			_fire_main(muzzle_position() + gun_direction() * 200.0)
+
+
 # ---------------------------------------------------------------- driving
 
 func _drive(delta: float) -> void:
@@ -845,7 +970,16 @@ func _drive(delta: float) -> void:
 		max_v *= 0.5
 	var want_v := 0.0
 	var want_yaw = null
-	if mobile and halt_timer <= 0.0 and path_index < path.size():
+	if manual:
+		if mobile:
+			want_v = drive_throttle * (max_v if drive_throttle >= 0.0 else float(def["reverse"]))
+			# Steering: full rate on the spot (neutral steer or one track braked), a little
+			# less at speed; reversing, the hull swings the way the stick says, like a car.
+			var rate_m := deg_to_rad(float(def["turn_rate"])) * (0.6 if not engine_ok else 1.0)
+			rate_m *= lerpf(1.0, 0.7, clampf(absf(speed) / maxf(max_v, 1.0), 0.0, 1.0))
+			var sgn := -1.0 if speed < -0.3 else 1.0
+			heading = wrapf(heading - drive_steer * sgn * rate_m * delta, -PI, PI)
+	elif mobile and halt_timer <= 0.0 and path_index < path.size():
 		var tgt: Vector3 = path[path_index]
 		var to := tgt - global_position
 		to.y = 0.0
@@ -895,7 +1029,7 @@ func _drive(delta: float) -> void:
 				stuck_timer += delta
 	if stuck_timer > 4.0:
 		stuck_timer = 0.0
-		if _last_goal != null:
+		if _last_goal != null and not manual:
 			# Try a little to the side.
 			var side := fwd.cross(Vector3.UP) * (8.0 if randf() < 0.5 else -8.0)
 			_plan_to(battle.clamp_to_map(global_position + side - fwd * 3.0), false)
@@ -966,7 +1100,11 @@ func _crush_check() -> void:
 # ---------------------------------------------------------------- gunnery
 
 func _aim_and_fire(delta: float) -> void:
-	# Loading.
+	_load_gun(delta)
+	_aim_ai(delta)
+
+
+func _load_gun(delta: float) -> void:
 	if reload_left > 0.0 and gun_state < 2:
 		var rate := 1.0
 		if not manned("loader"):
@@ -989,6 +1127,9 @@ func _aim_and_fire(delta: float) -> void:
 				ammo[loaded] -= 1
 	elif loaded == "" and ammo_total() > 0 and gun_state < 2:
 		reload_left = float(def["gun"]["reload"])
+
+
+func _aim_ai(delta: float) -> void:
 	if target != null and (not is_instance_valid(target) or not target.is_active()):
 		target = null
 	var aim_at = null
@@ -1117,6 +1258,11 @@ func _fire_main(aim_at: Vector3) -> void:
 		sigma *= 1.6
 	if target != null and target.is_moving():
 		sigma *= 1.6
+	if manual:
+		# The player lays the gun himself; no stabiliser: firing on the move is a gamble.
+		sigma *= 0.8
+		if is_moving():
+			sigma *= 3.0 + absf(speed) * 0.5
 	var yaw := randfn(0.0, sigma) * 0.001
 	var pitch := randfn(0.0, sigma) * 0.001
 	dir = dir.rotated(Vector3.UP, yaw)
@@ -1140,6 +1286,11 @@ func _fire_main(aim_at: Vector3) -> void:
 			var imp: Vector3 = s.global_position
 			var irel: Vector3 = tgt_node.global_transform.affine_inverse() * imp if is_instance_valid(tgt_node) else Vector3.ZERO
 			print("[shot] %s -> %s d=%.0f %s target_moving=%s me_moving=%s => %s aim_local=%s impact_local=%s" % [me, tn, dist, loaded_dbg, tmov, mymov, r.get("result", "?"), aim_rel.snapped(Vector3(0.1,0.1,0.1)), irel.snapped(Vector3(0.1,0.1,0.1))])
+	if manual and OS.get_cmdline_user_args().has("--debug-shots"):
+		var aim_dbg = manual_aim
+		var mz := muzzle
+		s.on_result = func(r):
+			print("[manual shot] from=%s aim=%s => %s at %s" % [mz.snapped(Vector3.ONE * 0.1), (aim_dbg as Vector3).snapped(Vector3.ONE * 0.1) if aim_dbg != null else "-", r.get("result", "?"), s.global_position.snapped(Vector3.ONE * 0.1)])
 	battle.on_tank_fired(self, muzzle, dir)
 	loaded = ""
 	reload_left = float(def["gun"]["reload"])
@@ -1285,6 +1436,8 @@ func shell_hit(point: Vector3, normal: Vector3, dir: Vector3, shell) -> Dictiona
 		return res
 	if info["track"]:
 		var p_break := 0.85 if kind_s == "AP" else 0.65
+		if cal < 20.0:
+			p_break = 0.06  # a rifle bullet rarely parts a track link
 		if not track_broken[info["side"]] and randf() < p_break:
 			_break_track(info["side"])
 			res["track"] = true
@@ -1349,6 +1502,13 @@ func _penetration(info: Dictionary, residual: float, cal: float, shell) -> void:
 		_burst(entry + dir * 0.3, 1.4, 90.0, 0.4, shell)
 		_spall(entry, dir, 3, 1.8, shell)
 		return
+	if cal < 20.0:
+		# An anti-tank rifle bullet: it goes through, but all it does inside is along its own path.
+		_shell_path(entry, dir, clampf(0.8 + residual / 10.0, 0.8, 2.5), shell, true)
+		_spall(entry, dir, 1 + int(t / 15.0), 1.2, shell)
+		if state == "active" and crew_alive() == 0:
+			_knock_out("crew killed", shell.shooter)
+		return
 	var travel := clampf(1.0 + residual / 8.0, 1.0, float(def["length"]))
 	_shell_path(entry, dir, travel, shell)
 	var filler := float(shell.ammo_def.get("filler", 0.0))
@@ -1360,7 +1520,7 @@ func _penetration(info: Dictionary, residual: float, cal: float, shell) -> void:
 		_knock_out("crew killed", shell.shooter)
 
 
-func _shell_path(entry: Vector3, dir: Vector3, length: float, shell) -> void:
+func _shell_path(entry: Vector3, dir: Vector3, length: float, shell, small := false) -> void:
 	var hits: Array = []
 	for c in crew:
 		if not c["alive"]:
@@ -1376,7 +1536,9 @@ func _shell_path(entry: Vector3, dir: Vector3, length: float, shell) -> void:
 	for h in hits:
 		var x = h[1]
 		if x.has("title"):
-			_wound(x, randf_range(110.0, 220.0), "the shell", shell.shooter)
+			_wound(x, randf_range(60.0, 160.0) if small else randf_range(110.0, 220.0), "the bullet" if small else "the shell", shell.shooter)
+		elif small:
+			_damage_module(x, 2 if randf() < 0.25 else 1, 0.35, shell)
 		else:
 			_damage_module(x, 2, 0.8, shell)
 
@@ -1894,7 +2056,7 @@ func _update_visuals(_delta: float) -> void:
 	var cdr_alive: bool = _crew_at("commander") != null and _crew_at("commander")["home"] == "commander"
 	if state == "active":
 		model.set_hatch_open(not buttoned, cdr_alive)
-	ring.visible = selected and state == "active"
+	ring.visible = selected and state == "active" and not manual
 	if engine_sound != null:
 		if state == "active" and module_state("engine") < 2:
 			engine_sound.pitch_scale = 0.75 + absf(speed) * 0.05
@@ -1902,7 +2064,7 @@ func _update_visuals(_delta: float) -> void:
 		elif engine_sound.playing:
 			engine_sound.stop()
 	var show: bool = team == battle.player_team or seen
-	status_label.visible = show and (state == "active" or selected) and not battle.background
+	status_label.visible = show and (state == "active" or selected) and not battle.background and not manual
 	var col := Color(0.6, 0.9, 1.0) if team == battle.player_team else Color(1.0, 0.55, 0.45)
 	var txt := L.tf("%s  crew %d/%d", [display_name, crew_alive(), crew.size()])
 	txt += "\n" + L.parts(status_text(), ", ")
