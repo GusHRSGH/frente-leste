@@ -37,6 +37,7 @@ Commits na ordem:
 | 9cb3ddb | Fatia 3: clima (4 presets), luz, som ambiente, cenário, efeitos |
 | f6d53ce | **Fatia 1**: modo captura com 5 bandeiras no vale de 500 m, pontos de comando, reforços, minimapa, cartões de unidade, formação em linha (arrastar botão direito), pontos de rota com Shift, câmera na borda da tela |
 | d0d9a5b | **Fatia de animação**: corpo com esqueleto em código, ragdoll, animações, armas, insígnias, câmera de perto (já no master) |
+| 84ec021, 787cc99 | **Tanques no Blender**: T-34 e os outros 8, com variantes históricas e reforços novos |
 
 Na Fatia 1, a IA contra IA deu partidas de 20–36 min (média ~27, meta 25) e equilíbrio 2×2. O usuário jogou e achou "insano".
 

@@ -63,14 +63,14 @@ def rear(x, t, off=0.0):
 def build():
     lib.reset()
     paint = lib.mat_textured("Paint_4BO", lib.paint_image("t34_4bo", (0.15, 0.18, 0.08), seed=34), 0.85)
-    steel = lib.mat_metal("Steel", (0.12, 0.115, 0.105), 0.6, 0.7)
-    track = lib.mat_metal("Track", (0.26, 0.24, 0.215), 0.75, 0.25)
-    rubber = lib.mat_plain("Rubber", (0.05, 0.05, 0.05), 0.92)
+    steel = lib.mat_metal("Steel", (0.07, 0.068, 0.062), 0.6, 0.7)
+    track = lib.mat_metal("Track", (0.06, 0.055, 0.05), 0.75, 0.35)
+    rubber = lib.mat_plain("Rubber", (0.025, 0.025, 0.025), 0.92)
     black = lib.mat_plain("Black", (0.015, 0.015, 0.015), 0.95)
     glass = lib.mat_metal("Glass", (0.05, 0.07, 0.08), 0.15, 0.3)
-    canvas = lib.mat_plain("Canvas", (0.34, 0.31, 0.21), 0.95)
-    wood = lib.mat_plain("Wood", (0.33, 0.24, 0.14), 0.85)
-    strap = lib.mat_plain("Strap", (0.12, 0.08, 0.04), 0.8)
+    canvas = lib.mat_plain("Canvas", (0.17, 0.15, 0.085), 0.95)
+    wood = lib.mat_plain("Wood", (0.17, 0.1, 0.045), 0.85)
+    strap = lib.mat_plain("Strap", (0.04, 0.025, 0.012), 0.8)
 
     # ---------------------------------------------------------------- hull
     h = lib.Part("Hull")
