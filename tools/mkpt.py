@@ -58,6 +58,8 @@ ui = {
 "Video": "Vídeo", "Audio": "Áudio", "Game": "Jogo", "Keys": "Teclas",
 "Display": "Tela", "Window": "Janela", "Fullscreen": "Tela cheia", "Window size": "Tamanho da janela",
 "Shadows": "Sombras", "Off": "Desligadas", "Low": "Baixas", "High": "Altas",
+"Soldier detail": "Detalhe dos soldados", "Basic": "Básico", "Detailed": "Detalhado",
+"Detailed uses the models made in Blender (weapons, uniforms). Basic swaps to simpler bodies sooner, for slow PCs. Takes effect in the next battle.": "Detalhado usa os modelos feitos no Blender (armas, uniformes). Básico troca pra corpos mais simples mais cedo, pra PC fraco. Vale a partir da próxima batalha.",
 "Interface scale": "Escala da interface", "FPS limit": "Limite de FPS", "No limit": "Sem limite",
 "Battle behind the main menu (turn off on slow PCs)": "Batalha ao fundo do menu (desligue em PC fraco)",
 "Master volume": "Volume geral", "Effects (shots, explosions, engines)": "Efeitos (tiros, explosões, motores)",

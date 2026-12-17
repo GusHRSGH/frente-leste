@@ -73,6 +73,16 @@ func _initialize() -> void:
 			_place(scene, specs, 1.1, 0.0)
 			_cam.fov = 22
 			_cam.transform = Transform3D(Basis(), Vector3(0.0, 1.55, -4.6)).looking_at(Vector3(0.0, 1.2, 0.0))
+		"kar":
+			# The Kar98k up close: carried, aimed, slung (for the Blender model; add --detail=2).
+			var specsk := [
+				[ger, "rifleman", "Kar98k", "rifle", "private", {"pose": "stand", "gun": "carry"}],
+				[ger, "rifleman", "Kar98k", "rifle", "private", {"pose": "stand", "gun": "aim"}],
+				[ger, "sniper", "Kar98k ZF39", "rifle", "corporal", {"pose": "kneel", "gun": "aim"}],
+			]
+			_place(scene, specsk, 1.0, _yaw)
+			_cam.fov = 20
+			_cam.transform = Transform3D(Basis(), Vector3(-1.2, 1.5, -3.4)).looking_at(Vector3(0.0, 1.15, 0.0))
 		"face":
 			var specs2 := [
 				[ger, "rifleman", "Kar98k", "rifle", "private", {"pose": "stand", "gun": "carry"}],

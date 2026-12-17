@@ -71,6 +71,12 @@ func _video() -> void:
 	_body.add_child(UiKit.field(L.t("Window size"), opt))
 	_body.add_child(UiKit.field(L.t("Shadows"), UiKit.choice_row([L.t("Off"), L.t("Low"), L.t("High")], int(v["shadows"]),
 		func(i): Settings.set_value("video", "shadows", i))))
+	_body.add_child(UiKit.field(L.t("Soldier detail"), UiKit.choice_row([L.t("Basic"), L.t("Normal"), L.t("Detailed")], int(v.get("soldier_detail", 2)),
+		func(i): Settings.set_value("video", "soldier_detail", i))))
+	var sd_note := UiKit.label(L.t("Detailed uses the models made in Blender (weapons, uniforms). Basic swaps to simpler bodies sooner, for slow PCs. Takes effect in the next battle."), 13, UiKit.C_DIM)
+	sd_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sd_note.custom_minimum_size = Vector2(520, 0)
+	_body.add_child(sd_note)
 	var ui_val := UiKit.label("%d%%" % int(float(v["ui_scale"]) * 100.0), 16, UiKit.C_TEXT, true)
 	var ui_row := HBoxContainer.new()
 	ui_row.add_child(UiKit.slider(float(v["ui_scale"]), 0.75, 1.5, 0.05, func(x):

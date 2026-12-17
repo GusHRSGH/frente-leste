@@ -112,6 +112,32 @@ O usuário pediu: "animações para os bonecos, mais estilo Defilade". As 30 res
 - Tanquistas: não há comandante na escotilha com binóculo (o tanque não mostra tripulação fora).
 - Rosto: tem olhos, nariz, boca e mandíbula que abre, mas de perto ainda parece de manequim.
 
+### Modelos no Blender (dez/2026, em andamento)
+
+O usuário quer tropas e armas **muito fiéis**. Decisões do questionário:
+- **Método:** scripts Python nossos que rodam o Blender sem janela e exportam `.glb`. Continua "feito por nós": nada baixado de terceiros, o modelo sai de código nosso. A regra antiga "sem modelos importados" passa a ser "modelos só de scripts nossos no Blender".
+- **Ordem:** rodízio, um item de cada vez (arma, peça de uniforme, rosto...).
+- **Fidelidade:** fiel na distância de jogo e no zoom de 3 m. Marcas de fábrica e números de série ficam de fora.
+- **Desempenho:** opção "Detalhe dos soldados" em Opções → Vídeo (`Settings.video.soldier_detail`: 0 Básico, 1 Normal, 2 Detalhado).
+  - Detalhado usa os modelos do Blender.
+  - Normal e Básico usam os modelos em código, que continuam como reserva.
+  - Básico também encurta as distâncias de LOD do corpo.
+
+Como funciona:
+- **Blender portátil** em `C:\Users\Diplomat 2\Blender\blender-5.3.1-windows-x64\blender.exe` (sem instalador; o MSI travou no UAC).
+- **Scripts** em `tools/blender/`:
+  - `lib.py`: seções lofteadas, tubos, textura de madeira gerada, export.
+  - um script por item, por exemplo `kar98k.py`.
+  - `preview.py`: renderiza vistas pra conferir.
+  - Rodar: `blender -b --factory-startup -P tools/blender/kar98k.py -- assets/models/weapons/kar98k.glb`. Depois `G --headless --path . --import`.
+- **Fichas de referência** em `docs/modelos/` (PT-BR), uma por item, escritas antes de modelar.
+- **Convenção das armas:** a mesma de `weapon_mesh.gd` (+X direita, +Y cima, boca do cano em −Z, punho na origem). `lib.P()` converte pro Blender.
+- **No jogo:** `WeaponMesh.get_weapon` carrega `res://assets/models/weapons/<id>.glb` quando o detalhe é 2. O id vem de `hq_id()`. Se o arquivo não existir, usa o modelo em código. A arma do Blender usa os materiais do glb (sem os efeitos de molhado e escurecer do shader do corpo).
+- **Testes:** `--detail=N` força o nível. Galeria: `G --path . -s tools/anim_gallery.gd -- out.png kar 60 --detail=2`.
+- **Feito:** Kar98k e Kar98k ZF39.
+- **Próximos do rodízio:** capacete M35, Mosin, túnica alemã, rosto, MP40, gimnastyorka...
+  - Corpo e uniforme precisam do mesmo esqueleto de 39 ossos de `body_mesh.gd`, então ficam pra depois das primeiras armas.
+
 ### Fatias seguintes, já combinadas com o usuário
 
 - **Fatia 2:** dirigir tanque na mão; painel do tanque; Panzer III e T-34; fuzil anticarro; morteiro leve de 50 mm; artilharia fora do mapa e fumaça compradas com pontos de comando.

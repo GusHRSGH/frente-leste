@@ -43,6 +43,8 @@ const SHIN := 0.41
 ## Distances (m) at which the detail drops; animation is updated less often further away.
 const LOD_NEAR := 16.0
 const LOD_MID := 60.0
+## 1 normally; below 1 at low soldier detail (LOD distances shrink).
+var _lod_k := 1.0
 
 static var _skin: Skin
 static var _cam_frame := -1
@@ -149,9 +151,11 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	# Weapon
 	var wname: String = extra.get("weapon_name", "")
 	gun_def = WeaponMesh.get_weapon(wname, weapon_type)
+	_lod_k = 0.6 if WeaponMesh.detail() == 0 else 1.0
 	gun_mi = MeshInstance3D.new()
 	gun_mi.mesh = gun_def["mesh"]
-	gun_mi.material_override = mat
+	# A Blender model brings its own materials; the code-built one uses the body's shader.
+	gun_mi.material_override = null if gun_def.get("hq", false) else mat
 	add_child(gun_mi)
 	gun = gun_mi
 	# Every man a little different: height, build, the tone of his uniform and skin.
@@ -220,7 +224,7 @@ func _apply_env() -> void:
 		mi.set_instance_shader_parameter("wet", _wet)
 		mi.set_instance_shader_parameter("dust", _dust)
 		mi.set_instance_shader_parameter("burn", _burn)
-	if gun_mi != null:
+	if gun_mi != null and gun_mi.material_override != null:
 		gun_mi.set_instance_shader_parameter("dark", _dark * 0.6)
 		gun_mi.set_instance_shader_parameter("wet", _wet * 0.5)
 
@@ -343,7 +347,7 @@ func _drop_gun() -> void:
 		var p := xf.origin + Vector3(_rng.randf_range(-0.4, 0.4), 0.0, _rng.randf_range(-0.4, 0.4))
 		var gy: float = height_fn.call(p.x, p.z) + 0.03
 		dropped.global_transform = Transform3D(Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3.FORWARD, PI / 2.0 * (1 if _rng.randf() < 0.5 else -1)), Vector3(p.x, gy, p.z))
-		if DisplayServer.get_name() != "headless":
+		if DisplayServer.get_name() != "headless" and dropped.material_override != null:
 			dropped.set_instance_shader_parameter("dark", 0.15)
 		gun_mi.visible = false
 		_gun_vis = false
@@ -388,6 +392,9 @@ func _choose_lod() -> int:
 	var pos := global_position
 	var d := pos.distance_to(_cam_pos)
 	var want := lod
+	# Low soldier detail: the simpler bodies take over sooner.
+	if _lod_k != 1.0:
+		d /= _lod_k
 	if d < LOD_NEAR - 1.0:
 		want = 0
 	elif d > LOD_NEAR + 1.0 and d < LOD_MID - 2.0:

@@ -14,7 +14,93 @@ const STEEL_WORN := Color(0.2, 0.2, 0.21)
 const SLING := Color(0.18, 0.13, 0.08)
 
 
+## Models made by our Blender scripts (tools/blender/), used at "High" soldier detail.
+const HQ_DIR := "res://assets/models/weapons/"
+
+
+## Soldier detail from the options: 0 low, 1 medium, 2 high. Read without depending on
+## the autoload, so the gallery tools (which run without it) still work.
+static func detail() -> int:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--detail="):
+			return int(a.get_slice("=", 1))  # tests and the galleries
+	var ml = Engine.get_main_loop()
+	if ml is SceneTree:
+		var s = ml.root.get_node_or_null("Settings")
+		if s != null:
+			return int(s.video.get("soldier_detail", 2))
+	return 1
+
+
+## The file name of the Blender model for a weapon, or "" when there is none (yet).
+static func hq_id(name: String, type: String) -> String:
+	var n := name.to_lower()
+	if n.begins_with("kar98") or (type == "rifle" and n == ""):
+		return "kar98k_zf" if n.contains("zf") else "kar98k"
+	return ""
+
+
+## All the surfaces of an imported model, merged into one mesh (in the model's frame).
+static func _load_hq(id: String) -> Mesh:
+	var path := HQ_DIR + id + ".glb"
+	if not ResourceLoader.exists(path):
+		return null
+	var ps: PackedScene = load(path)
+	if ps == null:
+		return null
+	var root := ps.instantiate()
+	var out := ArrayMesh.new()
+	var stack: Array = [[root, Transform3D()]]
+	while not stack.is_empty():
+		var e: Array = stack.pop_back()
+		var node: Node = e[0]
+		var xf: Transform3D = e[1]
+		if node is Node3D:
+			xf = xf * (node as Node3D).transform
+		if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+			var m: Mesh = (node as MeshInstance3D).mesh
+			for s in range(m.get_surface_count()):
+				var arr := m.surface_get_arrays(s)
+				var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+				for i in range(vs.size()):
+					vs[i] = xf * vs[i]
+				for i in range(ns.size()):
+					ns[i] = (xf.basis * ns[i]).normalized()
+				arr[Mesh.ARRAY_VERTEX] = vs
+				arr[Mesh.ARRAY_NORMAL] = ns
+				if arr[Mesh.ARRAY_TANGENT] != null:
+					arr[Mesh.ARRAY_TANGENT] = null
+				out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+				out.surface_set_material(out.get_surface_count() - 1, m.surface_get_material(s))
+		for c in node.get_children():
+			stack.append([c, xf])
+	root.free()
+	return out if out.get_surface_count() > 0 else null
+
+
 static func get_weapon(name: String, type: String) -> Dictionary:
+	var hq := detail() >= 2
+	var key := name + "|" + type + ("|hq" if hq else "")
+	if _cache.has(key):
+		return _cache[key]
+	if hq:
+		var id := hq_id(name, type)
+		var m: Mesh = _load_hq(id) if id != "" else null
+		var base: Dictionary = get_weapon_code(name, type)
+		if m == null:
+			_cache[key] = base
+			return base
+		var d2 := base.duplicate()
+		d2["mesh"] = m
+		d2["hq"] = true
+		_cache[key] = d2
+		return d2
+	return get_weapon_code(name, type)
+
+
+## The weapon built in code (always available; the reserve for medium and low detail).
+static func get_weapon_code(name: String, type: String) -> Dictionary:
 	var key := name + "|" + type
 	if _cache.has(key):
 		return _cache[key]
