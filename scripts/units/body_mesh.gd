@@ -1,0 +1,933 @@
+extends RefCounted
+## Builds the soldier's body in code: one continuous skinned mesh (skeleton weights blend
+## across the joints so knees and elbows fold instead of breaking apart), the face, the
+## uniform, the kit and the rank insignia, all as vertex colours on one shared shader.
+## Three levels of detail share the same skeleton. Meshes are cached: soldiers who look
+## alike share one mesh, so a battle builds a few dozen of them, not hundreds.
+##
+## Rest pose: standing straight, arms hanging, facing -Z, feet on y = 0, about 1.78 m tall.
+
+const NB := 39
+## name, parent, offset from the parent (metres, rest pose)
+const BONES := [
+	["root", -1, Vector3(0.0, 0.0, 0.0)],
+	["pelvis", 0, Vector3(0.0, 0.96, 0.0)],
+	["spine", 1, Vector3(0.0, 0.10, 0.0)],
+	["chest", 2, Vector3(0.0, 0.20, 0.0)],
+	["neck", 3, Vector3(0.0, 0.22, 0.0)],
+	["head", 4, Vector3(0.0, 0.09, 0.0)],
+	["jaw", 5, Vector3(0.0, 0.045, -0.03)],
+	["upperarm_l", 3, Vector3(-0.185, 0.165, 0.0)],
+	["forearm_l", 7, Vector3(0.0, -0.29, 0.0)],
+	["hand_l", 8, Vector3(0.0, -0.255, 0.0)],
+	["upperarm_r", 3, Vector3(0.185, 0.165, 0.0)],
+	["forearm_r", 10, Vector3(0.0, -0.29, 0.0)],
+	["hand_r", 11, Vector3(0.0, -0.255, 0.0)],
+	["thigh_l", 1, Vector3(-0.095, -0.06, 0.0)],
+	["shin_l", 13, Vector3(0.0, -0.43, 0.0)],
+	["foot_l", 14, Vector3(0.0, -0.41, 0.0)],
+	["thigh_r", 1, Vector3(0.095, -0.06, 0.0)],
+	["shin_r", 16, Vector3(0.0, -0.43, 0.0)],
+	["foot_r", 17, Vector3(0.0, -0.41, 0.0)],
+]
+const ROOT := 0
+const PELVIS := 1
+const SPINE := 2
+const CHEST := 3
+const NECK := 4
+const HEAD := 5
+const JAW := 6
+const UA_L := 7
+const FA_L := 8
+const HA_L := 9
+const UA_R := 10
+const FA_R := 11
+const HA_R := 12
+const TH_L := 13
+const SH_L := 14
+const FT_L := 15
+const TH_R := 16
+const SH_R := 17
+const FT_R := 18
+## Fingers: per hand thumb, index, middle, ring, little; two bones each.
+## Left hand bones 19..28, right hand 29..38.
+const FINGER_BASE := [19, 29]
+const FINGERS := [
+	# z offset (forward is -Z), base length, tip length
+	[-0.030, 0.035, 0.030],  # thumb
+	[-0.022, 0.042, 0.034],
+	[-0.007, 0.046, 0.036],
+	[0.008, 0.043, 0.033],
+	[0.022, 0.034, 0.028],
+]
+const PALM := 0.085
+
+# Material ids, read by the shader (UV.x).
+const CLOTH := 0.0
+const SKIN := 1.0
+const LEATHER := 2.0
+const METAL := 3.0
+const EYE := 4.0
+const HAIR := 5.0
+const MOUTH := 6.0
+
+const SHADER_CODE := """
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque;
+instance uniform float dark = 0.0;
+instance uniform float mud = 0.0;
+instance uniform float wet = 0.0;
+instance uniform float dust = 0.0;
+instance uniform vec4 cloth_tint : source_color = vec4(1.0);
+instance uniform vec4 skin_tint : source_color = vec4(1.0);
+instance uniform float burn = 0.0;
+varying float v_id;
+varying float v_h;
+varying float v_n;
+
+void vertex() {
+	v_id = UV.x;
+	v_h = UV.y;
+	v_n = UV2.x;
+}
+
+void fragment() {
+	// Vertex colours are written in sRGB, like the rest of the game's colours.
+	vec3 c = pow(COLOR.rgb, vec3(2.2));
+	int id = int(v_id + 0.5);
+	float rough = 0.92;
+	float spec = 0.18;
+	float clothy = 0.0;
+	if (id == 0) { c *= cloth_tint.rgb; clothy = 1.0; }
+	else if (id == 1) { c *= skin_tint.rgb; rough = 0.62; spec = 0.32; }
+	else if (id == 2) { rough = 0.58; spec = 0.35; clothy = 0.6; }
+	else if (id == 3) { rough = 0.5; spec = 0.45; }
+	else if (id == 4) { rough = 0.2; spec = 0.6; }
+	else if (id == 5) { rough = 0.8; }
+	// Mud climbs the boots and trousers as the battle goes on.
+	float edge = mud * 0.62 + (v_n - 0.5) * 0.1;
+	float m = (1.0 - smoothstep(edge - 0.05, edge + 0.03, v_h)) * step(0.01, mud);
+	if (id != 1 && id != 4 && id != 6) {
+		c = mix(c, vec3(0.21, 0.16, 0.11) * (0.8 + v_n * 0.35), m * 0.85);
+		rough = mix(rough, 0.97, m);
+	}
+	c = mix(c, vec3(0.52, 0.47, 0.39), dust * 0.4 * clothy);
+	// Rain soaks the cloth: darker and with a dull sheen.
+	c *= mix(1.0, 0.68, wet * clothy);
+	rough = mix(rough, 0.42, wet * clothy);
+	spec = mix(spec, 0.4, wet * clothy);
+	c = mix(c, vec3(0.04, 0.035, 0.03), burn * (0.4 + 0.6 * v_n));
+	c *= 1.0 - dark;
+	ALBEDO = c;
+	ROUGHNESS = rough;
+	SPECULAR = spec;
+}
+"""
+
+static var _mesh_cache := {}
+static var _material: ShaderMaterial
+static var _rest_globals: Array = []
+
+
+static func material() -> ShaderMaterial:
+	if _material == null:
+		var sh := Shader.new()
+		sh.code = SHADER_CODE
+		_material = ShaderMaterial.new()
+		_material.shader = sh
+	return _material
+
+
+## Bone names, parents and rest offsets, fingers included.
+static func bone_table() -> Array:
+	var t: Array = BONES.duplicate()
+	for side in range(2):
+		var sx := -1.0 if side == 0 else 1.0
+		var hand: int = HA_L if side == 0 else HA_R
+		for f in range(5):
+			var fd: Array = FINGERS[f]
+			var base := Vector3(0.0, -PALM, fd[0])
+			if f == 0:
+				base = Vector3(-sx * 0.012, -0.03, -0.028)
+			t.append(["f%d_%d_a" % [side, f], hand, base])
+			t.append(["f%d_%d_b" % [side, f], t.size() - 1, Vector3(0.0, -fd[1], 0.0)])
+	return t
+
+
+## Model-space rest position of every bone.
+static func rest_globals() -> Array:
+	if _rest_globals.is_empty():
+		var t := bone_table()
+		for i in range(t.size()):
+			var p: int = t[i][1]
+			var off: Vector3 = t[i][2]
+			_rest_globals.append(off if p < 0 else _rest_globals[p] + off)
+	return _rest_globals
+
+
+static func make_skin() -> Skin:
+	var s := Skin.new()
+	var rg := rest_globals()
+	var t := bone_table()
+	for i in range(t.size()):
+		s.add_named_bind(t[i][0], Transform3D(Basis(), rg[i]).affine_inverse())
+	return s
+
+
+# ---------------------------------------------------------------- mesh builder
+
+class MB:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var bo := PackedInt32Array()
+	var we := PackedFloat32Array()
+	var ix := PackedInt32Array()
+	var skinned := true
+
+	func vert(p: Vector3, nn: Vector3, col: Color, id: float, b0: int, b1 := -1, w := 1.0) -> int:
+		v.append(p)
+		n.append(nn.normalized() if nn.length_squared() > 1e-8 else Vector3.UP)
+		c.append(col)
+		uv.append(Vector2(id, p.y))
+		uv2.append(Vector2(fposmod(sin(p.x * 127.1 + p.y * 311.7 + p.z * 74.7) * 43758.5453, 1.0), 0.0))
+		if skinned:
+			if b1 < 0 or w >= 0.999:
+				bo.append_array(PackedInt32Array([b0, 0, 0, 0]))
+				we.append_array(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
+			else:
+				bo.append_array(PackedInt32Array([b0, b1, 0, 0]))
+				we.append_array(PackedFloat32Array([w, 1.0 - w, 0.0, 0.0]))
+		return v.size() - 1
+
+	func tri(a: int, b: int, d: int) -> void:
+		ix.append(a)
+		ix.append(b)
+		ix.append(d)
+
+	func quad(a: int, b: int, d: int, e: int) -> void:
+		# a-b top edge, d-e bottom edge, seen from outside: a b / d e
+		tri(a, b, d)
+		tri(b, e, d)
+
+	func commit() -> ArrayMesh:
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = v
+		arr[Mesh.ARRAY_NORMAL] = n
+		arr[Mesh.ARRAY_COLOR] = c
+		arr[Mesh.ARRAY_TEX_UV] = uv
+		arr[Mesh.ARRAY_TEX_UV2] = uv2
+		if skinned:
+			arr[Mesh.ARRAY_BONES] = bo
+			arr[Mesh.ARRAY_WEIGHTS] = we
+		arr[Mesh.ARRAY_INDEX] = ix
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		return m
+
+	## A tube through rings. ring = [centre, rx, rz, bone0, bone1, weight0]
+	## The ring lies in the plane spanned by u and w (u x w points along the tube).
+	func loft(rings: Array, seg: int, col: Color, id: float, cap0 := true, cap1 := true,
+			u := Vector3.RIGHT, w := Vector3.BACK, shade := 1.0) -> void:
+		var start := v.size()
+		for r in rings:
+			var cen: Vector3 = r[0]
+			var rx: float = r[1]
+			var rz: float = r[2]
+			var rc: Color = col * shade if r.size() < 7 else r[6]
+			for j in range(seg):
+				var a := TAU * float(j) / float(seg)
+				var dir := u * cos(a) * rx + w * sin(a) * rz
+				var nn := u * cos(a) / maxf(rx, 0.001) + w * sin(a) / maxf(rz, 0.001)
+				vert(cen + dir, nn, rc, id, r[3], r[4], r[5])
+		for i in range(rings.size() - 1):
+			for j in range(seg):
+				var j2 := (j + 1) % seg
+				var a0 := start + i * seg + j
+				var a1 := start + i * seg + j2
+				var b0 := start + (i + 1) * seg + j
+				var b1 := start + (i + 1) * seg + j2
+				tri(a0, b0, a1)
+				tri(a1, b0, b1)
+		var axis := u.cross(w)
+		if cap0:
+			var r0: Array = rings[0]
+			var cc := vert(r0[0], axis, col * shade, id, r0[3], r0[4], r0[5])
+			for j in range(seg):
+				tri(cc, start + j, start + (j + 1) % seg)
+		if cap1:
+			var r1: Array = rings[rings.size() - 1]
+			var cc := vert(r1[0], -axis, col * shade, id, r1[3], r1[4], r1[5])
+			var base := start + (rings.size() - 1) * seg
+			for j in range(seg):
+				tri(cc, base + (j + 1) % seg, base + j)
+
+	func box(xf: Transform3D, size: Vector3, col: Color, id: float, b0: int, b1 := -1, w := 1.0) -> void:
+		var h := size * 0.5
+		var faces := [
+			[Vector3.RIGHT, Vector3.UP, Vector3.BACK],
+			[Vector3.LEFT, Vector3.UP, Vector3.FORWARD],
+			[Vector3.UP, Vector3.BACK, Vector3.RIGHT],
+			[Vector3.DOWN, Vector3.FORWARD, Vector3.RIGHT],
+			[Vector3.BACK, Vector3.UP, Vector3.LEFT],
+			[Vector3.FORWARD, Vector3.UP, Vector3.RIGHT],
+		]
+		for f in faces:
+			var nn: Vector3 = f[0]
+			var a: Vector3 = f[1]
+			var b: Vector3 = f[2]
+			var ctr := nn * h
+			var ea := a * h
+			var eb := b * h
+			var wn := (xf.basis * nn).normalized()
+			var i0 := vert(xf * (ctr + ea - eb), wn, col, id, b0, b1, w)
+			var i1 := vert(xf * (ctr + ea + eb), wn, col, id, b0, b1, w)
+			var i2 := vert(xf * (ctr - ea - eb), wn, col, id, b0, b1, w)
+			var i3 := vert(xf * (ctr - ea + eb), wn, col, id, b0, b1, w)
+			quad(i0, i1, i2, i3)
+
+	## Cylinder along the local Y axis of xf, centred on its origin.
+	func cyl(xf: Transform3D, r0: float, r1: float, h: float, seg: int, col: Color, id: float, b0: int, b1 := -1, w := 1.0) -> void:
+		var rings := []
+		var bot := xf * Vector3(0.0, -h * 0.5, 0.0)
+		var top := xf * Vector3(0.0, h * 0.5, 0.0)
+		rings.append([bot, r0, r0, b0, b1, w])
+		rings.append([top, r1, r1, b0, b1, w])
+		var u := (xf.basis * Vector3.RIGHT).normalized()
+		var ww := (xf.basis * Vector3.BACK).normalized()
+		loft(rings, seg, col, id, true, true, u, ww)
+
+	## Surface of revolution about +Y through `cen`. profile: Array of Vector2(radius, height).
+	## shape(angle, height) may return a radius multiplier.
+	func lathe(cen: Vector3, profile: Array, seg: int, col: Color, id: float, b0: int,
+			shape := Callable(), colfn := Callable(), b1 := -1, w := 1.0, lift := Callable()) -> void:
+		var start := v.size()
+		for i in range(profile.size()):
+			var pr: Vector2 = profile[i]
+			for j in range(seg):
+				var a := TAU * float(j) / float(seg)
+				var k := 1.0
+				if shape.is_valid():
+					k = shape.call(a, pr.y)
+				var d := Vector3(cos(a), 0.0, sin(a))
+				var p := cen + d * pr.x * k + Vector3(0.0, pr.y, 0.0)
+				if lift.is_valid():
+					p.y += lift.call(a, pr.y)
+				var prev: Vector2 = profile[maxi(i - 1, 0)]
+				var nxt: Vector2 = profile[mini(i + 1, profile.size() - 1)]
+				var t := Vector2(nxt.x - prev.x, nxt.y - prev.y)
+				var nn := d * t.y - Vector3(0.0, t.x, 0.0)
+				var cc := col
+				if colfn.is_valid():
+					cc = colfn.call(a, pr.y, col)
+				vert(p, nn, cc, id, b0, b1, w)
+		for i in range(profile.size() - 1):
+			for j in range(seg):
+				var j2 := (j + 1) % seg
+				var a0 := start + i * seg + j
+				var a1 := start + i * seg + j2
+				var c0 := start + (i + 1) * seg + j
+				var c1 := start + (i + 1) * seg + j2
+				tri(a0, c0, a1)
+				tri(a1, c0, c1)
+
+	## Torus (a rolled greatcoat) around the local Y axis of xf.
+	func torus(xf: Transform3D, big: float, small: Vector2, seg: int, seg2: int, col: Color, id: float, bone_fn: Callable) -> void:
+		var start := v.size()
+		for i in range(seg):
+			var a := TAU * float(i) / float(seg)
+			var ring_c := Vector3(cos(a) * big, 0.0, sin(a) * big)
+			var out := Vector3(cos(a), 0.0, sin(a))
+			for j in range(seg2):
+				var b := TAU * float(j) / float(seg2)
+				var local := ring_c + out * cos(b) * small.x + Vector3.UP * sin(b) * small.y
+				var p := xf * local
+				var nn := xf.basis * (out * cos(b) / small.x + Vector3.UP * sin(b) / small.y)
+				var stripe := 0.9 + 0.1 * sin(b * 3.0 + a * 9.0)
+				var bw: Array = bone_fn.call(p)
+				vert(p, nn, col * stripe, id, bw[0], bw[1], bw[2])
+		for i in range(seg):
+			var i2 := (i + 1) % seg
+			for j in range(seg2):
+				var j2 := (j + 1) % seg2
+				tri(start + i * seg2 + j, start + i * seg2 + j2, start + i2 * seg2 + j)
+				tri(start + i * seg2 + j2, start + i2 * seg2 + j2, start + i2 * seg2 + j)
+
+
+# ---------------------------------------------------------------- the look
+
+## Everything that decides how a soldier looks. Built once per soldier by the model.
+static func look_for(faction: Dictionary, role: String, weapon_type: String, rank: String, rng: RandomNumberGenerator) -> Dictionary:
+	var soviet := String(faction.get("grenade", "")) == "rgd33"
+	var lk := {
+		"soviet": soviet, "role": role, "weapon": weapon_type,
+		"rank": rank,  # private, corporal, nco, officer
+		"head": "helmet",  # helmet, helmet_net, pilotka, cap, crew_cap, tanker
+		"equip": rng.randi() % 2,
+		"beard": rng.randf() < (0.35 if soviet else 0.2),
+	}
+	if role == "crew":
+		lk["head"] = "tanker" if soviet else "crew_cap"
+	elif rank == "officer":
+		lk["head"] = "cap"
+	elif soviet:
+		lk["head"] = "pilotka" if rng.randf() < 0.45 else "helmet"
+	else:
+		lk["head"] = "helmet_net" if rng.randf() < 0.25 else "helmet"
+	return lk
+
+
+static func mesh_for(lk: Dictionary, faction: Dictionary, lod: int) -> ArrayMesh:
+	var key := "%s|%s|%s|%s|%s|%d|%s|%d" % [lk["soviet"], lk["role"], lk["weapon"], lk["rank"], lk["head"], lk["equip"], lk["beard"], lod]
+	if _mesh_cache.has(key):
+		return _mesh_cache[key]
+	var m := _build(lk, faction, lod)
+	_mesh_cache[key] = m
+	return m
+
+
+static func _col(a: Array) -> Color:
+	return Color(float(a[0]), float(a[1]), float(a[2]))
+
+
+static func _build(lk: Dictionary, faction: Dictionary, lod: int) -> ArrayMesh:
+	var soviet: bool = lk["soviet"]
+	var role: String = lk["role"]
+	var crew := role == "crew"
+	var mb := MB.new()
+	var seg: int = [12, 8, 5][lod]
+	# Palette
+	var tunic := _col(faction["color"])
+	var trousers := tunic.darkened(0.08)
+	var collar := tunic
+	var boots := Color(0.075, 0.06, 0.05)
+	var leather := Color(0.07, 0.065, 0.06)
+	var skin := Color(0.68, 0.5, 0.4)
+	if soviet:
+		trousers = Color(tunic.r * 0.93, tunic.g * 0.93, tunic.b * 0.95)
+		boots = Color(0.16, 0.1, 0.06)
+		leather = Color(0.3, 0.18, 0.08)
+	else:
+		trousers = Color(0.31, 0.32, 0.3)
+		collar = Color(0.15, 0.2, 0.17)  # bottle-green M36 collar
+	if crew:
+		var cc := _col(faction.get("crew_color", faction["color"]))
+		tunic = cc
+		trousers = cc.darkened(0.05)
+		collar = cc
+		if soviet:
+			boots = Color(0.08, 0.06, 0.05)
+
+	_build_legs(mb, seg, lod, soviet, crew, trousers, boots)
+	_build_torso(mb, seg, lod, tunic, collar)
+	_build_arms(mb, seg, lod, tunic, skin, soviet, crew)
+	_build_head(mb, lod, skin, lk)
+	_build_headgear(mb, lod, lk, faction, tunic)
+	_build_kit(mb, lod, lk, tunic, leather)
+	return mb.commit()
+
+
+static func _r(y: float, rx: float, rz: float, b0: int, b1 := -1, w := 1.0, x := 0.0, z := 0.0) -> Array:
+	return [Vector3(x, y, z), rx, rz, b0, b1, w]
+
+
+static func _build_legs(mb: MB, seg: int, lod: int, soviet: bool, crew: bool, trousers: Color, boots: Color) -> void:
+	for side in range(2):
+		var sx := -1.0 if side == 0 else 1.0
+		var x := sx * 0.095
+		var th: int = TH_L if side == 0 else TH_R
+		var sh: int = SH_L if side == 0 else SH_R
+		var ft: int = FT_L if side == 0 else FT_R
+		var breeches := soviet and not crew
+		var rings := [
+			_r(0.98, 0.1, 0.1, PELVIS, th, 0.75, x * 0.7),
+			_r(0.9, 0.095, 0.1, PELVIS, th, 0.35, x),
+			_r(0.78, 0.098 if breeches else 0.085, 0.09, th, -1, 1.0, x + sx * (0.012 if breeches else 0.0)),
+			_r(0.64, 0.08 if breeches else 0.072, 0.077, th, -1, 1.0, x),
+			_r(0.53, 0.062, 0.066, th, sh, 0.8, x),
+			_r(0.47, 0.06, 0.066, th, sh, 0.5, x, -0.005),
+			_r(0.41, 0.056, 0.062, sh, th, 0.85, x),
+		]
+		if soviet and not crew:
+			# Breeches end below the knee; puttees wind down the shin into ankle boots.
+			mb.loft(rings, seg, trousers, CLOTH, false, false)
+			var put := trousers.darkened(0.12)
+			var pr := []
+			var ys := [0.42, 0.37, 0.32, 0.27, 0.22, 0.17, 0.13, 0.1]
+			if lod == 2:
+				ys = [0.42, 0.26, 0.1]
+			for i in range(ys.size()):
+				var y: float = ys[i]
+				var calf := 0.056 + 0.01 * sin(clampf((0.42 - y) / 0.3, 0.0, 1.0) * PI)
+				var band := put if i % 2 == 0 else put.darkened(0.18)
+				pr.append([Vector3(x, y, 0.004), calf, calf + 0.004, sh, -1, 1.0, band])
+			mb.loft(pr, seg, put, CLOTH, false, false)
+			var br := [
+				_r(0.13, 0.05, 0.054, sh, ft, 0.7, x),
+				_r(0.07, 0.048, 0.06, ft, sh, 0.7, x, -0.01),
+			]
+			mb.loft(br, seg, boots, LEATHER, false, false)
+		else:
+			rings.append(_r(0.36, 0.054, 0.058, sh, -1, 1.0, x))
+			mb.loft(rings, seg, trousers, CLOTH, false, false)
+			# Marching boots up to just below the knee (crews wear ankle boots).
+			var top := 0.39 if not crew else 0.15
+			var br := []
+			if not crew:
+				br.append(_r(top, 0.06, 0.064, sh, -1, 1.0, x, 0.003))
+				br.append(_r(0.3, 0.058, 0.062, sh, -1, 1.0, x, 0.003))
+				br.append(_r(0.2, 0.052, 0.056, sh, -1, 1.0, x, 0.002))
+			else:
+				mb.loft([_r(0.36, 0.054, 0.058, sh, -1, 1.0, x), _r(0.16, 0.05, 0.054, sh, -1, 1.0, x)], seg, trousers, CLOTH, false, false)
+				br.append(_r(top, 0.052, 0.056, sh, -1, 1.0, x))
+			br.append(_r(0.12, 0.05, 0.055, sh, ft, 0.6, x))
+			br.append(_r(0.07, 0.048, 0.06, ft, sh, 0.75, x, -0.01))
+			mb.loft(br, seg, boots, LEATHER, true, false)
+		# Foot: a tube along -Z from heel to toe.
+		var fr := [
+			[Vector3(x, 0.055, 0.06), 0.044, 0.05, ft, -1, 1.0],
+			[Vector3(x, 0.05, 0.0), 0.05, 0.05, ft, -1, 1.0],
+			[Vector3(x, 0.04, -0.09), 0.05, 0.04, ft, -1, 1.0],
+			[Vector3(x, 0.032, -0.16), 0.042, 0.03, ft, -1, 1.0],
+			[Vector3(x, 0.03, -0.19), 0.028, 0.022, ft, -1, 1.0],
+		]
+		mb.loft(fr, seg, boots, LEATHER, true, true, Vector3.RIGHT, Vector3.UP)
+		# Sole
+		if lod < 2:
+			mb.box(Transform3D(Basis(), Vector3(x, 0.012, -0.06)), Vector3(0.1, 0.024, 0.27), boots.darkened(0.4), LEATHER, ft)
+
+
+static func _build_torso(mb: MB, seg: int, lod: int, tunic: Color, collar: Color) -> void:
+	var tseg := seg + 4
+	var rings := [
+		_r(0.83, 0.13, 0.095, PELVIS),
+		_r(0.9, 0.165, 0.11, PELVIS),
+		_r(0.98, 0.165, 0.11, PELVIS),
+		_r(1.06, 0.158, 0.105, PELVIS, SPINE, 0.45),
+		_r(1.15, 0.152, 0.1, SPINE, -1, 1.0, 0.0, -0.004),
+		_r(1.24, 0.162, 0.108, SPINE, CHEST, 0.45, 0.0, -0.008),
+		_r(1.33, 0.176, 0.115, CHEST, -1, 1.0, 0.0, -0.01),
+		_r(1.39, 0.18, 0.11, CHEST, -1, 1.0, 0.0, -0.006),
+		_r(1.43, 0.165, 0.1, CHEST, -1, 1.0, 0.0, -0.002),
+		_r(1.462, 0.128, 0.085, CHEST, -1, 1.0),
+	]
+	mb.loft(rings, tseg, tunic, CLOTH, true, false)
+	# Shoulders slope into the neck
+	var nk := [
+		_r(1.462, 0.128, 0.085, CHEST),
+		_r(1.49, 0.072, 0.068, CHEST, NECK, 0.6),
+		[Vector3(0.0, 1.5, 0.0), 0.062, 0.062, NECK, -1, 1.0, collar],
+		[Vector3(0.0, 1.54, 0.004), 0.058, 0.06, NECK, -1, 1.0, collar],
+	]
+	mb.loft(nk, tseg, tunic, CLOTH, false, false)
+	# Skin of the neck above the collar
+	mb.loft([_r(1.53, 0.05, 0.052, NECK), _r(1.6, 0.048, 0.05, NECK, HEAD, 0.4)], seg, Color(0.66, 0.49, 0.39), SKIN, false, true)
+
+
+static func _build_arms(mb: MB, seg: int, lod: int, tunic: Color, skin: Color, soviet: bool, crew: bool) -> void:
+	for side in range(2):
+		var sx := -1.0 if side == 0 else 1.0
+		var x := sx * 0.185
+		var ua: int = UA_L if side == 0 else UA_R
+		var fa: int = FA_L if side == 0 else FA_R
+		var ha: int = HA_L if side == 0 else HA_R
+		var rings := [
+			_r(1.445, 0.048, 0.056, CHEST, ua, 0.5, x - sx * 0.03),
+			_r(1.405, 0.058, 0.062, ua, CHEST, 0.8, x),
+			_r(1.32, 0.055, 0.058, ua, -1, 1.0, x),
+			_r(1.22, 0.05, 0.052, ua, -1, 1.0, x),
+			_r(1.16, 0.047, 0.05, ua, fa, 0.55, x),
+			_r(1.11, 0.047, 0.05, fa, ua, 0.7, x),
+			_r(1.02, 0.046, 0.046, fa, -1, 1.0, x),
+			_r(0.92, 0.04, 0.038, fa, -1, 1.0, x),
+		]
+		mb.loft(rings, seg, tunic, CLOTH, false, true)
+		# Cuff
+		if lod < 2:
+			mb.loft([_r(0.935, 0.043, 0.041, fa, -1, 1.0, x), _r(0.9, 0.041, 0.039, fa, -1, 1.0, x)], seg, tunic.darkened(0.08), CLOTH, false, false)
+		# Wrist and hand (palm faces the thigh)
+		var hr := [
+			_r(0.91, 0.026, 0.024, fa, ha, 0.6, x),
+			_r(0.87, 0.024, 0.03, ha, -1, 1.0, x),
+			_r(0.83, 0.018, 0.038, ha, -1, 1.0, x),
+			_r(0.8, 0.017, 0.037, ha, -1, 1.0, x),
+		]
+		mb.loft(hr, seg, skin, SKIN, false, lod > 0)
+		if lod == 0:
+			_build_fingers(mb, side, x, skin)
+		elif lod == 1:
+			# Mitten: fingers as one curled block
+			mb.loft([_r(0.8, 0.017, 0.037, ha, -1, 1.0, x), _r(0.75, 0.016, 0.033, ha, -1, 1.0, x - sx * 0.006),
+				_r(0.725, 0.012, 0.026, ha, -1, 1.0, x - sx * 0.014)], 6, skin, SKIN, false, true)
+
+
+static func _build_fingers(mb: MB, side: int, x: float, skin: Color) -> void:
+	var sx := -1.0 if side == 0 else 1.0
+	var rg := rest_globals()
+	for f in range(5):
+		var a: int = FINGER_BASE[side] + f * 2
+		var b := a + 1
+		var pa: Vector3 = rg[a]
+		var pb: Vector3 = rg[b]
+		var fd: Array = FINGERS[f]
+		var r := 0.0085 if f > 0 else 0.0105
+		if f == 4:
+			r = 0.007
+		var tip := pb + Vector3(0.0, -float(fd[2]), 0.0)
+		var rings := [
+			[pa + Vector3(0.0, 0.012, 0.0), r, r, a, -1, 1.0],
+			[pa.lerp(pb, 0.5), r, r * 0.95, a, -1, 1.0],
+			[pb, r * 0.92, r * 0.9, a, b, 0.5],
+			[tip.lerp(pb, 0.3), r * 0.85, r * 0.8, b, -1, 1.0],
+			[tip, r * 0.45, r * 0.45, b, -1, 1.0],
+		]
+		mb.loft(rings, 5, skin, SKIN, false, false)
+
+
+## The head: a deformed ellipsoid with nose, brow, cheekbones, chin, ears and eye sockets.
+## The lower face is weighted to the jaw so he can shout or grimace.
+static func _build_head(mb: MB, lod: int, skin: Color, lk: Dictionary) -> void:
+	var rings_n: int = [18, 10, 6][lod]
+	var seg: int = [22, 12, 7][lod]
+	var cen := Vector3(0.0, 1.675, 0.004)
+	var R := Vector3(0.077, 0.108, 0.094)
+	var beard: bool = lk["beard"]
+	var stubble := skin.lerp(Color(0.25, 0.2, 0.16), 0.45)
+	var hair := Color(0.22, 0.17, 0.12) if lk["soviet"] else Color(0.3, 0.24, 0.16)
+	var start := mb.v.size()
+	for i in range(rings_n + 1):
+		var th := PI * float(i) / float(rings_n)  # 0 top .. PI bottom
+		for j in range(seg):
+			var ph := TAU * float(j) / float(seg)
+			var d := Vector3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph))
+			var p := d * R
+			var front := -d.z  # 1 at the face
+			# Jaw narrows, back of the head fuller
+			if d.y < -0.15:
+				p.x *= lerpf(1.0, 0.72, clampf((-d.y - 0.15) / 0.8, 0.0, 1.0))
+			if d.z > 0.3 and d.y > -0.3:
+				p.z *= 1.06
+			if lod < 2:
+				p += Vector3(0, 0, -1) * 0.024 * _bump(d, Vector3(0.0, -0.05, -1.0), 0.22)  # nose
+				p += Vector3(0, -1, -0.4) * 0.006 * _bump(d, Vector3(0.0, -0.3, -1.0), 0.15)  # nose tip down
+				p += Vector3(0, 0, -1) * 0.009 * _bump(d, Vector3(0.0, 0.25, -1.0), 0.35)  # brow ridge
+				p += Vector3(0, 0, 1) * 0.012 * (_bump(d, Vector3(0.36, 0.13, -0.92), 0.16) + _bump(d, Vector3(-0.36, 0.13, -0.92), 0.16))  # sockets
+				p += Vector3(0, 0, -1) * 0.007 * (_bump(d, Vector3(0.62, -0.1, -0.78), 0.25) + _bump(d, Vector3(-0.62, -0.1, -0.78), 0.25))
+				p += Vector3(0, -0.4, -1) * 0.012 * _bump(d, Vector3(0.0, -0.78, -0.62), 0.28)  # chin
+				p += Vector3(sign(d.x), 0, 0) * 0.016 * (_bump(d, Vector3(1.0, 0.0, 0.08), 0.2) + _bump(d, Vector3(-1.0, 0.0, 0.08), 0.2))  # ears
+			var col := skin
+			if lod < 2:
+				if front < 0.25 and d.y > -0.1:
+					col = hair  # short hair at back and sides
+				if d.y > 0.55:
+					col = hair
+				if beard and d.y < -0.15 and front > 0.2:
+					col = stubble
+				var brows := _bump(d, Vector3(0.33, 0.3, -0.9), 0.12) + _bump(d, Vector3(-0.33, 0.3, -0.9), 0.12)
+				if brows > 0.3:
+					col = hair.darkened(0.2)
+				var lips := _bump(d, Vector3(0.0, -0.42, -0.9), 0.14)
+				if lips > 0.4:
+					col = skin.lerp(Color(0.55, 0.3, 0.28), 0.5)
+			# Lower face follows the jaw
+			var jw := 0.0
+			if d.y < -0.25 and d.z < 0.35:
+				jw = clampf((-d.y - 0.25) / 0.25, 0.0, 1.0) * clampf((0.35 - d.z) / 0.4, 0.0, 1.0)
+			var wpos := cen + p
+			var id := SKIN
+			if col == hair or col == hair.darkened(0.2):
+				id = HAIR
+			if jw > 0.01:
+				mb.vert(wpos, d, col, id, JAW, HEAD, jw)
+			else:
+				mb.vert(wpos, d, col, id, HEAD)
+	for i in range(rings_n):
+		for j in range(seg):
+			var j2 := (j + 1) % seg
+			var a0 := start + i * seg + j
+			var a1 := start + i * seg + j2
+			var b0 := start + (i + 1) * seg + j
+			var b1 := start + (i + 1) * seg + j2
+			mb.tri(a0, b0, a1)
+			mb.tri(a1, b0, b1)
+	if lod == 0:
+		# Eyes: white with a dark iris, and the dark of the open mouth behind the lips.
+		for sx: float in [-1.0, 1.0]:
+			var e := cen + Vector3(sx * 0.029, 0.014, -0.078)
+			mb.lathe(e + Vector3(0, -0.0055, 0), [Vector2(0.0, 0.0), Vector2(0.0065, 0.002), Vector2(0.0075, 0.0055), Vector2(0.0065, 0.009), Vector2(0.0, 0.011)], 6,
+				Color(0.78, 0.76, 0.72), EYE, HEAD, Callable(), Callable(func(a: float, y: float, c: Color) -> Color:
+					return Color(0.1, 0.08, 0.06) if sin(a) < -0.55 else c))
+		mb.lathe(cen + Vector3(0.0, -0.06, -0.06), [Vector2(0.0, -0.012), Vector2(0.026, -0.006), Vector2(0.026, 0.012), Vector2(0.0, 0.016)], 6,
+			Color(0.18, 0.06, 0.06), MOUTH, JAW, Callable(), Callable(), HEAD, 0.6)
+
+
+static func _bump(d: Vector3, at: Vector3, width: float) -> float:
+	var t := d.distance_to(at.normalized())
+	return exp(-(t * t) / (width * width))
+
+
+static func _build_headgear(mb: MB, lod: int, lk: Dictionary, faction: Dictionary, tunic: Color) -> void:
+	var head: String = lk["head"]
+	var soviet: bool = lk["soviet"]
+	var hc := _col(faction["helmet"])
+	var cen := Vector3(0.0, 1.675, 0.004)
+	var seg: int = [16, 10, 7][lod]
+	var star := Color(0.72, 0.08, 0.06)
+	match head:
+		"helmet", "helmet_net":
+			if soviet:
+				# SSh-40: deep dome with a small flared rim
+				var pr := [Vector2(0.0, 0.135), Vector2(0.05, 0.128), Vector2(0.09, 0.108), Vector2(0.115, 0.07),
+					Vector2(0.126, 0.025), Vector2(0.128, -0.01), Vector2(0.137, -0.03), Vector2(0.14, -0.034)]
+				mb.lathe(cen + Vector3(0, 0.012, 0.012), pr, seg, hc, METAL, HEAD,
+					Callable(func(a: float, y: float) -> float: return 1.0 + 0.06 * maxf(0.0, sin(a)) if y < 0.0 else 1.04),
+					Callable(), -1, 1.0, Callable(func(a: float, y: float) -> float: return maxf(0.0, 0.045 - y) * pow(maxf(0.0, -sin(a)), 0.7)))
+				if lod < 2:
+					mb.lathe(cen + Vector3(0.0, 0.09, -0.126), [Vector2(0.0, -0.012), Vector2(0.014, -0.004), Vector2(0.0, 0.01)], 5, star, CLOTH, HEAD)
+			else:
+				# M35 Stahlhelm: rounded crown, low brim at the front, flared skirt at sides and back
+				var pr2 := [Vector2(0.0, 0.13), Vector2(0.055, 0.124), Vector2(0.095, 0.104), Vector2(0.118, 0.066),
+					Vector2(0.126, 0.024), Vector2(0.128, -0.012), Vector2(0.134, -0.045), Vector2(0.152, -0.072)]
+				var net: bool = head == "helmet_net"
+				mb.lathe(cen + Vector3(0, 0.01, 0.014), pr2, seg, hc, METAL, HEAD,
+					Callable(func(a: float, y: float) -> float:
+						var back := maxf(0.0, sin(a))  # +Z is the back
+						if y < -0.02:
+							return lerpf(0.92, 1.06, back) + 0.04 * absf(cos(a))
+						return 1.04),
+					Callable(func(a: float, y: float, c: Color) -> Color:
+						if net and y > -0.02 and (int(floor(a * 6.0)) + int(floor(y * 60.0))) % 2 == 0:
+							return Color(0.17, 0.16, 0.12)
+						return c), -1, 1.0,
+					Callable(func(a: float, y: float) -> float: return maxf(0.0, 0.04 - y) * pow(maxf(0.0, -sin(a)), 0.6)))
+				if lod == 0:
+					# Air vent lugs and the national shield decal
+					mb.box(Transform3D(Basis(), cen + Vector3(0.112, 0.045, 0.01)), Vector3(0.012, 0.012, 0.012), hc.darkened(0.3), METAL, HEAD)
+					mb.box(Transform3D(Basis(), cen + Vector3(-0.112, 0.045, 0.01)), Vector3(0.012, 0.012, 0.012), hc.darkened(0.3), METAL, HEAD)
+		"pilotka":
+			# Soviet side cap: a boat-shaped cap worn tilted to the right, with the red star.
+			var b := Basis(Vector3.FORWARD, -0.12)
+			var xf := Transform3D(b, cen + Vector3(0.01, 0.083, 0.0))
+			mb.lathe(cen + Vector3(0.008, 0.055, 0.0), [Vector2(0.084, 0.0), Vector2(0.085, 0.03), Vector2(0.06, 0.052), Vector2(0.0, 0.058)], 10, tunic.darkened(0.05), CLOTH, HEAD,
+				Callable(func(a: float, y: float) -> float: return 1.0 + 0.32 * absf(sin(a)) if y < 0.04 else 1.0 + 0.2 * absf(sin(a))))
+			mb.box(xf.translated_local(Vector3(0, 0.03, 0)), Vector3(0.035, 0.03, 0.2), tunic.darkened(0.1), CLOTH, HEAD)
+			if lod < 2:
+				mb.lathe(xf * Vector3(0.0, 0.0, -0.121) + Vector3(0, -0.012, 0), [Vector2(0.0, 0.0), Vector2(0.012, 0.01), Vector2(0.0, 0.02)], 5, star, CLOTH, HEAD)
+		"cap":
+			if soviet:
+				# Furazhka: khaki crown, crimson band, black peak, star
+				mb.lathe(cen + Vector3(0, 0.035, 0.0), [Vector2(0.0, 0.0), Vector2(0.105, 0.0), Vector2(0.106, 0.04)], seg, Color(0.55, 0.12, 0.2), CLOTH, HEAD)
+				mb.lathe(cen + Vector3(0, 0.075, 0.0), [Vector2(0.104, 0.0), Vector2(0.125, 0.035), Vector2(0.12, 0.045), Vector2(0.0, 0.048)], seg, tunic, CLOTH, HEAD)
+				if lod < 2:
+					mb.lathe(cen + Vector3(0.0, 0.05, -0.108), [Vector2(0.0, -0.01), Vector2(0.011, -0.002), Vector2(0.0, 0.008)], 5, star, CLOTH, HEAD)
+			else:
+				# Schirmmütze: field grey crown, dark green band, black peak, eagle and cockade
+				mb.lathe(cen + Vector3(0, 0.035, 0.0), [Vector2(0.0, 0.0), Vector2(0.105, 0.0), Vector2(0.106, 0.04)], seg, Color(0.14, 0.2, 0.16), CLOTH, HEAD)
+				mb.lathe(cen + Vector3(0, 0.075, 0.0), [Vector2(0.104, 0.0), Vector2(0.13, 0.04), Vector2(0.125, 0.05), Vector2(0.0, 0.055)], seg, tunic, CLOTH, HEAD,
+					Callable(func(a: float, y: float) -> float: return 1.0 + 0.12 * maxf(0.0, -sin(a)) if y > 0.02 else 1.0))
+				if lod < 2:
+					mb.box(Transform3D(Basis(), cen + Vector3(0.0, 0.095, -0.13)), Vector3(0.045, 0.014, 0.006), Color(0.75, 0.75, 0.7), METAL, HEAD)
+					mb.box(Transform3D(Basis(), cen + Vector3(0.0, 0.055, -0.107)), Vector3(0.014, 0.014, 0.006), Color(0.7, 0.1, 0.08), CLOTH, HEAD)
+			# Peak
+			mb.box(Transform3D(Basis(Vector3.RIGHT, 0.32), cen + Vector3(0.0, 0.03, -0.115)), Vector3(0.16, 0.008, 0.06), Color(0.05, 0.05, 0.05), LEATHER, HEAD)
+		"crew_cap":
+			# Black Panzer beret (Schutzmütze): a padded beret over the head
+			var pr3 := [Vector2(0.11, 0.0), Vector2(0.14, 0.04), Vector2(0.13, 0.08), Vector2(0.06, 0.11), Vector2(0.0, 0.115)]
+			mb.lathe(cen + Vector3(0, 0.04, 0.01), pr3, seg, Color(0.06, 0.06, 0.065), CLOTH, HEAD)
+			if lod < 2:
+				mb.box(Transform3D(Basis(), cen + Vector3(0.0, 0.07, -0.118)), Vector3(0.04, 0.012, 0.006), Color(0.7, 0.7, 0.65), METAL, HEAD)
+		"tanker":
+			# Padded leather tanker's helmet: three rolls front to back and ear flaps
+			var lc := Color(0.1, 0.08, 0.07)
+			mb.lathe(cen + Vector3(0, -0.005, 0.0), [Vector2(0.0, 0.13), Vector2(0.07, 0.12), Vector2(0.11, 0.08), Vector2(0.122, 0.02), Vector2(0.12, -0.04)], seg, lc, LEATHER, HEAD,
+				Callable(func(a: float, y: float) -> float:
+					if sin(a) < -0.5 and y < 0.03:
+						return 0.0 if y < -0.03 else 0.9
+					return 1.0))
+			if lod < 2:
+				for k: float in [-0.045, 0.0, 0.045]:
+					mb.cyl(Transform3D(Basis(Vector3.RIGHT, PI / 2.0), cen + Vector3(k, 0.118 - absf(k) * 0.4, 0.0)), 0.018, 0.018, 0.19, 5, lc.lightened(0.05), LEATHER, HEAD)
+				for sx: float in [-1.0, 1.0]:
+					mb.box(Transform3D(Basis(), cen + Vector3(sx * 0.115, -0.04, 0.0)), Vector3(0.025, 0.08, 0.07), lc, LEATHER, HEAD)
+
+
+## Belt, straps, pouches, bags, rolled greatcoat and insignia.
+static func _build_kit(mb: MB, lod: int, lk: Dictionary, tunic: Color, leather: Color) -> void:
+	var soviet: bool = lk["soviet"]
+	var role: String = lk["role"]
+	var rank: String = lk["rank"]
+	var equip: int = lk["equip"]
+	var crew := role == "crew"
+	var I := Basis()
+	var metal := Color(0.22, 0.23, 0.22)
+	var silver := Color(0.75, 0.75, 0.72)
+	var brass := Color(0.62, 0.5, 0.25)
+	# Belt
+	mb.loft([_r(1.0, 0.172, 0.117, PELVIS), _r(1.045, 0.17, 0.114, PELVIS, SPINE, 0.6)], 14, leather, LEATHER, false, false)
+	mb.box(Transform3D(I, Vector3(0.0, 1.022, -0.118)), Vector3(0.06, 0.045, 0.012), brass if soviet else metal, METAL, PELVIS)
+	if crew:
+		if not soviet and lod < 2:
+			# Wrap jacket: the double-breasted front and death's head collar patches
+			mb.box(Transform3D(Basis(Vector3.FORWARD, 0.35), Vector3(0.04, 1.3, -0.118)), Vector3(0.012, 0.25, 0.006), tunic.lightened(0.08), CLOTH, CHEST)
+			for sx: float in [-1.0, 1.0]:
+				mb.box(Transform3D(I, Vector3(sx * 0.05, 1.47, -0.075)), Vector3(0.03, 0.035, 0.008), Color(0.05, 0.05, 0.05), CLOTH, CHEST)
+				mb.box(Transform3D(I, Vector3(sx * 0.05, 1.47, -0.08)), Vector3(0.012, 0.012, 0.004), silver, METAL, CHEST)
+		if soviet and lod < 2:
+			# Overall's front zip and pocket
+			mb.box(Transform3D(I, Vector3(0.0, 1.22, -0.113)), Vector3(0.012, 0.35, 0.006), tunic.darkened(0.2), CLOTH, CHEST, SPINE, 0.5)
+		if rank == "officer":
+			mb.box(Transform3D(I, Vector3(0.1, 0.99, -0.08)), Vector3(0.05, 0.1, 0.06), leather, LEATHER, PELVIS)  # holster
+		_insignia(mb, lod, lk, tunic, silver)
+		return
+	if not soviet:
+		# Y-straps over the shoulders
+		for sx: float in [-1.0, 1.0]:
+			var xf := Transform3D(Basis(Vector3.FORWARD, sx * 0.12), Vector3(sx * 0.085, 1.25, -0.115))
+			mb.box(xf, Vector3(0.026, 0.42, 0.008), leather, LEATHER, CHEST, SPINE, 0.7)
+			mb.box(Transform3D(I, Vector3(sx * 0.09, 1.44, 0.0)), Vector3(0.028, 0.008, 0.2), leather, LEATHER, CHEST)
+		mb.box(Transform3D(I, Vector3(0.0, 1.25, 0.113)), Vector3(0.026, 0.4, 0.008), leather, LEATHER, CHEST, SPINE, 0.7)
+		var rifleman := role in ["rifleman", "assistant", "sniper"]
+		if rifleman:
+			# Two triple ammo pouches on the belt
+			for sx: float in [-1.0, 1.0]:
+				for k in range(3 if lod == 0 else 1):
+					var px := sx * (0.05 + (0.035 * k if lod == 0 else 0.035))
+					mb.box(Transform3D(I, Vector3(px, 1.03, -0.128)), Vector3(0.032 if lod == 0 else 0.1, 0.07, 0.034), leather, LEATHER, PELVIS, SPINE, 0.7)
+		elif role == "officer" and lk["weapon"] == "smg":
+			# MP 40 magazine pouches, canvas
+			for sx: float in [-1.0, 1.0]:
+				mb.box(Transform3D(Basis(Vector3.FORWARD, sx * 0.1), Vector3(sx * 0.085, 0.98, -0.125)), Vector3(0.075, 0.17, 0.03), Color(0.35, 0.33, 0.24), CLOTH, PELVIS)
+		# Bread bag and canteen on the right hip
+		mb.box(Transform3D(I, Vector3(0.13, 0.93, 0.07)), Vector3(0.06, 0.17, 0.2), Color(0.36, 0.34, 0.25), CLOTH, PELVIS)
+		if lod < 2:
+			mb.cyl(Transform3D(Basis(Vector3.RIGHT, 0.08), Vector3(0.17, 0.92, 0.09)), 0.042, 0.04, 0.16, 7, Color(0.35, 0.25, 0.15), CLOTH, PELVIS)
+		# Gas mask canister across the back (fluted can)
+		if role != "officer":
+			mb.cyl(Transform3D(Basis(Vector3.FORWARD, 0.5), Vector3(0.02, 1.02, 0.16)), 0.055, 0.055, 0.27, 8, Color(0.31, 0.34, 0.29), METAL, PELVIS, SPINE, 0.6)
+		# Entrenching tool and bayonet on the left hip
+		if lod < 2 and (equip == 1 or rifleman):
+			mb.box(Transform3D(Basis(Vector3.RIGHT, 0.1), Vector3(-0.15, 0.89, 0.07)), Vector3(0.03, 0.2, 0.15), leather, LEATHER, PELVIS)
+			mb.box(Transform3D(Basis(Vector3.RIGHT, 0.1), Vector3(-0.17, 0.88, 0.1)), Vector3(0.018, 0.28, 0.025), metal, METAL, PELVIS)
+	else:
+		# Rolled greatcoat (skatka) from the left shoulder to the right hip
+		if lod < 2 or equip == 0:
+			var xf := Transform3D(Basis(Vector3.BACK, -0.78) * Basis.from_scale(Vector3(1.0, 1.0, 0.64)), Vector3(0.0, 1.235, 0.0))
+			mb.torus(xf, 0.235, Vector2(0.045, 0.042), [18, 12, 8][lod], [7, 6, 4][lod], Color(0.4, 0.35, 0.28), CLOTH,
+				Callable(func(p: Vector3) -> Array:
+					if p.y > 1.33:
+						return [CHEST, -1, 1.0]
+					if p.y > 1.12:
+						return [CHEST, SPINE, 0.5]
+					return [PELVIS, SPINE, 0.6]))
+		# Single ammo pouches
+		for sx: float in [-1.0, 1.0]:
+			mb.box(Transform3D(I, Vector3(sx * 0.07, 1.03, -0.125)), Vector3(0.07, 0.07, 0.035), leather, LEATHER, PELVIS, SPINE, 0.7)
+		# Gas mask bag on the left hip
+		if role != "officer":
+			mb.box(Transform3D(Basis(Vector3.FORWARD, -0.1), Vector3(-0.15, 0.93, -0.02)), Vector3(0.07, 0.2, 0.18), Color(0.4, 0.38, 0.27), CLOTH, PELVIS)
+		if lod < 2:
+			# Canteen and spade
+			mb.cyl(Transform3D(I, Vector3(0.16, 0.93, 0.08)), 0.04, 0.04, 0.15, 7, Color(0.3, 0.32, 0.22), CLOTH, PELVIS)
+			if equip == 1:
+				mb.box(Transform3D(I, Vector3(-0.03, 0.9, 0.13)), Vector3(0.14, 0.19, 0.03), Color(0.34, 0.3, 0.2), CLOTH, PELVIS)
+		if rank == "officer":
+			# Sam Browne cross strap
+			mb.box(Transform3D(Basis(Vector3.FORWARD, -0.55), Vector3(0.0, 1.24, -0.118)), Vector3(0.03, 0.5, 0.008), leather, LEATHER, CHEST, SPINE, 0.7)
+	if role == "officer" or rank == "officer":
+		# Binoculars on the chest, pistol holster, map case
+		mb.box(Transform3D(I, Vector3(-0.035, 1.27, -0.14)), Vector3(0.05, 0.08, 0.04), Color(0.08, 0.08, 0.08), METAL, CHEST)
+		mb.box(Transform3D(I, Vector3(0.035, 1.27, -0.14)), Vector3(0.05, 0.08, 0.04), Color(0.08, 0.08, 0.08), METAL, CHEST)
+		var hx := -0.1 if not soviet else 0.12
+		mb.box(Transform3D(I, Vector3(hx, 0.99, -0.085)), Vector3(0.05, 0.1, 0.06), leather, LEATHER, PELVIS)
+		if lod < 2:
+			mb.box(Transform3D(I, Vector3(-0.16, 0.92, -0.02)), Vector3(0.025, 0.17, 0.2), leather, LEATHER, PELVIS)
+	if role == "medic":
+		# Red cross armband on the left arm and the medic's pouches
+		mb.loft([_r(1.33, 0.06, 0.062, UA_L, -1, 1.0, -0.185), _r(1.26, 0.056, 0.058, UA_L, -1, 1.0, -0.185)], 10, Color(0.92, 0.92, 0.88), CLOTH, false, false)
+		if lod < 2:
+			mb.box(Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(-0.247, 1.295, 0.0)), Vector3(0.035, 0.012, 0.006), Color(0.75, 0.05, 0.05), CLOTH, UA_L)
+			mb.box(Transform3D(I, Vector3(-0.247, 1.295, 0.0)), Vector3(0.006, 0.035, 0.012), Color(0.75, 0.05, 0.05), CLOTH, UA_L)
+		for sx: float in [-1.0, 1.0]:
+			mb.box(Transform3D(I, Vector3(sx * 0.07, 1.0, -0.128)), Vector3(0.08, 0.09, 0.04), Color(0.3, 0.26, 0.18) if not soviet else Color(0.38, 0.35, 0.24), LEATHER, PELVIS)
+	if role == "mg":
+		mb.box(Transform3D(I, Vector3(-0.1, 0.99, -0.12)), Vector3(0.05, 0.09, 0.05), leather, LEATHER, PELVIS)  # pistol / tool pouch
+	if role == "assistant" and lod < 2:
+		# Ammo boxes for the MG carried on a sling
+		mb.box(Transform3D(I, Vector3(0.17, 0.84, 0.0)), Vector3(0.08, 0.16, 0.25), Color(0.25, 0.28, 0.22), METAL, PELVIS)
+	_insignia(mb, lod, lk, tunic, silver)
+
+
+## Collar tabs, shoulder straps, breast eagle, rank braid and NCO / officer marks.
+static func _insignia(mb: MB, lod: int, lk: Dictionary, tunic: Color, silver: Color) -> void:
+	if lod == 2:
+		return
+	var soviet: bool = lk["soviet"]
+	var rank: String = lk["rank"]
+	var crew: bool = lk["role"] == "crew"
+	var I := Basis()
+	# Shoulder straps
+	for sx: float in [-1.0, 1.0]:
+		var sc := tunic.darkened(0.12)
+		if not soviet and not crew:
+			sc = Color(0.17, 0.21, 0.18)
+		if rank == "officer":
+			sc = Color(0.62, 0.62, 0.58) if not soviet else Color(0.5, 0.1, 0.18)
+		mb.box(Transform3D(I, Vector3(sx * 0.13, 1.455, 0.0)), Vector3(0.05, 0.008, 0.12), sc, CLOTH, CHEST)
+		if rank == "nco" and not soviet:
+			mb.box(Transform3D(I, Vector3(sx * 0.13, 1.46, 0.0)), Vector3(0.054, 0.006, 0.124), silver, METAL, CHEST)
+		if rank == "corporal" and not soviet:
+			# Gefreiter chevron on the left sleeve
+			if sx < 0.0:
+				mb.box(Transform3D(Basis(Vector3.RIGHT, 0.0) * Basis(Vector3.FORWARD, 0.5), Vector3(-0.245, 1.33, -0.01)), Vector3(0.008, 0.05, 0.008), silver, METAL, UA_L)
+				mb.box(Transform3D(Basis(Vector3.FORWARD, -0.5), Vector3(-0.245, 1.33, 0.02)), Vector3(0.008, 0.05, 0.008), silver, METAL, UA_L)
+	# Collar tabs
+	for sx: float in [-1.0, 1.0]:
+		var pos := Vector3(sx * 0.045, 1.49, -0.06)
+		if soviet:
+			var tab := Color(0.55, 0.1, 0.22)
+			if crew:
+				tab = Color(0.1, 0.1, 0.1)
+			mb.box(Transform3D(Basis(Vector3.UP, sx * 0.5), pos), Vector3(0.035, 0.03, 0.006), tab, CLOTH, CHEST, NECK, 0.6)
+			var marks := 0
+			var square := false
+			match rank:
+				"corporal":
+					marks = 1
+				"nco":
+					marks = 3
+				"officer":
+					marks = 2
+					square = true
+			for k in range(marks):
+				var off := Vector3(sx * (0.006 + 0.008 * k), 0.0, -0.004)
+				mb.box(Transform3D(Basis(Vector3.UP, sx * 0.5), pos + off), Vector3(0.006, 0.006 if square else 0.008, 0.004), Color(0.8, 0.75, 0.6) if not square else Color(0.65, 0.1, 0.1), METAL, CHEST, NECK, 0.6)
+		elif not crew:
+			mb.box(Transform3D(Basis(Vector3.UP, sx * 0.5), pos), Vector3(0.03, 0.025, 0.006), Color(0.15, 0.2, 0.17), CLOTH, CHEST, NECK, 0.6)
+			mb.box(Transform3D(Basis(Vector3.UP, sx * 0.5), pos + Vector3(0, 0, -0.003)), Vector3(0.024, 0.004, 0.004), Color(0.7, 0.72, 0.68), CLOTH, CHEST, NECK, 0.6)
+			mb.box(Transform3D(Basis(Vector3.UP, sx * 0.5), pos + Vector3(0, 0.008, -0.003)), Vector3(0.024, 0.004, 0.004), Color(0.7, 0.72, 0.68), CLOTH, CHEST, NECK, 0.6)
+			if rank == "nco" or rank == "officer":
+				# Tresse: silver braid along the collar edge
+				mb.box(Transform3D(Basis(Vector3.UP, sx * 0.6), Vector3(sx * 0.04, 1.52, -0.05)), Vector3(0.05, 0.006, 0.004), silver, METAL, NECK)
+	if not soviet:
+		# Breast eagle above the right pocket
+		if lod == 0:
+			var e := Vector3(0.085, 1.385, -0.118)
+			mb.box(Transform3D(I, e), Vector3(0.06, 0.008, 0.004), Color(0.68, 0.68, 0.62), CLOTH, CHEST)
+			mb.box(Transform3D(Basis(Vector3.FORWARD, 0.35), e + Vector3(-0.02, -0.006, 0)), Vector3(0.025, 0.006, 0.004), Color(0.68, 0.68, 0.62), CLOTH, CHEST)
+			mb.box(Transform3D(Basis(Vector3.FORWARD, -0.35), e + Vector3(0.02, -0.006, 0)), Vector3(0.025, 0.006, 0.004), Color(0.68, 0.68, 0.62), CLOTH, CHEST)
+			mb.box(Transform3D(I, e + Vector3(0, 0.005, 0)), Vector3(0.008, 0.012, 0.004), Color(0.68, 0.68, 0.62), CLOTH, CHEST)
+	if crew:
+		return
+	# Breast pockets with flaps, and the tunic buttons
+	for sx: float in [-1.0, 1.0]:
+		var pc := tunic.darkened(0.06)
+		mb.box(Transform3D(I, Vector3(sx * 0.085, 1.32, -0.117)), Vector3(0.075, 0.085, 0.01), pc, CLOTH, CHEST)
+		mb.box(Transform3D(I, Vector3(sx * 0.085, 1.363, -0.121)), Vector3(0.08, 0.025, 0.008), pc.darkened(0.08), CLOTH, CHEST)
+	if lod == 0:
+		var bc := Color(0.4, 0.42, 0.38) if not soviet else Color(0.25, 0.22, 0.14)
+		var ys := [1.42, 1.33, 1.24, 1.14] if not soviet else [1.45, 1.41, 1.37]
+		for y: float in ys:
+			mb.box(Transform3D(I, Vector3(0.0, y, -0.114 if y > 1.2 else -0.108)), Vector3(0.012, 0.012, 0.008), bc, METAL, CHEST if y > 1.2 else SPINE)

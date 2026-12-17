@@ -1,412 +1,1346 @@
 extends Node3D
-## Low-poly soldier built from boxes, with procedural animation.
-## Joint hierarchy: root -> hips -> torso (head, arms, weapon) / legs.
+## The soldier's body: a skinned mesh on a Skeleton3D built in code (see body_mesh.gd),
+## posed procedurally every frame, with two-bone IK so the hands stay on the weapon and the
+## feet on the ground, and a Verlet ragdoll for falls (ragdoll.gd).
+##
+## Interface used by soldier.gd:
+##   build(faction, weapon_type, role, extra)   extra: weapon_name, rank, seed
+##   animate(dt, p)     p from soldier._model_pose(): pose, gun, moving, speed, throw_t, ...
+##   on_fire(), hit(region, dir), fall(region, dir, blast, dead), recover_from_fall()
+##   darken(amount), set_env(mud, wet, dust), set_burning(b), shout(t)
 ## The model faces -Z. Positive X rotation swings a hanging limb forward.
 
-const THIGH := 0.42
-const SHIN := 0.42
-const BOOT_H := 0.1
-const STAND_HIP := THIGH + SHIN + BOOT_H
+const BodyMesh = preload("res://scripts/units/body_mesh.gd")
+const WeaponMesh = preload("res://scripts/units/weapon_mesh.gd")
+const Ragdoll = preload("res://scripts/units/ragdoll.gd")
+
+const NB := 39
+const NMAIN := 19
+const PELVIS := 1
+const SPINE := 2
+const CHEST := 3
+const NECK := 4
+const HEAD := 5
+const JAW := 6
+const UA_L := 7
+const FA_L := 8
+const HA_L := 9
+const UA_R := 10
+const FA_R := 11
+const HA_R := 12
+const TH_L := 13
+const SH_L := 14
+const FT_L := 15
+const TH_R := 16
+const SH_R := 17
+const FT_R := 18
+const STAND_HIP := 0.96
 const UPPER_ARM := 0.29
-const FOREARM := 0.27
+const FOREARM := 0.255
+const THIGH := 0.43
+const SHIN := 0.41
 
-var root: Node3D
-var hips: Node3D
-var torso: Node3D
-var head: Node3D
-var sh_l: Node3D
-var sh_r: Node3D
-var el_l: Node3D
-var el_r: Node3D
-var hip_l: Node3D
-var hip_r: Node3D
-var knee_l: Node3D
-var knee_r: Node3D
-var gun: Node3D
-var hands_up_gun_hidden := false
-var tunic_mat: StandardMaterial3D
-var mats: Array[StandardMaterial3D] = []
+## Distances (m) at which the detail drops; animation is updated less often further away.
+const LOD_NEAR := 16.0
+const LOD_MID := 60.0
 
-var _phase := 0.0
-var _cur := {}
-var _tgt := {}
-var _gun_cur := Transform3D()
+static var _skin: Skin
+static var _cam_frame := -1
+static var _cam_pos := Vector3.ZERO
+static var _cam: Camera3D
+
+var skel: Skeleton3D
+var meshes: Array = []
+var gun_mi: MeshInstance3D
+var gun: Node3D  # kept for older callers: the weapon node
+var gun_def: Dictionary = {}
+var look: Dictionary = {}
+var lod := 1
+var height_fn: Callable  # terrain height (x, z) -> y, for feet and the ragdoll
+var sound = null  # sound.gd, for footsteps and handling noises
+var fx = null
+
+var _rest: Array = []  # rest offset of each bone (from its parent)
+var _parent: Array = []
+var _tgt := PackedVector3Array()
+var _cur := PackedVector3Array()
+var _q: Array = []  # final local rotation of each bone this frame
+var _glob: Array = []  # model-space transform of each main bone
+var _pelvis_tgt := Vector3(0.0, STAND_HIP, 0.0)
+var _pelvis_cur := Vector3(0.0, STAND_HIP, 0.0)
+var _gun_xf := Transform3D()
+var _gun_mode := "carry"
+var _gun_vis := true
+var _ik_arms := [false, false]
+var _hand_tgt := [Vector3.ZERO, Vector3.ZERO]
+var _grip := [0.2, 0.2]  # finger curl per hand
 var _t := 0.0
+var _phase := 0.0
+var _speed_s := 0.0  # smoothed speed: inertia when starting and stopping
+var _step_side := 0
+var _acc_dt := 0.0
+var _frame := 0
+var _seed := 0
+var _rng := RandomNumberGenerator.new()
+# Action timers
+var _recoil := 0.0
+var _bolt := -1.0  # bolt cycle progress after a shot, -1 = idle
+var _hit_t := 0.0
+var _hit_region := ""
+var _hit_dir := Vector3.ZERO
+var _jaw := 0.0
+var _shout := 0.0
+var _look_yaw := 0.0
+var _look_tgt := 0.0
+var _look_timer := 0.0
+var _signal_t := -1.0
+var _signal_cool := 6.0
+var _sway := Vector2.ZERO
+var _last_pose := "stand"
+var _transition := 0.0
+var _throw_t := -1.0
+var _dust_cool := 0.0
+var _height_scale := 1.0
+# Ragdoll
+var rd = null
+var _rd_q: Array = []
+var _rd_pelvis := Vector3.ZERO
+var _rd_w := 0.0  # 1 = fully ragdoll, 0 = fully animated
+var _rd_recover := -1.0  # time left before a wounded man takes his body back
+var _rd_dead := false
+var _fallen_sound := false
+# Look state for the shader
+var _dark := 0.0
+var _mud := 0.0
+var _wet := 0.0
+var _dust := 0.0
+var _burn := 0.0
 
 
-func build(faction: Dictionary, weapon_type: String, role: String) -> void:
-	var c: Array = faction["color"]
-	var hc: Array = faction["helmet"]
-	var soviet := String(faction.get("grenade", "")) == "rgd33"
-	if role == "crew":
-		c = faction.get("crew_color", c)
-	tunic_mat = _mat(Color(c[0], c[1], c[2]))
-	var trouser_mat := _mat(Color(c[0], c[1], c[2]).darkened(0.18))
-	var helmet_mat := _mat(Color(hc[0], hc[1], hc[2]))
-	var skin_mat := _mat(Color(0.62, 0.47, 0.38))
-	var boot_mat := _mat(Color(0.09, 0.08, 0.07))
-	var leather_mat := _mat(Color(0.2, 0.15, 0.1))
-	var metal_mat := _mat(Color(0.13, 0.13, 0.13))
-	var wood_mat := _mat(Color(0.32, 0.2, 0.11))
-
-	root = _node(self, Vector3.ZERO)
-	hips = _node(root, Vector3(0.0, STAND_HIP, 0.0))
-	_box(hips, Vector3(0.34, 0.18, 0.22), Vector3(0.0, 0.02, 0.0), trouser_mat)
-	# Legs
-	hip_l = _node(hips, Vector3(-0.1, -0.04, 0.0))
-	hip_r = _node(hips, Vector3(0.1, -0.04, 0.0))
-	for h in [hip_l, hip_r]:
-		_box(h, Vector3(0.14, THIGH, 0.16), Vector3(0.0, -THIGH * 0.5, 0.0), trouser_mat)
-		var k := _node(h, Vector3(0.0, -THIGH, 0.0))
-		_box(k, Vector3(0.12, SHIN, 0.14), Vector3(0.0, -SHIN * 0.5, 0.0), boot_mat if not soviet else trouser_mat)
-		_box(k, Vector3(0.13, BOOT_H, 0.26), Vector3(0.0, -SHIN - BOOT_H * 0.5, -0.05), boot_mat)
-		if h == hip_l:
-			knee_l = k
-		else:
-			knee_r = k
-	# Torso
-	torso = _node(hips, Vector3(0.0, 0.08, 0.0))
-	_box(torso, Vector3(0.38, 0.52, 0.23), Vector3(0.0, 0.27, 0.0), tunic_mat)
-	_box(torso, Vector3(0.4, 0.06, 0.25), Vector3(0.0, 0.03, 0.0), leather_mat)  # belt
-	if soviet:
-		# The rolled greatcoat over the shoulder (the Soviet "skatka").
-		var roll := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.17
-		tm.outer_radius = 0.25
-		roll.mesh = tm
-		roll.material_override = trouser_mat
-		roll.position = Vector3(0.0, 0.3, 0.0)
-		roll.rotation = Vector3(0.0, 0.0, 0.75)
-		roll.scale = Vector3(1.0, 1.0, 0.75)
-		torso.add_child(roll)
-	else:
-		_box(torso, Vector3(0.12, 0.16, 0.08), Vector3(-0.14, 0.06, 0.14), leather_mat)  # bread bag
-		_box(torso, Vector3(0.08, 0.26, 0.08), Vector3(0.12, 0.1, 0.15), metal_mat)  # gas mask can
-	if role == "medic":
-		var band := _mat(Color(0.9, 0.9, 0.88))
-		_box(torso, Vector3(0.2, 0.2, 0.02), Vector3(0.0, 0.32, 0.125), band)
-		_box(torso, Vector3(0.12, 0.04, 0.025), Vector3(0.0, 0.32, 0.13), _mat(Color(0.7, 0.05, 0.05)))
-		_box(torso, Vector3(0.04, 0.12, 0.025), Vector3(0.0, 0.32, 0.13), _mat(Color(0.7, 0.05, 0.05)))
-	# Head and helmet
-	head = _node(torso, Vector3(0.0, 0.6, 0.0))
-	_box(head, Vector3(0.1, 0.08, 0.1), Vector3(0.0, -0.04, 0.0), skin_mat)
-	var hm := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.11
-	sm.height = 0.24
-	sm.radial_segments = 8
-	sm.rings = 4
-	hm.mesh = sm
-	hm.material_override = skin_mat
-	hm.position = Vector3(0.0, 0.08, 0.0)
-	head.add_child(hm)
-	var helmet := MeshInstance3D.new()
-	if role == "crew":
-		# Tank crews: the padded Soviet tanker's helmet, or the German side cap.
-		if soviet:
-			var pad := SphereMesh.new()
-			pad.radius = 0.14
-			pad.height = 0.28
-			pad.radial_segments = 8
-			pad.rings = 4
-			helmet.mesh = pad
-			helmet.position = Vector3(0.0, 0.1, 0.0)
-			helmet.scale = Vector3(1.0, 0.85, 1.05)
-			helmet_mat = _mat(Color(0.14, 0.12, 0.1))
-		else:
-			var sc := BoxMesh.new()
-			sc.size = Vector3(0.12, 0.08, 0.24)
-			helmet.mesh = sc
-			helmet.position = Vector3(0.0, 0.2, 0.0)
-			helmet_mat = _mat(Color(0.06, 0.06, 0.06))
-	elif soviet:
-		var cap := SphereMesh.new()
-		cap.radius = 0.15
-		cap.height = 0.3
-		cap.is_hemisphere = true
-		cap.radial_segments = 10
-		cap.rings = 4
-		helmet.mesh = cap
-		helmet.position = Vector3(0.0, 0.1, 0.0)
-		helmet.scale = Vector3(1.0, 0.72, 1.05)
-	else:
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.11
-		cyl.bottom_radius = 0.17
-		cyl.height = 0.13
-		cyl.radial_segments = 10
-		helmet.mesh = cyl
-		helmet.position = Vector3(0.0, 0.16, 0.01)
-	helmet.material_override = helmet_mat
-	head.add_child(helmet)
-	# Arms
-	sh_l = _node(torso, Vector3(-0.24, 0.5, 0.0))
-	sh_r = _node(torso, Vector3(0.24, 0.5, 0.0))
-	for s in [sh_l, sh_r]:
-		_box(s, Vector3(0.1, UPPER_ARM, 0.11), Vector3(0.0, -UPPER_ARM * 0.5, 0.0), tunic_mat)
-		var e := _node(s, Vector3(0.0, -UPPER_ARM, 0.0))
-		_box(e, Vector3(0.09, FOREARM, 0.1), Vector3(0.0, -FOREARM * 0.5, 0.0), tunic_mat)
-		_box(e, Vector3(0.08, 0.08, 0.08), Vector3(0.0, -FOREARM - 0.04, 0.0), skin_mat)
-		if s == sh_l:
-			el_l = e
-		else:
-			el_r = e
-	# Weapon (built along -Z, origin at the grip)
-	gun = _node(torso, Vector3.ZERO)
-	match weapon_type:
-		"mg":
-			_box(gun, Vector3(0.07, 0.1, 0.5), Vector3(0.0, 0.0, -0.05), metal_mat)
-			_box(gun, Vector3(0.025, 0.025, 0.55), Vector3(0.0, 0.02, -0.55), metal_mat)
-			_box(gun, Vector3(0.06, 0.1, 0.25), Vector3(0.0, -0.02, 0.3), wood_mat if not soviet else metal_mat)
-			if soviet:
-				var pan := MeshInstance3D.new()
-				var pm := CylinderMesh.new()
-				pm.top_radius = 0.13
-				pm.bottom_radius = 0.13
-				pm.height = 0.04
-				pan.mesh = pm
-				pan.material_override = metal_mat
-				pan.position = Vector3(0.0, 0.08, -0.05)
-				gun.add_child(pan)
-		"smg":
-			_box(gun, Vector3(0.06, 0.08, 0.45), Vector3(0.0, 0.0, -0.12), metal_mat)
-			_box(gun, Vector3(0.04, 0.2, 0.04), Vector3(0.0, -0.12, -0.12), metal_mat)  # magazine
-			_box(gun, Vector3(0.05, 0.08, 0.2), Vector3(0.0, -0.02, 0.18), metal_mat if not soviet else wood_mat)
-		"pistol":
-			_box(gun, Vector3(0.04, 0.1, 0.17), Vector3(0.0, 0.0, -0.06), metal_mat)
-		_:
-			_box(gun, Vector3(0.06, 0.08, 0.78), Vector3(0.0, -0.01, -0.12), wood_mat)
-			_box(gun, Vector3(0.025, 0.025, 0.4), Vector3(0.0, 0.03, -0.62), metal_mat)
-			if role == "sniper":
-				_box(gun, Vector3(0.045, 0.045, 0.26), Vector3(0.0, 0.09, -0.08), metal_mat)
-	_cur = _pose_for({"pose": "stand", "gun": "carry", "moving": false})
-	_tgt = _cur.duplicate()
-	_apply(_cur)
+func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictionary = {}) -> void:
+	set_physics_process(false)
+	_seed = int(extra.get("seed", randi()))
+	_rng.seed = _seed
+	var rank: String = extra.get("rank", "private")
+	look = BodyMesh.look_for(faction, role, weapon_type, rank, _rng)
+	var table := BodyMesh.bone_table()
+	if _skin == null:
+		_skin = BodyMesh.make_skin()
+	skel = Skeleton3D.new()
+	add_child(skel)
+	for i in range(table.size()):
+		skel.add_bone(table[i][0])
+		skel.set_bone_parent(i, table[i][1])
+		skel.set_bone_rest(i, Transform3D(Basis(), table[i][2]))
+		_rest.append(table[i][2])
+		_parent.append(table[i][1])
+	skel.reset_bone_poses()
+	var mat := BodyMesh.material()
+	for l in range(3):
+		var mi := MeshInstance3D.new()
+		mi.mesh = BodyMesh.mesh_for(look, faction, l)
+		mi.skin = _skin
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		skel.add_child(mi)
+		mi.skeleton = NodePath("..")
+		mi.visible = l == 1
+		meshes.append(mi)
+	# Weapon
+	var wname: String = extra.get("weapon_name", "")
+	gun_def = WeaponMesh.get_weapon(wname, weapon_type)
+	gun_mi = MeshInstance3D.new()
+	gun_mi.mesh = gun_def["mesh"]
+	gun_mi.material_override = mat
+	add_child(gun_mi)
+	gun = gun_mi
+	# Every man a little different: height, build, the tone of his uniform and skin.
+	_height_scale = _rng.randf_range(0.95, 1.05)
+	var girth := _rng.randf_range(0.95, 1.07)
+	scale = Vector3(girth, 1.0, girth) * _height_scale
+	var tone := _rng.randf_range(0.9, 1.08)
+	var cloth := Color(tone * _rng.randf_range(0.97, 1.03), tone * _rng.randf_range(0.97, 1.03), tone * _rng.randf_range(0.96, 1.04))
+	var skin_t := _rng.randf_range(0.82, 1.08)
+	var skin := Color(skin_t, skin_t * _rng.randf_range(0.96, 1.0), skin_t * _rng.randf_range(0.92, 1.0))
+	_mud = _rng.randf_range(0.05, 0.2)
+	_dust = _rng.randf_range(0.0, 0.25)
+	for mi in meshes:
+		mi.set_instance_shader_parameter("cloth_tint", cloth)
+		mi.set_instance_shader_parameter("skin_tint", skin)
+	_apply_env()
+	_tgt.resize(NB)
+	_cur.resize(NB)
+	_q.resize(NB)
+	_glob.resize(NMAIN)
+	_rd_q.resize(NB)
+	for i in range(NB):
+		_q[i] = Quaternion()
+		_rd_q[i] = Quaternion()
+	_phase = _rng.randf() * TAU
+	_look_timer = _rng.randf_range(1.0, 4.0)
+	var p := {"pose": "stand", "gun": "carry", "moving": false}
+	_pose(p, 0.0)
+	_cur = _tgt.duplicate()
+	_pelvis_cur = _pelvis_tgt
+	_finish(0.0, p, true)
 
 
-func _mat(c: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.roughness = 0.92
-	mats.append(m)
-	return m
-
+# ---------------------------------------------------------------- the look
 
 func darken(amount: float) -> void:
-	for m in mats:
-		m.albedo_color = m.albedo_color.darkened(amount)
+	_dark = clampf(_dark + amount, 0.0, 0.6)
+	_apply_env()
 
 
-func _node(parent: Node3D, pos: Vector3) -> Node3D:
-	var n := Node3D.new()
-	n.position = pos
-	parent.add_child(n)
-	return n
+func set_env(mud: float, wet: float, dust: float) -> void:
+	_mud = clampf(mud, 0.0, 1.0)
+	_wet = clampf(wet, 0.0, 1.0)
+	_dust = clampf(dust, 0.0, 1.0)
+	_apply_env()
 
 
-func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	m.mesh = b
-	m.material_override = mat
-	m.position = pos
-	parent.add_child(m)
-	return m
+func add_mud(amount: float) -> void:
+	_mud = clampf(_mud + amount, 0.0, 1.0)
 
 
-# ---------------------------------------------------------------- posing
+func add_dust(amount: float) -> void:
+	_dust = clampf(_dust + amount, 0.0, 1.0)
+	_apply_env()
 
-## p: pose (stand/crouch/prone/kneel/down/surrender/drag/throw/crawl), gun (aim/carry/none),
-## moving (bool), throw_t (0..1 wind-up progress)
-func _pose_for(p: Dictionary) -> Dictionary:
-	var pose: String = p.get("pose", "stand")
-	var g: String = p.get("gun", "carry")
-	var d := {
-		"hip_h": STAND_HIP, "torso": 0.0, "head": 0.0,
-		"hl": 0.0, "kl": 0.0, "hr": 0.0, "kr": 0.0, "hl_z": 0.06, "hr_z": -0.06,
-		"sl": 0.25, "sl_z": 0.1, "el": 0.3, "sr": 0.2, "sr_z": -0.1, "er": 0.3,
-		"root_x": 0.0, "root_y": 0.0, "root_z": 0.0, "gun": g,
-	}
-	match pose:
-		"crouch":
-			d["hip_h"] = 0.66
-			d["torso"] = -0.45
-			d["head"] = 0.35
-			d["hl"] = 1.15
-			d["kl"] = -1.75
-			d["hr"] = 0.85
-			d["kr"] = -1.65
-		"kneel":
-			d["hip_h"] = 0.56
-			d["torso"] = -0.15
-			d["hl"] = 1.45
-			d["kl"] = -1.45
-			d["hr"] = -0.2
-			d["kr"] = -1.35
-		"prone", "crawl":
-			d["root_x"] = -PI / 2.0
-			d["root_y"] = 0.14
-			d["root_z"] = 0.95
-			d["hip_h"] = STAND_HIP
-			d["head"] = -0.9
-			d["hl_z"] = 0.18
-			d["hr_z"] = -0.18
-		"down":
-			d["root_x"] = PI / 2.0
-			d["root_y"] = 0.12
-			d["root_z"] = -0.95
-			d["head"] = 0.4
-			d["hl"] = 0.3
-			d["kl"] = -0.6
-			d["sl"] = 0.2
-			d["sl_z"] = 0.5
-			d["el"] = 0.2
-			d["sr"] = 1.3
-			d["sr_z"] = -0.2
-			d["er"] = 1.2
-			d["gun"] = "none"
-		"surrender":
-			d["sl"] = PI - 0.15
-			d["sl_z"] = -0.25
-			d["el"] = 0.35
-			d["sr"] = PI - 0.15
-			d["sr_z"] = 0.25
-			d["er"] = 0.35
-			d["gun"] = "none"
-		"drag":
-			d["hip_h"] = 0.7
-			d["torso"] = -0.7
-			d["head"] = 0.5
-			d["hl"] = 1.0
-			d["kl"] = -1.5
-			d["hr"] = 0.7
-			d["kr"] = -1.3
-			d["sl"] = 1.2
-			d["el"] = 0.2
-			d["sr"] = 1.2
-			d["er"] = 0.2
-			d["gun"] = "slung"
-	if pose == "prone" or pose == "crawl":
-		# Arms reach forward along the ground.
-		d["sl"] = 2.7
-		d["sl_z"] = -0.25
-		d["el"] = -0.6
-		d["sr"] = 2.6
-		d["sr_z"] = 0.2
-		d["er"] = -0.9
-		if g == "carry":
-			d["gun"] = "prone"
-		elif g == "aim":
-			d["gun"] = "prone_aim"
-	elif d["gun"] == "aim":
-		d["sr"] = 1.25
-		d["sr_z"] = -0.15
-		d["er"] = 0.75
-		d["sl"] = 1.45
-		d["sl_z"] = 0.45
-		d["el"] = 0.15
-		d["torso"] = float(d["torso"]) * 0.6
-		d["head"] = -float(d["torso"])
-	elif d["gun"] == "carry":
-		d["sr"] = 0.55
-		d["sr_z"] = -0.1
-		d["er"] = 1.05
-		d["sl"] = 0.85
-		d["sl_z"] = 0.35
-		d["el"] = 0.85
-	if pose == "throw":
-		var t: float = p.get("throw_t", 0.0)
-		d["gun"] = "slung"
-		d["torso"] = 0.25 - 0.6 * t
-		d["sr"] = lerpf(-0.9, 2.9, t * t)
-		d["er"] = lerpf(1.4, 0.2, t)
-		d["sl"] = 1.2
-		d["sl_z"] = 0.2
-		d["hl"] = 0.35
-		d["hr"] = -0.25
-	return d
 
+func set_burning(amount: float) -> void:
+	_burn = clampf(amount, 0.0, 1.0)
+	_apply_env()
+
+
+func _apply_env() -> void:
+	for mi in meshes:
+		mi.set_instance_shader_parameter("dark", _dark)
+		mi.set_instance_shader_parameter("mud", _mud)
+		mi.set_instance_shader_parameter("wet", _wet)
+		mi.set_instance_shader_parameter("dust", _dust)
+		mi.set_instance_shader_parameter("burn", _burn)
+	if gun_mi != null:
+		gun_mi.set_instance_shader_parameter("dark", _dark * 0.6)
+		gun_mi.set_instance_shader_parameter("wet", _wet * 0.5)
+
+
+func mud_level() -> float:
+	return _mud
+
+
+# ---------------------------------------------------------------- events
+
+## A shot leaves the muzzle: recoil, and a bolt action has to be worked afterwards.
+func on_fire() -> void:
+	_recoil = 1.0
+	if bool(gun_def.get("bolt_action", false)):
+		_bolt = -0.25  # a short pause before the hand goes to the bolt
+
+
+func hit(region: String, dir_world: Vector3) -> void:
+	_hit_t = 0.55
+	_hit_region = region
+	_hit_dir = _to_model_dir(dir_world)
+	_jaw = maxf(_jaw, 0.8)
+
+
+func shout(t := 1.2) -> void:
+	_shout = maxf(_shout, t)
+
+
+## Fall with physics: dead, or wounded (he takes his body back after a moment).
+## dir_world is the bullet's direction, or for a blast the direction away from it.
+func fall(region: String, dir_world: Vector3, blast: float, dead: bool, body_vel := Vector3.ZERO) -> void:
+	if height_fn.is_null():
+		return
+	var pts := _joint_points_world()
+	rd = Ragdoll.new()
+	rd.setup(pts, body_vel, height_fn)
+	_rd_dead = dead
+	_rd_w = 1.0
+	_rd_recover = -1.0 if dead else _rng.randf_range(0.9, 1.3)
+	rd.tone = 0.0 if dead else 0.15
+	_fallen_sound = false
+	var d := dir_world
+	d.y = 0.0
+	if d.length() < 0.01:
+		d = global_transform.basis * Vector3(0, 0, 1)
+	d = d.normalized()
+	if blast > 0.0:
+		rd.push_all(d * (2.5 + 4.5 * blast) + Vector3.UP * (2.0 + 4.0 * blast))
+		rd.impulse(Ragdoll.CHEST, Vector3(_rng.randf_range(-1, 1), 1.5, _rng.randf_range(-1, 1)) * blast)
+	else:
+		match region:
+			"none":
+				pass  # he just collapses where he is
+			"head":
+				# Out like a light: the legs go first, the head snaps back a little.
+				rd.impulse(Ragdoll.HEAD, d * 3.0)
+				rd.impulse(Ragdoll.KN_L, -d * 0.6 + Vector3.DOWN * 0.5)
+				rd.impulse(Ragdoll.KN_R, -d * 0.6 + Vector3.DOWN * 0.5)
+			"leg_l", "leg_r":
+				# The leg is knocked out from under him: he goes down sideways.
+				var kn: int = Ragdoll.KN_L if region == "leg_l" else Ragdoll.KN_R
+				var hips: Vector3 = rd.p[Ragdoll.HIP_R] - rd.p[Ragdoll.HIP_L]
+				var side := hips.normalized() * (1.0 if region == "leg_l" else -1.0)
+				rd.impulse(kn, d * 2.5 + Vector3.UP * 0.5)
+				rd.impulse(Ragdoll.CHEST, -side * 1.6)
+			"arm_l", "arm_r":
+				var sh: int = Ragdoll.SH_L if region == "arm_l" else Ragdoll.SH_R
+				rd.impulse(sh, d * 3.5)
+				rd.impulse(Ragdoll.CHEST, d * 1.2)
+			_:
+				# Torso: a shove backwards along the shot.
+				rd.impulse(Ragdoll.CHEST, d * 3.2)
+				rd.impulse(Ragdoll.PELVIS, d * 1.0)
+	_jaw = 1.0
+	if dead:
+		set_physics_process(true)
+		if gun_mi != null and gun_mi.visible:
+			_drop_gun()
+
+
+## The man is dragged or rises: blend from the ragdoll back to animation.
+func recover_from_fall() -> void:
+	if rd != null and not _rd_dead:
+		_rd_recover = 0.0
+
+
+func is_ragdoll() -> bool:
+	return rd != null and _rd_w > 0.0
+
+
+## Where the flash comes out: the muzzle of the weapon he holds (Vector3.INF if none).
+func muzzle_world() -> Vector3:
+	if gun_mi == null or not gun_mi.visible or not gun_mi.is_inside_tree():
+		return Vector3.INF
+	return gun_mi.global_transform * Vector3(0.0, 0.0, -float(gun_def.get("muzzle", 0.75)))
+
+
+func head_world() -> Vector3:
+	if _glob.size() > HEAD and _glob[HEAD] != null:
+		return global_transform * (_glob[HEAD] as Transform3D).origin
+	return global_position + Vector3(0, 1.6, 0)
+
+
+func _drop_gun() -> void:
+	# The weapon falls next to him.
+	var xf := global_transform * _gun_xf
+	if DisplayServer.get_name() == "headless":
+		gun_mi.visible = false  # tests: no renderer to show it anyway
+		_gun_vis = false
+		return
+	var dropped := MeshInstance3D.new()
+	dropped.mesh = gun_mi.mesh
+	dropped.material_override = gun_mi.material_override
+	var world: Node = null
+	if is_inside_tree():
+		world = get_tree().current_scene if get_tree().current_scene != null else get_tree().root
+	if world != null:
+		world.add_child(dropped)
+	if dropped.is_inside_tree():
+		var p := xf.origin + Vector3(_rng.randf_range(-0.4, 0.4), 0.0, _rng.randf_range(-0.4, 0.4))
+		var gy: float = height_fn.call(p.x, p.z) + 0.03
+		dropped.global_transform = Transform3D(Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3.FORWARD, PI / 2.0 * (1 if _rng.randf() < 0.5 else -1)), Vector3(p.x, gy, p.z))
+		if DisplayServer.get_name() != "headless":
+			dropped.set_instance_shader_parameter("dark", 0.15)
+		gun_mi.visible = false
+		_gun_vis = false
+		if sound != null:
+			sound.foley("gunfall", p, -6.0)
+	else:
+		dropped.free()
+
+
+# ---------------------------------------------------------------- per frame
 
 func animate(delta: float, p: Dictionary) -> void:
 	_t += delta
-	_tgt = _pose_for(p)
+	_acc_dt += delta
+	_frame += 1
+	var every := _choose_lod()
+	if rd != null and _rd_w > 0.0:
+		every = mini(every, 2)
+	if every > 1 and (_frame + _seed) % every != 0:
+		return
+	var dt := _acc_dt
+	_acc_dt = 0.0
+	if rd != null and _rd_w > 0.0:
+		_step_ragdoll(dt, p)
+		if _rd_w >= 1.0:
+			return
+	_pose(p, dt)
+	_blend(dt, p)
+	_finish(dt, p, false)
+
+
+## Picks the mesh detail and how often to animate, by distance to the camera.
+func _choose_lod() -> int:
+	var f := Engine.get_physics_frames()
+	if f != _cam_frame:
+		_cam_frame = f
+		_cam = get_viewport().get_camera_3d() if is_inside_tree() else null
+		if _cam != null:
+			_cam_pos = _cam.global_position
+	if _cam == null:
+		return 4
+	var pos := global_position
+	var d := pos.distance_to(_cam_pos)
+	var want := lod
+	if d < LOD_NEAR - 1.0:
+		want = 0
+	elif d > LOD_NEAR + 1.0 and d < LOD_MID - 2.0:
+		want = 1
+	elif d > LOD_MID + 2.0:
+		want = 2
+	if want != lod:
+		lod = want
+		for i in range(3):
+			meshes[i].visible = i == lod
+	var on_screen := _cam.is_position_in_frustum(pos + Vector3(0, 0.9, 0))
+	if not on_screen and d > 4.0:
+		return 8
+	if lod == 0:
+		return 1
+	if lod == 1:
+		return 2 if d > 30.0 else 1
+	return 4
+
+
+## The dead keep falling on their own (the soldier no longer animates them).
+func _physics_process(delta: float) -> void:
+	if rd != null and _rd_dead:
+		_step_ragdoll(delta, {})
+	else:
+		set_physics_process(false)
+
+
+func _step_ragdoll(dt: float, p: Dictionary) -> void:
+	var left := dt
+	while left > 0.0001:
+		var h := minf(left, 1.0 / 30.0)
+		rd.step(h)
+		left -= h
+	if not _fallen_sound and rd.t > 0.35 and rd.pelvis_speed() < 1.0:
+		_fallen_sound = true
+		if sound != null:
+			sound.foley("bodyfall", global_transform * Vector3(0, 0.2, 0), -4.0)
+		if fx != null and rd.t < 2.0:
+			fx.dust_puff(rd.p[Ragdoll.PELVIS], 0.6)
+	_from_ragdoll()
+	if _rd_recover >= 0.0:
+		_rd_recover -= dt
+		if _rd_recover < 0.0:
+			_rd_w = maxf(0.0, _rd_w - dt / 0.6)
+			if _rd_w <= 0.0:
+				rd = null
+	if _rd_w >= 1.0:
+		# Fully ragdoll: write the pose straight away.
+		for i in range(NMAIN):
+			skel.set_bone_pose_rotation(i, _rd_q[i])
+		skel.set_bone_pose_position(PELVIS, _rd_pelvis)
+		if rd != null and rd.frozen and _rd_dead:
+			set_physics_process(false)
+
+
+# ---------------------------------------------------------------- the pose
+
+func _ps(i: int, x: float, y := 0.0, z := 0.0) -> void:
+	_tgt[i] = Vector3(x, y, z)
+
+
+func _pa(i: int, x: float, y := 0.0, z := 0.0) -> void:
+	_tgt[i] += Vector3(x, y, z)
+
+
+## Fills the target pose from what the soldier is doing.
+func _pose(p: Dictionary, dt: float) -> void:
+	for i in range(NB):
+		_tgt[i] = Vector3.ZERO
+	_throw_t = -1.0
+	var pose: String = p.get("pose", "stand")
+	var g: String = p.get("gun", "carry")
 	var moving: bool = p.get("moving", false)
 	var speed: float = p.get("speed", 0.0)
-	var pose: String = p.get("pose", "stand")
+	var supp: float = p.get("suppression", 0.0)
+	var morale: float = p.get("morale", 80.0)
+	var wound: String = p.get("wound", "")
+	var reload_t: float = p.get("reload_t", -1.0)
+	_speed_s = lerpf(_speed_s, speed if moving else 0.0, 1.0 - exp(-dt * 5.0))
+	if pose != _last_pose:
+		_transition = 0.0
+		if (pose == "prone" or pose == "crawl") and _last_pose in ["stand", "crouch"] and fx != null and lod < 2:
+			_dust_cool = 0.6  # throwing himself down raises dust
+		_last_pose = pose
+	_transition += dt
+	if _dust_cool > 0.0:
+		_dust_cool -= dt
+		if _dust_cool <= 0.0 and fx != null:
+			fx.dust_puff(global_transform * Vector3(0, 0.1, -0.5), 0.8)
+			add_dust(0.08)
+	_pelvis_tgt = Vector3(0.0, STAND_HIP, 0.0)
+	_gun_mode = g
+	_ik_arms = [false, false]
+	_grip = [0.25, 0.25]
+	var fear := clampf((supp - 25.0) / 60.0, 0.0, 1.0)
+	var low_morale := clampf((40.0 - morale) / 40.0, 0.0, 1.0)
+	# --- base body
+	match pose:
+		"crouch":
+			_pelvis_tgt = Vector3(0.0, 0.62, 0.05)
+			_ps(PELVIS, -0.35)
+			_ps(SPINE, -0.15)
+			_ps(CHEST, -0.05)
+			_ps(TH_L, 1.35, 0.0, -0.08)
+			_ps(SH_L, -1.9)
+			_ps(FT_L, 0.5)
+			_ps(TH_R, 0.55, 0.0, 0.1)
+			_ps(SH_R, -1.95)
+			_ps(FT_R, 1.0)
+			_ps(NECK, 0.2)
+			_ps(HEAD, 0.3)
+		"kneel":
+			_pelvis_tgt = Vector3(0.0, 0.52, 0.12)
+			_ps(PELVIS, -0.12)
+			_ps(TH_L, 1.55, 0.0, -0.1)
+			_ps(SH_L, -1.6)
+			_ps(FT_L, 0.1)
+			_ps(TH_R, -0.15, 0.0, 0.05)
+			_ps(SH_R, -1.5)
+			_ps(FT_R, 1.3)
+			_ps(NECK, 0.1)
+			_ps(HEAD, 0.1)
+		"prone", "crawl":
+			_pelvis_tgt = Vector3(0.0, 0.14, 0.15)
+			_ps(PELVIS, -PI / 2.0)
+			_ps(SPINE, 0.18)
+			_ps(CHEST, 0.18)
+			_ps(NECK, 0.55)
+			_ps(HEAD, 0.5)
+			_ps(TH_L, 0.05, 0.0, -0.22)
+			_ps(TH_R, -0.02, 0.0, 0.18)
+			_ps(SH_L, -0.15)
+			_ps(SH_R, -0.25)
+			_ps(FT_L, -0.9)
+			_ps(FT_R, -0.9)
+			_ps(UA_L, 2.5, 0.0, -0.4)
+			_ps(FA_L, 1.2)
+			_ps(UA_R, 2.4, 0.0, 0.4)
+			_ps(FA_R, 1.3)
+		"down":
+			# On his back, hurt
+			_pelvis_tgt = Vector3(0.0, 0.12, -0.15)
+			_ps(PELVIS, PI / 2.0)
+			_ps(SPINE, -0.15)
+			_ps(CHEST, -0.1)
+			_ps(NECK, -0.3)
+			_ps(HEAD, 0.25 + sin(_t * 0.7) * 0.1, sin(_t * 0.5) * 0.3)
+			_ps(TH_L, 0.5, 0.0, -0.1)
+			_ps(SH_L, -0.9)
+			_ps(TH_R, 0.1, 0.0, 0.12)
+			_ps(SH_R, -0.2)
+			_ps(UA_L, 0.3, 0.0, -0.5)
+			_ps(FA_L, 0.4)
+			_ps(UA_R, 0.6, 0.0, 0.3)
+			_ps(FA_R, 1.6)
+			g = "none"
+		"dragged":
+			_pelvis_tgt = Vector3(0.0, 0.12, -0.15)
+			_ps(PELVIS, PI / 2.0)
+			_ps(NECK, -0.2)
+			_ps(HEAD, -0.2)
+			_ps(UA_L, 2.6, 0.0, -0.2)
+			_ps(UA_R, 2.6, 0.0, 0.2)
+			_ps(FA_L, 0.3)
+			_ps(FA_R, 0.3)
+			_ps(TH_L, 0.15)
+			_ps(TH_R, 0.05)
+			_ps(SH_L, -0.3)
+			g = "none"
+		"surrender":
+			_ps(UA_L, PI - 0.25, 0.0, -0.3)
+			_ps(FA_L, 0.5)
+			_ps(UA_R, PI - 0.25, 0.0, 0.3)
+			_ps(FA_R, 0.5)
+			_ps(NECK, -0.25)
+			_ps(HEAD, -0.15)
+			_ps(CHEST, -0.1)
+			g = "none"
+		"drag":
+			# Walking backwards, bent over, pulling a man by the collar
+			_pelvis_tgt = Vector3(0.0, 0.72, 0.1)
+			_ps(PELVIS, -0.55)
+			_ps(SPINE, -0.3)
+			_ps(CHEST, -0.15)
+			_ps(NECK, 0.35)
+			_ps(HEAD, 0.35)
+			_ps(TH_L, 1.0)
+			_ps(SH_L, -1.3)
+			_ps(TH_R, 0.7)
+			_ps(SH_R, -1.2)
+			g = "slung"
+			_ik_arms = [true, true]
+			_hand_tgt = [Vector3(-0.15, 0.38, -0.65), Vector3(0.15, 0.38, -0.65)]
+			_grip = [1.3, 1.3]
+		"treat":
+			_pelvis_tgt = Vector3(0.0, 0.52, 0.12)
+			_ps(PELVIS, -0.35)
+			_ps(SPINE, -0.25)
+			_ps(CHEST, -0.15)
+			_ps(NECK, 0.2)
+			_ps(HEAD, -0.2)
+			_ps(TH_L, 1.55, 0.0, -0.1)
+			_ps(SH_L, -1.6)
+			_ps(TH_R, -0.15, 0.0, 0.05)
+			_ps(SH_R, -1.5)
+			_ps(FT_R, 1.3)
+			g = "slung"
+			# Winding a bandage: the hands circle round the wound
+			var a := _t * 4.0
+			_ik_arms = [true, true]
+			_hand_tgt = [Vector3(-0.05 + cos(a) * 0.07, 0.22 + sin(a) * 0.05, -0.55),
+				Vector3(0.08 - cos(a) * 0.07, 0.24 - sin(a) * 0.05, -0.5)]
+			_grip = [0.9, 0.9]
+	if pose == "stand" or pose == "throw":
+		_ps(TH_L, 0.0, 0.0, -0.04)
+		_ps(TH_R, 0.0, 0.0, 0.04)
+		# Idle: weight shifts from foot to foot, breathing
+		if not moving:
+			var shift := sin(_t * 0.4 + float(_seed % 7))
+			_pelvis_tgt.x = shift * 0.025
+			_pa(PELVIS, 0.0, 0.0, -shift * 0.04)
+			_pa(TH_L, 0.0, 0.0, shift * 0.04)
+			_pa(TH_R, 0.0, 0.0, shift * 0.04)
+			_pa(SH_L if shift > 0.0 else SH_R, -absf(shift) * 0.15)
+			_pa(TH_L if shift > 0.0 else TH_R, absf(shift) * 0.08)
+	_pa(CHEST, sin(_t * 1.6) * 0.018)  # breathing
+	# --- fear and morale show in the body
+	if pose in ["stand", "crouch", "kneel"]:
+		var hunch := maxf(fear, low_morale * 0.7)
+		_pa(SPINE, -0.2 * hunch)
+		_pa(CHEST, -0.15 * hunch)
+		_pa(NECK, -0.25 * hunch)
+		_pelvis_tgt.y -= 0.05 * hunch
 	if moving:
-		_phase += delta * clampf(speed, 0.4, 5.0) * 3.2
-		var s := sin(_phase)
-		var s2 := sin(_phase + PI)
-		match pose:
-			"stand", "throw":
-				var amp := clampf(speed / 3.6, 0.35, 1.0)
-				_tgt["hl"] = s * 0.55 * amp
-				_tgt["hr"] = s2 * 0.55 * amp
-				_tgt["kl"] = -maxf(0.0, -cos(_phase)) * 0.9 * amp - 0.05
-				_tgt["kr"] = -maxf(0.0, cos(_phase)) * 0.9 * amp - 0.05
-				_tgt["torso"] = -0.12 * amp
-				_tgt["hip_h"] = STAND_HIP - 0.03 + absf(cos(_phase)) * 0.03
-				if _tgt["gun"] == "none":
-					_tgt["sl"] = s2 * 0.4
-					_tgt["sr"] = s * 0.4
-			"crouch", "drag":
-				var back := -1.0 if pose == "drag" else 1.0
-				_tgt["hl"] = float(_tgt["hl"]) + s * 0.35 * back
-				_tgt["hr"] = float(_tgt["hr"]) + s2 * 0.35 * back
-				_tgt["kl"] = float(_tgt["kl"]) + maxf(0.0, s) * 0.3
-				_tgt["kr"] = float(_tgt["kr"]) + maxf(0.0, s2) * 0.3
-			"prone", "crawl", "down":
-				_tgt["hl"] = s * 0.25
-				_tgt["hr"] = s2 * 0.25
-				_tgt["kl"] = -maxf(0.0, s) * 0.8
-				_tgt["kr"] = -maxf(0.0, s2) * 0.8
-				_tgt["sl"] = float(_tgt["sl"]) + s2 * 0.3
-				_tgt["sr"] = float(_tgt["sr"]) + s * 0.3
-	elif pose == "down":
-		# A wounded man is never quite still.
-		_tgt["sr"] = float(_tgt["sr"]) + sin(_t * 1.7) * 0.25
-		_tgt["hl"] = float(_tgt["hl"]) + sin(_t * 0.9) * 0.15
-	else:
-		_tgt["torso"] = float(_tgt["torso"]) + sin(_t * 1.3) * 0.015  # breathing
-	var k := 1.0 - exp(-delta * 14.0)
-	for key in _tgt:
-		if key == "gun":
-			_cur[key] = _tgt[key]
+		_gait(pose, p, dt)
+	# --- head: looking around, more nervously with low morale
+	_look_timer -= dt
+	if _look_timer <= 0.0:
+		var nervous := maxf(low_morale, fear * 0.6)
+		_look_timer = _rng.randf_range(0.6, 1.5) if nervous > 0.4 else _rng.randf_range(2.0, 5.0)
+		_look_tgt = _rng.randf_range(-0.7, 0.7) * (0.5 + nervous)
+		if g == "aim":
+			_look_tgt *= 0.1
+	_look_yaw = lerpf(_look_yaw, _look_tgt, 1.0 - exp(-dt * 6.0))
+	if pose in ["stand", "crouch", "kneel", "prone", "crawl"]:
+		_pa(NECK, 0.0, _look_yaw * 0.4)
+		_pa(HEAD, 0.0, _look_yaw * 0.6)
+	# --- weapon handling
+	_weapon_pose(pose, g, p, dt, reload_t, fear, low_morale)
+	# --- grenade
+	if pose == "throw":
+		_throw_pose(float(p.get("throw_t", 0.0)), false)
+	elif p.get("throw_prone", false):
+		_throw_pose(float(p.get("throw_t", 0.0)), true)
+	# --- panic: hands to the helmet, or arms flailing as he runs
+	if p.get("panic", false) and pose == "stand":
+		_gun_mode = "slung"
+		_ik_arms = [true, true]
+		_hand_tgt = [Vector3(-0.1, 1.82, -0.05), Vector3(0.1, 1.82, -0.05)]
+		_grip = [1.0, 1.0]
+		_pa(NECK, -0.3)
+		_pa(SPINE, -0.2)
+	# --- an officer waves his men on
+	if p.get("officer", false) and moving and g != "aim" and pose != "drag":
+		_signal_cool -= dt
+		if _signal_cool <= 0.0 and _signal_t < 0.0:
+			_signal_t = 0.0
+			_signal_cool = _rng.randf_range(5.0, 9.0)
+	if _signal_t >= 0.0:
+		_signal_t += dt
+		var k := sin(clampf(_signal_t / 1.4, 0.0, 1.0) * PI)
+		_tgt[UA_L] = _tgt[UA_L].lerp(Vector3(2.6 + sin(_signal_t * 9.0) * 0.25, 0.0, -0.3), k)
+		_tgt[FA_L] = _tgt[FA_L].lerp(Vector3(0.4, 0.0, 0.0), k)
+		_ik_arms[0] = _ik_arms[0] and k < 0.1
+		_pa(NECK, 0.0, 0.5 * k)
+		_pa(HEAD, 0.0, 0.4 * k)
+		if k > 0.2:
+			_shout = maxf(_shout, 0.3)
+		if _signal_t > 1.4:
+			_signal_t = -1.0
+	# --- wounded: a limp, or clutching the hit arm
+	if wound != "" and pose != "down":
+		match wound:
+			"leg_l", "leg_r":
+				if moving:
+					var bad: int = TH_L if wound == "leg_l" else TH_R
+					_pa(bad, -0.1)
+					_pa(SPINE, -0.1)
+			"arm_l":
+				if not _ik_arms[0]:
+					_ps(UA_L, 0.6, 0.0, 0.35)
+					_ps(FA_L, 1.6)
+			"arm_r":
+				if g != "aim":
+					_ps(UA_R, 0.6, 0.0, -0.35)
+					_ps(FA_R, 1.6)
+	if pose == "down":
+		_down_pose(p, wound)
+	# --- being hit: a jolt by region
+	if _hit_t > 0.0:
+		_hit_t -= dt
+		var k2 := sin(clampf(_hit_t / 0.55, 0.0, 1.0) * PI) * 1.0
+		var back := clampf(_hit_dir.z, -1.0, 1.0)
+		match _hit_region:
+			"leg_l":
+				_pa(TH_L, -0.2 * k2)
+				_pa(SH_L, -0.6 * k2)
+				_pelvis_tgt.y -= 0.12 * k2
+				_pa(PELVIS, 0.0, 0.0, 0.15 * k2)
+			"leg_r":
+				_pa(TH_R, -0.2 * k2)
+				_pa(SH_R, -0.6 * k2)
+				_pelvis_tgt.y -= 0.12 * k2
+				_pa(PELVIS, 0.0, 0.0, -0.15 * k2)
+			"arm_l":
+				_pa(UA_L, -0.6 * k2, 0.0, -0.4 * k2)
+				_pa(CHEST, 0.0, 0.3 * k2)
+			"arm_r":
+				_pa(UA_R, -0.6 * k2, 0.0, 0.4 * k2)
+				_pa(CHEST, 0.0, -0.3 * k2)
+			_:
+				_pa(SPINE, 0.35 * k2 * back)
+				_pa(CHEST, 0.25 * k2 * back)
+				_pa(NECK, -0.3 * k2)
+				_pelvis_tgt.z += 0.08 * k2 * back
+	# --- face: shouting, pain, effort
+	_shout = maxf(0.0, _shout - dt)
+	var mouth := 0.0
+	if _shout > 0.0:
+		mouth = 0.45 + 0.15 * sin(_t * 17.0)
+	if pose == "down":
+		mouth = maxf(mouth, 0.25 + 0.2 * maxf(0.0, sin(_t * 1.3)))
+	if g == "aim" and String(gun_def.get("type", "")) == "mg" and _recoil > 0.3:
+		mouth = maxf(mouth, 0.15)
+	_jaw = maxf(mouth, _jaw - dt * 1.5)
+	_ps(JAW, -_jaw * 0.35)
+	# Fingers: a grip on the weapon, or relaxed
+	if g in ["aim", "carry", "low"] and pose not in ["down", "surrender", "dragged"]:
+		_grip = [maxf(_grip[0], 1.15), maxf(_grip[1], 1.2)]
+
+
+func _gait(pose: String, p: Dictionary, dt: float) -> void:
+	var s := maxf(_speed_s, 0.3)
+	var backwards := pose == "drag"
+	# Cadence rises with speed; a step per half cycle.
+	var freq := 1.6 + 0.42 * s
+	if pose == "crouch":
+		freq = 1.4 + 0.5 * s
+	elif pose in ["prone", "crawl", "down"]:
+		freq = 1.1 + 1.2 * s
+	var prev := _phase
+	_phase += dt * freq * PI * (-1.0 if backwards else 1.0)
+	# Footsteps when a foot lands
+	var a0 := int(floor(prev / PI))
+	var a1 := int(floor(_phase / PI))
+	if a0 != a1 and pose in ["stand", "crouch", "drag", "throw"]:
+		_footstep(s)
+	var c := sin(_phase)
+	var c2 := sin(_phase + PI)
+	var cl := cos(_phase)
+	match pose:
+		"stand", "throw":
+			var run := clampf((s - 1.8) / 2.0, 0.0, 1.0)
+			var amp := clampf(0.3 + s * 0.12, 0.3, 0.8)
+			_pa(TH_L, c * amp)
+			_pa(TH_R, c2 * amp)
+			# The knee folds as the leg swings through, more when running
+			_pa(SH_L, -maxf(0.0, -cl) * (0.6 + 0.9 * run) - 0.08)
+			_pa(SH_R, -maxf(0.0, cl) * (0.6 + 0.9 * run) - 0.08)
+			_pa(FT_L, maxf(0.0, c) * 0.25)
+			_pa(FT_R, maxf(0.0, c2) * 0.25)
+			_pa(PELVIS, -0.05 - 0.12 * run, c * 0.06)
+			_pa(CHEST, -0.03 * run, -c * 0.1)
+			_pelvis_tgt.y += -0.03 - 0.04 * run + absf(cl) * (0.035 + 0.03 * run)
+			_pelvis_tgt.x += c * 0.012
+			if not _arms_busy():
+				_pa(UA_L, c2 * (0.35 + 0.4 * run))
+				_pa(UA_R, c * (0.35 + 0.4 * run))
+				_pa(FA_L, 0.25 + 0.9 * run)
+				_pa(FA_R, 0.25 + 0.9 * run)
+		"crouch", "drag":
+			var dir := -1.0 if backwards else 1.0
+			_pa(TH_L, c * 0.35 * dir)
+			_pa(TH_R, c2 * 0.35 * dir)
+			_pa(SH_L, maxf(0.0, c) * 0.35)
+			_pa(SH_R, maxf(0.0, c2) * 0.35)
+			_pelvis_tgt.y += absf(cl) * 0.025
+			_pa(PELVIS, 0.0, c * 0.05)
+		"prone", "crawl":
+			# Elbows and knees: the leopard crawl
+			_pa(TH_L, 0.0, 0.0, -maxf(0.0, c) * 0.5)
+			_pa(SH_L, -maxf(0.0, c) * 1.2)
+			_pa(TH_R, 0.0, 0.0, maxf(0.0, c2) * 0.5)
+			_pa(SH_R, -maxf(0.0, c2) * 1.2)
+			_pa(UA_L, c2 * 0.3)
+			_pa(UA_R, c * 0.3)
+			_pa(FA_L, 0.3 * maxf(0.0, c))
+			_pa(FA_R, 0.3 * maxf(0.0, c2))
+			_pa(PELVIS, 0.0, 0.0, c * 0.08)
+			_pa(CHEST, 0.0, -c * 0.1)
+			if _gun_mode == "aim":
+				_gun_mode = "prone_carry"
+		"down":
+			# Dragging himself along on his back with the elbows and heels
+			_pa(TH_L, maxf(0.0, c) * 0.5)
+			_pa(SH_L, -maxf(0.0, c) * 1.0)
+			_pa(TH_R, maxf(0.0, c2) * 0.4)
+			_pa(SH_R, -maxf(0.0, c2) * 0.9)
+			_pa(UA_L, 0.0, 0.0, -0.3 * maxf(0.0, c2))
+			_pa(UA_R, 0.0, 0.0, 0.3 * maxf(0.0, c))
+			_pa(CHEST, -0.1 * absf(c))
+
+
+func _arms_busy() -> bool:
+	return _ik_arms[0] or _ik_arms[1] or _gun_mode in ["aim", "carry", "low", "prone_carry"]
+
+
+func _footstep(s: float) -> void:
+	if sound == null or lod == 2:
+		return
+	_step_side = 1 - _step_side
+	var vol := -12.0 + clampf(s, 0.5, 5.0) * 1.6
+	var kind := "step_mud" if _wet > 0.4 or _mud > 0.5 else "step"
+	sound.foley(kind, global_position, vol)
+	if _rng.randf() < 0.3 + 0.1 * s:
+		sound.foley("gear", global_position + Vector3(0, 1.0, 0), vol - 6.0)
+
+
+func _down_pose(p: Dictionary, wound: String) -> void:
+	# Hand pressed to the wound, the other one moving: writhing and calling for help.
+	_ik_arms = [false, true]
+	var spot := Vector3(0.05, 0.25, -0.45)  # belly, in the lying model frame
+	match wound:
+		"leg_l":
+			spot = Vector3(-0.1, 0.18, 0.35)
+		"leg_r":
+			spot = Vector3(0.1, 0.18, 0.35)
+		"arm_l":
+			spot = Vector3(-0.25, 0.2, -0.7)
+		"head":
+			spot = Vector3(0.0, 0.25, -1.4)
+	_hand_tgt[1] = spot + Vector3(sin(_t * 2.3) * 0.02, 0.0, cos(_t * 1.7) * 0.02)
+	_grip = [0.6, 1.1]
+	var writhe := sin(_t * 1.1) * 0.5 + sin(_t * 2.7) * 0.2
+	_pa(TH_L, writhe * 0.3)
+	_pa(SH_L, -absf(writhe) * 0.5)
+	_pa(PELVIS, 0.0, writhe * 0.1, writhe * 0.08)
+	if p.get("calling", false):
+		_ps(UA_L, 2.2 + sin(_t * 6.0) * 0.3, 0.0, -0.3)
+		_ps(FA_L, 0.3)
+		_shout = maxf(_shout, 0.2)
+
+
+## Where the weapon is and what the hands do with it.
+func _weapon_pose(pose: String, g: String, p: Dictionary, dt: float, reload_t: float, fear: float, low_morale: float) -> void:
+	var type := String(gun_def.get("type", "rifle"))
+	_gun_mode = g
+	if reload_t >= 0.0 and g != "none" and pose not in ["down", "surrender", "drag", "treat", "dragged"]:
+		_gun_mode = "reload"
+	if g == "aim":
+		if pose in ["prone", "crawl"]:
+			_gun_mode = "prone_aim"
+		if pose in ["prone", "crawl"]:
+			_pa(NECK, 0.05)
+			_pa(HEAD, 0.05, 0.0, 0.15)
 		else:
-			_cur[key] = lerpf(float(_cur.get(key, 0.0)), float(_tgt[key]), k)
-	_apply(_cur)
-	_gun_cur = _gun_cur.interpolate_with(_gun_transform(_cur["gun"]), k)
-	gun.transform = _gun_cur
-	gun.visible = _cur["gun"] != "none"
+			_pa(NECK, -0.32, 0.05, 0.1)
+			_pa(HEAD, -0.12, 0.08, 0.22)  # cheek down on the stock
+		# Shaking hands with low morale or under fire
+		_sway = Vector2(sin(_t * 9.0 + 1.0), sin(_t * 7.3)) * (0.004 + 0.02 * maxf(low_morale, fear * 0.6))
+		if pose in ["stand", "crouch", "kneel"] and type != "pistol":
+			# Lean into the weapon; turn the shoulders a little
+			_pa(CHEST, 0.0, -0.2)
+			_pa(SPINE, 0.0, -0.15)
+			_pa(PELVIS, 0.0, 0.1)
+	elif g == "carry" and pose in ["prone", "crawl"]:
+		_gun_mode = "prone_carry"
+	elif g == "carry" and pose == "crouch":
+		_gun_mode = "low"
+	if p.get("mg_deployed", false):
+		_gun_mode = "prone_aim"
+	if _gun_mode in ["aim", "carry", "low", "prone_aim", "prone_carry", "reload"]:
+		_ik_arms = [true, true]
+	if _gun_mode == "slung" or _gun_mode == "none":
+		_ik_arms = [_ik_arms[0] and pose in ["drag", "treat"], _ik_arms[1] and pose in ["drag", "treat"]]
+	# Recoil and the bolt
+	_recoil = maxf(0.0, _recoil - dt * (9.0 if type in ["smg", "mg"] else 5.0))
+	if _bolt > -1.0:
+		_bolt += dt / 0.85
+		if _bolt >= 1.0:
+			_bolt = -1.0
+			if sound != null and lod < 2:
+				sound.foley("bolt", global_position + Vector3(0, 1.4, 0), -10.0)
 
 
-func _apply(d: Dictionary) -> void:
-	root.rotation.x = d["root_x"]
-	root.position = Vector3(0.0, d["root_y"], d["root_z"])
-	hips.position.y = d["hip_h"]
-	torso.rotation.x = d["torso"]
-	head.rotation.x = d["head"]
-	hip_l.rotation = Vector3(d["hl"], 0.0, d["hl_z"])
-	hip_r.rotation = Vector3(d["hr"], 0.0, d["hr_z"])
-	knee_l.rotation.x = d["kl"]
-	knee_r.rotation.x = d["kr"]
-	sh_l.rotation = Vector3(d["sl"], 0.0, d["sl_z"])
-	sh_r.rotation = Vector3(d["sr"], 0.0, d["sr_z"])
-	el_l.rotation.x = d["el"]
-	el_r.rotation.x = d["er"]
+func _throw_pose(t: float, prone: bool) -> void:
+	_gun_mode = "slung"
+	_ik_arms = [false, false]
+	if not prone:
+		_throw_t = t
+		var chest_r := Vector3(0.1, 1.25, -0.25)
+		if t < 0.25:
+			# Take the grenade from the belt, pull the cord / arm it in front of the chest
+			var k := t / 0.25
+			_ik_arms = [true, true]
+			var hold := Vector3(0.05, 1.22, -0.28)
+			_hand_tgt = [hold + Vector3(-0.06, -0.12 * sin(k * PI), 0.02), Vector3(0.14, 0.98, -0.12).lerp(hold, minf(1.0, k * 2.0))]
+			_pa(NECK, -0.35)
+		else:
+			var k2 := (t - 0.25) / 0.75
+			var wind := clampf(k2 / 0.65, 0.0, 1.0)
+			var rel := clampf((k2 - 0.65) / 0.35, 0.0, 1.0)
+			# Weight goes back onto the rear foot, the throwing arm cocks behind the head,
+			# then the body uncoils and the arm whips over the top.
+			_pa(SPINE, 0.12 * wind - 0.3 * rel, 0.45 * wind - 0.95 * rel)
+			_pa(CHEST, 0.1 * wind - 0.3 * rel, 0.3 * wind - 0.55 * rel)
+			_pa(PELVIS, 0.0, 0.2 * wind - 0.4 * rel)
+			_ik_arms = [false, true]
+			var cocked := Vector3(0.3, 1.72, 0.28)
+			var over := Vector3(0.12, 1.95, -0.35)
+			var follow := Vector3(-0.05, 1.05, -0.55)
+			var h := chest_r.lerp(cocked, smoothstep(0.0, 1.0, wind))
+			if rel > 0.0:
+				h = cocked.lerp(over, minf(1.0, rel * 2.0)).lerp(follow, maxf(0.0, rel * 2.0 - 1.0))
+			_hand_tgt[1] = h
+			_ps(UA_L, 1.5 - 0.6 * rel, 0.0, 0.25)  # the free arm points at the target
+			_ps(FA_L, 0.25)
+			_pa(TH_L, 0.35 - 0.2 * rel)
+			_pa(SH_L, -0.1)
+			_pa(TH_R, -0.3 + 0.55 * rel)
+			_pa(SH_R, -0.25 * rel)
+	else:
+		# Lying down: roll a little onto the side and lob it
+		_pa(PELVIS, 0.0, 0.0, -0.4 * t)
+		_ps(UA_R, lerpf(1.0, 3.0, t * t), 0.0, 0.4)
+		_ps(FA_R, lerpf(1.6, 0.4, t))
+	_grip = [0.3, 1.3]
 
 
-func _gun_transform(mode: String) -> Transform3D:
+## Smooth towards the target pose with some weight: big moves take time.
+func _blend(dt: float, p: Dictionary) -> void:
+	var moving: bool = p.get("moving", false)
+	var rate := 13.0 if moving else 9.0
+	# Dropping to the ground is quick, getting up slower: realistic weight.
+	if _last_pose in ["prone", "crawl"] and _transition < 0.6:
+		rate = 7.0
+	elif _last_pose in ["stand", "crouch"] and _transition < 0.5:
+		rate = 6.0
+	var k := 1.0 - exp(-dt * rate)
+	var kp := 1.0 - exp(-dt * rate * 0.8)
+	for i in range(NB):
+		_cur[i] = _cur[i].lerp(_tgt[i], k)
+	_pelvis_cur = _pelvis_cur.lerp(_pelvis_tgt, kp)
+
+
+func _finish(dt: float, p: Dictionary, first: bool) -> void:
+	for i in range(NB):
+		_q[i] = Quaternion.from_euler(_cur[i])
+	_fk(0, NMAIN)
+	if lod == 0 and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"]:
+		_foot_ik()
+	_place_gun(dt, p, first)
+	_arm_ik()
+	_fingers(dt)
+	# Write the pose
+	var w := _rd_w
+	for i in range(NMAIN):
+		var q: Quaternion = _q[i]
+		if w > 0.0:
+			q = q.slerp(_rd_q[i], w)
+		skel.set_bone_pose_rotation(i, q)
+	var pp := _pelvis_cur
+	if w > 0.0:
+		pp = pp.lerp(_rd_pelvis, w)
+	skel.set_bone_pose_position(PELVIS, pp)
+	if lod == 0:
+		for i in range(NMAIN, NB):
+			skel.set_bone_pose_rotation(i, _q[i])
+
+
+## Model-space transforms of the main bones from the local rotations.
+func _fk(from: int, to: int) -> void:
+	for i in range(from, to):
+		var par: int = _parent[i]
+		var off: Vector3 = _rest[i]
+		if i == PELVIS:
+			off = _pelvis_cur
+		var local := Transform3D(Basis(_q[i] as Quaternion), off)
+		_glob[i] = local if par < 0 else (_glob[par] as Transform3D) * local
+
+
+func _chest_xf() -> Transform3D:
+	return _glob[CHEST]
+
+
+## Weapon transform in model space, for the mode of the moment.
+func _place_gun(dt: float, p: Dictionary, first: bool) -> void:
+	var mode := _gun_mode
+	var type := String(gun_def.get("type", "rifle"))
+	var ch := _chest_xf()
+	var butt: float = gun_def.get("butt", 0.35)
+	var pitch: float = p.get("aim_pitch", 0.0)
+	var level := Basis(Vector3.RIGHT, pitch)
+	var tgt := Transform3D()
+	var vis := true
 	match mode:
 		"aim":
-			return Transform3D(Basis(), Vector3(0.13, 0.47, -0.42))
-		"prone", "prone_aim":
-			# In the prone frame the torso's +Y points forward along the ground.
-			return Transform3D(Basis.from_euler(Vector3(PI / 2.0 + 0.05, 0.0, 0.0)), Vector3(0.1, 0.75, -0.15))
+			if type == "pistol":
+				tgt = Transform3D(level, ch * Vector3(0.06, 0.24, -0.5))
+			elif type == "mg":
+				# Assault fire from the hip
+				tgt = Transform3D(level, ch * Vector3(0.14, -0.02, -0.28))
+			else:
+				var pocket := ch * Vector3(0.115, 0.21, -0.08)
+				tgt = Transform3D(level, pocket - level * Vector3(0.0, 0.0, butt - 0.02))
+			tgt.basis = tgt.basis * Basis.from_euler(Vector3(_sway.y, _sway.x, 0.0))
+		"prone_aim":
+			var fwd := Vector3(0.0, 0.0, -1.0)
+			var shoulder := (_glob[UA_R] as Transform3D).origin
+			var by := 0.27 if type != "mg" else 0.24
+			var pos := Vector3(0.09, by, shoulder.z - 0.04) - level * Vector3(0.0, 0.0, butt - 0.02)
+			tgt = Transform3D(level * Basis.from_euler(Vector3(_sway.y, _sway.x, 0.0)), pos)
+		"prone_carry":
+			var b := Basis.looking_at(Vector3(0.25, -0.05, -1.0).normalized(), Vector3.UP)
+			var sh := (_glob[UA_R] as Transform3D).origin
+			tgt = Transform3D(b, Vector3(0.12, 0.1, sh.z - 0.3))
+		"carry":
+			var dir := Vector3(-0.45, 0.75, -0.5).normalized()
+			if type == "pistol":
+				dir = Vector3(0.0, -0.4, -1.0).normalized()
+				tgt = Transform3D(Basis.looking_at(dir, Vector3.UP), ch * Vector3(0.17, -0.1, -0.12))
+			elif type == "smg":
+				dir = Vector3(-0.2, -0.25, -1.0).normalized()
+				tgt = Transform3D(Basis.looking_at(dir, Vector3.UP), ch * Vector3(0.1, -0.02, -0.24))
+			elif type == "mg":
+				dir = Vector3(-0.1, -0.15, -1.0).normalized()
+				tgt = Transform3D(Basis.looking_at(dir, Vector3.UP), ch * Vector3(0.16, -0.08, -0.22))
+			else:
+				tgt = Transform3D(Basis.looking_at(dir, Vector3(0.3, 0.3, 1.0).normalized()), ch * Vector3(0.11, -0.02, -0.22))
+		"low", "reload":
+			var dir2 := Vector3(-0.15, -0.45, -1.0).normalized()
+			if mode == "reload":
+				dir2 = Vector3(-0.35, 0.35, -1.0).normalized()
+			tgt = Transform3D(Basis.looking_at(dir2, Vector3.UP), ch * Vector3(0.11, -0.02, -0.26))
+			if type == "pistol":
+				tgt.origin = ch * Vector3(0.14, -0.05, -0.2)
 		"slung":
-			return Transform3D(Basis.from_euler(Vector3(1.35, 0.0, 0.45)), Vector3(0.0, -0.2, 0.17))
-		"none":
-			return Transform3D(Basis(), Vector3(0.0, 0.3, 0.0))
-	return Transform3D(Basis.from_euler(Vector3(0.6, 0.35, 0.3)), Vector3(0.05, 0.18, -0.3))
+			if type in ["smg", "pistol"]:
+				tgt = Transform3D(Basis.looking_at(Vector3(0.7, -0.7, 0.0).normalized(), Vector3(0, 0, -1)), ch * Vector3(-0.08, 0.02, -0.15))
+				if type == "pistol":
+					vis = false  # holstered
+			else:
+				tgt = Transform3D(Basis.looking_at(Vector3(-0.15, 1.0, 0.3).normalized(), Vector3(0, 0, 1)), ch * Vector3(0.12, 0.05, 0.16))
+		_:
+			vis = false
+	# The reload moves the hands; the rifle comes off the shoulder for it
+	if _recoil > 0.0 and mode in ["aim", "prone_aim"]:
+		var r := _recoil * _recoil
+		var kick := 0.05 if type == "rifle" else 0.025
+		tgt.origin += tgt.basis * Vector3(0.0, 0.004 * r, kick * r)
+		tgt.basis = tgt.basis * Basis(Vector3.RIGHT, 0.12 * r * (0.5 if type in ["smg", "mg"] else 1.0))
+	var k := 1.0 if first else 1.0 - exp(-dt * 16.0)
+	if not _gun_vis:
+		vis = false
+	if vis and gun_mi.visible:
+		_gun_xf = _gun_xf.interpolate_with(tgt, k)
+	else:
+		_gun_xf = tgt
+	if gun_mi != null:
+		gun_mi.visible = vis and _gun_vis
+		gun_mi.transform = _gun_xf
+	# Hand targets on the weapon
+	if vis and mode in ["aim", "carry", "low", "prone_aim", "prone_carry", "reload"]:
+		var lh: Vector3 = gun_def.get("lh", Vector3(0, -0.02, -0.32))
+		var rh := Vector3(0.0, -0.035, 0.03)
+		_hand_tgt = [_gun_xf * lh, _gun_xf * rh]
+		if _bolt >= 0.0 and mode in ["aim", "prone_aim", "low"]:
+			# Work the bolt: up, back, forward, down, and back to the grip
+			var bolt: Vector3 = gun_def.get("bolt", Vector3(0.04, 0.03, -0.02))
+			var b := _bolt
+			var reach := sin(clampf(b, 0.0, 1.0) * PI)
+			var travel := 0.0
+			if b > 0.25 and b < 0.75:
+				travel = sin((b - 0.25) / 0.5 * PI) * 0.09
+			var bolt_pos := _gun_xf * (bolt + Vector3(0.03, 0.0, travel))
+			_hand_tgt[1] = (_hand_tgt[1] as Vector3).lerp(bolt_pos, clampf(reach * 1.6, 0.0, 1.0))
+		if mode == "reload":
+			_reload_hands(float(p.get("reload_t", 0.0)), type)
+	if mode == "none" or not vis:
+		pass
+
+
+func _reload_hands(t: float, type: String) -> void:
+	var pouch := (_glob[PELVIS] as Transform3D) * Vector3(0.08, 0.06, -0.14)
+	var pouch_l := (_glob[PELVIS] as Transform3D) * Vector3(-0.08, 0.06, -0.14)
+	var mag: Vector3 = _gun_xf * (gun_def.get("mag", Vector3(0, -0.08, -0.15)) as Vector3)
+	var top: Vector3 = _gun_xf * Vector3(0.0, 0.07, -0.06)
+	match type:
+		"rifle":
+			# Stripper clip: right hand to the pouch, to the receiver, press the rounds down, close the bolt
+			var h: Vector3 = _hand_tgt[1]
+			if t < 0.25:
+				h = h.lerp(pouch, sin(t / 0.25 * PI * 0.5))
+			elif t < 0.4:
+				h = pouch.lerp(top, (t - 0.25) / 0.15)
+			elif t < 0.8:
+				h = top + Vector3(0.0, -0.025 * absf(sin((t - 0.4) * 40.0)), 0.0)
+			else:
+				h = top.lerp(_hand_tgt[1], (t - 0.8) / 0.2)
+			_hand_tgt[1] = h
+			_grip[1] = 1.0
+			if t > 0.4 and t < 0.42 and sound != null and lod < 2:
+				sound.foley("reload", global_position + Vector3(0, 1.3, 0), -12.0)
+		"smg", "pistol":
+			# Magazine out, a fresh one from the pouch, slap it home
+			var h2: Vector3 = _hand_tgt[0]
+			if t < 0.15:
+				h2 = h2.lerp(mag, t / 0.15)
+			elif t < 0.3:
+				h2 = mag + Vector3(0.0, -0.12 * (t - 0.15) / 0.15, 0.0)
+			elif t < 0.55:
+				h2 = (mag + Vector3(0, -0.12, 0)).lerp(pouch_l, (t - 0.3) / 0.25)
+			elif t < 0.8:
+				h2 = pouch_l.lerp(mag, (t - 0.55) / 0.25)
+			else:
+				h2 = mag.lerp(_hand_tgt[0], (t - 0.8) / 0.2)
+			_hand_tgt[0] = h2
+			if (t > 0.78 and t < 0.8) and sound != null and lod < 2:
+				sound.foley("reload", global_position + Vector3(0, 1.2, 0), -10.0)
+		"mg":
+			# Feed cover up, new belt or pan, cover down
+			var h3: Vector3 = _hand_tgt[0]
+			var lift := sin(clampf(t, 0.0, 1.0) * PI)
+			_hand_tgt[0] = h3.lerp(mag + Vector3(0, 0.06 * lift, 0), clampf(lift * 1.5, 0.0, 1.0))
+			_hand_tgt[1] = (_hand_tgt[1] as Vector3).lerp(top + Vector3(0, 0.05, 0), clampf(sin(clampf((t - 0.2) / 0.6, 0.0, 1.0) * PI) * 1.5, 0.0, 1.0))
+
+
+## Two-bone IK for the arms onto their hand targets.
+func _arm_ik() -> void:
+	for side in range(2):
+		if not _ik_arms[side]:
+			continue
+		var ua := UA_L if side == 0 else UA_R
+		var fa := ua + 1
+		var ha := ua + 2
+		var sx := -1.0 if side == 0 else 1.0
+		var sh := (_glob[ua] as Transform3D).origin
+		var ch := (_glob[CHEST] as Transform3D).basis
+		var pole := (ch * Vector3(sx * 0.7, -0.8, 0.35)).normalized()
+		if side == 1 and _throw_t >= 0.25:
+			pole = (ch * Vector3(1.0, -0.15, 0.25)).normalized()  # elbow out and up for the throw
+		var res := _two_bone(sh, _hand_tgt[side], UPPER_ARM, FOREARM, pole, false)
+		_set_ik(ua, fa, ha, res[0], res[1], false)
+
+
+## Feet stay on uneven ground (near the camera only).
+func _foot_ik() -> void:
+	var gy: float = height_fn.call(global_position.x, global_position.z)
+	var drops := []
+	var xf := global_transform
+	var inv := xf.affine_inverse()
+	for side in range(2):
+		var th := TH_L if side == 0 else TH_R
+		var ft := th + 2
+		var foot := (_glob[ft] as Transform3D).origin
+		var wp := xf * foot
+		var h: float = height_fn.call(wp.x, wp.z) - gy
+		drops.append(h)
+	var lowest := minf(float(drops[0]), float(drops[1]))
+	if absf(lowest) < 0.01 and absf(float(drops[0]) - float(drops[1])) < 0.01:
+		return
+	# Lower the hips to reach the lower foot, then bend each leg to its ground.
+	_pelvis_cur.y += minf(lowest, 0.0) / _height_scale
+	_fk(PELVIS, NMAIN)
+	var fwd := ((_glob[PELVIS] as Transform3D).basis * Vector3(0, 0, -1)).normalized()
+	for side in range(2):
+		var th := TH_L if side == 0 else TH_R
+		var hip := (_glob[th] as Transform3D).origin
+		var foot := (_glob[th + 2] as Transform3D).origin
+		var target := foot + Vector3(0.0, float(drops[side]) / _height_scale, 0.0)
+		var res := _two_bone(hip, target, THIGH, SHIN, fwd, true)
+		_set_ik(th, th + 1, -1, res[0], res[1], true)
+
+
+## Solves a two-bone chain; returns [middle joint, end point].
+func _two_bone(a: Vector3, target: Vector3, l1: float, l2: float, pole: Vector3, _leg: bool) -> Array:
+	var d := target - a
+	var dist := clampf(d.length(), absf(l1 - l2) + 0.02, l1 + l2 - 0.002)
+	var dir := d.normalized() if d.length() > 0.0001 else Vector3.DOWN
+	var cos_a := clampf((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist), -1.0, 1.0)
+	var ang := acos(cos_a)
+	var perp := pole - dir * pole.dot(dir)
+	if perp.length() < 0.0001:
+		perp = Vector3.FORWARD - dir * Vector3.FORWARD.dot(dir)
+	perp = perp.normalized()
+	var mid := a + (dir * cos(ang) + perp * sin(ang)) * l1
+	return [mid, a + dir * dist]
+
+
+## Converts IK joint positions into bone rotations (model space -> local).
+func _set_ik(b0: int, b1: int, b2: int, mid: Vector3, end: Vector3, leg: bool) -> void:
+	var a := (_glob[b0] as Transform3D).origin
+	var d1 := (mid - a).normalized()
+	var d2 := (end - mid).normalized()
+	var y := -d1
+	var fp := d2 - d1 * d2.dot(d1)
+	var z: Vector3
+	if fp.length() < 0.001:
+		z = (_glob[_parent[b0]] as Transform3D).basis.z
+		z = (z - y * z.dot(y)).normalized()
+	else:
+		z = fp.normalized() * (1.0 if leg else -1.0)
+	var x := y.cross(z).normalized()
+	var g0 := Basis(x, y, z)
+	var y1 := -d2
+	var z1 := x.cross(y1).normalized()
+	var g1 := Basis(x, y1, z1)
+	var pb := (_glob[_parent[b0]] as Transform3D).basis.orthonormalized()
+	_q[b0] = Quaternion((pb.transposed() * g0).orthonormalized())
+	_q[b1] = Quaternion((g0.transposed() * g1).orthonormalized())
+	_glob[b0] = Transform3D(g0, a)
+	_glob[b1] = Transform3D(g1, mid)
+	if b2 >= 0:
+		# The wrist follows the forearm, turned so the palm wraps the weapon
+		var sx := -1.0 if b0 == UA_L else 1.0
+		_q[b2] = Quaternion(Basis(Vector3.UP, sx * 0.9))
+		_glob[b2] = Transform3D(g1 * Basis(Vector3.UP, sx * 0.9), end)
+	else:
+		# Foot: keep it level on the ground
+		var ft := b1 + 1
+		_q[ft] = Quaternion(g1.transposed().orthonormalized())
+		_glob[ft] = Transform3D(Basis(), end)
+
+
+func _fingers(dt: float) -> void:
+	if lod != 0:
+		return
+	for side in range(2):
+		var base: int = BodyMesh.FINGER_BASE[side]
+		var sx := -1.0 if side == 0 else 1.0
+		var c: float = _grip[side]
+		for f in range(5):
+			var a := base + f * 2
+			var cf := c
+			if f == 1 and side == 1 and _gun_mode in ["aim", "prone_aim"]:
+				cf = c * 0.6  # trigger finger
+			if f == 0:
+				_q[a] = Quaternion.from_euler(Vector3(-0.5 * cf, 0.0, -sx * 0.35 * cf))
+				_q[a + 1] = Quaternion.from_euler(Vector3(0.0, 0.0, -sx * 0.5 * cf))
+			else:
+				_q[a] = Quaternion.from_euler(Vector3(0.0, 0.0, -sx * 0.9 * cf))
+				_q[a + 1] = Quaternion.from_euler(Vector3(0.0, 0.0, -sx * 1.0 * cf))
+
+
+# ---------------------------------------------------------------- ragdoll bridge
+
+func _to_model_dir(dir_world: Vector3) -> Vector3:
+	return (global_transform.basis.inverse() * dir_world).normalized()
+
+
+## World positions of the 15 ragdoll joints from the current pose.
+func _joint_points_world() -> PackedVector3Array:
+	var xf := global_transform
+	var pts := PackedVector3Array()
+	pts.resize(Ragdoll.N)
+	var g := func(i: int) -> Vector3: return xf * (_glob[i] as Transform3D).origin
+	pts[Ragdoll.PELVIS] = g.call(PELVIS)
+	pts[Ragdoll.CHEST] = xf * ((_glob[CHEST] as Transform3D) * Vector3(0, 0.1, 0))
+	pts[Ragdoll.HEAD] = xf * ((_glob[HEAD] as Transform3D) * Vector3(0, 0.1, 0))
+	pts[Ragdoll.SH_L] = g.call(UA_L)
+	pts[Ragdoll.EL_L] = g.call(FA_L)
+	pts[Ragdoll.HA_L] = g.call(HA_L)
+	pts[Ragdoll.SH_R] = g.call(UA_R)
+	pts[Ragdoll.EL_R] = g.call(FA_R)
+	pts[Ragdoll.HA_R] = g.call(HA_R)
+	pts[Ragdoll.HIP_L] = g.call(TH_L)
+	pts[Ragdoll.KN_L] = g.call(SH_L)
+	pts[Ragdoll.FT_L] = g.call(FT_L)
+	pts[Ragdoll.HIP_R] = g.call(TH_R)
+	pts[Ragdoll.KN_R] = g.call(SH_R)
+	pts[Ragdoll.FT_R] = g.call(FT_R)
+	return pts
+
+
+## Bone rotations from the ragdoll's joint positions.
+func _from_ragdoll() -> void:
+	var inv := global_transform.affine_inverse()
+	var P := PackedVector3Array()
+	P.resize(Ragdoll.N)
+	for i in range(Ragdoll.N):
+		P[i] = inv * rd.p[i]
+	var G := []
+	G.resize(NMAIN)
+	# Torso frame
+	var up := (P[Ragdoll.CHEST] - P[Ragdoll.PELVIS]).normalized()
+	var right := P[Ragdoll.HIP_R] - P[Ragdoll.HIP_L]
+	right = (right - up * right.dot(up)).normalized()
+	var pel := Basis(right, up, right.cross(up).normalized())
+	var cr := P[Ragdoll.SH_R] - P[Ragdoll.SH_L]
+	var cu := (P[Ragdoll.HEAD] - P[Ragdoll.CHEST]).normalized().lerp(up, 0.6).normalized()
+	cr = (cr - cu * cr.dot(cu)).normalized()
+	var chb := Basis(cr, cu, cr.cross(cu).normalized())
+	var spb := Basis(pel.get_rotation_quaternion().slerp(chb.get_rotation_quaternion(), 0.5))
+	var hu := (P[Ragdoll.HEAD] - P[Ragdoll.CHEST]).normalized()
+	var hr := (cr - hu * cr.dot(hu)).normalized()
+	var hb := Basis(hr, hu, hr.cross(hu).normalized())
+	var root := Basis()
+	G[0] = root
+	G[PELVIS] = pel
+	G[SPINE] = spb
+	G[CHEST] = chb
+	G[NECK] = Basis(chb.get_rotation_quaternion().slerp(hb.get_rotation_quaternion(), 0.5))
+	G[HEAD] = hb
+	G[JAW] = hb
+	_limb_basis(G, UA_L, P[Ragdoll.SH_L], P[Ragdoll.EL_L], P[Ragdoll.HA_L], chb, false)
+	_limb_basis(G, UA_R, P[Ragdoll.SH_R], P[Ragdoll.EL_R], P[Ragdoll.HA_R], chb, false)
+	_limb_basis(G, TH_L, P[Ragdoll.HIP_L], P[Ragdoll.KN_L], P[Ragdoll.FT_L], pel, true)
+	_limb_basis(G, TH_R, P[Ragdoll.HIP_R], P[Ragdoll.KN_R], P[Ragdoll.FT_R], pel, true)
+	for i in range(NMAIN):
+		var par: int = _parent[i]
+		var pb: Basis = G[par] if par >= 0 else Basis()
+		_rd_q[i] = Quaternion((pb.transposed() * (G[i] as Basis)).orthonormalized())
+	_rd_q[JAW] = Quaternion(Basis(Vector3.RIGHT, 0.25))
+	# Pelvis bone position: the ragdoll pelvis particle sits at the bone.
+	_rd_pelvis = P[Ragdoll.PELVIS]
+	if gun_mi != null and gun_mi.visible:
+		# Still holding the weapon while the body falls (wounded): keep it with the right hand.
+		var hand := P[Ragdoll.HA_R]
+		_gun_xf = Transform3D(G[FA_R] as Basis, hand)
+		gun_mi.transform = _gun_xf
+
+
+func _limb_basis(G: Array, b0: int, a: Vector3, m: Vector3, e: Vector3, ref: Basis, leg: bool) -> void:
+	var d1 := (m - a).normalized()
+	var d2 := (e - m).normalized()
+	var y := -d1
+	var fp := d2 - d1 * d2.dot(d1)
+	var z: Vector3
+	if fp.length() < 0.02:
+		z = ref.z - y * ref.z.dot(y)
+		if z.length() < 0.001:
+			z = ref.x.cross(y)
+		z = z.normalized()
+	else:
+		z = fp.normalized() * (1.0 if leg else -1.0)
+	var x := y.cross(z).normalized()
+	z = x.cross(y).normalized()
+	var g0 := Basis(x, y, z)
+	var y1 := -d2
+	var z1 := x.cross(y1).normalized()
+	var x1 := y1.cross(z1).normalized()
+	var g1 := Basis(x1, y1, z1)
+	G[b0] = g0
+	G[b0 + 1] = g1
+	G[b0 + 2] = g1

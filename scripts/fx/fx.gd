@@ -30,8 +30,8 @@ func _ready() -> void:
 	_blood_mat = StandardMaterial3D.new()
 	_blood_mat.albedo_color = Color(0.45, 0.02, 0.02)
 	_pool_mat = StandardMaterial3D.new()
-	_pool_mat.albedo_color = Color(0.25, 0.01, 0.01)
-	_pool_mat.roughness = 0.3
+	_pool_mat.albedo_color = Color(0.13, 0.02, 0.015)
+	_pool_mat.roughness = 0.35
 	_marker_mat = _unshaded(Color(1.0, 1.0, 1.0, 0.8))
 	_smoke_mat = _unshaded(Color(0.32, 0.29, 0.25, 0.55))
 	_dirt_mat = StandardMaterial3D.new()
@@ -160,23 +160,51 @@ func impact(p: Vector3) -> void:
 	_puff(_puff_dust, p + Vector3(0, 0.15, 0), 0.5, 0.6, Vector3(0.0, 0.7, 0.0), 1.6)
 
 
+## A small, discreet spray where the bullet hits.
 func blood_spray(p: Vector3, dir: Vector3) -> void:
-	for i in range(6):
-		var v := dir * randf_range(1.0, 3.0) + Vector3(randf_range(-1, 1), randf_range(0.5, 2.0), randf_range(-1, 1))
-		_spawn(_blood_mesh, _blood_mat, p, 0.6, v)
+	for i in range(3):
+		var v := dir * randf_range(0.8, 2.0) + Vector3(randf_range(-0.6, 0.6), randf_range(0.3, 1.2), randf_range(-0.6, 0.6))
+		var m := _spawn(_blood_mesh, _blood_mat, p, 0.35, v)
+		m.scale = Vector3.ONE * 0.45
 
 
+## A dark stain on the ground under a fallen man; it spreads for a few seconds.
 func blood_pool(p: Vector3) -> void:
 	var m := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	var r := randf_range(0.5, 0.9)
+	var r := randf_range(0.22, 0.4)
 	cm.top_radius = r
 	cm.bottom_radius = r
-	cm.height = 0.01
+	cm.height = 0.008
+	cm.radial_segments = 10
 	m.mesh = cm
 	m.material_override = _pool_mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
 	m.global_position = Vector3(p.x, p.y + 0.012, p.z)
+	m.scale = Vector3(0.3, 1.0, 0.3 * randf_range(0.7, 1.0))
+	m.rotation.y = randf() * TAU
+	var tw := m.create_tween()
+	tw.tween_property(m, "scale", Vector3(1.0, 1.0, randf_range(0.6, 1.0)), randf_range(4.0, 7.0)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	_keep_decal(m)
+
+
+## Dust kicked up when a man throws himself down or a body hits the ground.
+func dust_puff(p: Vector3, size: float) -> void:
+	_puff(_puff_dust, p + Vector3(0, 0.1, 0), size * 0.7, 0.9, Vector3(0.0, 0.25, 0.0), 1.3)
+	_puff(_puff_dust, p + Vector3(randf_range(-0.3, 0.3), 0.05, randf_range(-0.3, 0.3)), size * 0.5, 0.7, Vector3(randf_range(-0.3, 0.3), 0.15, randf_range(-0.3, 0.3)), 1.5)
+
+
+## A breath of vapour in the cold, damp morning air.
+func breath(p: Vector3, dir: Vector3) -> void:
+	_puff(_puff_breath(), p, 0.05, 0.8, dir * 0.3 + Vector3(0, 0.06, 0), 0.22)
+
+
+var _breath_mat: StandardMaterial3D
+func _puff_breath() -> StandardMaterial3D:
+	if _breath_mat == null:
+		_breath_mat = _soft_mat(Color(0.9, 0.92, 0.95, 0.18), false)
+	return _breath_mat
 
 
 func explosion(p: Vector3) -> void:

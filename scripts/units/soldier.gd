@@ -109,6 +109,12 @@ var col: CollisionShape3D
 var capsule: CapsuleShape3D
 var pivot: Node3D
 var model
+var _hit_region := "torso"
+var _hit_dir := Vector3.ZERO
+var _hit_blast := 0.0
+var _wound_region := "torso"
+var _env_timer := 0.0
+var _dead_shown := false
 var ring: MeshInstance3D
 var ring_mat: StandardMaterial3D
 var status_label: Label3D
@@ -311,11 +317,16 @@ func stop() -> void:
 
 # ---------------------------------------------------------------- damage & morale events
 
-func take_hit(dmg: float, head: bool, shooter) -> void:
+func take_hit(dmg: float, head: bool, shooter, region := "", dir := Vector3.ZERO) -> void:
 	if not is_alive():
 		return
 	if head:
 		dmg *= 2.5
+	_hit_region = "head" if head else (region if region != "" else "torso")
+	_hit_dir = dir
+	_hit_blast = 0.0 if region != "" or head else 0.6  # no region: a shell, not a bullet
+	if _hit_dir == Vector3.ZERO and shooter != null and is_instance_valid(shooter):
+		_hit_dir = global_position - shooter.global_position
 	health -= dmg
 	last_hit_time = battle.sim_time
 	if state == State.DOWN or state == State.SURRENDERED:
@@ -333,6 +344,8 @@ func take_hit(dmg: float, head: bool, shooter) -> void:
 	if health < 60.0 and not wounded:
 		wounded = true
 		battle.log_event("%s is wounded" % display_name)
+		_wound_region = _hit_region if _hit_region in ["arm_l", "arm_r", "leg_l", "leg_r"] else "torso"
+	model.hit(_hit_region, _hit_dir)
 
 
 func add_suppression(amount: float, from_pos: Vector3) -> void:
@@ -359,6 +372,14 @@ func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
 		return
 	health -= dmg
 	last_hit_time = battle.sim_time
+	_hit_region = "torso"
+	_hit_dir = global_position - from_pos
+	_hit_blast = clampf(1.0 - frac, 0.1, 1.0)
+	if frac >= 1.0 and thrower == null:
+		# Standing in fire, not a blast
+		_hit_blast = 0.0
+		_hit_region = "none"
+		model.set_burning(minf(1.0, 0.3 + 0.2 * dmg))
 	if state == State.DOWN or state == State.SURRENDERED:
 		_die(thrower)
 		return
@@ -376,6 +397,7 @@ func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
 		dazed_timer = randf_range(2.5, 4.5)
 		diving = false
 		stop()
+		model.fall("torso", _hit_dir, _hit_blast * 0.5, false)
 		battle.log_event("%s is knocked down by the blast" % display_name)
 
 
@@ -426,6 +448,10 @@ func _go_down(by) -> void:
 	pending_cover = null
 	_set_cover(null)
 	posture = Posture.PRONE
+	model.fall(_hit_region, _hit_dir, _hit_blast, false)
+	_wound_region = _hit_region if _hit_region in ["arm_l", "arm_r", "leg_l", "leg_r"] else "torso"
+	_hit_region = "none"
+	_hit_blast = 0.0
 	battle.on_soldier_down(self, by)
 	# If he still can, he crawls to the nearest cover.
 	if randf() < 0.6:
@@ -1465,6 +1491,7 @@ func _combat(delta: float, now: float) -> void:
 	if suppressing:
 		spread *= 1.5
 	battle.fire_shot(self, origin, aim_at, spread)
+	model.on_fire()
 	ammo_mag -= 1
 	last_fired_time = now
 	shots_since_move += 1
@@ -1513,6 +1540,11 @@ func _die(killer) -> void:
 	_set_cover(null)
 	posture = Posture.STAND
 	lean = Vector3.ZERO
+	pivot.position = Vector3.ZERO
+	var vel := Vector3.ZERO
+	if _move_speed > 0.3 and not was_down:
+		vel = facing * minf(_move_speed, 4.0)
+	model.fall(_hit_region, _hit_dir, _hit_blast, true, vel)
 	battle.on_soldier_died(self, killer)
 	_update_visuals()
 
@@ -1542,7 +1574,12 @@ func _build() -> void:
 	add_child(pivot)
 	model = SoldierModel.new()
 	pivot.add_child(model)
-	model.build(faction, String(weapon.get("type", "rifle")), role)
+	model.height_fn = Callable(battle.terrain, "height_at")
+	model.sound = battle.sound
+	model.fx = battle.fx
+	model.build(faction, String(weapon.get("type", "rifle")), role,
+		{"weapon_name": String(weapon.get("name", "")), "rank": _rank_kind(), "seed": randi()})
+	_env_timer = randf() * 2.0
 
 	ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()
@@ -1597,19 +1634,11 @@ func set_seen(b: bool) -> void:
 
 
 func _update_visuals() -> void:
-	if state == State.DEAD and _died_lying:
-		model.darken(0.35)
-		ring.visible = false
-		status_label.visible = false
-		return
 	if state == State.DEAD:
-		# Fall over (backwards or sideways), not snap to the ground.
-		var fall_x := PI / 2.0 if randf() < 0.6 else -PI / 2.0
-		var tw := create_tween().set_parallel(true)
-		tw.tween_property(pivot, "rotation:x", fall_x, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_property(pivot, "rotation:z", randf_range(-0.4, 0.4), 0.45)
-		tw.tween_property(pivot, "position", Vector3(0.0, 0.12, 0.0), 0.45)
-		model.darken(0.35)
+		# The body falls with physics: soldier_model.gd steps the ragdoll by itself.
+		if not _dead_shown:
+			_dead_shown = true
+			model.darken(0.2)
 		ring.visible = false
 		status_label.visible = false
 		return
@@ -1623,6 +1652,7 @@ func _update_visuals() -> void:
 	_last_pos = global_position
 	if seen or team == battle.player_team:
 		model.animate(dt, _model_pose())
+		_update_env(dt)
 	pivot.rotation.y = atan2(-facing.x, -facing.z)
 	if team != battle.player_team:
 		ring.visible = false
@@ -1654,27 +1684,86 @@ func _update_visuals() -> void:
 ## What the body should be doing, for the procedural animation.
 func _model_pose() -> Dictionary:
 	var moving := _move_speed > 0.15
-	var p := {"moving": moving, "speed": _move_speed, "gun": "carry", "pose": "stand"}
+	var p := {"moving": moving, "speed": _move_speed, "gun": "carry", "pose": "stand",
+		"suppression": suppression, "morale": morale, "officer": role == "officer",
+		"panic": state == State.PANIC and moving}
+	if wounded:
+		p["wound"] = _wound_region
 	var engaging := (target != null or suppress_pos != null) and state != State.PANIC
 	if engaging and (not moving or posture == Posture.PRONE):
 		p["gun"] = "aim"
+		var aim_at = null
+		if target != null and is_instance_valid(target):
+			aim_at = target.global_position
+		elif suppress_pos != null:
+			aim_at = suppress_pos
+		if aim_at != null:
+			var flat := Vector2(aim_at.x - global_position.x, aim_at.z - global_position.z).length()
+			p["aim_pitch"] = clampf(atan2(aim_at.y - global_position.y, maxf(flat, 1.0)), -0.5, 0.5)
+	if reload_timer > 0.0:
+		p["reload_t"] = clampf(1.0 - reload_timer / maxf(float(weapon["reload"]), 0.1), 0.0, 1.0)
+	if String(weapon.get("type", "")) == "mg" and posture == Posture.PRONE and not moving:
+		p["mg_deployed"] = true
+	if role == "officer" and speech_timer > 0.0:
+		p["calling"] = true
 	if state == State.SURRENDERED:
 		p["pose"] = "surrender"
 	elif state == State.DOWN:
-		p["pose"] = "down"
+		var dragged: bool = rescuer != null and is_instance_valid(rescuer) and rescuer.rescue_phase == "drag"
+		p["pose"] = "dragged" if dragged else ("crawl" if moving else "down")
 	elif throw_windup > 0.0:
 		p["pose"] = "throw"
 		p["throw_t"] = clampf(1.0 - throw_windup / maxf(throw_windup_total, 0.01), 0.0, 1.0)
+		p["throw_prone"] = posture == Posture.PRONE
 	elif rescue_phase == "drag":
 		p["pose"] = "drag"
 	elif rescue_phase == "treat":
-		p["pose"] = "kneel"
+		p["pose"] = "treat"
 		p["gun"] = "slung"
 	elif posture == Posture.PRONE:
-		p["pose"] = "prone"
+		p["pose"] = "crawl" if moving else "prone"
 	elif posture == Posture.CROUCH:
 		p["pose"] = "crouch"
 	return p
+
+
+## Mud on boots and knees, wet in the rain, breath in the cold damp air.
+func _update_env(dt: float) -> void:
+	_env_timer -= dt
+	if _env_timer > 0.0:
+		return
+	_env_timer = 1.0
+	var w := 0
+	if battle.weather != null:
+		w = int(battle.weather.preset)
+	var mud: float = model.mud_level()
+	if _move_speed > 0.5:
+		mud += 0.006 if w == 3 else 0.002
+	if posture == Posture.PRONE or state == State.DOWN:
+		mud += 0.02 if w == 3 else 0.008
+	var wet := 0.0
+	if w == 3:
+		wet = minf(1.0, 0.35 + battle.sim_time / 240.0)
+	elif w == 2:
+		wet = 0.15
+	model.set_env(minf(mud, 0.9), wet, 0.0 if w == 3 else 0.2)
+	if (w == 2 or w == 3) and battle.fx != null and is_inside_tree():
+		var cam := get_viewport().get_camera_3d()
+		if cam != null and cam.global_position.distance_to(global_position) < 14.0:
+			var head: Vector3 = model.head_world()
+			battle.fx.breath(head + facing * 0.12, facing)
+
+
+## The rank written before his name, as a kind for the insignia.
+func _rank_kind() -> String:
+	match display_name.get_slice(" ", 0):
+		"Lt.":
+			return "officer"
+		"Uffz.", "Sgt.":
+			return "nco"
+		"Gefr.", "Kpl.":
+			return "corporal"
+	return "private"
 
 
 func _update_status_label() -> void:

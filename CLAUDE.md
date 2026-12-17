@@ -36,10 +36,11 @@ Commits na ordem:
 | 617b4d2 | Fatia 0: menu, opções, pausa, PT/EN, dificuldade, relatório |
 | 9cb3ddb | Fatia 3: clima (4 presets), luz, som ambiente, cenário, efeitos |
 | f6d53ce | **Fatia 1**: modo captura com 5 bandeiras no vale de 500 m, pontos de comando, reforços, minimapa, cartões de unidade, formação em linha (arrastar botão direito), pontos de rota com Shift, câmera na borda da tela |
+| (branch `slice-anim`) | **Fatia de animação**: corpo com esqueleto em código, ragdoll, animações, armas, insígnias, câmera de perto. Ainda não foi para o master. |
 
 Na Fatia 1, a IA contra IA deu partidas de 20–36 min (média ~27, meta 25) e equilíbrio 2×2. O usuário jogou e achou "insano".
 
-### Próximo trabalho: animações e design dos soldados
+### Fatia de animação e design dos soldados (feita, na branch `slice-anim`)
 
 O usuário pediu: "animações para os bonecos, mais estilo Defilade". As 30 respostas do questionário:
 
@@ -95,7 +96,21 @@ O usuário pediu: "animações para os bonecos, mais estilo Defilade". As 30 res
 29. Ordem: **corpo + esqueleto + LOD → ragdoll → animações → detalhes** (uniformes, insígnias, ambiente).
 30. Entrega única no fim.
 
-Nada dessa fatia foi implementado ainda.
+**O que foi feito** (dez/2026):
+- `body_mesh.gd`: corpo inteiro em código, uma malha com pesos de osso (39 ossos, 10 de dedos), 3 LODs. Uniformes, capacetes, pilotka, quepes, tanquistas, kit e insígnias por patente.
+- `weapon_mesh.gd`: Kar98k (e com luneta), Mosin (e PU), SVT-40, MP40, PPSh-41, MG34, DP-28, Luger, TT.
+- `ragdoll.gd`: verlet de 15 juntas, colide com `height_fn`, congela parado. Morto cai pela região e direção do tiro ou da explosão; ferido cai ~1 s e reassume.
+- `soldier_model.gd`: poses procedurais, marcha com cadência e passos, IK de braço (mãos na arma) e de pé (só de perto), ferrolho, recarga, granada, médico, arrasto, rendição, pânico, moral, ferido segurando o ferimento, sons de foley.
+- Câmera: zoom até 3 m (fica mais horizontal) e tecla F para seguir soldado.
+- Ambiente: lama acumula, molhado na chuva, vapor da respiração em névoa e chuva.
+
+**O que ficou de fora ou fraco** (para a próxima rodada):
+- Corpo a corpo: o jogo não tem essa mecânica, então não há animação.
+- Ragdoll não colide com muros e casas, só com o terreno.
+- Cobertura: não há pose específica de encostar no muro ou atirar da janela; usa as poses normais com `lean`.
+- Equipe de MG: auxiliar não alimenta a fita nem troca o cano; o atirador usa o bipé deitado.
+- Tanquistas: não há comandante na escotilha com binóculo (o tanque não mostra tripulação fora).
+- Rosto: tem olhos, nariz, boca e mandíbula que abre, mas de perto ainda parece de manequim.
 
 ### Fatias seguintes, já combinadas com o usuário
 
@@ -110,17 +125,19 @@ Nada dessa fatia foi implementado ainda.
   - `L` (`scripts/core/lang.gd`): tradução. `L.t()` para a interface, `L.w()` para palavras, log em PT via `data/lang/pt.json`.
 - **Soldado:**
   - `scripts/units/soldier.gd`: lógica, estados, IA individual, ferimentos.
-  - `scripts/units/soldier_model.gd`: corpo e animação. É **isso** que a fatia de animação vai substituir.
-- **Interface atual do modelo** (manter compatível ou atualizar `soldier.gd`):
-  - `model.build(faction: Dictionary, weapon_type: String, role: String)`
-    - weapon_type: rifle, smg, mg, pistol
+  - `scripts/units/soldier_model.gd`: corpo e animação (usa `body_mesh.gd`, `weapon_mesh.gd`, `ragdoll.gd`).
+- **Interface do modelo:**
+  - `model.build(faction, weapon_type, role, {weapon_name, rank, seed})`
+    - weapon_type: rifle, smg, mg, pistol. rank: private, corporal, nco, officer.
     - role: rifleman, officer, mg, assistant, medic, sniper, crew…
+  - Antes do build: `model.height_fn` (terreno), `model.sound`, `model.fx`.
   - `model.animate(dt, p)`, onde `p` vem de `soldier._model_pose()`:
-    - `pose`: stand, crouch, kneel, prone, crawl, down, surrender, drag, throw
-    - `gun`: aim, carry, slung, none
-    - `moving`, `speed`, `throw_t`
-  - `model.darken(amount)` na morte.
-  - A queda na morte hoje é um tween no `pivot`, em `soldier._update_visuals()`. O ragdoll entra aqui.
+    - `pose`: stand, crouch, kneel, prone, crawl, down, dragged, surrender, drag, treat, throw
+    - `gun`: aim, carry, slung, none, low
+    - `moving`, `speed`, `throw_t`, `throw_prone`, `suppression`, `morale`, `wound`, `reload_t`, `panic`, `officer`, `mg_deployed`, `aim_pitch`, `calling`
+  - Eventos: `on_fire()`, `hit(region, dir)`, `fall(region, dir, blast, dead, vel)`, `darken()`, `set_env(mud, wet, dust)`, `set_burning()`, `muzzle_world()`.
+  - Regiões do tiro (calculadas em `main.fire_shot`): head, torso, arm_l, arm_r, leg_l, leg_r; `none` = cai sem empurrão.
+  - Morto: o modelo roda o ragdoll no próprio `_physics_process` (o soldado morto não roda mais).
   - `soldier.facing` define o rumo. O modelo olha para −Z.
   - `soldier.lean` é o deslocamento ao espiar na cobertura.
   - `battle.grid.vault_lift()` dá a altura durante o pulo do muro.
@@ -158,7 +175,10 @@ Nada dessa fatia foi implementado ainda.
   - Clima: `--weather=0..3`
   - `--spectator`
   - `--ui-test=pause|options|report|fx|capture`
-- **Galeria de poses** (bom para iterar no boneco): `G --path . -s tools/pose_gallery.gd -- saida.png [yaw]`
+- **Galeria do boneco** (bom para iterar): `G --path . -s tools/anim_gallery.gd -- saida.png MODO [yaw]`
+  - MODO: poses, poses_a, poses_b, close, face, weapons, gait, ragdoll, lod. A antiga `tools/pose_gallery.gd` também funciona.
+- **Desempenho do boneco:** `G --path . -s tools/model_bench.gd -- N distancia_camera [role]` (240 soldados: ~4–8 ms por quadro de animação).
+- **Câmera seguindo um soldado nas screenshots:** `--follow-cam=D` (D em metros).
 - **Testes de modo** (junto com `--autobattle --seconds=40`): `--test-grenade`, `--test-rescue`, `--test-vault`, `--test-orders`, `--test-at`, `--test-waypoints`.
 - **Exportar Windows:** `G --headless --path . --export-release "Windows Desktop" build/FrenteLeste.exe`
   - Precisa dos export templates 4.3 instalados.

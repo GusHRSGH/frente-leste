@@ -16,6 +16,7 @@ const ACTIONS := {
 	"cam_right": [KEY_D, "Camera right"],
 	"cam_rot_left": [KEY_Q, "Rotate camera left"],
 	"cam_rot_right": [KEY_E, "Rotate camera right"],
+	"follow": [KEY_F, "Follow soldier (camera)"],
 	"pause": [KEY_SPACE, "Pause"],
 	"stand": [KEY_Z, "Stand"],
 	"crouch": [KEY_X, "Crouch"],

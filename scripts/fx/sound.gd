@@ -180,6 +180,39 @@ func shot(weapon_type: String, pos: Vector3) -> void:
 	play(kind, pos, 2.0 if kind == "rifle" else 0.0)
 
 
+## Soldier foley: footsteps, kit rattling, bolts, reloads, falls. Its own small pool, so it
+## never steals a voice from the gunfire, and only heard close to the camera.
+var _foley: Array = []
+var _next_foley := 0
+const FOLEY_POOL := 10
+const FOLEY_DIST := 32.0
+
+
+func foley(kind: String, pos: Vector3, volume_db := 0.0) -> void:
+	if not _streams.has(kind) or focus == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	var ref: Vector3 = cam.global_position if cam != null else focus.global_position
+	if pos.distance_to(ref) > FOLEY_DIST + 10.0 and pos.distance_to(focus.global_position) > FOLEY_DIST:
+		return
+	if _foley.is_empty():
+		for i in range(FOLEY_POOL):
+			var p := AudioStreamPlayer3D.new()
+			p.unit_size = 4.0
+			p.max_distance = FOLEY_DIST + 20.0
+			p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+			p.bus = "SFX"
+			add_child(p)
+			_foley.append(p)
+	var pl: AudioStreamPlayer3D = _foley[_next_foley]
+	_next_foley = (_next_foley + 1) % FOLEY_POOL
+	pl.stream = _streams[kind]
+	pl.global_position = pos
+	pl.pitch_scale = randf_range(0.85, 1.15)
+	pl.volume_db = volume_db
+	pl.play()
+
+
 ## Supersonic snap of a bullet passing close to one of the player's men.
 func near_miss(pos: Vector3) -> void:
 	if _crack_cooldown > 0.0:
@@ -208,7 +241,47 @@ func _all_streams() -> Dictionary:
 	_cache["crickets"] = _make_crickets()
 	for i in range(6):
 		_cache["bird%d" % i] = _make_bird(i)
+	_cache["step"] = _make_thud(0.07, 0.25, 0.012, 140.0, 0.0)
+	_cache["step_mud"] = _make_thud(0.12, 0.12, 0.03, 90.0, 0.6)
+	_cache["bodyfall"] = _make_thud(0.35, 0.08, 0.07, 60.0, 0.2)
+	_cache["gear"] = _make_rattle(0.12, 5, 2600.0)
+	_cache["gunfall"] = _make_rattle(0.25, 3, 1500.0)
+	_cache["bolt"] = _make_rattle(0.45, 3, 3200.0)
+	_cache["reload"] = _make_rattle(0.18, 2, 2900.0)
 	return _cache
+
+
+## A soft impact on the ground: boots, or a body. `squelch` adds a wet smack.
+func _make_thud(length: float, bright: float, decay: float, hz: float, squelch: float) -> AudioStreamWAV:
+	var n := int(length * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var lp := 0.0
+	for i in range(n):
+		var t := float(i) / RATE
+		lp += (randf_range(-1.0, 1.0) - lp) * bright
+		var body := sin(TAU * hz * t) * exp(-t / (decay * 1.5)) * 0.7
+		var wet := 0.0
+		if squelch > 0.0:
+			wet = sin(TAU * (300.0 - 900.0 * t) * t) * exp(-t / 0.04) * squelch * 0.4
+		s[i] = (lp * 1.4 * exp(-t / decay) + body + wet) * minf(1.0, t / 0.002)
+	return _to_wav(s)
+
+
+## Metal clicks: `clicks` short bright transients spread over the length (a bolt worked,
+## a clip pressed in, kit jingling, a rifle hitting the ground).
+func _make_rattle(length: float, clicks: int, hz: float) -> AudioStreamWAV:
+	var n := int(length * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for c in range(clicks):
+		var start := int(float(c) / float(clicks) * n * 0.85 + randf_range(0.0, 0.05) * n)
+		var f := hz * randf_range(0.8, 1.25)
+		var amp := randf_range(0.6, 1.0)
+		for i in range(start, mini(n, start + int(0.06 * RATE))):
+			var t := float(i - start) / RATE
+			s[i] += (sin(TAU * f * t) * 0.6 + randf_range(-1.0, 1.0) * 0.5) * exp(-t / 0.008) * amp
+	return _to_wav(s)
 
 
 func _to_wav(samples: PackedFloat32Array, loop := false) -> AudioStreamWAV:

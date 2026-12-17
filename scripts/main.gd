@@ -10,6 +10,7 @@ extends Node3D
 ##   --test-orders     at 1 s, select the player squad and order it into the village
 ##   --shots=a,b,c     save screenshots at these simulated seconds, then quit
 ##   --cam=x,z,dist,yaw  initial camera placement
+##   --follow-cam=D    the camera follows one of the player's men at D metres (for shots)
 
 const NavGrid = preload("res://scripts/world/nav_grid.gd")
 const CoverMap = preload("res://scripts/world/cover_map.gd")
@@ -110,6 +111,8 @@ var _orders_sent := false
 var shot_times: Array = []
 var shot_dir := "user://"
 var cam_override := ""
+## --follow-cam=D: for screenshots, the camera follows one of the player's men at D metres.
+var follow_cam := 0.0
 ## Screenshot of a piece of interface (pause, options, report), for checking the UI.
 var ui_test := ""
 
@@ -182,6 +185,8 @@ func _ready() -> void:
 			shot_dir = a.get_slice("=", 1)
 		elif a.begins_with("--cam="):
 			cam_override = a.get_slice("=", 1)
+		elif a.begins_with("--follow-cam="):
+			follow_cam = float(a.get_slice("=", 1))
 		elif a == "--no-tanks":
 			no_tanks = true
 		elif a == "--test-at":
@@ -956,14 +961,33 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 		var dmg := float(w["damage"])
 		if not head:
 			dmg *= randf_range(0.2, 0.45) if randf() < 0.4 else randf_range(0.55, 1.0)
-		victim.take_hit(dmg, head, shooter)
+		# Which part was hit, for the body's reaction: legs low, arms out to the side.
+		var region := "head"
+		if not head:
+			var bh: float = victim.body_height()
+			var rel: float = impact.y - victim.global_position.y
+			var vright: Vector3 = victim.facing.cross(Vector3.UP)
+			var side: float = (impact - victim.global_position).dot(vright)
+			if bh > 1.0 and rel < bh * 0.5:
+				region = "leg_r" if side > 0.0 else "leg_l"
+			elif absf(side) > 0.17:
+				region = "arm_r" if side > 0.0 else "arm_l"
+			else:
+				region = "torso"
+		victim.take_hit(dmg, head, shooter, region, dir)
 		fx.blood_spray(impact, dir)
 	elif not hit.is_empty() and not hit["collider"].has_method("bullet_hit"):
 		fx.impact(impact)
 		if randf() < 0.4:
 			sound.play("impact", impact, -10.0)
 	sound.shot(w.get("type", "rifle"), origin)
-	fx.muzzle_flash(origin + dir * 0.6)
+	# The flash and the tracer start at the weapon's muzzle when the body is drawn.
+	var flash_at := origin + dir * 0.6
+	if shooter.model != null and shooter.model.has_method("muzzle_world") and (shooter.seen or shooter.team == player_team):
+		var mz: Vector3 = shooter.model.muzzle_world()
+		if mz != Vector3.INF and mz.distance_to(origin) < 2.0:
+			flash_at = mz
+	fx.muzzle_flash(flash_at)
 	for s in soldiers:
 		if s.team == shooter.team or not s.is_active() or s == victim:
 			continue
@@ -975,7 +999,33 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 			report_heard(s.team, shooter)
 	if victim != null:
 		report_heard(victim.team, shooter)
-	fx.tracer(origin, impact)
+	fx.tracer(flash_at, impact)
+
+
+## Camera follows the selected man (or the one nearest the centre of the view); again to stop.
+func _toggle_follow() -> void:
+	if camera_rig.follow != null:
+		camera_rig.follow = null
+		return
+	var pick = null
+	for s in selected:
+		if is_instance_valid(s):
+			pick = s
+			break
+	if pick == null:
+		var best := 1e9
+		for s in soldiers:
+			if not s.is_alive() or not (s.team == player_team or s.seen):
+				continue
+			var d: float = Vector2(s.global_position.x - camera_rig.position.x, s.global_position.z - camera_rig.position.z).length()
+			if d < best:
+				best = d
+				pick = s
+	if pick != null:
+		camera_rig.follow = pick
+		if camera_rig.distance > 14.0:
+			camera_rig.distance = 8.0
+		log_event("Camera follows %s" % pick.display_name)
 
 
 func _dist_point_segment(p: Vector3, a: Vector3, b: Vector3) -> float:
@@ -1268,6 +1318,16 @@ func _check_end() -> void:
 func _process(_delta: float) -> void:
 	if shot_times.is_empty() or not ready_done:
 		return
+	if follow_cam > 0.0 and (camera_rig.follow == null or not camera_rig.follow.is_alive()):
+		# Screenshots up close: keep the camera on a man who is fighting.
+		var best = null
+		for s in soldiers:
+			if s.is_active() and s.team == player_team and (best == null or s.target != null):
+				best = s
+		if best != null:
+			camera_rig.follow = best
+			camera_rig.distance = follow_cam
+			camera_rig.position = best.global_position
 	if sim_time >= float(shot_times[0]):
 		shot_times.pop_front()
 		var img := get_viewport().get_texture().get_image()
@@ -1410,6 +1470,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_speed(sim_speed * 2.0)
 		elif spectator and event.is_action_pressed("speed_down"):
 			set_speed(sim_speed * 0.5)
+		elif event.is_action_pressed("follow"):
+			_toggle_follow()
 		if autobattle:
 			return
 		if event.is_action_pressed("stand"):
@@ -1915,6 +1977,8 @@ func spawn_crewman(t, c: Dictionary, pos: Vector3) -> void:
 	s.base_morale = 15.0
 	s.morale = 15.0
 	soldiers.append(s)
+	if t.on_fire:
+		s.model.set_burning(randf_range(0.4, 0.8))  # scorched by the fire he climbed out of
 	if s.health < 25.0:
 		s._go_down(null)
 	else:

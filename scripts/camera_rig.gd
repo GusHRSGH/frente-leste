@@ -1,5 +1,6 @@
 extends Node3D
 ## Isometric-style camera: WASD/arrows pan, Q/E rotate, mouse wheel zoom (keys from Settings).
+## Zoomed right in (down to ~3 m) it flattens to eye level, and it can follow one man.
 ## Keeps working while the game is paused.
 
 var cam: Camera3D
@@ -9,6 +10,9 @@ var distance := 40.0
 var terrain = null
 ## Slow circle around the map (the battle behind the main menu).
 var orbit := false
+## A soldier (or tank) the camera keeps centred on; panning lets go of him.
+var follow = null
+const MIN_DIST := 3.0
 
 
 func _ready() -> void:
@@ -54,6 +58,10 @@ func _process(delta: float) -> void:
 			elif mp.y > vs.y - 5.0:
 				move.y += 1.0
 	move = move.limit_length(1.0)
+	if move != Vector2.ZERO:
+		follow = null
+	if follow != null and (not is_instance_valid(follow) or not follow.visible):
+		follow = null
 	if Input.is_action_pressed("cam_rot_left"):
 		yaw += 70.0 * speed * delta
 	if Input.is_action_pressed("cam_rot_right"):
@@ -61,7 +69,11 @@ func _process(delta: float) -> void:
 	var y := deg_to_rad(yaw)
 	var fwd := Vector3(-sin(y), 0.0, -cos(y))
 	var right := Vector3(cos(y), 0.0, -sin(y))
-	position += (right * move.x - fwd * move.y) * distance * 0.9 * speed * delta
+	position += (right * move.x - fwd * move.y) * maxf(distance, 8.0) * 0.9 * speed * delta
+	if follow != null:
+		var fp: Vector3 = follow.global_position
+		position.x = lerpf(position.x, fp.x, minf(1.0, delta * 6.0))
+		position.z = lerpf(position.z, fp.z, minf(1.0, delta * 6.0))
 	var lim: float = terrain.HALF - 2.0 if terrain != null else 148.0
 	position.x = clampf(position.x, -lim, lim)
 	position.z = clampf(position.z, -lim, lim)
@@ -75,15 +87,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			distance = maxf(12.0, distance * 0.9)
+			distance = maxf(MIN_DIST, distance * (0.85 if distance < 16.0 else 0.9))
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			var far: float = 220.0 if terrain == null else clampf(220.0 * terrain.HALF / 150.0, 220.0, 340.0)
-			distance = minf(far, distance * 1.1)
+			distance = minf(far, distance * (1.18 if distance < 16.0 else 1.1))
 
 
 func _update_cam() -> void:
 	var y := deg_to_rad(yaw)
-	var p := deg_to_rad(pitch)
-	cam.position = Vector3(sin(y) * cos(p), sin(p), cos(y) * cos(p)) * distance
+	# Close in, the view comes down towards eye level and looks at the men, not the ground.
+	var close := clampf((16.0 - distance) / 13.0, 0.0, 1.0)
+	var p := deg_to_rad(lerpf(pitch, 19.0, close * close * (3.0 - 2.0 * close)))
+	var look := Vector3(0.0, 1.1 * close, 0.0)
+	cam.position = look + Vector3(sin(y) * cos(p), sin(p), cos(y) * cos(p)) * distance
+	cam.near = 0.05 if distance < 10.0 else 0.1
+	if terrain != null and close > 0.0:
+		# Never below the ground behind the camera.
+		var g: float = terrain.height_at(position.x + cam.position.x, position.z + cam.position.z) + 0.5
+		if position.y + cam.position.y < g:
+			cam.position.y = g - position.y
 	if cam.is_inside_tree():
-		cam.look_at(global_position, Vector3.UP)
+		cam.look_at(global_position + look, Vector3.UP)

@@ -68,6 +68,7 @@ ui = {
 "press a key...": "aperte uma tecla...", "Restore default keys": "Restaurar teclas padrão",
 "Camera forward": "Câmera para frente", "Camera back": "Câmera para trás", "Camera left": "Câmera para a esquerda",
 "Camera right": "Câmera para a direita", "Rotate camera left": "Girar câmera à esquerda", "Rotate camera right": "Girar câmera à direita",
+"Follow soldier (camera)": "Seguir soldado (câmera)",
 "Pause": "Pausar", "Stand": "De pé", "Crouch": "Agachado", "Prone": "Deitado", "Auto posture": "Postura automática",
 "Hold position": "Manter posição", "Throw grenade": "Lançar granada", "Select all": "Selecionar todos",
 "Show / hide help": "Mostrar / esconder ajuda", "Restart": "Reiniciar",
@@ -89,6 +90,7 @@ ui = {
 "%s / %s slower / faster    %s pause": "%s / %s mais lento / mais rápido    %s pausa",
 "%s pan  %s/%s rotate  wheel zoom": "%s mover  %s/%s girar  roda zoom",
 "%s hide help    ESC menu": "%s esconder ajuda    ESC menu",
+"%s follow a soldier (zoom in close with the wheel)": "%s seguir um soldado (aproxime bem com a roda)",
 "LMB select / drag box (click empty ground to deselect)    RMB move (they take cover at the destination)":
  "Botão esq. seleciona / arrasta caixa (clique no chão vazio p/ desmarcar)    Botão dir. move (buscam cobertura no destino)",
 "RMB on a visible enemy: focus fire    %s throw grenade at cursor (they also throw on their own)":
@@ -178,6 +180,7 @@ log = {
 "%s is crushed under %s": "{0} é esmagado pelo {1}",
 "%s is down!": "{0} caiu!",
 "%s is knocked down by the blast": "{0} é derrubado pela explosão",
+"Camera follows %s": "Câmera segue {0}",
 "%s is low on ammo, going for %s's rounds": "{0} está com pouca munição e vai pegar a de {1}",
 "%s is on fire! (%s)": "{0} pegou fogo! ({1})",
 "%s is out of ammunition and withdraws": "{0} está sem munição e recua",
@@ -233,8 +236,8 @@ log = {
 }
 words = {
 "waiting": "aguardando", "moving": "em movimento", "fighting": "em combate", "in cover": "em cobertura", "pinned": "pregado", "lost": "perdido",
-"Rifle squad": "Grupo de fuzileiros", "Assault squad": "Grupo de assalto", "MG team": "Equipe de MG", "Sniper pair": "Dupla de atiradores",
-"Medics": "Padioleiros", "Rifle section": "Seção de fuzileiros", "Assault group": "Grupo de assalto", "Section": "Seção", "Snipers": "Atiradores",
+"Rifle squad": "Grupo de fuzileiros", "Assault squad": "Grupo de assalto", "MG team": "Equipe de MG", "Sniper pair": "Dupla de franco-atiradores",
+"Medics": "Padioleiros", "Rifle section": "Seção de fuzileiros", "Assault group": "Grupo de assalto", "Section": "Seção", "Snipers": "Franco-atiradores",
 "Wehrmacht": "Wehrmacht", "Red Army": "Exército Vermelho",
 "Red Army 1st Section": "Exército Vermelho 1ª Seção", "Red Army 2nd Section": "Exército Vermelho 2ª Seção",
 "Red Army 3rd Section": "Exército Vermelho 3ª Seção", "Red Army 4th Section": "Exército Vermelho 4ª Seção",
@@ -256,8 +259,8 @@ words = {
 "the tank": "o tanque", "Golden evening": "fim de tarde dourado", "Overcast and rain": "nublado com chuva", "Misty morning": "manhã com névoa",
 "KS bottle": "uma garrafa KS", "RGD-33 bundle": "um feixe de RGD-33", "Geballte Ladung": "uma Geballte Ladung",
 "M24 Stielhandgranate": "uma M24", "RGD-33": "uma RGD-33",
-"rifleman": "fuzileiro", "mg": "metralh.", "assistant": "auxiliar", "officer": "oficial", "medic": "médico",
-"sniper": "atirador", "crew": "tripulante",
+"rifleman": "fuzileiro", "mg": "metralh.", "assistant": "auxiliar", "officer": "oficial", "medic": "padioleiro",
+"sniper": "franco-atirador", "crew": "tripulante",
 "ammo": "munição", "radio_set": "rádio", "transmission": "transmissão", "gunsight": "mira",
 }
 for part in ["hull", "turret"]:
