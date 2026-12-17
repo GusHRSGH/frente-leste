@@ -26,12 +26,13 @@ func _ready() -> void:
 		p.unit_size = 12.0
 		p.max_distance = 160.0
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-		p.bus = "Master"
+		p.bus = "SFX"
 		add_child(p)
 		_players.append(p)
 	var wind := AudioStreamPlayer.new()
 	wind.stream = _make_wind()
 	wind.volume_db = -26.0
+	wind.bus = "Ambient"
 	add_child(wind)
 	wind.play()
 

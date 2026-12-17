@@ -1,5 +1,5 @@
 extends Node3D
-## Isometric-style camera: WASD/arrows pan, Q/E rotate, mouse wheel zoom.
+## Isometric-style camera: WASD/arrows pan, Q/E rotate, mouse wheel zoom (keys from Settings).
 ## Keeps working while the game is paused.
 
 var cam: Camera3D
@@ -7,6 +7,8 @@ var yaw := 45.0
 var pitch := 55.0
 var distance := 40.0
 var terrain = null
+## Slow circle around the map (the battle behind the main menu).
+var orbit := false
 
 
 func _ready() -> void:
@@ -20,23 +22,31 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	# Real time, so the camera keeps its pace when the spectator speeds the battle up.
+	delta = delta / maxf(Engine.time_scale, 0.01)
+	if orbit:
+		yaw += 4.0 * delta
+		pitch = 32.0
+		_update_cam()
+		return
+	var speed := float(Settings.game.get("camera_speed", 1.0))
 	var move := Vector2.ZERO
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+	if Input.is_action_pressed("cam_forward"):
 		move.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+	if Input.is_action_pressed("cam_back"):
 		move.y += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+	if Input.is_action_pressed("cam_left"):
 		move.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+	if Input.is_action_pressed("cam_right"):
 		move.x += 1.0
-	if Input.is_key_pressed(KEY_Q):
-		yaw += 70.0 * delta
-	if Input.is_key_pressed(KEY_E):
-		yaw -= 70.0 * delta
+	if Input.is_action_pressed("cam_rot_left"):
+		yaw += 70.0 * speed * delta
+	if Input.is_action_pressed("cam_rot_right"):
+		yaw -= 70.0 * speed * delta
 	var y := deg_to_rad(yaw)
 	var fwd := Vector3(-sin(y), 0.0, -cos(y))
 	var right := Vector3(cos(y), 0.0, -sin(y))
-	position += (right * move.x - fwd * move.y) * distance * 0.9 * delta
+	position += (right * move.x - fwd * move.y) * distance * 0.9 * speed * delta
 	position.x = clampf(position.x, -148.0, 148.0)
 	position.z = clampf(position.z, -148.0, 148.0)
 	if terrain != null:
@@ -45,6 +55,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if orbit:
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			distance = maxf(12.0, distance * 0.9)

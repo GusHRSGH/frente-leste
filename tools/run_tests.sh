@@ -36,4 +36,14 @@ if echo "$out" | grep -qE "SCRIPT ERROR|Parse Error|Invalid call|Invalid access|
 else
   echo "test-at: $(echo "$out" | grep -c 'goes after') hunts, $(echo "$out" | grep -c 'throws a') AT throws | $(echo "$out" | grep 'Pz 38(t) #211 ' | tail -1 | tr -s ' ')"
 fi
+# Menu options smoke test: difficulty, squad count, playing the Soviets.
+for extra in "--difficulty=0 --squads=1" "--difficulty=2 --squads=2" "--play-soviet --difficulty=2"; do
+  out=$(timeout 600 "$GODOT" --headless --path . --fixed-fps 30 -- --autobattle --seconds=200 --seed=7 $extra 2>&1 \
+        | grep -v 'Parameter "m" is null\|mesh_storage.h')
+  if echo "$out" | grep -qE "SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Invalid get|Invalid set"; then
+    echo "$extra: SCRIPT ERROR"; fail=1
+  else
+    echo "$extra: winner $(echo "$out" | sed -n 's/^winner: //p')"
+  fi
+done
 exit $fail

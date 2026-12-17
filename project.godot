@@ -3,9 +3,14 @@ config_version=5
 
 [application]
 
-config/name="Eastern Front - Milestone 1"
-run/main_scene="res://scenes/main.tscn"
+config/name="Frente Leste 1941"
+run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.3", "Forward Plus")
+
+[autoload]
+
+Settings="*res://scripts/core/settings.gd"
+L="*res://scripts/core/lang.gd"
 
 [display]
 

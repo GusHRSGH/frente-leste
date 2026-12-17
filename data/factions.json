@@ -118,7 +118,8 @@
     "squad_names": [
       "1. Gruppe",
       "2. Gruppe",
-      "3. Gruppe"
+      "3. Gruppe",
+      "4. Gruppe"
     ],
     "tanks": [
       "pz38t",
@@ -263,7 +264,8 @@
     "squad_names": [
       "1st Section",
       "2nd Section",
-      "3rd Section"
+      "3rd Section",
+      "4th Section"
     ],
     "tanks": [
       "t26",

@@ -1480,7 +1480,7 @@ func _damage_vision(id: String) -> void:
 		return
 	vision_damage[id] = vision_damage.get(id, 0) + 1
 	var what := {"driver": "driver's visor", "commander": "commander's vision blocks", "gunsight": "gun sight"}
-	battle.log_event("%s: %s %s" % [display_name, what.get(id, id), "smashed" if vision_damage[id] >= 2 else "cracked"])
+	battle.log_event("%s: %s" % [display_name, what.get(id, id) + (" smashed" if vision_damage[id] >= 2 else " cracked")])
 
 
 func _break_track(side: int) -> void:
@@ -1814,6 +1814,7 @@ func _build() -> void:
 	status_label.position = Vector3(0.0, hh + 1.9, 0.0)
 	add_child(status_label)
 	engine_sound = AudioStreamPlayer3D.new()
+	engine_sound.bus = "SFX"
 	engine_sound.stream = battle.sound.engine_stream()
 	engine_sound.unit_size = 10.0
 	engine_sound.max_distance = 220.0
@@ -1847,14 +1848,11 @@ func _update_visuals(_delta: float) -> void:
 		elif engine_sound.playing:
 			engine_sound.stop()
 	var show: bool = team == battle.player_team or seen
-	status_label.visible = show and (state == "active" or selected)
+	status_label.visible = show and (state == "active" or selected) and not battle.background
 	var col := Color(0.6, 0.9, 1.0) if team == battle.player_team else Color(1.0, 0.55, 0.45)
-	var txt := "%s  crew %d/%d" % [display_name, crew_alive(), crew.size()]
-	if state == "active":
-		var issues := status_text()
-		txt += "\n" + issues
-	else:
-		txt += "\n" + status_text()
+	var txt := L.tf("%s  crew %d/%d", [display_name, crew_alive(), crew.size()])
+	txt += "\n" + L.parts(status_text(), ", ")
+	if state != "active":
 		col = Color(0.7, 0.7, 0.7)
 	status_label.text = txt
 	status_label.modulate = col

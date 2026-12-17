@@ -1,4 +1,4 @@
-# Frente Leste: pelotão e tanques leves
+# Frente Leste 1941: pelotão e tanques leves
 
 Protótipo jogável: um pelotão alemão (3 grupos de 10) com **2 Panzer 38(t)** contra um pelotão soviético (3 seções de 10) com **3 T-26 e 1 BT-7**, num campo de 300 x 300 m em volta de uma vila em ruínas, em 1941. Tudo low-poly, modelado e animado por código.
 
@@ -15,15 +15,32 @@ Protótipo jogável: um pelotão alemão (3 grupos de 10) com **2 Panzer 38(t)**
 
 Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 
+## Menu, opções e pausa
+
+O jogo abre no **menu principal**, com uma batalha de IA rolando ao fundo:
+
+- **Nova batalha:** escolhe o modo (por enquanto *Pelotão contra pelotão*; *Captura de pontos* vem na próxima fatia), o lado (Wehrmacht ou Exército Vermelho), a dificuldade, quantos grupos cada lado tem (1 a 3) e se tem tanques.
+- **Assistir IA contra IA:** modo espectador. As teclas `-` e `=` mudam a velocidade (x0,25 até x8).
+- **Opções:** Vídeo (janela/tela cheia, tamanho, sombras, escala da interface, limite de FPS, batalha ao fundo do menu), Áudio (geral, efeitos, ambiente), Jogo (idioma, velocidade da câmera, ajuda, registro de eventos, pausar quando um homem cai, pausar quando aparece tanque inimigo) e **Teclas** (clica na tecla e aperta a nova; se ela já era de outra ação, as duas trocam). Tudo é salvo sozinho.
+- **Idioma:** português ou inglês, troca na hora, até no meio da batalha (o registro de eventos já mostrado também muda). Os gritos dos soldados continuam em alemão e russo.
+
+**Dificuldade** mexe em três coisas do inimigo: qualidade da tropa (experiência e moral), tamanho da força (Fácil: um tanque a menos; Difícil: um grupo a mais) e esperteza (com que frequência os comandantes de grupo reavaliam a situação e tentam flanquear).
+
+**Esc** no meio da partida abre o menu de pausa: Continuar, Opções, Reiniciar, Voltar ao menu, Sair. Pra tirar a seleção, clica no chão vazio.
+
+No fim da batalha aparece o **relatório**: vitória/derrota e o motivo, baixas dos dois lados, feridos salvos e que sangraram, fugas e rendições, precisão, granadas, tiros de tanque (acertos e perfurações), o destino de cada tanque e o melhor combatente de cada lado. Botões: Revanche, Menu e "Ver o campo" (Esc mostra/esconde o relatório).
+
 ## Controles
+
+As teclas abaixo são as padrão; todas (menos números, Esc e mouse) podem ser trocadas em Opções → Teclas.
 
 | Tecla | Ação |
 | --- | --- |
 | Clique esquerdo / arrastar | Seleciona soldado / caixa de seleção (Shift adiciona) |
-| 1 / 2 / 3 | Seleciona o grupo inteiro (apertar duas vezes centraliza a câmera nele) |
+| 1 / 2 / 3 | Seleciona o grupo inteiro (com menos grupos, os tanques começam no número seguinte) (apertar duas vezes centraliza a câmera nele) |
 | 4 a 7 | Seleciona um tanque (alemão: 4 e 5; jogando de soviético, 4 a 7) (duas vezes centraliza). Clique direito no chão move o tanque; em tanque ou soldado inimigo, manda ele atirar ali |
 | ` (crase) | Seleciona o esquadrão todo |
-| Esc | Tira a seleção |
+| Esc | Menu de pausa (clicar no chão vazio tira a seleção) |
 | Clique direito no chão | Move; ao chegar, os soldados procuram cobertura sozinhos |
 | Clique direito em inimigo visível | Fogo concentrado nele |
 | G | O soldado selecionado mais perto lança granada onde está o cursor |
@@ -35,6 +52,7 @@ Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 | Roda do mouse | Zoom |
 | F1 | Esconde a ajuda |
 | R | Reinicia |
+| - / = | Mais lento / mais rápido (só no modo espectador) |
 
 A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e aperta Espaço.
 
@@ -103,6 +121,10 @@ Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cober
 - Tanque não tem interior visível, e a torre arremessada é só a animação simples.
 - Qualquer soldado faz curativo de emergência; o padioleiro é só mais rápido. Ainda não tem maca. O ferido arrastado também não atira de pistola (no Defilade atira).
 - As animações são procedurais e simples (sem ossos nem captura de movimento); o mergulho ainda é um deslizar agachado.
+- Por enquanto só um modo (pelotão contra pelotão) e um mapa; a captura de pontos com reforços e o mapa de 500 m vêm na próxima fatia.
+- A tradução do registro de eventos é feita por modelos de frase: se aparecer alguma linha em inglês no meio do português, é frase que escapou do dicionário (`data/lang/pt.json`).
+- Não tem vozes gravadas ainda, então não tem volume de voz nas opções.
+- A batalha ao fundo do menu é uma batalha de verdade e pesa igual a uma partida; em PC fraco, desliga em Opções → Vídeo.
 - Mapa fixo (o procedural vem no Marco 5). A vila do centro é a mesma do protótipo anterior.
 - Ordens são por soldado ou por seleção; ainda não tem ordem de grupo do tipo "flanquear pela esquerda".
 
@@ -119,5 +141,7 @@ godot --headless --path . --fixed-fps 30 -- --autobattle --seconds=480 --seed=1
 ```
 
 Outras opções depois do `--`: `--play-soviet` (jogar com os soviéticos), `--no-tanks` (só infantaria), `--test-armor` (tabela de penetração), `--test-at` (um tanque sozinho na frente dos soviéticos, pra testar molotov e carga), `--test-orders`, `--test-grenade`, `--test-rescue`, `--test-vault`, `--shots=10,20 --shot-dir=PASTA` (salva screenshots). Depuração: `--debug-tanks`, `--debug-shots`, `--debug-armor`, `--debug-clear`.
+
+Pra jogar pelo terminal sem passar pelo menu basta passar qualquer opção depois do `--` (o menu só aparece sem argumentos). Outras: `--difficulty=0|1|2`, `--squads=1|2|3`, `--spectator`, `--lang=pt|en`. Testes de interface (com janela): `--menu --menu-page=main|new|watch|options --menu-shot=SEGUNDOS --shot-dir=PASTA` fotografa o menu; `--menu --menu-auto=start` aperta "Começar" sozinho; `--ui-test=pause|options|report --shot-dir=PASTA` fotografa a pausa, as opções ou o relatório.
 
 Os testes de modo (`--test-grenade` etc.) precisam de `--autobattle --seconds=40` junto. `tools/run_tests.sh` roda várias batalhas e o teste de tanque sozinho e falha se aparecer erro de script.

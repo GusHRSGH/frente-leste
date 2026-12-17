@@ -35,7 +35,19 @@ var grid
 var vgrid  # tanks: obstacles grown by half a hull width, woods and steep slopes closed
 var cover
 var terrain
-var squad_count := 3
+var squad_count := 3  # the player's squads
+## Squads per side (the enemy gets one more on hard).
+var team_squads := [3, 3]
+## 0 easy, 1 normal, 2 hard: changes the enemy (quality, size, how sharp its squads are).
+var difficulty := 1
+## Started with --autobattle from the command line: print a summary and quit.
+var headless_test := false
+## Watching the AI fight itself, from the menu.
+var spectator := false
+## The battle behind the main menu.
+var background := false
+var sun: DirectionalLight3D
+signal battle_finished
 const MAP_HALF := 150.0
 const VIEW_RANGE := 90.0
 const SPAWN_X := 135.0
@@ -88,14 +100,42 @@ var _orders_sent := false
 var shot_times: Array = []
 var shot_dir := "user://"
 var cam_override := ""
+## Screenshot of a piece of interface (pause, options, report), for checking the UI.
+var ui_test := ""
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	randomize()
-	for a in OS.get_cmdline_user_args():
+	if OS.get_cmdline_user_args().is_empty() or Settings.background or OS.get_cmdline_user_args().has("--menu"):
+		# Started from the menu: take the battle it set up.
+		var b: Dictionary = Settings.battle
+		background = Settings.background
+		spectator = bool(b.get("spectator", false)) and not background
+		player_team = int(b.get("side", 0))
+		no_tanks = not bool(b.get("tanks", true))
+		squad_count = clampi(int(b.get("squads", 3)), 1, 3)
+		difficulty = clampi(int(b.get("difficulty", 1)), 0, 2)
+		if spectator or background:
+			autobattle = true
+			difficulty = 1
+	# Behind the menu the command line is the menu's, not this battle's.
+	var args: PackedStringArray = PackedStringArray() if Settings.background else OS.get_cmdline_user_args()
+	for a in args:
 		if a == "--autobattle":
 			autobattle = true
+			headless_test = true
+		elif a.begins_with("--difficulty="):
+			difficulty = clampi(int(a.get_slice("=", 1)), 0, 2)
+		elif a == "--spectator":
+			spectator = true
+			autobattle = true
+		elif a.begins_with("--ui-test="):
+			ui_test = a.get_slice("=", 1)
+		elif a.begins_with("--lang="):
+			Settings.game["language"] = a.get_slice("=", 1)
+		elif a.begins_with("--squads="):
+			squad_count = clampi(int(a.get_slice("=", 1)), 1, 3)
 		elif a.begins_with("--seconds="):
 			autobattle_seconds = float(a.get_slice("=", 1))
 		elif a.begins_with("--seed="):
@@ -124,6 +164,9 @@ func _ready() -> void:
 		elif a == "--test-armor":
 			test_armor = true
 			autobattle = true
+	team_squads = [squad_count, squad_count]
+	if difficulty == 2:
+		team_squads[1 - player_team] = squad_count + 1
 	weapons = _load_json("res://data/weapons.json")
 	factions = _load_json("res://data/factions.json")
 	grenade_defs = _load_json("res://data/grenades.json")
@@ -161,12 +204,20 @@ func _ready() -> void:
 		camera_rig.distance = float(c[2])
 		if c.size() > 3:
 			camera_rig.yaw = float(c[3])
+	if background:
+		camera_rig.orbit = true
+		camera_rig.position = Vector3(0.0, 0.0, 0.0)
+		camera_rig.distance = 110.0
 	hud = Hud.new()
 	hud.battle = self
 	add_child(hud)
 	var overlay = Overlay.new()
 	overlay.battle = self
 	add_child(overlay)
+	if background:
+		hud.visible = false
+		overlay.visible = false
+	Settings.changed.connect(_apply_settings)
 
 	# Physics bodies need a couple of frames before rays can hit them.
 	await get_tree().physics_frame
@@ -183,24 +234,32 @@ func _ready() -> void:
 	if not no_tanks:
 		_spawn_tanks(0)
 		_spawn_tanks(1)
-	for sq in range(squad_count):
+	for sq in range(team_squads[1 - player_team]):
 		var enemy_ai = Commander.new(self, 1 - player_team, sq)
 		if not autobattle:
 			enemy_ai.timer = 10.0 + sq * 4.0  # the enemy waits a little before moving out
+		enemy_ai.think_interval = [4.5, 3.0, 2.2][difficulty]
+		enemy_ai.flank_interval = [16.0, 10.0, 7.0][difficulty]
 		commanders.append(enemy_ai)
-		if autobattle:
-			commanders.append(Commander.new(self, player_team, sq))
-	log_event("Cover points generated from map geometry: %d" % cover.points.size())
-	log_event("You command a %s platoon (3 squads%s). The enemy is somewhere to the %s." % [
-		team_name(player_team), "" if tanks.is_empty() else (" and %d tank%s" % [active_tanks(player_team).size(), "" if active_tanks(player_team).size() == 1 else "s"]),
-		"east" if player_team == 0 else "west"])
-	ready_done = true
 	if autobattle:
+		for sq in range(team_squads[player_team]):
+			commanders.append(Commander.new(self, player_team, sq))
+	_apply_difficulty()
+	if ui_test != "":
+		_run_ui_test()
+	log_event("Cover points generated from map geometry: %d" % cover.points.size())
+	if spectator or background:
+		log_event("%s (%d squads, %d tanks) against %s (%d squads, %d tanks)." % [team_name(0), team_squads[0], active_tanks(0).size(),
+			team_name(1), team_squads[1], active_tanks(1).size()])
+	else:
+		_intro_message()
+	ready_done = true
+	_apply_settings()
+	if headless_test:
 		_self_test()
-	elif not test_orders and shot_times.is_empty():
+	elif not test_orders and shot_times.is_empty() and not autobattle:
 		# Deployment phase: the battle starts paused so the player can place the squad.
-		get_tree().paused = true
-		hud.set_paused(true, "DEPLOYMENT - give orders, then press SPACE to start")
+		set_game_paused(true, "DEPLOYMENT - give orders, then press %s to start" % Settings.key_name("pause").to_upper())
 
 
 func _load_json(path: String) -> Dictionary:
@@ -226,11 +285,11 @@ func _setup_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
 	sun.light_color = Color(0.9, 0.92, 1.0)
 	sun.light_energy = 0.9
-	sun.shadow_enabled = true
+	sun.shadow_enabled = int(Settings.video["shadows"]) > 0
 	sun.directional_shadow_max_distance = 260.0
 	add_child(sun)
 
@@ -240,8 +299,8 @@ func _spawn_team(team: int) -> void:
 	var squad: Array = f["squad"]
 	var x := -SPAWN_X if team == 0 else SPAWN_X
 	var used := {}
-	for sq in range(squad_count):
-		var lane: float = LANES[sq]
+	for sq in range(team_squads[team]):
+		var lane: float = lane_for(team, sq)
 		for i in range(squad.size()):
 			var slot: Dictionary = squad[i]
 			var z := lane + (i - squad.size() / 2.0) * 2.4
@@ -271,7 +330,9 @@ func squad_members(team: int, sq: int) -> Array:
 
 func _spawn_tanks(team: int) -> void:
 	var f: Dictionary = factions[FACTION_IDS[team]]
-	var kinds: Array = f.get("tanks", [])
+	var kinds: Array = f.get("tanks", []).duplicate()
+	if difficulty == 0 and team != player_team and kinds.size() > 1:
+		kinds.pop_back()  # easy: one enemy tank fewer
 	var n := kinds.size()
 	var nums: Array = f.get("tank_numbers", [])
 	var used := {}
@@ -545,7 +606,7 @@ func time_string() -> String:
 func log_event(text: String) -> void:
 	var line := "[%s] %s" % [time_string(), text]
 	event_log.append(line)
-	if autobattle:
+	if headless_test:
 		print(line)
 
 
@@ -605,7 +666,7 @@ func _physics_process(delta: float) -> void:
 		print("[test] %s is down: %s" % [w.display_name, w.is_down()])
 	if not game_over:
 		_check_end()
-	if autobattle and (sim_time >= autobattle_seconds or (game_over and sim_time > 1.0)):
+	if headless_test and (sim_time >= autobattle_seconds or (game_over and sim_time > 1.0)):
 		_finish_autobattle()
 
 
@@ -668,6 +729,8 @@ func _update_visibility() -> void:
 						seen_it = true
 						break
 			if seen_it:
+				if team == player_team and not tank_spotted[team].has(e):
+					_autopause("autopause_tank", "Enemy tank spotted: %s" % e.display_name)
 				tank_spotted[team][e] = sim_time
 			elif visible_tanks[team].has(e) and sim_time - float(tank_spotted[team].get(e, -100.0)) < 15.0:
 				# Once spotted, a tank is watched: it stays in sight while anyone can still see it.
@@ -799,6 +862,8 @@ func on_soldier_down(s, by) -> void:
 	if by != null and is_instance_valid(by) and by.team != s.team:
 		by.on_kill()
 	log_event("%s is down!" % s.display_name)
+	if s.team == player_team:
+		_autopause("autopause_down", "%s is down!" % s.display_name)
 	selected.erase(s)
 	s.selected = false
 	for o in soldiers:
@@ -880,6 +945,137 @@ func _infantry_count(team: int) -> int:
 	return n
 
 
+var end_reason := ""
+var sim_speed := 1.0
+var _user_paused := false
+
+
+## Space bar pause (orders still work). The deployment phase is this same pause.
+func set_game_paused(p: bool, text := "PAUSED - orders still work") -> void:
+	_user_paused = p
+	get_tree().paused = p or hud.menu_open()
+	hud.set_paused(p, text)
+
+
+## Optional pause on important events (Options > Game).
+func _autopause(setting: String, text: String) -> void:
+	if autobattle or game_over or _user_paused or not bool(Settings.game.get(setting, false)):
+		return
+	set_game_paused(true, "%s - %s to continue" % [text, Settings.key_name("pause").to_upper()])
+
+
+func set_speed(v: float) -> void:
+	sim_speed = clampf(v, 0.25, 8.0)
+	Engine.time_scale = sim_speed
+	Engine.physics_ticks_per_second = 30
+	Engine.max_physics_steps_per_frame = maxi(8, int(ceil(sim_speed * 2.0)))
+	hud.flash("Speed x%s" % str(sim_speed))
+
+
+func restart() -> void:
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func go_to_menu() -> void:
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/menu.tscn")
+
+
+func _on_game_over() -> void:
+	if headless_test:
+		return
+	if background:
+		# Behind the menu: let it play out a moment, then the menu starts a new one.
+		get_tree().create_timer(6.0).timeout.connect(func(): battle_finished.emit())
+		return
+	get_tree().create_timer(2.5, true).timeout.connect(func(): hud.show_report(build_report()))
+
+
+## Everything the end-of-battle screen shows.
+func build_report() -> Dictionary:
+	var sides: Array = []
+	for team in range(2):
+		var started := 0
+		var killed := 0
+		var alive := 0
+		var best = null
+		for s in soldiers:
+			if s.team != team:
+				continue
+			if s.role != "crew":
+				started += 1
+			if s.is_dead():
+				killed += 1
+			elif s.is_active() and s.role != "crew":
+				alive += 1
+			if best == null or s.kills > best.kills:
+				best = s
+		var tank_lines: Array = []
+		var best_tank = null
+		for t in tanks:
+			if t.team != team:
+				continue
+			tank_lines.append([t.display_name, t.status_text(), t.kills])
+			if best_tank == null or t.kills > best_tank.kills:
+				best_tank = t
+		var mvp := ""
+		var mvp_kills := 0
+		if best != null and best.kills > 0:
+			mvp = best.display_name
+			mvp_kills = best.kills
+		if best_tank != null and best_tank.kills > mvp_kills:
+			mvp = best_tank.display_name
+			mvp_kills = best_tank.kills
+		sides.append({
+			"name": team_name(team), "started": started, "alive": alive, "killed": killed,
+			"downed": stats["downed"][team], "rescued": stats["rescued"][team], "bled_out": stats["bled_out"][team],
+			"fled": stats["fled"][team], "surrendered": stats["surrendered"][team],
+			"shots": stats["shots"][team], "hits": stats["hits"][team],
+			"grenades": stats["grenades"][team], "at_throws": stats["at_throws"][team],
+			"tank_shots": stats["tank_shots"][team], "tank_hits": stats["tank_hits"][team], "pens": stats["pens"][team],
+			"tanks": tank_lines, "mvp": mvp, "mvp_kills": mvp_kills})
+	return {"winner": winner, "player_team": player_team, "spectator": spectator, "reason": end_reason,
+		"time": time_string(), "sides": sides, "difficulty": difficulty}
+
+
+## Enemy quality from the difficulty: experience and nerve of men and tank crews.
+func _apply_difficulty() -> void:
+	if difficulty == 1:
+		return
+	var enemy := 1 - player_team
+	var dx: float = [-0.15, 0.0, 0.1][difficulty]
+	for s in soldiers:
+		if s.team != enemy:
+			continue
+		s.experience = clampf(s.experience + dx, 0.05, 0.95)
+		s.base_morale = 55.0 + s.experience * 35.0
+		s.morale = s.base_morale
+	for t in tanks:
+		if t.team == enemy:
+			t.experience = clampf(t.experience + dx, 0.1, 0.9)
+
+
+func _apply_settings() -> void:
+	if sun != null:
+		sun.shadow_enabled = int(Settings.video["shadows"]) > 0
+	var sz := Settings.shadow_size()
+	if sz > 0:
+		RenderingServer.directional_shadow_atlas_set_size(sz, true)
+
+
+## Lane (z) of a squad: three lanes as before, spread evenly for other counts.
+func lane_for(team: int, sq: int) -> float:
+	var n: int = team_squads[team]
+	if n == 3:
+		return LANES[sq] if sq < 3 else 0.0
+	if n <= 1:
+		return 0.0
+	return -60.0 + 120.0 * sq / float(n - 1) if n >= 4 else [-30.0, 30.0][sq]
+
+
 func _check_end() -> void:
 	for team in range(2):
 		# Tanks cannot hold ground alone: once the infantry is gone, they withdraw.
@@ -891,18 +1087,19 @@ func _check_end() -> void:
 			game_over = true
 			winner = 1 - team
 			log_event("The last %s stragglers slip away. %s win." % [team_name(team), team_name(winner)])
-			var msg0 := "VICTORY" if winner == player_team else "DEFEAT"
-			hud.show_end("%s  -  press R to restart" % msg0)
+			end_reason = "The last %s stragglers slip away." % team_name(team)
+			_on_game_over()
 			return
 		if mine == 0:
 			game_over = true
 			winner = 1 - team
 			if active_tanks(team).is_empty():
 				log_event("%s squad is destroyed or routed. %s win." % [team_name(team), team_name(winner)])
+				end_reason = "%s squad is destroyed or routed." % team_name(team)
 			else:
 				log_event("%s infantry is destroyed or routed; its tanks withdraw. %s win." % [team_name(team), team_name(winner)])
-			var msg := "VICTORY" if winner == player_team else "DEFEAT"
-			hud.show_end("%s  -  press R to restart" % msg)
+				end_reason = "%s infantry is destroyed or routed; its tanks withdraw." % team_name(team)
+			_on_game_over()
 			return
 
 
@@ -919,6 +1116,28 @@ func _process(_delta: float) -> void:
 		print("[test] screenshot %s" % path)
 		if shot_times.is_empty():
 			get_tree().quit()
+
+
+func _intro_message() -> void:
+	log_event("You command a %s platoon (%d squads%s). The enemy is somewhere to the %s." % [
+		team_name(player_team), team_squads[player_team], "" if tanks.is_empty() else (" and %d tank%s" % [active_tanks(player_team).size(), "" if active_tanks(player_team).size() == 1 else "s"]),
+		"east" if player_team == 0 else "west"])
+
+
+func _run_ui_test() -> void:
+	await get_tree().create_timer(float(OS.get_environment("UI_TEST_WAIT")) if OS.get_environment("UI_TEST_WAIT") != "" else 4.0, true, false, true).timeout
+	match ui_test:
+		"pause":
+			hud.toggle_pause_menu()
+		"options":
+			hud.toggle_pause_menu()
+			hud._open_options()
+		"report":
+			hud.show_report(build_report())
+	await get_tree().create_timer(1.0, true, false, true).timeout
+	get_viewport().get_texture().get_image().save_png("%s/ui_%s.png" % [shot_dir, ui_test])
+	print("[test] ui screenshot %s" % ui_test)
+	get_tree().quit()
 
 
 func _self_test() -> void:
@@ -970,41 +1189,51 @@ func _finish_autobattle() -> void:
 # ---------------------------------------------------------------- player input
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not ready_done or autobattle:
+	if not ready_done or background:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_SPACE:
-				get_tree().paused = not get_tree().paused
-				hud.set_paused(get_tree().paused)
-			KEY_Z:
-				_set_posture(Soldier.Posture.STAND)
-			KEY_X:
-				_set_posture(Soldier.Posture.CROUCH)
-			KEY_C:
-				_set_posture(Soldier.Posture.PRONE)
-			KEY_V:
-				_set_posture(-1)
-			KEY_H:
-				var all_hold := true
-				for s in selected:
-					all_hold = all_hold and s.hold_position
-				for s in selected:
-					s.hold_position = not all_hold
-			KEY_F1:
-				hud.toggle_help()
-			KEY_R:
-				get_tree().paused = false
-				get_tree().reload_current_scene()
-			KEY_ESCAPE:
-				_select([], false)
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
-				_select_by_number(event.keycode - KEY_1, event.shift_pressed)
-			KEY_QUOTELEFT:
-				_select(active_soldiers(player_team) + active_tanks(player_team), false)
-			KEY_G:
-				_order_grenade(get_viewport().get_mouse_position())
-	elif event is InputEventMouseButton:
+		if event.keycode == KEY_ESCAPE:
+			hud.toggle_pause_menu()
+			get_viewport().set_input_as_handled()
+			return
+		if hud.menu_open():
+			return
+		if event.is_action_pressed("pause"):
+			set_game_paused(not _user_paused)
+		elif event.is_action_pressed("toggle_help"):
+			hud.toggle_help()
+		elif event.is_action_pressed("restart"):
+			restart()
+		elif spectator and event.is_action_pressed("speed_up"):
+			set_speed(sim_speed * 2.0)
+		elif spectator and event.is_action_pressed("speed_down"):
+			set_speed(sim_speed * 0.5)
+		if autobattle:
+			return
+		if event.is_action_pressed("stand"):
+			_set_posture(Soldier.Posture.STAND)
+		elif event.is_action_pressed("crouch"):
+			_set_posture(Soldier.Posture.CROUCH)
+		elif event.is_action_pressed("prone"):
+			_set_posture(Soldier.Posture.PRONE)
+		elif event.is_action_pressed("auto_posture"):
+			_set_posture(-1)
+		elif event.is_action_pressed("hold"):
+			var all_hold := true
+			for s in selected:
+				all_hold = all_hold and s.hold_position
+			for s in selected:
+				s.hold_position = not all_hold
+		elif event.is_action_pressed("select_all"):
+			_select(active_soldiers(player_team) + active_tanks(player_team), false)
+		elif event.is_action_pressed("grenade"):
+			_order_grenade(get_viewport().get_mouse_position())
+		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
+			_select_by_number(event.keycode - KEY_1, event.shift_pressed)
+		return
+	if autobattle or hud.menu_open():
+		return
+	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				_dragging = true

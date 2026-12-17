@@ -15,13 +15,16 @@ var initial_count := 0
 var last_contact = null
 var squad := 0
 var lane_z := 0.0
+## Difficulty: how often the squad re-thinks and how soon it sends a flank team.
+var think_interval := 3.0
+var flank_interval := 10.0
 
 
 func _init(b, t: int, sq := 0) -> void:
 	battle = b
 	team = t
 	squad = sq
-	lane_z = battle.LANES[sq] if sq < battle.LANES.size() else 0.0
+	lane_z = battle.lane_for(t, sq)
 	initial_count = battle.squad_members(team, squad).size()
 	flank_side = 1.0 if randf() < 0.5 else -1.0
 
@@ -31,7 +34,7 @@ func update(delta: float) -> void:
 	flank_timer -= delta
 	if timer > 0.0:
 		return
-	timer = 3.0
+	timer = think_interval
 	var men: Array = battle.squad_members(team, squad)
 	if men.is_empty():
 		return
@@ -68,7 +71,7 @@ func update(delta: float) -> void:
 		if mode == "retreat" and new_mode == "advance":
 			verb = "regroups and advances again"
 		mode = new_mode
-		battle.log_event("%s %s: %s" % [battle.team_name(team), battle.squad_name(team, squad), verb])
+		battle.log_event("%s: %s" % [battle.team_name(team) + " " + battle.squad_name(team, squad), verb])
 	match mode:
 		"advance":
 			_advance(men)
@@ -150,7 +153,7 @@ func _engage(men: Array, threats: Array) -> void:
 
 	# Maneuver team: flank to a covered position off the enemy's front, then assault.
 	if flank_timer <= 0.0 and not maneuver.is_empty():
-		flank_timer = 10.0
+		flank_timer = flank_interval
 		var perp := to_enemy.cross(Vector3.UP) * flank_side
 		var flank_goal: Vector3 = enemy_c - to_enemy * minf(dist * 0.6, 22.0) + perp * 14.0
 		flank_goal = battle.clamp_to_map(flank_goal)
@@ -174,7 +177,7 @@ func _engage(men: Array, threats: Array) -> void:
 			if s.move_to_cover(cp, false):
 				moved += 1
 		if moved > 0:
-			battle.log_event("%s %s: %d men %s" % [battle.team_name(team), battle.squad_name(team, squad), moved, verb])
+			battle.log_event("%s: %d men %s" % [battle.team_name(team) + " " + battle.squad_name(team, squad), moved, verb])
 		elif not in_place:
 			flank_side = -flank_side
 

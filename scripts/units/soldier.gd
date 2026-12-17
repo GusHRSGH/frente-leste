@@ -1715,6 +1715,6 @@ func _update_status_label() -> void:
 		text = ("WOUNDED  " + text).strip_edges()
 		if color == Color(1.0, 0.9, 0.3) and text == "WOUNDED":
 			color = Color(1.0, 0.4, 0.4)
-	status_label.text = text
+	status_label.text = L.parts(text, "  ")
 	status_label.modulate = color
 	status_label.visible = text != ""
