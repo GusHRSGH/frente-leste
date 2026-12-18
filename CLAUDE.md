@@ -1,6 +1,12 @@
 # Frente Leste 1941: notas para o Claude
 
-Jogo de estratégia tática em tempo real (RTS) da Segunda Guerra, Frente Oriental, Alemanha × URSS no verão de 1941. Feito em **Godot 4.3**, GDScript, estilo low-poly, tudo gerado em código: não há modelos, texturas nem áudio importados.
+Jogo de estratégia tática em tempo real (RTS) da Segunda Guerra, Frente Oriental, Alemanha × URSS no verão de 1941. Feito em **Godot 4.3**, GDScript. Começou low-poly e todo em código; hoje caminha pro realista.
+
+Regra de origem dos assets (dez/2026):
+- Modelos saem de **scripts nossos no Blender** (`tools/blender/`) ou de código GDScript.
+- Exceção combinada: o corpo humano base é **MakeHuman CC0**. Terreno e vegetação podem usar assets licenciados (CC0 ou de uso livre), sempre com a licença conferida.
+- Nada de Men of War, Gates of Hell ou Defilade, nem convertido nem "inspirado de perto". Imagem de entrada para IA de 3D também não pode vir desses jogos.
+- Áudio continua procedural.
 
 Inspirações: **Defilade**, **Call to Arms: Gates of Hell** e **Men of War**.
 - Pode copiar mecânicas e sensação.
@@ -21,7 +27,36 @@ O README.md (em português) descreve o jogo para o jogador: controles, mecânica
   - Para a fatia de animação, ele escolheu **uma entrega só, no fim**.
 - **Commits:**
   - Só locais, nunca dar push.
-  - Mensagem em inglês, sem identificador de modelo.
+  - Mensagem em inglês, sem identificador de modelo e sem linha Co-Authored-By.
+  - O git não está no PATH: `$env:Path += ";C:\Program Files\Git\cmd"; git -c user.name=Claude -c user.email=noreply@anthropic.com commit ...`
+- **Acompanhamento:** ele costuma seguir pelo celular (Remote Control). Mande prints com SendUserFile e dê notícias curtas. Arquivo acima de ~30 MB não chega no celular.
+
+## Onde paramos (18/dez/2026) e próximos passos
+
+Último commit: `d4ac1ec` (soldado alemão realista). Nada pendente fora do commit.
+
+**Contexto:** o usuário achou o jogo "extremamente ruim em comparação com Defilade". No questionário, o pior é "Visual / gráfico" e "Controles e interface", e ele quer "polimento antes de novidades". Daí veio a frente do soldado realista (seção "Soldado realista" abaixo).
+
+**Próximo passo (perguntado ao usuário, sem resposta ainda):**
+1. **Soldado soviético** no mesmo pipeline. Primeiro a ficha em `docs/modelos/soldado_sovietico.md`, depois:
+   - gimnastyorka com gola em pé
+   - calça sharovary (larga na coxa)
+   - perneiras enroladas com botinas ou botas de lona
+   - SSh-40 ou pilotka
+   - skatka (rolo do capote) no ombro, bolsa de pão, cartucheiras de lona, cantil
+2. **Variação dos alemães:** rostos e corpos diferentes por seed (MPFB tem macros de idade, peso, músculo e etnia), tons de uniforme, kit com e sem peças, barba e sujeira.
+
+**Depois disso:**
+- Oficial (quepe, pistola, binóculo), médico (braçadeira), tanquista e patentes no corpo novo.
+- Lama, molhado e escurecer do shader do corpo também no corpo HQ (hoje o HQ é pulado em `_apply_env` e no tint).
+- Mandíbula do rosto MakeHuman (expressões de grito e dor).
+- LOD de longe derivado do corpo HQ, no lugar do boneco em código.
+- Dobras ainda discretas: a simulação move o pano só ~5 cm. Ideias que faltam testar: 2 cortes de subdivisão, menos rigidez de compressão, simular numa pose, ou padrão de dobras desenhado no normal map.
+- A reclamação de **controles e interface** continua aberta e ainda não foi atacada.
+- Ideia do usuário ainda sem decisão: usar IA de imagem→3D (Hyper3D Rodin, ou a ferramenta `generate_3d` do conector Higgsfield) para peças rígidas (capacete, equipamento, armas).
+  - Corpo inteiro por IA não serve: sai uma malha fundida, sem esqueleto e com a luz gravada na textura.
+  - Conferir a licença antes, e a imagem de entrada tem que ser nossa.
+- Ao fechar o marco: exportar o .exe, mandar zip, prints e relatório.
 - Nunca colocar dados pessoais do usuário (e-mail etc.) em arquivos, commits ou requisições externas.
 
 ## Estado atual (dez/2026)
@@ -38,6 +73,8 @@ Commits na ordem:
 | f6d53ce | **Fatia 1**: modo captura com 5 bandeiras no vale de 500 m, pontos de comando, reforços, minimapa, cartões de unidade, formação em linha (arrastar botão direito), pontos de rota com Shift, câmera na borda da tela |
 | d0d9a5b | **Fatia de animação**: corpo com esqueleto em código, ragdoll, animações, armas, insígnias, câmera de perto (já no master) |
 | 84ec021, 787cc99 | **Tanques no Blender**: T-34 e os outros 8, com variantes históricas e reforços novos |
+| (vários) | **Fatia 2**: dirigir tanque, painel, fuzil anticarro, morteiro, artilharia e fumaça; mapas `ukr_village` e `by_forest` |
+| d4ac1ec | **Soldado alemão realista**: corpo MakeHuman CC0, uniforme com pano simulado, kit e M35, no detalhe "Detalhado" |
 
 Na Fatia 1, a IA contra IA deu partidas de 20–36 min (média ~27, meta 25) e equilíbrio 2×2. O usuário jogou e achou "insano".
 
@@ -292,7 +329,7 @@ O usuário pediu "bem preciso". Decisões:
 
 ## Comandos e testes
 
-`G` = executável do Godot 4.3. Em Windows, `Godot_v4.3-stable_win64_console.exe` mostra a saída no terminal.
+`G` = executável do Godot 4.3, em `C:\Users\Diplomat 2\Godot\Godot_v4.3-stable_win64_console.exe`. No PowerShell, rode com `Start-Process ... -PassThru -NoNewWindow -RedirectStandardOutput/-RedirectStandardError` e `WaitForExit()`. Em Windows, `Godot_v4.3-stable_win64_console.exe` mostra a saída no terminal.
 
 - **Rodar o jogo:** `G --path .`
 - **Batalha headless de IA contra IA** (imprime resumo):
