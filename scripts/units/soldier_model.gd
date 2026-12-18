@@ -138,11 +138,20 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		_parent.append(table[i][1])
 	skel.reset_bone_poses()
 	var mat := BodyMesh.material()
+	# "Detalhado": the Blender body (MakeHuman base, our uniform) close up, when one fits.
+	var hq_body: ArrayMesh = null
+	var hid := BodyMesh.hq_id(look)
+	if hid != "" and (WeaponMesh.detail() == 2 or OS.get_cmdline_user_args().has("--hq-body")):
+		hq_body = BodyMesh.hq_body(hid)
 	for l in range(3):
 		var mi := MeshInstance3D.new()
 		mi.mesh = BodyMesh.mesh_for(look, faction, l)
 		mi.skin = _skin
 		mi.material_override = mat
+		if l == 0 and hq_body != null:
+			mi.mesh = hq_body
+			mi.material_override = null
+			mi.set_meta("hq", true)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		skel.add_child(mi)
 		mi.skeleton = NodePath("..")
@@ -169,6 +178,8 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	_mud = _rng.randf_range(0.05, 0.2)
 	_dust = _rng.randf_range(0.0, 0.25)
 	for mi in meshes:
+		if mi.has_meta("hq"):
+			continue
 		mi.set_instance_shader_parameter("cloth_tint", cloth)
 		mi.set_instance_shader_parameter("skin_tint", skin)
 	_apply_env()
@@ -219,6 +230,8 @@ func set_burning(amount: float) -> void:
 
 func _apply_env() -> void:
 	for mi in meshes:
+		if mi.has_meta("hq"):
+			continue
 		mi.set_instance_shader_parameter("dark", _dark)
 		mi.set_instance_shader_parameter("mud", _mud)
 		mi.set_instance_shader_parameter("wet", _wet)

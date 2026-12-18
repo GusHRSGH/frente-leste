@@ -1,4 +1,4 @@
-﻿extends SceneTree
+extends SceneTree
 ## Renders soldier bodies for a visual check of the animation slice.
 ## godot --path . -s tools/anim_gallery.gd -- OUT.png MODE [yaw]
 ## MODE: poses (all poses, both sides), close (faces and kit up close), gait (walk cycle
@@ -61,6 +61,17 @@ func _initialize() -> void:
 	var ger: Dictionary = f["germany"]
 	var sov: Dictionary = f["soviet"]
 	match _mode:
+		"hq":  # the Blender riflemen (run with --detail=2): poses, front and back
+			var specs_hq := [
+				[ger, "rifleman", "Kar98k", "rifle", "private", {"pose": "stand", "gun": "carry"}],
+				[ger, "rifleman", "Kar98k", "rifle", "private", {"pose": "stand", "gun": "aim"}],
+				[ger, "rifleman", "Kar98k", "rifle", "private", {"pose": "crouch", "gun": "aim"}],
+				[ger, "rifleman", "Kar98k", "rifle", "private", {"pose": "kneel", "gun": "aim"}],
+				[ger, "rifleman", "Kar98k", "rifle", "corporal", {"pose": "stand", "gun": "carry", "moving": true, "speed": 1.4}],
+			]
+			_place(scene, specs_hq, 1.15, 0.0)
+			_cam.fov = 26
+			_cam.transform = Transform3D(Basis(), Vector3(0.0, 1.5, -6.2)).looking_at(Vector3(0.0, 0.95, 0.0))
 		"close":
 			var specs := [
 				[ger, "rifleman", "Kar98k", "rifle", "private", {"pose": "stand", "gun": "carry"}],

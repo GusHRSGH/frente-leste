@@ -139,6 +139,35 @@ Como funciona:
 - **Próximos do rodízio:** capacete M35, Mosin, túnica alemã, rosto, MP40, gimnastyorka...
   - Corpo e uniforme precisam do mesmo esqueleto de 39 ossos de `body_mesh.gd`, então ficam pra depois das primeiras armas.
 
+### Soldado realista (MakeHuman CC0 + uniforme nosso, dez/2026, em andamento)
+
+O usuário quer soldados com qualidade de Gates of Hell. Decisão: "Misturar os dois". Terreno e vegetação podem usar assets licenciados. Soldados e tanques continuam "nossos", com uma exceção: o corpo base é **MakeHuman CC0** (plugin MPFB 2.0.18 no Blender portátil). Uniforme, equipamento e capacete são gerados pelos nossos scripts.
+
+- **Gerar:** `blender -b -P tools/blender/soldier_body.py -- build/mh/de.glb 1 de`.
+  - Roda sem `--factory-startup`, porque o MPFB é uma extensão do usuário.
+  - Copie o glb para `assets/models/soldiers/de_rifleman.glb` e rode `--import`.
+  - Leva ~2,5 min.
+- **Pré-visualizar:** `blender -b --factory-startup -P tools/blender/mh_preview.py -- build/mh/de.glb build/mh/de` renderiza full, back, head, mid, legs e feet.
+- **Scripts:**
+  - `soldier_body.py`: corpo, ajuste ao esqueleto de 39 ossos, roupa.
+  - `uniform_lib.py`: peças derivadas do corpo, gola, bota, material `cloth` com `wear` e `seams`.
+  - `cloth_sim.py`: simula o pano (grupo `grow` com `shrink_max` negativo, porque o Blender ignora `rest_shape_key`) e assa as dobras em textura de 2048 (cor + normal).
+  - `gear_lib.py` e `de_kit.py`: cinto, porta-cartuchos, suspensórios em Y, bornal, cantil, pá, baioneta, porta-máscara, botões, bolsos, águia, ombreiras, Litzen, capacete M35. Tudo numa malha só, com cor por vértice.
+- **No jogo:**
+  - `BodyMesh.hq_id(look)` escolhe o corpo. Hoje só existe o alemão de capacete; tanquista, médico (falta a braçadeira) e oficial ainda usam o boneco em código.
+  - Só é usado no detalhe 2, e só no LOD0.
+  - Cor por vértice do glTF é linear: `vertex_color_is_srgb = false`.
+  - O pano é dupla face, porque aparece por dentro nas barras e punhos.
+- **Galeria:** `G --path . -s tools/anim_gallery.gd -- out.png hq 20 --detail=2`.
+- **Falta:**
+  - soviético
+  - variação de rosto e corpo (hoje é um rosto só)
+  - patentes, oficial, médico
+  - lama, molhado e escurecer do shader no corpo HQ
+  - mandíbula
+  - LOD próprio de longe (usa o boneco em código)
+- **Armadilha:** os `.gd` são CRLF. `.Replace` do PowerShell com várias linhas falha calado; use a ferramenta Edit.
+
 ### Remodelagem dos tanques (questionário de dez/2026; modelos feitos, dano e tripulação a fazer)
 
 O usuário pediu "bem preciso". Decisões:

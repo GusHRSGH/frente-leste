@@ -165,6 +165,90 @@ static func rest_globals() -> Array:
 	return _rest_globals
 
 
+## Bodies made by tools/blender/soldier_body.py (MakeHuman CC0 base, fitted to this skeleton).
+const HQ_DIR := "res://assets/models/soldiers/"
+static var _hq_cache := {}
+
+
+## Which Blender body fits this look ("" = none yet: the code-built body is used).
+static func hq_id(lk: Dictionary) -> String:
+	if lk.get("soviet", false):
+		return ""
+	var role := String(lk.get("role", ""))
+	# Not yet modelled: tank crews, officers' caps and the medic's armband.
+	if role in ["crew", "medic"]:
+		return ""
+	if role == "officer" and String(lk.get("rank", "")) == "officer":
+		return ""
+	if not String(lk.get("head", "")) in ["helmet", "helmet_net"]:
+		return ""
+	return "de_rifleman"
+
+
+## A Blender body as one skinned mesh whose bone indices follow bone_table(), so it takes the
+## same Skin and Skeleton3D as the code-built body. Null when the file is missing.
+static func hq_body(id: String) -> ArrayMesh:
+	if _hq_cache.has(id):
+		return _hq_cache[id]
+	var path := HQ_DIR + id + ".glb"
+	var out: ArrayMesh = null
+	if ResourceLoader.exists(path):
+		var ps: PackedScene = load(path)
+		if ps != null:
+			out = _merge_skinned(ps.instantiate())
+	_hq_cache[id] = out
+	return out
+
+
+static func _merge_skinned(root: Node) -> ArrayMesh:
+	var ours := {}
+	var t := bone_table()
+	for i in range(t.size()):
+		ours[String(t[i][0])] = i
+	var out := ArrayMesh.new()
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for c in node.get_children():
+			stack.append(c)
+		if not (node is MeshInstance3D) or (node as MeshInstance3D).mesh == null:
+			continue
+		var mi := node as MeshInstance3D
+		var sk: Skin = mi.skin
+		var skel := mi.get_node_or_null(mi.skeleton) as Skeleton3D
+		if sk == null:
+			continue
+		# Imported joint index -> our bone index, by name.
+		var remap := PackedInt32Array()
+		for b in range(sk.get_bind_count()):
+			var nm := String(sk.get_bind_name(b))
+			if nm == "" and skel != null:
+				nm = skel.get_bone_name(sk.get_bind_bone(b))
+			remap.append(int(ours.get(nm, HEAD)))
+		var m: Mesh = mi.mesh
+		for s in range(m.get_surface_count()):
+			var arr := m.surface_get_arrays(s)
+			var bo: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			for k in range(bo.size()):
+				bo[k] = remap[bo[k]] if bo[k] < remap.size() else HEAD
+			arr[Mesh.ARRAY_BONES] = bo
+			var flags: int = m.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, flags)
+			var sm: Material = m.surface_get_material(s)
+			# The kit is one mesh coloured per vertex (tools/blender/gear_lib.py).
+			if sm is BaseMaterial3D and arr[Mesh.ARRAY_COLOR] != null:
+				sm = sm.duplicate()
+				(sm as BaseMaterial3D).vertex_color_use_as_albedo = true
+				(sm as BaseMaterial3D).vertex_color_is_srgb = false  # glTF colours are linear
+			elif sm is BaseMaterial3D:
+				# Cloth is seen from inside at hems and cuffs.
+				sm = sm.duplicate()
+				(sm as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+			out.surface_set_material(out.get_surface_count() - 1, sm)
+	root.free()
+	return out if out.get_surface_count() > 0 else null
+
+
 static func make_skin() -> Skin:
 	var s := Skin.new()
 	var rg := rest_globals()
