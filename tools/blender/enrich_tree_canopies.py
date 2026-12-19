@@ -59,17 +59,7 @@ def make_foliage_mat(name, col_a, col_b):
     nt = mat.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
     bsdf.inputs["Roughness"].default_value = 0.92
-    # Organic color variation using 3D noise texture baked/procedural
-    noise = nt.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 2.4
-    ramp = nt.nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].position = 0.3
-    ramp.color_ramp.elements[0].color = col_a
-    ramp.color_ramp.elements[1].position = 0.72
-    ramp.color_ramp.elements[1].color = col_b
-    nt.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
-    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
-    # Also set fallback solid color on Base Color for glTF export
+    # Clean solid glTF-compatible green color (no unexportable procedural noise node!)
     bsdf.inputs["Base Color"].default_value = (
         (col_a[0] + col_b[0]) * 0.5,
         (col_a[1] + col_b[1]) * 0.5,
@@ -86,6 +76,14 @@ for name, cfg in SPECS.items():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=path)
     base_obj = next(o for o in bpy.data.objects if o.type == "MESH")
+
+    # Re-create clean tree_small_02 trunk if its decimated trunk was too thin
+    if name == "tree_small_02":
+        bpy.data.objects.remove(base_obj, do_unlink=True)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.22, depth=4.6, location=(0.0, 0.0, 2.3))
+        base_obj = bpy.context.active_object
+        tmat = make_foliage_mat("broadleaf_bark", (0.26, 0.19, 0.13, 1.0), (0.34, 0.25, 0.17, 1.0))
+        base_obj.data.materials.append(tmat)
 
     rng = random.Random(cfg["seed"])
     fmat = make_foliage_mat(f"{name}_canopy_mat", cfg["base_col"], cfg["tip_col"])
