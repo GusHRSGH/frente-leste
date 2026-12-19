@@ -445,6 +445,76 @@ func build(parent: Node3D) -> void:
 	for cz in range(nc):
 		for cx in range(nc):
 			_build_chunk(Vector2i(cx, cz))
+	_build_diorama_frame(parent)
+
+
+## Double crisp diorama border around the playable board + pale faded outer terrain skirt
+## so the arena reads like a physical military tabletop diorama.
+func _build_diorama_frame(parent: Node3D) -> void:
+	var holder := Node3D.new()
+	holder.name = "DioramaFrame"
+	parent.add_child(holder)
+
+	var y_top := 0.35
+	var dark_mat := StandardMaterial3D.new()
+	dark_mat.albedo_color = Color(0.055, 0.062, 0.072)
+	dark_mat.roughness = 0.95
+	dark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	var light_mat := StandardMaterial3D.new()
+	light_mat.albedo_color = Color(0.91, 0.90, 0.87)
+	light_mat.roughness = 0.95
+	light_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	var outer_w := maxf(2.2, HALF * 0.008)
+	var inner_w := maxf(0.85, HALF * 0.003)
+	var span := HALF * 2.0
+	for spec in [
+		[dark_mat, outer_w, HALF + outer_w * 0.5, y_top + 0.05],
+		[light_mat, inner_w, HALF - inner_w * 0.5, y_top + 0.14],
+	]:
+		var mat: Material = spec[0]
+		var w: float = spec[1]
+		var off: float = spec[2]
+		var yy: float = spec[3]
+		for side in [
+			[Vector3(0, yy, -off), Vector3(span + w * 2.0, 0.18, w)],
+			[Vector3(0, yy, off), Vector3(span + w * 2.0, 0.18, w)],
+			[Vector3(-off, yy, 0), Vector3(w, 0.18, span + w * 2.0)],
+			[Vector3(off, yy, 0), Vector3(w, 0.18, span + w * 2.0)],
+		]:
+			var bm := BoxMesh.new()
+			bm.size = side[1]
+			var mi := MeshInstance3D.new()
+			mi.mesh = bm
+			mi.material_override = mat
+			mi.position = side[0]
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(mi)
+
+	# Pale, faded outer terrain skirt surrounding the diorama slab
+	var skirt_mat := StandardMaterial3D.new()
+	skirt_mat.albedo_color = Color(0.68, 0.70, 0.72)
+	skirt_mat.roughness = 1.0
+	if ResourceLoader.exists(TEX_DIR + "steppe_meadow_01.jpg"):
+		skirt_mat.albedo_texture = load(TEX_DIR + "steppe_meadow_01.jpg")
+		skirt_mat.uv1_scale = Vector3(22, 22, 1)
+	var skirt_w := HALF * 2.2
+	var total := span + skirt_w * 2.0
+	for strip in [
+		[Vector3(0, -1.6, -(HALF + skirt_w * 0.5)), Vector2(total, skirt_w)],
+		[Vector3(0, -1.6, HALF + skirt_w * 0.5), Vector2(total, skirt_w)],
+		[Vector3(-(HALF + skirt_w * 0.5), -1.6, 0), Vector2(skirt_w, span)],
+		[Vector3(HALF + skirt_w * 0.5, -1.6, 0), Vector2(skirt_w, span)],
+	]:
+		var pm := PlaneMesh.new()
+		pm.size = strip[1]
+		var mi := MeshInstance3D.new()
+		mi.mesh = pm
+		mi.material_override = skirt_mat
+		mi.position = strip[0]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(mi)
 
 
 func _build_chunk(k: Vector2i) -> void:

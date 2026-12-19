@@ -1,0 +1,591 @@
+class_name DioramaHud
+extends Control
+## Complete frosted-glass tactical RTS In-Game HUD (Defilade-inspired diorama UI):
+## - Top-Left: MENU | TIPS | PING | RESUME [SPACE] + compact unit/squad quick-cards
+## - Top-Center: Geometric scoreboard (TICKETS | A B C diamonds | ENEMY) + timer/status + PAUSED banner
+## - Top-Right: SUPPLY (+rate/min) | MEN | ARMY | sector dots
+## - Mid-Right (below diamond minimap): 3-column Structures / Reinforcements build grid
+## - Bottom-Left: DIRECT CONTROL toggle bar + selected squad roster card + "+ CREATE SQUAD"
+
+var battle
+var _top_pause_btn: Button
+var _quick_box: HFlowContainer
+var _tickets_ally: Label
+var _tickets_enemy: Label
+var _tickets_bar_ally: ColorRect
+var _tickets_bar_enemy: ColorRect
+var _flag_row: HBoxContainer
+var _sub_status: Label
+var _pause_pill: PanelContainer
+var _supply_val: Label
+var _supply_rate: Label
+var _men_val: Label
+var _army_val: Label
+var _sector_dots: HBoxContainer
+var _dc_toggle: CheckButton
+var _sq_title: Label
+var _sq_count: Label
+var _sq_status: Label
+var _sq_roster: VBoxContainer
+var _build_grid: GridContainer
+var _build_tab := 0
+var _acc := 0.0
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_top_left()
+	_build_top_center()
+	_build_top_right()
+	_build_right_menu()
+	_build_bottom_left()
+
+
+func _mini_btn(txt: String, on_click: Callable) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.add_theme_font_override("font", UiKit.sans())
+	b.add_theme_font_size_override("font_size", 11)
+	b.add_theme_color_override("font_color", UiKit.C_TEXT)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_pressed_color", UiKit.C_ACCENT)
+	var n := UiKit.glass_style(0.74, 5, 1)
+	n.content_margin_left = 9
+	n.content_margin_right = 9
+	var h := UiKit.glass_style(0.92, 5, 1)
+	h.border_color = UiKit.C_BORDER_HI
+	h.content_margin_left = 9
+	h.content_margin_right = 9
+	b.add_theme_stylebox_override("normal", n)
+	b.add_theme_stylebox_override("hover", h)
+	b.add_theme_stylebox_override("pressed", h)
+	b.add_theme_stylebox_override("focus", n)
+	b.pressed.connect(on_click)
+	return b
+
+
+# ---------------------------------------------------------------- 1. Top-Left
+
+func _build_top_left() -> void:
+	var vb := VBoxContainer.new()
+	vb.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	vb.offset_left = 14
+	vb.offset_top = 12
+	vb.offset_right = 340
+	vb.offset_bottom = 170
+	vb.add_theme_constant_override("separation", 8)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(vb)
+
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 5)
+	bar.add_child(_mini_btn("MENU", func():
+		if battle != null and battle.hud != null:
+			battle.hud.toggle_pause_menu()))
+	bar.add_child(_mini_btn("TIPS", func():
+		if battle != null and battle.hud != null:
+			battle.hud.toggle_help()))
+	bar.add_child(_mini_btn("◇ PING", func():
+		if battle != null:
+			battle.log_event("Tactical ping sent")))
+	_top_pause_btn = _mini_btn("PAUSE  SPACE", func():
+		if battle != null:
+			get_tree().paused = not get_tree().paused)
+	bar.add_child(_top_pause_btn)
+	vb.add_child(bar)
+
+	_quick_box = HFlowContainer.new()
+	_quick_box.add_theme_constant_override("h_separation", 6)
+	_quick_box.add_theme_constant_override("v_separation", 6)
+	_quick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_quick_box)
+
+
+# ---------------------------------------------------------------- 2. Top-Center Scoreboard & Pause
+
+func _build_top_center() -> void:
+	var center := VBoxContainer.new()
+	center.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	center.offset_left = -210
+	center.offset_top = 10
+	center.offset_right = 210
+	center.offset_bottom = 160
+	center.alignment = BoxContainer.ALIGNMENT_BEGIN
+	center.add_theme_constant_override("separation", 5)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	# Geometric scoreboard strip: TICKETS | A B C | ENEMY
+	var board := PanelContainer.new()
+	board.add_theme_stylebox_override("panel", UiKit.glass_style(0.78, 8, 1))
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(board)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	board.add_child(hb)
+
+	# Ally tickets
+	var al := VBoxContainer.new()
+	al.custom_minimum_size = Vector2(92, 0)
+	_tickets_ally = UiKit.label("500", 20, UiKit.C_TEXT, false)
+	al.add_child(_tickets_ally)
+	al.add_child(UiKit.label("TICKETS", 9, UiKit.C_DIM, true))
+	_tickets_bar_ally = ColorRect.new()
+	_tickets_bar_ally.color = UiKit.C_GOOD
+	_tickets_bar_ally.custom_minimum_size = Vector2(88, 2)
+	al.add_child(_tickets_bar_ally)
+	hb.add_child(al)
+
+	# Center diamonds (capture points A B C...)
+	_flag_row = HBoxContainer.new()
+	_flag_row.add_theme_constant_override("separation", 10)
+	_flag_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_child(_flag_row)
+
+	# Enemy tickets
+	var en := VBoxContainer.new()
+	en.custom_minimum_size = Vector2(92, 0)
+	_tickets_enemy = UiKit.label("500", 20, UiKit.C_TEXT, false)
+	_tickets_enemy.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	en.add_child(_tickets_enemy)
+	var el := UiKit.label("ENEMY", 9, UiKit.C_DIM, true)
+	el.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	en.add_child(el)
+	_tickets_bar_enemy = ColorRect.new()
+	_tickets_bar_enemy.color = UiKit.C_BAD
+	_tickets_bar_enemy.custom_minimum_size = Vector2(88, 2)
+	en.add_child(_tickets_bar_enemy)
+	hb.add_child(en)
+
+	# Sub-bar: timer + zone status
+	var sub_p := PanelContainer.new()
+	var sb_sub := UiKit.glass_style(0.72, 4, 1)
+	sb_sub.content_margin_left = 12
+	sb_sub.content_margin_right = 12
+	sub_p.add_theme_stylebox_override("panel", sb_sub)
+	sub_p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	sub_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sub_status = UiKit.label("00:00  |  ⚑ VILLAGE UNHELD  +30%", 11, UiKit.C_TEXT, true)
+	sub_p.add_child(_sub_status)
+	center.add_child(sub_p)
+
+	# Central PAUSED banner pill
+	_pause_pill = PanelContainer.new()
+	var psb := UiKit.glass_style(0.86, 10, 2)
+	psb.content_margin_left = 26
+	psb.content_margin_right = 26
+	_pause_pill.add_theme_stylebox_override("panel", psb)
+	_pause_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_pause_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_pill.visible = false
+	var pv := VBoxContainer.new()
+	pv.alignment = BoxContainer.ALIGNMENT_CENTER
+	var pt := UiKit.label("P A U S E D", 20, UiKit.C_TEXT, false)
+	pt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var ps := UiKit.label("SPACE to carry on", 11, UiKit.C_DIM, true)
+	ps.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pv.add_child(pt)
+	pv.add_child(ps)
+	_pause_pill.add_child(pv)
+	center.add_child(_pause_pill)
+
+
+# ---------------------------------------------------------------- 3. Top-Right Resources
+
+func _build_top_right() -> void:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiKit.glass_style(0.78, 8, 1))
+	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	panel.offset_left = -296
+	panel.offset_top = 10
+	panel.offset_right = -14
+	panel.offset_bottom = 56
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(panel)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+	panel.add_child(hb)
+
+	# SUPPLY + rate/min
+	var sbox := VBoxContainer.new()
+	var sr := HBoxContainer.new()
+	sr.add_theme_constant_override("separation", 4)
+	_supply_val = UiKit.label("200", 16, UiKit.C_TEXT, false)
+	_supply_rate = UiKit.label("+45/MIN", 10, UiKit.C_GOOD, true)
+	_supply_rate.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	sr.add_child(_supply_val)
+	sr.add_child(_supply_rate)
+	sbox.add_child(sr)
+	sbox.add_child(UiKit.label("SUPPLY", 9, UiKit.C_DIM, true))
+	hb.add_child(sbox)
+
+	# MEN
+	var mbox := VBoxContainer.new()
+	_men_val = UiKit.label("30", 16, UiKit.C_TEXT, false)
+	mbox.add_child(_men_val)
+	mbox.add_child(UiKit.label("MEN", 9, UiKit.C_DIM, true))
+	hb.add_child(mbox)
+
+	# ARMY
+	var abox := VBoxContainer.new()
+	_army_val = UiKit.label("30/60", 16, UiKit.C_TEXT, false)
+	abox.add_child(_army_val)
+	abox.add_child(UiKit.label("ARMY", 9, UiKit.C_DIM, true))
+	hb.add_child(abox)
+
+	# Mini sector indicators
+	_sector_dots = HBoxContainer.new()
+	_sector_dots.add_theme_constant_override("separation", 5)
+	_sector_dots.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_child(_sector_dots)
+
+
+# ---------------------------------------------------------------- 5. Mid/Bottom-Right 3-Column Build/Reinforce Grid
+
+func _build_right_menu() -> void:
+	var wrap := VBoxContainer.new()
+	wrap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	wrap.offset_left = -284
+	wrap.offset_top = -310
+	wrap.offset_right = -14
+	wrap.offset_bottom = -16
+	wrap.add_theme_constant_override("separation", 6)
+	add_child(wrap)
+
+	# Category tabs
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
+	var tnames := ["STRUCT", "INFANTRY", "ARMOR", "SUPPORT"]
+	for i in range(tnames.size()):
+		var idx := i
+		var tb := _mini_btn(tnames[i], func():
+			_build_tab = idx
+			_rebuild_build_grid())
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tabs.add_child(tb)
+	wrap.add_child(tabs)
+
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UiKit.glass_style(0.76, 8, 1))
+	wrap.add_child(p)
+
+	_build_grid = GridContainer.new()
+	_build_grid.columns = 3
+	_build_grid.add_theme_constant_override("h_separation", 6)
+	_build_grid.add_theme_constant_override("v_separation", 6)
+	p.add_child(_build_grid)
+	_rebuild_build_grid()
+
+
+func _rebuild_build_grid() -> void:
+	for c in _build_grid.get_children():
+		c.queue_free()
+	var catalog := [
+		# Tab 0: Structures / Field Works
+		[
+			["HQ", 210, "1/1", "hq"],
+			["OUTPOST", 100, "", "outpost"],
+			["BARRACKS", 170, "", "barracks"],
+			["FACTORY", 340, "", "factory"],
+			["RESEARCH", 260, "", "research"],
+			["MEDIC TENT", 160, "", "medic"],
+			["MG NEST", 90, "", "nest"],
+		],
+		# Tab 1: Infantry Reinforcements
+		[
+			["RIFLE SQ", 80, "", "rifle"],
+			["SMG SQ", 95, "", "smg"],
+			["AT TEAM", 70, "", "at"],
+			["MORTAR", 110, "", "mortar"],
+			["SNIPER", 85, "", "sniper"],
+			["MEDIC", 50, "", "medic_unit"],
+		],
+		# Tab 2: Armor
+		[
+			["LIGHT TANK", 180, "", "light_tank"],
+			["MED TANK", 260, "", "med_tank"],
+			["HEAVY TANK", 380, "", "heavy_tank"],
+		],
+		# Tab 3: Off-map Support
+		[
+			["SMOKE", 40, "", "smoke"],
+			["MORTAR BARR", 80, "", "mortar_barrage"],
+			["ARTILLERY", 140, "", "artillery"],
+		],
+	]
+	var items: Array = catalog[clampi(_build_tab, 0, catalog.size() - 1)]
+	for it in items:
+		var card := Button.new()
+		card.custom_minimum_size = Vector2(78, 74)
+		var st := UiKit.glass_style(0.84, 5, 1)
+		st.bg_color = Color(0.09, 0.10, 0.11, 0.88)
+		var hov := st.duplicate() as StyleBoxFlat
+		hov.border_color = UiKit.C_ACCENT
+		card.add_theme_stylebox_override("normal", st)
+		card.add_theme_stylebox_override("hover", hov)
+		card.add_theme_stylebox_override("pressed", hov)
+		card.add_theme_stylebox_override("focus", st)
+
+		var cv := VBoxContainer.new()
+		cv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(cv)
+
+		var top := HBoxContainer.new()
+		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var cost_l := UiKit.label(str(it[1]), 11, UiKit.C_TEXT, true)
+		cost_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(cost_l)
+		if String(it[2]) != "":
+			top.add_child(UiKit.label(String(it[2]), 9, UiKit.C_DIM, true))
+		cv.add_child(top)
+
+		var mid := Control.new()
+		mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(mid)
+
+		var nm := UiKit.label(String(it[0]), 9, UiKit.C_TEXT, true)
+		nm.clip_text = true
+		cv.add_child(nm)
+
+		var key_id: String = String(it[3])
+		var label_txt: String = String(it[0])
+		card.pressed.connect(func():
+			if battle != null:
+				if _build_tab == 3 and battle.hud != null and battle.hud.support_panel != null:
+					battle.hud.support_panel.visible = not battle.hud.support_panel.visible
+				elif battle.capture != null and battle.hud != null and battle.hud.capture_ui != null:
+					battle.log_event("Order queued: %s (%s)" % [label_txt, key_id])
+				else:
+					battle.log_event("Tactical request: %s" % label_txt))
+		_build_grid.add_child(card)
+
+
+# ---------------------------------------------------------------- 6. Bottom-Left Direct Control & Squad Card
+
+func _build_bottom_left() -> void:
+	var vb := VBoxContainer.new()
+	vb.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	vb.offset_left = 14
+	vb.offset_top = -245
+	vb.offset_right = 278
+	vb.offset_bottom = -14
+	vb.alignment = BoxContainer.ALIGNMENT_END
+	vb.add_theme_constant_override("separation", 6)
+	add_child(vb)
+
+	# DIRECT CONTROL toggle bar
+	var dc_p := PanelContainer.new()
+	dc_p.add_theme_stylebox_override("panel", UiKit.glass_style(0.78, 6, 1))
+	var dch := HBoxContainer.new()
+	var dcl := UiKit.label("⌖ DIRECT CONTROL", 11, UiKit.C_TEXT, true)
+	dcl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dcl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dch.add_child(dcl)
+	_dc_toggle = CheckButton.new()
+	_dc_toggle.toggled.connect(func(on: bool):
+		if battle == null:
+			return
+		if on:
+			var picked_tank = null
+			for tk in battle.tanks:
+				if tk != null and is_instance_valid(tk) and tk.is_alive() and int(tk.team) == int(battle.player_team):
+					picked_tank = tk
+					break
+			if picked_tank != null:
+				battle.driver.start(picked_tank)
+			elif not battle.selected.is_empty():
+				battle.camera_rig.follow = battle.selected[0]
+				battle.camera_rig.distance = 12.0
+		else:
+			if battle.driver != null and battle.driver.active():
+				battle.driver.stop()
+			battle.camera_rig.follow = null)
+	dch.add_child(_dc_toggle)
+	dc_p.add_child(dch)
+	vb.add_child(dc_p)
+
+	# Selected Squad Card
+	var sq_p := PanelContainer.new()
+	sq_p.add_theme_stylebox_override("panel", UiKit.glass_style(0.80, 10, 1))
+	var sqv := VBoxContainer.new()
+	sqv.add_theme_constant_override("separation", 5)
+	sq_p.add_child(sqv)
+
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 8)
+	_sq_title = UiKit.label("SECTION 1", 12, UiKit.C_TEXT, true)
+	_sq_count = UiKit.label("10 MEN", 11, UiKit.C_DIM, true)
+	_sq_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sq_status = UiKit.label("● READY", 10, UiKit.C_GOOD, true)
+	sh.add_child(_sq_title)
+	sh.add_child(_sq_count)
+	sh.add_child(_sq_status)
+	sqv.add_child(sh)
+
+	var div := ColorRect.new()
+	div.color = UiKit.C_BORDER
+	div.custom_minimum_size = Vector2(0, 1)
+	sqv.add_child(div)
+
+	_sq_roster = VBoxContainer.new()
+	_sq_roster.add_theme_constant_override("separation", 2)
+	sqv.add_child(_sq_roster)
+	vb.add_child(sq_p)
+
+	# + CREATE SQUAD button
+	var create_b := _mini_btn("+ CREATE SQUAD", func():
+		if battle != null:
+			battle.log_event("Select units and press 1-3 to group"))
+	create_b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	vb.add_child(create_b)
+
+
+# ---------------------------------------------------------------- Live Refresh
+
+func _process(delta: float) -> void:
+	if battle == null:
+		return
+	var paused := get_tree().paused
+	_pause_pill.visible = paused
+	_top_pause_btn.text = "RESUME  SPACE" if paused else "PAUSE  SPACE"
+
+	_acc += delta
+	if _acc < 0.2:
+		return
+	_acc = 0.0
+	_refresh()
+
+
+func _refresh() -> void:
+	var team: int = int(battle.player_team)
+	var alive_ally := 0
+	var alive_enemy := 0
+	for u in battle.soldiers:
+		if u != null and is_instance_valid(u) and u.is_alive():
+			if int(u.team) == team:
+				alive_ally += 1
+			else:
+				alive_enemy += 1
+
+	# Tickets & flags
+	if battle.capture != null:
+		var a_vp := int(battle.capture.vp[team])
+		var e_vp := int(battle.capture.vp[1 - team])
+		_tickets_ally.text = str(a_vp)
+		_tickets_enemy.text = str(e_vp)
+		_tickets_bar_ally.custom_minimum_size.x = clampf(float(a_vp) / 500.0 * 88.0, 4.0, 88.0)
+		_tickets_bar_enemy.custom_minimum_size.x = clampf(float(e_vp) / 500.0 * 88.0, 4.0, 88.0)
+		_supply_val.text = str(int(battle.capture.cp[team]))
+		_supply_rate.text = "+%d/MIN" % int(battle.capture.cp_rate(team) * 60.0) if battle.capture.has_method("cp_rate") else "+45/MIN"
+	else:
+		_tickets_ally.text = str(alive_ally * 5)
+		_tickets_enemy.text = str(alive_enemy * 5)
+		_supply_val.text = "840"
+		_supply_rate.text = "+111/MIN"
+
+	_men_val.text = str(alive_ally)
+	_army_val.text = "%d/%d" % [alive_ally, maxi(alive_ally, 60)]
+
+	var sec := int(battle.sim_time) if "sim_time" in battle else 0
+	var time_s := "%02d:%02d" % [sec / 60, sec % 60]
+	_sub_status.text = "%s  |  ⚑ VILLAGE UNHELD  +30%%" % time_s
+
+	# Flag diamonds
+	for c in _flag_row.get_children():
+		c.queue_free()
+	for c in _sector_dots.get_children():
+		c.queue_free()
+	var flags_list: Array = battle.capture.flags if battle.capture != null else []
+	if flags_list.is_empty():
+		for lt in ["A", "B", "C"]:
+			var dv := VBoxContainer.new()
+			dv.alignment = BoxContainer.ALIGNMENT_CENTER
+			var sym := UiKit.label("◇", 13, UiKit.C_ACCENT, true)
+			sym.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var lb := UiKit.label(lt, 9, UiKit.C_DIM, true)
+			lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			dv.add_child(sym)
+			dv.add_child(lb)
+			_flag_row.add_child(dv)
+			_sector_dots.add_child(UiKit.label(lt, 9, UiKit.C_DIM, true))
+	else:
+		for f in flags_list:
+			var col := UiKit.C_GOOD if int(f.owner) == team else (UiKit.C_BAD if int(f.owner) == 1 - team else UiKit.C_ACCENT)
+			var glyph := "◆" if int(f.owner) >= 0 else "◇"
+			var dv := VBoxContainer.new()
+			dv.alignment = BoxContainer.ALIGNMENT_CENTER
+			var sym := UiKit.label(glyph, 13, col, true)
+			sym.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var lb := UiKit.label(str(f.letter), 9, UiKit.C_DIM, true)
+			lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			dv.add_child(sym)
+			dv.add_child(lb)
+			_flag_row.add_child(dv)
+			_sector_dots.add_child(UiKit.label(str(f.letter), 9, col, true))
+
+	# Top-left quick cards for friendly squads/tanks
+	for c in _quick_box.get_children():
+		c.queue_free()
+	var sq_groups := {}
+	for u in battle.soldiers:
+		if u != null and is_instance_valid(u) and u.is_alive() and int(u.team) == team:
+			var sid := int(u.squad_id)
+			if not sq_groups.has(sid):
+				sq_groups[sid] = []
+			(sq_groups[sid] as Array).append(u)
+	var keys := sq_groups.keys()
+	keys.sort()
+	var idx := 1
+	for sid in keys:
+		var members: Array = sq_groups[sid]
+		var qb := Button.new()
+		qb.custom_minimum_size = Vector2(46, 40)
+		qb.add_theme_stylebox_override("normal", UiKit.glass_style(0.82, 4, 1))
+		var hov := UiKit.glass_style(0.95, 4, 1)
+		hov.border_color = UiKit.C_ACCENT
+		qb.add_theme_stylebox_override("hover", hov)
+		qb.text = "%d\n%d" % [idx, members.size()]
+		qb.add_theme_font_override("font", UiKit.mono())
+		qb.add_theme_font_size_override("font_size", 10)
+		qb.add_theme_color_override("font_color", UiKit.C_TEXT)
+		var captured_members := members
+		qb.pressed.connect(func():
+			battle.selected = captured_members.duplicate())
+		_quick_box.add_child(qb)
+		idx += 1
+
+	# Bottom-left selected squad roster
+	for c in _sq_roster.get_children():
+		c.queue_free()
+	var show_units: Array = battle.selected if not battle.selected.is_empty() else (sq_groups[keys[0]] if not keys.is_empty() else [])
+	_sq_title.text = "SECTION %d" % (int(show_units[0].squad_id) + 1 if not show_units.is_empty() else 1)
+	_sq_count.text = "%d MEN" % show_units.size()
+	var moving := false
+	for u in show_units:
+		if u != null and is_instance_valid(u) and u.is_alive() and u.velocity.length() > 0.3:
+			moving = true
+			break
+	_sq_status.text = "● TO COVER" if moving else "● READY"
+	_sq_status.add_theme_color_override("font_color", UiKit.C_GOOD if moving else UiKit.C_ACCENT)
+	for i in range(mini(show_units.size(), 6)):
+		var u = show_units[i]
+		if u == null or not is_instance_valid(u):
+			continue
+		var r := HBoxContainer.new()
+		var nm_str: String = str(u.soldier_name) if "soldier_name" in u and str(u.soldier_name) != "" else ("PVT SOLDIER %d" % (i + 1))
+		var nl := UiKit.label(nm_str.to_upper(), 11, UiKit.C_TEXT if u.is_alive() else UiKit.C_BAD, true)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(nl)
+		var hp_f := clampf(float(u.hp) / 100.0, 0.0, 1.0) if "hp" in u else 1.0
+		var bar := ColorRect.new()
+		bar.color = UiKit.C_GOOD if hp_f > 0.5 else (UiKit.C_ACCENT if hp_f > 0.25 else UiKit.C_BAD)
+		bar.custom_minimum_size = Vector2(maxf(4.0, 26.0 * hp_f), 6)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		r.add_child(bar)
+		_sq_roster.add_child(r)

@@ -3,10 +3,11 @@ extends Node3D
 ## Zoomed right in (down to ~3 m) it flattens to eye level, and it can follow one man.
 ## Keeps working while the game is paused.
 
+@export var diorama_fov := 25.0
 var cam: Camera3D
 var yaw := 45.0
-var pitch := 55.0
-var distance := 40.0
+var pitch := 39.0
+var distance := 95.0
 var terrain = null
 ## Slow circle around the map (the battle behind the main menu).
 var orbit := false
@@ -68,7 +69,7 @@ func end_drive() -> void:
 		yaw = drive_yaw
 	drive = null
 	sight = false
-	cam.fov = 35.0
+	cam.fov = diorama_fov
 	distance = maxf(distance, 30.0)
 	_update_cam()
 
@@ -76,7 +77,7 @@ func end_drive() -> void:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	cam = Camera3D.new()
-	cam.fov = 35.0
+	cam.fov = diorama_fov
 	cam.far = 3200.0
 	add_child(cam)
 	cam.current = true

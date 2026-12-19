@@ -17,6 +17,7 @@ var capture_ui: CaptureUi
 var cards: UnitCards
 var tank_panel: TankPanel
 var support_panel: SupportPanel
+var diorama_hud: DioramaHud
 var _flash_left := 0.0
 var _dim: ColorRect
 var _pause_menu: PanelContainer
@@ -31,11 +32,13 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mono = UiKit.mono()
 	help_label = _label(14)
-	help_label.visible = bool(Settings.game["show_help"])
+	help_label.visible = false
 	pause_label = _label(22)
 	pause_label.visible = false
 	info_label = _label(14)
+	info_label.visible = false
 	log_label = _label(13)
+	log_label.visible = false
 	end_label = _label(30)
 	end_label.visible = false
 	flash_label = _label(26)
@@ -57,6 +60,9 @@ func _ready() -> void:
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_dim.visible = false
 	add_child(_dim)
+	diorama_hud = DioramaHud.new()
+	diorama_hud.battle = battle
+	add_child(diorama_hud)
 	_build_help()
 	Settings.changed.connect(_on_settings)
 

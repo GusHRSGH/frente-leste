@@ -4,7 +4,7 @@ extends Control
 ## now, and where the camera looks. Click or drag on it to move the camera.
 ## North is up: x grows to the right, z grows downward.
 
-const SIZE := 230.0
+const SIZE := 152.0
 const RES := 160  # pixels of the ground picture per side
 
 var battle
@@ -62,7 +62,11 @@ func _to_world(m: Vector2) -> Vector3:
 
 func _process(_delta: float) -> void:
 	var vs := get_viewport_rect().size
-	position = Vector2(vs.x - SIZE - 14.0, vs.y - SIZE - 14.0)
+	# Upper-right tilted 45° isometric diamond matching the telephoto board angle
+	pivot_offset = Vector2(SIZE * 0.5, SIZE * 0.5)
+	rotation = deg_to_rad(45.0)
+	scale = Vector2(0.95, 0.95)
+	position = Vector2(vs.x - SIZE - 62.0, 96.0)
 	queue_redraw()
 
 

@@ -297,9 +297,13 @@ func _ready() -> void:
 	overlay.battle = self
 	add_child(overlay)
 	if not background:
+		var fow := FowOverlay.new()
+		world_root.add_child(fow)
+		fow.setup(self)
 		minimap = Minimap.new(self)
 		hud.add_child(minimap)
 		hud.cards = UnitCards.new(self)
+		hud.cards.visible = false
 		hud.add_child(hud.cards)
 		hud.tank_panel = TankPanel.new(self)
 		hud.add_child(hud.tank_panel)
