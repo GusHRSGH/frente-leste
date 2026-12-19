@@ -48,7 +48,8 @@ var K := 1.0  # area relative to the 300 m map
 
 
 func build(parent: Node3D, terrain, weather_preset: int, fx) -> void:
-	_rng.seed = 4141
+	var map_seed := int(terrain.layout.get("seed", 4141))
+	_rng = WorldSeed.new(map_seed).sub("decoration")
 	H = terrain.HALF
 	K = (H / 150.0) * (H / 150.0)
 	var root := Node3D.new()
@@ -81,7 +82,7 @@ func _tuft_mesh(h: float) -> ArrayMesh:
 	return st.commit()
 
 
-func _multimesh(root: Node3D, mesh: Mesh, mat: Material, xforms: Array, colors: Array, shadows := false) -> void:
+func _multimesh(root: Node3D, mesh: Mesh, mat: Material, xforms: Array, colors: Array, shadows := false, vis_end := 0.0) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -94,10 +95,17 @@ func _multimesh(root: Node3D, mesh: Mesh, mat: Material, xforms: Array, colors: 
 	mi.multimesh = mm
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if vis_end > 0.0:
+		mi.visibility_range_end = vis_end
 	root.add_child(mi)
 
 
 func _open_ground(terrain, x: float, z: float) -> bool:
+	if terrain.zone_map != null:
+		var zn: int = terrain.zone_map.zone_at(x, z)
+		if zn == ZoneMap.Zone.ROAD or zn == ZoneMap.Zone.VILLAGE_CORE or zn == ZoneMap.Zone.FARMSTEAD or zn == ZoneMap.Zone.FIELD or zn == ZoneMap.Zone.OBJECTIVE or zn == ZoneMap.Zone.TRENCH:
+			return false
+		return terrain.zone_at(x, z) == ""
 	if absf(z) < 5.0:
 		return false  # the road
 	if Vector2(x, z).length() < 30.0:
@@ -116,7 +124,12 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 		var x := _rng.randf_range(-H + 2.0, H - 2.0)
 		var z := _rng.randf_range(-H + 2.0, H - 2.0)
 		var zone: String = terrain.zone_at(x, z)
-		if zone == "field" or absf(z) < 4.0:
+		if zone == "field":
+			continue
+		if terrain.zone_map != null:
+			if terrain.zone_map.zone_at(x, z) == ZoneMap.Zone.ROAD:
+				continue
+		elif absf(z) < 4.0:
 			continue
 		if zone == "wood" and _rng.randf() < 0.5:
 			continue
@@ -125,7 +138,7 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 		var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.8, 1.3), s))
 		xforms.append(Transform3D(b, Vector3(x, y - 0.03, z)))
 		colors.append(green.lerp(dry, _rng.randf() * 0.6))
-	_multimesh(root, _tuft_mesh(0.42), sway_material(0.35 if windy else 0.16, 0.0, wet), xforms, colors)
+	_multimesh(root, _tuft_mesh(0.42), sway_material(0.35 if windy else 0.16, 0.0, wet), xforms, colors, false, 110.0)
 
 
 func _flowers(root: Node3D, terrain, preset: int) -> void:
@@ -136,7 +149,7 @@ func _flowers(root: Node3D, terrain, preset: int) -> void:
 	var xforms: Array = []
 	var colors: Array = []
 	var palette := [Color(0.85, 0.82, 0.7), Color(0.85, 0.75, 0.2), Color(0.55, 0.35, 0.7), Color(0.8, 0.25, 0.2)]
-	for patch in range(int(60 * K)):
+	for patch in range(int(60 * minf(K, 2.6))):
 		var cx := _rng.randf_range(-H + 10.0, H - 10.0)
 		var cz := _rng.randf_range(-H + 10.0, H - 10.0)
 		if not _open_ground(terrain, cx, cz):
@@ -151,7 +164,7 @@ func _flowers(root: Node3D, terrain, preset: int) -> void:
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.roughness = 1.0
-	_multimesh(root, bm, m, xforms, colors)
+	_multimesh(root, bm, m, xforms, colors, false, 115.0)
 
 
 func _stones(root: Node3D, terrain) -> void:
@@ -162,10 +175,10 @@ func _stones(root: Node3D, terrain) -> void:
 	sm.rings = 2
 	var xforms: Array = []
 	var colors: Array = []
-	for i in range(int(500 * K)):
+	for i in range(int(500 * minf(K, 2.4))):
 		var x := _rng.randf_range(-H + 2.0, H - 2.0)
 		var z := _rng.randf_range(-H + 2.0, H - 2.0)
-		if absf(z) < 5.0 or terrain.zone_at(x, z) == "field":
+		if not _open_ground(terrain, x, z):
 			continue
 		var y: float = terrain.height_at(x, z)
 		var s := _rng.randf_range(0.4, 1.1)
@@ -176,7 +189,7 @@ func _stones(root: Node3D, terrain) -> void:
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.roughness = 0.95
-	_multimesh(root, sm, m, xforms, colors, true)
+	_multimesh(root, sm, m, xforms, colors, true, 130.0)
 
 
 func _shrubs(root: Node3D, terrain, windy: bool, wet: bool) -> void:
@@ -187,7 +200,7 @@ func _shrubs(root: Node3D, terrain, windy: bool, wet: bool) -> void:
 	sm.rings = 3
 	var xforms: Array = []
 	var colors: Array = []
-	for i in range(int(260 * K)):
+	for i in range(int(260 * minf(K, 2.5))):
 		var x := _rng.randf_range(-H + 5.0, H - 5.0)
 		var z := _rng.randf_range(-H + 5.0, H - 5.0)
 		if not _open_ground(terrain, x, z):
@@ -196,7 +209,7 @@ func _shrubs(root: Node3D, terrain, windy: bool, wet: bool) -> void:
 		var s := _rng.randf_range(0.6, 1.2)
 		xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * 0.8, s)), Vector3(x, y + 0.15, z)))
 		colors.append(Color(0.14, 0.2, 0.09).lerp(Color(0.22, 0.24, 0.12), _rng.randf()))
-	_multimesh(root, sm, sway_material(0.12 if windy else 0.05, 0.35, wet), xforms, colors, true)
+	_multimesh(root, sm, sway_material(0.12 if windy else 0.05, 0.35, wet), xforms, colors, true, 155.0)
 
 
 ## Burning villages and wrecks beyond the map: the war goes on around this field.

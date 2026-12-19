@@ -6,8 +6,8 @@ description: Regras obrigatórias de entrega, validação visual, assets 3D e Gi
 
 1. **Idioma e estilo:** Responder sempre em **PT-BR**, de forma direta e prática. O usuário não programa; o agente executa, valida e entrega pronto.
 2. **Validação visual obrigatória (Godot 4.3):** Após qualquer alteração visual, de modelo 3D, textura ou mapa, rodar o Godot 4.3 no renderizador GPU real, verificar ausência de erros de script/shader e **incluir prints no chat** para o usuário validar.
-3. **Build `.exe` + `.zip` sempre atualizado:** Ao final de toda entrega/marco, exportar o executável Windows (`build/FrenteLeste.exe`) e atualizar `build/FrenteLeste.zip`.
-   - Antes de exportar, verificar se `FrenteLeste.exe` está aberto (`Get-Process -Name "FrenteLeste"`). Se estiver travado, exportar como `build/FrenteLeste_Novo.exe` e compactar em `build/FrenteLeste.zip`.
+3. **Build único (`build/FrenteLeste.exe`):** Ao final de toda entrega/marco, exportar **apenas 1 executável** Windows em `build/FrenteLeste.exe` e manter a pasta `build/` limpa (sem zips antigos nem pastas sobrando, mantendo apenas `.gdignore` e `FrenteLeste.exe`).
+   - Antes de exportar, verificar se `FrenteLeste.exe` está aberto (`Get-Process -Name "FrenteLeste"`). Se estiver travado, avisar o usuário ou encerrar/substituir conforme apropriado.
 4. **Subir no GitHub em toda atualização:** Após validar e gerar o build, commitar todas as mudanças limpas (respeitando `.gitignore`, sem subir `build/` nem `.godot/`) e executar `git push origin master` para `https://github.com/GusHRSGH/frente-leste.git`.
 5. **Modelos 3D da IA (TRELLIS 2):**
    - Nunca manter modelos antigos/MakeHuman ativos quando houver um modelo gerado pela IA para aquele soldado/prop.

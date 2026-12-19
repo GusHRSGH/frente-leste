@@ -41,8 +41,8 @@ const THIGH := 0.43
 const SHIN := 0.41
 
 ## Distances (m) at which the detail drops; animation is updated less often further away.
-const LOD_NEAR := 16.0
-const LOD_MID := 60.0
+const LOD_NEAR := 28.0
+const LOD_MID := 80.0
 ## 1 normally; below 1 at low soldier detail (LOD distances shrink).
 var _lod_k := 1.0
 
@@ -138,11 +138,18 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		_parent.append(table[i][1])
 	skel.reset_bone_poses()
 	var mat := BodyMesh.material()
-	# "Detalhado": the Blender body (MakeHuman base, our uniform) close up, when one fits.
+	# HQ AI soldier meshes: full 22k-tri at LOD0 (<28m) and lightweight 3k-tri LOD1 at mid-range (28-80m).
 	var hq_body: ArrayMesh = null
+	var hq_lod1: ArrayMesh = null
 	var hid := BodyMesh.hq_id(look)
-	if hid != "" and (WeaponMesh.detail() == 2 or OS.get_cmdline_user_args().has("--hq-body")):
-		hq_body = BodyMesh.hq_body(hid)
+	var det := WeaponMesh.detail()
+	var force_hq := OS.get_cmdline_user_args().has("--hq-body")
+	if hid != "" and (det >= 1 or force_hq):
+		hq_lod1 = BodyMesh.hq_body_lod1(hid)
+		if det >= 2 or force_hq:
+			hq_body = BodyMesh.hq_body(hid)
+		else:
+			hq_body = hq_lod1
 	for l in range(3):
 		var mi := MeshInstance3D.new()
 		mi.mesh = BodyMesh.mesh_for(look, faction, l)
@@ -150,6 +157,10 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		mi.material_override = mat
 		if l == 0 and hq_body != null:
 			mi.mesh = hq_body
+			mi.material_override = null
+			mi.set_meta("hq", true)
+		elif l == 1 and hq_lod1 != null:
+			mi.mesh = hq_lod1
 			mi.material_override = null
 			mi.set_meta("hq", true)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

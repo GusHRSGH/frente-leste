@@ -245,9 +245,16 @@ func _ready() -> void:
 		if map_def.get("forest", false):
 			var fb := ForestBuild.new()
 			fb.build(structures, terrain, grid, map_def, map_seed)
-			log_event("Map: generated forest, seed %d (%d trees)" % [map_seed, fb.trees_made])
+			log_event("Mapa: floresta %dm, seed %d (%d arvores) [F3 debug zonas]" % [int(MAP_HALF * 2.0), int(map_def.get("seed", map_seed)), fb.trees_made])
 		else:
-			log_event("Map: generated village, seed %d (%d buildings and fences)" % [map_seed, structures.buildings.size()])
+			log_event("Mapa: vila %dm, seed %d (%d estruturas) [F3 debug zonas]" % [int(MAP_HALF * 2.0), int(map_def.get("seed", map_seed)), structures.buildings.size()])
+		if map_def.has("validation"):
+			var val: Dictionary = map_def["validation"]
+			print("[MapValidator] id=%s seed=%d size=%dm ok=%s attempts=%d fixes=%d stats=%s" % [
+				map_id, int(map_def.get("seed", map_seed)), int(MAP_HALF * 2.0),
+				str(val.get("ok", false)), int(val.get("attempt", 1)),
+				(val.get("fixes", []) as Array).size(), str(val.get("stats", {}))
+			])
 	vgrid = _build_vehicle_grid()
 	grid.apply_terrain(terrain)
 	units_root = Node3D.new()

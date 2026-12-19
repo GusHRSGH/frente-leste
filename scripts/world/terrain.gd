@@ -42,6 +42,7 @@ var SWAMPS: Array = []
 var THICKETS: Array = []
 var RIDGE_X := 95.0
 var layout: Dictionary = {}
+var zone_map: ZoneMap = null
 
 var heights := PackedFloat32Array()
 var craters: Array = []
@@ -103,6 +104,7 @@ func configure(map: Dictionary) -> void:
 	ORCHARDS = map.get("orchards", [])
 	ROADS = map.get("roads", [])
 	FOREST = bool(map.get("forest", false))
+	zone_map = map.get("zone_map", null)
 	CLEARINGS = map.get("clearings", [])
 	MEADOWS = map.get("meadows", [])
 	SWAMPS = map.get("swamps", [])
@@ -554,11 +556,20 @@ func _color(x: float, z: float) -> Color:
 	elif zone == "swamp":
 		var wet := swamp_depth(x, z)
 		c = Color(0.21, 0.23, 0.1).lerp(Color(0.1, 0.12, 0.07), wet * (0.6 + 0.4 * n))
-	var flat_d := Vector2(x, z).length()
-	if flat_d < 40.0 and not FOREST:
-		c = c.lerp(C_MUD, clampf((40.0 - flat_d) / 8.0, 0.0, 1.0))
-	if absf(z) < 2.2:
-		c = C_ROAD
+	if zone_map != null:
+		var zn := zone_map.zone_at(x, z)
+		if zn == ZoneMap.Zone.VILLAGE_CORE or zn == ZoneMap.Zone.FARMSTEAD:
+			c = c.lerp(C_MUD, 0.45)
+		elif zn == ZoneMap.Zone.MILITARY or zn == ZoneMap.Zone.TRENCH:
+			c = c.lerp(Color(0.24, 0.2, 0.14), 0.55)
+		elif zn == ZoneMap.Zone.ROAD:
+			c = C_ROAD.lerp(C_MUD, 0.25 + 0.2 * n)
+	else:
+		var flat_d := Vector2(x, z).length()
+		if flat_d < 40.0 and not FOREST:
+			c = c.lerp(C_MUD, clampf((40.0 - flat_d) / 8.0, 0.0, 1.0))
+		if absf(z) < 2.2:
+			c = C_ROAD
 	for r in ROADS:
 		if r.has_point(Vector2(x, z)):
 			c = C_ROAD.lerp(C_MUD, 0.3 + 0.2 * n)
@@ -575,7 +586,11 @@ func _color(x: float, z: float) -> Color:
 
 
 func _zone_uv(x: float, z: float) -> Vector2:
-	var road_w := 1.0 if absf(z) < 2.2 else 0.0
+	var road_w := 0.0
+	if zone_map == null and absf(z) < 2.2:
+		road_w = 1.0
+	elif zone_map != null and zone_map.zone_at(x, z) == ZoneMap.Zone.ROAD:
+		road_w = 1.0
 	for r in ROADS:
 		if r.has_point(Vector2(x, z)):
 			road_w = 1.0
@@ -585,6 +600,12 @@ func _zone_uv(x: float, z: float) -> Vector2:
 		mud_w = clampf(0.45 + swamp_depth(x, z) * 0.55, 0.0, 1.0)
 	elif _in_trench(x, z) or _ravine_dist(x, z) < RAVINE_HALF_W - 2.0:
 		mud_w = 0.7
+	elif zone_map != null:
+		var zn := zone_map.zone_at(x, z)
+		if zn == ZoneMap.Zone.VILLAGE_CORE:
+			mud_w = 0.45
+		elif zn == ZoneMap.Zone.FARMSTEAD or zn == ZoneMap.Zone.MILITARY:
+			mud_w = 0.32
 	elif Vector2(x, z).length() < 40.0 and not FOREST:
 		mud_w = clampf((40.0 - Vector2(x, z).length()) / 8.0, 0.0, 0.6)
 	return Vector2(road_w, mud_w)
@@ -592,6 +613,8 @@ func _zone_uv(x: float, z: float) -> Vector2:
 
 func _zone_uv2(x: float, z: float) -> Vector2:
 	var rub := 0.0
+	if zone_map != null and zone_map.zone_at(x, z) == ZoneMap.Zone.MILITARY:
+		rub = 0.35
 	for cr in _craters_near(x, z):
 		if Vector2(x, z).distance_to(cr[0]) < float(cr[1]) + 0.8:
 			rub = 0.85

@@ -210,6 +210,21 @@ static func hq_body(id: String) -> ArrayMesh:
 	return out
 
 
+## Lightweight (~3k tris) rigged LOD1 version of the AI soldier body for mid-range RTS distances.
+static func hq_body_lod1(id: String) -> ArrayMesh:
+	var key := id + "_lod1"
+	if _hq_cache.has(key):
+		return _hq_cache[key]
+	var path := HQ_DIR + key + ".glb"
+	var out: ArrayMesh = null
+	if ResourceLoader.exists(path):
+		var ps: PackedScene = load(path)
+		if ps != null:
+			out = _merge_skinned(ps.instantiate())
+	_hq_cache[key] = out
+	return out
+
+
 static func _merge_skinned(root: Node) -> ArrayMesh:
 	var ours := {}
 	var t := bone_table()
@@ -248,8 +263,12 @@ static func _merge_skinned(root: Node) -> ArrayMesh:
 			# The kit is one mesh coloured per vertex (tools/blender/gear_lib.py).
 			if sm is BaseMaterial3D and arr[Mesh.ARRAY_COLOR] != null:
 				sm = sm.duplicate()
-				(sm as BaseMaterial3D).vertex_color_use_as_albedo = true
-				(sm as BaseMaterial3D).vertex_color_is_srgb = false  # glTF colours are linear
+				var bm := sm as BaseMaterial3D
+				bm.vertex_color_use_as_albedo = true
+				bm.vertex_color_is_srgb = false  # glTF colours are linear
+				bm.cull_mode = BaseMaterial3D.CULL_BACK
+				bm.roughness = 0.88
+				bm.metallic = 0.04
 			elif sm is BaseMaterial3D:
 				# Cloth is seen from inside at hems and cuffs.
 				sm = sm.duplicate()

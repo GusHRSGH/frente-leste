@@ -1,18 +1,17 @@
 class_name UkrVillageGen
 extends RefCounted
-## A new Ukrainian village every battle (400 x 400 m). Like the real ones it is a street
-## village: one long dirt street with farmsteads on both sides, each a whitewashed khata
-## behind its wattle fence, a granary, a barn, haystacks and a cherry orchard at the back.
-## The square in the middle has the wooden church and the village council; a side lane
-## runs from the kolkhoz in the south, across the ravine, to a lone farm in the north.
-## Each side dug a trench line on its ridge.
-##
-## Only the western half is generated; the eastern half is its mirror image, so the map
-## is always fair, whatever the dice gave.
+## Rural Ukrainian Eastern Front 1941 village (600 x 600 m, deterministic by master seed).
+## Uses independent subsystem sub-seeds (WorldSeed), conceptual zones (ZoneMap),
+## spatial hierarchy (terrain -> zones -> roads -> buildings -> military -> spawns ->
+## fields/forests -> vegetation -> props -> validation) and controlled natural asymmetry
+## on top of a balanced West-East tactical frontline.
 
-const HALF := 200.0
+const HALF := 300.0
+const RIDGE_X := 195.0
+const SPAWN_X := 274.0
 
-var rng := RandomNumberGenerator.new()
+var ws: WorldSeed
+var zmap: ZoneMap
 var plan: Array = []
 var flats: Array = []
 var fields: Array = []
@@ -21,41 +20,76 @@ var orchards: Array = []
 var woods: Array = []
 var trenches: Array = []
 var roads: Array = []
+var _flag_a := Vector2(-188.0, -162.0)
+var _flag_b := Vector2(-148.0, 168.0)
 
 
 static func make(seed_v: int) -> Dictionary:
-	var g := UkrVillageGen.new()
-	return g._make(seed_v)
+	return MapValidator.generate_validated(seed_v, func(s: int) -> Dictionary:
+		var g := UkrVillageGen.new()
+		return g._make(s)
+	)
 
 
 func _make(seed_v: int) -> Dictionary:
-	rng.seed = seed_v
-	var lane_x := -float(rng.randi_range(56, 70)) - 0.5
-	_street(lane_x)
-	_lane(lane_x)
-	_kolkhoz()
-	_khutir()
-	_defences()
-	_fields_and_woods(lane_x)
-	_mirror_all()
-	_square()
+	ws = WorldSeed.new(seed_v)
+	zmap = ZoneMap.new(HALF)
+
+	var rng_zones := ws.sub("zones")
+	var rng_roads := ws.sub("roads")
+	var rng_terr := ws.sub("terrain")
+
+	# 1. Macro layout & road offsets (different seeds shift macrostructure meaningfully)
+	var road_z := float(rng_roads.randi_range(-12, 12))
+	var lane_x := -float(rng_roads.randi_range(84, 112)) - 0.5
+	var outer_lane_x := -float(rng_roads.randi_range(172, 198)) - 0.5
+	_flag_a = Vector2(outer_lane_x, -float(rng_zones.randi_range(150, 174)))
+	_flag_b = Vector2(lane_x - float(rng_zones.randi_range(26, 48)), float(rng_zones.randi_range(154, 178)))
+
+	# 2. Paint macro conceptual zones (Spawns, Corridors, Roads, Village Core, Objectives)
+	_paint_macro_zones(road_z, lane_x, outer_lane_x)
+
+	# 3. Roads & Street Farmsteads (Buildings subsystem)
+	_street(road_z, lane_x)
+	_lane(road_z, lane_x)
+	_outer_track(road_z, outer_lane_x)
+
+	# 4. Landmarks & Objectives
+	_kolkhoz(_flag_a)
+	_khutir(_flag_b)
+
+	# 5. Military Positions & Trenches (Military subsystem)
+	_defences(road_z)
+
+	# 6. Fields, Groves & Forest Borders (Vegetation subsystem)
+	_fields_and_woods(road_z, lane_x, outer_lane_x)
+
+	# 7. Balanced tactical mirror + natural organic asymmetry on eastern half
+	_mirror_with_asymmetry(road_z)
+
+	# 8. Central Village Square (Objective C)
+	_square(road_z)
+
+	# 9. Natural ravine across northern/southern approach (Terrain subsystem)
+	var rav_y := -88.0 + rng_terr.randf_range(-14.0, 14.0)
 	var ravine: Array = []
 	var x := -HALF
 	while x <= 0.01:
-		ravine.append(Vector2(x, -62.0 + rng.randf_range(-7.0, 7.0)))
+		ravine.append(Vector2(x, rav_y + rng_terr.randf_range(-11.0, 11.0)))
 		x += 50.0
 	var rav_full: Array = ravine.duplicate()
 	for i in range(ravine.size() - 2, -1, -1):
-		rav_full.append(Vector2(-ravine[i].x, ravine[i].y))
+		rav_full.append(Vector2(-ravine[i].x, ravine[i].y + rng_terr.randf_range(-4.0, 4.0)))
+
 	return {
 		"id": "ukr_village",
 		"kind": "generated",
 		"seed": seed_v,
-		"name": "Ukrainian village (400 m, random)",
+		"name": "Vila Ucraniana (600 m, procedural)",
 		"half": HALF,
-		"ridge_x": 125.0,
-		"spawn_x": 182.0,
-		"lanes": [-70.0, 0.0, 70.0],
+		"ridge_x": RIDGE_X,
+		"spawn_x": SPAWN_X,
+		"lanes": [-115.0, road_z, 115.0],
 		"ravine": rav_full,
 		"fields": fields,
 		"sunflowers": sunflowers,
@@ -64,223 +98,347 @@ func _make(seed_v: int) -> Dictionary:
 		"roads": roads,
 		"trenches": trenches,
 		"farms": [],
-		"flats": [[Vector2(0, 0), 41.0]] + flats,
-		"crater_x": Vector2(18, 170),
+		"flats": [[Vector2(0.0, road_z), 46.0]] + flats,
+		"crater_x": Vector2(24.0, 245.0),
 		"wrecks": [],
 		"plan": plan,
-		"flags": [["A", Vector2(-130, -114)], ["B", Vector2(-97, 124)], ["C", Vector2(0, 7)],
-			["D", Vector2(97, 124)], ["E", Vector2(130, -114)]],
+		"zone_map": zmap,
+		"flags": [
+			["A", _flag_a],
+			["B", _flag_b],
+			["C", Vector2(0.0, road_z + 7.0)],
+			["D", Vector2(-_flag_b.x, _flag_b.y)],
+			["E", Vector2(-_flag_a.x, _flag_a.y)],
+		],
 	}
 
 
-# ---------------------------------------------------------------- the street
+func _paint_macro_zones(road_z: float, lane_x: float, outer_lane_x: float) -> void:
+	# Spawns (West & East)
+	zmap.paint_rect(Rect2(-HALF, -160.0, 46.0, 320.0), ZoneMap.Zone.SPAWN, "Spawn Oeste")
+	zmap.paint_rect(Rect2(HALF - 46.0, -160.0, 46.0, 320.0), ZoneMap.Zone.SPAWN, "Spawn Leste")
+	# Tank & infantry movement corridors
+	zmap.paint_rect(Rect2(-SPAWN_X, -121.0, SPAWN_X * 2.0, 12.0), ZoneMap.Zone.CORRIDOR, "Corredor Sul")
+	zmap.paint_rect(Rect2(-SPAWN_X, 109.0, SPAWN_X * 2.0, 12.0), ZoneMap.Zone.CORRIDOR, "Corredor Norte")
+	# Village core & periphery
+	zmap.paint_circle(Vector2(0.0, road_z), 46.0, ZoneMap.Zone.VILLAGE_CORE, "Praca Central")
+	zmap.paint_rect(Rect2(-178.0, road_z - 52.0, 356.0, 104.0), ZoneMap.Zone.PERIPHERY, "Periferia da Vila")
+	# Main road & side roads
+	zmap.paint_rect(Rect2(-HALF + 10.0, road_z - 3.5, (HALF - 10.0) * 2.0, 7.0), ZoneMap.Zone.ROAD, "Estrada Principal")
+	zmap.paint_rect(Rect2(lane_x - 3.0, -172.0, 6.0, 344.0), ZoneMap.Zone.ROAD, "Rua Transversal O")
+	zmap.paint_rect(Rect2(-lane_x - 3.0, -172.0, 6.0, 344.0), ZoneMap.Zone.ROAD, "Rua Transversal L")
+	zmap.paint_rect(Rect2(outer_lane_x - 2.5, -175.0, 5.0, 185.0), ZoneMap.Zone.ROAD, "Estrada Kolkhoz O")
+	zmap.paint_rect(Rect2(-outer_lane_x - 2.5, -175.0, 5.0, 185.0), ZoneMap.Zone.ROAD, "Estrada Kolkhoz L")
+	# Objectives
+	zmap.paint_circle(_flag_a, 24.0, ZoneMap.Zone.OBJECTIVE, "Obj A Kolkhoz")
+	zmap.paint_circle(_flag_b, 22.0, ZoneMap.Zone.OBJECTIVE, "Obj B Khutir")
+	zmap.paint_circle(Vector2(0.0, road_z + 7.0), 26.0, ZoneMap.Zone.OBJECTIVE, "Obj C Praca")
+	zmap.paint_circle(Vector2(-_flag_b.x, _flag_b.y), 22.0, ZoneMap.Zone.OBJECTIVE, "Obj D Khutir")
+	zmap.paint_circle(Vector2(-_flag_a.x, _flag_a.y), 24.0, ZoneMap.Zone.OBJECTIVE, "Obj E Kolkhoz")
 
-func _street(lane_x: float) -> void:
+
+# ---------------------------------------------------------------- street & farmsteads
+
+func _street(road_z: float, lane_x: float) -> void:
+	var rng := ws.sub("buildings")
+	roads.append(Rect2(-HALF + 12.0, road_z - 3.2, (HALF - 12.0) * 2.0, 6.4))
 	for s in [-1.0, 1.0]:
-		var x1 := -15.5
-		while x1 > -122.0:
-			var pw := float(rng.randi_range(20, 27))
+		var x1 := -20.5
+		while x1 > -170.0:
+			var pw := float(rng.randi_range(22, 29))
 			var x0 := x1 - pw
-			# Leave the side lane free.
-			if x0 < lane_x + 4.0 and x1 > lane_x - 4.0:
-				x1 = floorf(lane_x - 4.5)
+			if x0 < lane_x + 5.0 and x1 > lane_x - 5.0:
+				x1 = floorf(lane_x - 5.5)
 				continue
-			if x0 < -128.0:
+			if x0 < -176.0:
 				break
-			_plot(x0, x1, s)
+			_plot(x0, x1, road_z, s)
 			x1 = x0
-	roads.append(Rect2(-130.0, -3.0, 260.0, 6.0))
 
 
-## One farmstead between x0 and x1 on side s (-1 north of the street, +1 south).
-func _plot(x0: float, x1: float, s: float) -> void:
-	var depth := float(rng.randi_range(34, 42))
-	var front := s * 5.5
-	var back := s * (4.0 + depth)
-	var roll := rng.randf()
-	var kind := "home" if roll < 0.7 else ("ruin" if roll < 0.88 else "empty")
-	var hw := 11 if rng.randf() < 0.6 else 9
-	var hcx := floorf((x0 + x1) * 0.5 + rng.randf_range(-2.0, 2.0))
-	var hcz := s * float(rng.randi_range(11, 13))
+## One coherent rural property: house -> yard -> fence/gate -> granary/barn -> props -> orchard.
+func _plot(x0: float, x1: float, road_z: float, s: float) -> void:
+	var rng_b := ws.sub("buildings")
+	var rng_p := ws.sub("props")
+	var rng_v := ws.sub("vegetation")
+
+	var depth := float(rng_b.randi_range(36, 46))
+	var front := road_z + s * 6.0
+	var back := road_z + s * (5.0 + depth)
+	var plot_rect := Rect2(x0, minf(front, back), x1 - x0, absf(back - front))
+	zmap.paint_rect(plot_rect, ZoneMap.Zone.FARMSTEAD, "Propriedade")
+
+	var roll := rng_b.randf()
+	var kind := "home" if roll < 0.72 else ("ruin" if roll < 0.88 else "empty")
+	var hw := 11 if rng_b.randf() < 0.6 else 9
+	var hcx := floorf((x0 + x1) * 0.5 + rng_b.randf_range(-2.2, 2.2))
+	var hcz := road_z + s * float(rng_b.randi_range(12, 14))
 	var door := "n" if s > 0.0 else "s"
-	var gate_x := hcx + 0.5 + rng.randf_range(-3.0, 3.0)
+	var gate_x := hcx + 0.5 + rng_b.randf_range(-3.0, 3.0)
+
 	if kind != "empty":
+		var hrect := Rect2(hcx - hw * 0.5, hcz - 3.5, hw, 7.0)
+		zmap.reserve_rect(hrect, "building", 1.0)
 		plan.append({"t": "khata", "c": Vector2(hcx, hcz), "w": hw, "d": 7, "door": door, "ruined": kind == "ruin"})
-		flats.append([Vector2(hcx, hcz + s * 6.0), 13.0])
-	# Fences: front along the street with a gate, the side, sometimes the back.
-	var fkind := "plank" if rng.randf() < 0.18 else "wattle"
+		flats.append([Vector2(hcx, hcz + s * 6.0), 14.0])
+
+	# Fences with access gate facing road
+	var fkind := "plank" if rng_p.randf() < 0.22 else "wattle"
 	plan.append({"t": "fence", "a": Vector2(x0 + 0.5, front), "b": Vector2(x1 - 0.5, front), "kind": fkind,
-		"gaps": [[gate_x - 1.6, gate_x + 1.6]] + ([[x0 + 1.0, x0 + 4.0]] if kind == "ruin" else [])})
+		"gaps": [[gate_x - 1.7, gate_x + 1.7]] + ([[x0 + 1.0, x0 + 4.2]] if kind == "ruin" else [])})
 	var side_gaps: Array = []
-	if rng.randf() < 0.5:
-		var gz := s * rng.randf_range(16.0, 26.0)
-		side_gaps.append([minf(gz, gz + s * 3.0) , maxf(gz, gz + s * 3.0)])
+	if rng_p.randf() < 0.55:
+		var gz := road_z + s * rng_p.randf_range(17.0, 28.0)
+		side_gaps.append([minf(gz, gz + s * 3.2), maxf(gz, gz + s * 3.2)])
 	plan.append({"t": "fence", "a": Vector2(x0, front + s * 0.5), "b": Vector2(x0, back), "kind": "wattle", "gaps": side_gaps})
-	if x1 > -16.0:
+	if x1 > -21.0:
 		plan.append({"t": "fence", "a": Vector2(x1, front + s * 0.5), "b": Vector2(x1, back), "kind": "wattle", "gaps": []})
-	if rng.randf() < 0.6:
-		plan.append({"t": "fence", "a": Vector2(x0 + 0.5, back), "b": Vector2(x1 - 0.5, back), "kind": "wattle", "gaps": [[x0 + 6.0, x0 + 9.0]]})
+	if rng_p.randf() < 0.6:
+		plan.append({"t": "fence", "a": Vector2(x0 + 0.5, back), "b": Vector2(x1 - 0.5, back), "kind": "wattle", "gaps": [[x0 + 6.0, x0 + 9.5]]})
+
 	if kind == "empty":
-		orchards.append(Rect2(x0 + 2.0, minf(front + s * 3.0, back - s * 2.0), x1 - x0 - 4.0, absf(back - front) - 5.0))
-		plan.append({"t": "trees", "rect": orchards[orchards.size() - 1], "kind": "cherry" if rng.randf() < 0.5 else "apple"})
+		var er := Rect2(x0 + 2.0, minf(front + s * 3.0, back - s * 2.0), x1 - x0 - 4.0, absf(back - front) - 5.0)
+		orchards.append(er)
+		plan.append({"t": "trees", "rect": er, "kind": "cherry" if rng_v.randf() < 0.55 else "apple"})
 		return
-	# The yard behind the house: granary and barn, haystacks, maybe a well.
-	var yard_z := hcz + s * float(rng.randi_range(10, 11))
+
+	# Yard behind house: granary (komora) + barn (khliv) + haystacks + well/cart
+	var yard_z := hcz + s * float(rng_b.randi_range(10, 12))
 	if kind == "home":
-		var kx := floorf(x0 + 4.5 + rng.randf_range(0.0, 2.0))
+		var kx := floorf(x0 + 4.5 + rng_b.randf_range(0.0, 2.0))
 		plan.append({"t": "komora", "c": Vector2(kx, yard_z), "w": 5, "d": 5, "door": "s" if s < 0.0 else "n",
-			"roof": "thatch" if rng.randf() < 0.4 else "plank"})
-		var bx := floorf(x1 - 6.0 - rng.randf_range(0.0, 2.0))
+			"roof": "thatch" if rng_b.randf() < 0.4 else "plank"})
+		var bx := floorf(x1 - 6.0 - rng_b.randf_range(0.0, 2.0))
 		if bx - 4.0 > kx + 3.5:
-			plan.append({"t": "khliv", "c": Vector2(bx, yard_z + s * 0.0), "w": 7, "d": 5, "door": "s" if s < 0.0 else "n"})
-		if rng.randf() < 0.8:
-			plan.append({"t": "haystack", "c": Vector2(floorf((x0 + x1) * 0.5) + 0.5, yard_z + s * 6.0)})
-		if rng.randf() < 0.4:
-			plan.append({"t": "haystack", "c": Vector2(floorf((x0 + x1) * 0.5) + 3.5, yard_z + s * 7.0)})
-		if rng.randf() < 0.35:
-			plan.append({"t": "well", "c": Vector2(x1 - 3.5, front + s * 3.0)})
-		if rng.randf() < 0.15:
-			plan.append({"t": "cart", "c": Vector2(gate_x + 3.0, front + s * 2.5)})
-	# The orchard at the back of the plot.
-	var oz0 := yard_z + s * 9.0
-	if absf(back) - absf(oz0) > 6.0:
+			plan.append({"t": "khliv", "c": Vector2(bx, yard_z), "w": 7, "d": 5, "door": "s" if s < 0.0 else "n"})
+		if rng_p.randf() < 0.8:
+			plan.append({"t": "haystack", "c": Vector2(floorf((x0 + x1) * 0.5) + 0.5, yard_z + s * 6.5)})
+		if rng_p.randf() < 0.35:
+			plan.append({"t": "haystack", "c": Vector2(floorf((x0 + x1) * 0.5) + 3.8, yard_z + s * 7.5)})
+		if rng_p.randf() < 0.38:
+			plan.append({"t": "well", "c": Vector2(x1 - 3.5, front + s * 3.2)})
+		if rng_p.randf() < 0.18:
+			plan.append({"t": "cart", "c": Vector2(gate_x + 3.0, front + s * 2.8)})
+
+	# Back orchard
+	var oz0 := yard_z + s * 9.5
+	if absf(back - road_z) - absf(oz0 - road_z) > 6.5:
 		var r := Rect2(x0 + 1.5, minf(oz0, back - s * 1.5), x1 - x0 - 3.0, absf(back - s * 1.5 - oz0))
 		orchards.append(r)
-		plan.append({"t": "trees", "rect": r, "kind": "cherry" if rng.randf() < 0.55 else "apple"})
+		plan.append({"t": "trees", "rect": r, "kind": "cherry" if rng_v.randf() < 0.55 else "apple"})
 
 
-## The lane: north to the lone farm, south over the ravine to the kolkhoz.
-func _lane(lane_x: float) -> void:
-	roads.append(Rect2(lane_x - 2.5, -118.0, 5.0, 236.0))
-	# Two farmsteads along the lane in the north, facing it.
-	var z0 := 54.0
-	for k in range(2):
-		var pz := z0 + k * 23.0
-		var hx := lane_x - 12.5
-		var hz := floorf(pz + 8.0)
-		plan.append({"t": "khata", "c": Vector2(hx, hz), "w": 7, "d": 11, "door": "e", "ruined": rng.randf() < 0.25})
-		flats.append([Vector2(hx, hz), 12.0])
-		plan.append({"t": "fence", "a": Vector2(lane_x - 4.0, pz), "b": Vector2(lane_x - 4.0, pz + 20.0), "kind": "wattle", "gaps": [[hz - 1.5, hz + 1.5]]})
-		plan.append({"t": "fence", "a": Vector2(lane_x - 26.0, floorf(pz) + 20.5), "b": Vector2(lane_x - 4.0, floorf(pz) + 20.5), "kind": "wattle", "gaps": []})
-		plan.append({"t": "komora", "c": Vector2(lane_x - 21.5, floorf(pz + 4.0)), "w": 5, "d": 5, "door": "e", "roof": "plank"})
-		plan.append({"t": "haystack", "c": Vector2(lane_x - 22.5, pz + 14.5)})
-	# Poplars along the lane south of the street.
-	plan.append({"t": "trees", "rect": Rect2(lane_x + 3.0, -44.0, 2.0, 36.0), "kind": "poplar"})
-
-
-func _kolkhoz() -> void:
-	var c := Vector2(-130, -114)
-	plan.append({"t": "barn", "c": Vector2(-131, -104), "w": 25, "d": 9})
-	plan.append({"t": "barn", "c": Vector2(-129, -126), "w": 23, "d": 9})
-	plan.append({"t": "komora", "c": Vector2(-150, -114), "w": 7, "d": 5, "door": "e", "roof": "plank"})
-	plan.append({"t": "tractor", "c": Vector2(-118, -115)})
-	if rng.randf() < 0.7:
-		plan.append({"t": "tractor", "c": Vector2(-140, -116)})
-	plan.append({"t": "cart", "c": Vector2(-124, -112)})
+func _lane(road_z: float, lane_x: float) -> void:
+	var rng_b := ws.sub("buildings")
+	roads.append(Rect2(lane_x - 2.6, -168.0, 5.2, 336.0))
+	# Three rural farmsteads along the northern side lane
+	var z0 := road_z + 58.0
 	for k in range(3):
-		plan.append({"t": "haystack", "c": Vector2(-152.5 + k * 4.0, -132.5)})
-	plan.append({"t": "well", "c": Vector2(-135.5, -114.5)})
-	plan.append({"t": "fence", "a": Vector2(-156.5, -96.5), "b": Vector2(-106.5, -96.5), "kind": "stone", "gaps": [[-133.0, -127.0]]})
-	plan.append({"t": "fence", "a": Vector2(-156.5, -96.5), "b": Vector2(-156.5, -136.5), "kind": "stone", "gaps": [[-118.0, -112.0]]})
-	flats.append([c, 28.0])
+		var pz := z0 + k * 24.0
+		if pz + 22.0 > 142.0:
+			break
+		var hx := lane_x - 13.0
+		var hz := floorf(pz + 8.5)
+		zmap.paint_rect(Rect2(lane_x - 27.0, pz, 23.0, 21.0), ZoneMap.Zone.FARMSTEAD, "Sitio Lateral")
+		plan.append({"t": "khata", "c": Vector2(hx, hz), "w": 7, "d": 11, "door": "e", "ruined": rng_b.randf() < 0.22})
+		flats.append([Vector2(hx, hz), 13.0])
+		plan.append({"t": "fence", "a": Vector2(lane_x - 4.2, pz), "b": Vector2(lane_x - 4.2, pz + 20.5), "kind": "wattle", "gaps": [[hz - 1.6, hz + 1.6]]})
+		plan.append({"t": "fence", "a": Vector2(lane_x - 26.0, floorf(pz) + 20.5), "b": Vector2(lane_x - 4.2, floorf(pz) + 20.5), "kind": "wattle", "gaps": []})
+		plan.append({"t": "komora", "c": Vector2(lane_x - 21.5, floorf(pz + 4.5)), "w": 5, "d": 5, "door": "e", "roof": "plank"})
+		plan.append({"t": "haystack", "c": Vector2(lane_x - 22.5, pz + 15.0)})
+	# Poplars lining the southern approach to the kolkhoz
+	plan.append({"t": "trees", "rect": Rect2(lane_x + 3.4, road_z - 62.0, 2.2, 48.0), "kind": "poplar"})
 
 
-func _khutir() -> void:
-	var c := Vector2(-100, 116)
-	plan.append({"t": "khata", "c": Vector2(-100, 112), "w": 11, "d": 7, "door": "s", "ruined": false})
-	plan.append({"t": "khliv", "c": Vector2(-110, 125), "w": 9, "d": 5, "door": "s"})
-	plan.append({"t": "komora", "c": Vector2(-91, 125), "w": 5, "d": 5, "door": "s", "roof": "thatch"})
-	plan.append({"t": "well", "c": Vector2(-93.5, 103.5)})
-	plan.append({"t": "haystack", "c": Vector2(-84.5, 113.5)})
-	plan.append({"t": "haystack", "c": Vector2(-116.5, 108.5)})
-	plan.append({"t": "fence", "a": Vector2(-118.5, 99.5), "b": Vector2(-80.5, 99.5), "kind": "wattle", "gaps": [[-97.0, -93.0]]})
-	plan.append({"t": "fence", "a": Vector2(-118.5, 99.5), "b": Vector2(-118.5, 131.5), "kind": "wattle", "gaps": []})
-	plan.append({"t": "fence", "a": Vector2(-80.5, 99.5), "b": Vector2(-80.5, 131.5), "kind": "wattle", "gaps": [[112.0, 115.0]]})
-	var orch := Rect2(-118.0, 132.0, 36.0, 16.0)
+func _outer_track(road_z: float, outer_x: float) -> void:
+	# Connects main street to the kolkhoz (Flag A) and southern tank approach
+	roads.append(Rect2(outer_x - 2.4, _flag_a.y - 6.0, 4.8, (road_z - _flag_a.y) + 10.0))
+
+
+func _kolkhoz(c: Vector2) -> void:
+	var rng_p := ws.sub("props")
+	plan.append({"t": "barn", "c": c + Vector2(-1.0, 10.0), "w": 25, "d": 9})
+	plan.append({"t": "barn", "c": c + Vector2(1.0, -12.0), "w": 23, "d": 9})
+	plan.append({"t": "komora", "c": c + Vector2(-20.0, 0.0), "w": 7, "d": 5, "door": "e", "roof": "plank"})
+	plan.append({"t": "tractor", "c": c + Vector2(12.0, -1.0)})
+	if rng_p.randf() < 0.75:
+		plan.append({"t": "tractor", "c": c + Vector2(-10.0, -2.0)})
+	plan.append({"t": "cart", "c": c + Vector2(6.0, 2.0)})
+	for k in range(3):
+		plan.append({"t": "haystack", "c": c + Vector2(-22.5 + k * 4.2, -18.5)})
+	plan.append({"t": "well", "c": c + Vector2(-5.5, -0.5)})
+	plan.append({"t": "fence", "a": c + Vector2(-26.5, 17.5), "b": c + Vector2(23.5, 17.5), "kind": "stone", "gaps": [[c.x - 3.5, c.x + 3.5]]})
+	plan.append({"t": "fence", "a": c + Vector2(-26.5, 17.5), "b": c + Vector2(-26.5, -22.5), "kind": "stone", "gaps": [[c.y - 4.0, c.y + 3.0]]})
+	flats.append([c, 32.0])
+
+
+func _khutir(c: Vector2) -> void:
+	plan.append({"t": "khata", "c": c + Vector2(0.0, -4.0), "w": 11, "d": 7, "door": "s", "ruined": false})
+	plan.append({"t": "khliv", "c": c + Vector2(-10.0, 9.0), "w": 9, "d": 5, "door": "s"})
+	plan.append({"t": "komora", "c": c + Vector2(9.0, 9.0), "w": 5, "d": 5, "door": "s", "roof": "thatch"})
+	plan.append({"t": "well", "c": c + Vector2(6.5, -12.5)})
+	plan.append({"t": "haystack", "c": c + Vector2(15.5, -2.5)})
+	plan.append({"t": "haystack", "c": c + Vector2(-16.5, -7.5)})
+	plan.append({"t": "fence", "a": c + Vector2(-18.5, -16.5), "b": c + Vector2(19.5, -16.5), "kind": "wattle", "gaps": [[c.x + 3.0, c.x + 7.5]]})
+	plan.append({"t": "fence", "a": c + Vector2(-18.5, -16.5), "b": c + Vector2(-18.5, 15.5), "kind": "wattle", "gaps": []})
+	plan.append({"t": "fence", "a": c + Vector2(19.5, -16.5), "b": c + Vector2(19.5, 15.5), "kind": "wattle", "gaps": [[c.y - 4.0, c.y]]})
+	var orch := Rect2(c.x - 18.0, c.y + 16.5, 36.0, 18.0)
 	orchards.append(orch)
 	plan.append({"t": "trees", "rect": orch, "kind": "apple"})
-	flats.append([c, 22.0])
+	flats.append([c, 25.0])
 
 
-## The western side's line on its ridge: a zigzag trench, MG nests at its ends, a log
-## bunker, wire in front, hedgehogs across the road.
-func _defences() -> void:
-	var tx := -131.0 + rng.randf_range(-3.0, 3.0)
-	var z := -42.0
+# ---------------------------------------------------------------- military line
+
+func _defences(road_z: float) -> void:
+	var rng := ws.sub("military")
+	var tx := -RIDGE_X - 8.0 + rng.randf_range(-5.0, 5.0)
+	zmap.paint_rect(Rect2(tx - 10.0, road_z - 75.0, 26.0, 150.0), ZoneMap.Zone.MILITARY, "Linha Defensiva O")
+	zmap.paint_rect(Rect2(-tx - 16.0, road_z - 75.0, 26.0, 150.0), ZoneMap.Zone.MILITARY, "Linha Defensiva L")
+
+	var z := road_z - 68.0
 	var pts: Array = []
-	while z < 46.0:
-		pts.append(Vector2(tx + (2.5 if pts.size() % 2 == 1 else 0.0), z))
-		z += rng.randf_range(7.0, 10.0)
+	while z < road_z + 72.0:
+		pts.append(Vector2(tx + (2.8 if pts.size() % 2 == 1 else 0.0), z))
+		z += rng.randf_range(8.0, 11.5)
 	for i in range(pts.size() - 1):
 		var a: Vector2 = pts[i]
 		var b: Vector2 = pts[i + 1]
-		if absf(a.y) < 7.0 or absf(b.y) < 7.0:
-			continue  # the road stays open
+		if absf(a.y - road_z) < 8.5 or absf(b.y - road_z) < 8.5:
+			continue  # main road stays open for tanks
 		trenches.append([a, b])
-	plan.append({"t": "nest", "c": Vector2(floorf(tx) + 3.5, -38.5), "facing": 1.0})
-	plan.append({"t": "nest", "c": Vector2(floorf(tx) + 3.5, 42.5), "facing": 1.0})
-	plan.append({"t": "bunker", "c": Vector2(floorf(tx) - 3.0, float(rng.randi_range(14, 24))), "facing": 1.0})
-	var wx := floorf(tx) + 12.5
-	var wz := -40.0
-	while wz < 44.0:
-		var l := rng.randf_range(9.0, 15.0)
-		if absf(wz) > 9.0 and absf(wz + l) > 9.0 and not (wz < 0.0 and wz + l > 0.0):
+		zmap.paint_segment(a, b, 4.0, ZoneMap.Zone.TRENCH, "Trincheira")
+
+	plan.append({"t": "nest", "c": Vector2(floorf(tx) + 3.5, road_z - 58.5), "facing": 1.0})
+	plan.append({"t": "nest", "c": Vector2(floorf(tx) + 3.5, road_z + 60.5), "facing": 1.0})
+	plan.append({"t": "bunker", "c": Vector2(floorf(tx) - 3.5, road_z + float(rng.randi_range(18, 30))), "facing": 1.0})
+	plan.append({"t": "bunker", "c": Vector2(floorf(tx) - 3.5, road_z - float(rng.randi_range(22, 34))), "facing": 1.0})
+
+	var wx := floorf(tx) + 14.5
+	var wz := road_z - 62.0
+	while wz < road_z + 64.0:
+		var l := rng.randf_range(10.0, 16.0)
+		if absf(wz - road_z) > 10.0 and absf(wz + l - road_z) > 10.0 and not (wz < road_z and wz + l > road_z):
 			plan.append({"t": "wire", "a": Vector2(wx, wz), "b": Vector2(wx, wz + l)})
-		wz += l + rng.randf_range(4.0, 8.0)
-	plan.append({"t": "hedgehogs", "pts": [Vector2(-116.5, -3.0), Vector2(-117.5, 0.5), Vector2(-116.5, 3.5)]})
-	# Sandbags behind a few garden fences at the edge of the village.
-	for k in range(2):
-		var sz := (8.5 + rng.randf_range(0.0, 20.0)) * (1.0 if k == 0 else -1.0)
-		plan.append({"t": "sandbags", "a": Vector2(-108.5, floorf(sz)), "b": Vector2(-108.5, floorf(sz) + 6.0)})
+		wz += l + rng.randf_range(5.0, 9.0)
+
+	# Roadblock hedgehogs (leaving a narrow bypass on one edge)
+	plan.append({"t": "hedgehogs", "pts": [
+		Vector2(tx + 19.0, road_z - 3.0),
+		Vector2(tx + 18.0, road_z + 0.5),
+		Vector2(tx + 19.0, road_z + 3.5),
+	]})
+	# Forward sandbag firing positions at village edge
+	for k in range(3):
+		var sz := road_z + (12.0 + rng.randf_range(0.0, 26.0)) * (1.0 if k % 2 == 0 else -1.0)
+		plan.append({"t": "sandbags", "a": Vector2(-176.5, floorf(sz)), "b": Vector2(-176.5, floorf(sz) + 6.5)})
 
 
-func _fields_and_woods(lane_x: float) -> void:
-	# Wheat and sunflowers between the village and the start line, and beyond the ravine.
-	var r1 := Rect2(-178.0 + rng.randf_range(0.0, 8.0), 52.0 + rng.randf_range(0.0, 10.0), 50.0, 55.0)
-	if rng.randf() < 0.5:
-		fields.append(r1)
-	else:
-		sunflowers.append(r1)
-	var r2 := Rect2(lane_x + 8.0, -170.0 + rng.randf_range(0.0, 10.0), 45.0, 40.0)
-	if rng.randf() < 0.5:
-		sunflowers.append(r2)
-	else:
-		fields.append(r2)
-	fields.append(Rect2(-48.0, 94.0 + rng.randf_range(0.0, 8.0), 36.0, 36.0))
-	sunflowers.append(Rect2(lane_x + 8.0, 52.0, 26.0, 34.0))
-	fields.append(Rect2(-195.0, -170.0, 40.0, 35.0))
-	woods.append(Rect2(-199.0, -36.0, 14.0, 26.0))
-	woods.append(Rect2(-170.0 + rng.randf_range(-5.0, 5.0), 150.0, 45.0, 46.0))
-	woods.append(Rect2(-55.0, 155.0 + rng.randf_range(0.0, 10.0), 40.0, 40.0))
-	woods.append(Rect2(-75.0, -196.0, 45.0, 22.0))
+# ---------------------------------------------------------------- fields, groves & forest borders
+
+func _fields_and_woods(road_z: float, lane_x: float, outer_lane_x: float) -> void:
+	var rng := ws.sub("vegetation")
+	# Agricultural fields & sunflower plots scaled for 600m rural expanse
+	var field_specs := [
+		Rect2(-255.0 + rng.randf_range(0.0, 12.0), road_z + 62.0 + rng.randf_range(0.0, 12.0), 68.0, 74.0),
+		Rect2(lane_x + 10.0, -252.0 + rng.randf_range(0.0, 14.0), 66.0, 58.0),
+		Rect2(-76.0, road_z + 128.0 + rng.randf_range(0.0, 12.0), 58.0, 56.0),
+		Rect2(lane_x + 10.0, road_z + 64.0, 44.0, 48.0),
+		Rect2(-276.0, -248.0, 56.0, 52.0),
+		Rect2(outer_lane_x + 10.0, -135.0, 54.0, 44.0),
+	]
+	for r in field_specs:
+		zmap.paint_rect(r, ZoneMap.Zone.FIELD, "Campo Agricola")
+		if rng.randf() < 0.45:
+			sunflowers.append(r)
+		else:
+			fields.append(r)
+
+	# Organic multi-cluster groves & forest edges (staggered overlapping rects so borders aren't rigid lines)
+	var grove_centers := [
+		Vector2(-248.0, 224.0),
+		Vector2(-92.0, 238.0),
+		Vector2(-115.0, -264.0),
+		Vector2(-268.0, -52.0),
+		Vector2(-46.0, -218.0),
+	]
+	for gc in grove_centers:
+		var clusters := rng.randi_range(2, 3)
+		for c_idx in range(clusters):
+			var ox := rng.randf_range(-16.0, 16.0)
+			var oz := rng.randf_range(-14.0, 14.0)
+			var w := rng.randf_range(26.0, 48.0)
+			var d := rng.randf_range(24.0, 44.0)
+			var wr := Rect2(
+				clampf(gc.x + ox - w * 0.5, -HALF + 6.0, -18.0),
+				clampf(gc.y + oz - d * 0.5, -HALF + 6.0, HALF - d - 6.0),
+				w, d
+			)
+			# Keep spawns, objectives, and tank corridors free of dense woods
+			if wr.intersects(Rect2(-SPAWN_X - 18.0, -130.0, 44.0, 260.0)):
+				zmap.record_rejection(wr.get_center(), "wood", "near spawn")
+				continue
+			woods.append(wr)
+			zmap.paint_rect(wr, ZoneMap.Zone.FOREST if w > 38.0 else ZoneMap.Zone.GROVE, "Bosque")
 
 
-## The square at the crossroads: the church on the north side, the council house south.
-func _square() -> void:
-	plan.append({"t": "church", "c": Vector2(0, -24), "door": "s"})
-	plan.append({"t": "fence", "a": Vector2(-12.5, -32.5), "b": Vector2(12.5, -32.5), "kind": "wattle", "gaps": []})
-	plan.append({"t": "khata", "c": Vector2(0, 21), "w": 13, "d": 9, "door": "n", "ruined": false})
-	plan.append({"t": "well", "c": Vector2(8.5, 8.5)})
-	plan.append({"t": "trees", "rect": Rect2(-13.0, -16.0, 4.0, 10.0), "kind": "poplar"})
-	plan.append({"t": "trees", "rect": Rect2(9.0, -16.0, 4.0, 10.0), "kind": "poplar"})
-	flats.append([Vector2(0, -24), 16.0])
-	flats.append([Vector2(0, 21), 14.0])
+# ---------------------------------------------------------------- square
+
+func _square(road_z: float) -> void:
+	plan.append({"t": "church", "c": Vector2(0.0, road_z - 25.0), "door": "s"})
+	plan.append({"t": "fence", "a": Vector2(-13.5, road_z - 33.5), "b": Vector2(13.5, road_z - 33.5), "kind": "wattle", "gaps": []})
+	plan.append({"t": "khata", "c": Vector2(0.0, road_z + 22.0), "w": 13, "d": 9, "door": "n", "ruined": false})
+	plan.append({"t": "well", "c": Vector2(9.5, road_z + 9.0)})
+	plan.append({"t": "trees", "rect": Rect2(-14.0, road_z - 17.0, 4.0, 10.0), "kind": "poplar"})
+	plan.append({"t": "trees", "rect": Rect2(10.0, road_z - 17.0, 4.0, 10.0), "kind": "poplar"})
+	flats.append([Vector2(0.0, road_z - 25.0), 17.0])
+	flats.append([Vector2(0.0, road_z + 22.0), 15.0])
 
 
-# ---------------------------------------------------------------- mirror
+# ---------------------------------------------------------------- balanced mirror + organic asymmetry
 
-func _mirror_all() -> void:
+func _mirror_with_asymmetry(road_z: float) -> void:
+	var rng_dec := ws.sub("decoration")
 	var extra: Array = []
 	for e in plan:
-		extra.append(_mirror(e))
+		var m := _mirror(e)
+		# Subtle organic asymmetry on non-structural details (ruined state, haystack/cart jitter)
+		var t := String(m.get("t", ""))
+		if t == "khata" and rng_dec.randf() < 0.14:
+			m["ruined"] = not bool(m.get("ruined", false))
+		elif (t == "haystack" or t == "cart") and m.has("c"):
+			m["c"] = (m["c"] as Vector2) + Vector2(rng_dec.randf_range(-1.2, 1.2), rng_dec.randf_range(-1.2, 1.2))
+		extra.append(m)
 	plan += extra
+
 	flats += flats.map(func(f): return [Vector2(-f[0].x, f[0].y), f[1]])
 	fields += fields.map(_mirror_rect)
 	sunflowers += sunflowers.map(_mirror_rect)
 	orchards += orchards.map(_mirror_rect)
-	woods += woods.map(_mirror_rect)
+	woods += woods.map(func(r: Rect2) -> Rect2:
+		var mr := _mirror_rect(r)
+		mr.position.y = clampf(mr.position.y + rng_dec.randf_range(-6.0, 6.0), -HALF + 6.0, HALF - mr.size.y - 6.0)
+		zmap.paint_rect(mr, ZoneMap.Zone.GROVE, "Bosque Leste")
+		return mr
+	)
 	roads += roads.filter(func(r): return r.position.x + r.size.x < 0.0).map(_mirror_rect)
-	trenches += trenches.map(func(t): return [Vector2(-t[0].x, t[0].y), Vector2(-t[1].x, t[1].y)])
+	trenches += trenches.map(func(t):
+		var a := Vector2(-t[0].x, t[0].y)
+		var b := Vector2(-t[1].x, t[1].y)
+		zmap.paint_segment(a, b, 4.0, ZoneMap.Zone.TRENCH, "Trincheira L")
+		return [a, b]
+	)
+	# Isolated decorative trees / small groves outside main forests (contextual Eastern Front look)
+	for k in range(6):
+		var side := -1.0 if k % 2 == 0 else 1.0
+		var gx := side * rng_dec.randf_range(60.0, 230.0)
+		var gz := rng_dec.randf_range(-240.0, 240.0)
+		if absf(gz - road_z) < 55.0 or absf(gz - 115.0) < 16.0 or absf(gz + 115.0) < 16.0:
+			continue
+		if zmap.zone_at(gx, gz) == ZoneMap.Zone.OPEN:
+			var r := Rect2(gx - 6.0, gz - 5.0, 12.0, 10.0)
+			plan.append({"t": "trees", "rect": r, "kind": "poplar" if rng_dec.randf() < 0.5 else "cherry"})
+			zmap.paint_rect(r, ZoneMap.Zone.GROVE, "Arvores Isoladas")
 
 
 func _mirror_rect(r: Rect2) -> Rect2:

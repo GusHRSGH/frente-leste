@@ -18,6 +18,8 @@ var _threat_labels := {}
 var _path_mesh: ImmediateMesh
 var _path_inst: MeshInstance3D
 var _path_mat: StandardMaterial3D
+var _debug_gen := false
+var _debug_node: MeshInstance3D = null
 
 
 func _ready() -> void:
@@ -50,11 +52,81 @@ func _ready() -> void:
 	_path_mat.albedo_color = Color(1.0, 1.0, 1.0, 0.45)
 	_path_mat.no_depth_test = true
 	add_child(_path_inst)
+	if OS.get_cmdline_user_args().has("--debug-gen"):
+		_debug_gen = true
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
+		_debug_gen = not _debug_gen
+		if _debug_node != null:
+			_debug_node.visible = _debug_gen
+		elif _debug_gen:
+			_build_debug_zones()
+		if battle != null:
+			battle.log_event("Debug procedural (F3): %s" % ("ATIVO" if _debug_gen else "DESLIGADO"))
+
+
+func _build_debug_zones() -> void:
+	if battle == null or battle.terrain == null or battle.terrain.zone_map == null:
+		return
+	var zm: ZoneMap = battle.terrain.zone_map
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for sh in zm.shapes:
+		var col: Color = ZoneMap.RULES[sh["zone"]]["color"]
+		var kind: String = sh["kind"]
+		if kind == "rect":
+			var r: Rect2 = sh["rect"]
+			_add_debug_quad(st, r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), col)
+		elif kind == "circle":
+			var c: Vector2 = sh["center"]
+			var rad: float = float(sh["r"])
+			var segs := 16
+			for i in range(segs):
+				var a0 := TAU * float(i) / float(segs)
+				var a1 := TAU * float(i + 1) / float(segs)
+				var p0 := c + Vector2(cos(a0), sin(a0)) * rad
+				var p1 := c + Vector2(cos(a1), sin(a1)) * rad
+				_add_debug_tri(st, c, p0, p1, col)
+		elif kind == "seg":
+			var a: Vector2 = sh["a"]
+			var b: Vector2 = sh["b"]
+			var n := (b - a).normalized().orthogonal() * float(sh["w"]) * 0.5
+			_add_debug_quad(st, a - n, a + n, b + n, b - n, col)
+	for rej in zm.rejections:
+		var p: Vector2 = rej["pos"]
+		_add_debug_quad(st, p + Vector2(-1.5, -1.5), p + Vector2(1.5, -1.5), p + Vector2(1.5, 1.5), p + Vector2(-1.5, 1.5), Color(1.0, 0.1, 0.8, 0.85))
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_debug_node = MeshInstance3D.new()
+	_debug_node.mesh = st.commit()
+	_debug_node.material_override = mat
+	_debug_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_debug_node.visible = _debug_gen
+	add_child(_debug_node)
+
+
+func _add_debug_tri(st: SurfaceTool, a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
+	for p in [a, b, c]:
+		var y: float = battle.terrain.height_at(p.x, p.y) + 1.15
+		st.set_color(col)
+		st.add_vertex(Vector3(p.x, y, p.y))
+
+
+func _add_debug_quad(st: SurfaceTool, a: Vector2, b: Vector2, c: Vector2, d: Vector2, col: Color) -> void:
+	_add_debug_tri(st, a, b, c, col)
+	_add_debug_tri(st, a, c, d, col)
 
 
 func _process(_delta: float) -> void:
 	if battle == null or not battle.ready_done:
 		return
+	if _debug_gen and _debug_node == null:
+		_build_debug_zones()
 	_update_cover_preview()
 	_update_threat_markers()
 	_update_paths()

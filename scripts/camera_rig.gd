@@ -77,7 +77,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	cam = Camera3D.new()
 	cam.fov = 35.0
-	cam.far = 900.0
+	cam.far = 1400.0
 	add_child(cam)
 	cam.current = true
 	_update_cam()
