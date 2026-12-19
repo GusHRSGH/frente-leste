@@ -7,7 +7,7 @@ extends Node3D
 var cam: Camera3D
 var yaw := 45.0
 var pitch := 39.0
-var distance := 95.0
+var distance := 62.0
 var terrain = null
 ## Slow circle around the map (the battle behind the main menu).
 var orbit := false

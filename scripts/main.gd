@@ -411,8 +411,10 @@ func _place_squad(team: int, sq: int, slots: Array, at: Vector3) -> void:
 	var x := at.x
 	for i in range(slots.size()):
 		var slot: Dictionary = slots[i]
-		var z := at.z + (i - slots.size() / 2.0) * 2.4
-		var pos := Vector3(x + randf_range(-1.5, 1.5) + (i % 2) * 2.0 * signf(-x), 0.0, z)
+		var col_i: int = i % 2
+		var row_i: int = i / 2
+		var z := at.z + (row_i - (slots.size() * 0.25)) * 1.25 + randf_range(-0.35, 0.35)
+		var pos := Vector3(x + randf_range(-0.55, 0.55) + col_i * 1.15 * signf(-x), 0.0, z)
 		var cell: Vector2i = grid.nearest_walkable(grid.world_to_cell(clamp_to_map(pos)))
 		if cell.x < 0:
 			cell = grid.nearest_walkable(grid.world_to_cell(clamp_to_map(Vector3(x, 0.0, at.z))))

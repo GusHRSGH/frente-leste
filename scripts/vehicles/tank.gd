@@ -2003,18 +2003,19 @@ func _build() -> void:
 	add_child(turret_shape)
 	model = TankModel.new()
 	model.height_fn = func(p: Vector3) -> float: return battle.terrain.h(p)
+	model.scale = Vector3.ONE * 0.78
 	add_child(model)
 	model.build(def, faction, number)
 	_sync_turret_shape()
 	ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()
-	tm.inner_radius = maxf(L, W) * 0.55
-	tm.outer_radius = maxf(L, W) * 0.55 + 0.12
+	tm.inner_radius = maxf(L, W) * 0.44
+	tm.outer_radius = maxf(L, W) * 0.44 + 0.08
 	ring.mesh = tm
 	ring.scale = Vector3(1.0, 0.05, 1.0)
 	ring_mat = StandardMaterial3D.new()
 	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ring_mat.albedo_color = Color(0.3, 1.0, 0.4)
+	ring_mat.albedo_color = Color(0.94, 0.50, 0.24)
 	ring.material_override = ring_mat
 	ring.position = Vector3(0.0, 0.1, 0.0)
 	ring.visible = false
@@ -2063,8 +2064,8 @@ func _update_visuals(_delta: float) -> void:
 			engine_sound.volume_db = -8.0 + minf(6.0, absf(speed))
 		elif engine_sound.playing:
 			engine_sound.stop()
-	var show: bool = team == battle.player_team or seen
-	status_label.visible = show and (state == "active" or selected) and not battle.background and not manual
+	# Tactical world-space badge rendered by DioramaHud
+	status_label.visible = false
 	var col := Color(0.6, 0.9, 1.0) if team == battle.player_team else Color(1.0, 0.55, 0.45)
 	var txt := L.tf("%s  crew %d/%d", [display_name, crew_alive(), crew.size()])
 	txt += "\n" + L.parts(status_text(), ", ")

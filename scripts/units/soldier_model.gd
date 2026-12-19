@@ -41,8 +41,10 @@ const THIGH := 0.43
 const SHIN := 0.41
 
 ## Distances (m) at which the detail drops; animation is updated less often further away.
-const LOD_NEAR := 28.0
-const LOD_MID := 80.0
+const LOD_NEAR := 32.0
+const LOD_MID := 90.0
+## Diorama tactical scale: keeps infantry compact and proportional to roads, trenches and vehicles.
+const TACTICAL_SCALE := 0.68
 ## 1 normally; below 1 at low soldier detail (LOD distances shrink).
 var _lod_k := 1.0
 
@@ -179,8 +181,8 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	add_child(gun_mi)
 	gun = gun_mi
 	# Every man a little different: height, build, the tone of his uniform and skin.
-	_height_scale = _rng.randf_range(0.95, 1.05)
-	var girth := _rng.randf_range(0.95, 1.07)
+	_height_scale = _rng.randf_range(0.95, 1.05) * TACTICAL_SCALE
+	var girth := _rng.randf_range(0.96, 1.08)
 	scale = Vector3(girth, 1.0, girth) * _height_scale
 	var tone := _rng.randf_range(0.9, 1.08)
 	var cloth := Color(tone * _rng.randf_range(0.97, 1.03), tone * _rng.randf_range(0.97, 1.03), tone * _rng.randf_range(0.96, 1.04))

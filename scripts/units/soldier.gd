@@ -10,8 +10,8 @@ enum Posture { STAND, CROUCH, PRONE }
 enum State { IDLE, MOVING, IN_COVER, RETREATING, PANIC, DEAD, FLED, DOWN, SURRENDERED }
 
 const MASK_UNITS := 2
-const POSTURE_HEIGHT := [1.8, 1.2, 0.5]
-const POSTURE_SPEED := [3.6, 1.9, 0.6]
+const POSTURE_HEIGHT := [1.26, 0.85, 0.36]
+const POSTURE_SPEED := [3.4, 1.8, 0.6]
 const POSTURE_ACCURACY := [1.0, 0.8, 0.6]
 const PINNED_AT := 65.0
 
@@ -1838,8 +1838,8 @@ func _build() -> void:
 	collision_layer = MASK_UNITS
 	collision_mask = 0
 	capsule = CapsuleShape3D.new()
-	capsule.radius = 0.25
-	capsule.height = 1.8
+	capsule.radius = 0.18
+	capsule.height = 1.26
 	col = CollisionShape3D.new()
 	col.shape = capsule
 	add_child(col)
@@ -1857,13 +1857,13 @@ func _build() -> void:
 
 	ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()
-	tm.inner_radius = 0.36
-	tm.outer_radius = 0.46
+	tm.inner_radius = 0.22
+	tm.outer_radius = 0.265
 	tm.rings = 24
 	tm.ring_segments = 6
 	ring.mesh = tm
-	ring.scale = Vector3(1.0, 0.15, 1.0)
-	ring.position.y = 0.03
+	ring.scale = Vector3(1.0, 0.12, 1.0)
+	ring.position.y = 0.025
 	ring_mat = StandardMaterial3D.new()
 	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1877,7 +1877,7 @@ func _build() -> void:
 	speech_label.no_depth_test = true
 	speech_label.fixed_size = true
 	speech_label.pixel_size = 0.00026
-	speech_label.position.y = 2.75
+	speech_label.position.y = 1.95
 	speech_label.modulate = Color(1.0, 1.0, 1.0)
 	speech_label.outline_modulate = Color(0.0, 0.0, 0.0, 0.85)
 	speech_label.visible = false
@@ -1890,7 +1890,7 @@ func _build() -> void:
 	status_label.no_depth_test = true
 	status_label.fixed_size = true
 	status_label.pixel_size = 0.00024
-	status_label.position.y = 2.2
+	status_label.position.y = 1.6
 	status_label.visible = false
 	add_child(status_label)
 	_apply_shape()
@@ -1935,8 +1935,9 @@ func _update_visuals() -> void:
 		status_label.visible = false
 		return
 	_update_status_label()
-	ring.visible = true
-	var color := Color(0.55, 0.85, 0.55, 0.55)
+	var urgent := state in [State.SURRENDERED, State.DOWN, State.PANIC, State.RETREATING] or is_pinned()
+	ring.visible = selected or urgent or (team == battle.player_team and suppression > 30.0)
+	var color := Color(0.92, 0.48, 0.24, 0.88)
 	if state == State.SURRENDERED:
 		color = Color(0.85, 0.85, 0.85, 0.5)
 	elif state == State.DOWN:
@@ -1950,8 +1951,8 @@ func _update_visuals() -> void:
 	elif suppression > 30.0:
 		color = Color(1.0, 0.9, 0.2, 0.85)
 	if selected:
-		color = Color(1.0, 1.0, 1.0, 1.0) if color.g > 0.8 and color.r < 0.6 else color.lightened(0.3)
-		ring.scale = Vector3(1.15, 0.3, 1.15)
+		color = Color(0.94, 0.50, 0.24, 0.92) if not urgent else color.lightened(0.2)
+		ring.scale = Vector3(1.08, 0.18, 1.08)
 	else:
 		ring.scale = Vector3(1.0, 0.15, 1.0)
 	ring_mat.albedo_color = color

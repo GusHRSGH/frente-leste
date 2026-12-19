@@ -465,6 +465,7 @@ func _process(delta: float) -> void:
 	var paused := get_tree().paused
 	_pause_pill.visible = paused
 	_top_pause_btn.text = "RESUME  SPACE" if paused else "PAUSE  SPACE"
+	queue_redraw()
 
 	_acc += delta
 	if _acc < 0.2:
@@ -589,14 +590,127 @@ func _refresh() -> void:
 		if u == null or not is_instance_valid(u):
 			continue
 		var r := HBoxContainer.new()
-		var nm_str: String = str(u.soldier_name) if "soldier_name" in u and str(u.soldier_name) != "" else ("PVT SOLDIER %d" % (i + 1))
+		var nm_str: String = str(u.display_name) if "display_name" in u and str(u.display_name) != "" else ("PVT SOLDIER %d" % (i + 1))
 		var nl := UiKit.label(nm_str.to_upper(), 11, UiKit.C_TEXT if u.is_alive() else UiKit.C_BAD, true)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r.add_child(nl)
-		var hp_f := clampf(float(u.hp) / 100.0, 0.0, 1.0) if "hp" in u else 1.0
+		var hp_f := clampf(float(u.health) / 100.0, 0.0, 1.0) if "health" in u else 1.0
 		var bar := ColorRect.new()
 		bar.color = UiKit.C_GOOD if hp_f > 0.5 else (UiKit.C_ACCENT if hp_f > 0.25 else UiKit.C_BAD)
 		bar.custom_minimum_size = Vector2(maxf(4.0, 26.0 * hp_f), 6)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		r.add_child(bar)
 		_sq_roster.add_child(r)
+
+
+# ---------------------------------------------------------------- World-Space Tactical Badges
+
+func _draw() -> void:
+	if battle == null or battle.camera_rig == null or battle.camera_rig.cam == null:
+		return
+	var cam: Camera3D = battle.camera_rig.cam
+	var vp := get_viewport_rect()
+	var pteam: int = int(battle.player_team)
+	var font: Font = UiKit.mono()
+
+	# 1. Group alive & visible soldiers by (team, squad_id)
+	var groups := {}
+	for u in battle.soldiers:
+		if u == null or not is_instance_valid(u) or not u.is_alive():
+			continue
+		if int(u.team) != pteam and not u.seen:
+			continue
+		var key := "%d_%d" % [int(u.team), int(u.squad_id)]
+		if not groups.has(key):
+			groups[key] = {"team": int(u.team), "sq": int(u.squad_id), "sum": Vector3.ZERO, "n": 0, "hp": 0.0, "sel": false}
+		var g: Dictionary = groups[key]
+		g["sum"] = (g["sum"] as Vector3) + u.global_position
+		g["n"] = int(g["n"]) + 1
+		g["hp"] = float(g["hp"]) + clampf(float(u.health) / 100.0, 0.0, 1.0)
+		if u.selected:
+			g["sel"] = true
+
+	for g in groups.values():
+		var n := int(g["n"])
+		if n <= 0:
+			continue
+		var world_p: Vector3 = (g["sum"] as Vector3) / float(n) + Vector3(0.0, 2.1, 0.0)
+		if cam.is_position_behind(world_p):
+			continue
+		var sp := cam.unproject_position(world_p)
+		if not vp.grow(40.0).has_point(sp):
+			continue
+		var is_ally := int(g["team"]) == pteam
+		var is_sel := bool(g["sel"])
+		var hp_avg := clampf(float(g["hp"]) / float(n), 0.0, 1.0)
+		_draw_squad_badge(sp, font, int(g["sq"]) + 1, n, hp_avg, is_ally, is_sel)
+
+	# 2. Active & visible tanks
+	for tk in battle.tanks:
+		if tk == null or not is_instance_valid(tk) or tk.state != "active":
+			continue
+		if int(tk.team) != pteam and not tk.seen:
+			continue
+		var world_p: Vector3 = tk.global_position + Vector3(0.0, 3.0, 0.0)
+		if cam.is_position_behind(world_p):
+			continue
+		var sp := cam.unproject_position(world_p)
+		if not vp.grow(40.0).has_point(sp):
+			continue
+		var is_ally := int(tk.team) == pteam
+		var crew_f := float(tk.crew_alive()) / maxf(1.0, float(tk.crew.size()))
+		_draw_tank_badge(sp, font, str(tk.short_name), crew_f, is_ally, bool(tk.selected))
+
+
+func _draw_squad_badge(p: Vector2, font: Font, sq_num: int, count: int, hp_f: float, is_ally: bool, is_sel: bool) -> void:
+	var w := 38.0
+	var h := 25.0
+	var r := Rect2(p.x - w * 0.5, p.y - h - 6.0, w, h)
+	var bg := Color(0.07, 0.08, 0.09, 0.86) if is_ally else Color(0.24, 0.25, 0.27, 0.78)
+	var border := Color(0.95, 0.62, 0.30, 0.95) if is_sel else (Color(0.90, 0.89, 0.86, 0.72) if is_ally else Color(0.75, 0.76, 0.78, 0.55))
+	# Drop shadow + dark chamfered card
+	draw_rect(Rect2(r.position + Vector2(1.5, 1.5), r.size), Color(0, 0, 0, 0.45), true)
+	draw_rect(r, bg, true)
+	draw_rect(r, border, false, 1.2)
+	# Crossed rifles vector icon
+	var cx := r.position.x + w * 0.54
+	var cy := r.position.y + 10.5
+	var ic := Color(0.94, 0.93, 0.90, 0.95)
+	draw_line(Vector2(cx - 8.0, cy + 4.5), Vector2(cx + 8.0, cy - 4.5), ic, 1.5, true)
+	draw_line(Vector2(cx - 8.0, cy - 4.5), Vector2(cx + 8.0, cy + 4.5), ic, 1.5, true)
+	# Squad index pill (top-left) for player squads
+	if is_ally:
+		var tag := Rect2(r.position.x - 7.0, r.position.y - 3.0, 12.0, 12.0)
+		draw_rect(tag, Color(0.10, 0.11, 0.13, 0.95), true)
+		draw_rect(tag, border, false, 1.0)
+		draw_string(font, tag.position + Vector2(3.0, 9.5), str(sq_num), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ic)
+	# Alive count (bottom-left)
+	draw_string(font, Vector2(r.position.x + 3.0, r.end.y - 4.0), str(count), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ic)
+	# Thin health/morale bar along bottom
+	var bx := r.position.x + 14.0
+	var bw := w - 17.0
+	var by := r.end.y - 5.5
+	draw_rect(Rect2(bx, by, bw, 2.5), Color(1, 1, 1, 0.16), true)
+	var bcol := Color(0.84, 0.34, 0.30, 0.95) if is_ally else Color(0.88, 0.88, 0.86, 0.85)
+	draw_rect(Rect2(bx, by, bw * hp_f, 2.5), bcol, true)
+
+
+func _draw_tank_badge(p: Vector2, font: Font, label_txt: String, crew_f: float, is_ally: bool, is_sel: bool) -> void:
+	var w := 46.0
+	var h := 22.0
+	var r := Rect2(p.x - w * 0.5, p.y - h - 6.0, w, h)
+	var bg := Color(0.07, 0.08, 0.09, 0.86) if is_ally else Color(0.24, 0.25, 0.27, 0.78)
+	var border := Color(0.95, 0.62, 0.30, 0.95) if is_sel else (Color(0.90, 0.89, 0.86, 0.72) if is_ally else Color(0.75, 0.76, 0.78, 0.55))
+	draw_rect(Rect2(r.position + Vector2(1.5, 1.5), r.size), Color(0, 0, 0, 0.45), true)
+	draw_rect(r, bg, true)
+	draw_rect(r, border, false, 1.2)
+	var ic := Color(0.94, 0.93, 0.90, 0.95)
+	# Compact NATO armor oval + short label
+	draw_rect(Rect2(r.position.x + 4.0, r.position.y + 4.0, 12.0, 7.0), ic, false, 1.2)
+	draw_string(font, Vector2(r.position.x + 19.0, r.position.y + 11.0), label_txt.substr(0, 5).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, ic)
+	var bx := r.position.x + 4.0
+	var bw := w - 8.0
+	var by := r.end.y - 5.0
+	draw_rect(Rect2(bx, by, bw, 2.5), Color(1, 1, 1, 0.16), true)
+	var bcol := Color(0.35, 0.76, 0.45, 0.95) if is_ally else Color(0.84, 0.34, 0.30, 0.95)
+	draw_rect(Rect2(bx, by, bw * crew_f, 2.5), bcol, true)
