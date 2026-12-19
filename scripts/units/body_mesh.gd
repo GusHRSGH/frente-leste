@@ -171,18 +171,28 @@ static var _hq_cache := {}
 
 
 ## Which Blender body fits this look ("" = none yet: the code-built body is used).
+## Checks if a role-specific .glb exists (e.g. su_rifleman, su_officer, de_medic, de_crew),
+## falling back to de_rifleman for German infantry helmets or "" for the procedural body.
 static func hq_id(lk: Dictionary) -> String:
-	if lk.get("soviet", false):
-		return ""
+	var side := "su" if lk.get("soviet", false) else "de"
 	var role := String(lk.get("role", ""))
-	# Not yet modelled: tank crews, officers' caps and the medic's armband.
-	if role in ["crew", "medic"]:
-		return ""
-	if role == "officer" and String(lk.get("rank", "")) == "officer":
-		return ""
-	if not String(lk.get("head", "")) in ["helmet", "helmet_net"]:
-		return ""
-	return "de_rifleman"
+	var head := String(lk.get("head", ""))
+	var cand := ""
+	if role == "crew":
+		cand = side + "_crew"
+	elif role == "medic":
+		cand = side + "_medic"
+	elif role == "officer" and String(lk.get("rank", "")) == "officer":
+		cand = side + "_officer"
+	elif side == "su" and head == "pilotka":
+		cand = "su_rifleman_pilotka"
+	else:
+		cand = side + "_rifleman"
+	if ResourceLoader.exists(HQ_DIR + cand + ".glb"):
+		return cand
+	if side == "de" and role != "crew" and role != "medic" and not (role == "officer" and String(lk.get("rank", "")) == "officer") and head in ["helmet", "helmet_net"]:
+		return "de_rifleman"
+	return ""
 
 
 ## A Blender body as one skinned mesh whose bone indices follow bone_table(), so it takes the

@@ -49,7 +49,39 @@ var _noise := FastNoiseLite.new()
 var _noise2 := FastNoiseLite.new()
 
 
-var material: StandardMaterial3D
+var material: Material
+
+const TEX_DIR := "res://assets/textures/world/"
+const TERRAIN_SHADER := """
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque;
+uniform sampler2D tex_grass : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_road : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_mud : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_rubble : source_color, filter_linear_mipmap, repeat_enable;
+uniform float wet = 0.0;
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec2 uv = wpos.xz * 0.14;
+	vec2 uv_macro = wpos.xz * 0.055 + vec2(0.37, 0.71);
+	vec3 g = mix(texture(tex_grass, uv).rgb, texture(tex_grass, uv_macro).rgb, 0.35);
+	vec3 r = texture(tex_road, uv * 1.3).rgb;
+	vec3 m = texture(tex_mud, uv * 1.1).rgb;
+	vec3 b = texture(tex_rubble, uv * 1.5).rgb;
+	vec3 tex = mix(g, r, clamp(UV.x, 0.0, 1.0));
+	tex = mix(tex, m, clamp(UV.y, 0.0, 1.0));
+	tex = mix(tex, b, clamp(UV2.x, 0.0, 1.0));
+	vec3 vc = COLOR.rgb;
+	vec3 col = mix(vc, vc * (tex * 1.85), 0.72);
+	col = mix(col, tex * 0.85, clamp(UV.x * 0.35 + UV2.x * 0.45, 0.0, 0.6));
+	ALBEDO = col * mix(1.0, 0.85, wet);
+	ROUGHNESS = mix(0.95, 0.55, wet);
+	SPECULAR = mix(0.15, 0.6, wet);
+}
+"""
 
 
 ## Takes a layout from MapDefs; call before generate().
@@ -370,6 +402,8 @@ func slope_at(x: float, z: float) -> float:
 ## The ground is drawn in square chunks, so a new crater only rebuilds the chunks it touches.
 const CHUNK := 50
 var colors := PackedColorArray()
+var _blend_uv := PackedVector2Array()
+var _blend_uv2 := PackedVector2Array()
 var _chunks := {}
 var _body: StaticBody3D
 var _hm: HeightMapShape3D
@@ -377,12 +411,17 @@ var _hm: HeightMapShape3D
 
 func build(parent: Node3D) -> void:
 	colors.resize(N * N)
+	_blend_uv.resize(N * N)
+	_blend_uv2.resize(N * N)
 	for iz in range(N):
 		for ix in range(N):
-			colors[iz * N + ix] = _color(ix - HALF, iz - HALF)
-	material = StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 1.0
+			var idx_i := iz * N + ix
+			var wx := float(ix - HALF)
+			var wz := float(iz - HALF)
+			colors[idx_i] = _color(wx, wz)
+			_blend_uv[idx_i] = _zone_uv(wx, wz)
+			_blend_uv2[idx_i] = _zone_uv2(wx, wz)
+	material = _make_material()
 	_body = StaticBody3D.new()
 	_body.name = "Terrain"
 	_body.collision_layer = MASK_WORLD
@@ -411,16 +450,22 @@ func _build_chunk(k: Vector2i) -> void:
 	var verts := PackedVector3Array()
 	var cols := PackedColorArray()
 	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
 	var idx := PackedInt32Array()
 	verts.resize(w * d)
 	cols.resize(w * d)
 	norms.resize(w * d)
+	uvs.resize(w * d)
+	uv2s.resize(w * d)
 	for iz in range(z0, z1 + 1):
 		for ix in range(x0, x1 + 1):
 			var i := iz * N + ix
 			var j := (iz - z0) * w + (ix - x0)
 			verts[j] = Vector3(ix - HALF, heights[i], iz - HALF)
 			cols[j] = colors[i]
+			uvs[j] = _blend_uv[i]
+			uv2s[j] = _blend_uv2[i]
 			var hl := heights[i - 1] if ix > 0 else heights[i]
 			var hr := heights[i + 1] if ix < N - 1 else heights[i]
 			var hd := heights[i - N] if iz > 0 else heights[i]
@@ -443,6 +488,8 @@ func _build_chunk(k: Vector2i) -> void:
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = norms
 	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -476,9 +523,11 @@ func deform(at: Vector3, radius: float, depth: float) -> bool:
 				var k := 1.0 - (d / radius) * (d / radius)
 				heights[i] -= depth * k
 				colors[i] = colors[i].lerp(Color(0.10, 0.085, 0.065), 0.55 + 0.3 * k)
+				_blend_uv2[i].x = maxf(_blend_uv2[i].x, 0.75 + 0.25 * k)
 			elif d < reach:
 				heights[i] += depth * 0.35 * (1.0 - (d - radius) / 1.2)
 				colors[i] = colors[i].lerp(Color(0.16, 0.13, 0.10), 0.4)
+				_blend_uv2[i].x = maxf(_blend_uv2[i].x, 0.45)
 	_hm.map_data = heights
 	var k0 := Vector2i(maxi(0, ix0 - 1) / CHUNK, maxi(0, iz0 - 1) / CHUNK)
 	var k1 := Vector2i(mini(N - 2, ix1 + 1) / CHUNK, mini(N - 2, iz1 + 1) / CHUNK)
@@ -523,3 +572,50 @@ func _color(x: float, z: float) -> Color:
 		if d < float(cr[1]) + 0.8:
 			c = c.lerp(Color(0.11, 0.09, 0.07), 0.75)
 	return c
+
+
+func _zone_uv(x: float, z: float) -> Vector2:
+	var road_w := 1.0 if absf(z) < 2.2 else 0.0
+	for r in ROADS:
+		if r.has_point(Vector2(x, z)):
+			road_w = 1.0
+			break
+	var mud_w := 0.0
+	if zone_at(x, z) == "swamp":
+		mud_w = clampf(0.45 + swamp_depth(x, z) * 0.55, 0.0, 1.0)
+	elif _in_trench(x, z) or _ravine_dist(x, z) < RAVINE_HALF_W - 2.0:
+		mud_w = 0.7
+	elif Vector2(x, z).length() < 40.0 and not FOREST:
+		mud_w = clampf((40.0 - Vector2(x, z).length()) / 8.0, 0.0, 0.6)
+	return Vector2(road_w, mud_w)
+
+
+func _zone_uv2(x: float, z: float) -> Vector2:
+	var rub := 0.0
+	for cr in _craters_near(x, z):
+		if Vector2(x, z).distance_to(cr[0]) < float(cr[1]) + 0.8:
+			rub = 0.85
+			break
+	return Vector2(rub, 0.0)
+
+
+func _make_material() -> Material:
+	var paths := {
+		"tex_grass": TEX_DIR + "steppe_meadow_01.jpg",
+		"tex_road": TEX_DIR + "dirt_road_01.jpg",
+		"tex_mud": TEX_DIR + "peat_bog_01.jpg",
+		"tex_rubble": TEX_DIR + "rubble_01.jpg",
+	}
+	for p in paths.values():
+		if not ResourceLoader.exists(p):
+			var fb := StandardMaterial3D.new()
+			fb.vertex_color_use_as_albedo = true
+			fb.roughness = 1.0
+			return fb
+	var sh := Shader.new()
+	sh.code = TERRAIN_SHADER
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	for k in paths:
+		sm.set_shader_parameter(k, load(paths[k]))
+	return sm

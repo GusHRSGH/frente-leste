@@ -34,6 +34,40 @@ var mgr: Structures
 var terrain
 var rng := RandomNumberGenerator.new()
 
+const PROP_DIR := "res://assets/models/props/"
+static var _prop_cache := {}
+
+
+static func _load_prop(id: String) -> PackedScene:
+	if _prop_cache.has(id):
+		return _prop_cache[id]
+	var path := PROP_DIR + id + ".glb"
+	var ps: PackedScene = load(path) if ResourceLoader.exists(path) else null
+	_prop_cache[id] = ps
+	return ps
+
+
+static func _spawn_prop(b: Building, id: String, world_pos: Vector3, yaw := 0.0, vis_end := 95.0) -> bool:
+	var ps := _load_prop(id)
+	if ps == null:
+		return false
+	var inst := ps.instantiate()
+	if not (inst is Node3D):
+		inst.free()
+		return false
+	var n := inst as Node3D
+	n.position = world_pos - b.position
+	n.rotation.y = yaw
+	var stack: Array = [n]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			(cur as MeshInstance3D).visibility_range_end = vis_end
+		for ch in cur.get_children():
+			stack.append(ch)
+	b.add_child(n)
+	return true
+
 
 func build_plan(structures: Structures, ground, plan: Array, seed_v: int) -> void:
 	mgr = structures
@@ -365,13 +399,14 @@ func khata(e: Dictionary) -> void:
 	var stove_x := (main_x0 + 0.9) if sini_left else (main_x1 - 0.9)
 	var stove := Vector3(stove_x, base + 0.85, back_z + front_sign * 0.95)
 	var si := b.add_piece(stove, Vector3(1.8, 1.7, 1.9), "stove", {"nav": "block", "col": white})
-	b.add_box_op(stove, Vector3(1.8, 1.7, 1.9), white.lightened(0.05), si, 0.12, 0)
-	b.add_box_op(stove + Vector3(0, 0.05, front_sign * 0.93), Vector3(0.7, 0.45, 0.1), Color(0.08, 0.07, 0.06), si, 0.0, 0)  # the mouth
-	b.add_box_op(stove + Vector3(0, 0.9, -front_sign * 0.3), Vector3(1.6, 0.1, 1.2), white.darkened(0.05), si, 0.0, 0)
-	b.add_box_op(stove + Vector3(0, 0.35, front_sign * 1.25), Vector3(1.8, 0.45, 0.6), white.darkened(0.04), si, 0.05, 0)  # the ledge
-	for k in range(3):
-		var pot := stove + Vector3(-0.5 + k * 0.45, 0.85, front_sign * 0.6)
-		b.add_op(func(g): g.cyl(pot, 0.13, 0.25, Color(0.55, 0.32, 0.18), 7, 0.09), si, 0)
+	if not _spawn_prop(b, "pich_stove", Vector3(stove.x, base, stove.z), 0.0 if front_sign > 0.0 else PI, 75.0):
+		b.add_box_op(stove, Vector3(1.8, 1.7, 1.9), white.lightened(0.05), si, 0.12, 0)
+		b.add_box_op(stove + Vector3(0, 0.05, front_sign * 0.93), Vector3(0.7, 0.45, 0.1), Color(0.08, 0.07, 0.06), si, 0.0, 0)  # the mouth
+		b.add_box_op(stove + Vector3(0, 0.9, -front_sign * 0.3), Vector3(1.6, 0.1, 1.2), white.darkened(0.05), si, 0.0, 0)
+		b.add_box_op(stove + Vector3(0, 0.35, front_sign * 1.25), Vector3(1.8, 0.45, 0.6), white.darkened(0.04), si, 0.05, 0)  # the ledge
+		for k in range(3):
+			var pot := stove + Vector3(-0.5 + k * 0.45, 0.85, front_sign * 0.6)
+			b.add_op(func(g): g.cyl(pot, 0.13, 0.25, Color(0.55, 0.32, 0.18), 7, 0.09), si, 0)
 	# Chimney up through the roof.
 	var chim := Vector3(stove.x, base + h + 1.4, stove.z)
 	b.add_box_op(chim, Vector3(0.55, 2.0, 0.55), white.darkened(0.1), -1, 0.2, 1, "roof")
@@ -382,25 +417,27 @@ func khata(e: Dictionary) -> void:
 	var inward_x := -1.0 if sini_left else 1.0
 	var inward_z := -1.0 if door == "s" else 1.0
 	var table := Vector3(px2 + inward_x * 1.1, base, pz + inward_z * 1.1)
-	b.add_box_op(table + Vector3(0, 0.76, 0), Vector3(1.4, 0.07, 0.9), WOOD, -1, 0.0, 0)
-	for lx in [-0.6, 0.6]:
-		for lz in [-0.38, 0.38]:
-			b.add_box_op(table + Vector3(lx, 0.37, lz), Vector3(0.07, 0.74, 0.07), WOOD_DARK, -1, 0.0, 0)
-	b.add_box_op(table + Vector3(0, 0.81, 0), Vector3(0.8, 0.02, 0.92), Color(0.9, 0.88, 0.82), -1, 0.0, 0)  # tablecloth
-	b.add_op(func(g): g.cyl(table + Vector3(0.3, 0.8, 0.1), 0.1, 0.18, Color(0.5, 0.3, 0.18), 7, 0.07), -1, 0)
-	b.add_box_op(table + Vector3(-0.25, 0.85, -0.1), Vector3(0.3, 0.1, 0.18), Color(0.55, 0.4, 0.22), -1, 0.0, 0)  # bread
+	if not _spawn_prop(b, "table_benches", table, 0.0, 75.0):
+		b.add_box_op(table + Vector3(0, 0.76, 0), Vector3(1.4, 0.07, 0.9), WOOD, -1, 0.0, 0)
+		for lx in [-0.6, 0.6]:
+			for lz in [-0.38, 0.38]:
+				b.add_box_op(table + Vector3(lx, 0.37, lz), Vector3(0.07, 0.74, 0.07), WOOD_DARK, -1, 0.0, 0)
+		b.add_box_op(table + Vector3(0, 0.81, 0), Vector3(0.8, 0.02, 0.92), Color(0.9, 0.88, 0.82), -1, 0.0, 0)  # tablecloth
+		b.add_op(func(g): g.cyl(table + Vector3(0.3, 0.8, 0.1), 0.1, 0.18, Color(0.5, 0.3, 0.18), 7, 0.07), -1, 0)
+		b.add_box_op(table + Vector3(-0.25, 0.85, -0.1), Vector3(0.3, 0.1, 0.18), Color(0.55, 0.4, 0.22), -1, 0.0, 0)  # bread
 	# Benches along both walls of the corner.
 	b.add_box_op(Vector3((main_x0 + main_x1) * 0.5, base + 0.45, pz), Vector3(minf((main_x1 - main_x0) * 0.8, 4.0), 0.07, 0.4), WOOD, -1, 0.0, 0)
 	b.add_box_op(Vector3(px2, base + 0.45, r.get_center().y), Vector3(0.4, 0.07, r.size.y * 0.7), WOOD, -1, 0.0, 0)
 	# The icon, high in the corner, under its embroidered towel (rushnyk).
 	var icon := Vector3(px2 - inward_x * 0.12, base + 1.85, pz - inward_z * 0.12)
-	b.add_box_op(icon, Vector3(0.36, 0.46, 0.36), Color(0.55, 0.42, 0.2), -1, 0.0, 0)
-	b.add_box_op(icon + Vector3(inward_x * 0.05, 0.0, inward_z * 0.05), Vector3(0.3, 0.38, 0.3), Color(0.25, 0.16, 0.1), -1, 0.0, 0)
-	b.add_box_op(icon + Vector3(0, 0.3, 0), Vector3(0.6, 0.12, 0.6), Color(0.92, 0.9, 0.85), -1, 0.0, 0)
-	for s in [-1.0, 1.0]:
-		var drape := icon + (Vector3(s * 0.28 * inward_x, -0.05, 0.0) if s > 0.0 else Vector3(0.0, -0.05, -s * 0.28 * inward_z))
-		b.add_box_op(drape + Vector3(0, -0.15, 0), Vector3(0.12, 0.6, 0.12), Color(0.92, 0.9, 0.85), -1, 0.0, 0)
-		b.add_box_op(drape + Vector3(0, -0.4, 0), Vector3(0.13, 0.1, 0.13), Color(0.72, 0.12, 0.1), -1, 0.0, 0)
+	if not _spawn_prop(b, "pokut_icon", Vector3(icon.x, base + 1.45, icon.z), atan2(inward_x, inward_z), 50.0):
+		b.add_box_op(icon, Vector3(0.36, 0.46, 0.36), Color(0.55, 0.42, 0.2), -1, 0.0, 0)
+		b.add_box_op(icon + Vector3(inward_x * 0.05, 0.0, inward_z * 0.05), Vector3(0.3, 0.38, 0.3), Color(0.25, 0.16, 0.1), -1, 0.0, 0)
+		b.add_box_op(icon + Vector3(0, 0.3, 0), Vector3(0.6, 0.12, 0.6), Color(0.92, 0.9, 0.85), -1, 0.0, 0)
+		for s in [-1.0, 1.0]:
+			var drape := icon + (Vector3(s * 0.28 * inward_x, -0.05, 0.0) if s > 0.0 else Vector3(0.0, -0.05, -s * 0.28 * inward_z))
+			b.add_box_op(drape + Vector3(0, -0.15, 0), Vector3(0.12, 0.6, 0.12), Color(0.92, 0.9, 0.85), -1, 0.0, 0)
+			b.add_box_op(drape + Vector3(0, -0.4, 0), Vector3(0.13, 0.1, 0.13), Color(0.72, 0.12, 0.1), -1, 0.0, 0)
 	# Bed with stacked pillows, beside the stove along the back wall.
 	var bed := Vector3(stove.x - inward_x * 2.1, base, back_z + front_sign * 0.9)
 	b.add_box_op(bed + Vector3(0, 0.3, 0), Vector3(1.9, 0.35, 1.4), WOOD_DARK, -1, 0.0, 0)
@@ -849,15 +886,16 @@ func well(e: Dictionary) -> void:
 	var base := _gy(c.x, c.y)
 	var b := mgr.new_building("well", Vector3(c.x, base, c.y))
 	var i := b.add_piece(Vector3(c.x, base + 0.45, c.y), Vector3(1.3, 0.9, 1.3), "well", {"nav": "block", "col": LOG})
-	for k in range(4):
-		var y := base + 0.12 + k * 0.24
-		var o := 0.6
-		for s in [[Vector3(-o, 0, -o), Vector3(o, 0, -o)], [Vector3(o, 0, -o), Vector3(o, 0, o)], [Vector3(o, 0, o), Vector3(-o, 0, o)], [Vector3(-o, 0, o), Vector3(-o, 0, -o)]]:
-			var p0: Vector3 = Vector3(c.x, y, c.y) + s[0]
-			var p1: Vector3 = Vector3(c.x, y, c.y) + s[1]
-			b.add_op(func(g): g.log_between(p0, p1, 0.11, LOG.darkened(0.05 * (k % 2)), 5), i, 0)
-	b.add_box_op(Vector3(c.x, base + 0.45, c.y), Vector3(1.3, 0.9, 1.3), LOG, i, 0.1, 2)
-	b.add_op(_draw_crane.bind(Vector3(c.x, base, c.y)), i, 1)
+	if not _spawn_prop(b, "well", Vector3(c.x, base, c.y), rng.randf() * TAU, 110.0):
+		for k in range(4):
+			var y := base + 0.12 + k * 0.24
+			var o := 0.6
+			for s in [[Vector3(-o, 0, -o), Vector3(o, 0, -o)], [Vector3(o, 0, -o), Vector3(o, 0, o)], [Vector3(o, 0, o), Vector3(-o, 0, o)], [Vector3(-o, 0, o), Vector3(-o, 0, -o)]]:
+				var p0: Vector3 = Vector3(c.x, y, c.y) + s[0]
+				var p1: Vector3 = Vector3(c.x, y, c.y) + s[1]
+				b.add_op(func(g): g.log_between(p0, p1, 0.11, LOG.darkened(0.05 * (k % 2)), 5), i, 0)
+		b.add_box_op(Vector3(c.x, base + 0.45, c.y), Vector3(1.3, 0.9, 1.3), LOG, i, 0.1, 2)
+		b.add_op(_draw_crane.bind(Vector3(c.x, base, c.y)), i, 1)
 
 
 static func _draw_crane(g: Geo, well_c: Vector3) -> void:
@@ -1061,7 +1099,8 @@ func tractor(e: Dictionary) -> void:
 	var bas := Basis(Vector3.UP, yaw)
 	var p := Vector3(c.x, base, c.y)
 	var i := b.add_piece(p + Vector3(0, 0.8, 0), Vector3(2.0, 1.6, 2.0), "wreck", {"nav": "block", "col": IRON})
-	b.add_op(_draw_tractor.bind(p, bas), i, 1)
+	if not _spawn_prop(b, "tractor", p, yaw, 130.0):
+		b.add_op(_draw_tractor.bind(p, bas), i, 1)
 
 
 static func _draw_tractor(g: Geo, p: Vector3, bas: Basis) -> void:

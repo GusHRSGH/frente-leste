@@ -145,10 +145,12 @@ func _rain() -> void:
 
 
 ## Rain falls around the camera; wet ground is darker and shinier.
-func dress(camera_rig: Node3D, terrain_mat: StandardMaterial3D) -> void:
+func dress(camera_rig: Node3D, terrain_mat: Material) -> void:
 	if not raining:
 		return
-	if terrain_mat != null:
+	if terrain_mat is ShaderMaterial:
+		terrain_mat.set_shader_parameter("wet", 1.0)
+	elif terrain_mat is StandardMaterial3D:
 		terrain_mat.albedo_color = Color(0.85, 0.86, 0.88)
 		terrain_mat.roughness = 0.55
 		terrain_mat.metallic_specular = 0.6

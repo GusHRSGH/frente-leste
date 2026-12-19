@@ -22,7 +22,55 @@ const BULLET := {"plank": 6.0, "wattle": 9.0, "straw": 5.0, "wire": 1.5}
 var battle
 var grid
 var terrain
-var material: StandardMaterial3D
+var material: Material
+const TEX_DIR := "res://assets/textures/world/"
+const STRUCT_SHADER := """
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque;
+uniform sampler2D tex_clay : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_log : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_brick : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_thatch : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_wood : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_earth : source_color, filter_linear_mipmap, repeat_enable;
+varying vec3 wpos;
+varying vec3 wnorm;
+vec3 triplanar(sampler2D t, vec3 p, vec3 n, float scale) {
+	vec3 w = abs(n);
+	w = w / max(w.x + w.y + w.z, 0.0001);
+	return texture(t, p.zy * scale).rgb * w.x
+		+ texture(t, p.xz * scale).rgb * w.y
+		+ texture(t, p.xy * scale).rgb * w.z;
+}
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 vc = pow(COLOR.rgb, vec3(2.2));
+	vec3 n = normalize(wnorm);
+	float horiz = step(0.62, abs(n.y));
+	// Select surface grain by normal orientation and vertex hue without overriding painted trims.
+	vec3 wall_tex = triplanar(tex_log, wpos, n, 0.45);
+	float bright = max(vc.r, max(vc.g, vc.b));
+	if (bright > 0.55 && min(vc.r, min(vc.g, vc.b)) > 0.45) {
+		wall_tex = triplanar(tex_clay, wpos, n, 0.35);
+	} else if (vc.r > vc.g * 1.35 && vc.r > vc.b * 1.45) {
+		wall_tex = triplanar(tex_brick, wpos, n, 0.45);
+	}
+	vec3 roof_tex = triplanar(tex_wood, wpos, n, 0.45);
+	if (vc.r > vc.b * 1.4 && vc.g > vc.b * 1.2 && bright > 0.16) {
+		roof_tex = triplanar(tex_thatch, wpos, n, 0.4);
+	} else if (bright < 0.18) {
+		roof_tex = triplanar(tex_earth, wpos, n, 0.35);
+	}
+	vec3 tex = mix(wall_tex, roof_tex, horiz);
+	float luma = dot(tex, vec3(0.299, 0.587, 0.114));
+	vec3 grain = mix(vec3(1.0), tex / max(luma, 0.25) * (0.75 + 0.5 * luma), 0.65);
+	ALBEDO = vc * grain;
+	ROUGHNESS = 0.92;
+}
+"""
 ## Tree crowns: opened up in a circle round where the camera looks, so men under the
 ## trees stay visible.
 var canopy_material: ShaderMaterial
@@ -36,8 +84,10 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	ALBEDO = pow(COLOR.rgb, vec3(2.2));
-	ROUGHNESS = 0.95;
+	vec3 vc = pow(COLOR.rgb, vec3(2.2));
+	float leaf = fract(sin(dot(floor(wpos * 7.5), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+	ALBEDO = vc * (0.86 + 0.28 * leaf);
+	ROUGHNESS = 0.94;
 	if (cut_radius > 0.0) {
 		float d = distance(wpos.xz, cut_center.xz);
 		float keep = clamp((d - cut_radius * 0.7) / (cut_radius * 0.3), 0.0, 1.0);
@@ -69,14 +119,36 @@ func setup(b, nav_grid, ground, seed_v: int) -> void:
 	terrain = ground
 	_rng.seed = seed_v
 	name = "Structures"
-	material = StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
-	material.roughness = 0.92
+	material = _make_material()
 	var sh := Shader.new()
 	sh.code = CANOPY_SHADER
 	canopy_material = ShaderMaterial.new()
 	canopy_material.shader = sh
+
+
+func _make_material() -> Material:
+	var paths := {
+		"tex_clay": TEX_DIR + "khata_clay_wall_01.jpg",
+		"tex_log": TEX_DIR + "log_wall_01.jpg",
+		"tex_brick": TEX_DIR + "red_brick_01.jpg",
+		"tex_thatch": TEX_DIR + "thatch_roof_01.jpg",
+		"tex_wood": TEX_DIR + "wood_shingles_01.jpg",
+		"tex_earth": TEX_DIR + "earth_floor_01.jpg",
+	}
+	for p in paths.values():
+		if not ResourceLoader.exists(p):
+			var fb := StandardMaterial3D.new()
+			fb.vertex_color_use_as_albedo = true
+			fb.vertex_color_is_srgb = true
+			fb.roughness = 0.92
+			return fb
+	var sh := Shader.new()
+	sh.code = STRUCT_SHADER
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	for k in paths:
+		sm.set_shader_parameter(k, load(paths[k]))
+	return sm
 
 
 func hp_for(kind: String) -> float:

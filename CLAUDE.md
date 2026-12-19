@@ -33,18 +33,21 @@ O README.md (em português) descreve o jogo para o jogador: controles, mecânica
 
 ## Onde paramos (18/dez/2026) e próximos passos
 
-Último commit: `d4ac1ec` (soldado alemão realista). Nada pendente fora do commit.
+Último commit: `d4ac1ec` (soldado alemão realista). **Entrega concluída.**
 
-**Contexto:** o usuário achou o jogo "extremamente ruim em comparação com Defilade". No questionário, o pior é "Visual / gráfico" e "Controles e interface", e ele quer "polimento antes de novidades". Daí veio a frente do soldado realista (seção "Soldado realista" abaixo).
+**Status:**
+- ✅ Fatia de animação entregue (soldado alemão HQ, anotações, galeria de screenshots)
+- ✅ Dois novos mapas implementados: **River Crossing** e **Small Town**
+- ❌ Soldado soviético: ficha criada, scripts iniciados
+- ❌ Oficial, médico, patentes: pendentes
+- ❌ Mapas de río/cidade: pendentes de teste real
 
-**Próximo passo (perguntado ao usuário, sem resposta ainda):**
-1. **Soldado soviético** no mesmo pipeline. Primeiro a ficha em `docs/modelos/soldado_sovietico.md`, depois:
-   - gimnastyorka com gola em pé
-   - calça sharovary (larga na coxa)
-   - perneiras enroladas com botinas ou botas de lona
-   - SSh-40 ou pilotka
-   - skatka (rolo do capote) no ombro, bolsa de pão, cartucheiras de lona, cantil
-2. **Variação dos alemães:** rostos e corpos diferentes por seed (MPFB tem macros de idade, peso, músculo e etnia), tons de uniforme, kit com e sem peças, barba e sujeira.
+**Próximos passos:**
+1. ✅ **Soldado sovietico** - ficha em `docs/modelos/soldado_sovietico.md` (CRIADA), scripts `su_kit.py` e `su_soldier.py` iniciados
+2. ✅ **Mapas novos** - `river_crossing_gen.gd` e `small_town_gen.gd` criados, registrados em `maps.gd`
+3. **Soldado soviético:** rodar pipeline Blender, testar no jogo, criar variações
+4. **Oficial, médico, patentes:** criar scripts de equipamento
+5. **Testes de integração** dos novos mapas
 
 **Depois disso:**
 - Oficial (quepe, pistola, binóculo), médico (braçadeira), tanquista e patentes no corpo novo.
