@@ -45,6 +45,7 @@ var RIDGE_X := 95.0
 var layout: Dictionary = {}
 var zone_map: ZoneMap = null
 var road_net: RoadNetwork = null
+var blueprint: MapBlueprint = null
 
 var heights := PackedFloat32Array()
 var craters: Array = []
@@ -109,6 +110,7 @@ func configure(map: Dictionary) -> void:
 	FOREST = bool(map.get("forest", false))
 	zone_map = map.get("zone_map", null)
 	road_net = map.get("road_network", null)
+	blueprint = map.get("blueprint", null)
 	CLEARINGS = map.get("clearings", [])
 	MEADOWS = map.get("meadows", [])
 	SWAMPS = map.get("swamps", [])
@@ -215,6 +217,8 @@ func _flats_near(x: float, z: float) -> Array:
 
 
 func _raw(x: float, z: float) -> float:
+	if blueprint != null:
+		return blueprint.sample_height(x, z)
 	# _noise_base includes a low ridge in front of each start line: overwatch,
 	# and no seeing each other at the start.
 	var h := _noise_base(x, z)
@@ -446,6 +450,99 @@ func build(parent: Node3D) -> void:
 		for cx in range(nc):
 			_build_chunk(Vector2i(cx, cz))
 	_build_diorama_frame(parent)
+	if blueprint != null:
+		_build_blueprint_features(parent)
+
+
+func _build_blueprint_features(parent: Node3D) -> void:
+	var root := Node3D.new()
+	root.name = "BlueprintFeatures"
+	parent.add_child(root)
+
+	# 1. River water plane sitting inside carved river beds
+	if not blueprint.rivers.is_empty():
+		var wmi := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(HALF * 2.0, HALF * 2.0)
+		wmi.mesh = pm
+		var wmat := StandardMaterial3D.new()
+		wmat.albedo_color = Color(0.22, 0.34, 0.44, 0.88)
+		wmat.roughness = 0.18
+		wmat.metallic = 0.15
+		wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		wmi.material_override = wmat
+		wmi.position = Vector3(0.0, -0.32, 0.0)
+		root.add_child(wmi)
+
+	# 2. Timber/stone bridges over river crossings
+	if not blueprint.bridges.is_empty():
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = Color(0.38, 0.30, 0.21)
+		bmat.roughness = 0.92
+		for br in blueprint.bridges:
+			var p: Vector2 = br["pos"]
+			var d: Vector2 = br["dir"]
+			var w: float = float(br["width"])
+			var mi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(24.0, 0.65, w)
+			mi.mesh = bm
+			mi.material_override = bmat
+			mi.position = Vector3(p.x, 0.35, p.y)
+			mi.rotation.y = -atan2(d.y, d.x)
+			root.add_child(mi)
+
+	# 3. Urban buildings (houses, civic halls, barns, factories) in exact 1:1 blueprint positions
+	if not blueprint.buildings.is_empty():
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		var box := BoxMesh.new()
+		box.size = Vector3(1.0, 1.0, 1.0)
+		mm.mesh = box
+		mm.instance_count = blueprint.buildings.size()
+		for i in range(blueprint.buildings.size()):
+			var b: Dictionary = blueprint.buildings[i]
+			var p: Vector2 = b["pos"]
+			var sz: Vector2 = b["size"]
+			var kind: String = str(b["kind"])
+			var bh := 7.2 if kind == "factory" else (6.4 if kind == "civic" else 4.2)
+			var gy := height_at(p.x, p.y)
+			var xf := Transform3D(Basis(Vector3.UP, -float(b["yaw"])).scaled(Vector3(sz.x, bh, sz.y)), Vector3(p.x, gy + bh * 0.5 - 0.25, p.y))
+			mm.set_instance_transform(i, xf)
+			var col := Color(0.32, 0.28, 0.25) if kind == "factory" else (Color(0.56, 0.48, 0.38) if kind == "civic" else Color(0.46, 0.38, 0.28))
+			mm.set_instance_color(i, col)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		var mmat := StandardMaterial3D.new()
+		mmat.vertex_color_use_as_albedo = true
+		mmat.roughness = 0.90
+		mmi.material_override = mmat
+		root.add_child(mmi)
+
+	# 4. Rural bocage hedgerows
+	if not blueprint.field_hedges.is_empty():
+		var hmm := MultiMesh.new()
+		hmm.transform_format = MultiMesh.TRANSFORM_3D
+		var hbox := BoxMesh.new()
+		hbox.size = Vector3(1.0, 1.8, 2.2)
+		hmm.mesh = hbox
+		hmm.instance_count = blueprint.field_hedges.size()
+		for i in range(blueprint.field_hedges.size()):
+			var hd: Dictionary = blueprint.field_hedges[i]
+			var a: Vector2 = hd["a"]; var b: Vector2 = hd["b"]
+			var mid := (a + b) * 0.5
+			var length := a.distance_to(b)
+			var ang := -atan2(b.y - a.y, b.x - a.x)
+			var gy := height_at(mid.x, mid.y)
+			hmm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, ang).scaled(Vector3(length, 1.0, 1.0)), Vector3(mid.x, gy + 0.75, mid.y)))
+		var hmmi := MultiMeshInstance3D.new()
+		hmmi.multimesh = hmm
+		var hmat := StandardMaterial3D.new()
+		hmat.albedo_color = Color(0.22, 0.28, 0.16)
+		hmat.roughness = 0.95
+		hmmi.material_override = hmat
+		root.add_child(hmmi)
 
 
 ## Double crisp diorama border around the playable board + pale faded outer terrain skirt
@@ -652,6 +749,20 @@ func _color(x: float, z: float) -> Color:
 		var rw := road_net.road_weight(x, z)
 		if rw > 0.02:
 			c = c.lerp(C_ROAD.lerp(C_MUD, 0.28 + 0.22 * n), rw)
+	if blueprint != null:
+		var pal: Dictionary = MapGenConfig.BIOME_PALETTE.get(str(blueprint.params.get("biome", "WINTER")), MapGenConfig.BIOME_PALETTE["WINTER"])
+		var h_n := clampf(blueprint.sample_height(x, z) / maxf(2.0, blueprint.max_elev_m), 0.0, 1.0)
+		c = (pal["land_low"] as Color).lerp(pal["land_high"] as Color, h_n) * 0.58
+		var g := blueprint.world_to_grid(x, z)
+		var ex := blueprint.exclusion_mask[blueprint.idx(int(round(g.x)), int(round(g.y)))]
+		if blueprint.sample_woods(x, z) > 0.12:
+			c = c.lerp(pal["woods"] as Color * 0.55, 0.65)
+		if (ex & 4) != 0:
+			c = c.lerp(C_MUD, 0.45)
+		if (ex & 1) != 0:
+			c = C_ROAD.lerp(C_MUD, 0.25)
+		if blueprint.sample_river(x, z) > 0.15:
+			c = (pal["water_bank"] as Color) * 0.55
 	if _in_trench(x, z):
 		c = c.lerp(Color(0.2, 0.16, 0.11), 0.8)
 	var rd := _ravine_dist(x, z)
@@ -676,6 +787,10 @@ func _zone_uv(x: float, z: float) -> Vector2:
 			break
 	if road_net != null:
 		road_w = maxf(road_w, road_net.road_weight(x, z))
+	if blueprint != null:
+		var g := blueprint.world_to_grid(x, z)
+		if (blueprint.exclusion_mask[blueprint.idx(int(round(g.x)), int(round(g.y)))] & 1) != 0:
+			road_w = 1.0
 	var mud_w := 0.0
 	if zone_at(x, z) == "swamp":
 		mud_w = clampf(0.45 + swamp_depth(x, z) * 0.55, 0.0, 1.0)

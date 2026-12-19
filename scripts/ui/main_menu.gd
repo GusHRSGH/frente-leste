@@ -24,6 +24,8 @@ var _diorama: MenuDiorama
 var _ui: CanvasLayer
 var _root: Control
 var _home_box: Control
+var _choose_box: Control
+var _mapgen_modal: MapGeneratorModal
 var _modal_wrap: CenterContainer
 var _modal_body: VBoxContainer
 var _fps_lbl: Label
@@ -73,6 +75,7 @@ func _ready() -> void:
 	_root.add_child(vig)
 
 	_build_home_layout()
+	_build_choose_map_layout()
 	_build_modal_container()
 
 	_fps_lbl = UiKit.label("", 12, UiKit.C_DIM, true)
@@ -121,7 +124,7 @@ func _build_home_layout() -> void:
 
 	var first_btn: Button = null
 	var items := [
-		["SINGLE PLAYER", true, "", func(): _open_page("new")],
+		["SINGLE PLAYER", true, "", func(): _open_page("choose_map")],
 		["CAMPAIGN", false, "COMING SOON", Callable()],
 		["MULTIPLAYER", false, "COMING SOON", Callable()],
 		["REPLAYS", true, "", func(): _open_page("watch")],
@@ -200,6 +203,149 @@ func _build_home_layout() -> void:
 	cv.add_child(pbtn)
 
 
+func _build_choose_map_layout() -> void:
+	_choose_box = Control.new()
+	_choose_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_choose_box.visible = false
+	_root.add_child(_choose_box)
+
+	# Same top-left stenciled title + "CHOOSE A MAP" header
+	var top := VBoxContainer.new()
+	top.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	top.offset_left = 54
+	top.offset_top = 64
+	top.offset_right = 880
+	top.add_theme_constant_override("separation", 4)
+	_choose_box.add_child(top)
+	top.add_child(UiKit.title("FRENTE LESTE", 38))
+	var sub_row := HBoxContainer.new()
+	sub_row.add_theme_constant_override("separation", 12)
+	sub_row.add_child(UiKit.label("1 9 4 1", 12, UiKit.C_ACCENT, true))
+	sub_row.add_child(UiKit.label("·  CHOOSE A MAP", 14, UiKit.C_TEXT, true))
+	top.add_child(sub_row)
+
+	# 2 vertical borderless columns (left & right) over the live 3D trench diorama
+	var cols := HBoxContainer.new()
+	cols.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	cols.offset_left = 54
+	cols.offset_top = 158
+	cols.offset_right = 920
+	cols.offset_bottom = 600
+	cols.add_theme_constant_override("separation", 48)
+	_choose_box.add_child(cols)
+
+	var col1 := VBoxContainer.new()
+	col1.custom_minimum_size = Vector2(360, 0)
+	col1.add_theme_constant_override("separation", 16)
+	var col2 := VBoxContainer.new()
+	col2.custom_minimum_size = Vector2(360, 0)
+	col2.add_theme_constant_override("separation", 16)
+	cols.add_child(col1)
+	cols.add_child(col2)
+
+	var col1_items := [
+		{"title": "MAP GENERATOR", "desc": "A map made for this match. Its size, season, towns, rivers and hills are yours.", "enabled": true, "on_pick": func(): _open_page("map_gen")},
+		{"title": "EASTERN FRONT VILLAGE", "desc": "Ukrainian collective farm, dirt roads, orchard hedgerows and thatched khatas.", "enabled": true, "on_pick": func(): _pick_preset_map("ukr_village")},
+		{"title": "RIVER CROSSING", "desc": "Wide eastern river, contested timber bridge and entrenched opposite banks.", "enabled": true, "on_pick": func(): _pick_preset_map("river_crossing")},
+		{"title": "SMALL TOWN", "desc": "Crossroads market square, brick buildings and dense urban street fighting.", "enabled": true, "on_pick": func(): _pick_preset_map("small_town")},
+	]
+	var col2_items := [
+		{"title": "BELARUSIAN FOREST", "desc": "Dense pine and fir woodland, muddy logging tracks and close-range ambushes.", "enabled": true, "on_pick": func(): _pick_preset_map("by_forest")},
+		{"title": "OPERATIONAL REGION 1600M", "desc": "Large-scale 1.6 km sector with layered city districts, satellite villages and armor plains.", "enabled": true, "on_pick": func(): _pick_preset_map("eastern_region")},
+		{"title": "SOVIET CITY", "desc": "Heavy industrial boulevard, rail yard and ruined stone apartment blocks.", "enabled": false, "on_pick": Callable()},
+		{"title": "REALISTIC AUTUMN", "desc": "Rasputitsa mud, golden birch ridges and long-range armored engagements.", "enabled": false, "on_pick": Callable()},
+	]
+
+	var first_btn: Button = null
+	for item in col1_items:
+		var b := _make_map_entry(item)
+		if first_btn == null:
+			first_btn = b
+		col1.add_child(b)
+	for item in col2_items:
+		col2.add_child(_make_map_entry(item))
+
+	# Separated BACK button below Column 1
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 12)
+	col1.add_child(sp)
+	var back_b := UiKit.ghost_button("BACK", 15, true)
+	back_b.add_theme_color_override("font_color", UiKit.C_DIM)
+	back_b.pressed.connect(func(): _open_page("home"))
+	col1.add_child(back_b)
+	_choose_box.set_meta("first_btn", first_btn)
+
+	# Bottom-left 2-line subtle footer
+	var foot := VBoxContainer.new()
+	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	foot.offset_left = 54
+	foot.offset_top = -62
+	foot.offset_right = 640
+	foot.offset_bottom = -20
+	foot.add_theme_constant_override("separation", 3)
+	_choose_box.add_child(foot)
+	foot.add_child(UiKit.label("↑↓ choose   ·   ENTER select   ·   ESC back   ·   F11 fullscreen", 11, UiKit.C_DIM, true))
+	foot.add_child(UiKit.label("EARLY ACCESS · v0.4.0 build 19 Dec · FRENTE LESTE 1941", 10, Color(0.42, 0.44, 0.47), true))
+
+
+func _make_map_entry(item: Dictionary) -> Button:
+	var enabled: bool = bool(item["enabled"])
+	var b := Button.new()
+	b.flat = true
+	b.disabled = not enabled
+	b.custom_minimum_size = Vector2(345, 58)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+	var normal_st := StyleBoxFlat.new()
+	normal_st.bg_color = Color(0, 0, 0, 0)
+	normal_st.border_width_left = 2
+	normal_st.border_color = Color(1, 1, 1, 0.0)
+	normal_st.content_margin_left = 12
+	var active_st := StyleBoxFlat.new()
+	active_st.bg_color = Color(0, 0, 0, 0)
+	active_st.border_width_left = 2
+	active_st.border_color = UiKit.C_ACCENT
+	active_st.content_margin_left = 12
+	b.add_theme_stylebox_override("normal", normal_st)
+	b.add_theme_stylebox_override("hover", active_st if enabled else normal_st)
+	b.add_theme_stylebox_override("focus", active_st if enabled else normal_st)
+	b.add_theme_stylebox_override("pressed", active_st if enabled else normal_st)
+	b.add_theme_stylebox_override("disabled", normal_st)
+
+	var vb := VBoxContainer.new()
+	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 2)
+	b.add_child(vb)
+
+	var hrow := HBoxContainer.new()
+	hrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hrow.add_theme_constant_override("separation", 10)
+	var t_lbl := UiKit.label(str(item["title"]), 16, UiKit.C_TEXT if enabled else Color(0.45, 0.47, 0.50), false)
+	t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hrow.add_child(t_lbl)
+	if not enabled:
+		var pl := UiKit.pill("COMING SOON", Color(0.45, 0.47, 0.50))
+		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hrow.add_child(pl)
+	vb.add_child(hrow)
+
+	var d_lbl := UiKit.label(str(item["desc"]), 11, UiKit.C_DIM if enabled else Color(0.38, 0.40, 0.42), false)
+	d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(d_lbl)
+
+	if enabled and (item["on_pick"] as Callable).is_valid():
+		b.pressed.connect(item["on_pick"])
+	return b
+
+
+func _pick_preset_map(map_id: String) -> void:
+	MapBlueprint.active_blueprint = null
+	_form["map"] = map_id
+	_open_page("new")
+
+
 func _build_modal_container() -> void:
 	_modal_wrap = CenterContainer.new()
 	_modal_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -219,11 +365,36 @@ func _open_page(name: String) -> void:
 	_page = name
 	for c in _modal_body.get_children():
 		c.queue_free()
+	if _mapgen_modal != null:
+		_mapgen_modal.queue_free()
+		_mapgen_modal = null
+	_home_box.visible = false
+	_choose_box.visible = false
+	_modal_wrap.visible = false
+
 	if name == "home":
-		_modal_wrap.visible = false
 		_home_box.visible = true
 		return
-	_home_box.visible = false
+	if name == "choose_map":
+		_choose_box.visible = true
+		var fb = _choose_box.get_meta("first_btn", null)
+		if fb is Button:
+			(fb as Button).grab_focus()
+		return
+	if name == "map_gen":
+		_mapgen_modal = MapGeneratorModal.new()
+		_mapgen_modal.confirmed.connect(func(bp: MapBlueprint):
+			MapBlueprint.active_blueprint = bp
+			_form["map"] = "blueprint"
+			_form["seed"] = MapCode.hash_string(bp.code) & 0x7FFFFFFF
+			var pal: Dictionary = MapGenConfig.BIOME_PALETTE.get(str(bp.params.get("biome", "WINTER")), {})
+			if pal.has("weather_id"):
+				_form["weather"] = int(pal["weather_id"]) + 1
+			_open_page("new"))
+		_mapgen_modal.cancelled.connect(func(): _open_page("choose_map"))
+		_root.add_child(_mapgen_modal)
+		return
+
 	_modal_wrap.visible = true
 	match name:
 		"new":
@@ -241,7 +412,10 @@ func _open_page(name: String) -> void:
 
 
 func _page_battle(watch: bool) -> void:
-	_modal_body.add_child(UiKit.label("REPLAYS / AI VS AI" if watch else "SINGLE PLAYER — NEW BATTLE", 20, UiKit.C_TEXT))
+	var title_s := "REPLAYS / AI VS AI" if watch else "MATCH RULES & DEPLOYMENT"
+	if not watch and str(_form.get("map", "")) == "blueprint" and MapBlueprint.active_blueprint != null:
+		title_s = "MAP GENERATOR · %s (%s)" % [MapBlueprint.active_blueprint.map_name, MapBlueprint.active_blueprint.code]
+	_modal_body.add_child(UiKit.label(title_s, 18, UiKit.C_ACCENT if str(_form.get("map", "")) == "blueprint" else UiKit.C_TEXT))
 	var mode_i := 1 if str(_form.get("mode", "platoon")) == "capture" else 0
 	var map_i := maxi(0, MapDefs.IDS.find(str(_form.get("map", "ukr_village"))))
 	var map_row := UiKit.choice_row([
@@ -347,7 +521,10 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE and _page != "home":
-			_open_page("home")
+			if _page == "map_gen" or _page == "new":
+				_open_page("choose_map")
+			else:
+				_open_page("home")
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_F11:
 			var m := DisplayServer.window_get_mode()
