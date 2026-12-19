@@ -102,6 +102,8 @@ func _multimesh(root: Node3D, mesh: Mesh, mat: Material, xforms: Array, colors: 
 
 
 func _open_ground(terrain, x: float, z: float) -> bool:
+	if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.2:
+		return false
 	if terrain.zone_map != null:
 		var zn: int = terrain.zone_map.zone_at(x, z)
 		if zn == ZoneMap.Zone.ROAD or zn == ZoneMap.Zone.VILLAGE_CORE or zn == ZoneMap.Zone.FARMSTEAD or zn == ZoneMap.Zone.FIELD or zn == ZoneMap.Zone.OBJECTIVE or zn == ZoneMap.Zone.TRENCH:
@@ -126,6 +128,8 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 		var z := _rng.randf_range(-H + 2.0, H - 2.0)
 		var zone: String = terrain.zone_at(x, z)
 		if zone == "field":
+			continue
+		if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.22:
 			continue
 		if terrain.zone_map != null:
 			var zn: int = terrain.zone_map.zone_at(x, z)
@@ -214,8 +218,9 @@ func _shrubs(root: Node3D, terrain, windy: bool, wet: bool) -> void:
 			var zn: int = terrain.zone_map.zone_at(x, z)
 			if zn == ZoneMap.Zone.SPAWN or zn == ZoneMap.Zone.CORRIDOR:
 				continue
-			# Higher keep chance in groves/periphery/forest borders, lower in completely open plains
-			if zn == ZoneMap.Zone.OPEN and _rng.randf() < 0.45:
+			# Higher keep chance near roadsides, groves, periphery & forest borders
+			var near_road: bool = terrain.road_net != null and terrain.road_net.distance_to_road(Vector2(x, z), RoadNetwork.Level.STREET) < 6.0
+			if zn == ZoneMap.Zone.OPEN and not near_road and _rng.randf() < 0.48:
 				continue
 		var y: float = terrain.height_at(x, z)
 		var s := _rng.randf_range(0.55, 1.35)

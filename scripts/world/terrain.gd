@@ -43,6 +43,7 @@ var THICKETS: Array = []
 var RIDGE_X := 95.0
 var layout: Dictionary = {}
 var zone_map: ZoneMap = null
+var road_net: RoadNetwork = null
 
 var heights := PackedFloat32Array()
 var craters: Array = []
@@ -105,6 +106,7 @@ func configure(map: Dictionary) -> void:
 	ROADS = map.get("roads", [])
 	FOREST = bool(map.get("forest", false))
 	zone_map = map.get("zone_map", null)
+	road_net = map.get("road_network", null)
 	CLEARINGS = map.get("clearings", [])
 	MEADOWS = map.get("meadows", [])
 	SWAMPS = map.get("swamps", [])
@@ -573,6 +575,10 @@ func _color(x: float, z: float) -> Color:
 	for r in ROADS:
 		if r.has_point(Vector2(x, z)):
 			c = C_ROAD.lerp(C_MUD, 0.3 + 0.2 * n)
+	if road_net != null:
+		var rw := road_net.road_weight(x, z)
+		if rw > 0.02:
+			c = c.lerp(C_ROAD.lerp(C_MUD, 0.28 + 0.22 * n), rw)
 	if _in_trench(x, z):
 		c = c.lerp(Color(0.2, 0.16, 0.11), 0.8)
 	var rd := _ravine_dist(x, z)
@@ -595,6 +601,8 @@ func _zone_uv(x: float, z: float) -> Vector2:
 		if r.has_point(Vector2(x, z)):
 			road_w = 1.0
 			break
+	if road_net != null:
+		road_w = maxf(road_w, road_net.road_weight(x, z))
 	var mud_w := 0.0
 	if zone_at(x, z) == "swamp":
 		mud_w = clampf(0.45 + swamp_depth(x, z) * 0.55, 0.0, 1.0)

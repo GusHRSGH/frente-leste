@@ -97,6 +97,20 @@ func _build_debug_zones() -> void:
 	for rej in zm.rejections:
 		var p: Vector2 = rej["pos"]
 		_add_debug_quad(st, p + Vector2(-1.5, -1.5), p + Vector2(1.5, -1.5), p + Vector2(1.5, 1.5), p + Vector2(-1.5, 1.5), Color(1.0, 0.1, 0.8, 0.85))
+	# Overlay hierarchical RoadNetwork segments (Level 1 gold, Level 2 yellow, Level 3 cream, Level 4 pale green)
+	if battle.terrain.road_net != null:
+		var rcols := {
+			RoadNetwork.Level.MAIN: Color(1.0, 0.62, 0.12, 0.85),
+			RoadNetwork.Level.SECONDARY: Color(0.95, 0.90, 0.25, 0.78),
+			RoadNetwork.Level.STREET: Color(0.95, 0.95, 0.92, 0.72),
+			RoadNetwork.Level.PATH: Color(0.55, 0.92, 0.55, 0.65),
+		}
+		for seg in battle.terrain.road_net.segments:
+			var a: Vector2 = seg["a"]
+			var b: Vector2 = seg["b"]
+			var n := (b - a).normalized().orthogonal() * (float(seg["w"]) * 0.5)
+			var rc: Color = rcols.get(int(seg["level"]), Color(0.8, 0.8, 0.8, 0.7))
+			_add_debug_quad(st, a - n, a + n, b + n, b - n, rc)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

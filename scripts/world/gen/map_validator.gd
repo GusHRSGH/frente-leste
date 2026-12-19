@@ -40,6 +40,7 @@ static func validate_and_fix(map_def: Dictionary) -> Dictionary:
 	var roads: Array = map_def.get("roads", [])
 	var plan: Array = map_def.get("plan", [])
 	var zmap: ZoneMap = map_def.get("zone_map", null)
+	var rnet: RoadNetwork = map_def.get("road_network", null)
 
 	# 1. Collect solid building footprints
 	var solids: Array = []  # [{idx, rect, type}]
@@ -83,12 +84,14 @@ static func validate_and_fix(map_def: Dictionary) -> Dictionary:
 		if absf(c.x) > spawn_x - 10.0 and absf(c.y) < 95.0:
 			remove_indices[i] = "blocking spawn"
 			continue
-		# Keep main roads clear of props/trees
+		# Keep main roads & curved road network clear of props/trees
 		var blocked_road := false
 		for rd in roads:
 			if rd is Rect2 and (rd as Rect2).grow(1.2).intersects(r):
 				blocked_road = true
 				break
+		if not blocked_road and rnet != null and rnet.rect_hits_road(r, 1.0, RoadNetwork.Level.STREET):
+			blocked_road = true
 		if blocked_road:
 			remove_indices[i] = "blocking road"
 			continue
@@ -203,6 +206,23 @@ static func validate_and_fix(map_def: Dictionary) -> Dictionary:
 	if open_pct > 75.0:
 		warnings.append("High empty open area: %.1f%%" % open_pct)
 
+	# 8. Road network connectivity & clearance validation
+	var road_stats := {}
+	if rnet != null:
+		road_stats = rnet.validate_connectivity()
+		if not bool(road_stats.get("ok", false)):
+			errors.append("Disconnected road network (components=%d)" % int(road_stats.get("components", 0)))
+		var road_hits := 0
+		for s in solids:
+			if rnet.rect_hits_road(s["rect"], 0.4, RoadNetwork.Level.SECONDARY):
+				road_hits += 1
+				if zmap != null:
+					zmap.record_rejection((s["rect"] as Rect2).get_center(), "road_hit", "building on road")
+		if road_hits > 2:
+			errors.append("Buildings obstructing main/secondary roads: %d" % road_hits)
+		elif road_hits > 0:
+			warnings.append("Minor building-road edge touches: %d" % road_hits)
+
 	return {
 		"ok": errors.is_empty() and spawn_ok,
 		"errors": errors,
@@ -219,6 +239,7 @@ static func validate_and_fix(map_def: Dictionary) -> Dictionary:
 			"open_tank_lanes": open_tank_lanes,
 			"flags": flags.size(),
 			"open_pct": open_pct,
+			"roads": road_stats,
 			"zones": zone_stats,
 		},
 	}
