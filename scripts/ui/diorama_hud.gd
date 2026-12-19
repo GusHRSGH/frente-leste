@@ -576,13 +576,22 @@ func _refresh() -> void:
 	for c in _sq_roster.get_children():
 		c.queue_free()
 	var show_units: Array = battle.selected if not battle.selected.is_empty() else (sq_groups[keys[0]] if not keys.is_empty() else [])
-	_sq_title.text = "SECTION %d" % (int(show_units[0].squad_id) + 1 if not show_units.is_empty() else 1)
+	if not show_units.is_empty() and "squad_id" in show_units[0]:
+		_sq_title.text = "SECTION %d" % (int(show_units[0].squad_id) + 1)
+	elif not show_units.is_empty() and "display_name" in show_units[0]:
+		_sq_title.text = str(show_units[0].display_name).to_upper()
+	else:
+		_sq_title.text = "SECTION 1"
 	_sq_count.text = "%d MEN" % show_units.size()
 	var moving := false
 	for u in show_units:
-		if u != null and is_instance_valid(u) and u.is_alive() and u.velocity.length() > 0.3:
-			moving = true
-			break
+		if u != null and is_instance_valid(u) and u.is_alive():
+			if "velocity" in u and u.velocity.length() > 0.3:
+				moving = true
+				break
+			elif "speed" in u and absf(float(u.speed)) > 0.3:
+				moving = true
+				break
 	_sq_status.text = "● TO COVER" if moving else "● READY"
 	_sq_status.add_theme_color_override("font_color", UiKit.C_GOOD if moving else UiKit.C_ACCENT)
 	for i in range(mini(show_units.size(), 6)):
