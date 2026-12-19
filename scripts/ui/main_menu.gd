@@ -192,6 +192,7 @@ func _page_battle(watch: bool) -> void:
 		"Floresta bielorrussa (520 m, procedural)",
 		"Cidade pequena (600 m, procedural)",
 		"Travessia do rio (640 m, procedural)",
+		"Regiao Frente Leste (1200 m, gigante)",
 	], map_i, func(i): _form["map"] = MapDefs.IDS[i])
 	var modes := UiKit.choice_row([L.t("Platoon against platoon"), L.t("Capture points")], mode_i,
 		func(i):

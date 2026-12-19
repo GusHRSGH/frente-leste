@@ -239,7 +239,8 @@ func _ready() -> void:
 	terrain.configure(map_def)
 	terrain.generate(1941 if not map_def.has("seed") else map_seed)
 	terrain.build(world_root)
-	grid = NavGrid.new(MAP_HALF)
+	var nav_cell := 2.0 if MAP_HALF > 350.0 else 1.0
+	grid = NavGrid.new(MAP_HALF, nav_cell)
 	Village.new().build(world_root, grid, terrain)
 	structures = Structures.new()
 	world_root.add_child(structures)
@@ -586,8 +587,8 @@ func _crew_name(f: Dictionary, station: String, used: Dictionary) -> String:
 ## The tanks' own walkability grid: every obstacle grows by ~2 m (half a hull
 ## plus margin), woods are closed (trees), and slopes a tank cannot climb too.
 func _build_vehicle_grid():
-	var vg = NavGrid.new(MAP_HALF)
-	var r := 2
+	var vg = NavGrid.new(MAP_HALF, grid.CELL)
+	var r := 1 if grid.CELL >= 2.0 else 2
 	for x in range(vg.SIZE.x):
 		for y in range(vg.SIZE.y):
 			var c := Vector2i(x, y)

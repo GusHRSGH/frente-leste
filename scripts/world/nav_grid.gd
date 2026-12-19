@@ -4,6 +4,7 @@ extends RefCounted
 
 var ORIGIN := Vector2(-150.0, -150.0)
 var SIZE := Vector2i(300, 300)
+var CELL := 1.0
 const BODY_RADIUS := 0.3
 
 var astar := AStarGrid2D.new()
@@ -48,11 +49,12 @@ func hard_for_tanks(c: Vector2i) -> bool:
 	return int(_solid_n.get(c, 0)) + int(_vault_n.get(c, 0)) - int(_soft_n.get(c, 0)) > 0
 
 
-func _init(half := 150.0) -> void:
+func _init(half := 150.0, cell := 1.0) -> void:
+	CELL = cell
 	ORIGIN = Vector2(-half, -half)
-	SIZE = Vector2i(int(half * 2.0), int(half * 2.0))
+	SIZE = Vector2i(int(roundf(half * 2.0 / CELL)), int(roundf(half * 2.0 / CELL)))
 	astar.region = Rect2i(Vector2i.ZERO, SIZE)
-	astar.cell_size = Vector2.ONE
+	astar.cell_size = Vector2(CELL, CELL)
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
@@ -60,11 +62,11 @@ func _init(half := 150.0) -> void:
 
 
 func world_to_cell(p: Vector3) -> Vector2i:
-	return Vector2i(floori(p.x - ORIGIN.x), floori(p.z - ORIGIN.y))
+	return Vector2i(floori((p.x - ORIGIN.x) / CELL), floori((p.z - ORIGIN.y) / CELL))
 
 
 func cell_to_world(c: Vector2i) -> Vector3:
-	return Vector3(c.x + ORIGIN.x + 0.5, 0.0, c.y + ORIGIN.y + 0.5)
+	return Vector3(ORIGIN.x + (c.x + 0.5) * CELL, 0.0, ORIGIN.y + (c.y + 0.5) * CELL)
 
 
 func in_bounds(c: Vector2i) -> bool:

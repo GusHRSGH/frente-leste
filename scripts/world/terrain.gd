@@ -6,6 +6,7 @@ extends RefCounted
 ## the map, shell craters, wheat fields and woods.
 
 var HALF := 150.0
+var STEP := 1.0
 var N := 301  # samples per side (1 m spacing)
 const MASK_WORLD := 1
 
@@ -90,7 +91,8 @@ void fragment() {
 func configure(map: Dictionary) -> void:
 	layout = map
 	HALF = float(map["half"])
-	N = int(HALF * 2.0) + 1
+	STEP = 2.0 if HALF > 350.0 else 1.0
+	N = int(roundf(HALF * 2.0 / STEP)) + 1
 	RAVINE = map["ravine"]
 	FIELDS = map["fields"]
 	WOODS = map["woods"]
@@ -145,7 +147,7 @@ func generate(rng_seed: int) -> void:
 	heights.resize(N * N)
 	for iz in range(N):
 		for ix in range(N):
-			heights[iz * N + ix] = _raw(ix - HALF, iz - HALF)
+			heights[iz * N + ix] = _raw(ix * STEP - HALF, iz * STEP - HALF)
 	_trench_zone = Rect2()
 	for t in layout.get("trenches", []):
 		_dig_trench(t[0], t[1])
@@ -159,14 +161,14 @@ func generate(rng_seed: int) -> void:
 
 ## A trench: a ditch ~1.3 m deep with the spoil thrown up on both lips.
 func _dig_trench(a: Vector2, b: Vector2) -> void:
-	var ix0 := clampi(floori(minf(a.x, b.x) - 3.0 + HALF), 0, N - 1)
-	var ix1 := clampi(ceili(maxf(a.x, b.x) + 3.0 + HALF), 0, N - 1)
-	var iz0 := clampi(floori(minf(a.y, b.y) - 3.0 + HALF), 0, N - 1)
-	var iz1 := clampi(ceili(maxf(a.y, b.y) + 3.0 + HALF), 0, N - 1)
+	var ix0 := clampi(floori((minf(a.x, b.x) - 3.0 + HALF) / STEP), 0, N - 1)
+	var ix1 := clampi(ceili((maxf(a.x, b.x) + 3.0 + HALF) / STEP), 0, N - 1)
+	var iz0 := clampi(floori((minf(a.y, b.y) - 3.0 + HALF) / STEP), 0, N - 1)
+	var iz1 := clampi(ceili((maxf(a.y, b.y) + 3.0 + HALF) / STEP), 0, N - 1)
 	var ab := b - a
 	for iz in range(iz0, iz1 + 1):
 		for ix in range(ix0, ix1 + 1):
-			var p := Vector2(ix - HALF, iz - HALF)
+			var p := Vector2(ix * STEP - HALF, iz * STEP - HALF)
 			var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
 			var d := p.distance_to(a + ab * t)
 			var i := iz * N + ix
@@ -306,8 +308,8 @@ func in_ravine(p: Vector3) -> bool:
 
 ## Ground height at any point (bilinear between the 1 m samples).
 func height_at(x: float, z: float) -> float:
-	var fx := clampf(x + HALF, 0.0, N - 1.001)
-	var fz := clampf(z + HALF, 0.0, N - 1.001)
+	var fx := clampf((x + HALF) / STEP, 0.0, N - 1.001)
+	var fz := clampf((z + HALF) / STEP, 0.0, N - 1.001)
 	var ix := int(fx)
 	var iz := int(fz)
 	var tx := fx - ix
@@ -420,8 +422,8 @@ func build(parent: Node3D) -> void:
 	for iz in range(N):
 		for ix in range(N):
 			var idx_i := iz * N + ix
-			var wx := float(ix - HALF)
-			var wz := float(iz - HALF)
+			var wx := ix * STEP - HALF
+			var wz := iz * STEP - HALF
 			colors[idx_i] = _color(wx, wz)
 			_blend_uv[idx_i] = _zone_uv(wx, wz)
 			_blend_uv2[idx_i] = _zone_uv2(wx, wz)
@@ -436,6 +438,7 @@ func build(parent: Node3D) -> void:
 	_hm.map_depth = N
 	_hm.map_data = heights
 	shape.shape = _hm
+	shape.scale = Vector3(STEP, 1.0, STEP)
 	_body.add_child(shape)
 	parent.add_child(_body)
 	var nc := ceili(float(N - 1) / CHUNK)
@@ -466,7 +469,7 @@ func _build_chunk(k: Vector2i) -> void:
 		for ix in range(x0, x1 + 1):
 			var i := iz * N + ix
 			var j := (iz - z0) * w + (ix - x0)
-			verts[j] = Vector3(ix - HALF, heights[i], iz - HALF)
+			verts[j] = Vector3(ix * STEP - HALF, heights[i], iz * STEP - HALF)
 			cols[j] = colors[i]
 			uvs[j] = _blend_uv[i]
 			uv2s[j] = _blend_uv2[i]
@@ -513,14 +516,14 @@ func deform(at: Vector3, radius: float, depth: float) -> bool:
 	if absf(at.x) > HALF - 2.0 or absf(at.z) > HALF - 2.0 or radius < 0.3:
 		return false
 	var reach := radius + 1.2
-	var ix0 := clampi(floori(at.x - reach + HALF), 0, N - 1)
-	var ix1 := clampi(ceili(at.x + reach + HALF), 0, N - 1)
-	var iz0 := clampi(floori(at.z - reach + HALF), 0, N - 1)
-	var iz1 := clampi(ceili(at.z + reach + HALF), 0, N - 1)
+	var ix0 := clampi(floori((at.x - reach + HALF) / STEP), 0, N - 1)
+	var ix1 := clampi(ceili((at.x + reach + HALF) / STEP), 0, N - 1)
+	var iz0 := clampi(floori((at.z - reach + HALF) / STEP), 0, N - 1)
+	var iz1 := clampi(ceili((at.z + reach + HALF) / STEP), 0, N - 1)
 	var c2 := Vector2(at.x, at.z)
 	for iz in range(iz0, iz1 + 1):
 		for ix in range(ix0, ix1 + 1):
-			var p := Vector2(ix - HALF, iz - HALF)
+			var p := Vector2(ix * STEP - HALF, iz * STEP - HALF)
 			var d := p.distance_to(c2)
 			var i := iz * N + ix
 			if d < radius:
