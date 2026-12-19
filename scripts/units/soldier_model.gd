@@ -119,6 +119,9 @@ var _mud := 0.0
 var _wet := 0.0
 var _dust := 0.0
 var _burn := 0.0
+## Shared high-fluidity additive & spring-damped animation layer (reused with Main Menu).
+var _fluid_anim: SoldierAnimator
+static var _shared_anim_cfg: SoldierAnimConfig
 
 
 func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictionary = {}) -> void:
@@ -206,6 +209,11 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		_rd_q[i] = Quaternion()
 	_phase = _rng.randf() * TAU
 	_look_timer = _rng.randf_range(1.0, 4.0)
+	if _shared_anim_cfg == null:
+		_shared_anim_cfg = SoldierAnimConfig.default_config()
+	_fluid_anim = SoldierAnimator.new()
+	add_child(_fluid_anim)
+	_fluid_anim.setup(self, SoldierAnimator.State.IDLE, _seed, _shared_anim_cfg)
 	var p := {"pose": "stand", "gun": "carry", "moving": false}
 	_pose(p, 0.0)
 	_cur = _tgt.duplicate()
@@ -980,6 +988,18 @@ func _blend(dt: float, p: Dictionary) -> void:
 func _finish(dt: float, p: Dictionary, first: bool) -> void:
 	for i in range(NB):
 		_q[i] = Quaternion.from_euler(_cur[i])
+	# Apply continuous additive micro-life, spring-damped hierarchical Look-At & locomotion lean
+	# BEFORE _fk / _place_gun / _arm_ik so two-hand weapon IK and foot IK remain 100% locked.
+	if _fluid_anim != null and not first and _rd_w < 0.05:
+		var vel := Vector3(0.0, 0.0, -float(p.get("speed", 0.0)))
+		var is_cr := String(p.get("pose", "stand")) in ["crouch", "kneel"]
+		var add := _fluid_anim.tick_ingame_layer(dt, vel, _look_yaw, float(p.get("aim_pitch", 0.0)), is_cr, _cam_pos)
+		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(add["spine_euler"])
+		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(add["chest_euler"])
+		_q[NECK] = (_q[NECK] as Quaternion) * Quaternion.from_euler(add["neck_euler"])
+		_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(add["head_euler"])
+		_q[UA_L] = (_q[UA_L] as Quaternion) * Quaternion(Vector3.RIGHT, float(add["shoulder_l_pitch"]))
+		_q[UA_R] = (_q[UA_R] as Quaternion) * Quaternion(Vector3.RIGHT, float(add["shoulder_r_pitch"]))
 	_fk(0, NMAIN)
 	if lod == 0 and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"]:
 		_foot_ik()

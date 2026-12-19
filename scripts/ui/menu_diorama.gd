@@ -30,7 +30,8 @@ const TRENCH_TRANSITION_WIDTH := 1.0  # 3.65 m -> 4.65 m smooth height/density r
 
 var _cam: Camera3D
 var _lantern: OmniLight3D
-var _soldiers: Array = []
+var _animators: Array = []
+var _anim_cfg: SoldierAnimConfig
 var _t := 0.0
 var _cam_base_pos := Vector3(-1.4, 14.8, 20.6)
 var _cam_target := Vector3(-1.8, 0.3, -0.5)
@@ -348,12 +349,13 @@ func _build_lantern_prop(pos: Vector3) -> void:
 
 
 func _spawn_soldiers() -> void:
-	# 4 AI 3D rigged soldiers idling inside the horseshoe trench with distinct tactical roles
+	# 4 AI 3D rigged soldiers driven by SoldierAnimator with distinct tactical roles & social glances
+	_anim_cfg = SoldierAnimConfig.default_config()
 	var spots := [
-		{"path": "res://assets/models/soldiers/su_officer.glb", "pos": Vector3(0.30, -0.82, 0.45), "yaw": 2.45, "role": "radio", "speed": 0.92, "phase": 0.3},
-		{"path": "res://assets/models/soldiers/su_rifleman.glb", "pos": Vector3(1.50, -0.82, 0.65), "yaw": -0.55, "role": "lookout_a", "speed": 1.07, "phase": 2.1},
-		{"path": "res://assets/models/soldiers/su_rifleman_pilotka.glb", "pos": Vector3(-0.35, -0.82, -0.45), "yaw": 2.15, "role": "lookout_b", "speed": 0.86, "phase": 4.0},
-		{"path": "res://assets/models/soldiers/su_medic.glb", "pos": Vector3(1.15, -0.82, -0.75), "yaw": -2.25, "role": "ready", "speed": 1.14, "phase": 5.6},
+		{"path": "res://assets/models/soldiers/su_officer.glb", "pos": Vector3(0.42, -0.82, 0.30), "yaw": 2.35, "state": SoldierAnimator.State.RADIO, "seed": 19411},
+		{"path": "res://assets/models/soldiers/su_rifleman.glb", "pos": Vector3(1.55, -0.82, 0.62), "yaw": -0.58, "state": SoldierAnimator.State.LOOKOUT_EAST, "seed": 19412},
+		{"path": "res://assets/models/soldiers/su_rifleman_pilotka.glb", "pos": Vector3(-0.38, -0.82, -0.45), "yaw": 2.15, "state": SoldierAnimator.State.LOOKOUT_WEST, "seed": 19413},
+		{"path": "res://assets/models/soldiers/su_medic.glb", "pos": Vector3(1.10, -0.82, -0.78), "yaw": -2.20, "state": SoldierAnimator.State.READY_REST, "seed": 19414},
 	]
 	for sp in spots:
 		if not ResourceLoader.exists(sp["path"]):
@@ -362,75 +364,27 @@ func _spawn_soldiers() -> void:
 		if ps == null:
 			continue
 		var inst := ps.instantiate() as Node3D
-		inst.position = sp["pos"]
+		var p: Vector3 = sp["pos"]
+		p.y = _ground_height(p.x, p.z)
+		inst.position = p
 		inst.rotation.y = sp["yaw"]
 		add_child(inst)
-		_setup_soldier_animation(inst, sp)
+
+		var anim := SoldierAnimator.new()
+		add_child(anim)
+		anim.height_fn = Callable(self, "_ground_height")
+		anim.setup(inst, int(sp["state"]), int(sp["seed"]), _anim_cfg)
+		anim.micro_action_started.connect(_on_soldier_micro_action)
+		_animators.append(anim)
 
 
-## Connects embedded AnimationPlayer clips (if present) or captures Skeleton3D bones for procedural idle.
-## --- ONDE PLUGAR CLIPES EXTERNOS (.glb / .fbx do Mixamo) ---
-## Se você importar um clipe de idle do Mixamo para o soldado, basta adicionar o AnimationPlayer
-## com a animação chamada "idle" (ou qualquer nome) na cena do soldado: o bloco abaixo detecta
-## automaticamente e toca com speed_scale + offset aleatório dessincronizado.
-func _setup_soldier_animation(inst: Node3D, sp: Dictionary) -> void:
-	var anim_player := _find_animation_player(inst)
-	var has_clip := false
-	if anim_player != null:
-		var anims := anim_player.get_animation_list()
-		if not anims.is_empty():
-			var clip := anims[0]
-			for a in anims:
-				if str(a).to_lower().contains("idle"):
-					clip = a
-					break
-			anim_player.play(clip)
-			anim_player.speed_scale = float(sp["speed"])
-			anim_player.seek(fmod(float(sp["phase"]) * 0.7, maxf(0.1, anim_player.current_animation_length)), true)
-			has_clip = true
-
-	var skel := _find_skeleton(inst)
-	var bones := {}
-	var rest_rots := {}
-	if skel != null:
-		for bname in ["pelvis", "spine", "chest", "neck", "head", "upper_arm_l", "upper_arm_r", "forearm_l", "forearm_r", "thigh_l", "thigh_r"]:
-			var idx := skel.find_bone(bname)
-			if idx >= 0:
-				bones[bname] = idx
-				rest_rots[bname] = skel.get_bone_pose_rotation(idx)
-
-	_soldiers.append({
-		"node": inst,
-		"skel": skel,
-		"bones": bones,
-		"rest_rots": rest_rots,
-		"has_clip": has_clip,
-		"role": sp["role"],
-		"speed": float(sp["speed"]),
-		"base_pos": sp["pos"],
-		"base_yaw": float(sp["yaw"]),
-		"phase": float(sp["phase"]),
-	})
-
-
-func _find_skeleton(n: Node) -> Skeleton3D:
-	if n is Skeleton3D:
-		return n as Skeleton3D
-	for c in n.get_children():
-		var found := _find_skeleton(c)
-		if found != null:
-			return found
-	return null
-
-
-func _find_animation_player(n: Node) -> AnimationPlayer:
-	if n is AnimationPlayer:
-		return n as AnimationPlayer
-	for c in n.get_children():
-		var found := _find_animation_player(c)
-		if found != null:
-			return found
-	return null
+## Subtle social interaction: when one soldier shifts posture or checks gear, nearby comrades
+## occasionally glance toward him after a natural 0.5s..1.2s delay.
+func _on_soldier_micro_action(actor: Node3D, world_pos: Vector3, _action: String) -> void:
+	for a in _animators:
+		var sa: SoldierAnimator = a
+		if sa.root_node != actor:
+			sa.notify_comrade_motion(world_pos)
 
 
 ## Generates a 256x256 RGBA alpha-cutout texture of fine curved dry steppe grass blades
@@ -719,57 +673,7 @@ func _process(delta: float) -> void:
 	if _lantern != null:
 		_lantern.light_energy = 2.05 + sin(_t * 7.3) * 0.16 + cos(_t * 13.1) * 0.09
 
-	# Desynchronized tactical idle animation for the 4 soldiers
-	for s in _soldiers:
-		if bool(s["has_clip"]):
-			continue
-		var t: float = _t * float(s["speed"]) + float(s["phase"])
-		var role: String = s["role"]
-		var node: Node3D = s["node"]
-		var skel: Skeleton3D = s["skel"]
-		var bones: Dictionary = s["bones"]
-		var rest: Dictionary = s["rest_rots"]
-
-		# Subtle weight shift between legs
-		var shift := sin(t * 0.55) * 0.025
-		var base_p: Vector3 = s["base_pos"]
-		node.position = Vector3(base_p.x + shift, base_p.y, base_p.z)
-
-		if skel != null and not bones.is_empty():
-			# Breathing in spine/chest
-			var breath := sin(t * 1.45) * 0.032
-			if bones.has("spine"):
-				skel.set_bone_pose_rotation(bones["spine"], (rest["spine"] as Quaternion) * Quaternion(Vector3.RIGHT, breath * 0.6))
-			if bones.has("chest"):
-				var torso_yaw := sin(t * 0.42) * (0.10 if role.begins_with("lookout") else 0.05)
-				skel.set_bone_pose_rotation(bones["chest"], (rest["chest"] as Quaternion) * Quaternion.from_euler(Vector3(breath, torso_yaw, shift * 0.8)))
-			# Head & neck scanning the horizon or glancing toward mast/comrade
-			var head_yaw := 0.0
-			var head_pitch := 0.0
-			if role == "radio":
-				head_yaw = sin(t * 0.65) * 0.24
-				head_pitch = -0.14 + sin(t * 0.9) * 0.07  # glancing up at radio mast
-			elif role == "lookout_a":
-				head_yaw = sin(t * 0.48) * 0.36 + sin(t * 1.1) * 0.06
-				head_pitch = 0.03 * sin(t * 0.7)
-			elif role == "lookout_b":
-				head_yaw = cos(t * 0.44) * 0.34
-				head_pitch = -0.02 + 0.04 * sin(t * 0.6)
-			else:  # ready / weapon adjust
-				head_yaw = sin(t * 0.58) * 0.20
-				head_pitch = 0.08 + sin(t * 0.85) * 0.05
-			if bones.has("neck"):
-				skel.set_bone_pose_rotation(bones["neck"], (rest["neck"] as Quaternion) * Quaternion.from_euler(Vector3(head_pitch * 0.4, head_yaw * 0.4, 0.0)))
-			if bones.has("head"):
-				skel.set_bone_pose_rotation(bones["head"], (rest["head"] as Quaternion) * Quaternion.from_euler(Vector3(head_pitch * 0.6, head_yaw * 0.6, 0.0)))
-			# Subtle arm/shoulder micro-adjustment by role
-			if bones.has("upper_arm_r"):
-				var arm_x := (0.28 + sin(t * 0.9) * 0.05) if role == "radio" else (0.10 + sin(t * 0.75) * 0.04)
-				skel.set_bone_pose_rotation(bones["upper_arm_r"], (rest["upper_arm_r"] as Quaternion) * Quaternion(Vector3.RIGHT, arm_x))
-			if bones.has("upper_arm_l"):
-				var arm_l := 0.08 + cos(t * 0.72) * 0.035
-				skel.set_bone_pose_rotation(bones["upper_arm_l"], (rest["upper_arm_l"] as Quaternion) * Quaternion(Vector3.RIGHT, arm_l))
-		else:
-			# Fallback if model has no Skeleton3D
-			node.rotation.y = float(s["base_yaw"]) + sin(t * 0.55) * 0.14
-			node.scale.y = 1.0 + sin(t * 1.45) * 0.008
+	# High-fluidity layered skeletal animation (springs, breathing, Look-At, social glances)
+	var cpos := _cam.global_position if _cam != null else Vector3.ZERO
+	for a in _animators:
+		(a as SoldierAnimator).tick_standalone(delta, cpos)
