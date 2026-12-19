@@ -449,8 +449,19 @@ func _build_bottom_left() -> void:
 # ---------------------------------------------------------------- Live Refresh
 
 func _process(delta: float) -> void:
+	var vp := get_viewport_rect().size
+	if size != vp:
+		position = Vector2.ZERO
+		size = vp
 	if battle == null:
 		return
+	if battle.hud != null:
+		if battle.hud.info_label != null:
+			battle.hud.info_label.visible = false
+		if battle.hud.log_label != null:
+			battle.hud.log_label.visible = false
+		if battle.hud.cards != null:
+			battle.hud.cards.visible = false
 	var paused := get_tree().paused
 	_pause_pill.visible = paused
 	_top_pause_btn.text = "RESUME  SPACE" if paused else "PAUSE  SPACE"
