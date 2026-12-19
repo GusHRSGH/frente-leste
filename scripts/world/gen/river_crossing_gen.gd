@@ -1,177 +1,233 @@
 class_name RiverCrossingGen
 extends RefCounted
-## 800x600m map: wide river (80-120m) crossing east-west with 3 strategic bridges.
-## Western bank has village ruins, eastern bank has forest and trenches.
-## Both sides have defensive positions on their ridges.
+## Eastern Front 1941 river-valley crossing (640 x 640 m, deterministic by master seed).
+## A broad valley & brook/marshland separates West and East banks with 3 fortified
+## crossings (center road + north/south ford tracks), riverside farmsteads, ridge
+## trenches, and open tank approaches. Fully compatible with Terrain, UkrBuild,
+## ZoneMap, WorldSeed and MapValidator.
 
-const MAP_HALF := 400.0
-const RIVER_MIN_X := -350.0
-const RIVER_MAX_X := 350.0
-const RIVER_WIDTH_MIN := 80.0
-const RIVER_WIDTH_MAX := 120.0
+const HALF := 320.0
+const RIDGE_X := 210.0
+const SPAWN_X := 292.0
 
-var rng := RandomNumberGenerator.new()
-var river_center := 0.0
-var river_width := 100.0
+var ws: WorldSeed
+var zmap: ZoneMap
+var plan: Array = []
+var flats: Array = []
+var fields: Array = []
+var sunflowers: Array = []
+var orchards: Array = []
+var woods: Array = []
+var swamps: Array = []
+var trenches: Array = []
+var roads: Array = []
+
 
 static func make(seed_v: int) -> Dictionary:
-    var g := RiverCrossingGen.new()
-    return g._make(seed_v)
+	return MapValidator.generate_validated(seed_v, func(s: int) -> Dictionary:
+		var g := RiverCrossingGen.new()
+		return g._make(s)
+	)
+
 
 func _make(seed_v: int) -> Dictionary:
-    rng.seed = seed_v
-    river_center = rng.randf_range(-30.0, 30.0)
-    river_width = rng.randf_range(RIVER_WIDTH_MIN, RIVER_WIDTH_MAX)
+	ws = WorldSeed.new(seed_v)
+	zmap = ZoneMap.new(HALF)
 
-    var river_polygon := _generate_river()
-    var bridges := _generate_bridges()
-    var trenches_west := _generate_trenches(-1, river_max_y(river_center))
-    var trenches_east := _generate_trenches(1, -river_min_y(river_center))
-    var village := _generate_village(-river_center - 80.0)
-    var woods := _generate_woods()
-    var fields := _generate_fields()
-    var crater_zones := _generate_crater_zones()
+	var rng_r := ws.sub("roads")
+	var rng_z := ws.sub("zones")
+	var rng_t := ws.sub("terrain")
 
-    return {
-        "id": "river_crossing",
-        "kind": "generated",
-        "seed": seed_v,
-        "name": "River Crossing (800x600m)",
-        "half": MAP_HALF,
-        "river_center": river_center,
-        "river_width": river_width,
-        "river": river_polygon,
-        "bridges": bridges,
-        "trenches": trenches_west + trenches_east,
-        "village": village,
-        "woods": woods,
-        "fields": fields,
-        "craters": crater_zones,
-        "spawn_west": Vector2(-350.0, 0.0),
-        "spawn_east": Vector2(350.0, 0.0),
-        "flags": [
-            ["A", Vector2(-200.0, -150.0)],
-            ["B", Vector2(-50.0, 0.0)],       # Bridge central
-            ["C", Vector2(200.0, 150.0)],
-            ["D", Vector2(-300.0, 200.0)],
-            ["E", Vector2(300.0, -200.0)]
-        ],
-        "ridge_x_west": 180.0,
-        "ridge_x_east": -180.0,
-    }
+	var main_z := float(rng_r.randi_range(-10, 10))
+	var north_ford_z := 132.0 + rng_r.randf_range(-14.0, 14.0)
+	var south_ford_z := -132.0 + rng_r.randf_range(-14.0, 14.0)
 
-func _generate_river() -> Array:
-    var river: Array = []
-    var points: Array = []
+	var flag_a := Vector2(-135.0 + rng_z.randf_range(-14.0, 14.0), south_ford_z)
+	var flag_b := Vector2(-135.0 + rng_z.randf_range(-14.0, 14.0), north_ford_z)
 
-    # Generate serpentine river path
-    var y := -MAP_HALF
-    var width := river_width
+	# Zones
+	zmap.paint_rect(Rect2(-HALF, -180.0, 48.0, 360.0), ZoneMap.Zone.SPAWN, "Spawn Oeste")
+	zmap.paint_rect(Rect2(HALF - 48.0, -180.0, 48.0, 360.0), ZoneMap.Zone.SPAWN, "Spawn Leste")
+	zmap.paint_rect(Rect2(-SPAWN_X, north_ford_z - 6.0, SPAWN_X * 2.0, 12.0), ZoneMap.Zone.CORRIDOR, "Vau Norte")
+	zmap.paint_rect(Rect2(-SPAWN_X, south_ford_z - 6.0, SPAWN_X * 2.0, 12.0), ZoneMap.Zone.CORRIDOR, "Vau Sul")
 
-    while y < MAP_HALF:
-        # River meanders slightly
-        var x_offset := river_center + rng.randf_range(-width * 0.5, width * 0.5)
-        var curve := rng.randf_range(-1.0, 1.0) * 0.02
-        points.append(Vector2(x_offset, y))
-        y += rng.randf_range(40.0, 80.0)
+	# Central marshy valley pockets between the 3 crossings
+	for sy in [-68.0, 68.0]:
+		var sc := Vector2(rng_t.randf_range(-12.0, 12.0), main_z + sy)
+		swamps.append([sc, 26.0])
+		zmap.paint_circle(sc, 26.0, ZoneMap.Zone.SWAMP, "Varzea do Rio")
 
-    # Create polygon (top and bottom of river)
-    for p in points:
-        river.append(p + Vector2(-river_width * 0.5, 0))
-    points.reverse()
-    for p in points:
-        river.append(p + Vector2(river_width * 0.5, 0))
+	# 3 crossing roads + riverbank lateral road
+	roads.append(Rect2(-HALF + 14.0, main_z - 3.6, (HALF - 14.0) * 2.0, 7.2))
+	roads.append(Rect2(-HALF + 20.0, north_ford_z - 2.8, (HALF - 20.0) * 2.0, 5.6))
+	roads.append(Rect2(-HALF + 20.0, south_ford_z - 2.8, (HALF - 20.0) * 2.0, 5.6))
+	roads.append(Rect2(-138.0, south_ford_z, 5.2, north_ford_z - south_ford_z))
+	for r in roads:
+		zmap.paint_rect(r, ZoneMap.Zone.ROAD, "Estrada da Travessia")
 
-    return river
+	# Riverside hamlets & bridgehead defenses on western bank
+	_bridgehead_hamlet(main_z)
+	_flank_hamlet(flag_a, "s")
+	_flank_hamlet(flag_b, "n")
+	_bank_defences(main_z, north_ford_z, south_ford_z)
+	_valley_fields_and_woods(main_z)
+	_mirror_with_asymmetry()
 
-func _generate_bridges() -> Array:
-    var bridges: Array = []
-    var bridge_positions := [-250.0, 0.0, 250.0]  # North, Central, South
+	# Central bridgehead checkpoint
+	plan.append({"t": "sandbags", "a": Vector2(-14.0, main_z + 6.0), "b": Vector2(-6.0, main_z + 6.0)})
+	plan.append({"t": "sandbags", "a": Vector2(6.0, main_z - 6.0), "b": Vector2(14.0, main_z - 6.0)})
+	flats.append([Vector2(0.0, main_z), 36.0])
 
-    for i in range(3):
-        var x_pos: float = river_center + float(bridge_positions[i])
-        var bridge_type: String = ["intact", "damaged", "destroyed"][i]  # Round robin
-        var bridge_y := rng.randf_range(-100.0, 100.0)
+	zmap.paint_circle(flag_a, 22.0, ZoneMap.Zone.OBJECTIVE, "Obj A Vau Sul")
+	zmap.paint_circle(flag_b, 22.0, ZoneMap.Zone.OBJECTIVE, "Obj B Vau Norte")
+	zmap.paint_circle(Vector2(0.0, main_z), 26.0, ZoneMap.Zone.OBJECTIVE, "Obj C Ponte Central")
+	zmap.paint_circle(Vector2(-flag_b.x, flag_b.y), 22.0, ZoneMap.Zone.OBJECTIVE, "Obj D Vau Norte")
+	zmap.paint_circle(Vector2(-flag_a.x, flag_a.y), 22.0, ZoneMap.Zone.OBJECTIVE, "Obj E Vau Sul")
 
-        bridges.append({
-            "position": Vector2(x_pos, bridge_y),
-            "type": bridge_type,
-            "span": 12.0,  # Width of bridge deck
-            "length": 60.0  # Length along river
-        })
+	# Valley brook running across the northern approaches
+	var rav: Array = []
+	var rx := -HALF
+	while rx <= 0.01:
+		rav.append(Vector2(rx, -225.0 + rng_t.randf_range(-12.0, 12.0)))
+		rx += 64.0
+	var rav_full: Array = rav.duplicate()
+	for i in range(rav.size() - 2, -1, -1):
+		rav_full.append(Vector2(-rav[i].x, rav[i].y))
 
-    return bridges
+	return {
+		"id": "river_crossing",
+		"kind": "generated",
+		"brook": true,
+		"seed": seed_v,
+		"name": "Travessia do Rio (640 m, procedural)",
+		"half": HALF,
+		"ridge_x": RIDGE_X,
+		"spawn_x": SPAWN_X,
+		"lanes": [south_ford_z, main_z, north_ford_z],
+		"ravine": rav_full,
+		"ravine_depth": 3.0,
+		"fields": fields,
+		"sunflowers": sunflowers,
+		"orchards": orchards,
+		"woods": woods,
+		"swamps": swamps,
+		"roads": roads,
+		"trenches": trenches,
+		"farms": [],
+		"flats": [[Vector2(0.0, main_z), 42.0]] + flats,
+		"crater_x": Vector2(20.0, 260.0),
+		"wrecks": [],
+		"plan": plan,
+		"zone_map": zmap,
+		"flags": [
+			["A", flag_a],
+			["B", flag_b],
+			["C", Vector2(0.0, main_z)],
+			["D", Vector2(-flag_b.x, flag_b.y)],
+			["E", Vector2(-flag_a.x, flag_a.y)],
+		],
+	}
 
-func _generate_trenches(side: int, start_y: float) -> Array:
-    var trenches: Array = []
-    var ridge_x := side * 180.0
-    var y := start_y
 
-    while (side > 0 and y < MAP_HALF - 50) or (side < 0 and y > -MAP_HALF + 50):
-        trenches.append({
-            "start": Vector2(ridge_x - 10.0, y),
-            "end": Vector2(ridge_x + 10.0, y + rng.randf_range(30.0, 60.0)),
-            "type": "sandbags"
-        })
-        y += rng.randf_range(50.0, 100.0)
+func _bridgehead_hamlet(main_z: float) -> void:
+	var rng_b := ws.sub("buildings")
+	var rng_p := ws.sub("props")
+	zmap.paint_rect(Rect2(-128.0, main_z - 48.0, 86.0, 96.0), ZoneMap.Zone.FARMSTEAD, "Cabeca de Ponte O")
+	for s: float in [-1.0, 1.0]:
+		for k in range(3):
+			var cx := -58.0 - k * 24.0
+			var cz := main_z + s * 14.0
+			plan.append({"t": "khata", "c": Vector2(cx, cz), "w": 11, "d": 7, "door": "n" if s > 0.0 else "s", "ruined": rng_b.randf() < 0.3})
+			flats.append([Vector2(cx, cz), 13.0])
+			plan.append({"t": "fence", "a": Vector2(cx - 10.0, main_z + s * 6.5), "b": Vector2(cx + 10.0, main_z + s * 6.5),
+				"kind": "wattle", "gaps": [[cx - 1.8, cx + 1.8]]})
+			if rng_b.randf() < 0.65:
+				plan.append({"t": "komora", "c": Vector2(cx - 3.0, cz + s * 11.0), "w": 5, "d": 5, "door": "n" if s > 0.0 else "s", "roof": "thatch"})
+			if rng_p.randf() < 0.45:
+				plan.append({"t": "haystack", "c": Vector2(cx + 5.5, cz + s * 10.0)})
+	plan.append({"t": "well", "c": Vector2(-82.0, main_z + 9.0)})
 
-    return trenches
 
-func _generate_village(offset_x: float) -> Array:
-    var village: Array = []
+func _flank_hamlet(c: Vector2, dir: String) -> void:
+	var s := 1.0 if dir == "n" else -1.0
+	plan.append({"t": "khata", "c": c + Vector2(-12.0, s * 14.0), "w": 11, "d": 7, "door": "s" if s > 0.0 else "n", "ruined": false})
+	plan.append({"t": "khliv", "c": c + Vector2(8.0, s * 15.0), "w": 9, "d": 5, "door": "s" if s > 0.0 else "n"})
+	plan.append({"t": "tractor", "c": c + Vector2(-2.0, s * 24.0)})
+	plan.append({"t": "well", "c": c + Vector2(12.0, -s * 10.0)})
+	flats.append([c, 26.0])
 
-    # Small ruined village with 8-12 buildings
-    for i in range(rng.randi_range(8, 12)):
-        var x := offset_x + rng.randf_range(-20.0, 20.0)
-        var z := rng.randf_range(-80.0, 80.0)
-        var building_type: String = ["ruins", "home", "barn", "shelter"][rng.randi_range(0, 3)]
 
-        village.append({
-            "type": building_type,
-            "position": Vector2(x, z),
-            "radius": rng.randf_range(8.0, 15.0),
-            "destroyed": rng.randf() < 0.4
-        })
+func _bank_defences(main_z: float, north_z: float, south_z: float) -> void:
+	var tx := -RIDGE_X + 12.0
+	zmap.paint_rect(Rect2(tx - 10.0, main_z - 80.0, 24.0, 160.0), ZoneMap.Zone.MILITARY, "Crista Defensiva O")
+	zmap.paint_rect(Rect2(-tx - 14.0, main_z - 80.0, 24.0, 160.0), ZoneMap.Zone.MILITARY, "Crista Defensiva L")
+	for sz in [-48.0, 48.0]:
+		var a := Vector2(tx, main_z + sz - 22.0)
+		var b := Vector2(tx + 3.0, main_z + sz + 22.0)
+		trenches.append([a, b])
+		zmap.paint_segment(a, b, 4.0, ZoneMap.Zone.TRENCH, "Trincheira")
+	plan.append({"t": "bunker", "c": Vector2(tx - 4.0, main_z + 24.0), "facing": 1.0})
+	plan.append({"t": "bunker", "c": Vector2(tx - 4.0, main_z - 24.0), "facing": 1.0})
+	plan.append({"t": "nest", "c": Vector2(-50.0, north_z - 14.0), "facing": 1.0})
+	plan.append({"t": "nest", "c": Vector2(-50.0, south_z + 14.0), "facing": 1.0})
+	plan.append({"t": "hedgehogs", "pts": [Vector2(-38.0, main_z - 3.0), Vector2(-39.0, main_z + 0.5), Vector2(-38.0, main_z + 3.5)]})
 
-    return village
 
-func _generate_woods() -> Array:
-    var woods: Array = []
+func _valley_fields_and_woods(main_z: float) -> void:
+	var rng := ws.sub("vegetation")
+	for r in [
+		Rect2(-245.0, main_z + 45.0, 70.0, 62.0),
+		Rect2(-245.0, main_z - 108.0, 70.0, 62.0),
+		Rect2(-125.0, main_z + 175.0, 82.0, 66.0),
+		Rect2(-125.0, main_z - 240.0, 82.0, 64.0),
+	]:
+		zmap.paint_rect(r, ZoneMap.Zone.FIELD, "Campo da Margem")
+		if rng.randf() < 0.5:
+			fields.append(r)
+		else:
+			sunflowers.append(r)
+	for gc in [Vector2(-260.0, 235.0), Vector2(-260.0, -235.0), Vector2(-45.0, 240.0), Vector2(-45.0, -240.0)]:
+		var wr := Rect2(gc.x - 28.0, gc.y - 22.0, 56.0, 44.0)
+		woods.append(wr)
+		zmap.paint_rect(wr, ZoneMap.Zone.FOREST, "Mata Ciliar")
 
-    # Forest patches on eastern side
-    for i in range(3):
-        var x := rng.randf_range(250.0, 380.0)
-        var z := (i - 1) * 100.0 + rng.randf_range(-30.0, 30.0)
-        woods.append({
-            "position": Vector2(x, z),
-            "radius": rng.randf_range(30.0, 60.0),
-            "density": rng.randf_range(0.6, 1.0)
-        })
 
-    return woods
+func _mirror_with_asymmetry() -> void:
+	var rng_d := ws.sub("decoration")
+	var extra: Array = []
+	for e in plan:
+		var m := _mirror(e)
+		if String(m.get("t", "")) == "khata" and rng_d.randf() < 0.18:
+			m["ruined"] = not bool(m.get("ruined", false))
+		extra.append(m)
+	plan += extra
+	flats += flats.map(func(f): return [Vector2(-f[0].x, f[0].y), f[1]])
+	fields += fields.map(_mirror_rect)
+	sunflowers += sunflowers.map(_mirror_rect)
+	orchards += orchards.map(_mirror_rect)
+	woods += woods.map(_mirror_rect)
+	roads += roads.filter(func(r): return r.position.x + r.size.x < 0.0).map(_mirror_rect)
+	trenches += trenches.map(func(t): return [Vector2(-t[0].x, t[0].y), Vector2(-t[1].x, t[1].y)])
 
-func _generate_fields() -> Array:
-    return [
-        {"type": "field", "rect": Rect2(-400.0, -80.0, 150.0, 40.0)},
-        {"type": "field", "rect": Rect2(250.0, -60.0, 150.0, 40.0)},
-        {"type": "field", "rect": Rect2(-100.0, 140.0, 200.0, 50.0)},
-    ]
 
-func _generate_crater_zones() -> Array:
-    # Artillery crater zones
-    var craters: Array = []
-    for i in range(5):
-        var x := rng.randf_range(-300.0, 300.0)
-        var z := rng.randf_range(-200.0, 200.0)
-        craters.append({
-            "center": Vector2(x, z),
-            "radius": rng.randf_range(8.0, 15.0),
-            "depth": rng.randf_range(1.0, 2.5)
-        })
-    return craters
+func _mirror_rect(r: Rect2) -> Rect2:
+	return Rect2(-r.end.x, r.position.y, r.size.x, r.size.y)
 
-func river_max_y(center: float) -> float:
-    return MAP_HALF + river_width * 0.5
 
-func river_min_y(center: float) -> float:
-    return -MAP_HALF - river_width * 0.5
+func _mirror(e: Dictionary) -> Dictionary:
+	var m := e.duplicate(true)
+	for k in ["c", "a", "b"]:
+		if m.has(k):
+			var v: Vector2 = m[k]
+			m[k] = Vector2(-v.x, v.y)
+	if m.has("rect"):
+		m["rect"] = _mirror_rect(m["rect"])
+	if m.has("pts"):
+		m["pts"] = m["pts"].map(func(p): return Vector2(-p.x, p.y))
+	if m.has("door"):
+		m["door"] = {"e": "w", "w": "e"}.get(m["door"], m["door"])
+	if m.has("facing"):
+		m["facing"] = -float(m["facing"])
+	if m.has("gaps") and absf((m["a"] as Vector2).x - (m["b"] as Vector2).x) > 0.5:
+		m["gaps"] = m["gaps"].map(func(g): return [-g[1], -g[0]])
+	return m

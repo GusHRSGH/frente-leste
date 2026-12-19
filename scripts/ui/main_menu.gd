@@ -185,21 +185,35 @@ func _page_battle(watch: bool) -> void:
 	var set_mode_desc := func(i: int):
 		mode_desc.text = L.t(["Wipe out or rout the enemy platoon.",
 			"Five flags. Hold more flags than the enemy and its victory points bleed away. Flags earn command points for reinforcements. About 25 minutes."][i])
-	var map_row := UiKit.choice_row([L.t("Village on the ridge (300 m)"), L.t("River valley (500 m)"),
-		L.t("Ukrainian village (400 m, new every battle)"), L.t("Belarusian forest (320 m, new every battle)")], map_i,
-		func(i): _form["map"] = MapDefs.IDS[i])
+	var map_row := UiKit.choice_row([
+		L.t("Village on the ridge (300 m)"),
+		L.t("River valley (500 m)"),
+		"Vila ucraniana (600 m, procedural)",
+		"Floresta bielorrussa (520 m, procedural)",
+		"Cidade pequena (600 m, procedural)",
+		"Travessia do rio (640 m, procedural)",
+	], map_i, func(i): _form["map"] = MapDefs.IDS[i])
 	var modes := UiKit.choice_row([L.t("Platoon against platoon"), L.t("Capture points")], mode_i,
 		func(i):
 			_form["mode"] = ["platoon", "capture"][i]
 			set_mode_desc.call(i)
 			# The long battle is made for the big map: switch to it (it can be changed back).
 			if i == 1 and str(_form.get("map", "")) == "village300":
-				_form["map"] = "valley500"
-				(map_row.get_child(1) as Button).button_pressed = true)
+				_form["map"] = "ukr_village"
+				(map_row.get_child(2) as Button).button_pressed = true)
 	set_mode_desc.call(mode_i)
 	_body.add_child(UiKit.field(L.t("Mode"), modes))
 	_body.add_child(mode_desc)
 	_body.add_child(UiKit.field(L.t("Map"), map_row))
+	var seed_in := LineEdit.new()
+	seed_in.placeholder_text = "Aleatoria (ou digite ex: 1941)"
+	seed_in.custom_minimum_size = Vector2(260, 32)
+	var cur_seed := int(_form.get("seed", -1))
+	seed_in.text = str(cur_seed) if cur_seed >= 0 else ""
+	seed_in.text_changed.connect(func(txt: String):
+		var clean := txt.strip_edges()
+		_form["seed"] = int(clean) if clean.is_valid_int() else -1)
+	_body.add_child(UiKit.field("Seed do mapa", seed_in))
 	if not watch:
 		_body.add_child(UiKit.field(L.t("Side"), UiKit.choice_row([L.w("Wehrmacht"), L.w("Red Army")], int(_form["side"]),
 			func(i): _form["side"] = i)))

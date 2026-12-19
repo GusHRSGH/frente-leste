@@ -32,26 +32,35 @@ func build(structures: Structures, ground, nav, layout: Dictionary, seed_v: int)
 	mgr = structures
 	terrain = ground
 	grid = nav
-	rng.seed = seed_v
+	rng = WorldSeed.new(seed_v).sub("vegetation")
 	mgr.has_trees = true
 	for r in terrain.ROADS:
 		_roads.append(r.grow(3.5))
 	var half: float = terrain.HALF
 	var spacing := float(layout.get("tree_spacing", 4.5))
-	# Plant the western half on a jittered grid; each tree gets its mirror twin.
+	# Organic density noise for natural clusters, glades and irregular forest borders.
+	var clump := FastNoiseLite.new()
+	clump.seed = WorldSeed.new(seed_v).sub_seed("forest_clump")
+	clump.frequency = 0.028
+	var edge_n := FastNoiseLite.new()
+	edge_n.seed = WorldSeed.new(seed_v).sub_seed("forest_edge")
+	edge_n.frequency = 0.055
 	var x := -half + 2.0
 	while x < -0.6:
 		var z := -half + 2.0
 		while z < half - 2.0:
-			var tx := floorf(x + rng.randf_range(0.0, spacing * 0.8)) + 0.5
-			var tz := floorf(z + rng.randf_range(0.0, spacing * 0.8)) + 0.5
-			if tx < -0.6 and _free(tx, tz, 1.4) and _free(-tx, tz, 1.4):
+			var tx := floorf(x + rng.randf_range(0.0, spacing * 0.85)) + 0.5
+			var tz := floorf(z + rng.randf_range(0.0, spacing * 0.85)) + 0.5
+			var density := 0.5 + 0.5 * clump.get_noise_2d(tx, tz)
+			var keep_prob := clampf(0.45 + density * 0.65, 0.25, 0.96)
+			if tx < -0.6 and rng.randf() < keep_prob and _free(tx, tz, 1.5) and _free(-tx, tz, 1.5):
 				var zone: String = terrain.zone_at(tx, tz)
-				var kind := _species(zone)
+				var is_edge := edge_n.get_noise_2d(tx, tz) > 0.35
+				var kind := _species(zone, is_edge)
 				var s := rng.randi()
-				var h := rng.randf_range(0.8, 1.2)
+				var h := rng.randf_range(0.75, 1.25)
 				_tree(tx, tz, kind, s, h)
-				_tree(-tx, tz, kind, s, h)
+				_tree(-tx, tz, kind, s ^ 0x5f37, clampf(h + rng.randf_range(-0.08, 0.08), 0.72, 1.28))
 			z += spacing
 		x += spacing
 	# Young firs filling the thickets (visual: the thicket itself is what hides men).
@@ -78,18 +87,22 @@ func build(structures: Structures, ground, nav, layout: Dictionary, seed_v: int)
 		b.rebuild()
 
 
-func _species(zone: String) -> String:
+func _species(zone: String, is_edge: bool = false) -> String:
 	var r := rng.randf()
 	if zone == "thicket":
-		return "spruce" if r < 0.7 else "birch"
-	if r < 0.5:
+		return "spruce" if r < 0.72 else "birch"
+	if is_edge:
+		return "birch" if r < 0.52 else ("pine" if r < 0.82 else "spruce")
+	if r < 0.52:
 		return "pine"
-	return "spruce" if r < 0.75 else "birch"
+	return "spruce" if r < 0.78 else "birch"
 
 
 func _ground_ok(x: float, z: float) -> bool:
 	var half: float = terrain.HALF
 	if absf(x) > half - 2.0 or absf(z) > half - 2.0:
+		return false
+	if terrain.zone_map != null and terrain.zone_map.is_protected_corridor(x, z):
 		return false
 	var zone: String = terrain.zone_at(x, z)
 	if zone != "wood" and zone != "thicket":

@@ -138,6 +138,7 @@ func _ready() -> void:
 		difficulty = clampi(int(b.get("difficulty", 1)), 0, 2)
 		weather_choice = int(b.get("weather", 0))
 		map_id = str(b.get("map", "village300"))
+		map_seed = int(b.get("seed", -1))
 		mode = str(b.get("mode", "skirmish"))
 		if background:
 			# Behind the menu: always the small, quick battle.
@@ -174,7 +175,9 @@ func _ready() -> void:
 		elif a.begins_with("--seconds="):
 			autobattle_seconds = float(a.get_slice("=", 1))
 		elif a.begins_with("--seed="):
-			seed(int(a.get_slice("=", 1)))
+			var sv := int(a.get_slice("=", 1))
+			seed(sv)
+			map_seed = sv
 		elif a == "--play-soviet":
 			player_team = 1
 		elif a == "--test-orders":
@@ -227,6 +230,8 @@ func _ready() -> void:
 	if map_seed < 0 and map_id in MapDefs.GENERATED:
 		map_seed = randi() % 1000000
 	map_def = MapDefs.get_map(map_id, map_seed)
+	if map_def.has("seed"):
+		map_seed = int(map_def["seed"])
 	MAP_HALF = float(map_def["half"])
 	SPAWN_X = float(map_def["spawn_x"])
 	LANES = map_def["lanes"]
