@@ -209,7 +209,9 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
 - Não tem vozes gravadas ainda, então não tem volume de voz nas opções.
 - A batalha ao fundo do menu é uma batalha de verdade e pesa igual a uma partida; em PC fraco, desliga em Opções → Vídeo.
 - Os dois mapas antigos continuam fixos e sem destruição (as casas deles são do sistema velho). Só os mapas gerados (*Vila ucraniana* e *Floresta bielorrussa*) têm casa com interior, destruição e cratera nova.
-- Ainda faltam os mapas de rio com ponte e de cidade pequena. Também não tem hora do dia (noite, amanhecer) nem os modos ataque/defesa e travessia.
+- **Mapas adicionados:**
+  - **Rio com Ponte** (River Crossing): 800×600m, rio largo (80-120m) com 3 pontes estratégicas (uma intacta, uma danificada, uma destruída). Zona de vila em ruínas no ocidente.
+  - **Cidade Pequena** (Small Town): 600×600m, cidade compacta 400×400m no centro com grade de ruas, setor industrial, estação ferroviária e zona de defesas.
 - As ordens de grupo são de formação (linha, fila de pontos); ainda não tem ordem pronta do tipo "flanquear pela esquerda".
 
 ## Mods

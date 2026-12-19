@@ -4,9 +4,9 @@ extends RefCounted
 ## only the western half is listed for pairs, and mirror() adds the eastern twin.
 ## Rect2 areas are (x0, z0, width, depth).
 
-const IDS := ["village300", "valley500", "ukr_village", "by_forest"]
+const IDS := ["village300", "valley500", "ukr_village", "by_forest", "river_crossing", "small_town"]
 ## Maps drawn anew from a seed every battle.
-const GENERATED := ["ukr_village", "by_forest"]
+const GENERATED := ["ukr_village", "by_forest", "river_crossing", "small_town"]
 
 
 static func get_map(id: String, seed_v := 1941) -> Dictionary:
@@ -16,6 +16,10 @@ static func get_map(id: String, seed_v := 1941) -> Dictionary:
 		return UkrVillageGen.make(seed_v)
 	if id == "by_forest":
 		return ByForestGen.make(seed_v)
+	if id == "river_crossing":
+		return RiverCrossingGen.make(seed_v)
+	if id == "small_town":
+		return SmallTownGen.make(seed_v)
 	return _village()
 
 
