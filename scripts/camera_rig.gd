@@ -77,7 +77,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	cam = Camera3D.new()
 	cam.fov = 35.0
-	cam.far = 2400.0
+	cam.far = 3200.0
 	add_child(cam)
 	cam.current = true
 	_update_cam()
@@ -152,7 +152,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			distance = maxf(MIN_DIST, distance * (0.85 if distance < 16.0 else 0.9))
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			var far: float = 220.0 if terrain == null else clampf(220.0 * terrain.HALF / 150.0, 220.0, 620.0)
+			var far: float = 220.0 if terrain == null else clampf(220.0 * terrain.HALF / 150.0, 220.0, 860.0)
 			distance = minf(far, distance * (1.18 if distance < 16.0 else 1.1))
 
 

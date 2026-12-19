@@ -239,7 +239,7 @@ func _ready() -> void:
 	terrain.configure(map_def)
 	terrain.generate(1941 if not map_def.has("seed") else map_seed)
 	terrain.build(world_root)
-	var nav_cell := 2.0 if MAP_HALF > 350.0 else 1.0
+	var nav_cell := 2.5 if MAP_HALF > 650.0 else (2.0 if MAP_HALF > 350.0 else 1.0)
 	grid = NavGrid.new(MAP_HALF, nav_cell)
 	Village.new().build(world_root, grid, terrain)
 	structures = Structures.new()

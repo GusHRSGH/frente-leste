@@ -54,7 +54,7 @@ func add_node(pos: Vector2, kind: String = "junction") -> int:
 	nodes.append({"id": id, "pos": pos, "kind": kind})
 	_adj[id] = []
 	# If starting/ending a branch on an existing road segment, link topologically to nearest road node
-	if kind == "endpoint" and nearest_id >= 0 and nearest_d < 22.0 and distance_to_road(pos, Level.PATH) < 4.5:
+	if kind == "endpoint" and nearest_id >= 0 and nearest_d < 36.0 and distance_to_road(pos, Level.PATH) < 12.0:
 		(_adj[id] as Array).append(nearest_id)
 		(_adj[nearest_id] as Array).append(id)
 		intersections.append(pos)

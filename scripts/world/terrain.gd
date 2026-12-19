@@ -91,7 +91,7 @@ void fragment() {
 func configure(map: Dictionary) -> void:
 	layout = map
 	HALF = float(map["half"])
-	STEP = 2.0 if HALF > 350.0 else 1.0
+	STEP = 3.0 if HALF > 650.0 else (2.0 if HALF > 350.0 else 1.0)
 	N = int(roundf(HALF * 2.0 / STEP)) + 1
 	RAVINE = map["ravine"]
 	FIELDS = map["fields"]
