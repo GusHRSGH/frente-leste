@@ -61,6 +61,7 @@ func build(parent: Node3D, terrain, weather_preset: int, fx) -> void:
 	_flowers(root, terrain, weather_preset)
 	_stones(root, terrain)
 	_shrubs(root, terrain, windy, wet)
+	_pbr_flora(root, terrain)
 	_context_micro_props(root, terrain)
 	_far_smoke(root, fx)
 
@@ -176,6 +177,26 @@ func _flowers(root: Node3D, terrain, preset: int) -> void:
 
 
 func _stones(root: Node3D, terrain) -> void:
+	var rock_mesh := FoliageLib.get_mesh("rock_moss_set_01")
+	var stump_mesh := FoliageLib.get_mesh("tree_stump_01")
+	if rock_mesh != null:
+		var rock_xf: Array = []
+		var stump_xf: Array = []
+		for _i in range(int(420 * minf(K, 2.5))):
+			var x := _rng.randf_range(-H + 4.0, H - 4.0)
+			var z := _rng.randf_range(-H + 4.0, H - 4.0)
+			if not _open_ground(terrain, x, z):
+				continue
+			var y: float = terrain.height_at(x, z)
+			var s := _rng.randf_range(0.65, 1.45)
+			var xf := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, y - 0.04, z))
+			if stump_mesh != null and terrain.zone_map != null and (terrain.zone_map.zone_at(x, z) == ZoneMap.Zone.FOREST or terrain.zone_map.zone_at(x, z) == ZoneMap.Zone.GROVE) and _rng.randf() < 0.45:
+				stump_xf.append(xf)
+			else:
+				rock_xf.append(xf)
+		FoliageLib.spawn_multimesh(root, rock_mesh, rock_xf, true, 145.0)
+		FoliageLib.spawn_multimesh(root, stump_mesh, stump_xf, true, 160.0)
+		return
 	var sm := SphereMesh.new()
 	sm.radius = 0.3
 	sm.height = 0.36
@@ -201,6 +222,33 @@ func _stones(root: Node3D, terrain) -> void:
 
 
 func _shrubs(root: Node3D, terrain, windy: bool, wet: bool) -> void:
+	var sh1 := FoliageLib.get_mesh("shrub_01")
+	var sh3 := FoliageLib.get_mesh("shrub_03")
+	if sh1 != null or sh3 != null:
+		var xf1: Array = []
+		var xf3: Array = []
+		for _i in range(int(950 * minf(K, 2.8))):
+			var x := _rng.randf_range(-H + 5.0, H - 5.0)
+			var z := _rng.randf_range(-H + 5.0, H - 5.0)
+			if not _open_ground(terrain, x, z):
+				continue
+			if terrain.zone_map != null:
+				var zn: int = terrain.zone_map.zone_at(x, z)
+				if zn == ZoneMap.Zone.SPAWN or zn == ZoneMap.Zone.CORRIDOR:
+					continue
+				var near_road: bool = terrain.road_net != null and terrain.road_net.distance_to_road(Vector2(x, z), RoadNetwork.Level.STREET) < 6.5
+				if zn == ZoneMap.Zone.OPEN and not near_road and _rng.randf() < 0.48:
+					continue
+			var y: float = terrain.height_at(x, z)
+			var s := _rng.randf_range(0.7, 1.45)
+			var xf := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.85, 1.15), s)), Vector3(x, y - 0.05, z))
+			if sh3 != null and (sh1 == null or _rng.randf() < 0.5):
+				xf3.append(xf)
+			else:
+				xf1.append(xf)
+		FoliageLib.spawn_multimesh(root, sh1, xf1, true, 185.0)
+		FoliageLib.spawn_multimesh(root, sh3, xf3, true, 185.0)
+		return
 	var sm := SphereMesh.new()
 	sm.radius = 0.45
 	sm.height = 0.7
@@ -227,6 +275,36 @@ func _shrubs(root: Node3D, terrain, windy: bool, wet: bool) -> void:
 		xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s * 1.15, s * 0.85, s)), Vector3(x, y + 0.15, z)))
 		colors.append(Color(0.13, 0.21, 0.08).lerp(Color(0.24, 0.25, 0.11), _rng.randf()))
 	_multimesh(root, sm, sway_material(0.12 if windy else 0.05, 0.35, wet), xforms, colors, true, 165.0)
+
+
+## Real Poly Haven CC0 understory flora (ferns in forest edges, nettles near yards/periphery, PBR grass clumps).
+func _pbr_flora(root: Node3D, terrain) -> void:
+	var fern := FoliageLib.get_mesh("fern_02")
+	var nettle := FoliageLib.get_mesh("nettle_plant")
+	var pbr_grass := FoliageLib.get_mesh("grass_medium_01")
+	if fern == null and nettle == null and pbr_grass == null:
+		return
+	var fern_xf: Array = []
+	var nettle_xf: Array = []
+	var grass_xf: Array = []
+	for _i in range(int(1400 * minf(K, 2.6))):
+		var x := _rng.randf_range(-H + 4.0, H - 4.0)
+		var z := _rng.randf_range(-H + 4.0, H - 4.0)
+		if not _open_ground(terrain, x, z):
+			continue
+		var y: float = terrain.height_at(x, z)
+		var s := _rng.randf_range(0.75, 1.4)
+		var xf := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, y - 0.03, z))
+		var zn: int = terrain.zone_map.zone_at(x, z) if terrain.zone_map != null else ZoneMap.Zone.OPEN
+		if fern != null and (zn == ZoneMap.Zone.FOREST or zn == ZoneMap.Zone.GROVE or terrain.zone_at(x, z) == "wood"):
+			fern_xf.append(xf)
+		elif nettle != null and (zn == ZoneMap.Zone.PERIPHERY or zn == ZoneMap.Zone.FARMSTEAD or zn == ZoneMap.Zone.MILITARY):
+			nettle_xf.append(xf)
+		elif pbr_grass != null and _rng.randf() < 0.7:
+			grass_xf.append(xf)
+	FoliageLib.spawn_multimesh(root, fern, fern_xf, false, 115.0)
+	FoliageLib.spawn_multimesh(root, nettle, nettle_xf, false, 105.0)
+	FoliageLib.spawn_multimesh(root, pbr_grass, grass_xf, false, 85.0)
 
 
 ## Contextual visual micro-props (ammo/supply crates in military zones, rural crates/bales near farmsteads)

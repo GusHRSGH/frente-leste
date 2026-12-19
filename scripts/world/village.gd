@@ -204,33 +204,60 @@ func _outskirts() -> void:
 			_wall_x(f.y - 14.5, f.x + minf(-sx * 2.0, -sx * 14.0), f.x + maxf(-sx * 2.0, -sx * 14.0), 1.2, 0.8, C_HEDGE)
 			add_box(Vector3(f.x - sx * 3.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
 			add_box(Vector3(f.x - sx * 2.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
-	# Woods: trunks block bullets and movement, crowns are only visual.
-	var crown_mesh := SphereMesh.new()
-	crown_mesh.radius = 1.8
-	crown_mesh.height = 3.4
-	crown_mesh.radial_segments = 7
-	crown_mesh.rings = 4
-	var crown_mat := _mat(Color(0.16, 0.22, 0.11))
+	# Woods: real Poly Haven CC0 PBR trees instanced via MultiMesh (1 draw call per species!)
+	# while preserving trunk collision boxes in NavGrid/physics for cover & tank blocking.
+	var tree_meshes: Array = []
+	for tid in ["pine_tree_01", "fir_tree_01", "tree_small_02"]:
+		var tm := FoliageLib.get_mesh(tid)
+		if tm != null:
+			tree_meshes.append(tm)
+	var tree_buckets: Array = []
+	for _i in range(tree_meshes.size()):
+		tree_buckets.append([])
+	var crown_mesh: SphereMesh = null
+	var crown_mat: Material = null
+	if tree_meshes.is_empty():
+		crown_mesh = SphereMesh.new()
+		crown_mesh.radius = 1.8
+		crown_mesh.height = 3.4
+		crown_mesh.radial_segments = 7
+		crown_mesh.rings = 4
+		crown_mat = _mat(Color(0.16, 0.22, 0.11))
+	var spacing := 6.5 if terrain.HALF > 350.0 else 5.2
 	for r in terrain.WOODS:
 		var x0: float = r.position.x
 		while x0 < r.end.x:
 			var z0: float = r.position.y
 			while z0 < r.end.y:
-				var x := floorf(x0 + _rng.randf_range(0.0, 3.5)) + 0.5
-				var z := floorf(z0 + _rng.randf_range(0.0, 3.5)) + 0.5
-				if terrain.slope_at(x, z) < 0.6 and absf(z) > 4.0:
+				var x := floorf(x0 + _rng.randf_range(0.0, spacing * 0.7)) + 0.5
+				var z := floorf(z0 + _rng.randf_range(0.0, spacing * 0.7)) + 0.5
+				var road_ok := true
+				if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.15:
+					road_ok = false
+				if road_ok and terrain.slope_at(x, z) < 0.65:
 					_at(x, z)
-					var tall := _rng.randf_range(5.0, 8.0)
-					add_box(Vector3(x, tall * 0.5, z), Vector3(0.5, tall, 0.5), C_TRUNK)
-					var crown := MeshInstance3D.new()
-					crown.mesh = crown_mesh
-					crown.material_override = crown_mat
-					crown.position = Vector3(x, base_y + tall + 0.6, z)
-					var k := _rng.randf_range(0.8, 1.3)
-					crown.scale = Vector3(k, k, k)
-					root.add_child(crown)
-				z0 += 5.0
-			x0 += 5.0
+					if not tree_meshes.is_empty():
+						# Trunk collision only (invisible physics + NavGrid cover), visual via MultiMesh
+						grid.block_box(Vector3(x, 2.5, z), Vector3(0.7, 5.0, 0.7))
+						var sp_idx := _rng.randi_range(0, tree_meshes.size() - 1)
+						var sc := _rng.randf_range(0.78, 1.28)
+						var yaw := _rng.randf() * TAU
+						var b := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * _rng.randf_range(0.9, 1.15), sc))
+						(tree_buckets[sp_idx] as Array).append(Transform3D(b, Vector3(x, base_y, z)))
+					else:
+						var tall := _rng.randf_range(5.0, 8.0)
+						add_box(Vector3(x, tall * 0.5, z), Vector3(0.5, tall, 0.5), C_TRUNK)
+						var crown := MeshInstance3D.new()
+						crown.mesh = crown_mesh
+						crown.material_override = crown_mat
+						crown.position = Vector3(x, base_y + tall + 0.6, z)
+						var k := _rng.randf_range(0.8, 1.3)
+						crown.scale = Vector3(k, k, k)
+						root.add_child(crown)
+				z0 += spacing
+			x0 += spacing
+	for i in range(tree_meshes.size()):
+		FoliageLib.spawn_multimesh(root, tree_meshes[i], tree_buckets[i], true, 480.0)
 	# Wheat: knee-to-waist high, hides men who crouch or lie in it (no protection).
 	var tuft := BoxMesh.new()
 	tuft.size = Vector3(0.7, 0.95, 0.7)
