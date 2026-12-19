@@ -145,30 +145,49 @@ func _town_blocks(main_z: float, north_z: float, south_z: float, ave1_x: float, 
 			flats.append([Vector2(cx, cz), 13.0])
 			plan.append({"t": "fence", "a": Vector2(x0 + 0.5, main_z + s * 6.0), "b": Vector2(x1 - 0.5, main_z + s * 6.0),
 				"kind": "plank" if rng_p.randf() < 0.55 else "stone", "gaps": [[cx - 1.8, cx + 1.8]]})
-			if not ruined and rng_b.randf() < 0.7:
+			if not ruined and rng_b.randf() < 0.78:
 				plan.append({"t": "komora", "c": Vector2(cx - 4.0, cz + s * 11.0), "w": 5, "d": 5, "door": door, "roof": "plank"})
+			if not ruined and rng_b.randf() < 0.55:
+				plan.append({"t": "khliv", "c": Vector2(cx + 4.5, cz + s * 11.5), "w": 7, "d": 5, "door": door})
+			if rng_p.randf() < 0.72:
+				plan.append({"t": "logpile", "c": Vector2(cx + 6.2, cz + s * 1.5), "along_x": false, "len": 3.8})
+			if rng_p.randf() < 0.45:
+				plan.append({"t": "well", "c": Vector2(cx + 5.0, cz + s * 8.0)})
 			if rng_p.randf() < 0.35:
-				plan.append({"t": "well", "c": Vector2(cx + 5.0, cz + s * 10.0)})
-			x1 = x0 - 2.0
-	# Secondary row facing north_z and south_z
+				plan.append({"t": "cart", "c": Vector2(cx - 5.0, main_z + s * 8.5)})
+			var or_r := Rect2(x0 + 1.5, minf(cz + s * 16.5, cz + s * 24.5), pw - 3.0, 8.0)
+			orchards.append(or_r)
+			plan.append({"t": "trees", "rect": or_r, "kind": "cherry" if rng_p.randf() < 0.5 else "apple"})
+			x1 = x0 - 1.5
+	# Secondary row facing north_z and south_z (full suburban yards with fences, barns, firewood, hay)
 	for row_z: float in [north_z, south_z]:
 		var s: float = 1.0 if row_z > main_z else -1.0
 		var x1 := -24.0
-		while x1 > ave2_x + 12.0:
-			var pw := float(rng_b.randi_range(22, 28))
+		while x1 > ave2_x + 10.0:
+			var pw := float(rng_b.randi_range(20, 26))
 			var x0 := x1 - pw
 			if x0 < ave1_x + 5.5 and x1 > ave1_x - 5.5:
 				x1 = floorf(ave1_x - 6.0)
 				continue
-			if x0 < ave2_x + 10.0:
+			if x0 < ave2_x + 8.0:
 				break
 			var cx := floorf((x0 + x1) * 0.5)
 			var cz := row_z + s * 13.0
-			plan.append({"t": "khata", "c": Vector2(cx, cz), "w": 9, "d": 7, "door": "n" if s > 0.0 else "s", "ruined": rng_b.randf() < 0.2})
+			var door := "n" if s > 0.0 else "s"
+			plan.append({"t": "khata", "c": Vector2(cx, cz), "w": 9, "d": 7, "door": door, "ruined": rng_b.randf() < 0.2})
 			flats.append([Vector2(cx, cz), 12.0])
-			if rng_p.randf() < 0.5:
+			plan.append({"t": "fence", "a": Vector2(x0 + 0.5, row_z + s * 6.0), "b": Vector2(x1 - 0.5, row_z + s * 6.0),
+				"kind": "wattle", "gaps": [[cx - 1.8, cx + 1.8]]})
+			if rng_b.randf() < 0.65:
+				plan.append({"t": "komora", "c": Vector2(cx - 4.0, cz + s * 10.5), "w": 5, "d": 5, "door": door, "roof": "thatch"})
+			if rng_p.randf() < 0.7:
 				plan.append({"t": "haystack", "c": Vector2(cx + 4.5, cz + s * 9.5)})
-			x1 = x0 - 3.0
+			if rng_p.randf() < 0.6:
+				plan.append({"t": "logpile", "c": Vector2(cx + 5.5, cz + s * 1.5), "along_x": false, "len": 3.5})
+			x1 = x0 - 2.0
+	# Corner sandbag barricades along avenues
+	plan.append({"t": "sandbags", "a": Vector2(ave1_x + 5.0, main_z + 7.5), "b": Vector2(ave1_x + 12.0, main_z + 7.5)})
+	plan.append({"t": "sandbags", "a": Vector2(ave1_x - 12.0, main_z - 7.5), "b": Vector2(ave1_x - 5.0, main_z - 7.5)})
 
 
 func _depot_yard(c: Vector2) -> void:
@@ -209,9 +228,11 @@ func _defences(main_z: float, ave2_x: float) -> void:
 func _outskirts(main_z: float) -> void:
 	var rng := ws.sub("vegetation")
 	var fspecs := [
-		Rect2(-260.0, main_z + 115.0, 75.0, 70.0),
-		Rect2(-260.0, main_z - 185.0, 75.0, 68.0),
-		Rect2(-120.0, main_z + 185.0, 80.0, 58.0),
+		Rect2(-260.0, main_z + 115.0, 78.0, 74.0),
+		Rect2(-260.0, main_z - 188.0, 78.0, 72.0),
+		Rect2(-125.0, main_z + 185.0, 86.0, 62.0),
+		Rect2(-125.0, main_z - 248.0, 86.0, 60.0),
+		Rect2(-255.0, main_z - 36.0, 56.0, 68.0),
 	]
 	for r in fspecs:
 		zmap.paint_rect(r, ZoneMap.Zone.FIELD, "Campo Periferico")
@@ -219,10 +240,11 @@ func _outskirts(main_z: float) -> void:
 			fields.append(r)
 		else:
 			sunflowers.append(r)
-	for gc in [Vector2(-240.0, 235.0), Vector2(-115.0, -250.0), Vector2(-245.0, -235.0)]:
-		var wr := Rect2(gc.x - 24.0, gc.y - 20.0, 48.0, 40.0)
-		woods.append(wr)
-		zmap.paint_rect(wr, ZoneMap.Zone.GROVE, "Bosque")
+	for gc in [Vector2(-240.0, 235.0), Vector2(-115.0, -250.0), Vector2(-245.0, -235.0), Vector2(-42.0, 238.0), Vector2(-235.0, 140.0)]:
+		for _c in range(2):
+			var wr := Rect2(gc.x + rng.randf_range(-16.0, 16.0) - 24.0, gc.y + rng.randf_range(-14.0, 14.0) - 20.0, rng.randf_range(34.0, 52.0), rng.randf_range(28.0, 44.0))
+			woods.append(wr)
+			zmap.paint_rect(wr, ZoneMap.Zone.GROVE, "Bosque")
 
 
 func _central_square(main_z: float) -> void:

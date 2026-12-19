@@ -177,12 +177,31 @@ static func validate_and_fix(map_def: Dictionary) -> Dictionary:
 	if open_tank_lanes < 2:
 		errors.append("Insufficient tank lanes: %d/%d open" % [open_tank_lanes, lanes.size()])
 
-	# 7. Density sanity check (not empty, not overcrowded)
+	# 7. Density & composition metrics (per-zone & global)
 	var bcount := solids.size()
-	if bcount < 8 and not bool(map_def.get("forest", false)):
-		errors.append("Too few buildings for rural village: %d" % bcount)
-	if bcount > 160:
+	var prop_count := 0
+	var fence_count := 0
+	var tree_groups := 0
+	var mil_count := 0
+	for e in plan:
+		var t := String(e.get("t", ""))
+		if t == "fence":
+			fence_count += 1
+		elif t == "trees":
+			tree_groups += 1
+		elif t == "sandbags" or t == "nest" or t == "wire" or t == "hedgehogs" or t == "bunker" or t == "abatis":
+			mil_count += 1
+		elif PROP_TYPES.has(t):
+			prop_count += 1
+	var area_ha := (half * 2.0) * (half * 2.0) / 10000.0
+	var zone_stats := zmap.coverage_stats() if zmap != null else {}
+	var open_pct := float(zone_stats.get("open", 0.0))
+	if bcount < 12 and not bool(map_def.get("forest", false)):
+		errors.append("Too few buildings for rural map: %d" % bcount)
+	if bcount > 220:
 		warnings.append("High building count: %d (watch performance)" % bcount)
+	if open_pct > 75.0:
+		warnings.append("High empty open area: %.1f%%" % open_pct)
 
 	return {
 		"ok": errors.is_empty() and spawn_ok,
@@ -191,10 +210,16 @@ static func validate_and_fix(map_def: Dictionary) -> Dictionary:
 		"fixes": fixes,
 		"stats": {
 			"buildings": bcount,
+			"buildings_per_ha": snappedf(float(bcount) / maxf(1.0, area_ha), 0.1),
+			"props": prop_count,
+			"fences": fence_count,
+			"tree_groups": tree_groups,
+			"military": mil_count,
 			"plan_entries": plan.size(),
 			"open_tank_lanes": open_tank_lanes,
 			"flags": flags.size(),
-			"zones": zmap.coverage_stats() if zmap != null else {},
+			"open_pct": open_pct,
+			"zones": zone_stats,
 		},
 	}
 

@@ -132,20 +132,31 @@ func _make(seed_v: int) -> Dictionary:
 func _bridgehead_hamlet(main_z: float) -> void:
 	var rng_b := ws.sub("buildings")
 	var rng_p := ws.sub("props")
-	zmap.paint_rect(Rect2(-128.0, main_z - 48.0, 86.0, 96.0), ZoneMap.Zone.FARMSTEAD, "Cabeca de Ponte O")
+	zmap.paint_rect(Rect2(-148.0, main_z - 52.0, 108.0, 104.0), ZoneMap.Zone.FARMSTEAD, "Cabeca de Ponte O")
 	for s: float in [-1.0, 1.0]:
-		for k in range(3):
-			var cx := -58.0 - k * 24.0
+		for k in range(4):
+			var cx := -56.0 - k * 23.0
 			var cz := main_z + s * 14.0
-			plan.append({"t": "khata", "c": Vector2(cx, cz), "w": 11, "d": 7, "door": "n" if s > 0.0 else "s", "ruined": rng_b.randf() < 0.3})
+			var door := "n" if s > 0.0 else "s"
+			plan.append({"t": "khata", "c": Vector2(cx, cz), "w": 11, "d": 7, "door": door, "ruined": rng_b.randf() < 0.28})
 			flats.append([Vector2(cx, cz), 13.0])
-			plan.append({"t": "fence", "a": Vector2(cx - 10.0, main_z + s * 6.5), "b": Vector2(cx + 10.0, main_z + s * 6.5),
+			plan.append({"t": "fence", "a": Vector2(cx - 10.5, main_z + s * 6.5), "b": Vector2(cx + 10.5, main_z + s * 6.5),
 				"kind": "wattle", "gaps": [[cx - 1.8, cx + 1.8]]})
-			if rng_b.randf() < 0.65:
-				plan.append({"t": "komora", "c": Vector2(cx - 3.0, cz + s * 11.0), "w": 5, "d": 5, "door": "n" if s > 0.0 else "s", "roof": "thatch"})
-			if rng_p.randf() < 0.45:
-				plan.append({"t": "haystack", "c": Vector2(cx + 5.5, cz + s * 10.0)})
+			if rng_b.randf() < 0.72:
+				plan.append({"t": "komora", "c": Vector2(cx - 3.5, cz + s * 11.0), "w": 5, "d": 5, "door": door, "roof": "thatch"})
+			if rng_b.randf() < 0.45:
+				plan.append({"t": "khliv", "c": Vector2(cx + 5.0, cz + s * 11.5), "w": 7, "d": 5, "door": door})
+			if rng_p.randf() < 0.7:
+				plan.append({"t": "logpile", "c": Vector2(cx + 6.5, cz + s * 1.5), "along_x": false, "len": 3.8})
+			if rng_p.randf() < 0.65:
+				plan.append({"t": "haystack", "c": Vector2(cx + 5.5, cz + s * 16.5)})
+			if rng_p.randf() < 0.35:
+				plan.append({"t": "cart", "c": Vector2(cx - 4.0, main_z + s * 8.5)})
+			var or_r := Rect2(cx - 9.0, minf(cz + s * 19.0, cz + s * 28.0), 18.0, 9.0)
+			orchards.append(or_r)
+			plan.append({"t": "trees", "rect": or_r, "kind": "cherry" if rng_p.randf() < 0.5 else "apple"})
 	plan.append({"t": "well", "c": Vector2(-82.0, main_z + 9.0)})
+	plan.append({"t": "well", "c": Vector2(-128.0, main_z - 9.0)})
 
 
 func _flank_hamlet(c: Vector2, dir: String) -> void:
@@ -186,10 +197,11 @@ func _valley_fields_and_woods(main_z: float) -> void:
 			fields.append(r)
 		else:
 			sunflowers.append(r)
-	for gc in [Vector2(-260.0, 235.0), Vector2(-260.0, -235.0), Vector2(-45.0, 240.0), Vector2(-45.0, -240.0)]:
-		var wr := Rect2(gc.x - 28.0, gc.y - 22.0, 56.0, 44.0)
-		woods.append(wr)
-		zmap.paint_rect(wr, ZoneMap.Zone.FOREST, "Mata Ciliar")
+	for gc in [Vector2(-260.0, 235.0), Vector2(-260.0, -235.0), Vector2(-45.0, 240.0), Vector2(-45.0, -240.0), Vector2(-195.0, 195.0), Vector2(-195.0, -195.0), Vector2(-58.0, 65.0), Vector2(-58.0, -65.0)]:
+		for _c in range(2):
+			var wr := Rect2(gc.x + rng.randf_range(-16.0, 16.0) - 26.0, gc.y + rng.randf_range(-14.0, 14.0) - 20.0, rng.randf_range(34.0, 56.0), rng.randf_range(28.0, 46.0))
+			woods.append(wr)
+			zmap.paint_rect(wr, ZoneMap.Zone.FOREST, "Mata Ciliar")
 
 
 func _mirror_with_asymmetry() -> void:

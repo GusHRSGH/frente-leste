@@ -126,15 +126,20 @@ func _hamlet(road_z: float) -> void:
 				"ruined": rng_b.randf() < 0.2, "style": "log"})
 			flats.append([Vector2(cx, cz), 10.0])
 			var yz := cz + s * 10.5
-			if rng_b.randf() < 0.72:
+			if rng_b.randf() < 0.8:
 				plan.append({"t": "komora", "c": Vector2(cx + 0.5, yz), "w": 5, "d": 4, "door": "n" if s < 0.0 else "s", "roof": "plank"})
-			if rng_p.randf() < 0.55:
+			if rng_p.randf() < 0.72:
 				plan.append({"t": "haystack", "c": Vector2(cx - 6.5, yz + s * 1.0)})
-			plan.append({"t": "logpile", "c": Vector2(cx + 6.0, cz + s * 1.0), "along_x": false, "len": 4.2})
+			if rng_p.randf() < 0.4:
+				plan.append({"t": "cart", "c": Vector2(cx - 5.5, road_z + s * 8.0)})
+			plan.append({"t": "logpile", "c": Vector2(cx + 6.0, cz + s * 1.0), "along_x": false, "len": 4.4})
+			plan.append({"t": "logpile", "c": Vector2(cx - 5.8, cz + s * 3.0), "along_x": true, "len": 3.4})
 			var fz := road_z + s * 5.8
 			var gate := cx + rng_p.randf_range(-2.0, 2.0)
 			plan.append({"t": "fence", "a": Vector2(cx - w * 0.5 - 3.5, fz), "b": Vector2(cx + w * 0.5 + 3.5, fz),
 				"kind": "pole", "gaps": [[gate - 1.6, gate + 1.6]]})
+			plan.append({"t": "fence", "a": Vector2(cx - w * 0.5 - 3.5, fz), "b": Vector2(cx - w * 0.5 - 3.5, yz + s * 4.0),
+				"kind": "pole", "gaps": []})
 			hx = cx - w * 0.5 - float(rng_b.randi_range(9, 13))
 	var mr := Rect2(-52.0, road_z + 26.0, 44.0, 32.0)
 	meadows.append(mr)

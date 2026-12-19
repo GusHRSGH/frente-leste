@@ -202,7 +202,7 @@ func _plot(x0: float, x1: float, road_z: float, s: float) -> void:
 		plan.append({"t": "trees", "rect": er, "kind": "cherry" if rng_v.randf() < 0.55 else "apple"})
 		return
 
-	# Yard behind house: granary (komora) + barn (khliv) + haystacks + well/cart
+	# Yard behind house: granary (komora) + barn (khliv) + firewood (logpile) + haystacks + well/cart
 	var yard_z := hcz + s * float(rng_b.randi_range(10, 12))
 	if kind == "home":
 		var kx := floorf(x0 + 4.5 + rng_b.randf_range(0.0, 2.0))
@@ -211,14 +211,24 @@ func _plot(x0: float, x1: float, road_z: float, s: float) -> void:
 		var bx := floorf(x1 - 6.0 - rng_b.randf_range(0.0, 2.0))
 		if bx - 4.0 > kx + 3.5:
 			plan.append({"t": "khliv", "c": Vector2(bx, yard_z), "w": 7, "d": 5, "door": "s" if s < 0.0 else "n"})
-		if rng_p.randf() < 0.8:
-			plan.append({"t": "haystack", "c": Vector2(floorf((x0 + x1) * 0.5) + 0.5, yard_z + s * 6.5)})
-		if rng_p.randf() < 0.35:
-			plan.append({"t": "haystack", "c": Vector2(floorf((x0 + x1) * 0.5) + 3.8, yard_z + s * 7.5)})
-		if rng_p.randf() < 0.38:
+		# Contextual firewood pile beside house or barn
+		if rng_p.randf() < 0.78:
+			plan.append({"t": "logpile", "c": Vector2(hcx + (hw * 0.5 + 2.2), hcz + s * 1.5), "along_x": false, "len": rng_p.randf_range(3.2, 4.8)})
+		# Clustered haystacks (1-2) in back yard
+		if rng_p.randf() < 0.88:
+			plan.append({"t": "haystack", "c": Vector2(floorf((x0 + x1) * 0.5) + 0.5, yard_z + s * 6.0)})
+		if rng_p.randf() < 0.55:
+			plan.append({"t": "haystack", "c": Vector2(floorf((x0 + x1) * 0.5) + 3.8, yard_z + s * 7.2)})
+		if rng_p.randf() < 0.52:
 			plan.append({"t": "well", "c": Vector2(x1 - 3.5, front + s * 3.2)})
-		if rng_p.randf() < 0.18:
-			plan.append({"t": "cart", "c": Vector2(gate_x + 3.0, front + s * 2.8)})
+		if rng_p.randf() < 0.34:
+			plan.append({"t": "cart", "c": Vector2(gate_x + 2.8, front + s * 2.8)})
+	else:
+		# Ruined yard still retains woodpile / abandoned cart / rubble context
+		if rng_p.randf() < 0.6:
+			plan.append({"t": "logpile", "c": Vector2(hcx + 5.5, hcz + s * 3.0), "along_x": true, "len": 3.5})
+		if rng_p.randf() < 0.45:
+			plan.append({"t": "cart", "c": Vector2(gate_x + 2.5, front + s * 3.0)})
 
 	# Back orchard
 	var oz0 := yard_z + s * 9.5
@@ -230,6 +240,7 @@ func _plot(x0: float, x1: float, road_z: float, s: float) -> void:
 
 func _lane(road_z: float, lane_x: float) -> void:
 	var rng_b := ws.sub("buildings")
+	var rng_p := ws.sub("props")
 	roads.append(Rect2(lane_x - 2.6, -168.0, 5.2, 336.0))
 	# Three rural farmsteads along the northern side lane
 	var z0 := road_z + 58.0
@@ -239,20 +250,48 @@ func _lane(road_z: float, lane_x: float) -> void:
 			break
 		var hx := lane_x - 13.0
 		var hz := floorf(pz + 8.5)
-		zmap.paint_rect(Rect2(lane_x - 27.0, pz, 23.0, 21.0), ZoneMap.Zone.FARMSTEAD, "Sitio Lateral")
+		zmap.paint_rect(Rect2(lane_x - 27.0, pz, 23.0, 21.0), ZoneMap.Zone.FARMSTEAD, "Sitio Lateral N")
 		plan.append({"t": "khata", "c": Vector2(hx, hz), "w": 7, "d": 11, "door": "e", "ruined": rng_b.randf() < 0.22})
 		flats.append([Vector2(hx, hz), 13.0])
 		plan.append({"t": "fence", "a": Vector2(lane_x - 4.2, pz), "b": Vector2(lane_x - 4.2, pz + 20.5), "kind": "wattle", "gaps": [[hz - 1.6, hz + 1.6]]})
 		plan.append({"t": "fence", "a": Vector2(lane_x - 26.0, floorf(pz) + 20.5), "b": Vector2(lane_x - 4.2, floorf(pz) + 20.5), "kind": "wattle", "gaps": []})
 		plan.append({"t": "komora", "c": Vector2(lane_x - 21.5, floorf(pz + 4.5)), "w": 5, "d": 5, "door": "e", "roof": "plank"})
 		plan.append({"t": "haystack", "c": Vector2(lane_x - 22.5, pz + 15.0)})
-	# Poplars lining the southern approach to the kolkhoz
-	plan.append({"t": "trees", "rect": Rect2(lane_x + 3.4, road_z - 62.0, 2.2, 48.0), "kind": "poplar"})
+		if rng_p.randf() < 0.65:
+			plan.append({"t": "logpile", "c": Vector2(hx - 2.0, hz + 7.0), "along_x": true, "len": 3.8})
+		if k == 1:
+			plan.append({"t": "well", "c": Vector2(lane_x - 7.0, pz + 16.5)})
+	# Two peripheral farmsteads along the southern side lane (opposite side, organic village spread)
+	for k in range(2):
+		var pz := road_z - 76.0 - k * 26.0
+		var hx := lane_x + 13.5
+		var hz := floorf(pz + 9.0)
+		zmap.paint_rect(Rect2(lane_x + 4.5, pz, 24.0, 22.0), ZoneMap.Zone.FARMSTEAD, "Sitio Lateral S")
+		plan.append({"t": "khata", "c": Vector2(hx, hz), "w": 7, "d": 11, "door": "w", "ruined": rng_b.randf() < 0.2})
+		flats.append([Vector2(hx, hz), 13.0])
+		plan.append({"t": "fence", "a": Vector2(lane_x + 4.5, pz), "b": Vector2(lane_x + 4.5, pz + 21.0), "kind": "wattle", "gaps": [[hz - 1.6, hz + 1.6]]})
+		plan.append({"t": "khliv", "c": Vector2(lane_x + 22.5, hz - 3.0), "w": 5, "d": 7, "door": "w"})
+		plan.append({"t": "haystack", "c": Vector2(lane_x + 22.0, hz + 7.0)})
+		plan.append({"t": "logpile", "c": Vector2(hx + 3.0, pz + 2.5), "along_x": true, "len": 3.5})
+	# Poplars & roadside fences lining the southern approach
+	plan.append({"t": "trees", "rect": Rect2(lane_x - 6.0, road_z - 64.0, 2.2, 50.0), "kind": "poplar"})
+	plan.append({"t": "fence", "a": Vector2(lane_x + 4.0, road_z + 52.0), "b": Vector2(lane_x + 4.0, road_z + 118.0), "kind": "pole", "gaps": [[road_z + 78.0, road_z + 86.0]]})
 
 
 func _outer_track(road_z: float, outer_x: float) -> void:
+	var rng_b := ws.sub("buildings")
 	# Connects main street to the kolkhoz (Flag A) and southern tank approach
 	roads.append(Rect2(outer_x - 2.4, _flag_a.y - 6.0, 4.8, (road_z - _flag_a.y) + 10.0))
+	# Roadside poplars and a peripheral farmstead cluster near the kolkhoz approach
+	plan.append({"t": "trees", "rect": Rect2(outer_x + 3.6, road_z - 92.0, 2.4, 62.0), "kind": "poplar"})
+	var fx := outer_x - 14.0
+	var fz := road_z - 62.0
+	zmap.paint_rect(Rect2(fx - 10.0, fz - 12.0, 22.0, 24.0), ZoneMap.Zone.FARMSTEAD, "Chacara Periferica")
+	plan.append({"t": "khata", "c": Vector2(fx, fz), "w": 9, "d": 7, "door": "e", "ruined": rng_b.randf() < 0.25})
+	plan.append({"t": "komora", "c": Vector2(fx - 7.0, fz - 9.0), "w": 5, "d": 5, "door": "s", "roof": "thatch"})
+	plan.append({"t": "haystack", "c": Vector2(fx + 3.0, fz - 9.5)})
+	plan.append({"t": "fence", "a": Vector2(outer_x - 4.0, fz - 12.0), "b": Vector2(outer_x - 4.0, fz + 12.0), "kind": "wattle", "gaps": [[fz - 2.0, fz + 2.0]]})
+	flats.append([Vector2(fx, fz), 15.0])
 
 
 func _kolkhoz(c: Vector2) -> void:
@@ -328,24 +367,35 @@ func _defences(road_z: float) -> void:
 		Vector2(tx + 18.0, road_z + 0.5),
 		Vector2(tx + 19.0, road_z + 3.5),
 	]})
-	# Forward sandbag firing positions at village edge
-	for k in range(3):
-		var sz := road_z + (12.0 + rng.randf_range(0.0, 26.0)) * (1.0 if k % 2 == 0 else -1.0)
-		plan.append({"t": "sandbags", "a": Vector2(-176.5, floorf(sz)), "b": Vector2(-176.5, floorf(sz) + 6.5)})
+	# Forward sandbag firing positions at village edge & flank approaches
+	for k in range(5):
+		var sz := road_z + (10.0 + rng.randf_range(0.0, 38.0)) * (1.0 if k % 2 == 0 else -1.0)
+		var sx := -176.5 if k < 3 else -125.5
+		plan.append({"t": "sandbags", "a": Vector2(sx, floorf(sz)), "b": Vector2(sx, floorf(sz) + 6.5)})
+	# Secondary flank trench & sandbags guarding Kolkhoz and Khutir approaches
+	var ka := _flag_a + Vector2(28.0, -14.0)
+	var kb := _flag_a + Vector2(30.0, 12.0)
+	trenches.append([ka, kb])
+	zmap.paint_segment(ka, kb, 3.8, ZoneMap.Zone.TRENCH, "Trincheira Kolkhoz")
+	plan.append({"t": "sandbags", "a": _flag_b + Vector2(22.0, -8.0), "b": _flag_b + Vector2(22.0, 8.0)})
+	plan.append({"t": "wire", "a": _flag_a + Vector2(35.0, -16.0), "b": _flag_a + Vector2(35.0, 14.0)})
 
 
 # ---------------------------------------------------------------- fields, groves & forest borders
 
 func _fields_and_woods(road_z: float, lane_x: float, outer_lane_x: float) -> void:
 	var rng := ws.sub("vegetation")
+	var rng_p := ws.sub("props")
 	# Agricultural fields & sunflower plots scaled for 600m rural expanse
 	var field_specs := [
-		Rect2(-255.0 + rng.randf_range(0.0, 12.0), road_z + 62.0 + rng.randf_range(0.0, 12.0), 68.0, 74.0),
-		Rect2(lane_x + 10.0, -252.0 + rng.randf_range(0.0, 14.0), 66.0, 58.0),
-		Rect2(-76.0, road_z + 128.0 + rng.randf_range(0.0, 12.0), 58.0, 56.0),
-		Rect2(lane_x + 10.0, road_z + 64.0, 44.0, 48.0),
-		Rect2(-276.0, -248.0, 56.0, 52.0),
-		Rect2(outer_lane_x + 10.0, -135.0, 54.0, 44.0),
+		Rect2(-255.0 + rng.randf_range(0.0, 10.0), road_z + 62.0 + rng.randf_range(0.0, 10.0), 72.0, 78.0),
+		Rect2(lane_x + 10.0, -256.0 + rng.randf_range(0.0, 12.0), 70.0, 62.0),
+		Rect2(-78.0, road_z + 128.0 + rng.randf_range(0.0, 10.0), 62.0, 60.0),
+		Rect2(lane_x + 10.0, road_z + 64.0, 48.0, 52.0),
+		Rect2(-276.0, -252.0, 60.0, 58.0),
+		Rect2(outer_lane_x + 10.0, -138.0, 58.0, 48.0),
+		Rect2(-248.0, road_z - 102.0, 52.0, 46.0),
+		Rect2(-74.0, -192.0, 56.0, 48.0),
 	]
 	for r in field_specs:
 		zmap.paint_rect(r, ZoneMap.Zone.FIELD, "Campo Agricola")
@@ -353,6 +403,12 @@ func _fields_and_woods(road_z: float, lane_x: float, outer_lane_x: float) -> voi
 			sunflowers.append(r)
 		else:
 			fields.append(r)
+		# Contextual field border: pole fence + haystack + hedgerow trees along one edge
+		if rng_p.randf() < 0.65:
+			plan.append({"t": "fence", "a": Vector2(r.position.x, r.position.y - 1.2), "b": Vector2(r.end.x, r.position.y - 1.2), "kind": "pole",
+				"gaps": [[r.position.x + r.size.x * 0.4, r.position.x + r.size.x * 0.6]]})
+		if rng_p.randf() < 0.55:
+			plan.append({"t": "haystack", "c": Vector2(r.end.x - 4.0, r.end.y + 3.5)})
 
 	# Organic multi-cluster groves & forest edges (staggered overlapping rects so borders aren't rigid lines)
 	var grove_centers := [
@@ -360,23 +416,29 @@ func _fields_and_woods(road_z: float, lane_x: float, outer_lane_x: float) -> voi
 		Vector2(-92.0, 238.0),
 		Vector2(-115.0, -264.0),
 		Vector2(-268.0, -52.0),
-		Vector2(-46.0, -218.0),
+		Vector2(-46.0, -225.0),
+		Vector2(-225.0, 152.0),
+		Vector2(-235.0, -185.0),
+		Vector2(-32.0, 244.0),
 	]
 	for gc in grove_centers:
-		var clusters := rng.randi_range(2, 3)
-		for c_idx in range(clusters):
-			var ox := rng.randf_range(-16.0, 16.0)
-			var oz := rng.randf_range(-14.0, 14.0)
-			var w := rng.randf_range(26.0, 48.0)
-			var d := rng.randf_range(24.0, 44.0)
+		var clusters := rng.randi_range(2, 4)
+		for _c_idx in range(clusters):
+			var ox := rng.randf_range(-18.0, 18.0)
+			var oz := rng.randf_range(-16.0, 16.0)
+			var w := rng.randf_range(28.0, 50.0)
+			var d := rng.randf_range(24.0, 46.0)
 			var wr := Rect2(
 				clampf(gc.x + ox - w * 0.5, -HALF + 6.0, -18.0),
 				clampf(gc.y + oz - d * 0.5, -HALF + 6.0, HALF - d - 6.0),
 				w, d
 			)
 			# Keep spawns, objectives, and tank corridors free of dense woods
-			if wr.intersects(Rect2(-SPAWN_X - 18.0, -130.0, 44.0, 260.0)):
+			if wr.intersects(Rect2(-SPAWN_X - 18.0, -135.0, 46.0, 270.0)):
 				zmap.record_rejection(wr.get_center(), "wood", "near spawn")
+				continue
+			if wr.intersects(Rect2(_flag_a.x - 28.0, _flag_a.y - 28.0, 56.0, 56.0)) or wr.intersects(Rect2(_flag_b.x - 26.0, _flag_b.y - 26.0, 52.0, 52.0)):
+				zmap.record_rejection(wr.get_center(), "wood", "near objective")
 				continue
 			woods.append(wr)
 			zmap.paint_rect(wr, ZoneMap.Zone.FOREST if w > 38.0 else ZoneMap.Zone.GROVE, "Bosque")
@@ -429,15 +491,15 @@ func _mirror_with_asymmetry(road_z: float) -> void:
 		return [a, b]
 	)
 	# Isolated decorative trees / small groves outside main forests (contextual Eastern Front look)
-	for k in range(6):
+	for k in range(18):
 		var side := -1.0 if k % 2 == 0 else 1.0
-		var gx := side * rng_dec.randf_range(60.0, 230.0)
-		var gz := rng_dec.randf_range(-240.0, 240.0)
-		if absf(gz - road_z) < 55.0 or absf(gz - 115.0) < 16.0 or absf(gz + 115.0) < 16.0:
+		var gx := side * rng_dec.randf_range(42.0, 240.0)
+		var gz := rng_dec.randf_range(-255.0, 255.0)
+		if absf(gz - road_z) < 48.0 or absf(gz - 115.0) < 16.0 or absf(gz + 115.0) < 16.0:
 			continue
 		if zmap.zone_at(gx, gz) == ZoneMap.Zone.OPEN:
-			var r := Rect2(gx - 6.0, gz - 5.0, 12.0, 10.0)
-			plan.append({"t": "trees", "rect": r, "kind": "poplar" if rng_dec.randf() < 0.5 else "cherry"})
+			var r := Rect2(gx - 7.0, gz - 6.0, 14.0, 12.0)
+			plan.append({"t": "trees", "rect": r, "kind": "poplar" if rng_dec.randf() < 0.45 else ("cherry" if rng_dec.randf() < 0.7 else "apple")})
 			zmap.paint_rect(r, ZoneMap.Zone.GROVE, "Arvores Isoladas")
 
 

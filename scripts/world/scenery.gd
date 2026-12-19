@@ -61,6 +61,7 @@ func build(parent: Node3D, terrain, weather_preset: int, fx) -> void:
 	_flowers(root, terrain, weather_preset)
 	_stones(root, terrain)
 	_shrubs(root, terrain, windy, wet)
+	_context_micro_props(root, terrain)
 	_far_smoke(root, fx)
 
 
@@ -120,25 +121,28 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 	var green := Color(0.17, 0.24, 0.09)
 	if preset == 3:
 		green = Color(0.14, 0.22, 0.09)
-	for i in range(int(18000 * minf(K, 2.2))):
+	for i in range(int(24000 * minf(K, 2.5))):
 		var x := _rng.randf_range(-H + 2.0, H - 2.0)
 		var z := _rng.randf_range(-H + 2.0, H - 2.0)
 		var zone: String = terrain.zone_at(x, z)
 		if zone == "field":
 			continue
 		if terrain.zone_map != null:
-			if terrain.zone_map.zone_at(x, z) == ZoneMap.Zone.ROAD:
+			var zn: int = terrain.zone_map.zone_at(x, z)
+			if zn == ZoneMap.Zone.ROAD or zn == ZoneMap.Zone.SPAWN or zn == ZoneMap.Zone.TRENCH:
+				continue
+			if zn == ZoneMap.Zone.OBJECTIVE and _rng.randf() < 0.7:
 				continue
 		elif absf(z) < 4.0:
 			continue
-		if zone == "wood" and _rng.randf() < 0.5:
+		if zone == "wood" and _rng.randf() < 0.35:
 			continue
 		var y: float = terrain.height_at(x, z)
-		var s := _rng.randf_range(0.7, 1.4)
-		var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.8, 1.3), s))
+		var s := _rng.randf_range(0.75, 1.55)
+		var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.85, 1.35), s))
 		xforms.append(Transform3D(b, Vector3(x, y - 0.03, z)))
-		colors.append(green.lerp(dry, _rng.randf() * 0.6))
-	_multimesh(root, _tuft_mesh(0.42), sway_material(0.35 if windy else 0.16, 0.0, wet), xforms, colors, false, 110.0)
+		colors.append(green.lerp(dry, _rng.randf() * 0.65))
+	_multimesh(root, _tuft_mesh(0.45), sway_material(0.35 if windy else 0.16, 0.0, wet), xforms, colors, false, 120.0)
 
 
 func _flowers(root: Node3D, terrain, preset: int) -> void:
@@ -200,16 +204,63 @@ func _shrubs(root: Node3D, terrain, windy: bool, wet: bool) -> void:
 	sm.rings = 3
 	var xforms: Array = []
 	var colors: Array = []
-	for i in range(int(260 * minf(K, 2.5))):
+	# Context-aware shrubs: denser near forest edges, groves, periphery & roadsides; clear of roads/spawns/objectives
+	for i in range(int(820 * minf(K, 2.8))):
 		var x := _rng.randf_range(-H + 5.0, H - 5.0)
 		var z := _rng.randf_range(-H + 5.0, H - 5.0)
 		if not _open_ground(terrain, x, z):
 			continue
+		if terrain.zone_map != null:
+			var zn: int = terrain.zone_map.zone_at(x, z)
+			if zn == ZoneMap.Zone.SPAWN or zn == ZoneMap.Zone.CORRIDOR:
+				continue
+			# Higher keep chance in groves/periphery/forest borders, lower in completely open plains
+			if zn == ZoneMap.Zone.OPEN and _rng.randf() < 0.45:
+				continue
 		var y: float = terrain.height_at(x, z)
-		var s := _rng.randf_range(0.6, 1.2)
-		xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * 0.8, s)), Vector3(x, y + 0.15, z)))
-		colors.append(Color(0.14, 0.2, 0.09).lerp(Color(0.22, 0.24, 0.12), _rng.randf()))
-	_multimesh(root, sm, sway_material(0.12 if windy else 0.05, 0.35, wet), xforms, colors, true, 155.0)
+		var s := _rng.randf_range(0.55, 1.35)
+		xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s * 1.15, s * 0.85, s)), Vector3(x, y + 0.15, z)))
+		colors.append(Color(0.13, 0.21, 0.08).lerp(Color(0.24, 0.25, 0.11), _rng.randf()))
+	_multimesh(root, sm, sway_material(0.12 if windy else 0.05, 0.35, wet), xforms, colors, true, 165.0)
+
+
+## Contextual visual micro-props (ammo/supply crates in military zones, rural crates/bales near farmsteads)
+## batched into a single MultiMesh for zero extra draw calls.
+func _context_micro_props(root: Node3D, terrain) -> void:
+	if terrain.zone_map == null:
+		return
+	var zm: ZoneMap = terrain.zone_map
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.65, 0.42, 0.45)
+	var xforms: Array = []
+	var colors: Array = []
+	for sh in zm.shapes:
+		var zn: int = int(sh["zone"])
+		if zn != ZoneMap.Zone.MILITARY and zn != ZoneMap.Zone.FARMSTEAD and zn != ZoneMap.Zone.VILLAGE_CORE:
+			continue
+		if String(sh["kind"]) != "rect":
+			continue
+		var r: Rect2 = sh["rect"]
+		var count := 4 if zn == ZoneMap.Zone.MILITARY else 2
+		for _k in range(count):
+			var px := _rng.randf_range(r.position.x + 2.0, r.end.x - 2.0)
+			var pz := _rng.randf_range(r.position.y + 2.0, r.end.y - 2.0)
+			if zm.is_protected_corridor(px, pz):
+				continue
+			var y: float = terrain.height_at(px, pz)
+			var yaw := _rng.randf() * TAU
+			var sc := _rng.randf_range(0.8, 1.35)
+			xforms.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(px, y + 0.2 * sc, pz)))
+			if zn == ZoneMap.Zone.MILITARY:
+				colors.append(Color(0.24, 0.27, 0.18).lerp(Color(0.32, 0.29, 0.20), _rng.randf()))
+			else:
+				colors.append(Color(0.42, 0.32, 0.20).lerp(Color(0.55, 0.46, 0.26), _rng.randf()))
+	if xforms.is_empty():
+		return
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.92
+	_multimesh(root, bm, mat, xforms, colors, true, 95.0)
 
 
 ## Burning villages and wrecks beyond the map: the war goes on around this field.
