@@ -206,6 +206,8 @@ static func hq_body(id: String) -> ArrayMesh:
 		var ps: PackedScene = load(path)
 		if ps != null:
 			out = _merge_skinned(ps.instantiate())
+	if out == null:
+		push_error("[BodyMesh] FAILED TO LOAD HQ SOLDIER GLB: %s" % path)
 	_hq_cache[id] = out
 	return out
 
@@ -221,6 +223,8 @@ static func hq_body_lod1(id: String) -> ArrayMesh:
 		var ps: PackedScene = load(path)
 		if ps != null:
 			out = _merge_skinned(ps.instantiate())
+	if out == null:
+		push_error("[BodyMesh] FAILED TO LOAD HQ LOD1 SOLDIER GLB: %s" % path)
 	_hq_cache[key] = out
 	return out
 
@@ -270,9 +274,14 @@ static func _merge_skinned(root: Node) -> ArrayMesh:
 				bm.roughness = 0.88
 				bm.metallic = 0.04
 			elif sm is BaseMaterial3D:
-				# Cloth is seen from inside at hems and cuffs.
+				# Matte military uniform/skin/painted helmet — zero unwanted specular bloom or emission
 				sm = sm.duplicate()
-				(sm as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+				var bm2 := sm as BaseMaterial3D
+				bm2.cull_mode = BaseMaterial3D.CULL_DISABLED
+				bm2.emission_enabled = false
+				bm2.roughness = maxf(bm2.roughness, 0.84)
+				bm2.metallic = minf(bm2.metallic, 0.12)
+				bm2.metallic_specular = 0.18
 			out.surface_set_material(out.get_surface_count() - 1, sm)
 	root.free()
 	return out if out.get_surface_count() > 0 else null

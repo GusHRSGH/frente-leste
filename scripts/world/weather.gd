@@ -46,9 +46,9 @@ func setup(parent: Node, choice: int) -> void:
 	env.fog_sky_affect = 0.35
 	env.adjustment_enabled = true
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.03
-	env.glow_hdr_threshold = 0.95
+	env.glow_intensity = 0.24
+	env.glow_bloom = 0.015
+	env.glow_hdr_threshold = 1.65
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	var we := WorldEnvironment.new()
 	we.environment = env

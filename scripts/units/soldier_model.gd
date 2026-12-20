@@ -40,9 +40,9 @@ const FOREARM := 0.255
 const THIGH := 0.43
 const SHIN := 0.41
 
-## Distances (m) at which the detail drops; animation is updated less often further away.
-const LOD_NEAR := 32.0
-const LOD_MID := 90.0
+## Distances (m) at which the detail drops; tuned for telephoto FOV 25° camera.
+const LOD_NEAR := 65.0
+const LOD_MID := 240.0
 ## Diorama tactical scale: keeps infantry compact and proportional to roads, trenches and vehicles.
 const TACTICAL_SCALE := 0.68
 ## 1 normally; below 1 at low soldier detail (LOD distances shrink).
@@ -143,36 +143,37 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		_parent.append(table[i][1])
 	skel.reset_bone_poses()
 	var mat := BodyMesh.material()
-	# HQ AI soldier meshes: full 22k-tri at LOD0 (<28m) and lightweight 3k-tri LOD1 at mid-range (28-80m).
-	var hq_body: ArrayMesh = null
-	var hq_lod1: ArrayMesh = null
+	# ALWAYS use HQ AI soldier meshes across ALL LODs (LOD0 full 22k-tri, LOD1 & LOD2 lightweight 3k-tri).
+	# Never silently fall back to the primitive thin-box body!
 	var hid := BodyMesh.hq_id(look)
-	var det := WeaponMesh.detail()
-	var force_hq := OS.get_cmdline_user_args().has("--hq-body")
-	if hid != "" and (det >= 1 or force_hq):
-		hq_lod1 = BodyMesh.hq_body_lod1(hid)
-		if det >= 2 or force_hq:
-			hq_body = BodyMesh.hq_body(hid)
-		else:
-			hq_body = hq_lod1
+	var hq_body: ArrayMesh = BodyMesh.hq_body(hid) if hid != "" else null
+	var hq_lod1: ArrayMesh = BodyMesh.hq_body_lod1(hid) if hid != "" else null
+	if hq_body == null and hq_lod1 != null:
+		hq_body = hq_lod1
+	if hq_lod1 == null and hq_body != null:
+		hq_lod1 = hq_body
+	if hq_body == null:
+		push_error("[SoldierModel] Missing HQ AI soldier mesh for hid='%s' (role=%s, faction=%s)" % [hid, role, str(faction.get("id", ""))])
 	for l in range(3):
 		var mi := MeshInstance3D.new()
-		mi.mesh = BodyMesh.mesh_for(look, faction, l)
 		mi.skin = _skin
-		mi.material_override = mat
 		if l == 0 and hq_body != null:
 			mi.mesh = hq_body
 			mi.material_override = null
 			mi.set_meta("hq", true)
-		elif l == 1 and hq_lod1 != null:
+		elif hq_lod1 != null:
 			mi.mesh = hq_lod1
 			mi.material_override = null
 			mi.set_meta("hq", true)
+		else:
+			mi.mesh = BodyMesh.mesh_for(look, faction, l)
+			mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		skel.add_child(mi)
 		mi.skeleton = NodePath("..")
-		mi.visible = l == 1
+		mi.visible = l == 0
 		meshes.append(mi)
+	lod = 0
 	# Weapon
 	var wname: String = extra.get("weapon_name", "")
 	gun_def = WeaponMesh.get_weapon(wname, weapon_type)
@@ -208,6 +209,8 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		_q[i] = Quaternion()
 		_rd_q[i] = Quaternion()
 	_phase = _rng.randf() * TAU
+	_look_yaw = _rng.randf_range(-0.32, 0.32)
+	_look_tgt = _look_yaw
 	_look_timer = _rng.randf_range(1.0, 4.0)
 	if _shared_anim_cfg == null:
 		_shared_anim_cfg = SoldierAnimConfig.default_config()
