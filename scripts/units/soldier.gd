@@ -1426,11 +1426,14 @@ func _move(delta: float) -> void:
 	var dist_to_wp := to.length()
 	var is_final := (path_index >= path.size() - 1) and waypoints.is_empty()
 	var dir := to / maxf(0.0001, dist_to_wp)
-	# Animation-first (Stride-Locked): turn body toward direction before accelerating into full stride
-	if target == null and dist_to_wp > 0.05:
+	# Strict Forward-Locked Movement (NEVER run sideways):
+	# Always turn body toward travel direction while moving; if angle > 38°, turn-in-place first!
+	if dist_to_wp > 0.05:
 		var turn_k := clampf(SoldierMoveConfig.ANGULAR_SPEED_RAD * delta, 0.0, 1.0)
 		facing = facing.lerp(dir, turn_k).normalized()
-	var align_k := clampf(facing.dot(dir), 0.18, 1.0) if target == null else 1.0
+	var dot_fwd := facing.dot(dir)
+	var min_cos := cos(deg_to_rad(SoldierMoveConfig.TURN_LOCK_ANGLE_DEG))
+	var align_k := 0.06 if dot_fwd < min_cos else clampf((dot_fwd - min_cos) / maxf(0.01, 1.0 - min_cos), 0.20, 1.0)
 	var desired_spd := _speed() * align_k
 	if is_final and dist_to_wp < SoldierMoveConfig.BRAKING_DISTANCE:
 		var brake_k := clampf(dist_to_wp / SoldierMoveConfig.BRAKING_DISTANCE, 0.22, 1.0)
@@ -1486,6 +1489,8 @@ func _speed() -> float:
 		v *= 0.6
 	if not battle.terrain.SWAMPS.is_empty() and battle.terrain.zone_at(global_position.x, global_position.z) == "swamp":
 		v *= 0.55  # knee-deep in the bog
+	if "river" in battle and battle.river != null and battle.river.water_state_at(global_position.x, global_position.z) == "ford":
+		v *= 0.60  # wading through shallow rocky river ford
 	return v
 
 
@@ -1608,12 +1613,20 @@ func _combat(delta: float, now: float) -> void:
 	else:
 		target = null
 		return
+	# Strict combat flow: MOVING -> STOPPING -> TURN_TO_TARGET -> RAISE_AIM -> AIM_READY -> FIRE
+	# Soldiers NEVER shoot while moving and must finish raising & aligning their weapon first.
+	if is_moving() or _cur_vel_speed > 0.25:
+		aim_timer = maxf(aim_timer, SoldierMoveConfig.AIM_RAISE_TIME_S)
+		return
 	var to: Vector3 = aim_at - global_position
 	to.y = 0.0
 	if to.length() > 0.1:
-		facing = to.normalized()
-	if is_moving() and _heavy_weapon():
-		return  # an MG or AT rifle cannot be fired on the move
+		var tdir := to.normalized()
+		var turn_k := clampf(SoldierMoveConfig.ANGULAR_SPEED_RAD * 1.15 * delta, 0.0, 1.0)
+		facing = facing.lerp(tdir, turn_k).normalized()
+		if facing.dot(tdir) < 0.90:
+			aim_timer = maxf(aim_timer, SoldierMoveConfig.AIM_RAISE_TIME_S * 0.75)
+			return
 	if aim_timer > 0.0:
 		aim_timer -= delta
 		return

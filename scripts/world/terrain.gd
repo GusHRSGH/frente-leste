@@ -227,10 +227,10 @@ void fragment() {
 			float rim_snow = clamp(sc.r * (1.0 - sc.g) * 0.65, 0.0, 0.55);
 			crater_col = mix(crater_col, vec3(0.42, 0.44, 0.46), rim_snow);
 		}
-		// Blend churned earth rim + dark damp/sooty crater floor
+		// Blend churned earth rim + shaded damp crater floor (never crushed #000000 black!)
 		col = mix(col, crater_col, clamp(sc.r * 0.96, 0.0, 0.96));
-		vec3 pit_floor = crater_col * 0.36 + vec3(0.022, 0.018, 0.014);
-		col = mix(col, pit_floor, clamp(sc.g * 0.90, 0.0, 0.90));
+		vec3 pit_floor = crater_col * 0.56 + vec3(0.055, 0.044, 0.032);
+		col = mix(col, pit_floor, clamp(sc.g * 0.78, 0.0, 0.78));
 	}
 
 	// MaterialStandard albedo clamp (no pure white or crushed black)

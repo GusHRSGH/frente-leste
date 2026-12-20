@@ -7,7 +7,9 @@ extends RefCounted
 const ACCELERATION := 2.6             # m/s² heavy human ramp-up (first step before full pace)
 const DECELERATION := 5.4             # m/s² grounded braking
 const BRAKING_DISTANCE := 1.35        # metres before destination to begin decelerating
-const ANGULAR_SPEED_RAD := 6.0        # rad/s natural torso/body turn before sprinting off
+const ANGULAR_SPEED_RAD := 6.5        # rad/s natural torso/body turn before sprinting off
+const TURN_LOCK_ANGLE_DEG := 38.0     # > 38° executes turn-in-place before accelerating forward
+const AIM_RAISE_TIME_S := 0.45        # mandatory raise-and-aim time after stopping before firing
 
 # --- 2. Realistic Human Tactical Speeds (m/s) ---
 const SPEED_CROUCH := 1.05            # crouched tactical advance (0.9–1.2 m/s)

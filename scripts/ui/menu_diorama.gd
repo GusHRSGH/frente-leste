@@ -36,6 +36,13 @@ var _anim_cfg: SoldierAnimConfig
 var _t := 0.0
 var _cam_base_pos := Vector3(-1.4, 14.8, 20.6)
 var _cam_target := Vector3(-1.8, 0.3, -0.5)
+# Lightweight menu trench combat choreography (pooled puffs, tracers, crouch/duck & return-fire timers)
+var _combat_soldiers: Array = []  # [{node, base_y, duck, recoil, state_t, phase, fire_dir}]
+var _menu_vfx: Array = []         # pooled lightweight particles/tracers
+var _menu_flash_light: OmniLight3D = null
+var _menu_flash_life := 0.0
+var _incoming_timer := 1.4
+var _menu_rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -205,16 +212,14 @@ func _build_sandbag_mesh() -> ArrayMesh:
 func _build_sandbags_and_mast() -> void:
 	var bag_mesh := _build_sandbag_mesh()
 	var bag_tones := [
-		Color(0.41, 0.36, 0.26),
-		Color(0.36, 0.32, 0.23),
-		Color(0.45, 0.39, 0.28),
+		Color(0.86, 0.80, 0.68),
+		Color(0.76, 0.71, 0.60),
+		Color(0.92, 0.85, 0.72),
 	]
 	var bag_mats: Array = []
 	for col in bag_tones:
-		var m := StandardMaterial3D.new()
-		m.albedo_color = col
-		m.roughness = 0.96
-		bag_mats.append(m)
+		# Matte woven burlap texture + normal map (eliminates smooth "bread loaf" look)
+		bag_mats.append(MaterialLibrary.get_triplanar_material("sandbag", col, 1.85))
 
 	var pit_c := Vector3(TRENCH_CENTER.x, -0.02, TRENCH_CENTER.y)
 	var rng := RandomNumberGenerator.new()
@@ -352,11 +357,19 @@ func _spawn_soldiers() -> void:
 	# 4 AI 3D rigged soldiers driven by SoldierAnimator with distinct tactical roles & social glances
 	_anim_cfg = SoldierAnimConfig.default_config()
 	var spots := [
-		{"path": "res://assets/models/soldiers/su_officer.glb", "pos": Vector3(0.42, -0.82, 0.30), "yaw": 2.35, "state": SoldierAnimator.State.RADIO, "seed": 19411},
-		{"path": "res://assets/models/soldiers/su_rifleman.glb", "pos": Vector3(1.55, -0.82, 0.62), "yaw": -0.58, "state": SoldierAnimator.State.LOOKOUT_EAST, "seed": 19412},
-		{"path": "res://assets/models/soldiers/su_rifleman_pilotka.glb", "pos": Vector3(-0.38, -0.82, -0.45), "yaw": 2.15, "state": SoldierAnimator.State.LOOKOUT_WEST, "seed": 19413},
-		{"path": "res://assets/models/soldiers/su_medic.glb", "pos": Vector3(1.10, -0.82, -0.78), "yaw": -2.20, "state": SoldierAnimator.State.READY_REST, "seed": 19414},
+		# Positioned crouched/braced behind the sandbag parapet facing outward for live cover skirmish
+		{"path": "res://assets/models/soldiers/su_officer.glb", "pos": Vector3(0.45, -0.82, -1.25), "yaw": 3.05, "state": SoldierAnimator.State.LOOKOUT_WEST, "seed": 19411, "dir": Vector3(-0.2, 0.05, -1.0)},
+		{"path": "res://assets/models/soldiers/su_rifleman.glb", "pos": Vector3(1.92, -0.82, -0.55), "yaw": -1.85, "state": SoldierAnimator.State.LOOKOUT_EAST, "seed": 19412, "dir": Vector3(0.95, 0.04, -0.35)},
+		{"path": "res://assets/models/soldiers/su_rifleman_pilotka.glb", "pos": Vector3(-0.78, -0.82, -0.52), "yaw": 1.95, "state": SoldierAnimator.State.LOOKOUT_WEST, "seed": 19413, "dir": Vector3(-0.92, 0.04, -0.38)},
+		{"path": "res://assets/models/soldiers/su_medic.glb", "pos": Vector3(1.55, -0.82, 1.10), "yaw": -0.75, "state": SoldierAnimator.State.READY_REST, "seed": 19414, "dir": Vector3(0.75, 0.04, 0.65)},
 	]
+	_menu_rng.seed = 194199
+	_menu_flash_light = OmniLight3D.new()
+	_menu_flash_light.light_color = Color(1.0, 0.72, 0.36)
+	_menu_flash_light.omni_range = 4.2
+	_menu_flash_light.shadow_enabled = false
+	_menu_flash_light.visible = false
+	add_child(_menu_flash_light)
 	for sp in spots:
 		if not ResourceLoader.exists(sp["path"]):
 			continue
@@ -376,6 +389,11 @@ func _spawn_soldiers() -> void:
 		anim.setup(inst, int(sp["state"]), int(sp["seed"]), _anim_cfg)
 		anim.micro_action_started.connect(_on_soldier_micro_action)
 		_animators.append(anim)
+		_combat_soldiers.append({
+			"node": inst, "base_y": p.y, "duck": _menu_rng.randf_range(0.12, 0.35),
+			"target_duck": 0.18, "recoil": 0.0, "state_t": _menu_rng.randf_range(0.6, 2.4),
+			"burst_left": 0, "burst_cd": 0.0, "fire_dir": (sp["dir"] as Vector3).normalized(),
+		})
 
 
 ## Subtle social interaction: when one soldier shifts posture or checks gear, nearby comrades
@@ -677,3 +695,131 @@ func _process(delta: float) -> void:
 	var cpos := _cam.global_position if _cam != null else Vector3.ZERO
 	for a in _animators:
 		(a as SoldierAnimator).tick_standalone(delta, cpos)
+	_tick_trench_combat(delta)
+
+
+func _tick_trench_combat(delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	if _menu_flash_life > 0.0:
+		_menu_flash_life -= dt
+		if _menu_flash_life <= 0.0 and _menu_flash_light != null:
+			_menu_flash_light.visible = false
+
+	# 1. Periodic incoming distant enemy tracers + sandbag dust/spark impacts
+	_incoming_timer -= dt
+	if _incoming_timer <= 0.0:
+		_incoming_timer = _menu_rng.randf_range(1.35, 2.75)
+		var ang := _menu_rng.randf_range(-2.6, -0.5)
+		var impact := Vector3(TRENCH_CENTER.x + cos(ang) * 2.85, 0.25, TRENCH_CENTER.y + sin(ang) * 2.85)
+		var src := impact + Vector3(cos(ang) * 26.0, 2.2, sin(ang) * 26.0)
+		_spawn_menu_tracer(src, impact, Color(1.0, 0.72, 0.34, 0.92))
+		_spawn_menu_puff(impact, Color(0.58, 0.48, 0.34, 0.78), 0.36, 1.4, 0.65, Vector3(0.0, 1.4, 0.0), false)
+		_spawn_menu_puff(impact + Vector3(0, 0.06, 0), Color(1.0, 0.76, 0.32, 0.95), 0.20, 0.4, 0.14, Vector3(0.0, 0.8, 0.0), true)
+		# Nearby trench soldiers flinch/duck quickly behind the sandbags!
+		for cs in _combat_soldiers:
+			var n: Node3D = cs["node"]
+			if n.position.distance_to(impact) < 3.6:
+				cs["target_duck"] = 0.42
+				cs["state_t"] = _menu_rng.randf_range(0.85, 1.55)
+				cs["burst_left"] = 0
+
+	# 2. Desynchronized cover combat loop for the 4 trench soldiers (peek -> aim -> short burst -> duck)
+	for cs in _combat_soldiers:
+		var n: Node3D = cs["node"]
+		cs["state_t"] = float(cs["state_t"]) - dt
+		if float(cs["state_t"]) <= 0.0:
+			if float(cs["target_duck"]) > 0.25:
+				# Rise up to parapet to aim & return fire
+				cs["target_duck"] = _menu_rng.randf_range(0.08, 0.16)
+				cs["burst_left"] = _menu_rng.randi_range(2, 4)
+				cs["burst_cd"] = 0.25
+				cs["state_t"] = _menu_rng.randf_range(1.6, 2.8)
+			else:
+				# Crouch back down into cover
+				cs["target_duck"] = _menu_rng.randf_range(0.28, 0.40)
+				cs["state_t"] = _menu_rng.randf_range(1.2, 2.4)
+		if int(cs["burst_left"]) > 0:
+			cs["burst_cd"] = float(cs["burst_cd"]) - dt
+			if float(cs["burst_cd"]) <= 0.0:
+				cs["burst_left"] = int(cs["burst_left"]) - 1
+				cs["burst_cd"] = _menu_rng.randf_range(0.14, 0.24)
+				cs["recoil"] = 0.12
+				var fdir: Vector3 = cs["fire_dir"]
+				var muzzle := n.position + Vector3(0.0, 1.25 - float(cs["duck"]), 0.0) + fdir * 0.55
+				_spawn_menu_puff(muzzle, Color(1.0, 0.72, 0.28, 0.95), 0.24, 1.2, 0.06, Vector3.ZERO, true)
+				_spawn_menu_puff(muzzle + fdir * 0.15, Color(0.75, 0.73, 0.70, 0.30), 0.18, 0.65, 0.45, fdir * 0.8 + Vector3(0, 0.4, 0), false)
+				if _menu_rng.randf() < 0.45:
+					_spawn_menu_tracer(muzzle, muzzle + fdir * 24.0, Color(1.0, 0.86, 0.46, 0.90))
+				if _menu_flash_light != null:
+					_menu_flash_light.position = muzzle
+					_menu_flash_light.light_energy = 2.4
+					_menu_flash_light.visible = true
+					_menu_flash_life = 0.06
+
+		# Smooth damped crouch/duck & shoulder recoil
+		cs["duck"] = lerpf(float(cs["duck"]), float(cs["target_duck"]), clampf(dt * 7.5, 0.0, 1.0))
+		cs["recoil"] = maxf(0.0, float(cs["recoil"]) - dt * 0.85)
+		n.position.y = float(cs["base_y"]) - float(cs["duck"])
+		n.rotation.x = -float(cs["recoil"]) * 0.55
+
+	# 3. Step lightweight menu VFX
+	var keep: Array = []
+	for v in _menu_vfx:
+		v["life"] = float(v["life"]) - dt
+		var mi: MeshInstance3D = v["mi"]
+		if float(v["life"]) <= 0.0:
+			mi.queue_free()
+			continue
+		mi.position += (v["vel"] as Vector3) * dt
+		var g: float = float(v["grow"])
+		if g != 0.0:
+			mi.scale += Vector3(g, g, g) * dt
+		keep.append(v)
+	_menu_vfx = keep
+
+
+func _spawn_menu_puff(pos: Vector3, col: Color, sz: float, grow: float, life: float, vel: Vector3, glow: bool) -> void:
+	if _menu_vfx.size() > 36:
+		return
+	var mi := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(sz, sz)
+	mi.mesh = qm
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_color = col
+	if ResourceLoader.exists("res://assets/textures/vfx/vfx_smoke.png"):
+		m.albedo_texture = load("res://assets/textures/vfx/vfx_smoke.png")
+	if glow:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = pos
+	add_child(mi)
+	_menu_vfx.append({"mi": mi, "vel": vel, "grow": grow, "life": life})
+
+
+func _spawn_menu_tracer(a: Vector3, b: Vector3, col: Color) -> void:
+	if _menu_vfx.size() > 36:
+		return
+	var d := b - a
+	var dist := d.length()
+	if dist < 1.0:
+		return
+	var dir := d / dist
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.03, 0.03, 2.2)
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = col
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.position = a + dir * 1.1
+	mi.look_at(b, Vector3.UP)
+	_menu_vfx.append({"mi": mi, "vel": dir * 140.0, "grow": 0.0, "life": minf(0.25, dist / 140.0)})

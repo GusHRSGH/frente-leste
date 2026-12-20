@@ -240,6 +240,12 @@ func emit_track_dust(pos: Vector3, fwd: Vector3, half_w: float, speed: float) ->
 # =========================================================================
 
 func contextual_explosion(pos: Vector3, caliber: String = "artillery") -> void:
+	# Water impact: tall white water column & foam rings (NEVER dirt crater!)
+	if battle != null and "river" in battle and battle.river != null:
+		var ws: String = battle.river.water_state_at(pos.x, pos.z)
+		if ws == "deep" or ws == "ford":
+			water_splash(pos, caliber)
+			return
 	var surf := _classify_surface(pos)
 	var scale_k := 1.25 if caliber == "artillery" or caliber == "cookoff" else (0.95 if caliber == "tank_he" else 0.78)
 
@@ -292,6 +298,27 @@ func contextual_explosion(pos: Vector3, caliber: String = "artillery") -> void:
 # =========================================================================
 # 5. ARMOR RICOCHET vs. PENETRATION + INFANTRY CORDITE
 # =========================================================================
+
+func water_splash(pos: Vector3, caliber: String = "artillery") -> void:
+	var scale_k := 1.25 if caliber == "artillery" else 0.90
+	var wy := pos.y
+	if battle != null and "river" in battle and battle.river != null:
+		wy = battle.river.water_y
+	var wp := Vector3(pos.x, wy + 0.1, pos.z)
+	# Expanding white foam ring on the river surface
+	_spawn_puff(wp, _tex_ring, Color(0.88, 0.94, 0.96, 0.80), Color(0.92, 0.96, 0.98, 0.0),
+		1.2 * scale_k, 7.2 * scale_k, 1.05, Vector3.ZERO, 0.4, 0.0, 0.0, false, true)
+	# Tall vertical water plume + spray droplets
+	for _i in range(10):
+		var a := randf() * TAU
+		var sp := randf_range(0.5, 2.2) * scale_k
+		var vy := randf_range(6.0, 12.5) * scale_k
+		_spawn_puff(wp + Vector3(randf_range(-0.4, 0.4), 0.2, randf_range(-0.4, 0.4)), _tex_smoke,
+			Color(0.84, 0.90, 0.94, 0.82), Color(0.92, 0.95, 0.98, 0.0),
+			randf_range(0.8, 1.5) * scale_k, 1.4, randf_range(0.85, 1.45),
+			Vector3(cos(a) * sp, vy, sin(a) * sp), 0.5, 13.5, 0.3, false)
+	_trigger_shake(pos, float(VfxConfig.CALIBER_TRAUMA.get(caliber, 0.35)) * 0.7)
+
 
 func armor_ricochet(pos: Vector3, normal: Vector3, bounce_dir: Vector3) -> void:
 	var ref_dir := bounce_dir.normalized() if bounce_dir.length_squared() > 0.01 else normal.normalized()

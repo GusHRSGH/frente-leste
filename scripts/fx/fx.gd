@@ -184,6 +184,12 @@ var _blood_pool_tex: Texture2D = null
 ## Single unified organic blood pool decal (PNG irregular splatter, realistic dark burgundy,
 ## wet sheen that gradually dries matte, aligned to terrain normal, ZERO duplicate red halo).
 func blood_pool(p: Vector3, ground_normal: Vector3 = Vector3.UP) -> void:
+	# Blood washes away in rivers — never leave a fixed blood pool on flowing water!
+	var par := get_parent()
+	if par != null and "river" in par and par.river != null:
+		var ws: String = par.river.water_state_at(p.x, p.z)
+		if ws == "deep" or ws == "ford":
+			return
 	if _blood_pool_tex == null:
 		if ResourceLoader.exists("res://assets/textures/fx/blood_pool.png"):
 			_blood_pool_tex = load("res://assets/textures/fx/blood_pool.png")
@@ -237,7 +243,11 @@ func _puff_breath() -> StandardMaterial3D:
 
 func explosion(p: Vector3, caliber: String = "artillery") -> void:
 	var par := get_parent()
-	if par != null and "battle_scars" in par and par.battle_scars != null:
+	var in_water := false
+	if par != null and "river" in par and par.river != null:
+		var ws: String = par.river.water_state_at(p.x, p.z)
+		in_water = (ws == "deep" or ws == "ford")
+	if not in_water and par != null and "battle_scars" in par and par.battle_scars != null:
 		par.battle_scars.stamp_crater(p, caliber)
 	if par != null and "vfx" in par and par.vfx != null:
 		par.vfx.contextual_explosion(p, caliber)

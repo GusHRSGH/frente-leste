@@ -101,12 +101,12 @@ static func get_sunflower_asset(_windy := false, wet := false) -> Dictionary:
 	return {"mesh": _cache_meshes["sunflower"], "material": _cache_mats["sunflower"], "external": false}
 
 
-# ------------------------------------------------------------------ Grass Tufts (Coherent Meadow PNG Billboard)
+# ------------------------------------------------------------------ Grass Tufts (Lush Coherent Meadow PNG Billboard)
 static func get_grass_asset(_windy := false, wet := false) -> Dictionary:
 	if not _cache_meshes.has("grass"):
-		_cache_meshes["grass"] = _build_billboard_quad_mesh(0.88, 0.36)
+		_cache_meshes["grass"] = _build_billboard_quad_mesh(1.28, 0.56)
 		var tex: Texture2D = load(GRASS_PNG) if ResourceLoader.exists(GRASS_PNG) else _fallback_grass_tex()
-		_cache_mats["grass"] = _make_billboard_mat(tex, Color(0.32, 0.34, 0.18), 0.28, 0.010, 0.94 if not wet else 0.75)
+		_cache_mats["grass"] = _make_billboard_mat(tex, Color(0.42, 0.44, 0.24), 0.36, 0.010, 0.94 if not wet else 0.75)
 	return {"mesh": _cache_meshes["grass"], "material": _cache_mats["grass"], "external": false}
 
 

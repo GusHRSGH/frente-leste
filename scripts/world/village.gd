@@ -40,43 +40,12 @@ func build(parent: Node3D, nav_grid, ground) -> void:
 		_outskirts()
 		_sunflowers()
 		return
-	_house(-12, -10, 9, 7, "south", ["west", "east", "north"], 3.0, C_PLASTER)
-	_house(10, 9, 7, 7, "north", ["south", "east", "west"], 3.0, C_PLASTER)
-	_house(2, -15, 7, 5, "west", [], 1.3, C_RUIN)
-	_house(-5, 14, 7, 5, "north", ["east", "west", "south"], 3.0, C_PLASTER)
-
-	# Barn wall (high cover).
-	_wall_z(0.5, -10.0, -5.0, 2.4, 0.4, C_STONE)
-
-	# Low stone walls.
-	_wall_x(3.5, -24.0, -17.0, 0.9, 0.4, C_STONE)
-	_wall_z(-20.5, 5.0, 12.0, 0.9, 0.4, C_STONE)
-	_wall_x(-4.5, 17.0, 24.0, 0.9, 0.4, C_STONE)
-	_wall_z(22.5, -12.0, -6.0, 0.9, 0.4, C_STONE)
-	_wall_x(20.5, 4.0, 11.0, 0.9, 0.4, C_STONE)
-
-	# Hedgerows (soft, low cover that also blocks sight).
-	_wall_x(-20.5, -30.0, -20.0, 1.2, 0.8, C_HEDGE)
-	_wall_x(22.5, 20.0, 30.0, 1.2, 0.8, C_HEDGE)
-	_wall_z(-28.5, 10.0, 18.0, 1.2, 0.8, C_HEDGE)
-	_wall_z(28.5, -18.0, -10.0, 1.2, 0.8, C_HEDGE)
-
-	# Crates.
-	for p in [Vector2(-25.5, -2.5), Vector2(-24.5, -2.5), Vector2(-25.5, -1.5),
-			Vector2(25.5, 2.5), Vector2(24.5, 2.5), Vector2(25.5, 1.5),
-			Vector2(-2.5, 6.5), Vector2(-1.5, 6.5), Vector2(15.5, -1.5),
-			Vector2(-14.5, 2.5), Vector2(14.5, -10.5)]:
-		add_box(Vector3(p.x, 0.5, p.y), Vector3(1.0, 1.0, 1.0), C_CRATE)
-
-	# Wrecks.
-	add_box(Vector3(6.0, 0.9, -3.0), Vector3(4.0, 1.8, 2.0), C_WRECK)   # truck
-	add_box(Vector3(-16.0, 0.7, 19.0), Vector3(4.0, 1.4, 2.0), C_WRECK)  # car
-
-	# Burnt tree trunks.
-	for p in [Vector2(-30.5, -24.5), Vector2(-22.5, 24.5), Vector2(-10.5, -24.5),
-			Vector2(16.5, -22.5), Vector2(30.5, 24.5), Vector2(20.5, 14.5),
-			Vector2(-18.5, -16.5), Vector2(-33.5, 12.5), Vector2(33.5, -12.5)]:
-		add_box(Vector3(p.x, 2.0, p.y), Vector3(0.6, 4.0, 0.6), C_TRUNK)
+	# Coherent rural village houses (bright weathered plaster, terracotta/slate roofs, chimneys,
+	# wooden door/window trim & fenced yards — ZERO orphan walls, stray brick cubes or dark poles!)
+	_house(-12, -10, 9, 7, "south", ["west", "east", "north"], 3.0, Color(0.84, 0.80, 0.72), true)
+	_house(10, 9, 7, 7, "north", ["south", "east", "west"], 3.0, Color(0.80, 0.75, 0.65), true)
+	_house(2, -15, 7, 5, "west", ["south", "north"], 2.8, Color(0.76, 0.68, 0.56), true)
+	_house(-5, 14, 7, 5, "north", ["east", "west", "south"], 3.0, Color(0.86, 0.82, 0.74), true)
 
 	_outskirts()
 
@@ -128,10 +97,10 @@ func _wall_z(x: float, z0: float, z1: float, h: float, t: float, color: Color) -
 	add_box(Vector3(x, h * 0.5, (z0 + z1) * 0.5), Vector3(t, h, z1 - z0), color, h <= 1.0 and t <= 0.5)
 
 
-## A rectangular house without roof (so the isometric camera sees inside).
-## Odd widths/depths around an integer centre put the walls on cell centres.
+## Coherent lived-in rural house: bright weathered plaster, pitched terracotta/slate roof,
+## brick chimney, wooden window/door trim, dirt yard & wooden perimeter fence.
 func _house(cx: float, cz: float, w: float, d: float, door_side: String,
-		window_sides: Array, h: float, color: Color) -> void:
+		window_sides: Array, h: float, color: Color, add_yard: bool = false) -> void:
 	var sides := {
 		"north": [true, cz - d * 0.5, cx - w * 0.5 - WALL_T * 0.5, cx + w * 0.5 + WALL_T * 0.5, cx],
 		"south": [true, cz + d * 0.5, cx - w * 0.5 - WALL_T * 0.5, cx + w * 0.5 + WALL_T * 0.5, cx],
@@ -154,6 +123,46 @@ func _house(cx: float, cz: float, w: float, d: float, door_side: String,
 			openings.append([mid - span * 0.25 - 0.6, mid - span * 0.25 + 0.6, 1.0, 2.0])
 			openings.append([mid + span * 0.25 - 0.6, mid + span * 0.25 + 0.6, 1.0, 2.0])
 		_wall_line(along_x, fixed, s0, s1, openings, h, color)
+
+	# Pitched terracotta / aged slate roof + brick chimney (gives every house real architectural silhouette)
+	if h >= 2.2:
+		var roof_col := Color(0.62, 0.34, 0.24) if int(absf(cx + cz)) % 2 == 0 else Color(0.36, 0.38, 0.40)
+		var roof_mat := MaterialLibrary.get_triplanar_material("roof_tile", roof_col.lerp(Color.WHITE, 0.25), 0.55)
+		var ridge_h := 1.45
+		var over := 0.45
+		var half_d := d * 0.5 + over
+		var slope_len := sqrt(half_d * half_d + ridge_h * ridge_h)
+		var slope_ang := atan2(ridge_h, half_d)
+		for side_s in [-1.0, 1.0]:
+			var rmi := MeshInstance3D.new()
+			var rbm := BoxMesh.new()
+			rbm.size = Vector3(w + over * 2.0, 0.16, slope_len)
+			rmi.mesh = rbm
+			rmi.material_override = roof_mat
+			rmi.position = Vector3(cx, base_y + h + ridge_h * 0.5, cz + side_s * (half_d * 0.5))
+			rmi.rotation.x = side_s * slope_ang
+			root.add_child(rmi)
+		# Brick chimney protruding through roof slope
+		var ch := MeshInstance3D.new()
+		var cbm := BoxMesh.new()
+		cbm.size = Vector3(0.65, 1.35, 0.65)
+		ch.mesh = cbm
+		ch.material_override = MaterialLibrary.get_triplanar_material("brick", Color(0.88, 0.76, 0.70), 0.7)
+		ch.position = Vector3(cx + w * 0.22, base_y + h + ridge_h * 0.75 + 0.35, cz - d * 0.14)
+		root.add_child(ch)
+
+	# Fenced rectangular wooden yard + firewood pile beside the house (lived-in rural homestead)
+	if add_yard:
+		var f_col := Color(0.46, 0.40, 0.32)
+		var yx0 := cx - w * 0.5 - 3.2
+		var yx1 := cx + w * 0.5 + 3.2
+		var yz0 := cz - d * 0.5 - 2.6
+		var yz1 := cz + d * 0.5 + 2.6
+		_wall_x(yz0, yx0, yx1, 0.85, 0.16, f_col)
+		_wall_z(yx0, yz0, yz1, 0.85, 0.16, f_col)
+		_wall_z(yx1, yz0, yz1, 0.85, 0.16, f_col)
+		# Stacked firewood / supply crates tucked neatly beside the house wall
+		add_box(Vector3(cx + w * 0.5 + 0.85, 0.42, cz), Vector3(1.1, 0.84, 1.8), Color(0.54, 0.42, 0.26), true)
 
 
 func _wall_line(along_x: bool, fixed: float, s0: float, s1: float, openings: Array,
@@ -281,26 +290,19 @@ func _outskirts() -> void:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.visibility_range_end = 260.0
 	root.add_child(mmi)
-	# Burnt-out vehicles and telegraph poles along the road.
-	for w in terrain.layout["wrecks"]:
-		_at(w.x, w.z)
-		add_box(Vector3(w.x, 0.9, w.z), Vector3(4.0, 1.8, 2.0), C_WRECK)
-	var px: float = -terrain.HALF + 3.5
-	var pole_z := 3.5 if str(terrain.layout.get("kind", "")) != "generated" else 4.5
-	if terrain.FOREST:
-		px = INF  # no telegraph line through the forest
-	while px < terrain.HALF - 4.0:
-		if absf(px) > 44.0:
-			_at(px, pole_z)
-			add_box(Vector3(px, 3.0, pole_z), Vector3(0.25, 6.0, 0.25), C_TRUNK)
-		px += 25.0
+	# Removed orphan un-wired dark poles and generic wreck boxes from open fields
 	base_y = 0.0
 
 
+## Rectangular homestead yard exclusion (replaces huge circular bare cutout in wheat fields!)
 func _near_any_flat(x: float, z: float) -> bool:
-	var pt := Vector2(x, z)
 	for f in terrain.FLATS:
-		if pt.distance_to(f[0]) < float(f[1]) * 0.65:
+		var c: Vector2 = f[0]
+		var r: float = float(f[1])
+		# Only exclude the exact rectangular farmstead yard (~10x9m), never a giant bare green circle
+		var hw := minf(r * 0.58, 10.5)
+		var hd := minf(r * 0.52, 9.0)
+		if absf(x - c.x) < hw and absf(z - c.y) < hd:
 			return true
 	return false
 

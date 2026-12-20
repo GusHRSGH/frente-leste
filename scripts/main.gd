@@ -62,6 +62,7 @@ var map_def: Dictionary = {}
 const VIEW_RANGE := 90.0
 var weather: Weather
 var vfx: VfxManager
+var river: RiverSystem
 var weather_choice := 0
 var SPAWN_X := 135.0
 var LANES: Array = [-45.0, 0.0, 45.0]
@@ -240,7 +241,11 @@ func _ready() -> void:
 	terrain = Terrain.new()
 	terrain.configure(map_def)
 	terrain.generate(1941 if not map_def.has("seed") else map_seed)
+	river = RiverSystem.new()
+	river.setup_for_terrain(terrain, 1941 if not map_def.has("seed") else map_seed)
+	river.carve_into_terrain(terrain)
 	terrain.build(world_root)
+	river.build_visuals(world_root)
 	battle_scars = BattleScars.new()
 	world_root.add_child(battle_scars)
 	battle_scars.setup(terrain)
@@ -251,6 +256,8 @@ func _ready() -> void:
 		call_deferred("_seed_scars_showcase")
 	var nav_cell := 2.5 if MAP_HALF > 650.0 else (2.0 if MAP_HALF > 350.0 else 1.0)
 	grid = NavGrid.new(MAP_HALF, nav_cell)
+	if river != null:
+		river.apply_nav_blocking(grid, null)
 	Village.new().build(world_root, grid, terrain)
 	structures = Structures.new()
 	world_root.add_child(structures)

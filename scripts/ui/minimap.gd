@@ -112,6 +112,18 @@ func _draw() -> void:
 							draw_rect(Rect2(float(gx) / float(g_n) * SIZE, float(gz) / float(g_n) * SIZE, cell_px, cell_px), Color(0.118, 0.420, 1.0, 0.22))
 						elif fv < -0.14:
 							draw_rect(Rect2(float(gx) / float(g_n) * SIZE, float(gz) / float(g_n) * SIZE, cell_px, cell_px), Color(0.898, 0.145, 0.145, 0.22))
+	# Dynamic river spline, bridges & fords rendered cleanly on the diamond minimap
+	if "river" in battle and battle.river != null and battle.river.points.size() >= 2:
+		var rpts := PackedVector2Array()
+		for rp in battle.river.points:
+			rpts.append(_to_map(Vector3(rp.x, 0.0, rp.y)))
+		draw_polyline(rpts, Color(0.18, 0.36, 0.46, 0.85), maxf(3.0, battle.river.half_width * 2.0 / (_half * 2.0) * SIZE))
+		for br in battle.river.bridges:
+			var bp: Vector2 = _to_map(Vector3((br["pos"] as Vector2).x, 0.0, (br["pos"] as Vector2).y))
+			draw_rect(Rect2(bp - Vector2(4.0, 2.5), Vector2(8.0, 5.0)), Color(0.74, 0.64, 0.48, 0.95))
+		for fd in battle.river.fords:
+			var fp: Vector2 = _to_map(Vector3((fd["pos"] as Vector2).x, 0.0, (fd["pos"] as Vector2).y))
+			draw_circle(fp, 3.2, Color(0.62, 0.68, 0.66, 0.78))
 	var me: int = battle.player_team
 	var col_me := Color("#1E6BFF").lightened(0.28)
 	var col_foe := Color("#E52525").lightened(0.12)

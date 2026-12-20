@@ -135,8 +135,8 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 	noise.seed = int(terrain.layout.get("seed", 4141)) + 77
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	noise.frequency = 0.035
-	var step_m := 2.45 if H > 250.0 else 1.85
-	var max_inst := int(26000 * minf(K, 1.8))
+	var step_m := 2.05 if H > 250.0 else 1.38
+	var max_inst := int(38000 * minf(K, 1.8))
 	var x0 := -H + 3.0
 	while x0 < H - 3.0 and xforms.size() < max_inst:
 		var z0 := -H + 3.0
@@ -158,42 +158,21 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 			elif absf(z) < 4.8:
 				continue
 			var nval := noise.get_noise_2d(x, z) * 0.5 + 0.5
-			if nval < 0.24 and _rng.randf() < 0.65:
+			if nval < 0.14 and _rng.randf() < 0.45:
 				continue
 			var y: float = terrain.height_at(x, z)
-			var s := _rng.randf_range(0.75, 1.25) * WorldMetrics.TREE_SCALE
-			var b := Basis().scaled(Vector3(s, s * _rng.randf_range(0.75, 1.15), s))
+			var s := _rng.randf_range(0.95, 1.55) * WorldMetrics.TREE_SCALE
+			var b := Basis().scaled(Vector3(s, s * _rng.randf_range(0.82, 1.20), s))
 			xforms.append(Transform3D(b, Vector3(x, y - 0.02, z)))
 			colors.append(green.lerp(dry, clampf(nval * 0.85, 0.0, 1.0)))
 		x0 += step_m
 	var grass_asset := VegetationAssetLoader.get_grass_asset(windy, wet)
-	_multimesh(root, grass_asset["mesh"], grass_asset["material"], xforms, colors, false, 130.0)
+	_multimesh(root, grass_asset["mesh"], grass_asset["material"], xforms, colors, false, 165.0)
 
 
-func _flowers(root: Node3D, terrain, preset: int) -> void:
-	if preset == 3:
-		return
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.09, 0.09, 0.09)
-	var xforms: Array = []
-	var colors: Array = []
-	var palette := [Color(0.85, 0.82, 0.7), Color(0.85, 0.75, 0.2), Color(0.55, 0.35, 0.7), Color(0.8, 0.25, 0.2)]
-	for patch in range(int(60 * minf(K, 2.6))):
-		var cx := _rng.randf_range(-H + 10.0, H - 10.0)
-		var cz := _rng.randf_range(-H + 10.0, H - 10.0)
-		if not _open_ground(terrain, cx, cz):
-			continue
-		var col: Color = palette[_rng.randi_range(0, palette.size() - 1)]
-		for i in range(_rng.randi_range(10, 30)):
-			var x := cx + _rng.randfn(0.0, 2.0)
-			var z := cz + _rng.randfn(0.0, 2.0)
-			var y: float = terrain.height_at(x, z) + _rng.randf_range(0.25, 0.4)
-			xforms.append(Transform3D(Basis(), Vector3(x, y, z)))
-			colors.append(col)
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 1.0
-	_multimesh(root, bm, m, xforms, colors, false, 115.0)
+func _flowers(_root: Node3D, _terrain, _preset: int) -> void:
+	# Removed stray yellow/purple/lilac BoxMesh placeholder cubes from open fields.
+	return
 
 
 func _stones(root: Node3D, terrain) -> void:
