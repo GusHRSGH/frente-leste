@@ -1003,13 +1003,15 @@ func _bag_run(b: Building, ax: bool, fixed: float, s0: float, s1: float) -> void
 		var pi := b.add_piece(c, _sz(ax, p1 - p0, 0.9, 0.7), "sandbag", {"nav": "vault", "soft": true, "col": SANDBAG})
 		b.add_box_op(c, _sz(ax, p1 - p0, 0.9, 0.7), SANDBAG, pi, 0.1, 2)
 		for row in range(4):
-			var off := 0.25 if row % 2 == 1 else 0.0
+			var off := 0.24 if row % 2 == 1 else 0.0
 			var x := p0 + off
 			while x < p1 - 0.1:
-				var l := minf(0.5, p1 - x)
-				var bc := _w(ax, fixed, x + l * 0.5, gy + 0.11 + row * 0.22, rng.randf_range(-0.03, 0.03), 1.0)
+				var l := minf(0.48, p1 - x)
+				var bc := _w(ax, fixed, x + l * 0.5, gy + 0.11 + row * 0.20, rng.randf_range(-0.04, 0.04), 1.0)
 				var col := SANDBAG.lerp(Color(0.42, 0.38, 0.28), rng.randf())
-				b.add_box_op(bc, _sz(ax, l - 0.03, 0.2, 0.66 - row * 0.06), col, pi, 0.05, 0)
+				# Chamfered/pillow sandbag silhouette (wider middle core + slightly narrower rounded top/ends)
+				b.add_box_op(bc, _sz(ax, l - 0.04, 0.15, 0.62 - row * 0.05), col, pi, 0.05, 0)
+				b.add_box_op(bc + Vector3(0.0, 0.06, 0.0), _sz(ax, l - 0.10, 0.09, 0.50 - row * 0.05), col.lightened(0.05), pi, 0.03, 0)
 				x += l
 
 

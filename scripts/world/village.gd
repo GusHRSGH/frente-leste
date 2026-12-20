@@ -83,10 +83,17 @@ func build(parent: Node3D, nav_grid, ground) -> void:
 
 func _mat(color: Color) -> StandardMaterial3D:
 	if not _materials.has(color):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = color
-		m.roughness = 0.95
-		_materials[color] = m
+		var bright := maxf(color.r, maxf(color.g, color.b))
+		var kind := "log_wood"
+		if bright > 0.58:
+			kind = "plaster"
+		elif color.r > color.g * 1.25 and color.r > color.b * 1.3:
+			kind = "brick"
+		elif absf(color.r - color.g) < 0.05 and absf(color.g - color.b) < 0.05:
+			kind = "ruin_stucco" if bright > 0.25 else "fence_wood"
+		elif color.g > color.r * 1.1:
+			kind = "fence_wood"
+		_materials[color] = MaterialLibrary.get_triplanar_material(kind, color.lerp(Color.WHITE, 0.35), 0.45)
 	return _materials[color]
 
 
@@ -204,26 +211,11 @@ func _outskirts() -> void:
 			_wall_x(f.y - 14.5, f.x + minf(-sx * 2.0, -sx * 14.0), f.x + maxf(-sx * 2.0, -sx * 14.0), 1.2, 0.8, C_HEDGE)
 			add_box(Vector3(f.x - sx * 3.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
 			add_box(Vector3(f.x - sx * 2.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
-	# Woods: real Poly Haven CC0 PBR trees instanced via MultiMesh (1 draw call per species!)
-	# while preserving trunk collision boxes in NavGrid/physics for cover & tank blocking.
-	var tree_meshes: Array = []
-	for tid in ["pine_tree_01", "fir_tree_01", "tree_small_02"]:
-		var tm := FoliageLib.get_mesh(tid)
-		if tm != null:
-			tree_meshes.append(tm)
-	var tree_buckets: Array = []
-	for _i in range(tree_meshes.size()):
-		tree_buckets.append([])
-	var crown_mesh: SphereMesh = null
-	var crown_mat: Material = null
-	if tree_meshes.is_empty():
-		crown_mesh = SphereMesh.new()
-		crown_mesh.radius = 1.8
-		crown_mesh.height = 3.4
-		crown_mesh.radial_segments = 7
-		crown_mesh.rings = 4
-		crown_mat = _mat(Color(0.16, 0.22, 0.11))
+	# Woods: real CC0 .glb trees via OrganicTrees (ZERO SphereMesh / icosahedron fallback!)
+	var tree_placements: Array = []
 	var spacing := 6.5 if terrain.HALF > 350.0 else 5.2
+	var species_pool := ["broadleaf_wide", "broadleaf_slim", "conifer", "bare_autumn"]
+	var palette := [Color(0.30, 0.36, 0.18), Color(0.46, 0.42, 0.18), Color(0.56, 0.34, 0.14), Color(0.24, 0.32, 0.16)]
 	for r in terrain.WOODS:
 		var x0: float = r.position.x
 		while x0 < r.end.x:
@@ -236,46 +228,37 @@ func _outskirts() -> void:
 					road_ok = false
 				if road_ok and terrain.slope_at(x, z) < 0.65:
 					_at(x, z)
-					if not tree_meshes.is_empty():
-						# Trunk collision only (invisible physics + NavGrid cover), visual via MultiMesh
-						grid.block_box(Vector3(x, 2.5, z), Vector3(0.7, 5.0, 0.7))
-						var sp_idx := _rng.randi_range(0, tree_meshes.size() - 1)
-						var sc := _rng.randf_range(0.78, 1.28)
-						var yaw := _rng.randf() * TAU
-						var b := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * _rng.randf_range(0.9, 1.15), sc))
-						(tree_buckets[sp_idx] as Array).append(Transform3D(b, Vector3(x, base_y, z)))
-					else:
-						var tall := _rng.randf_range(5.0, 8.0)
-						add_box(Vector3(x, tall * 0.5, z), Vector3(0.5, tall, 0.5), C_TRUNK)
-						var crown := MeshInstance3D.new()
-						crown.mesh = crown_mesh
-						crown.material_override = crown_mat
-						crown.position = Vector3(x, base_y + tall + 0.6, z)
-						var k := _rng.randf_range(0.8, 1.3)
-						crown.scale = Vector3(k, k, k)
-						root.add_child(crown)
+					grid.block_box(Vector3(x, 2.5, z), Vector3(0.7, 5.0, 0.7))
+					var sc := _rng.randf_range(0.82, 1.24)
+					var yaw := _rng.randf() * TAU
+					var b := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * _rng.randf_range(0.92, 1.12), sc))
+					tree_placements.append({
+						"xf": Transform3D(b, Vector3(x, base_y, z)),
+						"species": species_pool[_rng.randi_range(0, species_pool.size() - 1)],
+						"color": palette[_rng.randi_range(0, palette.size() - 1)],
+					})
 				z0 += spacing
 			x0 += spacing
-	for i in range(tree_meshes.size()):
-		FoliageLib.spawn_multimesh(root, tree_meshes[i], tree_buckets[i], true, 480.0)
-	# Wheat: dense golden Alpha Cutout wheat stalks (or external assets/models/crops/wheat_*.glb)
+	OrganicTrees.populate(root, tree_placements, "autumn")
+	# Wheat: dense, compact golden PNG billboards + straw ground underlay (zero bare gaps, zero black bases)
 	var wheat_asset := VegetationAssetLoader.get_wheat_asset(false, false)
+	var excl := VegetationAssetLoader.ExclusionMask.new()
+	excl.build_from_world(terrain, null, 0.75)
 	var xforms: Array[Transform3D] = []
 	for r in terrain.FIELDS:
 		var x1: float = r.position.x
 		while x1 < r.end.x:
 			var z1: float = r.position.y
 			while z1 < r.end.y:
-				var x := x1 + _rng.randf_range(-0.35, 0.35)
-				var z := z1 + _rng.randf_range(-0.35, 0.35)
-				if terrain.zone_at(x, z) == "field" and not _near_any_flat(x, z):
-					var hh := _rng.randf_range(0.78, 1.12)
-					var tilt_x := _rng.randf_range(-0.08, 0.08)
-					var tilt_z := _rng.randf_range(-0.08, 0.08)
-					var b := Basis.from_euler(Vector3(tilt_x, _rng.randf() * TAU, tilt_z)).scaled(Vector3(1.05, hh, 1.05))
-					xforms.append(Transform3D(b, Vector3(x, terrain.height_at(x, z) - 0.03, z)))
-				z1 += 1.15
-			x1 += 1.15
+				var x := x1 + _rng.randf_range(-0.26, 0.26)
+				var z := z1 + _rng.randf_range(-0.26, 0.26)
+				if terrain.zone_at(x, z) == "field" and not _near_any_flat(x, z) and not excl.is_blocked(x, z):
+					var hh := _rng.randf_range(0.85, 1.15)
+					var ww := _rng.randf_range(0.92, 1.18)
+					var b := Basis().scaled(Vector3(ww, hh, ww))
+					xforms.append(Transform3D(b, Vector3(x, terrain.height_at(x, z) - 0.02, z)))
+				z1 += 0.62
+			x1 += 0.62
 		# A few haystacks: real (if soft) cover in open fields.
 		for i in range(4):
 			var hx := floorf(_rng.randf_range(r.position.x + 6.0, r.end.x - 6.0)) + 0.5

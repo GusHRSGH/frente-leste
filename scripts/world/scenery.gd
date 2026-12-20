@@ -123,39 +123,51 @@ func _open_ground(terrain, x: float, z: float) -> bool:
 
 
 func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
+	# Continuous, coherent meadow coverage via Poisson-like jittered grid + fBM noise patches
+	# (eliminates stray black dots and diagonal rows; cast_shadow = OFF; matched to ground palette).
 	var xforms: Array = []
 	var colors: Array = []
-	var dry := Color(0.95, 0.90, 0.72)
-	var green := Color(0.78, 0.88, 0.72)
+	var dry := Color(0.92, 0.88, 0.68)
+	var green := Color(0.78, 0.84, 0.64)
 	if preset == 3:
-		green = Color(0.68, 0.80, 0.66)
-	for i in range(int(18000 * minf(K, 2.2))):
-		var x := _rng.randf_range(-H + 2.0, H - 2.0)
-		var z := _rng.randf_range(-H + 2.0, H - 2.0)
-		if _excl != null and _excl.is_blocked(x, z):
-			continue
-		var zone: String = terrain.zone_at(x, z)
-		if zone == "field" or zone == "tall":
-			continue
-		if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.18:
-			continue
-		if terrain.zone_map != null:
-			var zn: int = terrain.zone_map.zone_at(x, z)
-			if zn == ZoneMap.Zone.ROAD or zn == ZoneMap.Zone.SPAWN or zn == ZoneMap.Zone.TRENCH or zn == ZoneMap.Zone.VILLAGE_CORE:
+		green = Color(0.68, 0.76, 0.60)
+	var noise := FastNoiseLite.new()
+	noise.seed = int(terrain.layout.get("seed", 4141)) + 77
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = 0.035
+	var step_m := 2.45 if H > 250.0 else 1.85
+	var max_inst := int(26000 * minf(K, 1.8))
+	var x0 := -H + 3.0
+	while x0 < H - 3.0 and xforms.size() < max_inst:
+		var z0 := -H + 3.0
+		while z0 < H - 3.0 and xforms.size() < max_inst:
+			var x := x0 + _rng.randf_range(-step_m * 0.44, step_m * 0.44)
+			var z := z0 + _rng.randf_range(-step_m * 0.44, step_m * 0.44)
+			z0 += step_m
+			if _excl != null and _excl.is_blocked(x, z):
 				continue
-			if zn == ZoneMap.Zone.OBJECTIVE and _rng.randf() < 0.7:
+			var zone: String = terrain.zone_at(x, z)
+			if zone == "field" or zone == "tall":
 				continue
-		elif absf(z) < 4.5:
-			continue
-		if zone == "wood" and _rng.randf() < 0.35:
-			continue
-		var y: float = terrain.height_at(x, z)
-		var s := _rng.randf_range(0.65, 1.35) * WorldMetrics.TREE_SCALE
-		var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.80, 1.30), s))
-		xforms.append(Transform3D(b, Vector3(x, y - 0.02, z)))
-		colors.append(green.lerp(dry, _rng.randf() * 0.65))
+			if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.14:
+				continue
+			if terrain.zone_map != null:
+				var zn: int = terrain.zone_map.zone_at(x, z)
+				if zn == ZoneMap.Zone.ROAD or zn == ZoneMap.Zone.SPAWN or zn == ZoneMap.Zone.TRENCH or zn == ZoneMap.Zone.VILLAGE_CORE:
+					continue
+			elif absf(z) < 4.8:
+				continue
+			var nval := noise.get_noise_2d(x, z) * 0.5 + 0.5
+			if nval < 0.24 and _rng.randf() < 0.65:
+				continue
+			var y: float = terrain.height_at(x, z)
+			var s := _rng.randf_range(0.75, 1.25) * WorldMetrics.TREE_SCALE
+			var b := Basis().scaled(Vector3(s, s * _rng.randf_range(0.75, 1.15), s))
+			xforms.append(Transform3D(b, Vector3(x, y - 0.02, z)))
+			colors.append(green.lerp(dry, clampf(nval * 0.85, 0.0, 1.0)))
+		x0 += step_m
 	var grass_asset := VegetationAssetLoader.get_grass_asset(windy, wet)
-	_multimesh(root, grass_asset["mesh"], grass_asset["material"], xforms, colors, false, 115.0)
+	_multimesh(root, grass_asset["mesh"], grass_asset["material"], xforms, colors, false, 130.0)
 
 
 func _flowers(root: Node3D, terrain, preset: int) -> void:
@@ -235,28 +247,25 @@ func _shrubs(root: Node3D, terrain, windy: bool, wet: bool) -> void:
 	if sh1 != null or sh3 != null:
 		var xf1: Array = []
 		var xf3: Array = []
-		for _i in range(int(950 * minf(K, 2.8))):
+		for _i in range(int(520 * minf(K, 2.2))):
 			var x := _rng.randf_range(-H + 5.0, H - 5.0)
 			var z := _rng.randf_range(-H + 5.0, H - 5.0)
 			if not _open_ground(terrain, x, z):
 				continue
 			if terrain.zone_map != null:
 				var zn: int = terrain.zone_map.zone_at(x, z)
-				if zn == ZoneMap.Zone.SPAWN or zn == ZoneMap.Zone.CORRIDOR:
-					continue
-				var near_road: bool = terrain.road_net != null and terrain.road_net.distance_to_road(Vector2(x, z), RoadNetwork.Level.STREET) < 6.5
-				if zn == ZoneMap.Zone.OPEN and not near_road and _rng.randf() < 0.48:
+				if zn != ZoneMap.Zone.FOREST and zn != ZoneMap.Zone.GROVE:
 					continue
 			var y: float = terrain.height_at(x, z)
-			var s := _rng.randf_range(0.7, 1.45)
-			var xf := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.85, 1.15), s)), Vector3(x, y - 0.05, z))
+			var s := _rng.randf_range(0.55, 1.10) * WorldMetrics.TREE_SCALE
+			var xf := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.85, 1.15), s)), Vector3(x, y - 0.04, z))
 			if sh3 != null and (sh1 == null or _rng.randf() < 0.5):
 				xf3.append(xf)
 			else:
 				xf1.append(xf)
-		FoliageLib.spawn_multimesh(root, sh1, xf1, true, 185.0)
-		FoliageLib.spawn_multimesh(root, sh3, xf3, true, 185.0)
-		return
+		FoliageLib.spawn_multimesh(root, sh1, xf1, false, 165.0)
+		FoliageLib.spawn_multimesh(root, sh3, xf3, false, 165.0)
+	return
 	var sm := SphereMesh.new()
 	sm.radius = 0.45
 	sm.height = 0.7
@@ -285,34 +294,24 @@ func _shrubs(root: Node3D, terrain, windy: bool, wet: bool) -> void:
 	_multimesh(root, sm, sway_material(0.12 if windy else 0.05, 0.35, wet), xforms, colors, true, 165.0)
 
 
-## Real Poly Haven CC0 understory flora (ferns in forest edges, nettles near yards/periphery, PBR grass clumps).
+## Forest-only understory ferns (zero broad-leaf plants or diagonal rows across open fields!).
 func _pbr_flora(root: Node3D, terrain) -> void:
 	var fern := FoliageLib.get_mesh("fern_02")
-	var nettle := FoliageLib.get_mesh("nettle_plant")
-	var pbr_grass := FoliageLib.get_mesh("grass_medium_01")
-	if fern == null and nettle == null and pbr_grass == null:
+	if fern == null:
 		return
 	var fern_xf: Array = []
-	var nettle_xf: Array = []
-	var grass_xf: Array = []
-	for _i in range(int(1400 * minf(K, 2.6))):
+	for _i in range(int(480 * minf(K, 2.0))):
 		var x := _rng.randf_range(-H + 4.0, H - 4.0)
 		var z := _rng.randf_range(-H + 4.0, H - 4.0)
 		if not _open_ground(terrain, x, z):
 			continue
-		var y: float = terrain.height_at(x, z)
-		var s := _rng.randf_range(0.75, 1.4)
-		var xf := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, y - 0.03, z))
 		var zn: int = terrain.zone_map.zone_at(x, z) if terrain.zone_map != null else ZoneMap.Zone.OPEN
-		if fern != null and (zn == ZoneMap.Zone.FOREST or zn == ZoneMap.Zone.GROVE or terrain.zone_at(x, z) == "wood"):
-			fern_xf.append(xf)
-		elif nettle != null and (zn == ZoneMap.Zone.PERIPHERY or zn == ZoneMap.Zone.FARMSTEAD or zn == ZoneMap.Zone.MILITARY):
-			nettle_xf.append(xf)
-		elif pbr_grass != null and _rng.randf() < 0.7:
-			grass_xf.append(xf)
-	FoliageLib.spawn_multimesh(root, fern, fern_xf, false, 115.0)
-	FoliageLib.spawn_multimesh(root, nettle, nettle_xf, false, 105.0)
-	FoliageLib.spawn_multimesh(root, pbr_grass, grass_xf, false, 85.0)
+		if zn != ZoneMap.Zone.FOREST and zn != ZoneMap.Zone.GROVE and terrain.zone_at(x, z) != "wood":
+			continue
+		var y: float = terrain.height_at(x, z)
+		var s := _rng.randf_range(0.60, 1.05) * WorldMetrics.TREE_SCALE
+		fern_xf.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, y - 0.03, z)))
+	FoliageLib.spawn_multimesh(root, fern, fern_xf, false, 110.0)
 
 
 ## Contextual visual micro-props (ammo/supply crates in military zones, rural crates/bales near farmsteads)

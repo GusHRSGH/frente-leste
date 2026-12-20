@@ -1,19 +1,15 @@
 class_name TankModelLoader
 extends RefCounted
-## External realistic tank .glb/.gltf loader with automatic scale/ground normalization
-## and hierarchical sub-node binding (Hull, Turret, GunBarrel/Mantlet, Tracks/Wheels,
-## MuzzleSocket, CommanderHatch).
+## External realistic tank .glb/.gltf loader with automatic scale/ground normalization,
+## hierarchical sub-node binding (Hull, Turret, GunBarrel/Mantlet, Tracks/Wheels,
+## MuzzleSocket, CommanderHatch), and explicit error reporting (ZERO silent fallback).
 ##
-## Drop realistic armored vehicle GLBs into:
-##   res://assets/models/tanks/pz38t.glb
-##   res://assets/models/tanks/pz4.glb
-##   res://assets/models/tanks/t26.glb
-##   res://assets/models/tanks/bt7.glb
-##   res://assets/models/tanks/t34.glb
-##   res://assets/models/tanks/sherman.glb
+## Uses ResourceLoader.exists() exclusively so exported .pck / FrenteLeste.exe loads
+## identically to the Godot 4.3 editor (never raw DirAccess on res://).
 
 const TANKS_DIR := "res://assets/models/tanks/"
-static var _warned_missing: Dictionary = {}
+const VEHICLES_HQ_DIR := "res://assets/models/vehicles/"
+static var _logged_source: Dictionary = {}
 
 
 static func find_tank_path(kind: String) -> String:
@@ -24,23 +20,32 @@ static func find_tank_path(kind: String) -> String:
 	return ""
 
 
+static func has_any_glb(kind: String) -> bool:
+	if find_tank_path(kind) != "":
+		return true
+	return ResourceLoader.exists(VEHICLES_HQ_DIR + kind + ".glb")
+
+
 ## Attempts to load and normalize an external realistic tank GLB from assets/models/tanks/.
-## Returns empty Dictionary when not found (logging a clear path hint once per tank type).
+## If missing in assets/models/tanks/ AND missing in assets/models/vehicles/, pushes an explicit error.
 static func try_load_external(parent: Node3D, def: Dictionary, kind: String) -> Dictionary:
 	var path := find_tank_path(kind)
 	if path == "":
-		if not _warned_missing.has(kind):
-			_warned_missing[kind] = true
-			print("[TankModelLoader] External tank GLB not found at %s%s.glb — using built-in vehicle model." % [TANKS_DIR, kind])
+		if not ResourceLoader.exists(VEHICLES_HQ_DIR + kind + ".glb"):
+			push_error("[TankModelLoader] MISSING TANK GLB for '%s': neither %s%s.glb nor %s%s.glb exists in resources." % [kind, TANKS_DIR, kind, VEHICLES_HQ_DIR, kind])
+		elif not _logged_source.has(kind):
+			_logged_source[kind] = "vehicles_hq"
+			print("[TankModelLoader] '%s': using articulated HQ GLB %s%s.glb (no override in %s)." % [kind, VEHICLES_HQ_DIR, kind, TANKS_DIR])
 		return {}
 
 	var ps := load(path) as PackedScene
 	if ps == null:
-		push_error("[TankModelLoader] Failed to load tank PackedScene: %s" % path)
+		push_error("[TankModelLoader] PARSE/LOAD ERROR for tank PackedScene: %s" % path)
 		return {}
 
 	var root := ps.instantiate() as Node3D
 	if root == null:
+		push_error("[TankModelLoader] INSTANTIATE ERROR (not Node3D): %s" % path)
 		return {}
 	parent.add_child(root)
 
@@ -56,7 +61,7 @@ static func try_load_external(parent: Node3D, def: Dictionary, kind: String) -> 
 			root.rotation.y = PI * 0.5
 		root.position.y = -aabb.position.y * sc
 
-	# Enforce matte military PBR across all imported tank surfaces
+	# Enforce matte military PBR across all imported tank surfaces (roughness 0.68..0.88, metallic <= 0.35, no emissive)
 	_apply_matte_tank_materials(root)
 
 	# Discover hierarchical sub-nodes by common naming conventions
@@ -69,6 +74,7 @@ static func try_load_external(parent: Node3D, def: Dictionary, kind: String) -> 
 	var tracks := _find_all_by_keywords(root, ["track", "tread"])
 
 	if turret == null:
+		push_warning("[TankModelLoader] '%s' (%s) has no separate Turret node — creating wrapper." % [kind, path])
 		turret = Node3D.new()
 		turret.name = "Turret"
 		root.add_child(turret)
@@ -76,6 +82,18 @@ static func try_load_external(parent: Node3D, def: Dictionary, kind: String) -> 
 		gun = Node3D.new()
 		gun.name = "GunBarrel"
 		turret.add_child(gun)
+	if muzzle == null:
+		muzzle = Node3D.new()
+		muzzle.name = "MuzzleSocket"
+		var mz_len: float = float(def.get("muzzle", target_len * 0.55))
+		muzzle.position = Vector3(0.0, 0.0, -mz_len * 0.5)
+		gun.add_child(muzzle)
+
+	if not _logged_source.has(kind):
+		_logged_source[kind] = path
+		print("[TankModelLoader] Loaded external tank '%s' from %s (turret=%s, gun=%s, muzzle=%s, wheels=%d)" % [
+			kind, path, turret.name, gun.name, muzzle.name, wheels.size()
+		])
 
 	return {
 		"root": root,
@@ -120,10 +138,11 @@ static func _apply_matte_tank_materials(root: Node3D) -> void:
 				for s in range(m.get_surface_count()):
 					var mat := m.surface_get_material(s)
 					if mat is BaseMaterial3D:
-						var bm := mat as BaseMaterial3D
-						bm.roughness = clampf(maxf(bm.roughness, 0.58), 0.58, 0.94)
-						bm.metallic = minf(bm.metallic, 0.35)
+						var bm := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+						bm.roughness = clampf(maxf(bm.roughness, 0.68), 0.68, 0.90)
+						bm.metallic = clampf(bm.metallic, 0.12, 0.35)
 						bm.emission_enabled = false
+						m.surface_set_material(s, bm)
 		for c in n.get_children():
 			stack.append(c)
 

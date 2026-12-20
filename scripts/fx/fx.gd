@@ -135,25 +135,36 @@ func _spawn(mesh: Mesh, mat: Material, pos: Vector3, life: float, vel := Vector3
 func tracer(a: Vector3, b: Vector3) -> void:
 	var d := b - a
 	var length := d.length()
-	if length < 0.5:
+	if length < 1.2:
 		return
 	var dir := d / length
 	if absf(dir.dot(Vector3.UP)) > 0.98:
 		return
-	var m := _spawn(_tracer_mesh, _tracer_mat, a + d * 0.5, 0.06)
+	# Short ballistic tracer segment (1.6m..3.2m) traveling from muzzle to impact — NEVER a full-map line!
+	var seg_len := clampf(randf_range(1.6, 3.2), 1.4, length * 0.45)
+	var speed := 210.0
+	var travel := maxf(0.5, length - seg_len * 0.5)
+	var life := clampf(travel / speed, 0.03, 0.55)
+	var start_pos := a + dir * (seg_len * 0.5)
+	var m := _spawn(_tracer_mesh, _tracer_mat, start_pos, life, dir * speed)
 	m.look_at(b, Vector3.UP)
-	m.scale = Vector3(1.0, 1.0, length)
+	m.scale = Vector3(0.75, 0.75, seg_len)
 
 
-func muzzle_flash(p: Vector3) -> void:
+func muzzle_flash(p: Vector3, dir: Vector3 = Vector3.ZERO) -> void:
+	var dur := randf_range(0.04, 0.065)
 	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.75, 0.4)
-	light.light_energy = 2.5
-	light.omni_range = 4.0
+	light.light_color = Color(1.0, 0.76, 0.42)
+	light.light_energy = randf_range(1.8, 2.6)
+	light.omni_range = 2.8
 	light.shadow_enabled = false
 	add_child(light)
 	light.global_position = p
-	_lights.append({"node": light, "life": 0.05})
+	_lights.append({"node": light, "life": dur})
+	# Crisp local muzzle flash quad strictly attached at MuzzleSocket
+	var sz := randf_range(0.16, 0.28)
+	var flash_pos := p + (dir.normalized() * 0.08 if dir.length_squared() > 0.01 else Vector3.ZERO)
+	_puff(_puff_fire, flash_pos, sz, dur, Vector3.ZERO, 1.8)
 
 
 func impact(p: Vector3) -> void:
@@ -168,24 +179,41 @@ func blood_spray(p: Vector3, dir: Vector3) -> void:
 		m.scale = Vector3.ONE * 0.45
 
 
-## A dark stain on the ground under a fallen man; it spreads for a few seconds.
-func blood_pool(p: Vector3) -> void:
+var _blood_pool_tex: Texture2D = null
+
+## Single unified organic blood pool decal (PNG irregular splatter, realistic dark burgundy,
+## wet sheen that gradually dries matte, aligned to terrain normal, ZERO duplicate red halo).
+func blood_pool(p: Vector3, ground_normal: Vector3 = Vector3.UP) -> void:
+	if _blood_pool_tex == null:
+		if ResourceLoader.exists("res://assets/textures/fx/blood_pool.png"):
+			_blood_pool_tex = load("res://assets/textures/fx/blood_pool.png")
 	var m := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	var r := randf_range(0.22, 0.4)
-	cm.top_radius = r
-	cm.bottom_radius = r
-	cm.height = 0.008
-	cm.radial_segments = 10
-	m.mesh = cm
-	m.material_override = _pool_mat
+	var qm := QuadMesh.new()
+	var sz := randf_range(0.75, 1.18)
+	qm.size = Vector2(sz, sz * randf_range(0.82, 1.15))
+	qm.orientation = PlaneMesh.FACE_Y
+	m.mesh = qm
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_texture = _blood_pool_tex
+	# Deep realistic burgundy (#5C0D0C) — never neon pink, never pure purple/black
+	mat.albedo_color = Color(0.92, 0.88, 0.88, 0.92) if _blood_pool_tex != null else Color(0.36, 0.05, 0.048, 0.88)
+	mat.roughness = 0.32
+	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.material_override = mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
-	m.global_position = Vector3(p.x, p.y + 0.012, p.z)
-	m.scale = Vector3(0.3, 1.0, 0.3 * randf_range(0.7, 1.0))
-	m.rotation.y = randf() * TAU
+	var n := ground_normal.normalized() if ground_normal.length_squared() > 0.01 else Vector3.UP
+	m.global_position = p + n * 0.018
+	var yaw_b := Basis(Vector3.UP, randf() * TAU)
+	m.basis = Basis(Quaternion(Vector3.UP, n)) * yaw_b
+	m.scale = Vector3(0.28, 1.0, 0.28)
 	var tw := m.create_tween()
-	tw.tween_property(m, "scale", Vector3(1.0, 1.0, randf_range(0.6, 1.0)), randf_range(4.0, 7.0)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.set_parallel(true)
+	tw.tween_property(m, "scale", Vector3(1.0, 1.0, 1.0), randf_range(3.2, 5.5)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(mat, "roughness", 0.82, 18.0)
+	tw.tween_property(mat, "albedo_color", Color(0.58, 0.50, 0.50, 0.88), 18.0)
 	_keep_decal(m)
 
 

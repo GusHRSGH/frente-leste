@@ -168,7 +168,9 @@ static func _make_leaf_material(tex: Texture2D) -> ShaderMaterial:
 
 static func _ensure_assets() -> void:
 	if _cached_leaf_tex == null:
-		if ResourceLoader.exists(FoliageConfig.EXTERNAL_LEAF_CLUSTER_TEX):
+		if ResourceLoader.exists("res://assets/textures/foliage/tree_foliage_card.png"):
+			_cached_leaf_tex = load("res://assets/textures/foliage/tree_foliage_card.png")
+		elif ResourceLoader.exists(FoliageConfig.EXTERNAL_LEAF_CLUSTER_TEX):
 			_cached_leaf_tex = load(FoliageConfig.EXTERNAL_LEAF_CLUSTER_TEX)
 		else:
 			_cached_leaf_tex = _build_broadleaf_cluster_texture()

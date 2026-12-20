@@ -6,7 +6,10 @@ extends Node3D
 var turret: Node3D
 var gun: Node3D
 var hatch: Node3D
+var muzzle_socket: Node3D
 var commander_fig: Node3D
+var _recoil_offset := 0.0
+var _gun_rest_z := 0.0
 var turret_parts: Array = []  # meshes that fly off with the turret when the ammo goes up
 var wheels: Array = []
 var track_nodes := [null, null]  # left, right
@@ -65,11 +68,21 @@ func build(def: Dictionary, faction: Dictionary, number: int) -> void:
 		turret = ext["turret"]
 		gun = ext["gun"]
 		hatch = ext["hatch"]
+		muzzle_socket = ext["muzzle"]
 		wheels = ext["wheels"]
+		if gun != null:
+			_gun_rest_z = gun.position.z
 		return
 	if def.has("gear") and ResourceLoader.exists(HQ_DIR + kind + ".glb"):
 		_build_hq(def, faction, number, kind)
+		if gun != null:
+			_gun_rest_z = gun.position.z
+			muzzle_socket = Node3D.new()
+			muzzle_socket.name = "MuzzleSocket"
+			muzzle_socket.position = Vector3(0.0, 0.0, -float(def.get("muzzle", 2.4)) * 0.55)
+			gun.add_child(muzzle_socket)
 		return
+	push_error("[TankModel] FALLBACK PROCEDURAL ACIONADO para '%s': nenhum .glb encontrado em res://assets/models/tanks/%s.glb nem res://assets/models/vehicles/%s.glb!" % [kind, kind, kind])
 	var L: float = def["length"]
 	var W: float = def["width"]
 	var td: Dictionary = def["turret"]
@@ -712,10 +725,19 @@ func set_hatch_open(open: bool, commander_alive := true) -> void:
 		commander_fig.visible = open and commander_alive
 
 
+func kick_recoil(amount: float = 0.24) -> void:
+	_recoil_offset = maxf(_recoil_offset, amount)
+
+
 func set_aim(yaw: float, pitch: float) -> void:
 	turret.rotation = Vector3(0.0, yaw, 0.0)
 	if gun != null:
 		gun.rotation = Vector3(pitch, 0.0, 0.0)
+		if _recoil_offset > 0.001:
+			_recoil_offset = maxf(0.0, _recoil_offset - 0.018)
+			gun.position.z = _gun_rest_z + _recoil_offset
+		else:
+			gun.position.z = _gun_rest_z
 
 
 func roll_wheels(dist: float) -> void:

@@ -430,22 +430,37 @@ func _spawn_team(team: int) -> void:
 func _place_squad(team: int, sq: int, slots: Array, at: Vector3) -> void:
 	var f: Dictionary = factions[FACTION_IDS[team]]
 	var x := at.x
+	var squad_used_lasts: Dictionary = {}
+	var form_kind := FormationManager.choose_contextual("", false, false, sq)
+	var fwd := Vector3(signf(-x), 0.0, 0.0)
+	if fwd.length_squared() < 0.1:
+		fwd = Vector3(1.0, 0.0, 0.0)
+	var spawned: Array = []
 	for i in range(slots.size()):
 		var slot: Dictionary = slots[i]
-		var col_i: int = i % 2
-		var row_i: int = i / 2
-		var z := at.z + (row_i - (slots.size() * 0.25)) * 1.25 + randf_range(-0.35, 0.35)
-		var pos := Vector3(x + randf_range(-0.55, 0.55) + col_i * 1.15 * signf(-x), 0.0, z)
+		var s = Soldier.new()
+		s.name = "%s_%d_%d" % [FACTION_IDS[team], sq, i]
+		s.squad_id = sq
+		units_root.add_child(s)
+		spawned.append({"s": s, "slot": slot, "i": i})
+	var men_nodes: Array = []
+	for item in spawned:
+		men_nodes.append(item["s"])
+	var fslots := FormationManager.compute_slots(men_nodes, at, fwd, form_kind, 2.35, cover, sq * 997 + team * 31 + 1941)
+	for item in spawned:
+		var s = item["s"]
+		var slot: Dictionary = item["slot"]
+		var i: int = item["i"]
+		var pos: Vector3 = fslots[s]["pos"] if fslots.has(s) else at
 		var cell: Vector2i = grid.nearest_walkable(grid.world_to_cell(clamp_to_map(pos)))
 		if cell.x < 0:
 			cell = grid.nearest_walkable(grid.world_to_cell(clamp_to_map(Vector3(x, 0.0, at.z))))
 		pos = grid.cell_to_world(cell)
 		pos.y = terrain.h(pos)
-		var s = Soldier.new()
-		s.name = "%s_%d_%d" % [FACTION_IDS[team], sq, i]
-		s.squad_id = sq
-		units_root.add_child(s)
-		s.setup(self, team, i, f, slot, weapons[slot["weapon"]], _make_name(f, slot, _used_names[team]), pos)
+		s.setup(self, team, i, f, slot, weapons[slot["weapon"]], _make_name(f, slot, _used_names[team], squad_used_lasts), pos)
+		if fslots.has(s):
+			s.watch_dir = fslots[s]["watch"]
+			s.facing = fslots[s]["watch"]
 		soldiers.append(s)
 		if team != player_team and difficulty != 1:
 			_harden(s)
@@ -734,17 +749,29 @@ func mouse_ground(pos: Vector2):
 	return from + dir * (-from.y / dir.y)
 
 
-func _make_name(f: Dictionary, slot: Dictionary, used: Dictionary) -> String:
+func _make_name(f: Dictionary, slot: Dictionary, used: Dictionary, squad_used_lasts: Dictionary = {}) -> String:
 	var ranks: Dictionary = f["ranks"]
 	var rank: String = ranks["officer"] if slot["role"] == "officer" else ranks["default"]
 	var firsts: Array = f["first_names"]
 	var lasts: Array = f["last_names"]
-	for i in range(50):
-		var nm := "%s %s %s" % [rank, firsts.pick_random(), lasts.pick_random()]
+	# Guarantee unique surnames within the same squad (never two HARTMANN or two KOCH together)
+	var avail_lasts: Array = []
+	for ln in lasts:
+		if not squad_used_lasts.has(ln):
+			avail_lasts.append(ln)
+	if avail_lasts.is_empty():
+		avail_lasts = lasts.duplicate()
+	for _i in range(60):
+		var fn: String = str(firsts.pick_random())
+		var ln: String = str(avail_lasts.pick_random())
+		var nm := "%s %s %s" % [rank, fn, ln]
 		if not used.has(nm):
 			used[nm] = true
+			squad_used_lasts[ln] = true
 			return nm
-	return "%s %d" % [rank, used.size()]
+	var fallback_ln: String = str(avail_lasts.pick_random())
+	squad_used_lasts[fallback_ln] = true
+	return "%s %s" % [rank, fallback_ln]
 
 
 # ---------------------------------------------------------------- queries used by soldiers & AI
@@ -1142,13 +1169,17 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 		if randf() < 0.4:
 			sound.play("impact", impact, -10.0)
 	sound.shot(w.get("type", "rifle"), origin)
-	# The flash and the tracer start at the weapon's muzzle when the body is drawn.
-	var flash_at := origin + dir * 0.6
+	# The flash and the tracer start strictly at the weapon's MuzzleSocket when the body is drawn.
+	var flash_at := origin + dir * 0.55
 	if shooter.model != null and shooter.model.has_method("muzzle_world") and (shooter.seen or shooter.team == player_team):
 		var mz: Vector3 = shooter.model.muzzle_world()
 		if mz != Vector3.INF and mz.distance_to(origin) < 2.0:
 			flash_at = mz
-	fx.muzzle_flash(flash_at)
+	var wtype := str(w.get("type", "rifle"))
+	# Selective probabilistic muzzle flash (~40% rifles, alternating ~55% MGs/SMGs) — never 100% spam
+	var flash_prob := 0.55 if (wtype == "mg" or wtype == "smg") else 0.40
+	if randf() < flash_prob:
+		fx.muzzle_flash(flash_at, dir)
 	for s in soldiers:
 		if s.team == shooter.team or not s.is_active() or s == victim:
 			continue
@@ -1160,7 +1191,10 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 			report_heard(s.team, shooter)
 	if victim != null:
 		report_heard(victim.team, shooter)
-	fx.tracer(flash_at, impact)
+	# Realistic ballistic tracer ratio: ~1 in 4-5 rounds for MG/SMG, rare (~1 in 7) for bolt-action rifles
+	var tracer_prob := 0.23 if (wtype == "mg" or wtype == "smg") else 0.14
+	if randf() < tracer_prob:
+		fx.tracer(flash_at, impact)
 
 
 ## Camera follows the selected man (or the one nearest the centre of the view); again to stop.
@@ -1207,7 +1241,6 @@ func on_soldier_died(s, killer) -> void:
 		log_event("%s killed" % s.display_name)
 	if capture != null:
 		capture.on_loss(s.team, false)
-	fx.blood_pool(s.global_position)
 	selected.erase(s)
 	s.selected = false
 	for o in soldiers:
@@ -2261,7 +2294,9 @@ func _garrison(men: Array, point: Vector3) -> bool:
 
 
 ## Where each unit of an order goes. Returns {unit: point}.
-func formation(men: Array, veh: Array, point: Vector3, queue: bool, line_a = null, line_b = null) -> Dictionary:
+## Uses FormationManager (LINE, WEDGE, COLUMN, STAGGERED_FILE, SKIRMISH, COVER_ARC) with
+## per-soldier watch sectors and human staggered reaction delays.
+func formation(men: Array, veh: Array, point: Vector3, queue: bool, line_a = null, line_b = null, order_mode: String = "") -> Dictionary:
 	var out := {}
 	var all: Array = men + veh
 	if all.is_empty():
@@ -2277,30 +2312,35 @@ func formation(men: Array, veh: Array, point: Vector3, queue: bool, line_a = nul
 		dir = Vector3(-sin(y), 0.0, -cos(y))
 	dir = dir.normalized()
 	var axis := Vector3(-dir.z, 0.0, dir.x)
-	var spacing := 3.0
+	var spacing := 2.9
 	var center := point
+	var has_drag := false
 	if line_a != null and line_b != null:
 		var ab: Vector3 = line_b - line_a
 		ab.y = 0.0
 		if ab.length() > 2.0:
+			has_drag = true
 			axis = ab.normalized()
 			center = (line_a + line_b) * 0.5
-			# Face away from where the men come from.
 			dir = Vector3(axis.z, 0.0, -axis.x)
 			if dir.dot(center - c) < 0.0:
 				dir = -dir
-			spacing = clampf(ab.length() / maxf(1.0, men.size() - 1), 1.5, 12.0)
+			spacing = clampf(ab.length() / maxf(1.0, men.size() - 1), 1.6, 10.0)
 	var n := men.size()
 	if n > 0:
-		var rows := 1 if n <= 12 or spacing > 2.9 and line_a != null else 2
-		var per_row := ceili(n / float(rows))
-		var sorted_men: Array = men.duplicate()
-		sorted_men.sort_custom(func(a, b): return _order_origin(a, queue).dot(axis) < _order_origin(b, queue).dot(axis))
-		for i in range(n):
-			var row := i % rows
-			var col := i / rows
-			var off: float = (col - (per_row - 1) * 0.5) * spacing
-			out[sorted_men[i]] = center + axis * off - dir * row * 2.5
+		var sq_id: int = int(men[0].squad_id) if "squad_id" in men[0] else 0
+		var on_road: bool = terrain != null and terrain.road_net != null and terrain.road_net.road_weight(center.x, center.z) > 0.28
+		var fkind := FormationManager.choose_contextual(order_mode, on_road, has_drag, sq_id)
+		var fslots := FormationManager.compute_slots(men, center, dir, fkind, spacing, cover)
+		for s in men:
+			if fslots.has(s):
+				out[s] = fslots[s]["pos"]
+				if "watch_dir" in s:
+					s.watch_dir = fslots[s]["watch"]
+				if "_reaction_delay" in s and not queue:
+					s._reaction_delay = float(fslots[s]["delay"])
+			else:
+				out[s] = center
 	var m := veh.size()
 	if m > 0:
 		var sorted_veh: Array = veh.duplicate()

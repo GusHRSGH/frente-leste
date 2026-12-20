@@ -11,7 +11,7 @@ enum State { IDLE, MOVING, IN_COVER, RETREATING, PANIC, DEAD, FLED, DOWN, SURREN
 
 const MASK_UNITS := 2
 const POSTURE_HEIGHT := [1.26, 0.85, 0.36]
-const POSTURE_SPEED := [3.4, 1.8, 0.6]
+const POSTURE_SPEED := [2.75, 1.05, 0.55]
 const POSTURE_ACCURACY := [1.0, 0.8, 0.6]
 const PINNED_AT := 65.0
 
@@ -105,6 +105,8 @@ var speech_timer := 0.0
 var _last_pos := Vector3.ZERO
 var _move_speed := 0.0
 var _cur_vel_speed := 0.0
+var _stride_phase := 0.0
+var watch_dir := Vector3.ZERO
 var _reaction_delay := 0.0
 var _speed_jitter := 1.0
 var move_mode := "jog"   # "tactical" | "jog" | "sprint"
@@ -1423,7 +1425,13 @@ func _move(delta: float) -> void:
 	to.y = 0.0
 	var dist_to_wp := to.length()
 	var is_final := (path_index >= path.size() - 1) and waypoints.is_empty()
-	var desired_spd := _speed()
+	var dir := to / maxf(0.0001, dist_to_wp)
+	# Animation-first (Stride-Locked): turn body toward direction before accelerating into full stride
+	if target == null and dist_to_wp > 0.05:
+		var turn_k := clampf(SoldierMoveConfig.ANGULAR_SPEED_RAD * delta, 0.0, 1.0)
+		facing = facing.lerp(dir, turn_k).normalized()
+	var align_k := clampf(facing.dot(dir), 0.18, 1.0) if target == null else 1.0
+	var desired_spd := _speed() * align_k
 	if is_final and dist_to_wp < SoldierMoveConfig.BRAKING_DISTANCE:
 		var brake_k := clampf(dist_to_wp / SoldierMoveConfig.BRAKING_DISTANCE, 0.22, 1.0)
 		desired_spd *= brake_k
@@ -1431,19 +1439,24 @@ func _move(delta: float) -> void:
 		_cur_vel_speed = minf(desired_spd, _cur_vel_speed + SoldierMoveConfig.ACCELERATION * delta)
 	else:
 		_cur_vel_speed = maxf(desired_spd, _cur_vel_speed - SoldierMoveConfig.DECELERATION * delta)
-	var step := maxf(0.01, _cur_vel_speed) * delta
+	# Stride-locked cadence modulation: step push matches real stride length (zero foot-sliding)
+	var stride_len := SoldierMoveConfig.STRIDE_LEN_CROUCH if posture == Posture.CROUCH else (
+		SoldierMoveConfig.STRIDE_LEN_SPRINT if move_mode == "sprint" else (
+		SoldierMoveConfig.STRIDE_LEN_WALK if move_mode == "tactical" else SoldierMoveConfig.STRIDE_LEN_JOG))
+	var cycles_per_sec := _cur_vel_speed / maxf(0.5, stride_len)
+	_stride_phase = fposmod(_stride_phase + cycles_per_sec * TAU * delta, TAU)
+	var foot_push := 0.86 + 0.14 * absf(sin(_stride_phase))
+	var step := maxf(0.005, _cur_vel_speed * foot_push) * delta
 	if dist_to_wp <= step:
 		global_position = Vector3(tgt.x, 0.0, tgt.z)
 		path_index += 1
 		if path_index >= path.size():
 			_cur_vel_speed = 0.0
+			if watch_dir.length_squared() > 0.01 and target == null:
+				facing = watch_dir.normalized()
 			_arrived()
 	else:
-		var dir := to / maxf(0.0001, dist_to_wp)
 		global_position += dir * step
-		if target == null:
-			var turn_k := clampf(SoldierMoveConfig.ANGULAR_SPEED_RAD * delta, 0.0, 1.0)
-			facing = facing.lerp(dir, turn_k).normalized()
 
 
 func _snap_to_ground() -> void:
@@ -1864,8 +1877,9 @@ func _die(killer) -> void:
 		var sn: Vector3 = battle.terrain.normal_at(global_position.x, global_position.z)
 		if sn.y > 0.4:
 			pivot.basis = Basis(Quaternion(Vector3.UP, sn)) * pivot.basis
-	if battle != null and battle.battle_scars != null:
-		battle.battle_scars.stamp_blood(global_position)
+	if battle != null and battle.fx != null:
+		var sn_b: Vector3 = battle.terrain.normal_at(global_position.x, global_position.z) if battle.terrain != null else Vector3.UP
+		battle.fx.blood_pool(global_position, sn_b)
 	battle.on_soldier_died(self, killer)
 	_update_visuals()
 

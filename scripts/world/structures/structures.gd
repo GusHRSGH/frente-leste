@@ -144,28 +144,7 @@ func setup(b, nav_grid, ground, seed_v: int) -> void:
 
 
 func _make_material() -> Material:
-	var paths := {
-		"tex_clay": TEX_DIR + "khata_clay_wall_01.jpg",
-		"tex_log": TEX_DIR + "log_wall_01.jpg",
-		"tex_brick": TEX_DIR + "red_brick_01.jpg",
-		"tex_thatch": TEX_DIR + "thatch_roof_01.jpg",
-		"tex_wood": TEX_DIR + "wood_shingles_01.jpg",
-		"tex_earth": TEX_DIR + "earth_floor_01.jpg",
-	}
-	for p in paths.values():
-		if not ResourceLoader.exists(p):
-			var fb := StandardMaterial3D.new()
-			fb.vertex_color_use_as_albedo = true
-			fb.vertex_color_is_srgb = true
-			fb.roughness = 0.92
-			return fb
-	var sh := Shader.new()
-	sh.code = STRUCT_SHADER
-	var sm := ShaderMaterial.new()
-	sm.shader = sh
-	for k in paths:
-		sm.set_shader_parameter(k, load(paths[k]))
-	return sm
+	return MaterialLibrary.build_structures_shader_material()
 
 
 func hp_for(kind: String) -> float:

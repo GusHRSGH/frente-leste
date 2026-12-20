@@ -1,89 +1,50 @@
 class_name VegetationAssetLoader
 extends RefCounted
 ## Unified loader for realistic vegetation (wheat, sunflowers, grass tufts, trees):
-## 1. Automatically discovers external .glb / .gltf models in:
-##      res://assets/models/crops/wheat_*.glb
-##      res://assets/models/crops/sunflower_*.glb
-##      res://assets/models/foliage/grass_*.glb
-##      res://assets/models/trees/*.glb
-## 2. When an external .glb is not yet present, builds a high-sharpness Alpha Cutout
-##    procedural fallback (crossed/curved grass/crop cards with transparent PNG textures,
-##    alpha_scissor = 0.45, DoubleSide, upward/spherical normals, wind sway).
-## 3. Provides a fast spatial ExclusionMask (building footprints + OBBs + 0.65 m margin,
-##    roads, trenches, steep rock) so ZERO vegetation spawns inside houses or on roads.
+## 1. Uses ResourceLoader.exists() (100% safe inside exported .pck / FrenteLeste.exe!)
+##    to load real external .glb trees & crops when present.
+## 2. For wheat & open-field grass tufts, uses crisp 512x512 PNG Alpha Cutout billboards
+##    (vegetation_billboard.gdshader: BILLBOARD_FIXED_Y + top-down pitch tilt, upward normals,
+##    soil-matched root gradient, cast_shadow = OFF, ZERO black bases).
+## 3. Provides a fast spatial ExclusionMask (buildings + OBB + 0.75m margin, roads, trenches,
+##    steep rock, and registered tank/vehicle chassis footprints).
 
 const CROPS_DIR := "res://assets/models/crops/"
 const FOLIAGE_DIR := "res://assets/models/foliage/"
 const TREES_DIR := "res://assets/models/trees/"
 
-const ALPHA_CARD_SHADER := """
-shader_type spatial;
-render_mode cull_disabled, depth_draw_opaque;
+const WHEAT_PNG := "res://assets/textures/foliage/wheat_card.png"
+const GRASS_PNG := "res://assets/textures/foliage/grass_card.png"
+const TREE_LEAF_PNG := "res://assets/textures/foliage/tree_foliage_card.png"
+const BILLBOARD_SHADER_PATH := "res://scripts/world/vegetation_billboard.gdshader"
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
-uniform float alpha_scissor : hint_range(0.1, 0.9) = 0.45;
-uniform float sway_amp = 0.14;
-uniform float sway_speed = 1.65;
-uniform float roughness_val = 0.90;
+const KNOWN_TREES := ["oak_01.glb", "birch_01.glb", "pine_01.glb", "autumn_dry_01.glb"]
+const KNOWN_WHEAT := ["wheat_01.glb", "wheat_02.glb"]
+const KNOWN_SUNFLOWERS := ["sunflower_01.glb", "sunflower_02.glb"]
 
-varying vec3 v_tint;
-
-void vertex() {
-	v_tint = COLOR.rgb;
-	if (length(v_tint) < 0.05) {
-		v_tint = vec3(1.0);
-	}
-	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float h = clamp(VERTEX.y, 0.0, 2.2);
-	float gust = 0.65 + 0.35 * sin(TIME * 0.45 + wp.x * 0.035 - wp.z * 0.025);
-	float wave = sin(TIME * sway_speed + wp.x * 0.42 + wp.z * 0.31);
-	VERTEX.x += wave * sway_amp * h * gust;
-	VERTEX.z += cos(TIME * sway_speed * 0.82 + wp.z * 0.38) * sway_amp * 0.65 * h * gust;
-	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.72));
-}
-
-void fragment() {
-	vec4 tex = texture(albedo_tex, UV);
-	ALPHA = tex.a;
-	ALPHA_SCISSOR_THRESHOLD = alpha_scissor;
-	ALBEDO = clamp(tex.rgb * v_tint, vec3(0.045), vec3(0.84));
-	ROUGHNESS = roughness_val;
-	SPECULAR = 0.12;
-	BACKLIGHT = ALBEDO * 0.22;
-}
-"""
-
-static var _shader: Shader
+static var _billboard_shader: Shader
 static var _cache_meshes: Dictionary = {}
 static var _cache_mats: Dictionary = {}
+static var _cache_trees: Array = []
+static var _trees_loaded := false
 
 
-static func _get_shader() -> Shader:
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = ALPHA_CARD_SHADER
-	return _shader
+static func _get_billboard_shader() -> Shader:
+	if _billboard_shader == null:
+		if ResourceLoader.exists(BILLBOARD_SHADER_PATH):
+			_billboard_shader = load(BILLBOARD_SHADER_PATH) as Shader
+	return _billboard_shader
 
 
-## Scan a folder for external .glb/.gltf files matching an optional prefix.
-static func discover_external_meshes(dir_path: String, prefix := "") -> Array:
+## Export-safe (.pck compatible) discovery using ResourceLoader.exists() instead of raw DirAccess.
+static func discover_known_meshes(dir_path: String, filenames: Array) -> Array:
 	var out: Array = []
-	var d := DirAccess.open(dir_path)
-	if d == null:
-		return out
-	d.list_dir_begin()
-	var fn := d.get_next()
-	while fn != "":
-		if not d.current_is_dir():
-			var low := fn.to_lower()
-			if (low.ends_with(".glb") or low.ends_with(".gltf")) and (prefix == "" or low.begins_with(prefix)):
-				var full := dir_path + fn
-				if ResourceLoader.exists(full):
-					var m := _extract_mesh_from_glb(full)
-					if m != null:
-						out.append(m)
-		fn = d.get_next()
-	d.list_dir_end()
+	for fn_v in filenames:
+		var full := dir_path + str(fn_v)
+		if ResourceLoader.exists(full):
+			var m := _extract_mesh_from_glb(full)
+			if m != null:
+				out.append(m)
 	return out
 
 
@@ -97,7 +58,18 @@ static func _extract_mesh_from_glb(path: String) -> Mesh:
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()
 		if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
-			found = (n as MeshInstance3D).mesh
+			var m := (n as MeshInstance3D).mesh.duplicate() as Mesh
+			for s in range(m.get_surface_count()):
+				var sm := m.surface_get_material(s)
+				if sm is BaseMaterial3D:
+					var bm := (sm as BaseMaterial3D).duplicate() as BaseMaterial3D
+					if bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA or bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_HASH:
+						bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+						bm.alpha_scissor_threshold = 0.42
+						bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+					bm.roughness = clampf(bm.roughness, 0.76, 0.96)
+					m.surface_set_material(s, bm)
+			found = m
 			break
 		for c in n.get_children():
 			stack.append(c)
@@ -105,154 +77,100 @@ static func _extract_mesh_from_glb(path: String) -> Mesh:
 	return found
 
 
-# ------------------------------------------------------------------ Wheat
-static func get_wheat_asset(windy := false, wet := false) -> Dictionary:
-	var ext := discover_external_meshes(CROPS_DIR, "wheat_")
+# ------------------------------------------------------------------ Wheat (Compact, Dense PNG Billboard)
+static func get_wheat_asset(_windy := false, wet := false) -> Dictionary:
+	var ext := discover_known_meshes(CROPS_DIR, KNOWN_WHEAT)
 	if not ext.is_empty():
 		return {"mesh": ext[0], "material": null, "external": true}
 	if not _cache_meshes.has("wheat"):
-		_cache_meshes["wheat"] = _build_crossed_cards_mesh(4, 0.72, 0.92, 0.10)
-		_cache_mats["wheat"] = _make_alpha_mat(_gen_wheat_texture(), 0.24 if windy else 0.14, 1.75, 0.88 if not wet else 0.65)
+		# Compact realistic wheat height (~0.56m) so tanks & soldiers are never swallowed
+		_cache_meshes["wheat"] = _build_billboard_quad_mesh(0.95, 0.56)
+		var tex: Texture2D = load(WHEAT_PNG) if ResourceLoader.exists(WHEAT_PNG) else _fallback_wheat_tex()
+		_cache_mats["wheat"] = _make_billboard_mat(tex, Color(0.48, 0.41, 0.21), 0.26, 0.014, 0.90 if not wet else 0.72)
 	return {"mesh": _cache_meshes["wheat"], "material": _cache_mats["wheat"], "external": false}
 
 
-# ------------------------------------------------------------------ Sunflower
-static func get_sunflower_asset(windy := false, wet := false) -> Dictionary:
-	var ext := discover_external_meshes(CROPS_DIR, "sunflower_")
+# ------------------------------------------------------------------ Sunflower (PNG Billboard)
+static func get_sunflower_asset(_windy := false, wet := false) -> Dictionary:
+	var ext := discover_known_meshes(CROPS_DIR, KNOWN_SUNFLOWERS)
 	if not ext.is_empty():
 		return {"mesh": ext[0], "material": null, "external": true}
 	if not _cache_meshes.has("sunflower"):
-		_cache_meshes["sunflower"] = _build_sunflower_card_mesh()
-		_cache_mats["sunflower"] = _make_alpha_mat(_gen_sunflower_texture(), 0.10 if windy else 0.055, 1.35, 0.88 if not wet else 0.65)
+		_cache_meshes["sunflower"] = _build_billboard_quad_mesh(0.68, 0.92)
+		_cache_mats["sunflower"] = _make_billboard_mat(_gen_sunflower_texture(), Color(0.26, 0.30, 0.14), 0.22, 0.012, 0.88 if not wet else 0.72)
 	return {"mesh": _cache_meshes["sunflower"], "material": _cache_mats["sunflower"], "external": false}
 
 
-# ------------------------------------------------------------------ Grass Tufts
-static func get_grass_asset(windy := false, wet := false) -> Dictionary:
-	var ext := discover_external_meshes(FOLIAGE_DIR, "grass_")
-	if not ext.is_empty():
-		return {"mesh": ext[0], "material": null, "external": true}
+# ------------------------------------------------------------------ Grass Tufts (Coherent Meadow PNG Billboard)
+static func get_grass_asset(_windy := false, wet := false) -> Dictionary:
 	if not _cache_meshes.has("grass"):
-		_cache_meshes["grass"] = _build_crossed_cards_mesh(3, 0.56, 0.44, 0.06)
-		_cache_mats["grass"] = _make_alpha_mat(_gen_grass_texture(), 0.28 if windy else 0.14, 1.85, 0.92 if not wet else 0.65)
+		_cache_meshes["grass"] = _build_billboard_quad_mesh(0.88, 0.36)
+		var tex: Texture2D = load(GRASS_PNG) if ResourceLoader.exists(GRASS_PNG) else _fallback_grass_tex()
+		_cache_mats["grass"] = _make_billboard_mat(tex, Color(0.32, 0.34, 0.18), 0.28, 0.010, 0.94 if not wet else 0.75)
 	return {"mesh": _cache_meshes["grass"], "material": _cache_mats["grass"], "external": false}
 
 
-# ------------------------------------------------------------------ External Trees
+# ------------------------------------------------------------------ External Real CC0 Trees (.pck safe!)
 static func get_external_tree_meshes() -> Array:
-	return discover_external_meshes(TREES_DIR, "")
+	if not _trees_loaded:
+		_trees_loaded = true
+		_cache_trees = discover_known_meshes(TREES_DIR, KNOWN_TREES)
+	return _cache_trees
 
 
-static func _make_alpha_mat(tex: Texture2D, sway_amp: float, sway_spd: float, rough: float) -> ShaderMaterial:
+static func _make_billboard_mat(tex: Texture2D, ground_col: Color, tilt: float, sway: float, rough: float) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = _get_shader()
+	m.shader = _get_billboard_shader()
 	m.set_shader_parameter("albedo_tex", tex)
 	m.set_shader_parameter("alpha_scissor", 0.45)
-	m.set_shader_parameter("sway_amp", sway_amp)
-	m.set_shader_parameter("sway_speed", sway_spd)
+	m.set_shader_parameter("ground_color", ground_col)
+	m.set_shader_parameter("pitch_tilt", tilt)
+	m.set_shader_parameter("sway_amp", sway)
 	m.set_shader_parameter("roughness_val", rough)
 	return m
 
 
-## Crossed, slightly curved alpha-cutout cards (zero flat solid boxes or triangles).
-static func _build_crossed_cards_mesh(card_count: int, width: float, height: float, bend: float) -> ArrayMesh:
+## Single bottom-anchored quad for BILLBOARD_FIXED_Y vertex shader (zero dark self-intersection).
+static func _build_billboard_quad_mesh(width: float, height: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var hw := width * 0.5
-	for k in range(card_count):
-		var ang := float(k) * PI / float(card_count)
-		var dir := Vector3(cos(ang), 0.0, sin(ang))
-		var perp := Vector3(-sin(ang), 0.0, cos(ang))
-		var off := perp * ((float(k % 2) - 0.5) * 0.08)
-		var p00 := -dir * hw + off
-		var p10 := dir * hw + off
-		var p01 := -dir * hw * 0.96 + off + Vector3(0.0, height * 0.5, 0.0) + perp * (bend * 0.4)
-		var p11 := dir * hw * 0.96 + off + Vector3(0.0, height * 0.5, 0.0) + perp * (bend * 0.4)
-		var p02 := -dir * hw * 0.92 + off + Vector3(0.0, height, 0.0) + perp * bend
-		var p12 := dir * hw * 0.92 + off + Vector3(0.0, height, 0.0) + perp * bend
-		for strip in [
-			[p00, Vector2(0, 1), p10, Vector2(1, 1), p11, Vector2(1, 0.5), p01, Vector2(0, 0.5)],
-			[p01, Vector2(0, 0.5), p11, Vector2(1, 0.5), p12, Vector2(1, 0), p02, Vector2(0, 0)],
-		]:
-			st.set_normal(Vector3.UP)
-			st.set_uv(strip[1]); st.add_vertex(strip[0])
-			st.set_uv(strip[3]); st.add_vertex(strip[2])
-			st.set_uv(strip[5]); st.add_vertex(strip[4])
-			st.set_uv(strip[1]); st.add_vertex(strip[0])
-			st.set_uv(strip[5]); st.add_vertex(strip[4])
-			st.set_uv(strip[7]); st.add_vertex(strip[6])
+	var p0 := Vector3(-hw, 0.0, 0.0)
+	var p1 := Vector3(hw, 0.0, 0.0)
+	var p2 := Vector3(hw, height, 0.0)
+	var p3 := Vector3(-hw, height, 0.0)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(0, 1)); st.add_vertex(p0)
+	st.set_uv(Vector2(1, 1)); st.add_vertex(p1)
+	st.set_uv(Vector2(1, 0)); st.add_vertex(p2)
+	st.set_uv(Vector2(0, 1)); st.add_vertex(p0)
+	st.set_uv(Vector2(1, 0)); st.add_vertex(p2)
+	st.set_uv(Vector2(0, 0)); st.add_vertex(p3)
 	return st.commit()
 
 
-## Sunflower card cluster: 2 crossed stalk+leaf cards + 1 sun-facing flower head card angled toward +X (sun).
-static func _build_sunflower_card_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hw := 0.34
-	var h := 1.05
-	for ang in [0.0, PI * 0.5]:
-		var dir := Vector3(cos(ang), 0.0, sin(ang))
-		var p0 := -dir * hw
-		var p1 := dir * hw
-		var p2 := dir * hw + Vector3(0.0, h, 0.0)
-		var p3 := -dir * hw + Vector3(0.0, h, 0.0)
-		st.set_normal(Vector3.UP)
-		st.set_uv(Vector2(0, 1)); st.add_vertex(p0)
-		st.set_uv(Vector2(1, 1)); st.add_vertex(p1)
-		st.set_uv(Vector2(1, 0)); st.add_vertex(p2)
-		st.set_uv(Vector2(0, 1)); st.add_vertex(p0)
-		st.set_uv(Vector2(1, 0)); st.add_vertex(p2)
-		st.set_uv(Vector2(0, 0)); st.add_vertex(p3)
-	return st.commit()
-
-
-## Procedural 256x256 transparent PNG texture: dense golden wheat stalks & bearded grain ears.
-static func _gen_wheat_texture() -> ImageTexture:
-	var w := 256
-	var h := 256
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 194155
-	for _s in range(42):
-		var bx := rng.randf_range(16.0, w - 16.0)
-		var top_y := rng.randf_range(12.0, 58.0)
-		var bend := rng.randf_range(-28.0, 28.0)
-		var thick := rng.randf_range(1.6, 2.8)
-		var base_c := Color(0.28, 0.25, 0.11, 1.0)
-		var tip_c := Color(0.76, 0.64, 0.28, 1.0).lerp(Color(0.68, 0.56, 0.24, 1.0), rng.randf())
-		for py in range(int(top_y), h):
-			var t := float(h - py) / maxf(1.0, float(h - top_y))  # 0 at root, 1 at tip
-			var cx := bx + bend * t * t
-			var rad := thick * (1.0 - 0.35 * t)
-			# Thick golden wheat ear at upper 28% of stalk
-			if t > 0.70:
-				var et := (t - 0.70) / 0.30
-				rad = 4.5 * sin(et * PI) + 1.5
-			var col := base_c.lerp(tip_c, clampf(t * 1.15, 0.0, 1.0))
-			if t > 0.72 and int(py) % 4 == 0:
-				col = col.darkened(0.16)
-			for dx in range(int(-rad - 1), int(rad + 2)):
-				var px := int(round(cx)) + dx
-				if px >= 0 and px < w and absf(float(dx)) <= rad:
-					img.set_pixel(px, py, col)
-	img.generate_mipmaps()
+static func _fallback_wheat_tex() -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.75, 0.65, 0.30, 1.0))
 	return ImageTexture.create_from_image(img)
 
 
-## Procedural 256x256 transparent PNG texture: tall sunflower stalk, broad serrated leaves, dark seed disc & golden petals.
+static func _fallback_grass_tex() -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.36, 0.40, 0.20, 1.0))
+	return ImageTexture.create_from_image(img)
+
+
 static func _gen_sunflower_texture() -> ImageTexture:
 	var w := 256
 	var h := 256
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	# Central stalk
+	img.fill(Color(0.28, 0.34, 0.14, 0.0))
 	for py in range(62, h):
 		var cx := 128 + int(sin(float(py) * 0.025) * 4.0)
-		var col := Color(0.24, 0.34, 0.13, 1.0).lerp(Color(0.16, 0.24, 0.09, 1.0), float(py) / float(h))
+		var col := Color(0.28, 0.38, 0.15, 1.0)
 		for dx in range(-4, 5):
 			img.set_pixel(cx + dx, py, col)
-	# Broad leaves along the stalk
 	for leaf in [[124, 130, -1, 54, 24], [132, 158, 1, 56, 26], [124, 194, -1, 48, 22], [132, 218, 1, 44, 20]]:
 		var lx: int = leaf[0]; var ly: int = leaf[1]; var dir: int = leaf[2]; var lw: int = leaf[3]; var lh: int = leaf[4]
 		for dy in range(-lh, lh + 1):
@@ -263,9 +181,7 @@ static func _gen_sunflower_texture() -> ImageTexture:
 					var px := lx + dir * dx
 					var py := ly + dy + int(u * u * 16.0)
 					if px >= 0 and px < w and py >= 0 and py < h:
-						var lc := Color(0.22, 0.34, 0.12, 1.0).lerp(Color(0.30, 0.42, 0.16, 1.0), u)
-						img.set_pixel(px, py, lc)
-	# Golden petals radiating around flower head at (128, 56)
+						img.set_pixel(px, py, Color(0.26, 0.38, 0.14, 1.0))
 	var fc := Vector2(128.0, 56.0)
 	for py in range(4, 112):
 		for px in range(74, 182):
@@ -274,41 +190,9 @@ static func _gen_sunflower_texture() -> ImageTexture:
 			var ang := atan2(d.y, d.x)
 			var petal_r := 40.0 + 11.0 * pow(absf(sin(ang * 9.0)), 0.7)
 			if dist < 21.0:
-				# Textured dark brown seed center
-				var seed_n := fposmod(sin(float(px) * 12.9 + float(py) * 78.2) * 43758.5, 1.0)
-				img.set_pixel(px, py, Color(0.16, 0.10, 0.05, 1.0).lightened(seed_n * 0.08))
+				img.set_pixel(px, py, Color(0.18, 0.11, 0.05, 1.0))
 			elif dist < petal_r:
-				var pt := (dist - 21.0) / maxf(1.0, petal_r - 21.0)
-				var pc := Color(0.78, 0.56, 0.08, 1.0).lerp(Color(0.86, 0.72, 0.14, 1.0), pt)
-				img.set_pixel(px, py, pc)
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
-
-## Procedural 256x256 transparent PNG texture: fine organic wild grass blades (olive/dry/moss).
-static func _gen_grass_texture() -> ImageTexture:
-	var w := 256
-	var h := 256
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 194177
-	for _b in range(56):
-		var bx := rng.randf_range(12.0, w - 12.0)
-		var top_y := rng.randf_range(14.0, 128.0)
-		var bend := rng.randf_range(-42.0, 42.0)
-		var thick := rng.randf_range(1.6, 3.2)
-		var root_c := Color(0.14, 0.17, 0.08, 1.0)
-		var tip_c := Color(0.46, 0.44, 0.22, 1.0).lerp(Color(0.28, 0.35, 0.16, 1.0), rng.randf())
-		for py in range(int(top_y), h):
-			var t := float(h - py) / maxf(1.0, float(h - top_y))
-			var cx := bx + bend * t * t
-			var rad := maxf(0.6, thick * (1.0 - t * 0.88))
-			var col := root_c.lerp(tip_c, t)
-			for dx in range(int(-rad - 1), int(rad + 2)):
-				var px := int(round(cx)) + dx
-				if px >= 0 and px < w and absf(float(dx)) <= rad:
-					img.set_pixel(px, py, col)
+				img.set_pixel(px, py, Color(0.84, 0.66, 0.12, 1.0))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
@@ -316,12 +200,12 @@ static func _gen_grass_texture() -> ImageTexture:
 # ------------------------------------------------------------------ Spatial Exclusion Mask
 class ExclusionMask:
 	extends RefCounted
-	## Fast spatial grid of building footprints, structure OBBs (+margin), roads & trenches.
+	## Fast spatial grid of building footprints, structure OBBs (+margin), roads, trenches & vehicles.
 	const CELL := 8.0
 	var _rects_by_cell: Dictionary = {}
 	var _terrain = null
 
-	func build_from_world(terrain, structures = null, margin := 0.65) -> void:
+	func build_from_world(terrain, structures = null, margin := 0.75) -> void:
 		_terrain = terrain
 		_rects_by_cell.clear()
 		if structures == null:
@@ -334,6 +218,9 @@ class ExclusionMask:
 				var s: Vector3 = p["s"]
 				var r := Rect2(c.x - s.x * 0.5 - margin, c.z - s.z * 0.5 - margin, s.x + margin * 2.0, s.z + margin * 2.0)
 				_insert_rect(r)
+
+	func add_vehicle_rect(pos: Vector3, half_w: float = 2.4, half_l: float = 3.6) -> void:
+		_insert_rect(Rect2(pos.x - half_w, pos.z - half_l, half_w * 2.0, half_l * 2.0))
 
 	func _insert_rect(r: Rect2) -> void:
 		var x0 := int(floor(r.position.x / CELL))
@@ -348,16 +235,14 @@ class ExclusionMask:
 				(_rects_by_cell[key] as Array).append(r)
 
 	func is_blocked(x: float, z: float) -> bool:
-		# 1. Buildings, interiors, doorsteps, walls & fixed props (OBB + 0.65m safety margin)
 		var key := Vector2i(int(floor(x / CELL)), int(floor(z / CELL)))
 		if _rects_by_cell.has(key):
 			var pt := Vector2(x, z)
 			for r in (_rects_by_cell[key] as Array):
 				if (r as Rect2).has_point(pt):
 					return true
-		# 2. Roads, trenches, blueprint urban pads & steep rock cliffs
 		if _terrain != null:
-			if _terrain.road_net != null and _terrain.road_net.road_weight(x, z) > 0.16:
+			if _terrain.road_net != null and _terrain.road_net.road_weight(x, z) > 0.14:
 				return true
 			if _terrain.has_method("is_rock_cliff") and _terrain.is_rock_cliff(x, z):
 				return true

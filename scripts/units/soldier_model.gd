@@ -1487,12 +1487,17 @@ func _from_ragdoll() -> void:
 		var pb: Basis = G[par] if par >= 0 else Basis()
 		_rd_q[i] = Quaternion((pb.transposed() * (G[i] as Basis)).orthonormalized())
 	_rd_q[JAW] = Quaternion(Basis(Vector3.RIGHT, 0.25))
-	# Pelvis bone position: the ragdoll pelvis particle sits at the bone.
-	_rd_pelvis = P[Ragdoll.PELVIS]
+	# Clamp pelvis offset so vertices weighted to Root never stretch into a brown ribbon on death
+	_rd_pelvis = Vector3(
+		clampf(P[Ragdoll.PELVIS].x, -0.35, 0.35),
+		clampf(P[Ragdoll.PELVIS].y, 0.06, 0.38),
+		clampf(P[Ragdoll.PELVIS].z, -0.35, 0.35)
+	)
 	if gun_mi != null and gun_mi.visible:
-		# Still holding the weapon while the body falls (wounded): keep it with the right hand.
+		# Keep weapon cleanly attached without non-uniform scale or extreme stretch
 		var hand := P[Ragdoll.HA_R]
-		_gun_xf = Transform3D(G[FA_R] as Basis, hand)
+		var gb: Basis = (G[FA_R] as Basis).orthonormalized()
+		_gun_xf = Transform3D(gb, hand.clamp(Vector3(-0.8, 0.03, -0.8), Vector3(0.8, 0.6, 0.8)))
 		gun_mi.transform = _gun_xf
 
 
