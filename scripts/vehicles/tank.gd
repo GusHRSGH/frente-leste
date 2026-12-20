@@ -119,6 +119,7 @@ var ring_mat: StandardMaterial3D
 var engine_sound: AudioStreamPlayer3D
 var fire_fx: Node3D
 var smoke_fx: Node3D
+var _track_dist := 0.0
 
 
 func setup(b, t: int, k: String, d: Dictionary, f: Dictionary, num: int, pos: Vector3, crew_names: Array) -> void:
@@ -2054,6 +2055,12 @@ func _update_visuals(_delta: float) -> void:
 	_sync_turret_shape()
 	model.set_aim(turret_yaw, gun_pitch)
 	model.tick(_delta, speed if state == "active" else 0.0)
+	if state == "active" and absf(speed) > 0.25 and battle != null and battle.battle_scars != null:
+		_track_dist += absf(speed) * _delta
+		if _track_dist >= BattleScarsConfig.TRACK_STAMP_SPACING_M:
+			_track_dist = 0.0
+			var fwd := Vector3(-sin(heading), 0.0, -cos(heading))
+			battle.battle_scars.stamp_track(global_position, fwd, float(def.get("width", 2.2)) * 0.44)
 	var cdr_alive: bool = _crew_at("commander") != null and _crew_at("commander")["home"] == "commander"
 	if state == "active":
 		model.set_hatch_open(not buttoned, cdr_alive)

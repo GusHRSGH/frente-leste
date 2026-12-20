@@ -1819,6 +1819,13 @@ func _die(killer) -> void:
 	if _move_speed > 0.3 and not was_down:
 		vel = facing * minf(_move_speed, 4.0)
 	model.fall(_hit_region, _hit_dir, _hit_blast, true, vel)
+	if battle != null and battle.terrain != null:
+		global_position.y = battle.terrain.height_at(global_position.x, global_position.z)
+		var sn: Vector3 = battle.terrain.normal_at(global_position.x, global_position.z)
+		if sn.y > 0.4:
+			pivot.basis = Basis(Quaternion(Vector3.UP, sn)) * pivot.basis
+	if battle != null and battle.battle_scars != null:
+		battle.battle_scars.stamp_blood(global_position)
 	battle.on_soldier_died(self, killer)
 	_update_visuals()
 

@@ -207,7 +207,10 @@ func _puff_breath() -> StandardMaterial3D:
 	return _breath_mat
 
 
-func explosion(p: Vector3) -> void:
+func explosion(p: Vector3, caliber: String = "artillery") -> void:
+	var par := get_parent()
+	if par != null and "battle_scars" in par and par.battle_scars != null:
+		par.battle_scars.stamp_crater(p, caliber)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.7, 0.35)
 	light.light_energy = 8.0

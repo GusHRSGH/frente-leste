@@ -63,6 +63,9 @@ uniform sampler2D tex_grass : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_road : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_mud : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_rubble : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_scars : filter_linear, repeat_disable;
+uniform sampler2D tex_blood_wet : filter_linear, repeat_disable;
+uniform float map_half = 150.0;
 uniform float wet = 0.0;
 varying vec3 wpos;
 void vertex() {
@@ -81,9 +84,26 @@ void fragment() {
 	vec3 vc = COLOR.rgb;
 	vec3 col = mix(vc, vc * (tex * 1.85), 0.72);
 	col = mix(col, tex * 0.85, clamp(UV.x * 0.35 + UV2.x * 0.45, 0.0, 0.6));
+
+	// Dynamic battlefield scars splatmap (R=churned earth/splash, G=scorched core, B=tracks, A=blood)
+	vec2 scar_uv = clamp((wpos.xz + vec2(map_half)) / max(1.0, map_half * 2.0), vec2(0.0), vec2(1.0));
+	vec4 sc = texture(tex_scars, scar_uv);
+	float b_wet = texture(tex_blood_wet, scar_uv).r;
+	// 1. Parallel vehicle tracks (B): distinct dark dirt ruts with intact grass center strip
+	col = mix(col, vec3(0.17, 0.13, 0.09) * (0.75 + m.r * 0.5), clamp(sc.b * 0.92, 0.0, 0.92));
+	// 2. Churned earth & irregular radial crater splash (R)
+	col = mix(col, vec3(0.14, 0.10, 0.07) * (0.70 + m.r * 0.6), clamp(sc.r * 0.95, 0.0, 0.95));
+	// 3. Dark scorched crater center & shrapnel gashes (G)
+	col = mix(col, vec3(0.035, 0.026, 0.020), clamp(sc.g * 0.94, 0.0, 0.94));
+	// 4. Organic dark burgundy blood pools (A) drying from glossy fresh -> matte dark dried
+	vec3 blood_col = mix(vec3(0.11, 0.022, 0.020), vec3(0.28, 0.030, 0.028), b_wet);
+	col = mix(col, blood_col, clamp(sc.a * 1.15, 0.0, 0.94));
+
 	ALBEDO = col * mix(1.0, 0.85, wet);
-	ROUGHNESS = mix(0.95, 0.55, wet);
-	SPECULAR = mix(0.15, 0.6, wet);
+	float blood_rough = mix(0.86, 0.24, b_wet);
+	float base_rough = mix(0.95, 0.55, wet);
+	ROUGHNESS = mix(base_rough, blood_rough, clamp(sc.a * 1.2, 0.0, 1.0));
+	SPECULAR = mix(mix(0.15, 0.6, wet), mix(0.18, 0.68, b_wet), clamp(sc.a * 1.2, 0.0, 1.0));
 }
 """
 
@@ -454,6 +474,60 @@ func build(parent: Node3D) -> void:
 		_build_blueprint_features(parent)
 
 
+## Returns exact terrain surface normal at (x, z) for aligning fallen soldiers & props to crater slopes.
+func normal_at(x: float, z: float) -> Vector3:
+	var e := maxf(STEP, 1.0)
+	var hl := height_at(x - e, z)
+	var hr := height_at(x + e, z)
+	var hd := height_at(x, z - e)
+	var hu := height_at(x, z + e)
+	return Vector3(hl - hr, 2.0 * e, hd - hu).normalized()
+
+
+## Dynamically excavates a crater with an irregular raised rim in heights[], updates HeightMapShape3D,
+## and rebuilds only the affected terrain chunks (recalculating smooth local normals for shadows).
+func deform_crater(wx: float, wz: float, rad: float, depth: float, rim_h: float, phase: float) -> void:
+	if heights.is_empty():
+		return
+	var reach := rad * 1.55
+	var ix0 := clampi(floori((wx - reach + HALF) / STEP), 1, N - 2)
+	var ix1 := clampi(ceili((wx + reach + HALF) / STEP), 1, N - 2)
+	var iz0 := clampi(floori((wz - reach + HALF) / STEP), 1, N - 2)
+	var iz1 := clampi(ceili((wz + reach + HALF) / STEP), 1, N - 2)
+	for iz in range(iz0, iz1 + 1):
+		var pz := iz * STEP - HALF
+		var dz := pz - wz
+		for ix in range(ix0, ix1 + 1):
+			var px := ix * STEP - HALF
+			var dx := px - wx
+			var dist := sqrt(dx * dx + dz * dz)
+			if dist > reach:
+				continue
+			var ang := atan2(dz, dx)
+			var jag := 1.0 + sin(ang * 5.0 + phase) * 0.14 + cos(ang * 8.0 - phase * 1.2) * 0.10
+			var nd := dist / maxf(0.25, rad * jag)
+			var idx_i := iz * N + ix
+			if nd < 1.0:
+				# Deep concave bowl
+				var bowl := (1.0 - nd * nd)
+				heights[idx_i] -= depth * bowl
+			elif nd < 1.45:
+				# Irregular raised lip around the crater rim
+				var rt := (nd - 1.0) / 0.45
+				var lip := sin(rt * PI) * rim_h * (0.75 + 0.35 * sin(ang * 3.0 + phase))
+				heights[idx_i] += lip
+
+	if _hm != null:
+		_hm.map_data = heights
+	var cx0 := maxi(0, (ix0 - 1) / CHUNK)
+	var cx1 := mini(ceili(float(N - 1) / CHUNK) - 1, (ix1 + 1) / CHUNK)
+	var cz0 := maxi(0, (iz0 - 1) / CHUNK)
+	var cz1 := mini(ceili(float(N - 1) / CHUNK) - 1, (iz1 + 1) / CHUNK)
+	for cz in range(cz0, cz1 + 1):
+		for cx in range(cx0, cx1 + 1):
+			_build_chunk(Vector2i(cx, cz))
+
+
 func _build_blueprint_features(parent: Node3D) -> void:
 	var root := Node3D.new()
 	root.name = "BlueprintFeatures"
@@ -701,7 +775,7 @@ func _build_chunk(k: Vector2i) -> void:
 			var hr := heights[i + 1] if ix < N - 1 else heights[i]
 			var hd := heights[i - N] if iz > 0 else heights[i]
 			var hu := heights[i + N] if iz < N - 1 else heights[i]
-			norms[j] = Vector3(hl - hr, 2.0, hd - hu).normalized()
+			norms[j] = Vector3(hl - hr, 2.0 * STEP, hd - hu).normalized()
 	idx.resize((w - 1) * (d - 1) * 6)
 	var n := 0
 	for iz in range(d - 1):

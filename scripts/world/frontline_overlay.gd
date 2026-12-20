@@ -14,6 +14,7 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
 uniform sampler2D influence_tex : filter_linear, repeat_disable;
 uniform float threshold = 0.24;
 uniform float tint_alpha = 0.20;
+uniform float zoom_fade = 1.0;
 uniform float border_px = 2.2;
 uniform vec3 col_blue = vec3(0.36, 0.62, 0.96);
 uniform vec3 col_red = vec3(0.92, 0.44, 0.26);
@@ -45,7 +46,7 @@ void fragment() {
 
 	vec3 rgb = mix(side_col, vec3(0.97, 0.98, 1.0), white_line * 0.88);
 	float a = inside * (tint_alpha + inner_glow * 0.24) + white_line * 0.86;
-	a = clamp(a * pulse, 0.0, 0.95);
+	a = clamp(a * pulse * zoom_fade, 0.0, 0.95);
 
 	ALBEDO = rgb;
 	ALPHA = a;
@@ -143,6 +144,10 @@ func setup(b, half_size: float) -> void:
 	_recompute_targets()
 	for i in range(n):
 		_cur[i] = _tgt[i]
+	# Zoom-based visual LOD: full crisp frontline at strategic zoom-out, subtle/clear at tactical close-up
+	if _mat != null and battle.camera_rig != null:
+		var zf := clampf((float(battle.camera_rig.distance) - 85.0) / 140.0, 0.0, 1.0)
+		_mat.set_shader_parameter("zoom_fade", zf)
 	_upload_texture()
 	_initialized = true
 
@@ -160,6 +165,10 @@ func _process(delta: float) -> void:
 	var n := _res * _res
 	for i in range(n):
 		_cur[i] = lerpf(_cur[i], _tgt[i], k)
+	# Zoom-based visual LOD: full crisp frontline at strategic zoom-out, subtle/clear at tactical close-up
+	if _mat != null and battle.camera_rig != null:
+		var zf := clampf((float(battle.camera_rig.distance) - 85.0) / 140.0, 0.0, 1.0)
+		_mat.set_shader_parameter("zoom_fade", zf)
 	_upload_texture()
 
 

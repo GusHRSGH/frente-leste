@@ -35,6 +35,7 @@ const FACTION_IDS := ["germany", "soviet"]
 var grid
 var vgrid  # tanks: obstacles grown by half a hull width, woods and steep slopes closed
 var cover
+var battle_scars: BattleScars
 var terrain
 var squad_count := 3  # the player's squads
 ## Squads per side (the enemy gets one more on hard).
@@ -239,6 +240,11 @@ func _ready() -> void:
 	terrain.configure(map_def)
 	terrain.generate(1941 if not map_def.has("seed") else map_seed)
 	terrain.build(world_root)
+	battle_scars = BattleScars.new()
+	world_root.add_child(battle_scars)
+	battle_scars.setup(terrain)
+	if OS.get_cmdline_user_args().has("--test-scars"):
+		call_deferred("_seed_scars_showcase")
 	var nav_cell := 2.5 if MAP_HALF > 650.0 else (2.0 if MAP_HALF > 350.0 else 1.0)
 	grid = NavGrid.new(MAP_HALF, nav_cell)
 	Village.new().build(world_root, grid, terrain)
@@ -2616,3 +2622,31 @@ func _order_grenade(pos: Vector2) -> void:
 		return
 	if not best.start_throw(point, true):
 		log_event("%s has no clear throw" % best.display_name)
+
+func _seed_scars_showcase() -> void:
+	if battle_scars == null:
+		return
+	var cx := -128.0
+	var cz := -48.0
+	# Parallel vehicle track lines crossing the sunlit grassy field
+	for i in range(65):
+		var t := float(i) / 64.0
+		var p1 := Vector3(cx + lerpf(-22.0, 24.0, t), 0.0, cz + lerpf(-16.0, 14.0, t))
+		battle_scars.stamp_track(p1, Vector3(46.0, 0.0, 30.0).normalized(), 1.05, 0.88)
+		var p2 := Vector3(cx + lerpf(-20.0, 22.0, t), 0.0, cz + lerpf(15.0, -13.0, t))
+		battle_scars.stamp_track(p2, Vector3(42.0, 0.0, -28.0).normalized(), 1.05, 0.80)
+	# Irregular craters of varying calibers (including craters interrupting the vehicle tracks!)
+	battle_scars.stamp_crater(Vector3(cx - 10.0, 0.0, cz - 8.5), "artillery", 3.4)
+	battle_scars.stamp_crater(Vector3(cx + 0.5, 0.0, cz + 0.5), "artillery", 3.6)
+	battle_scars.stamp_crater(Vector3(cx + 10.5, 0.0, cz - 5.5), "tank_he", 2.9)
+	battle_scars.stamp_crater(Vector3(cx - 11.5, 0.0, cz + 8.5), "mortar", 2.6)
+	battle_scars.stamp_crater(Vector3(cx + 9.0, 0.0, cz + 9.5), "artillery", 3.2)
+	battle_scars.stamp_crater(Vector3(cx + 3.0, 0.0, cz - 10.5), "mortar", 2.2)
+	# Blood pools & aligned casualties on flat ground and inside a crater
+	var pts := [Vector3(cx - 1.5, 0.0, cz - 4.2), Vector3(cx + 5.5, 0.0, cz - 1.2), Vector3(cx + 10.5, 0.0, cz - 5.5), Vector3(cx - 7.5, 0.0, cz + 4.5)]
+	for bp in pts:
+		battle_scars.stamp_blood(bp, 0.80)
+	for i in range(mini(4, soldiers.size())):
+		var s = soldiers[i]
+		s.global_position = Vector3(pts[i].x, terrain.height_at(pts[i].x, pts[i].z), pts[i].z)
+		s._die(null)
