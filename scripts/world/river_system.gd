@@ -243,6 +243,9 @@ func build_visuals(parent: Node3D) -> void:
 	water_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water_mi)
 
+	# 1b. Dense shoreline reeds, river rocks & bank tufts along both riverbanks (Print 4 aesthetic)
+	_build_bank_reeds_and_rocks()
+
 	# 2. Detailed timber & stone bridges (plank deck, wheel runners, open post-and-rail parapet, piers & abutments)
 	var deck_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.92, 0.85, 0.75), 0.45)
 	var pier_mat := MaterialLibrary.get_triplanar_material("concrete", Color(0.84, 0.82, 0.78), 0.38)
@@ -492,3 +495,130 @@ func _tangent_at_z(target_z: float) -> Vector2:
 		if (a.y <= target_z and b.y >= target_z) or (b.y <= target_z and a.y >= target_z):
 			return (b - a).normalized()
 	return Vector2(0, 1)
+
+
+## Populates both riverbanks with GPU-instanced green reeds/cattails and wet river rocks (skipping bridges & fords).
+func _build_bank_reeds_and_rocks() -> void:
+	if points.size() < 2 or _terrain_ref == null:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41897
+	var reed_xfs: Array = []
+	var reed_cols: Array = []
+	var rock_xfs: Array = []
+	var rock_cols: Array = []
+
+	for i in range(points.size() - 1):
+		var a := points[i]
+		var b := points[i + 1]
+		var seg_len := a.distance_to(b)
+		if seg_len < 0.2:
+			continue
+		var tan := (b - a) / seg_len
+		var perp := Vector2(-tan.y, tan.x)
+		var steps := maxi(1, int(floor(seg_len / 2.2)))
+		for s in range(steps):
+			var p := a.lerp(b, (float(s) + rng.randf_range(0.15, 0.85)) / float(steps))
+			# Skip near bridges or fords so crossings stay clean
+			var near_cross := false
+			for br in bridges:
+				if p.distance_to(br["pos"] as Vector2) < float(br["half_w"]) + 5.5:
+					near_cross = true; break
+			if near_cross:
+				continue
+			for fd in fords:
+				if p.distance_to(fd["pos"] as Vector2) < float(fd["radius"]) + 3.0:
+					near_cross = true; break
+			if near_cross:
+				continue
+
+			for side_v in [-1.0, 1.0]:
+				var side: float = float(side_v)
+				# Dense green reed clumps hugging the waterline & wet bank (Print 4 aesthetic)
+				var n_reeds := rng.randi_range(3, 5)
+				for _r in range(n_reeds):
+					var off := half_width + rng.randf_range(-0.4, 2.4)
+					var rp := p + perp * (side * off) + tan * rng.randf_range(-1.1, 1.1)
+					var ry: float = _terrain_ref.height_at(rp.x, rp.y)
+					if ry < water_y - 1.0 or ry > water_y + 5.0:
+						continue
+					var sc := rng.randf_range(1.15, 2.25)
+					var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.95, 1.55), sc)), Vector3(rp.x, maxf(ry, water_y - 0.12) - 0.06, rp.y))
+					reed_xfs.append(xf)
+					var g_tint := rng.randf_range(0.82, 1.24)
+					reed_cols.append(Color(0.20 * g_tint, 0.42 * g_tint, 0.15 * g_tint))
+
+				# Wet grey-brown river stones along the slope
+				if rng.randf() < 0.72:
+					var roff := half_width + rng.randf_range(-0.3, 2.2)
+					var rkp := p + perp * (side * roff) + tan * rng.randf_range(-0.9, 0.9)
+					var rky: float = _terrain_ref.height_at(rkp.x, rkp.y)
+					if rky >= water_y - 0.9 and rky <= water_y + 5.0:
+						var rsx := rng.randf_range(0.55, 1.35)
+						var rsy := rng.randf_range(0.32, 0.78)
+						var rsz := rng.randf_range(0.50, 1.25)
+						var rxf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(rsx, rsy, rsz)), Vector3(rkp.x, maxf(rky, water_y - 0.10) - 0.10, rkp.y))
+						rock_xfs.append(rxf)
+						var st_v := rng.randf_range(0.34, 0.56)
+						rock_cols.append(Color(st_v, st_v * 0.98, st_v * 0.94))
+
+	if not reed_xfs.is_empty():
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for bi in range(7):
+			var ang := float(bi) * (TAU / 7.0) + 0.18
+			var dir := Vector3(cos(ang), 0.0, sin(ang))
+			var lean := dir * 0.22
+			var perp3 := Vector3(-dir.z, 0.0, dir.x) * 0.045
+			var h := 0.92 + float(bi % 3) * 0.22
+			var b0 := dir * 0.08 - perp3
+			var b1 := dir * 0.08 + perp3
+			var tip := dir * 0.08 + lean + Vector3(0.0, h, 0.0)
+			st.set_normal(Vector3.UP); st.add_vertex(b0)
+			st.set_normal(Vector3.UP); st.add_vertex(b1)
+			st.set_normal(Vector3.UP); st.add_vertex(tip)
+		var reed_mesh := st.commit()
+		var rmat := StandardMaterial3D.new()
+		rmat.vertex_color_use_as_albedo = true
+		rmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		rmat.roughness = 0.86
+		var rmm := MultiMesh.new()
+		rmm.transform_format = MultiMesh.TRANSFORM_3D
+		rmm.use_colors = true
+		rmm.mesh = reed_mesh
+		rmm.instance_count = reed_xfs.size()
+		for k in range(reed_xfs.size()):
+			rmm.set_instance_transform(k, reed_xfs[k])
+			rmm.set_instance_color(k, reed_cols[k])
+		var rmi := MultiMeshInstance3D.new()
+		rmi.name = "RiverBankReeds"
+		rmi.multimesh = rmm
+		rmi.material_override = rmat
+		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rmi.visibility_range_end = 220.0
+		add_child(rmi)
+
+	if not rock_xfs.is_empty():
+		var rock_mesh := SphereMesh.new()
+		rock_mesh.radius = 0.55
+		rock_mesh.height = 0.72
+		rock_mesh.radial_segments = 7
+		rock_mesh.rings = 4
+		var rkmat := StandardMaterial3D.new()
+		rkmat.vertex_color_use_as_albedo = true
+		rkmat.roughness = 0.82
+		var rkmm := MultiMesh.new()
+		rkmm.transform_format = MultiMesh.TRANSFORM_3D
+		rkmm.use_colors = true
+		rkmm.mesh = rock_mesh
+		rkmm.instance_count = rock_xfs.size()
+		for k in range(rock_xfs.size()):
+			rkmm.set_instance_transform(k, rock_xfs[k])
+			rkmm.set_instance_color(k, rock_cols[k])
+		var rkmi := MultiMeshInstance3D.new()
+		rkmi.name = "RiverBankRocks"
+		rkmi.multimesh = rkmm
+		rkmi.material_override = rkmat
+		rkmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rkmi.visibility_range_end = 220.0
+		add_child(rkmi)

@@ -69,6 +69,8 @@ var LANES: Array = [-45.0, 0.0, 45.0]
 var fx
 var sound
 var hud
+var sandbox_ctrl: SandboxController = null
+var is_sandbox := false
 var camera_rig
 var driver: TankDriver  # direct control of one of our tanks
 var support: Support  # off-map fire support
@@ -143,6 +145,7 @@ func _ready() -> void:
 		map_id = str(b.get("map", "village300"))
 		map_seed = int(b.get("seed", -1))
 		mode = str(b.get("mode", "skirmish"))
+		is_sandbox = (bool(b.get("sandbox", false)) or mode == "sandbox") and not background
 		if background:
 			# Behind the menu: always the small, quick battle.
 			map_id = "village300"
@@ -156,6 +159,9 @@ func _ready() -> void:
 		if a == "--autobattle":
 			autobattle = true
 			headless_test = true
+		elif a == "--sandbox":
+			is_sandbox = true
+			mode = "sandbox"
 		elif a.begins_with("--difficulty="):
 			difficulty = clampi(int(a.get_slice("=", 1)), 0, 2)
 		elif a == "--spectator":
@@ -380,21 +386,28 @@ func _ready() -> void:
 		ready_done = true
 		_armor_test()
 		return
-	_spawn_team(0)
-	_spawn_team(1)
-	if not no_tanks:
-		_spawn_tanks(0)
-		_spawn_tanks(1)
-	for sq in range(team_squads[1 - player_team]):
-		var enemy_ai = Commander.new(self, 1 - player_team, sq)
-		if not autobattle:
-			enemy_ai.timer = 10.0 + sq * 4.0  # the enemy waits a little before moving out
-		enemy_ai.think_interval = [4.5, 3.0, 2.2][difficulty]
-		enemy_ai.flank_interval = [16.0, 10.0, 7.0][difficulty]
-		commanders.append(enemy_ai)
-	if autobattle:
-		for sq in range(team_squads[player_team]):
-			commanders.append(Commander.new(self, player_team, sq))
+	if is_sandbox:
+		camera_rig.position = Vector3(0.0, 0.0, 0.0)
+		team_squads = [0, 0]
+		sandbox_ctrl = SandboxController.new()
+		add_child(sandbox_ctrl)
+		sandbox_ctrl.setup(self)
+	else:
+		_spawn_team(0)
+		_spawn_team(1)
+		if not no_tanks:
+			_spawn_tanks(0)
+			_spawn_tanks(1)
+		for sq in range(team_squads[1 - player_team]):
+			var enemy_ai = Commander.new(self, 1 - player_team, sq)
+			if not autobattle:
+				enemy_ai.timer = 10.0 + sq * 4.0  # the enemy waits a little before moving out
+			enemy_ai.think_interval = [4.5, 3.0, 2.2][difficulty]
+			enemy_ai.flank_interval = [16.0, 10.0, 7.0][difficulty]
+			commanders.append(enemy_ai)
+		if autobattle:
+			for sq in range(team_squads[player_team]):
+				commanders.append(Commander.new(self, player_team, sq))
 	_apply_difficulty()
 	if mode == "capture":
 		capture = Capture.new()
@@ -516,6 +529,64 @@ func spawn_squad(team: int, slots: Array, at: Vector3, label: String) -> int:
 		if capture != null:
 			capture.plan.call_deferred(team)
 	return sq
+
+
+## Sandbox spawner: places a custom infantry squad directly at world position `at`.
+func spawn_sandbox_squad(team: int, unit_id: String, at: Vector3) -> int:
+	var f: Dictionary = factions[FACTION_IDS[team]]
+	var base_slots: Array = f.get("squad", [])
+	var slots: Array = []
+	var label := "Rifle Squad"
+	if unit_id == "smg_sq":
+		label = "SMG Squad"
+		var w := "mp40" if team == 0 else "ppsh"
+		for i in range(5):
+			slots.append({"role": "submachine", "rank": "NCO" if i == 0 else "Pvt", "weapon": w, "skill": 1.05})
+	elif unit_id == "mg_team":
+		label = "MG Team"
+		var mg_w := "mg34" if team == 0 else "dp27"
+		var rf_w := "kar98k" if team == 0 else "mosin"
+		slots.append({"role": "mg", "rank": "Cpl", "weapon": mg_w, "skill": 1.1})
+		slots.append({"role": "rifle", "rank": "Pvt", "weapon": rf_w, "skill": 1.0})
+		slots.append({"role": "rifle", "rank": "Pvt", "weapon": rf_w, "skill": 1.0})
+	elif unit_id == "sniper":
+		label = "Sniper Team"
+		var rf_w := "kar98k" if team == 0 else "mosin"
+		slots.append({"role": "sniper", "rank": "Sgt", "weapon": rf_w, "skill": 1.45})
+		slots.append({"role": "rifle", "rank": "Pvt", "weapon": rf_w, "skill": 1.1})
+	elif unit_id == "mortar":
+		label = "Mortar Team"
+		var rf_w := "kar98k" if team == 0 else "mosin"
+		for i in range(3):
+			slots.append({"role": "rifle", "rank": "Cpl" if i == 0 else "Pvt", "weapon": rf_w, "skill": 1.0})
+	else:
+		slots = base_slots.slice(0, mini(6, base_slots.size()))
+	if slots.is_empty():
+		var rf_w := "kar98k" if team == 0 else "mosin"
+		slots.append({"role": "rifle", "rank": "Pvt", "weapon": rf_w, "skill": 1.0})
+	return spawn_squad(team, slots, at, label)
+
+
+## Sandbox spawner: places any vehicle/tank directly at world position `at` with orientation `yaw`.
+func spawn_sandbox_tank(team: int, kind: String, at: Vector3, yaw := 0.0):
+	if not vehicle_defs.has(kind):
+		if not vehicle_defs.is_empty():
+			kind = str(vehicle_defs.keys()[0])
+		else:
+			return null
+	var f: Dictionary = factions[FACTION_IDS[team]]
+	var used := {}
+	var names: Array = []
+	for cd in vehicle_defs[kind]["crew"]:
+		names.append(_crew_name(f, cd["station"], used))
+	var t = Tank.new()
+	t.name = "%s_sb_tank_%d" % [FACTION_IDS[team], tanks.size()]
+	units_root.add_child(t)
+	var pos := Vector3(at.x, terrain.h(at), at.z)
+	t.setup(self, team, kind, vehicle_defs[kind], f, 200 + tanks.size(), pos, names)
+	t.rotation.y = yaw
+	tanks.append(t)
+	return t
 
 
 ## Which teams the AI commands: always the enemy, and the player's side when nobody plays it.

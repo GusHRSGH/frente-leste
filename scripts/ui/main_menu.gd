@@ -25,6 +25,8 @@ var _ui: CanvasLayer
 var _root: Control
 var _home_box: Control
 var _choose_box: Control
+var _sandbox_page: SandboxSetupPage
+var _mapgen_return_page := "choose_map"
 var _mapgen_modal: MapGeneratorModal
 var _modal_wrap: CenterContainer
 var _modal_body: VBoxContainer
@@ -135,6 +137,7 @@ func _build_home_layout() -> void:
 	var first_btn: Button = null
 	var items := [
 		["SINGLE PLAYER", true, "", func(): _open_page("choose_map")],
+		["SANDBOX", true, "", func(): _open_page("sandbox")],
 		["CAMPAIGN", false, "COMING SOON", Callable()],
 		["MULTIPLAYER", false, "COMING SOON", Callable()],
 		["REPLAYS", true, "", func(): _open_page("watch")],
@@ -472,6 +475,8 @@ func _open_page(name: String) -> void:
 	if _mapgen_modal != null:
 		_mapgen_modal.queue_free()
 		_mapgen_modal = null
+	if _sandbox_page != null:
+		_sandbox_page.visible = false
 	_home_box.visible = false
 	_choose_box.visible = false
 	_modal_wrap.visible = false
@@ -487,8 +492,24 @@ func _open_page(name: String) -> void:
 		_home_box.visible = true
 		return
 	if name == "choose_map":
+		_mapgen_return_page = "choose_map"
 		_choose_box.visible = true
 		set_selected_index(clampi(_choose_idx, 0, maxi(0, _choose_entries.size() - 1)))
+		return
+	if name == "sandbox":
+		if _sandbox_page == null:
+			_sandbox_page = SandboxSetupPage.new()
+			_sandbox_page.back_pressed.connect(func(): _open_page("home"))
+			_sandbox_page.open_map_generator.connect(func():
+				_mapgen_return_page = "sandbox"
+				_open_page("map_gen"))
+			_sandbox_page.launch_sandbox.connect(func(cfg: Dictionary):
+				Settings.battle = cfg.duplicate(true)
+				Settings.background = false
+				Settings.save()
+				get_tree().change_scene_to_file(BATTLE_SCENE))
+			_root.add_child(_sandbox_page)
+		_sandbox_page.visible = true
 		return
 	if name == "map_gen":
 		_mapgen_modal = MapGeneratorModal.new()
@@ -500,8 +521,12 @@ func _open_page(name: String) -> void:
 			var pal: Dictionary = MapGenConfig.BIOME_PALETTE.get(str(bp.params.get("biome", "AUTUMN")), {})
 			if pal.has("weather_id"):
 				_form["weather"] = int(pal["weather_id"]) + 1
-			_open_page("new"))
-		_mapgen_modal.cancelled.connect(func(): _open_page("choose_map"))
+			if _mapgen_return_page == "sandbox" and _sandbox_page != null:
+				_sandbox_page.set_blueprint_map(str(bp.code))
+				_open_page("sandbox")
+			else:
+				_open_page("new"))
+		_mapgen_modal.cancelled.connect(func(): _open_page(_mapgen_return_page))
 		_root.add_child(_mapgen_modal)
 		return
 

@@ -8,11 +8,11 @@ const EASTERN_WATER_SHADER := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled;
 
-uniform vec3 shallow_col : source_color = vec3(0.18, 0.21, 0.14); // muddy olive shallows
-uniform vec3 deep_col    : source_color = vec3(0.05, 0.11, 0.14); // cold dark Eastern European slate-teal
-uniform vec3 sky_refl    : source_color = vec3(0.56, 0.66, 0.76); // crisp sky Fresnel reflection
-uniform vec3 mud_foam    : source_color = vec3(0.62, 0.60, 0.54); // subtle bank froth
-uniform float flow_speed = 0.42;
+uniform vec3 shallow_col : source_color = vec3(0.24, 0.36, 0.34); // crisp translucent shallows
+uniform vec3 deep_col    : source_color = vec3(0.08, 0.24, 0.32); // cold slate-teal Eastern European river
+uniform vec3 sky_refl    : source_color = vec3(0.68, 0.78, 0.86); // crisp sky Fresnel reflection
+uniform vec3 mud_foam    : source_color = vec3(0.74, 0.78, 0.80); // subtle shoreline glint/froth
+uniform float flow_speed = 0.48;
 
 varying vec3 v_wpos;
 

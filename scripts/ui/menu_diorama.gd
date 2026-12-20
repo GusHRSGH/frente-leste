@@ -194,6 +194,7 @@ func _build_ground_and_trench() -> void:
 	add_child(gmi)
 
 	# Dense rustic horizontal timber/log revetment lining the circular command dugout
+	# Opening gap centered directly at the communication trench mouth (angle ~ -1.72 rad, going -Z/-X)
 	var wood_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.56, 0.44, 0.32), 0.75)
 	var post_mesh := CylinderMesh.new()
 	post_mesh.top_radius = 0.09
@@ -203,8 +204,12 @@ func _build_ground_and_trench() -> void:
 	var plank_mesh := BoxMesh.new()
 	plank_mesh.size = Vector3(0.64, 0.25, 0.10)
 	var pit_c := Vector3(TRENCH_CENTER.x, -0.52, TRENCH_CENTER.y)
+	const GAP_CENTER := -1.74
+	const GAP_HALF := 0.50
+	var arc_start := GAP_CENTER + GAP_HALF
+	var arc_span := TAU - GAP_HALF * 2.0
 	for k in range(28):
-		var ang := -0.35 + (TAU - 0.92) * float(k) / 27.0
+		var ang := arc_start + arc_span * float(k) / 27.0
 		var pos := pit_c + Vector3(cos(ang) * 2.22, 0.0, sin(ang) * 2.22)
 		var post := MeshInstance3D.new()
 		post.mesh = post_mesh
@@ -219,6 +224,55 @@ func _build_ground_and_trench() -> void:
 			pl.position = pit_c + Vector3(cos(ang) * 2.30, -0.44 + row * 0.26, sin(ang) * 2.30)
 			pl.rotation.y = -ang + PI * 0.5
 			add_child(pl)
+
+	# Timber revetment walls & wooden duckboards continuing straight into the communication trench (open walkway!)
+	var comm_plank := BoxMesh.new()
+	comm_plank.size = Vector3(1.15, 0.24, 0.09)
+	var comm_slat := BoxMesh.new()
+	comm_slat.size = Vector3(1.25, 0.05, 0.32)
+	for ci in range(16):
+		var cz := -2.35 - float(ci) * 1.02
+		var cx := 0.6 + sin(cz * 0.22) * 2.8 + (cz + 1.2) * 0.18
+		var cz2 := cz - 0.8
+		var cx2 := 0.6 + sin(cz2 * 0.22) * 2.8 + (cz2 + 1.2) * 0.18
+		var ctan := Vector2(cx2 - cx, cz2 - cz).normalized()
+		var cperp := Vector2(-ctan.y, ctan.x)
+		var cyaw := atan2(-ctan.x, -ctan.y)
+		var gy := _ground_height(cx, cz)
+		# Duckboard floor plank
+		var cfl := MeshInstance3D.new()
+		cfl.mesh = comm_slat
+		cfl.material_override = wood_mat
+		cfl.position = Vector3(cx, gy + 0.03, cz)
+		cfl.rotation.y = cyaw
+		add_child(cfl)
+		# Left & right timber revetment walls
+		for side_v in [-1.0, 1.0]:
+			var sv: float = float(side_v)
+			var wx := cx + cperp.x * sv * 0.88
+			var wz := cz + cperp.y * sv * 0.88
+			var wpost := MeshInstance3D.new()
+			wpost.mesh = post_mesh
+			wpost.material_override = wood_mat
+			wpost.position = Vector3(wx, gy + 0.48, wz)
+			add_child(wpost)
+			for row in range(3):
+				var cpl := MeshInstance3D.new()
+				cpl.mesh = comm_plank
+				cpl.material_override = wood_mat
+				cpl.position = Vector3(wx + cperp.x * sv * 0.06, gy + 0.18 + float(row) * 0.26, wz + cperp.y * sv * 0.06)
+				cpl.rotation.y = cyaw + PI * 0.5
+				add_child(cpl)
+
+	# Subtle warm lantern glow inside the communication trench bend so the corridor reads with depth (never pure black!)
+	var comm_light := OmniLight3D.new()
+	comm_light.light_color = Color(0.86, 0.62, 0.36)
+	comm_light.light_energy = 1.15
+	comm_light.omni_range = 7.5
+	comm_light.omni_attenuation = 1.3
+	comm_light.shadow_enabled = false
+	comm_light.position = Vector3(-0.65, 0.35, -5.8)
+	add_child(comm_light)
 
 	# Wooden duckboard floor slats covering the muddy circular trench bottom
 	var slat_m := BoxMesh.new()
@@ -280,12 +334,16 @@ func _build_sandbags_and_mast() -> void:
 	var pit_c := Vector3(TRENCH_CENTER.x, -0.02, TRENCH_CENTER.y)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1941
+	const SB_GAP_CENTER := -1.74
+	const SB_GAP_HALF := 0.54
+	var sb_start := SB_GAP_CENTER + SB_GAP_HALF
+	var sb_span := TAU - SB_GAP_HALF * 2.0
 	for layer in range(4):
 		var count := 26 if layer < 2 else (20 if layer == 2 else 14)
 		for k in range(count):
 			if layer >= 2 and rng.randf() < (0.24 if layer == 2 else 0.45):
 				continue
-			var ang := -0.35 + (TAU - 0.92) * float(k) / float(count - 1) + layer * 0.11 + rng.randf_range(-0.04, 0.04)
+			var ang := sb_start + sb_span * float(k) / float(count - 1) + layer * 0.06 + rng.randf_range(-0.03, 0.03)
 			var rad := 2.66 + layer * 0.08 + rng.randf_range(-0.07, 0.07)
 			var bag := MeshInstance3D.new()
 			bag.mesh = bag_mesh

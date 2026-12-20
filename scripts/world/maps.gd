@@ -4,7 +4,7 @@ extends RefCounted
 ## only the western half is listed for pairs, and mirror() adds the eastern twin.
 ## Rect2 areas are (x0, z0, width, depth).
 
-const IDS := ["village300", "valley500", "ukr_village", "by_forest", "river_crossing", "small_town", "eastern_region", "eastern_sector_1941", "blueprint"]
+const IDS := ["village300", "valley500", "ukr_village", "by_forest", "river_crossing", "small_town", "eastern_region", "eastern_sector_1941", "sandbox_flat", "blueprint"]
 ## Maps drawn anew from a seed every battle.
 const GENERATED := ["ukr_village", "by_forest", "river_crossing", "small_town", "eastern_region", "eastern_sector_1941", "blueprint"]
 
@@ -32,7 +32,29 @@ static func get_map(id: String, seed_v := 1941) -> Dictionary:
 		return RegionGen.make(seed_v)
 	if id == "eastern_sector_1941":
 		return WorldPipeline.make_showcase(seed_v, "ukraine_steppe")
+	if id == "sandbox_flat":
+		return _sandbox_flat()
 	return _village()
+
+
+## Clean open 600 x 600 m testing field for Sandbox mode (plenty of flat space for custom armies & props).
+static func _sandbox_flat() -> Dictionary:
+	return {
+		"id": "sandbox_flat",
+		"name": "Empty Open Field (600 m)",
+		"half": 300.0,
+		"ridge_x": 260.0,
+		"spawn_x": 240.0,
+		"lanes": [-80.0, 0.0, 80.0],
+		"ravine": [],
+		"fields": [Rect2(-240, -240, 480, 480)],
+		"woods": [],
+		"farms": [],
+		"crater_x": Vector2(0, 0),
+		"wrecks": [],
+		"flags": [["A", Vector2(-120, 0)], ["B", Vector2(0, 0)], ["C", Vector2(120, 0)]],
+		"flat_sandbox": true,
+	}
 
 
 ## "Hill village": the original 300 x 300 m map.
