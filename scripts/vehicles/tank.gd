@@ -1950,9 +1950,12 @@ func _knock_out(reason: String, by) -> void:
 	battle.log_event("%s KNOCKED OUT (%s)" % [display_name, reason])
 	if was_active:
 		battle.on_tank_lost(self, by)
-	model.scorch(0.35)
-	if smoke_fx == null and not on_fire:
-		smoke_fx = battle.fx.smoke_column(self, Vector3(0.0, float(def["hull_height"]), 0.0))
+	if battle != null and "vfx" in battle and battle.vfx != null:
+		battle.vfx.on_tank_destroyed(self)
+	else:
+		model.scorch(0.35)
+		if smoke_fx == null and not on_fire:
+			smoke_fx = battle.fx.smoke_column(self, Vector3(0.0, float(def["hull_height"]), 0.0))
 
 
 ## For the armour test range: put everything back as new.
@@ -2060,7 +2063,10 @@ func _update_visuals(_delta: float) -> void:
 		if _track_dist >= BattleScarsConfig.TRACK_STAMP_SPACING_M:
 			_track_dist = 0.0
 			var fwd := Vector3(-sin(heading), 0.0, -cos(heading))
-			battle.battle_scars.stamp_track(global_position, fwd, float(def.get("width", 2.2)) * 0.44)
+			var hw := float(def.get("width", 2.2)) * 0.44
+			battle.battle_scars.stamp_track(global_position, fwd, hw)
+			if "vfx" in battle and battle.vfx != null:
+				battle.vfx.emit_track_dust(global_position, fwd, hw * WorldMetrics.VEHICLE_SCALE, speed)
 	var cdr_alive: bool = _crew_at("commander") != null and _crew_at("commander")["home"] == "commander"
 	if state == "active":
 		model.set_hatch_open(not buttoned, cdr_alive)

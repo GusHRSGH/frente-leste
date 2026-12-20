@@ -123,14 +123,20 @@ func _physics_process(delta: float) -> void:
 			pen_factor *= 0.4
 			global_position = p + n * 0.15
 			_excl.append(c.get_rid())
-			battle.fx.sparks(p, n)
+			if "vfx" in battle and battle.vfx != null:
+				battle.vfx.armor_ricochet(p, n, velocity)
+			else:
+				battle.fx.sparks(p, n)
 			battle.sound.play("clang", p, 4.0)
 			_orient()
 			return
 		if round_kind == "HE":
 			_he_burst(p, c)
 		elif res["result"] == "pen":
-			battle.fx.penetration(p, -dir)
+			if "vfx" in battle and battle.vfx != null:
+				battle.vfx.armor_penetration(p, hit["normal"], dir)
+			else:
+				battle.fx.penetration(p, -dir)
 			battle.sound.play("clang", p, 2.0)
 		else:
 			battle.fx.sparks(p, hit["normal"])

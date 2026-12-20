@@ -1,0 +1,46 @@
+class_name VfxConfig
+extends RefCounted
+## Centralized configuration for pooled combat VFX, persistent smoke columns,
+## track dust, contextual artillery impacts, armor ricochet/penetration,
+## burning wrecks, LOD thresholds and trauma-based camera shake.
+
+# --- 1. Object Pool & Ring Buffer Caps (RTX 4050 Forward+ Stable Frame Time) ---
+const POOL_PUFFS := 260           # recycled billboard particles (smoke, dust, sparks, debris, rings)
+const POOL_LIGHTS := 12           # recycled transient OmniLight3D flashes (0.08..0.14s)
+const POOL_DECALS := 96           # ring buffer for scorch/oil & armor gouge decals
+const MAX_SMOKE_COLUMNS := 24     # cap on active persistent smoke/fire columns
+
+# --- 2. Shared Global Wind Vector (synchronized with Weather, Flags & Foliage) ---
+const DEFAULT_WIND_DIR := Vector3(0.82, 0.0, 0.57)
+const DEFAULT_WIND_STRENGTH := 3.4
+
+# --- 3. Persistent Burning Wreck & Smoke Column Timings ---
+const WRECK_INTENSE_BURN_MIN_S := 25.0
+const WRECK_INTENSE_BURN_MAX_S := 60.0
+const SMOKE_EMIT_INTERVAL_CLOSE := 0.22
+const SMOKE_EMIT_INTERVAL_MED := 0.42
+const SMOKE_EMIT_INTERVAL_FAR := 0.78
+
+# --- 4. Camera-Distance LOD Thresholds ---
+const LOD_DIST_MEDIUM := 95.0
+const LOD_DIST_FAR := 190.0
+
+# --- 5. Track Dust Tuning ---
+const TRACK_DUST_MIN_SPEED := 0.45
+const TRACK_DUST_INTERVAL := 0.14
+
+# --- 6. Trauma-Based Camera Shake (shake = trauma^2) ---
+static var shake_enabled := true
+static var shake_intensity := 1.0      # user-configurable 0.0..1.5
+const SHAKE_DECAY_PER_S := 1.85
+const SHAKE_MAX_OFFSET_M := 0.42       # conservative cap (no visual discomfort)
+const SHAKE_MAX_ROLL_DEG := 1.15
+const SHAKE_FALLOFF_RADIUS := 75.0     # explosions beyond 75m from focus barely felt
+
+const CALIBER_TRAUMA := {
+	"grenade": 0.26,
+	"mortar": 0.48,
+	"tank_he": 0.56,
+	"artillery": 0.78,
+	"cookoff": 0.85,
+}

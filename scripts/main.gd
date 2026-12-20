@@ -61,6 +61,7 @@ var minimap: Minimap
 var map_def: Dictionary = {}
 const VIEW_RANGE := 90.0
 var weather: Weather
+var vfx: VfxManager
 var weather_choice := 0
 var SPAWN_X := 135.0
 var LANES: Array = [-45.0, 0.0, 45.0]
@@ -243,6 +244,9 @@ func _ready() -> void:
 	battle_scars = BattleScars.new()
 	world_root.add_child(battle_scars)
 	battle_scars.setup(terrain)
+	vfx = VfxManager.new()
+	vfx.battle = self
+	world_root.add_child(vfx)
 	if OS.get_cmdline_user_args().has("--test-scars"):
 		call_deferred("_seed_scars_showcase")
 	var nav_cell := 2.5 if MAP_HALF > 650.0 else (2.0 if MAP_HALF > 350.0 else 1.0)
@@ -1180,6 +1184,8 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 	var flash_prob := 0.55 if (wtype == "mg" or wtype == "smg") else 0.40
 	if randf() < flash_prob:
 		fx.muzzle_flash(flash_at, dir)
+	if vfx != null and randf() < 0.65:
+		vfx.cordite_puff(flash_at, dir)
 	for s in soldiers:
 		if s.team == shooter.team or not s.is_active() or s == victim:
 			continue

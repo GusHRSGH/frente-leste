@@ -17,6 +17,16 @@ var follow = null
 const MIN_DIST := WorldMetrics.CAM_MIN_DIST
 var _mmb_dragging := false
 var _mmb_last := Vector2.ZERO
+var _trauma := 0.0
+var _shake_t := 0.0
+
+
+func add_trauma(amount: float, world_pos: Vector3) -> void:
+	if not VfxConfig.shake_enabled or get_tree().paused:
+		return
+	var dist := Vector2(world_pos.x - global_position.x, world_pos.z - global_position.z).length()
+	var atten := clampf(1.0 - dist / maxf(10.0, VfxConfig.SHAKE_FALLOFF_RADIUS), 0.0, 1.0)
+	_trauma = clampf(_trauma + amount * atten * atten, 0.0, 1.0)
 ## Direct control of a tank: the camera rides behind it (or looks through the gunner's
 ## sight), turned by the mouse; the gun follows where it looks.
 var drive = null
@@ -90,6 +100,9 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	# Real time, so the camera keeps its pace when the spectator speeds the battle up.
 	delta = delta / maxf(Engine.time_scale, 0.01)
+	if not get_tree().paused and _trauma > 0.0:
+		_trauma = maxf(0.0, _trauma - VfxConfig.SHAKE_DECAY_PER_S * delta)
+		_shake_t += delta * 24.0
 	if orbit:
 		yaw += 4.0 * delta
 		pitch = 32.0
@@ -192,3 +205,12 @@ func _update_cam() -> void:
 	cam.near = clampf(distance * 0.015, 0.25, 2.5)
 	if cam.is_inside_tree():
 		cam.look_at(global_position, Vector3.UP)
+		# Subtle trauma² camera shake on Camera3D only (never affects mouse raycast or UI; frozen when PAUSED)
+		if _trauma > 0.001 and not get_tree().paused and VfxConfig.shake_enabled:
+			var sh := _trauma * _trauma
+			cam.h_offset = sin(_shake_t * 1.9 + 0.7) * VfxConfig.SHAKE_MAX_OFFSET_M * sh
+			cam.v_offset = cos(_shake_t * 2.3 + 1.4) * VfxConfig.SHAKE_MAX_OFFSET_M * sh
+			cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(sin(_shake_t * 1.5) * VfxConfig.SHAKE_MAX_ROLL_DEG * sh))
+		else:
+			cam.h_offset = 0.0
+			cam.v_offset = 0.0
