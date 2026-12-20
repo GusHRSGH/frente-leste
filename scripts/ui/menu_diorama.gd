@@ -30,6 +30,7 @@ const TRENCH_TRANSITION_WIDTH := 1.0  # 3.65 m -> 4.65 m smooth height/density r
 
 var _cam: Camera3D
 var _lantern: OmniLight3D
+var _flag_rig: FlagPoleRig
 var _animators: Array = []
 var _anim_cfg: SoldierAnimConfig
 var _t := 0.0
@@ -280,6 +281,25 @@ func _build_sandbags_and_mast() -> void:
 		bar.position = Vector3(0.85, h, -0.15)
 		bar.rotation.y = 0.45
 		add_child(bar)
+
+	# Physical Verlet campaign flag hoisted on the central trench mast (halyard + pulley + SSS cloth)
+	var fcfg := FlagConfig.default_config()
+	fcfg.pole_height = 4.2
+	fcfg.hoist_max_y = 3.92
+	fcfg.hoist_min_y = 1.30
+	fcfg.flag_width = 1.55
+	fcfg.flag_height = 0.96
+	fcfg.pole_radius = 0.055
+	fcfg.wind_base_dir = Vector3(0.88, 0.06, 0.46)
+	fcfg.wind_strength = 11.5
+	fcfg.gust_strength = 5.5
+	var menu_fac := fcfg.menu_faction
+	if menu_fac == "LAST_PLAYED":
+		menu_fac = "GERMAN" if int(Settings.battle.get("side", 0)) == 0 else "SOVIET"
+	_flag_rig = FlagPoleRig.new()
+	_flag_rig.position = Vector3(0.85, -0.82, -0.15)
+	add_child(_flag_rig)
+	_flag_rig.setup(fcfg, menu_fac, 1.0, false, true)
 
 	# Detailed dark-metal caged trench lantern with warm amber glass (no pure-white blowout)
 	_build_lantern_prop(Vector3(-0.9, 0.20, 1.35))

@@ -43,6 +43,7 @@ class Flag:
 	var progress := 0.0  # +1 fully German, -1 fully Soviet
 	var present := [0, 0]
 	var node: Node3D
+	var pole_rig: FlagPoleRig
 	var cloth: MeshInstance3D
 	var ring: MeshInstance3D
 	var label: Label3D
@@ -432,26 +433,20 @@ func _build_flag(f: Flag) -> void:
 	battle.world_root.add_child(n)
 	n.global_position = f.pos
 	f.node = n
-	var pole := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.06
-	cm.bottom_radius = 0.08
-	cm.height = 8.0
-	pole.mesh = cm
-	pole.position = Vector3(0, 4.0, 0)
-	var pm := StandardMaterial3D.new()
-	pm.albedo_color = Color(0.25, 0.22, 0.18)
-	pole.material_override = pm
-	n.add_child(pole)
-	f.cloth = MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(2.2, 1.4, 0.04)
-	f.cloth.mesh = bm
-	f.cloth.position = Vector3(1.12, 7.2, 0)
-	var clm := StandardMaterial3D.new()
-	clm.roughness = 0.9
-	f.cloth.material_override = clm
-	n.add_child(f.cloth)
+
+	# Physical Verlet cloth flagpole rig connected to capture progress (0.0 -> 1.0)
+	var fcfg := FlagConfig.default_config()
+	fcfg.pole_height = 8.0
+	fcfg.hoist_min_y = 2.0
+	fcfg.hoist_max_y = 7.6
+	fcfg.flag_width = 2.4
+	fcfg.flag_height = 1.48
+	fcfg.pole_radius = 0.08
+	var init_fac := "GERMAN" if f.owner == 0 else ("SOVIET" if f.owner == 1 else "NEUTRAL")
+	f.pole_rig = FlagPoleRig.new()
+	n.add_child(f.pole_rig)
+	f.pole_rig.setup(fcfg, init_fac, absf(f.progress), true, false)
+	f.cloth = f.pole_rig.cloth
 	# The capture circle on the ground.
 	f.ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()
@@ -488,14 +483,17 @@ func side_color(team: int) -> Color:
 
 
 func _paint(f: Flag) -> void:
-	if f.cloth == null:
+	if f.pole_rig == null:
 		return
 	var c := side_color(f.owner)
-	(f.cloth.material_override as StandardMaterial3D).albedo_color = c
-	# The cloth slides down the pole as it is pulled toward neutral.
 	var held := absf(f.progress)
-	f.cloth.position.y = 1.4 + 5.8 * held
 	var lead := 0 if f.progress > 0.0 else 1
+	var fac := "NEUTRAL"
+	if f.owner == 0 or (f.owner < 0 and f.progress > 0.05):
+		fac = "GERMAN"
+	elif f.owner == 1 or (f.owner < 0 and f.progress < -0.05):
+		fac = "SOVIET"
+	f.pole_rig.set_capture_state(fac, held)
 	var ring_c := side_color(f.owner if f.owner >= 0 else (lead if held > 0.02 else -1))
 	ring_c.a = 0.55 if f.contested() else 0.35
 	if f.contested():
