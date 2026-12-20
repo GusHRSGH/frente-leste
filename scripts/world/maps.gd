@@ -4,9 +4,9 @@ extends RefCounted
 ## only the western half is listed for pairs, and mirror() adds the eastern twin.
 ## Rect2 areas are (x0, z0, width, depth).
 
-const IDS := ["village300", "valley500", "ukr_village", "by_forest", "river_crossing", "small_town", "eastern_region", "blueprint"]
+const IDS := ["village300", "valley500", "ukr_village", "by_forest", "river_crossing", "small_town", "eastern_region", "eastern_sector_1941", "blueprint"]
 ## Maps drawn anew from a seed every battle.
-const GENERATED := ["ukr_village", "by_forest", "river_crossing", "small_town", "eastern_region", "blueprint"]
+const GENERATED := ["ukr_village", "by_forest", "river_crossing", "small_town", "eastern_region", "eastern_sector_1941", "blueprint"]
 
 
 static func get_map(id: String, seed_v := 1941) -> Dictionary:
@@ -30,6 +30,8 @@ static func get_map(id: String, seed_v := 1941) -> Dictionary:
 		return SmallTownGen.make(seed_v)
 	if id == "eastern_region":
 		return RegionGen.make(seed_v)
+	if id == "eastern_sector_1941":
+		return WorldPipeline.make_showcase(seed_v, "ukraine_steppe")
 	return _village()
 
 

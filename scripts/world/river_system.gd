@@ -76,7 +76,20 @@ func setup_for_terrain(terrain, map_seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = map_seed + 4109
 
-	# Build a smooth winding spline river crossing north-south (or from blueprint if present)
+	# Build a smooth winding spline river from HydrologyGen, MapBlueprint, or default basin
+	if terrain.layout.has("river_spline") and not (terrain.layout["river_spline"] as Array).is_empty():
+		for pt in terrain.layout["river_spline"]:
+			points.append(Vector2(pt.x, pt.y))
+		half_width = float(terrain.layout.get("river_half_width", 8.0))
+		if terrain.layout.has("river_crossings"):
+			for cr in terrain.layout["river_crossings"]:
+				var cp: Vector2 = cr["pos"]
+				var cdir: Vector2 = cr["dir"]
+				if str(cr.get("kind", "bridge")) == "bridge":
+					bridges.append({"pos": cp, "dir": cdir, "half_w": 3.5, "half_l": half_width + 4.0, "damaged": false})
+				else:
+					fords.append({"pos": cp, "radius": half_width + 3.0})
+		return
 	if terrain.blueprint != null and not terrain.blueprint.rivers.is_empty():
 		var r0: Array = terrain.blueprint.rivers[0]
 		for pt in r0:

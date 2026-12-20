@@ -130,7 +130,7 @@ var ui_test := ""
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	randomize()
-	if OS.get_cmdline_user_args().is_empty() or Settings.background or OS.get_cmdline_user_args().has("--menu"):
+	if OS.get_cmdline_user_args().is_empty() or Settings.background or OS.get_cmdline_user_args().has("--menu") or OS.get_cmdline_user_args().has("--qa-smoke") or OS.get_cmdline_user_args().has("--qa-world"):
 		# Started from the menu: take the battle it set up.
 		var b: Dictionary = Settings.battle
 		background = Settings.background
@@ -264,13 +264,36 @@ func _ready() -> void:
 	structures.setup(self, grid, terrain, map_seed)
 	if map_def.has("plan"):
 		structures.dig_craters = true
-		UkrBuild.new().build_plan(structures, terrain, map_def["plan"], map_seed)
+		var legacy_plan: Array = []
+		var modular_plan: Array = []
+		for pe in map_def["plan"]:
+			if str(pe.get("t", "")).begins_with("modular_"):
+				modular_plan.append(pe)
+			else:
+				legacy_plan.append(pe)
+		if not legacy_plan.is_empty():
+			UkrBuild.new().build_plan(structures, terrain, legacy_plan, map_seed)
+		if not modular_plan.is_empty():
+			var mod_holder := Node3D.new()
+			mod_holder.name = "ModularBuildings"
+			world_root.add_child(mod_holder)
+			var mod_rng := RandomNumberGenerator.new()
+			mod_rng.seed = map_seed ^ 0x41B1
+			for me in modular_plan:
+				ModularBuildingKit.build_entry(mod_holder, me, terrain, mod_rng)
+				var mc: Vector2 = me["c"]
+				grid.block_box(Vector3(mc.x, terrain.height_at(mc.x, mc.y) + 1.5, mc.y), Vector3(7.5 * WorldMetrics.BUILDING_VISUAL_SCALE, 3.0, 5.5 * WorldMetrics.BUILDING_VISUAL_SCALE))
+		if map_def.has("detail_props"):
+			var det_holder := Node3D.new()
+			det_holder.name = "WorldDetails"
+			world_root.add_child(det_holder)
+			ModularBuildingKit.spawn_detail_props(det_holder, map_def["detail_props"], terrain)
 		if map_def.get("forest", false):
 			var fb := ForestBuild.new()
 			fb.build(structures, terrain, grid, map_def, map_seed)
-			log_event("Mapa: floresta %dm, seed %d (%d arvores) [F3 debug zonas]" % [int(MAP_HALF * 2.0), int(map_def.get("seed", map_seed)), fb.trees_made])
+			log_event("Map: forest %dm, seed %d (%d trees) [F3 perf]" % [int(MAP_HALF * 2.0), int(map_def.get("seed", map_seed)), fb.trees_made])
 		else:
-			log_event("Mapa: vila %dm, seed %d (%d estruturas) [F3 debug zonas]" % [int(MAP_HALF * 2.0), int(map_def.get("seed", map_seed)), structures.buildings.size()])
+			log_event("Map: sector %dm, seed %d (%d buildings) [F3 perf]" % [int(MAP_HALF * 2.0), int(map_def.get("seed", map_seed)), structures.buildings.size() + modular_plan.size()])
 		if map_def.has("validation"):
 			var val: Dictionary = map_def["validation"]
 			print("[MapValidator] id=%s seed=%d size=%dm ok=%s attempts=%d fixes=%d stats=%s" % [

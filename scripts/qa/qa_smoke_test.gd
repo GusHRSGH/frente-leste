@@ -9,10 +9,79 @@ var _extra_dir := ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	var run_world := false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--qa-out="):
 			_extra_dir = a.get_slice("=", 1)
-	call_deferred("_run")
+		elif a == "--qa-world":
+			run_world = true
+	call_deferred("_run_world_showcase" if run_world else "_run")
+
+
+func _run_world_showcase() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	Settings.battle = {
+		"mode": "capture",
+		"map": "eastern_sector_1941",
+		"seed": 1941,
+		"side": 0,
+		"difficulty": 1,
+		"tanks": true,
+		"squads": 3,
+		"weather": 1,
+		"spectator": false,
+	}
+	Settings.background = false
+	var battle_sc: PackedScene = load("res://scenes/main.tscn")
+	var battle := battle_sc.instantiate()
+	add_child(battle)
+	for _i in range(30):
+		await get_tree().process_frame
+
+	var mdef: Dictionary = battle.terrain.layout
+	var settlements: Array = mdef.get("settlements", [])
+	var crossings: Array = mdef.get("river_crossings", [])
+	var town_c: Vector2 = settlements[0]["center"] if not settlements.is_empty() else Vector2(-80.0, 0.0)
+	var bridge_c: Vector2 = crossings[0]["pos"] if not crossings.is_empty() else Vector2.ZERO
+
+	# 1. Strategic Overview of 1200x1200m Hierarchical Battlefield
+	if battle.camera_rig != null:
+		battle.camera_rig.position = Vector3(bridge_c.x, 0.0, bridge_c.y)
+		battle.camera_rig.distance = 360.0
+	await _save_shot("print_world_1_overview.png")
+
+	# 2. Tactical Close-Up of Organic Road-Aligned Town (Modular Building Kit + Rural Props)
+	if battle.camera_rig != null:
+		battle.camera_rig.position = Vector3(town_c.x, 0.0, town_c.y)
+		battle.camera_rig.distance = 72.0
+	var t0 := Time.get_ticks_usec()
+	for _i in range(45):
+		await get_tree().process_frame
+	var avg_ms := float(Time.get_ticks_usec() - t0) / 1000.0 / 45.0
+	await _save_shot("print_world_2_town_modular.png")
+
+	# 3. River Crossing Bridge + Irregular Agricultural Parcels + Military Defense
+	if battle.camera_rig != null:
+		battle.camera_rig.position = Vector3(bridge_c.x, 0.0, bridge_c.y)
+		battle.camera_rig.distance = 98.0
+	await _save_shot("print_world_3_bridge_fields.png")
+
+	var stats := {
+		"map": "eastern_sector_1941",
+		"size_m": 1200,
+		"settlements": settlements.size(),
+		"parcels": (mdef.get("parcels", []) as Array).size(),
+		"plan_buildings": (mdef.get("plan", []) as Array).size(),
+		"detail_props": (mdef.get("detail_props", []) as Array).size(),
+		"river_crossings": crossings.size(),
+		"fps": roundf((1000.0 / maxf(0.1, avg_ms)) * 10.0) / 10.0,
+		"frame_ms": roundf(avg_ms * 100.0) / 100.0,
+		"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		"triangles": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+	}
+	print("WORLD_SHOWCASE_REPORT=" + JSON.stringify(stats))
+	get_tree().quit()
 
 
 func _save_shot(name: String) -> void:

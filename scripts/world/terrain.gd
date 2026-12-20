@@ -375,9 +375,8 @@ func _flats_near(x: float, z: float) -> Array:
 func _raw(x: float, z: float) -> float:
 	if blueprint != null:
 		return blueprint.sample_height(x, z)
-	# _noise_base includes a low ridge in front of each start line: overwatch,
-	# and no seeing each other at the start.
-	var h := _noise_base(x, z)
+	# Hierarchical multi-scale terrain field (MACRO / MESO / MICRO) when provided by WorldPipeline
+	var h := (layout["terrain_field"] as WorldTerrainField).height_at(x, z) if (layout.has("terrain_field") and layout["terrain_field"] != null) else _noise_base(x, z)
 	var flat_w := 0.0
 	var flat_h := 0.0
 	for f in _flats_near(x, z):
