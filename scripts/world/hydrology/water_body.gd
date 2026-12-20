@@ -125,11 +125,30 @@ func _build_ribbon(nodes: Array, wy: float, mat: Material, margin: float) -> voi
 	add_child(mi)
 
 
+func _make_namaqualand_mat(base_name: String, tint: Color, tri_scale: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * tri_scale
+	m.roughness = 0.90
+	const NAMA := "res://assets/textures/namaqualand/"
+	if ResourceLoader.exists(NAMA + base_name + "_albedo.jpg"):
+		m.albedo_texture = load(NAMA + base_name + "_albedo.jpg")
+	if ResourceLoader.exists(NAMA + base_name + "_normal.jpg"):
+		m.normal_enabled = true
+		m.normal_texture = load(NAMA + base_name + "_normal.jpg")
+		m.normal_scale = 1.25
+	if ResourceLoader.exists(NAMA + base_name + "_roughness.jpg"):
+		m.roughness_texture = load(NAMA + base_name + "_roughness.jpg")
+	return m
+
+
 func _build_crossings(hydro: Hydrology, terrain) -> void:
 	var deck_mat := MaterialLibrary.get_triplanar_material("log_wood", Color(0.68, 0.61, 0.50), 0.62)
-	var stone_mat := MaterialLibrary.get_triplanar_material("brick", Color(0.58, 0.56, 0.52), 0.65)
+	var stone_mat := _make_namaqualand_mat("rock_face", Color(0.86, 0.84, 0.80), 0.35)
 	var rail_mat := MaterialLibrary.get_triplanar_material("fence_wood", Color(0.62, 0.55, 0.46), 0.75)
-	var ford_mat := MaterialLibrary.get_triplanar_material("ruin_stucco", Color(0.66, 0.61, 0.52), 0.85)
+	var ford_mat := _make_namaqualand_mat("sandy_gravel_02", Color(0.85, 0.82, 0.76), 0.38)
 
 	for cr in hydro.crossings:
 		var cp: Vector2 = cr["pos"]

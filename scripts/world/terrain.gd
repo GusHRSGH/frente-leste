@@ -60,11 +60,15 @@ const TERRAIN_SHADER := """
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 uniform sampler2D tex_grass : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nor_grass : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_road : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nor_road : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_mud : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nor_mud : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_rubble : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_crater_earth : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_cliff_rock : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nor_cliff_rock : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_asphalt_cracked : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_scars : filter_linear, repeat_disable;
 uniform sampler2D tex_blood_wet : filter_linear, repeat_disable;
@@ -124,13 +128,16 @@ void vertex() {
 void fragment() {
 	vec3 n = normalize(wnorm);
 
-	// 1. Uniform texel-density dual-scale rotated world-space sampling (anti-tiling)
-	vec2 uv1 = wpos.xz * 0.135;
+	// 1. Uniform texel-density dual-scale rotated world-space sampling (anti-tiling, Poly Haven Namaqualand PBR)
+	vec2 uv1 = wpos.xz * 0.145;
 	mat2 rot37 = mat2(vec2(0.7986, -0.6018), vec2(0.6018, 0.7986));
-	vec2 uv2 = (rot37 * wpos.xz) * 0.048 + vec2(0.37, 0.71);
-	vec3 g = mix(texture(tex_grass, uv1).rgb, texture(tex_grass, uv2).rgb, 0.48);
-	vec3 r_base = mix(texture(tex_road, wpos.xz * 0.18).rgb, texture(tex_road, uv2 * 1.4).rgb, 0.38);
-	vec3 m = mix(texture(tex_mud, uv1 * 1.1).rgb, texture(tex_mud, uv2 * 1.5).rgb, 0.45);
+	vec2 uv2 = (rot37 * wpos.xz) * 0.052 + vec2(0.37, 0.71);
+	vec3 g = mix(texture(tex_grass, uv1).rgb, texture(tex_grass, uv2).rgb, 0.45);
+	vec3 ng = mix(texture(nor_grass, uv1).rgb, texture(nor_grass, uv2).rgb, 0.45);
+	vec3 r_base = mix(texture(tex_road, wpos.xz * 0.20).rgb, texture(tex_road, uv2 * 1.45).rgb, 0.38);
+	vec3 nr = mix(texture(nor_road, wpos.xz * 0.20).rgb, texture(nor_road, uv2 * 1.45).rgb, 0.38);
+	vec3 m = mix(texture(tex_mud, uv1 * 1.15).rgb, texture(tex_mud, uv2 * 1.55).rgb, 0.45);
+	vec3 nm = mix(texture(nor_mud, uv1 * 1.15).rgb, texture(nor_mud, uv2 * 1.55).rgb, 0.45);
 	vec3 b = texture(tex_rubble, uv1 * 1.4).rgb;
 
 	// Weathered road edges: break hard road ribbon with organic fBM dust/mud transition & subtle rut/curb AO
@@ -163,8 +170,10 @@ void fragment() {
 	float micro_mod = 1.0 + (grain * 0.13 + streak * 0.06) * micro_lod;
 
 	vec3 vc = COLOR.rgb * macro_tint * micro_mod;
-	vec3 col = mix(vc, vc * (tex * 1.72), 0.62);
-	col = mix(col, tex * 0.84, clamp(road_mask * 0.38 + UV2.x * 0.45, 0.0, 0.62));
+	// Let photogrammetric Namaqualand PBR textures drive crisp micro-detail instead of flat vertex tint
+	float tex_luma = dot(tex, vec3(0.299, 0.587, 0.114));
+	vec3 tinted_pbr = mix(tex, vc * (tex / max(tex_luma, 0.24)) * 0.92, 0.42);
+	vec3 col = mix(tinted_pbr, tex * 0.92, clamp(road_mask * 0.55 + UV.y * 0.55 + UV2.x * 0.45, 0.0, 0.78));
 
 	// 4. Intelligent 3-Layer Relief Shader: Biome -> Eroded Slope Dirt -> Triplanar Stratified Rock
 	float slope = 1.0 - clamp(n.y, 0.0, 1.0);
@@ -232,6 +241,14 @@ void fragment() {
 		vec3 pit_floor = crater_col * 0.56 + vec3(0.055, 0.044, 0.032);
 		col = mix(col, pit_floor, clamp(sc.g * 0.78, 0.0, 0.78));
 	}
+
+	// Blend photogrammetric normal maps (grass -> road -> mud -> cliff rock) for crisp grazing sunlight relief
+	vec3 n_surf = mix(ng, nr, road_mask);
+	n_surf = mix(n_surf, nm, clamp(UV.y, 0.0, 1.0));
+	vec3 n_cliff = texture(nor_cliff_rock, wpos.xz * triplanar_scale).rgb;
+	n_surf = mix(n_surf, n_cliff, rock_k);
+	NORMAL_MAP = n_surf;
+	NORMAL_MAP_DEPTH = mix(0.85, 1.35, max(road_mask, rock_k));
 
 	// MaterialStandard albedo clamp (no pure white or crushed black)
 	ALBEDO = clamp(col * mix(1.0, 0.85, wet), vec3(0.045), vec3(0.82));
@@ -1102,28 +1119,29 @@ func _zone_uv2(x: float, z: float) -> Vector2:
 
 
 func _make_material() -> Material:
+	const NAMA_DIR := "res://assets/textures/namaqualand/"
 	var paths := {
-		"tex_grass": TEX_DIR + "steppe_meadow_01.jpg",
-		"tex_road": TEX_DIR + "dirt_road_01.jpg",
-		"tex_mud": TEX_DIR + "peat_bog_01.jpg",
-		"tex_rubble": TEX_DIR + "rubble_01.jpg",
+		"tex_grass": NAMA_DIR + "aerial_grass_rock_albedo.jpg" if ResourceLoader.exists(NAMA_DIR + "aerial_grass_rock_albedo.jpg") else TEX_DIR + "steppe_meadow_01.jpg",
+		"nor_grass": NAMA_DIR + "aerial_grass_rock_normal.jpg",
+		"tex_road": NAMA_DIR + "gravelly_sand_albedo.jpg" if ResourceLoader.exists(NAMA_DIR + "gravelly_sand_albedo.jpg") else TEX_DIR + "dirt_road_01.jpg",
+		"nor_road": NAMA_DIR + "gravelly_sand_normal.jpg",
+		"tex_mud": NAMA_DIR + "brown_mud_leaves_01_albedo.jpg" if ResourceLoader.exists(NAMA_DIR + "brown_mud_leaves_01_albedo.jpg") else TEX_DIR + "peat_bog_01.jpg",
+		"nor_mud": NAMA_DIR + "brown_mud_leaves_01_normal.jpg",
+		"tex_rubble": NAMA_DIR + "rock_face_albedo.jpg" if ResourceLoader.exists(NAMA_DIR + "rock_face_albedo.jpg") else TEX_DIR + "rubble_01.jpg",
 	}
-	for p in paths.values():
-		if not ResourceLoader.exists(p):
-			var fb := StandardMaterial3D.new()
-			fb.vertex_color_use_as_albedo = true
-			fb.roughness = 1.0
-			return fb
 	var sh := Shader.new()
 	sh.code = TERRAIN_SHADER
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
 	for k in paths:
-		sm.set_shader_parameter(k, load(paths[k]))
-	# Bind dedicated context-aware crater earth, natural cliff rock & cracked asphalt textures
+		var p: String = str(paths[k])
+		if ResourceLoader.exists(p):
+			sm.set_shader_parameter(k, load(p))
+	# Bind Poly Haven Namaqualand cliff_side & sandy_gravel_02 for steep banks, cliffs & craters
 	var extra_tex := {
-		"tex_crater_earth": "res://assets/textures/terrain/crater_earth_albedo.png",
-		"tex_cliff_rock": "res://assets/textures/terrain/cliff_rock_albedo.png",
+		"tex_crater_earth": NAMA_DIR + "sandy_gravel_02_albedo.jpg" if ResourceLoader.exists(NAMA_DIR + "sandy_gravel_02_albedo.jpg") else "res://assets/textures/terrain/crater_earth_albedo.png",
+		"tex_cliff_rock": NAMA_DIR + "cliff_side_albedo.jpg" if ResourceLoader.exists(NAMA_DIR + "cliff_side_albedo.jpg") else "res://assets/textures/terrain/cliff_rock_albedo.png",
+		"nor_cliff_rock": NAMA_DIR + "cliff_side_normal.jpg",
 		"tex_asphalt_cracked": "res://assets/textures/terrain/asphalt_cracked_albedo.png",
 	}
 	for ek in extra_tex.keys():
