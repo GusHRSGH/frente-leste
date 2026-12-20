@@ -104,6 +104,10 @@ var speech_label: Label3D
 var speech_timer := 0.0
 var _last_pos := Vector3.ZERO
 var _move_speed := 0.0
+var _cur_vel_speed := 0.0
+var _reaction_delay := 0.0
+var _speed_jitter := 1.0
+var move_mode := "jog"   # "tactical" | "jog" | "sprint"
 var throw_windup_total := 1.0
 var _drag_dir := Vector3.ZERO
 var _drag_prev := Vector3.ZERO
@@ -307,7 +311,17 @@ func status_text() -> String:
 
 # ---------------------------------------------------------------- orders
 
+func set_tactical_mode(mode_str: String, hold := false) -> void:
+	move_mode = mode_str
+	hold_position = hold
+	_reaction_delay = randf_range(SoldierMoveConfig.REACTION_DELAY_MIN_S, SoldierMoveConfig.REACTION_DELAY_MAX_S)
+	_speed_jitter = randf_range(SoldierMoveConfig.SPEED_JITTER_MIN, SoldierMoveConfig.SPEED_JITTER_MAX)
+
+
 func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
+	if from_player and _cur_vel_speed < 0.25:
+		_reaction_delay = randf_range(SoldierMoveConfig.REACTION_DELAY_MIN_S, SoldierMoveConfig.REACTION_DELAY_MAX_S)
+		_speed_jitter = randf_range(SoldierMoveConfig.SPEED_JITTER_MIN, SoldierMoveConfig.SPEED_JITTER_MAX)
 	if not is_active():
 		return false
 	if from_player and state == State.PANIC:
@@ -1392,25 +1406,44 @@ func _can_hit(e) -> bool:
 
 func _move(delta: float) -> void:
 	if not is_moving():
+		_cur_vel_speed = maxf(0.0, _cur_vel_speed - SoldierMoveConfig.DECELERATION * delta)
 		return
 	if dazed_timer > 0.0:
+		_cur_vel_speed = maxf(0.0, _cur_vel_speed - SoldierMoveConfig.DECELERATION * delta)
+		return
+	if _reaction_delay > 0.0:
+		_reaction_delay -= delta
 		return
 	var climbing: bool = battle.grid.is_vault(battle.grid.world_to_cell(global_position))
 	if is_pinned() and not diving and state != State.DOWN and not climbing:
+		_cur_vel_speed = maxf(0.0, _cur_vel_speed - SoldierMoveConfig.DECELERATION * delta)
 		return  # hit the dirt; the order resumes when suppression drops
 	var tgt: Vector3 = path[path_index]
 	var to := tgt - global_position
 	to.y = 0.0
-	var step := _speed() * delta
-	if to.length() <= step:
+	var dist_to_wp := to.length()
+	var is_final := (path_index >= path.size() - 1) and waypoints.is_empty()
+	var desired_spd := _speed()
+	if is_final and dist_to_wp < SoldierMoveConfig.BRAKING_DISTANCE:
+		var brake_k := clampf(dist_to_wp / SoldierMoveConfig.BRAKING_DISTANCE, 0.22, 1.0)
+		desired_spd *= brake_k
+	if desired_spd > _cur_vel_speed:
+		_cur_vel_speed = minf(desired_spd, _cur_vel_speed + SoldierMoveConfig.ACCELERATION * delta)
+	else:
+		_cur_vel_speed = maxf(desired_spd, _cur_vel_speed - SoldierMoveConfig.DECELERATION * delta)
+	var step := maxf(0.01, _cur_vel_speed) * delta
+	if dist_to_wp <= step:
 		global_position = Vector3(tgt.x, 0.0, tgt.z)
 		path_index += 1
 		if path_index >= path.size():
+			_cur_vel_speed = 0.0
 			_arrived()
 	else:
-		global_position += to.normalized() * step
+		var dir := to / maxf(0.0001, dist_to_wp)
+		global_position += dir * step
 		if target == null:
-			facing = to.normalized()
+			var turn_k := clampf(SoldierMoveConfig.ANGULAR_SPEED_RAD * delta, 0.0, 1.0)
+			facing = facing.lerp(dir, turn_k).normalized()
 
 
 func _snap_to_ground() -> void:
@@ -1429,6 +1462,13 @@ func _speed() -> float:
 	if state == State.PANIC:
 		return POSTURE_SPEED[Posture.STAND] * 1.1
 	var v: float = POSTURE_SPEED[posture]
+	if move_mode == "sprint":
+		v = SoldierMoveConfig.SPEED_SPRINT
+	elif move_mode == "tactical":
+		v = SoldierMoveConfig.SPEED_SLOW_TACTICAL
+	else:
+		v = minf(v, SoldierMoveConfig.SPEED_JOG)
+	v *= _speed_jitter
 	if wounded:
 		v *= 0.6
 	if not battle.terrain.SWAMPS.is_empty() and battle.terrain.zone_at(global_position.x, global_position.z) == "swamp":
@@ -1513,7 +1553,7 @@ func _update_posture() -> void:
 	elif forced_posture >= 0:
 		want = forced_posture
 	elif is_moving():
-		want = Posture.CROUCH if suppression > 30.0 else Posture.STAND
+		want = Posture.CROUCH if (suppression > 30.0 or move_mode == "tactical") else Posture.STAND
 	elif is_atr() and target != null:
 		want = Posture.PRONE  # down behind the bipod
 	elif current_cover() != null:
@@ -2105,6 +2145,4 @@ func _update_status_label() -> void:
 		text = ("WOUNDED  " + text).strip_edges()
 		if color == Color(1.0, 0.9, 0.3) and text == "WOUNDED":
 			color = Color(1.0, 0.4, 0.4)
-	status_label.text = L.parts(text, "  ")
-	status_label.modulate = color
-	status_label.visible = text != ""
+	status_label.visible = false

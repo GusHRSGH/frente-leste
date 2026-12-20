@@ -305,6 +305,12 @@ func _ready() -> void:
 	var perf_ov := PerfOverlay.new()
 	perf_ov.battle_ref = self
 	add_child(perf_ov)
+	head_tags = SoldierHeadTags.new()
+	head_tags.battle = self
+	add_child(head_tags)
+	radial_menu = RadialOrderMenu.new()
+	add_child(radial_menu)
+	radial_menu.order_chosen.connect(_execute_radial_order)
 	var overlay = Overlay.new()
 	overlay.battle = self
 	add_child(overlay)
@@ -1572,6 +1578,7 @@ func _test_support_tick() -> void:
 
 
 func _process(_delta: float) -> void:
+	_poll_radial_hold()
 	_test_support_tick()
 	if test_drive != "":
 		_test_drive_tick(_delta)
@@ -1794,6 +1801,27 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.flash(L.t("Fire mission cancelled"))
 		get_viewport().set_input_as_handled()
 		return
+	if radial_menu != null and radial_menu.is_open:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			radial_menu.close_cancel()
+			_rdragging = false
+			get_viewport().set_input_as_handled()
+			return
+		elif event is InputEventMouseMotion:
+			radial_menu.update_cursor(event.position)
+			get_viewport().set_input_as_handled()
+			return
+		elif event is InputEventMouseButton:
+			if event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
+				radial_menu.confirm_current()
+				_rdragging = false
+				get_viewport().set_input_as_handled()
+				return
+			elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+				radial_menu.confirm_current()
+				_rdragging = false
+				get_viewport().set_input_as_handled()
+				return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
@@ -1810,6 +1838,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.pressed:
 				_rdragging = true
 				_rdrag_start = event.position
+				_rmb_down_ms = Time.get_ticks_msec()
 			elif _rdragging:
 				_rdragging = false
 				rdrag_line = []
@@ -1831,6 +1860,108 @@ func _unhandled_input(event: InputEvent) -> void:
 
 var _rdragging := false
 var _rdrag_start := Vector2.ZERO
+var _rmb_down_ms := 0
+var radial_menu: RadialOrderMenu = null
+var head_tags: SoldierHeadTags = null
+
+
+func _poll_radial_hold() -> void:
+	# Optional CLI preview flag (--show-radial) for automated visual verification
+	if OS.get_cmdline_user_args().has("--show-radial") and ready_done and sim_time > 1.2 and radial_menu != null and not radial_menu.is_open:
+		var vp := get_viewport().get_visible_rect().size
+		radial_menu.open_at(vp * 0.5, camera_rig.position, false, world_root)
+		radial_menu.hovered_idx = 0
+		radial_menu._open_anim = 1.0
+	# Open RMB Radial Wheel when player holds RMB > 140ms without drawing a formation drag line
+	if _rdragging and radial_menu != null and not radial_menu.is_open and not selected.is_empty():
+		var held_ms := Time.get_ticks_msec() - _rmb_down_ms
+		var cur_mp := get_viewport().get_mouse_position()
+		if held_ms >= SoldierMoveConfig.RMB_HOLD_THRESHOLD_MS and _rdrag_start.distance_to(cur_mp) < 24.0:
+			var gp = mouse_ground(_rdrag_start)
+			if gp != null:
+				var wpos: Vector3 = terrain.on_ground(clamp_to_map(gp))
+				var over_b := false
+				if structures != null:
+					for bld in structures.buildings:
+						if bld.has_interior and bld.footprint.grow(1.5).has_point(Vector2(wpos.x, wpos.z)):
+							over_b = true
+							break
+				radial_menu.open_at(_rdrag_start, wpos, over_b, world_root)
+
+
+func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
+	if selected.is_empty():
+		return
+	var lang := "de" if player_team == 0 else "ru"
+	if sound != null:
+		sound.play_ui("order_confirm", -5.0)
+	match order_id:
+		"auto_cover":
+			for u in selected:
+				if u.has_method("set_tactical_mode"):
+					u.set_tactical_mode("jog", false)
+			command_world(world_pos, false)
+			if sound != null:
+				sound.voice(lang, "move", world_pos, -1, true)
+			hud.flash("ORDEM: AUTO COVER")
+		"attack":
+			for u in selected:
+				if u.has_method("set_tactical_mode"):
+					u.set_tactical_mode("jog", false)
+				if "forced_posture" in u:
+					u.forced_posture = -1
+			command_world(world_pos, false)
+			if sound != null:
+				sound.voice(lang, "attack", world_pos, -1, true)
+			hud.flash("ORDEM: ATACAR / ASSALTO")
+		"sprint":
+			for u in selected:
+				if u.has_method("set_tactical_mode"):
+					u.set_tactical_mode("sprint", false)
+				if "forced_posture" in u:
+					u.forced_posture = 0  # STAND
+			command_world(world_pos, false)
+			if sound != null:
+				sound.voice(lang, "move", world_pos, -1, true)
+			hud.flash("ORDEM: MOVER RÁPIDO (SPRINT)")
+		"tactical":
+			for u in selected:
+				if u.has_method("set_tactical_mode"):
+					u.set_tactical_mode("tactical", false)
+				if "forced_posture" in u:
+					u.forced_posture = 1  # CROUCH
+			command_world(world_pos, false)
+			if sound != null:
+				sound.voice(lang, "move", world_pos, -1, true)
+			hud.flash("ORDEM: MOVER LENTO (TÁTICO)")
+		"defend":
+			for u in selected:
+				if u.has_method("set_tactical_mode"):
+					u.set_tactical_mode("tactical", true)
+				if "forced_posture" in u:
+					u.forced_posture = 1  # CROUCH
+			command_world(world_pos, false)
+			if sound != null:
+				sound.voice(lang, "select", world_pos, -1, true)
+			hud.flash("ORDEM: DEFENDER / MANTER POSIÇÃO")
+		"retreat":
+			for u in selected:
+				if u.has_method("set_tactical_mode"):
+					u.set_tactical_mode("sprint", false)
+				if "forced_posture" in u:
+					u.forced_posture = -1
+			command_world(world_pos, false)
+			if sound != null:
+				sound.voice(lang, "retreat", world_pos, -1, true)
+			hud.flash("ORDEM: RECUAR / FLANQUEAR")
+		"occupy":
+			for u in selected:
+				if u.has_method("set_tactical_mode"):
+					u.set_tactical_mode("jog", false)
+			command_world(world_pos, false)
+			if sound != null:
+				sound.voice(lang, "move", world_pos, -1, true)
+			hud.flash("ORDEM: OCUPAR PRÉDIO")
 ## While the right button is dragged: the line being drawn (the overlay previews the slots).
 var rdrag_line: Array = []
 var _last_number := -1
