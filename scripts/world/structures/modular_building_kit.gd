@@ -87,42 +87,83 @@ static func build_entry(parent: Node3D, entry: Dictionary, terrain, rng: RandomN
 	var eff_h := h if dmg < 2 else h * 0.62
 	_add_box(root, Vector3(w, eff_h, d), Vector3(0.0, 0.4 + eff_h * 0.5, 0.0), wall_mat)
 
-	# 3. Painted window trims & door on front/back facades
-	var trim_col := Color(0.28, 0.42, 0.50) if style == "plaster" else Color(0.30, 0.23, 0.16)
+	# 3. Corner timber posts, painted window frames/shutters on all 4 facades & porch awning
+	var trim_col := Color(0.24, 0.38, 0.48) if style == "plaster" else Color(0.28, 0.21, 0.14)
 	var trim_mat := StandardMaterial3D.new()
 	trim_mat.albedo_color = trim_col
 	trim_mat.roughness = 0.86
+	var frame_mat := StandardMaterial3D.new()
+	frame_mat.albedo_color = Color(0.86, 0.84, 0.78)
+	frame_mat.roughness = 0.88
 	var glass_mat := StandardMaterial3D.new()
-	glass_mat.albedo_color = Color(0.14, 0.19, 0.24)
-	glass_mat.roughness = 0.25
+	glass_mat.albedo_color = Color(0.11, 0.16, 0.22)
+	glass_mat.roughness = 0.18
+	glass_mat.metallic = 0.15
+
+	# Corner wooden structural posts (gives sharp architectural framing from aerial view)
+	for cx_s in [-1.0, 1.0]:
+		for cz_s in [-1.0, 1.0]:
+			_add_box(root, Vector3(0.22, eff_h + 0.05, 0.22), Vector3(float(cx_s) * (w * 0.5), 0.4 + eff_h * 0.5, float(cz_s) * (d * 0.5)), trim_mat)
+
 	var win_cnt := clampi(int(w / 2.6), 2, 4)
 	for i in range(win_cnt):
 		var wx := lerpf(-w * 0.34, w * 0.34, float(i) / float(maxi(1, win_cnt - 1)))
 		for side_z in [-1.0, 1.0]:
-			_add_box(root, Vector3(0.82, 0.92, 0.08), Vector3(wx, 0.4 + eff_h * 0.54, side_z * (d * 0.5 + 0.02)), glass_mat)
-			_add_box(root, Vector3(1.02, 0.12, 0.12), Vector3(wx, 0.4 + eff_h * 0.54 + 0.50, side_z * (d * 0.5 + 0.03)), trim_mat)
-			_add_box(root, Vector3(1.06, 0.10, 0.14), Vector3(wx, 0.4 + eff_h * 0.54 - 0.50, side_z * (d * 0.5 + 0.03)), trim_mat)
+			var wy: float = 0.4 + eff_h * 0.54
+			var wz: float = float(side_z) * (d * 0.5 + 0.03)
+			_add_box(root, Vector3(0.88, 0.98, 0.08), Vector3(wx, wy, wz), glass_mat)
+			_add_box(root, Vector3(1.04, 0.12, 0.12), Vector3(wx, wy + 0.52, wz), frame_mat)
+			_add_box(root, Vector3(1.10, 0.12, 0.15), Vector3(wx, wy - 0.52, wz), frame_mat)
+			# Painted wooden shutters flanking each window
+			for sh_s in [-1.0, 1.0]:
+				_add_box(root, Vector3(0.26, 0.96, 0.09), Vector3(wx + float(sh_s) * 0.56, wy, wz), trim_mat)
 
-	# Front wooden door + porch step
+	# Side-wall windows too
+	for side_x in [-1.0, 1.0]:
+		var wy: float = 0.4 + eff_h * 0.54
+		_add_box(root, Vector3(0.08, 0.94, 0.88), Vector3(float(side_x) * (w * 0.5 + 0.03), wy, 0.0), glass_mat)
+		_add_box(root, Vector3(0.14, 0.12, 1.06), Vector3(float(side_x) * (w * 0.5 + 0.03), wy - 0.50, 0.0), frame_mat)
+
+	# Front wooden door + small timber porch canopy
 	var door_mat := StandardMaterial3D.new()
 	door_mat.albedo_color = Color(0.32, 0.22, 0.14)
 	door_mat.roughness = 0.88
-	_add_box(root, Vector3(1.0, 1.95, 0.10), Vector3(0.0, 1.38, d * 0.5 + 0.03), door_mat)
+	_add_box(root, Vector3(1.05, 1.98, 0.10), Vector3(0.0, 1.39, d * 0.5 + 0.04), door_mat)
+	_add_box(root, Vector3(1.65, 0.12, 0.85), Vector3(0.0, 2.48, d * 0.5 + 0.42), trim_mat)
 
-	# 4. Pitched Gable Roof (omitted or breached on battle-damaged state 2)
+	# 4. Pitched Gable Roof + Ridge Beam + Eave Trim
 	if dmg < 2:
 		var roof_mat: Material
 		if roof_kind == "thatch":
-			roof_mat = MaterialLibrary.get_triplanar_material("thatch", Color(0.74, 0.64, 0.42), 1.3)
+			roof_mat = MaterialLibrary.get_triplanar_material("thatch", Color(0.76, 0.66, 0.44), 1.3)
 		elif roof_kind == "tile":
-			roof_mat = MaterialLibrary.get_triplanar_material("roof_tile", Color(0.76, 0.42, 0.28), 1.4)
+			roof_mat = MaterialLibrary.get_triplanar_material("roof_tile", Color(0.78, 0.44, 0.30), 1.4)
 		else:
-			roof_mat = MaterialLibrary.get_triplanar_material("roof_tile", Color(0.42, 0.45, 0.48), 1.5)
-		_add_gable_roof(root, w + 0.7, d + 0.7, roof_h, 0.4 + eff_h, roof_mat)
+			roof_mat = MaterialLibrary.get_triplanar_material("roof_tile", Color(0.46, 0.49, 0.52), 1.5)
+		_add_gable_roof(root, w + 0.85, d + 0.85, roof_h, 0.4 + eff_h, roof_mat)
+		# Crisp weathered timber ridge beam along roof peak
+		var ridge_mat := StandardMaterial3D.new()
+		ridge_mat.albedo_color = Color(0.24, 0.19, 0.15)
+		ridge_mat.roughness = 0.90
+		_add_box(root, Vector3(w + 0.95, 0.22, 0.28), Vector3(0.0, 0.4 + eff_h + roof_h + 0.04, 0.0), ridge_mat)
 
-		# Brick Chimney
-		var ch_mat := MaterialLibrary.get_triplanar_material("brick", Color(0.54, 0.28, 0.22), 1.4)
-		_add_box(root, Vector3(0.58, roof_h * 0.85 + 0.6, 0.58), Vector3(w * 0.22, 0.4 + eff_h + roof_h * 0.55, d * 0.12), ch_mat)
+		# Brick Chimney with stone cap
+		var ch_mat := MaterialLibrary.get_triplanar_material("brick", Color(0.62, 0.34, 0.26), 1.4)
+		_add_box(root, Vector3(0.62, roof_h * 0.85 + 0.7, 0.62), Vector3(w * 0.22, 0.4 + eff_h + roof_h * 0.58, d * 0.12), ch_mat)
+		_add_box(root, Vector3(0.78, 0.12, 0.78), Vector3(w * 0.22, 0.4 + eff_h + roof_h + 0.52, d * 0.12), found_mat)
+
+	# 4b. Rural Homestead Fence & Firewood Stack (so houses feel lived-in, never bare isolated boxes)
+	if btype == "modular_house" or btype == "modular_barn":
+		var fmat := MaterialLibrary.get_triplanar_material("fence_wood", Color(0.56, 0.48, 0.38), 0.75)
+		var yx := w * 0.5 + 2.8
+		var yz := d * 0.5 + 2.4
+		# Back & side rustic wooden fence rails + corner posts (leaves front road entry open)
+		_add_box(root, Vector3(yx * 2.0, 0.92, 0.16), Vector3(0.0, 0.46, -yz), fmat)
+		_add_box(root, Vector3(0.16, 0.92, yz * 1.85), Vector3(-yx, 0.46, -0.15), fmat)
+		_add_box(root, Vector3(0.16, 0.92, yz * 1.85), Vector3(yx, 0.46, -0.15), fmat)
+		# Stacked firewood log pile beside the wall
+		var wood_pile_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.54, 0.42, 0.30), 0.9)
+		_add_box(root, Vector3(1.8, 0.78, 0.85), Vector3(w * 0.5 + 0.55, 0.39, -d * 0.18), wood_pile_mat)
 
 	# 5. Static collision body for line-of-sight & cover
 	var sb := StaticBody3D.new()

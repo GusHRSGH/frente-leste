@@ -123,8 +123,8 @@ func _open_ground(terrain, x: float, z: float) -> bool:
 
 
 func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
-	# Continuous, coherent meadow coverage via Poisson-like jittered grid + fBM noise patches
-	# (eliminates stray black dots and diagonal rows; cast_shadow = OFF; matched to ground palette).
+	# Clean Defilade-style diorama fields: ZERO isolated floating billboard dashes across open meadows!
+	# Concentrate 3D grass tufts strictly along forest/grove borders where they anchor tree trunks naturally.
 	var xforms: Array = []
 	var colors: Array = []
 	var dry := Color(1.06, 0.98, 0.64)
@@ -134,43 +134,39 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = int(terrain.layout.get("seed", 4141)) + 77
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	noise.frequency = 0.035
-	var q_tier := clampi(int(Settings.video.get("quality", 1)), 0, 2)
-	var density_mul := 0.55 if q_tier == 0 else (0.78 if q_tier == 1 else 1.0)
-	var step_m := (2.05 if H > 250.0 else 1.38) / sqrt(density_mul)
-	var max_inst := int(34000 * minf(K, 1.6) * density_mul)
-	var x0 := -H + 3.0
-	while x0 < H - 3.0 and xforms.size() < max_inst:
-		var z0 := -H + 3.0
-		while z0 < H - 3.0 and xforms.size() < max_inst:
-			var x := x0 + _rng.randf_range(-step_m * 0.44, step_m * 0.44)
-			var z := z0 + _rng.randf_range(-step_m * 0.44, step_m * 0.44)
+	noise.frequency = 0.045
+	var step_m := 2.8 if H > 250.0 else 2.2
+	var max_inst := 4500
+	var x0 := -H + 4.0
+	while x0 < H - 4.0 and xforms.size() < max_inst:
+		var z0 := -H + 4.0
+		while z0 < H - 4.0 and xforms.size() < max_inst:
+			var x := x0 + _rng.randf_range(-step_m * 0.45, step_m * 0.45)
+			var z := z0 + _rng.randf_range(-step_m * 0.45, step_m * 0.45)
 			z0 += step_m
 			if _excl != null and _excl.is_blocked(x, z):
 				continue
-			var zone: String = terrain.zone_at(x, z)
-			if zone == "field" or zone == "tall":
-				continue
-			if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.14:
-				continue
-			if terrain.zone_map != null:
+			# Only place 3D tufts inside/bordering woods & groves — keep open fields clean & velvety!
+			var in_wood: bool = (terrain.zone_at(x, z) == "wood")
+			if not in_wood and terrain.zone_map != null:
 				var zn: int = terrain.zone_map.zone_at(x, z)
-				if zn == ZoneMap.Zone.ROAD or zn == ZoneMap.Zone.SPAWN or zn == ZoneMap.Zone.TRENCH or zn == ZoneMap.Zone.VILLAGE_CORE:
-					continue
-			elif absf(z) < 4.8:
+				in_wood = (zn == ZoneMap.Zone.FOREST or zn == ZoneMap.Zone.GROVE)
+			if not in_wood:
 				continue
 			var nval := noise.get_noise_2d(x, z) * 0.5 + 0.5
-			if nval < 0.14 and _rng.randf() < 0.45:
+			if nval < 0.35:
 				continue
 			var y: float = terrain.height_at(x, z)
-			var s := _rng.randf_range(0.85, 1.35) * WorldMetrics.TREE_SCALE
-			var rot_b := Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3.RIGHT, _rng.randf_range(-0.12, 0.12))
+			var s := _rng.randf_range(0.85, 1.30) * WorldMetrics.TREE_SCALE
+			var rot_b := Basis(Vector3.UP, _rng.randf() * TAU)
 			var b := rot_b.scaled(Vector3(s, s * _rng.randf_range(0.75, 1.15), s))
 			xforms.append(Transform3D(b, Vector3(x, y - 0.03, z)))
-			colors.append(green.lerp(dry, clampf(nval * 0.90, 0.0, 1.0)))
+			colors.append(green.lerp(dry, clampf(nval * 0.85, 0.0, 1.0)))
 		x0 += step_m
+	if xforms.is_empty():
+		return
 	var grass_asset := VegetationAssetLoader.get_grass_asset(windy, wet)
-	_multimesh_chunked(root, grass_asset["mesh"], grass_asset["material"], xforms, colors, false, 145.0, 64.0)
+	_multimesh_chunked(root, grass_asset["mesh"], grass_asset["material"], xforms, colors, false, 130.0, 64.0)
 
 
 func _multimesh_chunked(root: Node3D, mesh: Mesh, mat: Material, xforms: Array, colors: Array, shadows: bool, vis_end: float, chunk_sz: float) -> void:

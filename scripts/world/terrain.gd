@@ -10,13 +10,13 @@ var STEP := 1.0
 var N := 301  # samples per side (1 m spacing)
 const MASK_WORLD := 1
 
-const C_GRASS := Color(0.28, 0.36, 0.14)
-const C_GRASS2 := Color(0.42, 0.43, 0.18)
-const C_MUD := Color(0.26, 0.21, 0.14)
-const C_ROAD := Color(0.39, 0.33, 0.23)
-const C_FIELD := Color(0.54, 0.47, 0.20)
-const C_WOOD := Color(0.20, 0.23, 0.11)
-const C_RAVINE := Color(0.24, 0.21, 0.14)
+const C_GRASS := Color(0.28, 0.39, 0.15)
+const C_GRASS2 := Color(0.44, 0.46, 0.19)
+const C_MUD := Color(0.27, 0.22, 0.15)
+const C_ROAD := Color(0.42, 0.36, 0.26)
+const C_FIELD := Color(0.54, 0.49, 0.22)
+const C_WOOD := Color(0.19, 0.25, 0.11)
+const C_RAVINE := Color(0.25, 0.22, 0.15)
 
 ## The ravine follows this line (west to east, south of the village).
 ## The whole map is mirrored across x = 0 so neither side gets better ground.
@@ -131,61 +131,63 @@ void fragment() {
 	vec3 n = normalize(wnorm);
 
 	// 1. Crisp dual-scale rotated anti-tiling world-space sampling (Poly Haven CC0 temperate PBR)
-	vec2 uv1 = wpos.xz * 0.19;
+	vec2 uv1 = wpos.xz * 0.24;
 	mat2 rot37 = mat2(vec2(0.7986, -0.6018), vec2(0.6018, 0.7986));
-	vec2 uv2 = (rot37 * wpos.xz) * 0.068 + vec2(0.37, 0.71);
+	vec2 uv2 = (rot37 * wpos.xz) * 0.085 + vec2(0.37, 0.71);
 
 	// Macro organic field patches (domain-warped 3-octave fBM + elevation moisture gradient)
-	vec2 mp = wpos.xz * 0.013;
+	vec2 mp = wpos.xz * 0.011;
 	vec2 warp = vec2(fbm3(mp + vec2(4.1, 2.3)), fbm3(mp + vec2(9.7, 6.2))) - 0.5;
-	float macro_n = fbm3(mp + warp * 1.75);
-	float elev_dry = clamp(wpos.y * 0.04, -0.16, 0.26);
-	float dry_k = smoothstep(0.28, 0.76, macro_n + elev_dry);
+	float macro_n = fbm3(mp + warp * 1.85);
+	float elev_dry = clamp(wpos.y * 0.038, -0.18, 0.24);
+	float dry_k = smoothstep(0.28, 0.78, macro_n + elev_dry);
 
-	// Blend lush European meadow grass with sunlit autumn dry grass
+	// Blend lush European meadow grass with sunlit autumn golden grass
 	vec3 g_lush = mix(texture(tex_grass, uv1).rgb, texture(tex_grass, uv2).rgb, 0.42);
 	vec3 ng_lush = mix(texture(nor_grass, uv1).rgb, texture(nor_grass, uv2).rgb, 0.42);
-	vec3 g_dry = mix(texture(tex_grass_dry, uv1 * 1.08).rgb, texture(tex_grass_dry, uv2 * 1.05).rgb, 0.42);
-	vec3 ng_dry = mix(texture(nor_grass_dry, uv1 * 1.08).rgb, texture(nor_grass_dry, uv2 * 1.05).rgb, 0.42);
-	vec3 g = mix(g_lush, g_dry, dry_k * 0.78);
-	vec3 ng = mix(ng_lush, ng_dry, dry_k * 0.78);
+	vec3 g_dry = mix(texture(tex_grass_dry, uv1 * 1.05).rgb, texture(tex_grass_dry, uv2 * 1.02).rgb, 0.42);
+	vec3 ng_dry = mix(texture(nor_grass_dry, uv1 * 1.05).rgb, texture(nor_grass_dry, uv2 * 1.02).rgb, 0.42);
+	vec3 g = mix(g_lush, g_dry, dry_k * 0.65);
+	vec3 ng = mix(ng_lush, ng_dry, dry_k * 0.65);
 
-	vec3 r_base = mix(texture(tex_road, wpos.xz * 0.24).rgb, texture(tex_road, uv2 * 1.55).rgb, 0.36);
-	vec3 nr = mix(texture(nor_road, wpos.xz * 0.24).rgb, texture(nor_road, uv2 * 1.55).rgb, 0.36);
-	vec3 m = mix(texture(tex_mud, uv1 * 1.18).rgb, texture(tex_mud, uv2 * 1.48).rgb, 0.44);
-	vec3 nm = mix(texture(nor_mud, uv1 * 1.18).rgb, texture(nor_mud, uv2 * 1.48).rgb, 0.44);
+	vec3 r_base = mix(texture(tex_road, wpos.xz * 0.28).rgb, texture(tex_road, uv2 * 1.65).rgb, 0.36);
+	vec3 nr = mix(texture(nor_road, wpos.xz * 0.28).rgb, texture(nor_road, uv2 * 1.65).rgb, 0.36);
+	vec3 m = mix(texture(tex_mud, uv1 * 1.22).rgb, texture(tex_mud, uv2 * 1.52).rgb, 0.44);
+	vec3 nm = mix(texture(nor_mud, uv1 * 1.22).rgb, texture(nor_mud, uv2 * 1.52).rgb, 0.44);
 	vec3 b = texture(tex_rubble, uv1 * 1.4).rgb;
 
-	// Crisp double-track dirt roads: break edges with organic dust/grass + two darker wheel ruts
-	float edge_noise = fbm3(wpos.xz * 0.32);
+	// Narrow, crisp rural twin-track dirt roads (eliminates giant blurry mud smears!)
+	float edge_noise = fbm3(wpos.xz * 0.38);
 	float road_raw = clamp(UV.x, 0.0, 1.0);
-	float road_mask = smoothstep(0.14, 0.80, road_raw + (edge_noise - 0.5) * 0.26 * step(0.02, road_raw));
-	float road_edge_ao = 1.0 - 0.18 * sin(clamp(road_raw, 0.0, 1.0) * 3.14159) * (1.0 - road_raw);
-	float tire_rut = 1.0 - 0.14 * smoothstep(0.32, 0.68, abs(sin(wpos.x * 1.6 + wpos.z * 0.42))) * road_mask;
-	vec3 r = mix(r_base * vec3(1.18, 1.08, 0.92), vec3(0.42, 0.35, 0.25), 0.22) * road_edge_ao * tire_rut;
+	float road_mask = smoothstep(0.46, 0.88, road_raw + (edge_noise - 0.5) * 0.16 * step(0.05, road_raw));
+	// Two darker compacted wheel ruts with a lighter dusty/grassy ridge down the middle
+	float track_center = smoothstep(0.76, 0.96, road_raw);
+	float wheel_rut = smoothstep(0.52, 0.72, road_raw) * (1.0 - track_center * 0.65);
+	vec3 r = mix(r_base * vec3(1.12, 1.04, 0.90), vec3(0.32, 0.26, 0.18), wheel_rut * 0.48);
+	r = mix(r, g * 0.92, track_center * 0.35 * (0.5 + 0.5 * edge_noise));
 
 	vec3 tex = mix(g, r, road_mask);
-	tex = mix(tex, m, clamp(UV.y, 0.0, 1.0));
+	tex = mix(tex, m, clamp(UV.y * 0.75, 0.0, 0.85));
 	tex = mix(tex, b, clamp(UV2.x, 0.0, 1.0));
 
-	// 2. Sunlit autumn olive-to-golden macro modulation (Defilade diorama palette)
-	vec3 lush_tint = vec3(0.88, 1.02, 0.72);
-	vec3 dry_tint = vec3(1.18, 1.06, 0.70);
+	// 2. Sunlit Defilade autumn olive-green -> golden-straw macro modulation
+	vec3 lush_tint = vec3(0.84, 1.04, 0.68);
+	vec3 dry_tint = vec3(1.16, 1.06, 0.66);
 	vec3 macro_tint = mix(lush_tint, dry_tint, dry_k);
 
-	// 3. Crisp velvety micro grass grain seen from aerial diorama camera, distance-attenuated
+	// 3. Velvety high-frequency grass blade grain + subtle directional wind/plow streaks
 	float cam_dist = length(CAMERA_POSITION_WORLD - wpos);
-	float micro_lod = 1.0 - smoothstep(95.0, 380.0, cam_dist);
-	float grain = vnoise(wpos.xz * 2.6 + vec2(0.0, wpos.x * 0.4)) - 0.5;
-	float streak = vnoise(vec2(wpos.x * 0.65, wpos.z * 3.1)) - 0.5;
-	float micro_mod = 1.0 + (grain * 0.16 + streak * 0.08) * micro_lod;
+	float micro_lod = 1.0 - smoothstep(85.0, 340.0, cam_dist);
+	float grain_hi = vnoise(wpos.xz * 4.4) - 0.5;
+	float grain_lo = vnoise(wpos.xz * 1.85 + vec2(0.0, wpos.x * 0.35)) - 0.5;
+	float streak = vnoise(vec2(wpos.x * 0.45, wpos.z * 2.8)) - 0.5;
+	float micro_mod = 1.0 + (grain_hi * 0.11 + grain_lo * 0.13 + streak * 0.07) * micro_lod;
 
 	vec3 vc = COLOR.rgb * macro_tint * micro_mod;
-	// Preserve photogrammetric PBR detail while letting the vibrant sunlit olive/gold zone palette shine
 	float tex_luma = dot(tex, vec3(0.299, 0.587, 0.114));
-	vec3 detail_ratio = clamp(tex / max(tex_luma, 0.22), vec3(0.45), vec3(1.65));
-	vec3 tinted_pbr = mix(tex * macro_tint * micro_mod * 1.12, vc * detail_ratio * 1.06, 0.62);
-	vec3 col = mix(tinted_pbr, tex * 1.04, clamp(road_mask * 0.42 + UV.y * 0.45 + UV2.x * 0.45, 0.0, 0.70));
+	vec3 detail_ratio = clamp(tex / max(tex_luma, 0.22), vec3(0.48), vec3(1.60));
+	vec3 tinted_pbr = mix(tex * macro_tint * micro_mod * 1.14, vc * detail_ratio * 1.08, 0.66);
+	vec3 col = mix(tinted_pbr, tex * 1.02, clamp(road_mask * 0.52 + UV.y * 0.38 + UV2.x * 0.45, 0.0, 0.72));
 
 	// 4. Intelligent 3-Layer Relief Shader: Biome -> Eroded Slope Dirt -> Triplanar Stratified Rock
 	float slope = 1.0 - clamp(n.y, 0.0, 1.0);

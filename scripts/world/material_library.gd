@@ -169,13 +169,36 @@ static func get_triplanar_material(kind: String, tint: Color = Color.WHITE, uv_s
 	mat.uv1_scale = Vector3.ONE * uv_scale
 	mat.roughness = 0.94 if kind == "sandbag" else 0.89
 	mat.metallic = 0.02
-	var alb := _load_tex(kind + "_albedo.png")
-	var nor := _load_tex(kind + "_normal.png")
-	if alb != null:
-		mat.albedo_texture = alb
-	if nor != null:
+	const PBR_DIR := "res://assets/textures/pbr_cc0/"
+	const NAMA_DIR := "res://assets/textures/namaqualand/"
+	var alb_path := ARCH_DIR + kind + "_albedo.png"
+	var nor_path := ARCH_DIR + kind + "_normal.png"
+	match kind:
+		"plaster":
+			if ResourceLoader.exists(ARCH_DIR + "plaster_hq_albedo.jpg"):
+				alb_path = ARCH_DIR + "plaster_hq_albedo.jpg"
+				nor_path = ARCH_DIR + "plaster_hq_normal.jpg"
+		"wood", "log_wood":
+			if ResourceLoader.exists(ARCH_DIR + "wood_planks_hq_albedo.jpg"):
+				alb_path = ARCH_DIR + "wood_planks_hq_albedo.jpg"
+				nor_path = ARCH_DIR + "wood_planks_hq_normal.jpg"
+		"roof_tile":
+			if ResourceLoader.exists(ARCH_DIR + "roof_hq_albedo.jpg"):
+				alb_path = ARCH_DIR + "roof_hq_albedo.jpg"
+				nor_path = ARCH_DIR + "roof_hq_normal.jpg"
+		"thatch":
+			if ResourceLoader.exists(PBR_DIR + "grass_dry_albedo.jpg"):
+				alb_path = PBR_DIR + "grass_dry_albedo.jpg"
+				nor_path = PBR_DIR + "grass_dry_normal.jpg"
+		"concrete":
+			if ResourceLoader.exists(NAMA_DIR + "rock_face_albedo.jpg"):
+				alb_path = NAMA_DIR + "rock_face_albedo.jpg"
+				nor_path = NAMA_DIR + "rock_face_normal.jpg"
+	if ResourceLoader.exists(alb_path):
+		mat.albedo_texture = load(alb_path) as Texture2D
+	if ResourceLoader.exists(nor_path):
 		mat.normal_enabled = true
-		mat.normal_texture = nor
-		mat.normal_scale = 0.9
+		mat.normal_texture = load(nor_path) as Texture2D
+		mat.normal_scale = 0.95
 	_mat_cache[key] = mat
 	return mat

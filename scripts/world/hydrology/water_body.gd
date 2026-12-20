@@ -28,49 +28,48 @@ float vne(vec2 p) {
 	return mix(mix(h21e(i), h21e(i + vec2(1.0, 0.0)), f.x),
 	           mix(h21e(i + vec2(0.0, 1.0)), h21e(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-float wave_h(vec2 p, float t) {
-	mat2 r1 = mat2(vec2(0.7986, -0.6018), vec2(0.6018, 0.7986));
-	mat2 r2 = mat2(vec2(0.3256, -0.9455), vec2(0.9455, 0.3256));
-	float a = vne(p * 1.15 + vec2(0.0, -t * flow_speed));
-	float b = vne((r1 * p) * 2.55 + vec2(t * 0.18, -t * flow_speed * 1.35));
-	float c = vne((r2 * p) * 5.20 + vec2(-t * 0.22, -t * flow_speed * 0.85));
-	return a * 0.48 + b * 0.34 + c * 0.18;
+// Smooth C-infinity multi-directional Gerstner/sine wave sum (ZERO value-noise grid creases!)
+vec3 water_normal(vec2 p, float t) {
+	float dx = 0.0;
+	float dz = 0.0;
+	// 6 incommensurate rotated wave directions for organic liquid ripples
+	vec2 d1 = vec2( 0.86,  0.51); float ph1 = dot(p, d1) * 1.15 - t * flow_speed * 2.2; float c1 = cos(ph1) * 0.055; dx += d1.x * c1; dz += d1.y * c1;
+	vec2 d2 = vec2(-0.42,  0.91); float ph2 = dot(p, d2) * 1.85 - t * flow_speed * 2.9; float c2 = cos(ph2) * 0.042; dx += d2.x * c2; dz += d2.y * c2;
+	vec2 d3 = vec2( 0.31, -0.95); float ph3 = dot(p, d3) * 2.75 + t * flow_speed * 2.1; float c3 = cos(ph3) * 0.032; dx += d3.x * c3; dz += d3.y * c3;
+	vec2 d4 = vec2(-0.93, -0.36); float ph4 = dot(p, d4) * 4.10 - t * flow_speed * 3.4; float c4 = cos(ph4) * 0.024; dx += d4.x * c4; dz += d4.y * c4;
+	vec2 d5 = vec2( 0.64, -0.77); float ph5 = dot(p, d5) * 6.30 + t * flow_speed * 4.2; float c5 = cos(ph5) * 0.016; dx += d5.x * c5; dz += d5.y * c5;
+	vec2 d6 = vec2(-0.18,  0.98); float ph6 = dot(p, d6) * 9.10 - t * flow_speed * 5.0; float c6 = cos(ph6) * 0.011; dx += d6.x * c6; dz += d6.y * c6;
+	return normalize(vec3(-dx, 1.0, -dz));
 }
 
 void vertex() {
 	v_wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float w = sin(v_wpos.x * 0.42 + TIME * 1.55) * cos(v_wpos.z * 0.46 - TIME * 1.25) * 0.018;
-	VERTEX.y += w;
 }
 
 void fragment() {
 	float bank_t = 1.0 - abs(UV.x * 2.0 - 1.0);
-	float shore_noise = vne(v_wpos.xz * 0.45) * 0.09;
-	float depth_k = smoothstep(0.04, 0.55, bank_t + shore_noise);
+	float shore_noise = (sin(v_wpos.x * 0.45 + v_wpos.z * 0.32) * 0.5 + 0.5) * 0.07;
+	float depth_k = smoothstep(0.04, 0.52, bank_t + shore_noise);
 
-	// Analytic 2-layer scrolling wave normal for crisp sunlight sparkles & sky reflections
-	float eps = 0.18;
-	float h0 = wave_h(v_wpos.xz * 0.55, TIME);
-	float hx = wave_h((v_wpos.xz + vec2(eps, 0.0)) * 0.55, TIME);
-	float hz = wave_h((v_wpos.xz + vec2(0.0, eps)) * 0.55, TIME);
-	vec3 w_norm = normalize(vec3((h0 - hx) * 1.85, 1.0, (h0 - hz) * 1.85));
+	// Smooth C-infinity liquid surface normal (zero grid lines!)
+	vec3 w_norm = water_normal(v_wpos.xz, TIME);
 	NORMAL = normalize((VIEW_MATRIX * vec4(w_norm, 0.0)).xyz);
 
-	// Fresnel reflection of overcast/autumn sky
-	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.4);
-	float shore_silt = smoothstep(0.20, 0.02, bank_t) * smoothstep(0.36, 0.78, h0);
+	// Fresnel reflection of crisp autumn sky + subtle wave crest sparkle
+	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.6);
+	float crest = clamp((w_norm.x + w_norm.z) * 2.2 + 0.5, 0.0, 1.0);
+	float shore_silt = smoothstep(0.18, 0.02, bank_t) * smoothstep(0.35, 0.80, crest);
 
 	vec3 col = mix(shallow_col, deep_col, depth_k);
-	col = mix(col, sky_refl, clamp(fresnel * 0.62, 0.0, 0.68));
-	col = mix(col, mud_foam, shore_silt * 0.42);
-	col += vec3(0.07, 0.08, 0.085) * smoothstep(0.68, 0.92, h0);
+	col = mix(col, sky_refl, clamp(fresnel * 0.58, 0.0, 0.65));
+	col = mix(col, mud_foam, shore_silt * 0.36);
+	col += vec3(0.06, 0.075, 0.085) * smoothstep(0.72, 0.96, crest);
 
 	ALBEDO = col;
-	// Smooth feathered shoreline alpha so water never has jagged polygonal edges
-	float edge_fade = smoothstep(0.0, 0.12, bank_t + shore_noise * 0.6);
-	ALPHA = clamp(edge_fade * mix(0.42, 0.93, depth_k) + shore_silt * 0.14, 0.0, 0.95);
-	ROUGHNESS = mix(0.24, 0.09, depth_k);
-	SPECULAR = 0.72;
+	float edge_fade = smoothstep(0.0, 0.14, bank_t + shore_noise * 0.5);
+	ALPHA = clamp(edge_fade * mix(0.45, 0.94, depth_k) + shore_silt * 0.12, 0.0, 0.95);
+	ROUGHNESS = mix(0.20, 0.07, depth_k);
+	SPECULAR = 0.76;
 	METALLIC = 0.10;
 }
 """
@@ -110,32 +109,58 @@ func build(parent: Node3D, hydro: Hydrology, terrain) -> void:
 func _build_ribbon(nodes: Array, wy: float, mat: Material, margin: float) -> void:
 	if nodes.size() < 2:
 		return
+	# Compute smooth continuous perpendiculars per node (eliminates kinks & diagonal quad seams!)
+	var perps: Array = []
+	for i in range(nodes.size()):
+		var p_prev: Vector2 = nodes[maxi(0, i - 1)]["pos"]
+		var p_next: Vector2 = nodes[mini(nodes.size() - 1, i + 1)]["pos"]
+		var tan := (p_next - p_prev).normalized()
+		if tan.length_squared() < 0.001:
+			tan = Vector2(0.0, 1.0)
+		perps.append(Vector2(-tan.y, tan.x))
+
+	const U_STEPS := 8
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var v_acc := 0.0
 	for i in range(nodes.size() - 1):
 		var a: Vector2 = nodes[i]["pos"]
 		var b: Vector2 = nodes[i + 1]["pos"]
-		var seg := b - a
-		var slen := seg.length()
+		var slen := a.distance_to(b)
 		if slen < 0.1:
 			continue
-		var perp := Vector2(-seg.y, seg.x).normalized()
+		var pa: Vector2 = perps[i]
+		var pb: Vector2 = perps[i + 1]
 		var wa := float(nodes[i]["width"]) * 0.5 + margin
 		var wb := float(nodes[i + 1]["width"]) * 0.5 + margin
-		var p0 := Vector3(a.x - perp.x * wa, wy, a.y - perp.y * wa)
-		var p1 := Vector3(a.x + perp.x * wa, wy, a.y + perp.y * wa)
-		var p2 := Vector3(b.x + perp.x * wb, wy, b.y + perp.y * wb)
-		var p3 := Vector3(b.x - perp.x * wb, wy, b.y - perp.y * wb)
-		var v0 := v_acc * 0.08
-		var v1 := (v_acc + slen) * 0.08
-		st.set_normal(Vector3.UP)
-		st.set_uv(Vector2(0, v0)); st.add_vertex(p0)
-		st.set_uv(Vector2(1, v0)); st.add_vertex(p1)
-		st.set_uv(Vector2(1, v1)); st.add_vertex(p2)
-		st.set_uv(Vector2(0, v0)); st.add_vertex(p0)
-		st.set_uv(Vector2(1, v1)); st.add_vertex(p2)
-		st.set_uv(Vector2(0, v1)); st.add_vertex(p3)
+		var v_steps := maxi(1, int(ceilf(slen / 4.0)))
+		for iv in range(v_steps):
+			var tv0 := float(iv) / float(v_steps)
+			var tv1 := float(iv + 1) / float(v_steps)
+			var c0 := a.lerp(b, tv0)
+			var c1 := a.lerp(b, tv1)
+			var pr0 := pa.lerp(pb, tv0).normalized()
+			var pr1 := pa.lerp(pb, tv1).normalized()
+			var w0 := lerpf(wa, wb, tv0)
+			var w1 := lerpf(wa, wb, tv1)
+			var vv0 := (v_acc + slen * tv0) * 0.08
+			var vv1 := (v_acc + slen * tv1) * 0.08
+			for iu in range(U_STEPS):
+				var u0 := float(iu) / float(U_STEPS)
+				var u1 := float(iu + 1) / float(U_STEPS)
+				var s0 := u0 * 2.0 - 1.0
+				var s1 := u1 * 2.0 - 1.0
+				var q0 := Vector3(c0.x + pr0.x * w0 * s0, wy, c0.y + pr0.y * w0 * s0)
+				var q1 := Vector3(c0.x + pr0.x * w0 * s1, wy, c0.y + pr0.y * w0 * s1)
+				var q2 := Vector3(c1.x + pr1.x * w1 * s1, wy, c1.y + pr1.y * w1 * s1)
+				var q3 := Vector3(c1.x + pr1.x * w1 * s0, wy, c1.y + pr1.y * w1 * s0)
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(u0, vv0)); st.add_vertex(q0)
+				st.set_uv(Vector2(u1, vv0)); st.add_vertex(q1)
+				st.set_uv(Vector2(u1, vv1)); st.add_vertex(q2)
+				st.set_uv(Vector2(u0, vv0)); st.add_vertex(q0)
+				st.set_uv(Vector2(u1, vv1)); st.add_vertex(q2)
+				st.set_uv(Vector2(u0, vv1)); st.add_vertex(q3)
 		v_acc += slen
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
@@ -202,45 +227,101 @@ func _build_crossings(hydro: Hydrology, terrain) -> void:
 			holder.rotation.y = atan2(-cdir.x, -cdir.y)
 			add_child(holder)
 
-			# Main deck
+			# 1. Main weathered timber plank deck (NEVER rough cliff rock!)
 			var deck := MeshInstance3D.new()
 			var dbm := BoxMesh.new()
-			dbm.size = Vector3(w, 0.32, l)
+			dbm.size = Vector3(w, 0.24, l)
 			deck.mesh = dbm
-			deck.material_override = stone_mat if variant == "large_road_bridge" else deck_mat
+			deck.material_override = deck_mat
 			holder.add_child(deck)
 
-			# Approach ramps smoothly meeting both riverbanks
+			# 2. Raised longitudinal timber wheel-runner planks (distinct tactical bridge tracks)
+			for rx in [-w * 0.24, w * 0.24]:
+				var runner := MeshInstance3D.new()
+				var rnm := BoxMesh.new()
+				rnm.size = Vector3(w * 0.26, 0.06, l + 0.4)
+				runner.mesh = rnm
+				runner.material_override = rail_mat
+				runner.position = Vector3(rx, 0.14, 0.0)
+				holder.add_child(runner)
+
+			# 3. Structural longitudinal steel/timber stringer beams beneath the deck
+			for bx in [-w * 0.40, 0.0, w * 0.40]:
+				var beam := MeshInstance3D.new()
+				var bbm := BoxMesh.new()
+				bbm.size = Vector3(0.32, 0.46, l + 1.2)
+				beam.mesh = bbm
+				beam.material_override = rail_mat
+				beam.position = Vector3(bx, -0.34, 0.0)
+				holder.add_child(beam)
+
+			# 4. Approach ramps + stone abutments smoothly meeting both riverbanks
 			for end_s in [-1.0, 1.0]:
 				var ramp := MeshInstance3D.new()
 				var rbm := BoxMesh.new()
-				rbm.size = Vector3(w, 0.28, 4.2)
+				rbm.size = Vector3(w, 0.24, 3.8)
 				ramp.mesh = rbm
 				ramp.material_override = deck_mat
-				ramp.position = Vector3(0.0, -0.22, float(end_s) * (l * 0.5 + 1.8))
-				ramp.rotation.x = float(end_s) * 0.14
+				ramp.position = Vector3(0.0, -0.20, float(end_s) * (l * 0.5 + 1.7))
+				ramp.rotation.x = float(end_s) * 0.13
 				holder.add_child(ramp)
 
-			# Guardrails / parapets
-			for sx in [-w * 0.5 + 0.16, w * 0.5 - 0.16]:
-				var rail := MeshInstance3D.new()
-				var rbm := BoxMesh.new()
-				rbm.size = Vector3(0.24, 0.78 if variant == "large_road_bridge" else 0.64, l)
-				rail.mesh = rbm
-				rail.material_override = stone_mat if variant == "large_road_bridge" else rail_mat
-				rail.position = Vector3(sx, 0.46, 0.0)
-				holder.add_child(rail)
+				var abut := MeshInstance3D.new()
+				var abm := BoxMesh.new()
+				abm.size = Vector3(w + 0.8, 2.6, 2.2)
+				abut.mesh = abm
+				abut.material_override = stone_mat
+				abut.position = Vector3(0.0, -1.45, float(end_s) * (l * 0.5 + 0.6))
+				holder.add_child(abut)
 
-			# Heavy support piers anchored into riverbed
-			var pier_span := maxf(4.0, l * 0.28)
+			# 5. Open post-and-rail wooden parapet (curb + vertical posts + mid-rail + top handrail)
+			var n_posts := maxi(4, int(roundf(l / 2.6)) + 1)
+			for sx in [-w * 0.5 + 0.16, w * 0.5 - 0.16]:
+				# Wheel-guard curb
+				var curb := MeshInstance3D.new()
+				var cbm := BoxMesh.new()
+				cbm.size = Vector3(0.24, 0.22, l + 0.6)
+				curb.mesh = cbm
+				curb.material_override = rail_mat
+				curb.position = Vector3(sx, 0.22, 0.0)
+				holder.add_child(curb)
+				# Top handrail & mid-rail
+				for ry in [0.58, 0.96]:
+					var hrail := MeshInstance3D.new()
+					var hbm := BoxMesh.new()
+					hbm.size = Vector3(0.14, 0.12, l + 0.4)
+					hrail.mesh = hbm
+					hrail.material_override = rail_mat
+					hrail.position = Vector3(sx, ry, 0.0)
+					holder.add_child(hrail)
+				# Vertical timber posts
+				for ip in range(n_posts):
+					var pz := lerpf(-l * 0.48, l * 0.48, float(ip) / float(maxi(1, n_posts - 1)))
+					var post := MeshInstance3D.new()
+					var pbm2 := BoxMesh.new()
+					pbm2.size = Vector3(0.18, 1.05, 0.18)
+					post.mesh = pbm2
+					post.material_override = rail_mat
+					post.position = Vector3(sx, 0.52, pz)
+					holder.add_child(post)
+
+			# 6. Heavy stone/timber support piers anchored into riverbed
+			var pier_span := maxf(4.5, l * 0.30)
 			for pz in [-pier_span, 0.0, pier_span]:
-				for px in [-w * 0.38, w * 0.38]:
+				var cap := MeshInstance3D.new()
+				var cap_bm := BoxMesh.new()
+				cap_bm.size = Vector3(w + 0.3, 0.36, 0.72)
+				cap.mesh = cap_bm
+				cap.material_override = stone_mat
+				cap.position = Vector3(0.0, -0.68, pz)
+				holder.add_child(cap)
+				for px in [-w * 0.36, w * 0.36]:
 					var pier := MeshInstance3D.new()
 					var pbm := BoxMesh.new()
-					pbm.size = Vector3(0.75, 3.2, 0.75)
+					pbm.size = Vector3(0.78, 3.2, 0.78)
 					pier.mesh = pbm
-					pier.material_override = stone_mat if variant == "large_road_bridge" else deck_mat
-					pier.position = Vector3(px, -1.65, pz)
+					pier.material_override = stone_mat
+					pier.position = Vector3(px, -2.15, pz)
 					holder.add_child(pier)
 		else:
 			# Rocky Ford: submerged gravel roadbed + bank approach gravel strips
