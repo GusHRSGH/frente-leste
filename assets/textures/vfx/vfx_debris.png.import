@@ -3,25 +3,26 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://btqpm4kptb731"
-path="res://.godot/imported/vfx_debris.png-ec3421da0dced0c3e03d3b52d4d19df2.ctex"
+path.s3tc="res://.godot/imported/vfx_debris.png-ec3421da0dced0c3e03d3b52d4d19df2.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/vfx/vfx_debris.png"
-dest_files=["res://.godot/imported/vfx_debris.png-ec3421da0dced0c3e03d3b52d4d19df2.ctex"]
+dest_files=["res://.godot/imported/vfx_debris.png-ec3421da0dced0c3e03d3b52d4d19df2.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

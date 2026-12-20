@@ -3,25 +3,26 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://rm8fo4c3qtnd"
-path="res://.godot/imported/cliff_side_roughness.jpg-94b64794170cbd5190d12b3bc9dd990d.ctex"
+path.s3tc="res://.godot/imported/cliff_side_roughness.jpg-94b64794170cbd5190d12b3bc9dd990d.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/namaqualand/cliff_side_roughness.jpg"
-dest_files=["res://.godot/imported/cliff_side_roughness.jpg-94b64794170cbd5190d12b3bc9dd990d.ctex"]
+dest_files=["res://.godot/imported/cliff_side_roughness.jpg-94b64794170cbd5190d12b3bc9dd990d.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

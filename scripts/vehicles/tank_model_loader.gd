@@ -128,19 +128,33 @@ static func _combined_aabb(root: Node3D) -> AABB:
 
 
 static func _apply_matte_tank_materials(root: Node3D) -> void:
+	var bare_metal_kws := ["track", "tread", "wheel", "sprocket", "idler", "roller", "barrel", "gun", "muzzle", "metal", "steel", "exhaust", "chain"]
 	var stack: Array = [root]
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()
 		if n is MeshInstance3D:
 			var mi := n as MeshInstance3D
 			var m := mi.mesh
+			var node_low := mi.name.to_lower()
 			if m != null:
 				for s in range(m.get_surface_count()):
 					var mat := m.surface_get_material(s)
 					if mat is BaseMaterial3D:
 						var bm := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
-						bm.roughness = clampf(maxf(bm.roughness, 0.72), 0.72, 0.90)
-						bm.metallic = clampf(bm.metallic, 0.08, 0.22)
+						var mat_low := bm.resource_name.to_lower()
+						var is_bare_metal := false
+						for kw in bare_metal_kws:
+							if node_low.contains(kw) or mat_low.contains(kw):
+								is_bare_metal = true
+								break
+						if is_bare_metal:
+							# Worn steel tracks, wheels & gun barrels: higher metallic sheen, medium-matte wear
+							bm.roughness = clampf(bm.roughness, 0.48, 0.64)
+							bm.metallic = clampf(maxf(bm.metallic, 0.56), 0.56, 0.74)
+						else:
+							# Painted military armor hull/turret: matte non-plastic paint (0.76..0.85), low metallic
+							bm.roughness = clampf(maxf(bm.roughness, 0.76), 0.76, 0.86)
+							bm.metallic = clampf(bm.metallic, 0.06, 0.14)
 						# Lift overly dark armor albedo so shaded hulls (e.g. Pz.38t, T-26) never crush to pure black
 						if bm.albedo_color.v < 0.34:
 							bm.albedo_color = bm.albedo_color.lerp(Color(0.38, 0.41, 0.38), 0.45)

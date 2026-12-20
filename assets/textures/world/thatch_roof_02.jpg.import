@@ -3,25 +3,26 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dcqv70at3w8pf"
-path="res://.godot/imported/thatch_roof_02.jpg-3fbb34a7eb0cd49b9be88c7179938d40.ctex"
+path.s3tc="res://.godot/imported/thatch_roof_02.jpg-3fbb34a7eb0cd49b9be88c7179938d40.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/world/thatch_roof_02.jpg"
-dest_files=["res://.godot/imported/thatch_roof_02.jpg-3fbb34a7eb0cd49b9be88c7179938d40.ctex"]
+dest_files=["res://.godot/imported/thatch_roof_02.jpg-3fbb34a7eb0cd49b9be88c7179938d40.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
