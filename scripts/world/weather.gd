@@ -11,6 +11,7 @@ var preset := 1
 var env: Environment
 var sun: DirectionalLight3D
 var sky_mat: ProceduralSkyMaterial
+var env_ctrl: EnvironmentController = null
 ## Multiplies every spotting range (mist and rain hide men).
 var visibility := 1.0
 var raining := false
@@ -37,35 +38,46 @@ func setup(parent: Node, choice: int) -> void:
 	sky_mat = ProceduralSkyMaterial.new()
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
-	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 6.0
-	env.fog_enabled = true
-	env.fog_sky_affect = 0.35
-	env.adjustment_enabled = true
-	env.glow_enabled = true
-	env.glow_intensity = 0.14
-	env.glow_bloom = 0.008
-	env.glow_hdr_threshold = 1.85
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
 	sun = DirectionalLight3D.new()
-	sun.shadow_blur = 1.2
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = WorldMetrics.SHADOW_DIST_MIN
 	parent.add_child(sun)
-	match preset:
-		1:
-			_evening()
-		2:
-			_morning()
-		3:
-			_rain()
+
+	env_ctrl = EnvironmentController.new()
+	env_ctrl.bind(env, sky_mat, sun)
+
+	# Resolve Time-of-Day & Biome from generated MapBlueprint if present, else map classic preset
+	var time_key := "DAY"
+	var biome_key := "AUTUMN"
+	var is_rain := false
+	if battle != null and "terrain" in battle and battle.terrain != null and battle.terrain.blueprint != null:
+		time_key = str(battle.terrain.blueprint.params.get("time", "DAY")).to_upper()
+		biome_key = str(battle.terrain.blueprint.params.get("biome", "AUTUMN")).to_upper()
+	else:
+		match preset:
+			1:
+				time_key = "DAY"
+			2:
+				time_key = "DAWN"
+			3:
+				time_key = "DUSK"
+				is_rain = true
+	raining = is_rain
+	visibility = 0.82 if is_rain else 1.0
+	env_ctrl.apply_in_game(time_key, biome_key, is_rain)
+	_fog0 = env.fog_density
+	_fog1 = _fog0
+	_lift_time = 0.0
+
+
+## Public helper to switch time/biome presets at runtime (e.g. from Map Generator or debug)
+func apply_preset(time_key: String, biome_key: String = "AUTUMN", is_rain: bool = false) -> void:
+	if env_ctrl != null:
+		raining = is_rain
+		visibility = 0.82 if is_rain else 1.0
+		env_ctrl.apply_in_game(time_key, biome_key, is_rain)
 
 
 func _sun_dir(elevation: float, azimuth: float) -> void:
@@ -187,8 +199,11 @@ func display_name() -> String:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if sun != null and _cam_rig != null and is_instance_valid(_cam_rig) and "distance" in _cam_rig:
-		sun.directional_shadow_max_distance = WorldMetrics.shadow_distance_for_cam(float(_cam_rig.distance))
+	if env_ctrl != null and _cam_rig != null and is_instance_valid(_cam_rig) and "distance" in _cam_rig:
+		var m_half := 150.0
+		if battle != null and "terrain" in battle and battle.terrain != null:
+			m_half = float(battle.terrain.HALF)
+		env_ctrl.update_for_camera(float(_cam_rig.distance), m_half)
 	if _lift_time > 0.0:
 		var k := clampf(_t / _lift_time, 0.0, 1.0)
 		k = k * k * (3.0 - 2.0 * k)

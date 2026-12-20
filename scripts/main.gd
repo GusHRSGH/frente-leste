@@ -1459,10 +1459,9 @@ func _harden(u) -> void:
 func _apply_settings() -> void:
 	if sun != null:
 		sun.shadow_enabled = int(Settings.video["shadows"]) > 0
-	if weather != null:
-		# Ambient occlusion only on the high setting (Forward+ renderer).
-		weather.env.ssao_enabled = int(Settings.video["shadows"]) >= 2
-		weather.env.ssao_intensity = 1.6
+	if weather != null and weather.env != null:
+		weather.env.ssao_enabled = int(Settings.video["shadows"]) >= 1
+		weather.env.ssao_intensity = AtmosphereConfig.SSAO_INTENSITY
 	var sz := Settings.shadow_size()
 	if sz > 0:
 		RenderingServer.directional_shadow_atlas_set_size(sz, true)

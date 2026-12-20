@@ -848,10 +848,11 @@ func _build_diorama_frame(parent: Node3D) -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(mi)
 
-	# Pale, faded outer terrain skirt surrounding the diorama slab
+	# Pale, desaturated outer terrain skirt contrasting softly with the active biome palette
+	var bk := str(blueprint.params.get("biome", "AUTUMN")) if blueprint != null else "AUTUMN"
 	var skirt_mat := StandardMaterial3D.new()
-	skirt_mat.albedo_color = Color(0.68, 0.70, 0.72)
-	skirt_mat.roughness = 1.0
+	skirt_mat.albedo_color = AtmosphereConfig.backdrop_color(bk)
+	skirt_mat.roughness = 0.98
 	if ResourceLoader.exists(TEX_DIR + "steppe_meadow_01.jpg"):
 		skirt_mat.albedo_texture = load(TEX_DIR + "steppe_meadow_01.jpg")
 		skirt_mat.uv1_scale = Vector3(22, 22, 1)

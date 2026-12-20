@@ -49,39 +49,19 @@ func _ready() -> void:
 
 func _setup_env_and_lights() -> void:
 	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.11, 0.14, 0.19)
-	sm.sky_horizon_color = Color(0.42, 0.31, 0.20)
-	sm.ground_bottom_color = Color(0.08, 0.09, 0.07)
-	sm.ground_horizon_color = Color(0.22, 0.18, 0.13)
 	sky.sky_material = sm
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.42
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.32, 0.25, 0.18)
-	env.fog_density = 0.012
-	env.glow_enabled = true
-	env.glow_intensity = 0.38
-	env.glow_bloom = 0.12
 
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
-	# Low grazing golden-hour sun casting long cool shadows
+	# Low grazing golden-hour sun casting long cool shadows (centralized via EnvironmentController)
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color(1.0, 0.78, 0.48)
-	sun.light_energy = 2.15
-	sun.shadow_enabled = true
-	sun.shadow_bias = 0.04
-	sun.directional_shadow_max_distance = 80.0
-	sun.rotation_degrees = Vector3(-15.0, -52.0, 0.0)
 	add_child(sun)
+	EnvironmentController.apply_menu_trench(env, sm, sun)
 
 	# Warm localized lantern inside the horseshoe trench edge (soft amber, no white blowout)
 	_lantern = OmniLight3D.new()
