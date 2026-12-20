@@ -144,15 +144,16 @@ def retarget_one(src_glb: Path, dst_glb: Path) -> bool:
     hip0 = (f0_pts["openpose_LHip"] + f0_pts["openpose_RHip"]) * 0.5 if ("openpose_LHip" in f0_pts and "openpose_RHip" in f0_pts) else Vector((0, 0, 1))
     pelvis_pb = dst_arm.pose.bones.get("pelvis")
 
-    # Chain order (parent -> child) so child world matrices include parent pose
+    # Chain order (parent -> child) so child world matrices include parent pose.
+    # Bone names MUST match donor_rig.glb & BodyMesh.BONES exactly (upperarm_l / upperarm_r).
     chain = [
         ("spine", "hip_mid", "openpose_Neck"),
         ("chest", "hip_mid", "openpose_Neck"),
         ("neck", "openpose_Neck", "openpose_Nose"),
         ("head", "openpose_Neck", "openpose_Nose"),
-        ("upper_arm_l", "openpose_LShoulder", "openpose_LElbow"),
+        ("upperarm_l", "openpose_LShoulder", "openpose_LElbow"),
         ("forearm_l", "openpose_LElbow", "openpose_LWrist"),
-        ("upper_arm_r", "openpose_RShoulder", "openpose_RElbow"),
+        ("upperarm_r", "openpose_RShoulder", "openpose_RElbow"),
         ("forearm_r", "openpose_RElbow", "openpose_RWrist"),
         ("thigh_l", "openpose_LHip", "openpose_LKnee"),
         ("shin_l", "openpose_LKnee", "openpose_LAnkle"),

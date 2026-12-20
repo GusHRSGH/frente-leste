@@ -1,7 +1,7 @@
 .godot/
 *.tmp
 build/
-
 __pycache__/
-
 assets/animations/sam3d_raw/
+assets/models/soldiers/raw/
+backup_pre_trellis2/

@@ -35,12 +35,18 @@ extends Resource
 @export var look_pitch_min_deg := -24.0
 @export var look_pitch_max_deg := 28.0
 
-# --- 5. Turn-in-Place & Locomotion ---
+# --- 5. Turn-in-Place, Speed Matching & Locomotion ---
 @export var turn_in_place_threshold_deg := 38.0
-@export var walk_ref_speed := 1.85         # m/s for 1.0x walk speed-matching
-@export var run_ref_speed := 3.75          # m/s for 1.0x run speed-matching
-@export var accel_lean_gain := 0.045       # forward/back torso lean on accel/brake
-@export var bank_lean_gain := 0.055        # lateral torso bank on turns
+@export var walk_ref_speed := 1.65          # m/s for 1.0x walk speed-matching
+@export var run_ref_speed := 3.55           # m/s for 1.0x run speed-matching
+@export var sprint_ref_speed := 5.20        # m/s for 1.0x sprint speed-matching
+@export var stride_speed_clamp_min := 0.75  # prevents slow-mo sliding
+@export var stride_speed_clamp_max := 1.35  # prevents Benny-Hill fast legs
+@export var pelvis_bob_scale := 1.0         # vertical hip oscillation multiplier
+@export var foot_ik_weight := 1.0           # terrain normal & height grounding weight
+@export var hand_ik_weight := 1.0           # two-hand weapon anchor weight
+@export var accel_lean_gain := 0.055        # forward/back torso lean on accel/brake
+@export var bank_lean_gain := 0.075         # lateral torso bank on turns
 
 # --- 6. Desynchronization & Micro-Actions ---
 @export var playback_speed_min := 0.88
@@ -92,10 +98,10 @@ const BONE_ALIASES: Dictionary = {
 	"chest": ["chest", "Spine1", "Spine2", "mixamorig:Spine2"],
 	"neck": ["neck", "Neck", "mixamorig:Neck"],
 	"head": ["head", "Head", "mixamorig:Head"],
-	"upper_arm_l": ["upper_arm_l", "LeftArm", "mixamorig:LeftArm"],
+	"upper_arm_l": ["upperarm_l", "upper_arm_l", "LeftArm", "mixamorig:LeftArm"],
 	"forearm_l": ["forearm_l", "LeftForeArm", "mixamorig:LeftForeArm"],
 	"hand_l": ["hand_l", "LeftHand", "mixamorig:LeftHand"],
-	"upper_arm_r": ["upper_arm_r", "RightArm", "mixamorig:RightArm"],
+	"upper_arm_r": ["upperarm_r", "upper_arm_r", "RightArm", "mixamorig:RightArm"],
 	"forearm_r": ["forearm_r", "RightForeArm", "mixamorig:RightForeArm"],
 	"hand_r": ["hand_r", "RightHand", "mixamorig:RightHand"],
 	"thigh_l": ["thigh_l", "LeftUpLeg", "mixamorig:LeftUpLeg"],

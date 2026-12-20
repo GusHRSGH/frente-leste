@@ -81,6 +81,15 @@ var _grip := [0.2, 0.2]  # finger curl per hand
 var _t := 0.0
 var _phase := 0.0
 var _speed_s := 0.0  # smoothed speed: inertia when starting and stopping
+var _prev_speed_s := 0.0
+var _accel_lean := 0.0
+var _accel_lean_v := 0.0
+var _prev_yaw := 0.0
+var _bank_lean := 0.0
+var _bank_lean_v := 0.0
+var _turn_step_t := 0.0
+var _turn_dir := 0.0
+var _stride_jitter := 1.0
 var _step_side := 0
 var _acc_dt := 0.0
 var _frame := 0
@@ -209,6 +218,8 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		_q[i] = Quaternion()
 		_rd_q[i] = Quaternion()
 	_phase = _rng.randf() * TAU
+	_stride_jitter = _rng.randf_range(0.93, 1.07)
+	_prev_yaw = global_rotation.y if is_inside_tree() else rotation.y
 	_look_yaw = _rng.randf_range(-0.32, 0.32)
 	_look_tgt = _look_yaw
 	_look_timer = _rng.randf_range(1.0, 4.0)
@@ -511,7 +522,32 @@ func _pose(p: Dictionary, dt: float) -> void:
 	var morale: float = p.get("morale", 80.0)
 	var wound: String = p.get("wound", "")
 	var reload_t: float = p.get("reload_t", -1.0)
-	_speed_s = lerpf(_speed_s, speed if moving else 0.0, 1.0 - exp(-dt * 5.0))
+	_prev_speed_s = _speed_s
+	_speed_s = lerpf(_speed_s, speed if moving else 0.0, 1.0 - exp(-dt * 6.5))
+	# Critically damped inertia springs for acceleration/braking pitch and turn banking
+	var cfg_anim := _shared_anim_cfg if _shared_anim_cfg != null else SoldierAnimConfig.default_config()
+	var safe_dt := clampf(dt, 0.001, cfg_anim.max_delta_clamp)
+	var accel := (_speed_s - _prev_speed_s) / safe_dt
+	var cur_yaw := global_rotation.y if is_inside_tree() else rotation.y
+	var dyaw := wrapf(cur_yaw - _prev_yaw, -PI, PI)
+	_prev_yaw = cur_yaw
+	var yaw_rate := clampf(dyaw / safe_dt, -4.5, 4.5)
+	var tgt_accel_lean := clampf(-accel * cfg_anim.accel_lean_gain, -0.22, 0.16)
+	var tgt_bank_lean := clampf(yaw_rate * clampf(_speed_s / 3.0, 0.0, 1.0) * cfg_anim.bank_lean_gain, -0.18, 0.18)
+	var w_lean := cfg_anim.lean_spring_omega
+	var e_l := exp(-w_lean * safe_dt)
+	var da := _accel_lean - tgt_accel_lean
+	_accel_lean = tgt_accel_lean + (da + (_accel_lean_v + w_lean * da) * safe_dt) * e_l
+	_accel_lean_v = (_accel_lean_v - w_lean * (_accel_lean_v + w_lean * da) * safe_dt) * e_l
+	var db := _bank_lean - tgt_bank_lean
+	_bank_lean = tgt_bank_lean + (db + (_bank_lean_v + w_lean * db) * safe_dt) * e_l
+	_bank_lean_v = (_bank_lean_v - w_lean * (_bank_lean_v + w_lean * db) * safe_dt) * e_l
+	# Turn-in-place anticipation when pivoting stationary
+	if not moving and absf(yaw_rate) > deg_to_rad(cfg_anim.turn_in_place_threshold_deg):
+		_turn_step_t = minf(1.0, _turn_step_t + safe_dt * 3.8)
+		_turn_dir = signf(yaw_rate)
+	else:
+		_turn_step_t = maxf(0.0, _turn_step_t - safe_dt * 4.5)
 	if pose != _last_pose:
 		_transition = 0.0
 		if (pose == "prone" or pose == "crawl") and _last_pose in ["stand", "crouch"] and fx != null and lod < 2:
@@ -666,8 +702,18 @@ func _pose(p: Dictionary, dt: float) -> void:
 		_pa(CHEST, -0.15 * hunch)
 		_pa(NECK, -0.25 * hunch)
 		_pelvis_tgt.y -= 0.05 * hunch
-	if moving:
+	if moving or _speed_s > 0.08:
 		_gait(pose, p, dt)
+	elif _turn_step_t > 0.02 and pose in ["stand", "crouch"]:
+		# Subtle turn-in-place anticipation: head/chest lead, hips & feet take a small pivot step
+		var k_turn := sin(_turn_step_t * PI)
+		_pa(HEAD, 0.0, _turn_dir * 0.22 * k_turn)
+		_pa(CHEST, 0.0, _turn_dir * 0.16 * k_turn)
+		_pa(TH_L, 0.16 * k_turn)
+		_pa(SH_L, -0.32 * k_turn)
+		_pa(TH_R, -0.10 * k_turn)
+		_pa(SH_R, -0.18 * k_turn)
+		_pelvis_tgt.y -= 0.015 * k_turn
 	# --- head: looking around, more nervously with low morale
 	_look_timer -= dt
 	if _look_timer <= 0.0:
@@ -774,18 +820,61 @@ func _pose(p: Dictionary, dt: float) -> void:
 		_grip = [maxf(_grip[0], 1.15), maxf(_grip[1], 1.2)]
 
 
+## Biomechanical 4-phase leg cycle (heel-strike -> cushioned mid-stance -> toe-off -> high knee swing).
+## Returns Vector3(thigh_x, shin_x, foot_x) for cycle phase u in [0, 1).
+func _leg_gait_angles(u: float, run_w: float, sprint_w: float) -> Vector3:
+	var stride_amp := lerpf(0.36, 0.72, run_w) + 0.18 * sprint_w
+	var knee_swing := lerpf(0.68, 1.38, run_w) + 0.28 * sprint_w
+	var stance_len := lerpf(0.56, 0.40, run_w)  # shorter ground contact at higher speed
+	var thigh_x := 0.0
+	var shin_x := -0.06
+	var foot_x := 0.0
+	if u < stance_len:
+		# Stance phase: foot planted from front (+stride_amp) sweeping cleanly back (-stride_amp)
+		var t := u / stance_len
+		var smooth_t := t * t * (3.0 - 2.0 * t)
+		thigh_x = lerpf(stride_amp * 0.92, -stride_amp * 0.85, smooth_t)
+		# Weight acceptance knee cushion early in stance, then extension at push-off
+		var impact := sin(clampf(t / 0.55, 0.0, 1.0) * PI)
+		shin_x = -(0.08 + (0.14 + 0.16 * run_w) * impact)
+		# Heel strike (+0.18) -> flat sole (0.0) -> toe-off push (-0.32)
+		if t < 0.22:
+			foot_x = lerpf(0.20, 0.0, t / 0.22)
+		elif t < 0.72:
+			foot_x = 0.0
+		else:
+			foot_x = lerpf(0.0, -0.34 - 0.16 * run_w, (t - 0.72) / 0.28)
+	else:
+		# Swing phase: knee bends deeply to clear ground, thigh drives forward, shin extends for landing
+		var t2 := (u - stance_len) / (1.0 - stance_len)
+		var smooth_t2 := t2 * t2 * (3.0 - 2.0 * t2)
+		thigh_x = lerpf(-stride_amp * 0.85, stride_amp * 0.92, smooth_t2)
+		# Peak knee flexion around t2 = 0.42 so heel kicks back naturally instead of stiff pendulum
+		var fold := sin(pow(t2, 0.78) * PI)
+		shin_x = -0.08 - knee_swing * fold
+		foot_x = lerpf(-0.28, 0.18, smooth_t2)
+	return Vector3(thigh_x, shin_x, foot_x)
+
+
 func _gait(pose: String, p: Dictionary, dt: float) -> void:
-	var s := maxf(_speed_s, 0.3)
+	var cfg := _shared_anim_cfg if _shared_anim_cfg != null else SoldierAnimConfig.default_config()
+	var s := maxf(_speed_s, 0.12)
 	var backwards := pose == "drag"
-	# Cadence rises with speed; a step per half cycle.
-	var freq := 1.6 + 0.42 * s
+	# Speed-matched stride calculation (eliminates foot-sliding across walk / jog / sprint)
+	var run_w := smoothstep(cfg.walk_ref_speed * 0.85, cfg.run_ref_speed, s)
+	var sprint_w := smoothstep(cfg.run_ref_speed, cfg.sprint_ref_speed, s)
+	var stride_m := lerpf(0.84, 1.56, run_w) * (1.0 + 0.18 * sprint_w) * (_height_scale / TACTICAL_SCALE)
+	var cycles_per_sec := (s / maxf(0.45, stride_m)) * _stride_jitter
+	var base_cps := lerpf(0.85, 1.65, run_w) + 0.35 * sprint_w
+	var speed_ratio := clampf(cycles_per_sec / maxf(0.2, base_cps), cfg.stride_speed_clamp_min, cfg.stride_speed_clamp_max)
+	var freq := base_cps * speed_ratio
 	if pose == "crouch":
-		freq = 1.4 + 0.5 * s
+		freq = clampf(s / maxf(0.4, 0.62 * (_height_scale / TACTICAL_SCALE)), 0.65, 1.65)
 	elif pose in ["prone", "crawl", "down"]:
-		freq = 1.1 + 1.2 * s
+		freq = clampf(0.6 + 0.55 * s, 0.55, 1.5)
 	var prev := _phase
-	_phase += dt * freq * PI * (-1.0 if backwards else 1.0)
-	# Footsteps when a foot lands
+	_phase += dt * freq * TAU * (-1.0 if backwards else 1.0)
+	# Footsteps right at each heel-strike (twice per full cycle)
 	var a0 := int(floor(prev / PI))
 	var a1 := int(floor(_phase / PI))
 	if a0 != a1 and pose in ["stand", "crouch", "drag", "throw"]:
@@ -793,34 +882,47 @@ func _gait(pose: String, p: Dictionary, dt: float) -> void:
 	var c := sin(_phase)
 	var c2 := sin(_phase + PI)
 	var cl := cos(_phase)
+	var move_fade := smoothstep(0.08, 0.45, s)
 	match pose:
 		"stand", "throw":
-			var run := clampf((s - 1.8) / 2.0, 0.0, 1.0)
-			var amp := clampf(0.3 + s * 0.12, 0.3, 0.8)
-			_pa(TH_L, c * amp)
-			_pa(TH_R, c2 * amp)
-			# The knee folds as the leg swings through, more when running
-			_pa(SH_L, -maxf(0.0, -cl) * (0.6 + 0.9 * run) - 0.08)
-			_pa(SH_R, -maxf(0.0, cl) * (0.6 + 0.9 * run) - 0.08)
-			_pa(FT_L, maxf(0.0, c) * 0.25)
-			_pa(FT_R, maxf(0.0, c2) * 0.25)
-			_pa(PELVIS, -0.05 - 0.12 * run, c * 0.06)
-			_pa(CHEST, -0.03 * run, -c * 0.1)
-			_pelvis_tgt.y += -0.03 - 0.04 * run + absf(cl) * (0.035 + 0.03 * run)
-			_pelvis_tgt.x += c * 0.012
+			var u_l := fposmod(_phase / TAU, 1.0)
+			var u_r := fposmod(u_l + 0.5, 1.0)
+			var leg_l := _leg_gait_angles(u_l, run_w, sprint_w) * move_fade
+			var leg_r := _leg_gait_angles(u_r, run_w, sprint_w) * move_fade
+			_pa(TH_L, leg_l.x)
+			_pa(SH_L, leg_l.y)
+			_pa(FT_L, leg_l.z)
+			_pa(TH_R, leg_r.x)
+			_pa(SH_R, leg_r.y)
+			_pa(FT_R, leg_r.z)
+			# Natural pelvis yaw + lateral hip drop + double-frequency vertical bounce
+			var pel_yaw := c * (0.075 + 0.055 * run_w) * move_fade
+			var pel_roll := -cl * (0.032 + 0.025 * run_w) * move_fade
+			var fwd_lean := -(0.06 + 0.16 * run_w + 0.10 * sprint_w) * move_fade
+			_pa(PELVIS, fwd_lean * 0.55, pel_yaw, pel_roll + _bank_lean * 0.35)
+			# Upper torso counter-twist + acceleration/braking pitch + turn bank
+			_pa(SPINE, fwd_lean * 0.45 + _accel_lean * 0.65, -pel_yaw * 0.65, _bank_lean * 0.45)
+			_pa(CHEST, _accel_lean * 0.45, -pel_yaw * 0.85, _bank_lean * 0.35)
+			# Keep head level looking ahead even while torso leans into sprint
+			_pa(NECK, -fwd_lean * 0.55 - _accel_lean * 0.5, 0.0, -_bank_lean * 0.35)
+			var bob := (-0.022 - 0.042 * run_w - 0.018 * sprint_w + absf(sin(_phase)) * (0.032 + 0.036 * run_w)) * cfg.pelvis_bob_scale * move_fade
+			_pelvis_tgt.y += bob
+			_pelvis_tgt.x += c * (0.016 - 0.004 * run_w) * move_fade
 			if not _arms_busy():
-				_pa(UA_L, c2 * (0.35 + 0.4 * run))
-				_pa(UA_R, c * (0.35 + 0.4 * run))
-				_pa(FA_L, 0.25 + 0.9 * run)
-				_pa(FA_R, 0.25 + 0.9 * run)
+				var arm_amp := (0.38 + 0.48 * run_w + 0.22 * sprint_w) * move_fade
+				_pa(UA_L, c2 * arm_amp)
+				_pa(UA_R, c * arm_amp)
+				_pa(FA_L, (0.32 + 0.95 * run_w + 0.25 * sprint_w) * move_fade)
+				_pa(FA_R, (0.32 + 0.95 * run_w + 0.25 * sprint_w) * move_fade)
 		"crouch", "drag":
 			var dir := -1.0 if backwards else 1.0
-			_pa(TH_L, c * 0.35 * dir)
-			_pa(TH_R, c2 * 0.35 * dir)
-			_pa(SH_L, maxf(0.0, c) * 0.35)
-			_pa(SH_R, maxf(0.0, c2) * 0.35)
-			_pelvis_tgt.y += absf(cl) * 0.025
-			_pa(PELVIS, 0.0, c * 0.05)
+			_pa(TH_L, c * 0.38 * dir * move_fade)
+			_pa(TH_R, c2 * 0.38 * dir * move_fade)
+			_pa(SH_L, maxf(0.0, c) * 0.42 * move_fade)
+			_pa(SH_R, maxf(0.0, c2) * 0.42 * move_fade)
+			_pelvis_tgt.y += absf(cl) * 0.028 * cfg.pelvis_bob_scale * move_fade
+			_pa(PELVIS, _accel_lean * 0.35, c * 0.07 * move_fade, _bank_lean * 0.35)
+			_pa(CHEST, 0.0, -c * 0.08 * move_fade, _bank_lean * 0.25)
 		"prone", "crawl":
 			# Elbows and knees: the leopard crawl
 			_pa(TH_L, 0.0, 0.0, -maxf(0.0, c) * 0.5)
@@ -1200,21 +1302,32 @@ func _arm_ik() -> void:
 		_set_ik(ua, fa, ha, res[0], res[1], false)
 
 
-## Feet stay on uneven ground (near the camera only).
+## Feet stay planted on uneven ground, slopes & craters with terrain-normal sole alignment.
 func _foot_ik() -> void:
+	var cfg := _shared_anim_cfg if _shared_anim_cfg != null else SoldierAnimConfig.default_config()
+	if cfg.foot_ik_weight <= 0.01:
+		return
 	var gy: float = height_fn.call(global_position.x, global_position.z)
 	var drops := []
+	var slope_normals := []
 	var xf := global_transform
-	var inv := xf.affine_inverse()
+	var inv_basis := xf.basis.inverse().orthonormalized()
 	for side in range(2):
 		var th := TH_L if side == 0 else TH_R
 		var ft := th + 2
 		var foot := (_glob[ft] as Transform3D).origin
 		var wp := xf * foot
 		var h: float = height_fn.call(wp.x, wp.z) - gy
-		drops.append(h)
+		drops.append(h * cfg.foot_ik_weight)
+		# Sample local terrain normal under each boot so soles match slopes & crater rims
+		var hx0: float = height_fn.call(wp.x - 0.14, wp.z)
+		var hx1: float = height_fn.call(wp.x + 0.14, wp.z)
+		var hz0: float = height_fn.call(wp.x, wp.z - 0.14)
+		var hz1: float = height_fn.call(wp.x, wp.z + 0.14)
+		var wn := Vector3(hx0 - hx1, 0.28, hz0 - hz1).normalized()
+		slope_normals.append((inv_basis * wn).normalized())
 	var lowest := minf(float(drops[0]), float(drops[1]))
-	if absf(lowest) < 0.01 and absf(float(drops[0]) - float(drops[1])) < 0.01:
+	if absf(lowest) < 0.008 and absf(float(drops[0]) - float(drops[1])) < 0.008:
 		return
 	# Lower the hips to reach the lower foot, then bend each leg to its ground.
 	_pelvis_cur.y += minf(lowest, 0.0) / _height_scale
@@ -1227,6 +1340,11 @@ func _foot_ik() -> void:
 		var target := foot + Vector3(0.0, float(drops[side]) / _height_scale, 0.0)
 		var res := _two_bone(hip, target, THIGH, SHIN, fwd, true)
 		_set_ik(th, th + 1, -1, res[0], res[1], true)
+		# Tilt boot sole to match local slope normal (clamped for anatomical comfort)
+		var sn: Vector3 = slope_normals[side]
+		var tilt_q := Quaternion(Vector3.UP, sn)
+		var ft := th + 2
+		_q[ft] = (_q[ft] as Quaternion) * Quaternion().slerp(tilt_q, 0.65 * cfg.foot_ik_weight)
 
 
 ## Solves a two-bone chain; returns [middle joint, end point].
