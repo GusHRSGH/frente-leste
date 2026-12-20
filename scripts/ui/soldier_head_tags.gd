@@ -6,6 +6,8 @@ extends CanvasLayer
 
 var battle = null
 var _canvas: Control
+var _name_cache: Dictionary = {}
+var _draw_acc := 0.0
 
 
 func _ready() -> void:
@@ -18,24 +20,32 @@ func _ready() -> void:
 	add_child(_canvas)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if battle == null or not is_instance_valid(battle):
 		return
 	if battle.background:
 		visible = false
 		return
 	visible = true
-	_canvas.queue_redraw()
+	if battle.camera_rig != null and float(battle.camera_rig.distance) > SoldierMoveConfig.HEAD_TAG_MAX_CAM_DIST:
+		return
+	_draw_acc += delta
+	if _draw_acc >= 0.033:
+		_draw_acc = 0.0
+		_canvas.queue_redraw()
 
 
 func _short_name(s) -> String:
+	var id: int = s.get_instance_id()
+	if _name_cache.has(id):
+		return str(_name_cache[id])
 	var full := str(s.display_name).strip_edges() if "display_name" in s else ""
-	if full == "":
-		return "SOLDADO"
-	var parts := full.split(" ", false)
-	if parts.size() >= 2:
-		return ("%s %s" % [parts[0], parts[parts.size() - 1]]).to_upper()
-	return full.to_upper()
+	var res := "SOLDADO"
+	if full != "":
+		var parts := full.split(" ", false)
+		res = ("%s %s" % [parts[0], parts[parts.size() - 1]]).to_upper() if parts.size() >= 2 else full.to_upper()
+	_name_cache[id] = res
+	return res
 
 
 func _action_info(s) -> Dictionary:

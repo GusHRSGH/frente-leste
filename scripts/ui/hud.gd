@@ -63,6 +63,9 @@ func _ready() -> void:
 	diorama_hud = DioramaHud.new()
 	diorama_hud.battle = battle
 	add_child(diorama_hud)
+	var perf := PerfOverlay.new()
+	perf.battle_ref = battle
+	add_child(perf)
 	_build_help()
 	Settings.changed.connect(_on_settings)
 

@@ -1,16 +1,20 @@
 class_name PerfOverlay
 extends CanvasLayer
-## Discreet tactical performance debug overlay toggled with F3 (Menu & In-Game).
-## Displays live FPS, Frame Time (ms), Draw Calls, Active Triangles/Primitives,
-## Video Memory (MB), Entity Counts and CPU AI/Frontline Tick duration.
+## Discreet tactical performance profiler toggled with F3 (Menu & In-Game).
+## Displays live FPS, Frame Time (ms), CPU Process/Physics (ms), Draw Calls,
+## Triangles/Primitives, Visible Objects, VRAM (MB), Node Count, and subsystem timings.
 
 var _panel: PanelContainer
 var _lbl: Label
 var _acc := 0.0
+var _frame_sum := 0.0
+var _frame_cnt := 0
 var _visible_state := false
 var battle_ref: Node = null
 var last_ai_tick_ms := 0.0
 var last_frontline_ms := 0.0
+var last_vfx_ms := 0.0
+var last_ui_ms := 0.0
 
 
 func _ready() -> void:
@@ -20,7 +24,7 @@ func _ready() -> void:
 	_panel.position = Vector2(14, 52)
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.067, 0.075, 0.086, 0.78)
+	sb.bg_color = Color(0.067, 0.075, 0.086, 0.82)
 	sb.border_color = Color(1.0, 1.0, 1.0, 0.18)
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(2)
@@ -31,6 +35,7 @@ func _ready() -> void:
 	_panel.add_theme_stylebox_override("panel", sb)
 
 	_lbl = Label.new()
+	_lbl.add_theme_font_override("font", UiKit.mono())
 	_lbl.add_theme_font_size_override("font_size", 11)
 	_lbl.add_theme_color_override("font_color", Color(0.92, 0.91, 0.89))
 	_lbl.text = "PERF [F3]"
@@ -49,13 +54,21 @@ func _process(delta: float) -> void:
 	if not _visible_state:
 		return
 	_acc += delta
-	if _acc < 0.20:
+	_frame_sum += delta * 1000.0
+	_frame_cnt += 1
+	if _acc < 0.25:
 		return
+	var avg_ft := _frame_sum / float(maxi(1, _frame_cnt))
 	_acc = 0.0
+	_frame_sum = 0.0
+	_frame_cnt = 0
+
 	var fps := Performance.get_monitor(Performance.TIME_FPS)
-	var ft_ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	var proc_ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	var phys_ms := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
 	var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	var prims := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var objs := int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
 	var vram_mb := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / (1024.0 * 1024.0)
 	var nodes := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	var sold_n := 0
@@ -65,22 +78,31 @@ func _process(delta: float) -> void:
 			sold_n = battle_ref.soldiers.size()
 		if "tanks" in battle_ref:
 			tank_n = battle_ref.tanks.size()
+	var q_names := ["LOW", "MED", "HIGH"]
+	var q_idx := clampi(int(Settings.video.get("quality", 1)), 0, 2)
 	_lbl.text = (
-		"PERF MONITOR [F3]\n"
+		"PERF PROFILER [F3] · QUALITY: %s\n"
 		+ "FPS: %.0f  |  FRAME: %.2f ms\n"
-		+ "DRAW CALLS: %d  |  TRIS: %dk\n"
+		+ "CPU PROC: %.2f ms  |  PHYS: %.2f ms\n"
+		+ "DRAWS: %d  |  TRIS: %dk  |  OBJS: %d\n"
 		+ "VRAM: %.1f MB  |  NODES: %d\n"
 		+ "UNITS: %d INF / %d TANKS\n"
-		+ "AI/FRONTLINE: %.2f / %.2f ms"
-	) % [fps, ft_ms, draws, prims / 1000, vram_mb, nodes, sold_n, tank_n, last_ai_tick_ms, last_frontline_ms]
+		+ "AI/FRONT/VFX/UI: %.1f / %.1f / %.1f / %.1f ms"
+	) % [
+		q_names[q_idx], fps, avg_ft, proc_ms, phys_ms,
+		draws, prims / 1000, objs, vram_mb, nodes,
+		sold_n, tank_n, last_ai_tick_ms, last_frontline_ms, last_vfx_ms, last_ui_ms,
+	]
 
 
 static func snapshot_metrics(battle: Node = null) -> Dictionary:
 	return {
 		"fps": roundf(Performance.get_monitor(Performance.TIME_FPS) * 10.0) / 10.0,
 		"frame_ms": roundf(Performance.get_monitor(Performance.TIME_PROCESS) * 100000.0) / 100.0,
+		"cpu_phys_ms": roundf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 100000.0) / 100.0,
 		"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+		"objects": int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
 		"vram_mb": roundf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / (1024.0 * 1024.0) * 10.0) / 10.0,
 		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
 		"soldiers": battle.soldiers.size() if (battle != null and "soldiers" in battle) else 0,

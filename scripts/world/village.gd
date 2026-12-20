@@ -275,21 +275,34 @@ func _outskirts() -> void:
 			if terrain.zone_at(hx, hz) == "field":
 				_at(hx, hz)
 				add_box(Vector3(hx, 0.9, hz), Vector3(2.0, 1.8, 2.0), Color(0.5, 0.42, 0.2))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = wheat_asset["mesh"]
-	mm.instance_count = xforms.size()
+	# Spatially chunked wheat MultiMesh (64m cells) for true frustum culling & zero shadow cost
+	var chunk_sz := 64.0
+	var chunks: Dictionary = {}
 	for i in range(xforms.size()):
-		mm.set_instance_transform(i, xforms[i])
-		mm.set_instance_color(i, Color(0.92, 0.88, 0.72).lerp(Color(1.0, 0.94, 0.78), _rng.randf()))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	if wheat_asset["material"] != null:
-		mmi.material_override = wheat_asset["material"]
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = 260.0
-	root.add_child(mmi)
+		var xf: Transform3D = xforms[i]
+		var cx := int(floorf(xf.origin.x / chunk_sz))
+		var cz := int(floorf(xf.origin.z / chunk_sz))
+		var key := "%d_%d" % [cx, cz]
+		if not chunks.has(key):
+			chunks[key] = []
+		(chunks[key] as Array).append(xf)
+	for key in chunks.keys():
+		var list: Array = chunks[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = wheat_asset["mesh"]
+		mm.instance_count = list.size()
+		for i in range(list.size()):
+			mm.set_instance_transform(i, list[i])
+			mm.set_instance_color(i, Color(0.92, 0.88, 0.72).lerp(Color(1.0, 0.94, 0.78), _rng.randf()))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		if wheat_asset["material"] != null:
+			mmi.material_override = wheat_asset["material"]
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = 210.0
+		root.add_child(mmi)
 	# Removed orphan un-wired dark poles and generic wreck boxes from open fields
 	base_y = 0.0
 

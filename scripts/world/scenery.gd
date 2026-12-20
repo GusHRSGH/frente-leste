@@ -135,8 +135,10 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 	noise.seed = int(terrain.layout.get("seed", 4141)) + 77
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	noise.frequency = 0.035
-	var step_m := 2.05 if H > 250.0 else 1.38
-	var max_inst := int(38000 * minf(K, 1.8))
+	var q_tier := clampi(int(Settings.video.get("quality", 1)), 0, 2)
+	var density_mul := 0.55 if q_tier == 0 else (0.78 if q_tier == 1 else 1.0)
+	var step_m := (2.05 if H > 250.0 else 1.38) / sqrt(density_mul)
+	var max_inst := int(34000 * minf(K, 1.6) * density_mul)
 	var x0 := -H + 3.0
 	while x0 < H - 3.0 and xforms.size() < max_inst:
 		var z0 := -H + 3.0
@@ -167,7 +169,26 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 			colors.append(green.lerp(dry, clampf(nval * 0.85, 0.0, 1.0)))
 		x0 += step_m
 	var grass_asset := VegetationAssetLoader.get_grass_asset(windy, wet)
-	_multimesh(root, grass_asset["mesh"], grass_asset["material"], xforms, colors, false, 165.0)
+	_multimesh_chunked(root, grass_asset["mesh"], grass_asset["material"], xforms, colors, false, 145.0, 64.0)
+
+
+func _multimesh_chunked(root: Node3D, mesh: Mesh, mat: Material, xforms: Array, colors: Array, shadows: bool, vis_end: float, chunk_sz: float) -> void:
+	if xforms.is_empty():
+		return
+	var chunks: Dictionary = {}
+	for i in range(xforms.size()):
+		var xf: Transform3D = xforms[i]
+		var cx := int(floorf(xf.origin.x / chunk_sz))
+		var cz := int(floorf(xf.origin.z / chunk_sz))
+		var key := "%d_%d" % [cx, cz]
+		if not chunks.has(key):
+			chunks[key] = {"xfs": [], "cols": []}
+		(chunks[key]["xfs"] as Array).append(xf)
+		if i < colors.size():
+			(chunks[key]["cols"] as Array).append(colors[i])
+	for key in chunks.keys():
+		var rec: Dictionary = chunks[key]
+		_multimesh(root, mesh, mat, rec["xfs"], rec["cols"], shadows, vis_end)
 
 
 func _flowers(_root: Node3D, _terrain, _preset: int) -> void:

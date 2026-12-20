@@ -36,6 +36,9 @@ var _squad_panel: Control
 var _cmd_pill: PanelContainer
 var _cmd_val: Label
 var _strategic_blend := 0.0
+var _last_flags_sig := ""
+var _last_quick_sig := ""
+var _last_roster_sig := ""
 
 
 func _ready() -> void:
@@ -558,66 +561,51 @@ func _refresh() -> void:
 	var time_s := "%02d:%02d" % [sec / 60, sec % 60]
 	_sub_status.text = "%s  |  ⚑ VILLAGE UNHELD  +30%%" % time_s
 
-	# Flag diamonds (5 sectors A..E)
-	for c in _flag_row.get_children():
-		c.queue_free()
-	for c in _sector_dots.get_children():
-		c.queue_free()
+	# Flag diamonds (5 sectors A..E) — dirty-checked to avoid per-tick queue_free() churn
 	var flags_list: Array = battle.capture.flags if battle.capture != null else []
+	var flags_sig := ""
 	if flags_list.is_empty():
-		for lt in ["A", "B", "C", "D", "E"]:
-			var dv := VBoxContainer.new()
-			dv.alignment = BoxContainer.ALIGNMENT_CENTER
-			var sym := UiKit.label("◇", 13, UiKit.C_ACCENT, true)
-			sym.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			var lb := UiKit.label(lt, 9, UiKit.C_DIM, true)
-			lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			dv.add_child(sym)
-			dv.add_child(lb)
-			_flag_row.add_child(dv)
-			_sector_dots.add_child(UiKit.label(lt, 9, UiKit.C_DIM, true))
+		flags_sig = "default"
 	else:
 		for f in flags_list:
-			var col := StrategicConfig.FRONTLINE_BLUE_COLOR if int(f.owner) == team else (StrategicConfig.FRONTLINE_RED_COLOR if int(f.owner) == 1 - team else UiKit.C_ACCENT)
-			var glyph := "◆" if int(f.owner) >= 0 else "◇"
-			var dv := VBoxContainer.new()
-			dv.alignment = BoxContainer.ALIGNMENT_CENTER
-			var sym := UiKit.label(glyph, 13, col, true)
-			sym.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			var lb := UiKit.label(str(f.letter), 9, UiKit.C_DIM, true)
-			lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			dv.add_child(sym)
-			dv.add_child(lb)
-			_flag_row.add_child(dv)
-			_sector_dots.add_child(UiKit.label(str(f.letter), 9, col, true))
+			flags_sig += "%s:%d;" % [str(f.letter), int(f.owner)]
+	if flags_sig != _last_flags_sig:
+		_last_flags_sig = flags_sig
+		for c in _flag_row.get_children():
+			c.queue_free()
+		for c in _sector_dots.get_children():
+			c.queue_free()
+		if flags_list.is_empty():
+			for lt in ["A", "B", "C", "D", "E"]:
+				var dv := VBoxContainer.new()
+				dv.alignment = BoxContainer.ALIGNMENT_CENTER
+				var sym := UiKit.label("◇", 13, UiKit.C_ACCENT, true)
+				sym.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				var lb := UiKit.label(lt, 9, UiKit.C_DIM, true)
+				lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				dv.add_child(sym)
+				dv.add_child(lb)
+				_flag_row.add_child(dv)
+				_sector_dots.add_child(UiKit.label(lt, 9, UiKit.C_DIM, true))
+		else:
+			for f in flags_list:
+				var col := StrategicConfig.FRONTLINE_BLUE_COLOR if int(f.owner) == team else (StrategicConfig.FRONTLINE_RED_COLOR if int(f.owner) == 1 - team else UiKit.C_ACCENT)
+				var glyph := "◆" if int(f.owner) >= 0 else "◇"
+				var dv := VBoxContainer.new()
+				dv.alignment = BoxContainer.ALIGNMENT_CENTER
+				var sym := UiKit.label(glyph, 13, col, true)
+				sym.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				var lb := UiKit.label(str(f.letter), 9, UiKit.C_DIM, true)
+				lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				dv.add_child(sym)
+				dv.add_child(lb)
+				_flag_row.add_child(dv)
+				_sector_dots.add_child(UiKit.label(str(f.letter), 9, col, true))
 
-	# Top-left quick cards: custom Ctrl+1..9 control groups first (amber badge), then friendly squads
-	for c in _quick_box.get_children():
-		c.queue_free()
+	# Top-left quick cards: dirty-checked so buttons are only rebuilt on squad/group count changes
 	var cg_dict: Dictionary = battle.control_groups if "control_groups" in battle else {}
 	var cg_keys := cg_dict.keys()
 	cg_keys.sort()
-	for gi in cg_keys:
-		var glist: Array = cg_dict[gi]
-		var alive_cnt := 0
-		for u in glist:
-			if is_instance_valid(u) and u.is_active():
-				alive_cnt += 1
-		if alive_cnt == 0:
-			continue
-		var gb := Button.new()
-		gb.custom_minimum_size = Vector2(46, 40)
-		var gst := UiKit.glass_style(0.86, 4, 1)
-		gst.border_color = Color(0.878, 0.569, 0.220, 0.85)
-		gb.add_theme_stylebox_override("normal", gst)
-		gb.text = "G%d\n%d" % [int(gi) + 1, alive_cnt]
-		gb.add_theme_font_override("font", UiKit.mono())
-		gb.add_theme_font_size_override("font_size", 10)
-		gb.add_theme_color_override("font_color", Color("#E09138"))
-		gb.mouse_filter = Control.MOUSE_FILTER_STOP
-		var cap_g: int = int(gi)
-		gb.pressed.connect(func(): battle._select_by_number(cap_g, Input.is_key_pressed(KEY_SHIFT)))
-		_quick_box.add_child(gb)
 	var sq_groups := {}
 	for u in battle.soldiers:
 		if u != null and is_instance_valid(u) and u.is_alive() and int(u.team) == team:
@@ -627,28 +615,64 @@ func _refresh() -> void:
 			(sq_groups[sid] as Array).append(u)
 	var keys := sq_groups.keys()
 	keys.sort()
-	var idx := 1
-	for sid in keys:
-		var members: Array = sq_groups[sid]
-		var qb := Button.new()
-		qb.custom_minimum_size = Vector2(46, 40)
-		qb.add_theme_stylebox_override("normal", UiKit.glass_style(0.82, 4, 1))
-		var hov := UiKit.glass_style(0.95, 4, 1)
-		hov.border_color = UiKit.C_ACCENT
-		qb.add_theme_stylebox_override("hover", hov)
-		qb.text = "%d\n%d" % [idx, members.size()]
-		qb.add_theme_font_override("font", UiKit.mono())
-		qb.add_theme_font_size_override("font_size", 10)
-		qb.add_theme_color_override("font_color", UiKit.C_TEXT)
-		var captured_members := members
-		qb.pressed.connect(func():
-			battle.selected = captured_members.duplicate())
-		_quick_box.add_child(qb)
-		idx += 1
 
-	# Bottom-left selected squad roster
-	for c in _sq_roster.get_children():
-		c.queue_free()
+	var quick_sig := ""
+	for gi in cg_keys:
+		var glist: Array = cg_dict[gi]
+		var alive_cnt := 0
+		for u in glist:
+			if is_instance_valid(u) and u.is_active():
+				alive_cnt += 1
+		if alive_cnt > 0:
+			quick_sig += "G%d:%d;" % [int(gi), alive_cnt]
+	for sid in keys:
+		quick_sig += "S%d:%d;" % [int(sid), (sq_groups[sid] as Array).size()]
+
+	if quick_sig != _last_quick_sig:
+		_last_quick_sig = quick_sig
+		for c in _quick_box.get_children():
+			c.queue_free()
+		for gi in cg_keys:
+			var glist: Array = cg_dict[gi]
+			var alive_cnt := 0
+			for u in glist:
+				if is_instance_valid(u) and u.is_active():
+					alive_cnt += 1
+			if alive_cnt == 0:
+				continue
+			var gb := Button.new()
+			gb.custom_minimum_size = Vector2(46, 40)
+			var gst := UiKit.glass_style(0.86, 4, 1)
+			gst.border_color = Color(0.878, 0.569, 0.220, 0.85)
+			gb.add_theme_stylebox_override("normal", gst)
+			gb.text = "G%d\n%d" % [int(gi) + 1, alive_cnt]
+			gb.add_theme_font_override("font", UiKit.mono())
+			gb.add_theme_font_size_override("font_size", 10)
+			gb.add_theme_color_override("font_color", Color("#E09138"))
+			gb.mouse_filter = Control.MOUSE_FILTER_STOP
+			var cap_g: int = int(gi)
+			gb.pressed.connect(func(): battle._select_by_number(cap_g, Input.is_key_pressed(KEY_SHIFT)))
+			_quick_box.add_child(gb)
+		var idx := 1
+		for sid in keys:
+			var members: Array = sq_groups[sid]
+			var qb := Button.new()
+			qb.custom_minimum_size = Vector2(46, 40)
+			qb.add_theme_stylebox_override("normal", UiKit.glass_style(0.82, 4, 1))
+			var hov := UiKit.glass_style(0.95, 4, 1)
+			hov.border_color = UiKit.C_ACCENT
+			qb.add_theme_stylebox_override("hover", hov)
+			qb.text = "%d\n%d" % [idx, members.size()]
+			qb.add_theme_font_override("font", UiKit.mono())
+			qb.add_theme_font_size_override("font_size", 10)
+			qb.add_theme_color_override("font_color", UiKit.C_TEXT)
+			var captured_members := members
+			qb.pressed.connect(func():
+				battle.selected = captured_members.duplicate())
+			_quick_box.add_child(qb)
+			idx += 1
+
+	# Bottom-left selected squad roster — dirty-checked by unit IDs + quantized HP
 	var show_units: Array = battle.selected if not battle.selected.is_empty() else (sq_groups[keys[0]] if not keys.is_empty() else [])
 	if not show_units.is_empty() and "squad_id" in show_units[0]:
 		_sq_title.text = "SECTION %d" % (int(show_units[0].squad_id) + 1)
@@ -668,22 +692,34 @@ func _refresh() -> void:
 				break
 	_sq_status.text = "● TO COVER" if moving else "● READY"
 	_sq_status.add_theme_color_override("font_color", UiKit.C_GOOD if moving else UiKit.C_ACCENT)
+
+	var roster_sig := ""
 	for i in range(mini(show_units.size(), 6)):
 		var u = show_units[i]
 		if u == null or not is_instance_valid(u):
 			continue
-		var r := HBoxContainer.new()
-		var nm_str: String = str(u.display_name) if "display_name" in u and str(u.display_name) != "" else ("PVT SOLDIER %d" % (i + 1))
-		var nl := UiKit.label(nm_str.to_upper(), 11, UiKit.C_TEXT if u.is_alive() else UiKit.C_BAD, true)
-		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		r.add_child(nl)
-		var hp_f := clampf(float(u.health) / 100.0, 0.0, 1.0) if "health" in u else 1.0
-		var bar := ColorRect.new()
-		bar.color = UiKit.C_GOOD if hp_f > 0.5 else (UiKit.C_ACCENT if hp_f > 0.25 else UiKit.C_BAD)
-		bar.custom_minimum_size = Vector2(maxf(4.0, 26.0 * hp_f), 6)
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		r.add_child(bar)
-		_sq_roster.add_child(r)
+		var hq := int(float(u.health) / 10.0) if "health" in u else 10
+		roster_sig += "%d:%d:%d;" % [u.get_instance_id(), 1 if u.is_alive() else 0, hq]
+	if roster_sig != _last_roster_sig:
+		_last_roster_sig = roster_sig
+		for c in _sq_roster.get_children():
+			c.queue_free()
+		for i in range(mini(show_units.size(), 6)):
+			var u = show_units[i]
+			if u == null or not is_instance_valid(u):
+				continue
+			var r := HBoxContainer.new()
+			var nm_str: String = str(u.display_name) if "display_name" in u and str(u.display_name) != "" else ("PVT SOLDIER %d" % (i + 1))
+			var nl := UiKit.label(nm_str.to_upper(), 11, UiKit.C_TEXT if u.is_alive() else UiKit.C_BAD, true)
+			nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			r.add_child(nl)
+			var hp_f := clampf(float(u.health) / 100.0, 0.0, 1.0) if "health" in u else 1.0
+			var bar := ColorRect.new()
+			bar.color = UiKit.C_GOOD if hp_f > 0.5 else (UiKit.C_ACCENT if hp_f > 0.25 else UiKit.C_BAD)
+			bar.custom_minimum_size = Vector2(maxf(4.0, 26.0 * hp_f), 6)
+			bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			r.add_child(bar)
+			_sq_roster.add_child(r)
 
 
 # ---------------------------------------------------------------- World-Space Tactical Badges

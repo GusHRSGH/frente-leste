@@ -55,12 +55,13 @@ func apply_in_game(time_key: String, biome_key: String, is_rain: bool = false) -
 	env.ambient_light_energy = float(cfg["ambient_energy"])
 	env.ambient_light_sky_contribution = float(cfg["ambient_sky_contrib"])
 
-	# 3. Contact SSAO (crisp grounding under tank tracks, sandbags, wall bases, tree trunks & craters)
-	env.ssao_enabled = true
+	# 3. Contact SSAO (quality-tiered: OFF on Low, balanced on Medium, full on High)
+	var q_tier := clampi(int(Settings.video.get("quality", 1)), 0, 2)
+	env.ssao_enabled = q_tier >= 1
 	env.ssao_radius = AtmosphereConfig.SSAO_RADIUS
-	env.ssao_intensity = AtmosphereConfig.SSAO_INTENSITY
+	env.ssao_intensity = AtmosphereConfig.SSAO_INTENSITY * (0.85 if q_tier == 1 else 1.0)
 	env.ssao_power = AtmosphereConfig.SSAO_POWER
-	env.ssao_detail = AtmosphereConfig.SSAO_DETAIL
+	env.ssao_detail = 0.35 if q_tier == 1 else AtmosphereConfig.SSAO_DETAIL
 	env.ssao_horizon = AtmosphereConfig.SSAO_HORIZON
 	env.ssao_light_affect = AtmosphereConfig.SSAO_LIGHT_AFFECT
 
@@ -83,22 +84,28 @@ func apply_in_game(time_key: String, biome_key: String, is_rain: bool = false) -
 	env.fog_depth_begin = 280.0
 	env.fog_depth_end = 780.0
 
-	# 6. DirectionalLight3D (low grazing sun 24..32 deg + 4-split shadows + anti-acne bias)
+	# 6. DirectionalLight3D (low grazing sun 24..32 deg + quality-tiered shadow splits)
 	var elev: float = float(cfg["sun_elev"])
 	var azim: float = float(cfg["sun_azim"])
 	sun.rotation_degrees = Vector3(-elev, 90.0 - azim, 0.0)
 	sun.light_color = (cfg["sun_color"] as Color).lerp(Color(0.84, 0.87, 0.92), 0.35 if is_rain else 0.0)
 	sun.light_energy = float(cfg["sun_energy"]) * (0.72 if is_rain else 1.0)
-	sun.shadow_enabled = true
+	var sh_opt := int(Settings.video.get("shadows", 2))
+	sun.shadow_enabled = sh_opt > 0
 	sun.shadow_opacity = 0.86 if not is_rain else 0.65
 	sun.shadow_bias = 0.035
 	sun.shadow_normal_bias = 1.35
-	sun.shadow_blur = 1.15
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_split_1 = 0.10
-	sun.directional_shadow_split_2 = 0.26
-	sun.directional_shadow_split_3 = 0.56
-	sun.directional_shadow_blend_splits = true
+	sun.shadow_blur = 1.0 if q_tier <= 1 else 1.15
+	if q_tier >= 2 and sh_opt >= 2:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		sun.directional_shadow_split_1 = 0.10
+		sun.directional_shadow_split_2 = 0.26
+		sun.directional_shadow_split_3 = 0.56
+	else:
+		# 2-split cascades cut shadow pass geometry in HALF while keeping crisp diorama shadows
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_split_1 = 0.24
+	sun.directional_shadow_blend_splits = q_tier >= 2
 	sun.directional_shadow_max_distance = WorldMetrics.SHADOW_DIST_MIN
 
 

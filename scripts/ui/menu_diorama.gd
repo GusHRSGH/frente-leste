@@ -43,6 +43,12 @@ var _menu_flash_light: OmniLight3D = null
 var _menu_flash_life := 0.0
 var _incoming_timer := 1.4
 var _menu_rng := RandomNumberGenerator.new()
+var _modal_throttled := false
+var _throttle_acc := 0.0
+
+
+func set_modal_throttled(on: bool) -> void:
+	_modal_throttled = on
 
 
 func _ready() -> void:
@@ -682,6 +688,12 @@ func _setup_camera() -> void:
 
 
 func _process(delta: float) -> void:
+	if _modal_throttled:
+		_throttle_acc += delta
+		if _throttle_acc < 0.05:
+			return
+		delta = _throttle_acc
+		_throttle_acc = 0.0
 	_t += delta
 	# Subtle organic breathing of the telephoto lens
 	if _cam != null:

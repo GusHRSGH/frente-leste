@@ -941,7 +941,7 @@ func _physics_process(delta: float) -> void:
 		return
 	vis_timer -= delta
 	if vis_timer <= 0.0:
-		vis_timer = 0.25
+		vis_timer = 0.20
 		_update_visibility()
 	for c in commanders:
 		c.update(delta)
@@ -1019,22 +1019,29 @@ func _physics_process(delta: float) -> void:
 		_finish_autobattle()
 
 
+var _vis_team_toggle := 0
+
 func _update_visibility() -> void:
-	for team in range(2):
+	# Time-sliced visibility: process 1 team per tick (alternating 0 / 1) to halve physics raycast spikes
+	var team := _vis_team_toggle
+	_vis_team_toggle = 1 - _vis_team_toggle
+	if true:
 		var vis := {}
 		var tvis := {}
 		var mine := active_soldiers(team)
 		var my_tanks := active_tanks(team)
+		var base_range := VIEW_RANGE * weather.visibility
 		for e in active_soldiers(1 - team):
 			var firing: bool = sim_time - e.last_fired_time < 1.0
+			var e_conc: float = e.concealment_factor()
+			var e_pos: Vector3 = e.global_position
 			for s in mine:
-				var d: float = s.global_position.distance_to(e.global_position)
-				var r: float = VIEW_RANGE * weather.visibility * e.concealment_factor()
+				var r: float = base_range * e_conc
 				if s.role == "sniper":
 					r *= 1.5  # telescopic sight
 				if firing:
 					r = maxf(r, 220.0)
-				if d > r:
+				if s.global_position.distance_squared_to(e_pos) > r * r:
 					continue
 				var eye: Vector3 = s.observer_eye()
 				if has_los(eye, e.head_position()) or has_los(eye, e.aim_point()):
@@ -1043,18 +1050,17 @@ func _update_visibility() -> void:
 			if not vis.has(e):
 				# Tank crews look through slits and periscopes (or head-out from the hatch).
 				for t in my_tanks:
-					var d2: float = t.global_position.distance_to(e.global_position)
-					var r2: float = t.view_range() * weather.visibility * e.concealment_factor()
+					var r2: float = t.view_range() * weather.visibility * e_conc
 					if firing:
 						r2 = maxf(r2, 180.0)
-					if d2 > r2 or not t.can_see_dir(e.global_position - t.global_position):
+					if t.global_position.distance_squared_to(e_pos) > r2 * r2 or not t.can_see_dir(e_pos - t.global_position):
 						continue
 					var teye: Vector3 = t.observer_eye()
 					if has_los(teye, e.head_position(), [t.get_rid()]) or has_los(teye, e.aim_point(), [t.get_rid()]):
 						vis[e] = true
 						break
 			if vis.has(e):
-				last_known[team][e] = {"pos": e.global_position, "time": sim_time}
+				last_known[team][e] = {"pos": e_pos, "time": sim_time}
 		for e in active_tanks(1 - team):
 			var firing2: bool = sim_time - e.last_fired_time < 1.5
 			var seen_it := false

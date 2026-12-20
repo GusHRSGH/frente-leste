@@ -69,6 +69,8 @@ func _video() -> void:
 	opt.selected = maxi(0, Settings.RESOLUTIONS.find(v["resolution"]))
 	opt.item_selected.connect(func(i): Settings.set_value("video", "resolution", Settings.RESOLUTIONS[i]))
 	_body.add_child(UiKit.field(L.t("Window size"), opt))
+	_body.add_child(UiKit.field("Quality Preset", UiKit.choice_row(["Low", "Medium", "High"], clampi(int(v.get("quality", 1)), 0, 2),
+		func(i): Settings.set_value("video", "quality", i), 96.0)))
 	_body.add_child(UiKit.field(L.t("Shadows"), UiKit.choice_row([L.t("Off"), L.t("Low"), L.t("High")], int(v["shadows"]),
 		func(i): Settings.set_value("video", "shadows", i))))
 	_body.add_child(UiKit.field(L.t("Soldier detail"), UiKit.choice_row([L.t("Basic"), L.t("Normal"), L.t("Detailed")], int(v.get("soldier_detail", 2)),

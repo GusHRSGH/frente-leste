@@ -1,7 +1,7 @@
 extends Node
 ## Main menu: live 3D golden-hour trench diorama (MenuDiorama) + heavy left directional vignette
 ## + purely typographic left navigation + bottom-right frosted-glass update card.
-## Sub-pages (Single Player / Battle setup, Replays, Wiki, Options, Credits, Patch Notes)
+## Sub-pages (Choose a Map, Map Generator, Match Rules & Deployment, Replays, Wiki, Options, Credits)
 ## open in matching dark frosted-glass overlays without leaving the diorama.
 
 const BATTLE_SCENE := "res://scenes/main.tscn"
@@ -28,12 +28,17 @@ var _choose_box: Control
 var _mapgen_modal: MapGeneratorModal
 var _modal_wrap: CenterContainer
 var _modal_body: VBoxContainer
-var _fps_lbl: Label
-var _show_fps := false
+var _perf_overlay: PerfOverlay
 var _page := "home"
 var _form := {}
 var _shot_dir := ""
 var _shot_frames := 0
+
+# Unified Mouse + Keyboard selection state for CHOOSE A MAP
+var _choose_entries: Array[Dictionary] = []
+var _choose_col1_count := 0
+var _choose_idx := 0
+var _choose_back_btn: Button = null
 
 
 func _ready() -> void:
@@ -52,6 +57,9 @@ func _ready() -> void:
 				return
 
 	_form = Settings.battle.duplicate(true)
+	if not _form.has("map") or str(_form["map"]) == "":
+		_form["map"] = "ukr_village"
+
 	_diorama = MenuDiorama.new()
 	add_child(_diorama)
 
@@ -61,9 +69,10 @@ func _ready() -> void:
 
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_root)
 
-	# Heavy directional vignette shader over the live 3D diorama
+	# Heavy directional vignette shader over the live 3D diorama (strictly MOUSE_FILTER_IGNORE)
 	var vig := ColorRect.new()
 	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -78,14 +87,8 @@ func _ready() -> void:
 	_build_choose_map_layout()
 	_build_modal_container()
 
-	_fps_lbl = UiKit.label("", 12, UiKit.C_DIM, true)
-	_fps_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_fps_lbl.offset_left = -160
-	_fps_lbl.offset_top = 14
-	_fps_lbl.offset_right = -16
-	_fps_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_fps_lbl.visible = false
-	_root.add_child(_fps_lbl)
+	_perf_overlay = PerfOverlay.new()
+	add_child(_perf_overlay)
 
 	if _page != "home":
 		_open_page(_page)
@@ -94,15 +97,16 @@ func _ready() -> void:
 func _build_home_layout() -> void:
 	_home_box = Control.new()
 	_home_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_home_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_home_box)
 
 	# Top-left stenciled title + thin hairline + purely typographic vertical menu
 	var col := VBoxContainer.new()
 	col.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	col.offset_left = 54
-	col.offset_top = 82
+	col.offset_top = 72
 	col.offset_right = 420
-	col.offset_bottom = -96
+	col.offset_bottom = -84
 	col.add_theme_constant_override("separation", 6)
 	_home_box.add_child(col)
 
@@ -115,11 +119,13 @@ func _build_home_layout() -> void:
 	hr.color = Color(1, 1, 1, 0.16)
 	hr.custom_minimum_size = Vector2(210, 1)
 	hr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub_row.add_child(hr)
 	col.add_child(sub_row)
 
 	var sp1 := Control.new()
-	sp1.custom_minimum_size = Vector2(0, 34)
+	sp1.custom_minimum_size = Vector2(0, 30)
+	sp1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(sp1)
 
 	var first_btn: Button = null
@@ -144,11 +150,13 @@ func _build_home_layout() -> void:
 		if String(it[2]) != "":
 			var pl := UiKit.pill(it[2], UiKit.C_DIM)
 			pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(pl)
 		col.add_child(row)
 
 	var sp2 := Control.new()
 	sp2.custom_minimum_size = Vector2(0, 18)
+	sp2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(sp2)
 
 	for it2 in [
@@ -163,26 +171,27 @@ func _build_home_layout() -> void:
 	if first_btn != null:
 		first_btn.grab_focus()
 
-	# Bottom-left 2-line subtle footer (keybinds + build metadata)
+	# Bottom-left responsive footer
 	var foot := VBoxContainer.new()
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	foot.offset_left = 54
-	foot.offset_top = -62
-	foot.offset_right = 560
-	foot.offset_bottom = -20
-	foot.add_theme_constant_override("separation", 3)
+	foot.offset_top = -54
+	foot.offset_right = 640
+	foot.offset_bottom = -16
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.add_theme_constant_override("separation", 2)
 	_home_box.add_child(foot)
-	foot.add_child(UiKit.label("↑↓ choose    ENTER select    F11 fullscreen    F3 frame time", 11, UiKit.C_DIM, true))
-	foot.add_child(UiKit.label("EARLY ACCESS · v0.4.0 build 19 Dec · FRENTE LESTE 1941", 10, Color(0.42, 0.44, 0.47), true))
+	foot.add_child(UiKit.label("↑↓ choose    ENTER select    F11 fullscreen    F3 perf monitor", 11, UiKit.C_DIM, true))
+	foot.add_child(UiKit.label("EARLY ACCESS · v0.5.0 · FRENTE LESTE 1941", 10, Color(0.42, 0.44, 0.47), true))
 
 	# Bottom-right compact frosted-glass update card
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", UiKit.glass_style(0.76, 14, 1))
 	card.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	card.offset_left = -280
+	card.offset_left = -284
 	card.offset_top = -126
-	card.offset_right = -28
-	card.offset_bottom = -24
+	card.offset_right = -24
+	card.offset_bottom = -20
 	_home_box.add_child(card)
 
 	var cv := VBoxContainer.new()
@@ -192,10 +201,10 @@ func _build_home_layout() -> void:
 	var c_new := UiKit.label("NEW UPDATE", 10, UiKit.C_ACCENT, true)
 	c_new.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ch.add_child(c_new)
-	ch.add_child(UiKit.label("19 DEC", 10, UiKit.C_DIM, true))
+	ch.add_child(UiKit.label("20 DEC", 10, UiKit.C_DIM, true))
 	cv.add_child(ch)
-	cv.add_child(UiKit.label("v0.4.0", 20, UiKit.C_TEXT, false))
-	cv.add_child(UiKit.label("diorama UI, 1600m city-region, CC0 flora", 11, UiKit.C_DIM, false))
+	cv.add_child(UiKit.label("v0.5.0", 20, UiKit.C_TEXT, false))
+	cv.add_child(UiKit.label("MapCatalog, chunked LOD, 60+ FPS", 11, UiKit.C_DIM, false))
 	var pbtn := UiKit.ghost_button("PATCH NOTES ›", 11, true)
 	pbtn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	pbtn.add_theme_color_override("font_color", UiKit.C_TEXT)
@@ -206,143 +215,234 @@ func _build_home_layout() -> void:
 func _build_choose_map_layout() -> void:
 	_choose_box = Control.new()
 	_choose_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_choose_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_choose_box.visible = false
 	_root.add_child(_choose_box)
 
-	# Same top-left stenciled title + "CHOOSE A MAP" header
+	# Top-left stenciled title + "CHOOSE A MAP" header
 	var top := VBoxContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	top.offset_left = 54
-	top.offset_top = 64
+	top.offset_top = 48
 	top.offset_right = 880
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_theme_constant_override("separation", 4)
 	_choose_box.add_child(top)
-	top.add_child(UiKit.title("FRENTE LESTE", 38))
+	top.add_child(UiKit.title("FRENTE LESTE", 36))
 	var sub_row := HBoxContainer.new()
+	sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub_row.add_theme_constant_override("separation", 12)
 	sub_row.add_child(UiKit.label("1 9 4 1", 12, UiKit.C_ACCENT, true))
 	sub_row.add_child(UiKit.label("·  CHOOSE A MAP", 14, UiKit.C_TEXT, true))
 	top.add_child(sub_row)
 
-	# 2 vertical borderless columns (left & right) over the live 3D trench diorama
+	# Responsive 2-column area anchored between header and footer (safe at 1280x720, 1600x900, 1920x1080)
 	var cols := HBoxContainer.new()
-	cols.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	cols.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cols.offset_left = 54
-	cols.offset_top = 158
-	cols.offset_right = 920
-	cols.offset_bottom = 600
-	cols.add_theme_constant_override("separation", 48)
+	cols.offset_top = 132
+	cols.offset_right = -54
+	cols.offset_bottom = -64
+	cols.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cols.add_theme_constant_override("separation", 44)
 	_choose_box.add_child(cols)
 
 	var col1 := VBoxContainer.new()
-	col1.custom_minimum_size = Vector2(360, 0)
-	col1.add_theme_constant_override("separation", 16)
+	col1.custom_minimum_size = Vector2(380, 0)
+	col1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col1.add_theme_constant_override("separation", 10)
 	var col2 := VBoxContainer.new()
-	col2.custom_minimum_size = Vector2(360, 0)
-	col2.add_theme_constant_override("separation", 16)
+	col2.custom_minimum_size = Vector2(380, 0)
+	col2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col2.add_theme_constant_override("separation", 10)
 	cols.add_child(col1)
 	cols.add_child(col2)
 
-	var col1_items := [
-		{"title": "MAP GENERATOR", "desc": "A map made for this match. Its size, season, towns, rivers and hills are yours.", "enabled": true, "on_pick": func(): _open_page("map_gen")},
-		{"title": "EASTERN FRONT VILLAGE", "desc": "Ukrainian collective farm, dirt roads, orchard hedgerows and thatched khatas.", "enabled": true, "on_pick": func(): _pick_preset_map("ukr_village")},
-		{"title": "RIVER CROSSING", "desc": "Wide eastern river, contested timber bridge and entrenched opposite banks.", "enabled": true, "on_pick": func(): _pick_preset_map("river_crossing")},
-		{"title": "SMALL TOWN", "desc": "Crossroads market square, brick buildings and dense urban street fighting.", "enabled": true, "on_pick": func(): _pick_preset_map("small_town")},
-	]
-	var col2_items := [
-		{"title": "BELARUSIAN FOREST", "desc": "Dense pine and fir woodland, muddy logging tracks and close-range ambushes.", "enabled": true, "on_pick": func(): _pick_preset_map("by_forest")},
-		{"title": "OPERATIONAL REGION 1600M", "desc": "Large-scale 1.6 km sector with layered city districts, satellite villages and armor plains.", "enabled": true, "on_pick": func(): _pick_preset_map("eastern_region")},
-		{"title": "SOVIET CITY", "desc": "Heavy industrial boulevard, rail yard and ruined stone apartment blocks.", "enabled": false, "on_pick": Callable()},
-		{"title": "REALISTIC AUTUMN", "desc": "Rasputitsa mud, golden birch ridges and long-range armored engagements.", "enabled": false, "on_pick": Callable()},
-	]
+	_choose_entries.clear()
+	var col1_data := MapCatalog.get_choose_map_entries(0)
+	var col2_data := MapCatalog.get_choose_map_entries(1)
+	_choose_col1_count = col1_data.size()
 
-	var first_btn: Button = null
-	for item in col1_items:
-		var b := _make_map_entry(item)
-		if first_btn == null:
-			first_btn = b
-		col1.add_child(b)
-	for item in col2_items:
-		col2.add_child(_make_map_entry(item))
+	for e in col1_data:
+		var idx := _choose_entries.size()
+		var rec := _make_map_entry(e, idx)
+		_choose_entries.append(rec)
+		col1.add_child(rec["btn"])
 
-	# Separated BACK button below Column 1
+	for e in col2_data:
+		var idx := _choose_entries.size()
+		var rec := _make_map_entry(e, idx)
+		_choose_entries.append(rec)
+		col2.add_child(rec["btn"])
+
+	# Separated BACK button below Column 1 with crisp hover & keyboard support
 	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 12)
+	sp.custom_minimum_size = Vector2(0, 8)
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col1.add_child(sp)
-	var back_b := UiKit.ghost_button("BACK", 15, true)
-	back_b.add_theme_color_override("font_color", UiKit.C_DIM)
-	back_b.pressed.connect(func(): _open_page("home"))
-	col1.add_child(back_b)
-	_choose_box.set_meta("first_btn", first_btn)
+	_choose_back_btn = UiKit.ghost_button("←  BACK", 14, true)
+	_choose_back_btn.custom_minimum_size = Vector2(140, 32)
+	_choose_back_btn.add_theme_color_override("font_color", UiKit.C_DIM)
+	_choose_back_btn.pressed.connect(func(): _open_page("home"))
+	col1.add_child(_choose_back_btn)
 
-	# Bottom-left 2-line subtle footer
+	# Bottom-left responsive 2-line footer (never clips on 720p / 900p / 1080p)
 	var foot := VBoxContainer.new()
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	foot.offset_left = 54
-	foot.offset_top = -62
-	foot.offset_right = 640
-	foot.offset_bottom = -20
-	foot.add_theme_constant_override("separation", 3)
+	foot.offset_top = -50
+	foot.offset_right = 760
+	foot.offset_bottom = -14
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.add_theme_constant_override("separation", 2)
 	_choose_box.add_child(foot)
-	foot.add_child(UiKit.label("↑↓ choose   ·   ENTER select   ·   ESC back   ·   F11 fullscreen", 11, UiKit.C_DIM, true))
-	foot.add_child(UiKit.label("EARLY ACCESS · v0.4.0 build 19 Dec · FRENTE LESTE 1941", 10, Color(0.42, 0.44, 0.47), true))
+	foot.add_child(UiKit.label("↑↓←→ / MOUSE choose   ·   ENTER / CLICK select   ·   ESC back   ·   F11 fullscreen", 11, UiKit.C_DIM, true))
+	foot.add_child(UiKit.label("EARLY ACCESS · v0.5.0 · FRENTE LESTE 1941", 10, Color(0.42, 0.44, 0.47), true))
 
 
-func _make_map_entry(item: Dictionary) -> Button:
-	var enabled: bool = bool(item["enabled"])
+func _make_map_entry(entry: Dictionary, idx: int) -> Dictionary:
+	var enabled: bool = str(entry.get("status", MapCatalog.STATUS_AVAILABLE)) == MapCatalog.STATUS_AVAILABLE
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.disabled = not enabled
-	b.custom_minimum_size = Vector2(345, 58)
+	b.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
+	b.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_PASS
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if enabled else Control.CURSOR_ARROW
+	b.custom_minimum_size = Vector2(376, 62)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 	var normal_st := StyleBoxFlat.new()
-	normal_st.bg_color = Color(0, 0, 0, 0)
+	normal_st.bg_color = Color(0.0, 0.0, 0.0, 0.0)
 	normal_st.border_width_left = 2
-	normal_st.border_color = Color(1, 1, 1, 0.0)
-	normal_st.content_margin_left = 12
+	normal_st.border_color = Color(1.0, 1.0, 1.0, 0.0)
+
 	var active_st := StyleBoxFlat.new()
-	active_st.bg_color = Color(0, 0, 0, 0)
+	active_st.bg_color = Color(1.0, 1.0, 1.0, 0.045)
 	active_st.border_width_left = 2
 	active_st.border_color = UiKit.C_ACCENT
-	active_st.content_margin_left = 12
+
 	b.add_theme_stylebox_override("normal", normal_st)
 	b.add_theme_stylebox_override("hover", active_st if enabled else normal_st)
 	b.add_theme_stylebox_override("focus", active_st if enabled else normal_st)
 	b.add_theme_stylebox_override("pressed", active_st if enabled else normal_st)
 	b.add_theme_stylebox_override("disabled", normal_st)
 
+	# Dedicated MarginContainer with 14px left padding so the 2px accent bar NEVER touches text!
+	var mc := MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.add_theme_constant_override("margin_left", 14)
+	mc.add_theme_constant_override("margin_right", 8)
+	mc.add_theme_constant_override("margin_top", 5)
+	mc.add_theme_constant_override("margin_bottom", 5)
+	b.add_child(mc)
+
 	var vb := VBoxContainer.new()
-	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_theme_constant_override("separation", 2)
-	b.add_child(vb)
+	mc.add_child(vb)
 
 	var hrow := HBoxContainer.new()
 	hrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hrow.add_theme_constant_override("separation", 10)
-	var t_lbl := UiKit.label(str(item["title"]), 16, UiKit.C_TEXT if enabled else Color(0.45, 0.47, 0.50), false)
+	var t_lbl := UiKit.label(str(entry.get("display_name", "")), 15, UiKit.C_TEXT if enabled else Color(0.45, 0.47, 0.50), false)
 	t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hrow.add_child(t_lbl)
 	if not enabled:
-		var pl := UiKit.pill("COMING SOON", Color(0.45, 0.47, 0.50))
+		var pl := UiKit.pill("COMING SOON", Color(0.48, 0.50, 0.54))
 		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for c in pl.get_children():
+			if c is Control:
+				(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hrow.add_child(pl)
+	elif int(entry.get("size_m", 0)) > 0:
+		var sz_lbl := UiKit.label("%dM" % int(entry.get("size_m", 0)), 10, Color(0.54, 0.56, 0.60), true)
+		sz_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sz_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hrow.add_child(sz_lbl)
 	vb.add_child(hrow)
 
-	var d_lbl := UiKit.label(str(item["desc"]), 11, UiKit.C_DIM if enabled else Color(0.38, 0.40, 0.42), false)
+	var d_lbl := UiKit.label(str(entry.get("subtitle", "")), 11, UiKit.C_DIM if enabled else Color(0.38, 0.40, 0.42), false)
 	d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(d_lbl)
 
-	if enabled and (item["on_pick"] as Callable).is_valid():
-		b.pressed.connect(item["on_pick"])
-	return b
+	if enabled:
+		var cap_idx := idx
+		b.mouse_entered.connect(func(): set_selected_index(cap_idx))
+		b.focus_entered.connect(func(): set_selected_index(cap_idx, false))
+		b.pressed.connect(func(): _activate_choose_index(cap_idx))
+
+	return {
+		"btn": b,
+		"entry": entry,
+		"title_lbl": t_lbl,
+		"desc_lbl": d_lbl,
+		"normal_st": normal_st,
+		"active_st": active_st,
+		"enabled": enabled,
+	}
+
+
+## Single unified selection handler for Mouse Hover + Keyboard Navigation on CHOOSE A MAP.
+func set_selected_index(idx: int, grab_btn_focus := true) -> void:
+	if idx < 0 or idx >= _choose_entries.size():
+		return
+	if not bool(_choose_entries[idx]["enabled"]):
+		return
+	_choose_idx = idx
+	for i in range(_choose_entries.size()):
+		var rec: Dictionary = _choose_entries[i]
+		var is_sel := (i == _choose_idx)
+		var b: Button = rec["btn"]
+		var en: bool = bool(rec["enabled"])
+		var tl: Label = rec["title_lbl"]
+		var dl: Label = rec["desc_lbl"]
+		if en:
+			b.add_theme_stylebox_override("normal", rec["active_st"] if is_sel else rec["normal_st"])
+			tl.add_theme_color_override("font_color", Color(1.0, 0.98, 0.93) if is_sel else UiKit.C_TEXT)
+			dl.add_theme_color_override("font_color", Color(0.76, 0.77, 0.80) if is_sel else UiKit.C_DIM)
+	if grab_btn_focus:
+		var target_btn: Button = _choose_entries[_choose_idx]["btn"]
+		if not target_btn.has_focus():
+			target_btn.grab_focus()
+
+
+func _activate_choose_index(idx: int) -> void:
+	if idx < 0 or idx >= _choose_entries.size():
+		return
+	var rec: Dictionary = _choose_entries[idx]
+	if not bool(rec["enabled"]):
+		return
+	var entry: Dictionary = rec["entry"]
+	if bool(entry.get("is_generator", false)):
+		_open_page("map_gen")
+	else:
+		_pick_preset_map(str(entry.get("id", "ukr_village")))
+
+
+func _move_choose_selection(step: int) -> void:
+	if _choose_entries.is_empty():
+		return
+	var n := _choose_entries.size()
+	var cur := _choose_idx
+	for _k in range(n):
+		cur = (cur + step + n) % n
+		if bool(_choose_entries[cur]["enabled"]):
+			set_selected_index(cur)
+			return
 
 
 func _pick_preset_map(map_id: String) -> void:
 	MapBlueprint.active_blueprint = null
+	var entry := MapCatalog.get_by_id(map_id)
 	_form["map"] = map_id
+	_form["blueprint_code"] = ""
+	if entry.has("default_weather"):
+		_form["weather"] = int(entry["default_weather"])
+	var pcfg: Dictionary = entry.get("preset_config", {})
+	if pcfg.has("mode"):
+		_form["mode"] = str(pcfg["mode"])
 	_open_page("new")
 
 
@@ -352,8 +452,8 @@ func _build_modal_container() -> void:
 	_modal_wrap.visible = false
 	_root.add_child(_modal_wrap)
 
-	var panel := UiKit.panel(0.86)
-	panel.custom_minimum_size = Vector2(680, 0)
+	var panel := UiKit.panel(0.88)
+	panel.custom_minimum_size = Vector2(660, 0)
 	_modal_wrap.add_child(panel)
 
 	_modal_body = VBoxContainer.new()
@@ -372,22 +472,26 @@ func _open_page(name: String) -> void:
 	_choose_box.visible = false
 	_modal_wrap.visible = false
 
+	# Throttle background diorama slightly when heavy modals are open (keeps live look, saves GPU/CPU)
+	var modal_open := (name != "home" and name != "choose_map")
+	if _diorama != null and _diorama.has_method("set_modal_throttled"):
+		_diorama.set_modal_throttled(modal_open)
+
 	if name == "home":
 		_home_box.visible = true
 		return
 	if name == "choose_map":
 		_choose_box.visible = true
-		var fb = _choose_box.get_meta("first_btn", null)
-		if fb is Button:
-			(fb as Button).grab_focus()
+		set_selected_index(clampi(_choose_idx, 0, maxi(0, _choose_entries.size() - 1)))
 		return
 	if name == "map_gen":
 		_mapgen_modal = MapGeneratorModal.new()
 		_mapgen_modal.confirmed.connect(func(bp: MapBlueprint):
 			MapBlueprint.active_blueprint = bp
 			_form["map"] = "blueprint"
+			_form["blueprint_code"] = str(bp.code)
 			_form["seed"] = MapCode.hash_string(bp.code) & 0x7FFFFFFF
-			var pal: Dictionary = MapGenConfig.BIOME_PALETTE.get(str(bp.params.get("biome", "WINTER")), {})
+			var pal: Dictionary = MapGenConfig.BIOME_PALETTE.get(str(bp.params.get("biome", "AUTUMN")), {})
 			if pal.has("weather_id"):
 				_form["weather"] = int(pal["weather_id"]) + 1
 			_open_page("new"))
@@ -412,59 +516,116 @@ func _open_page(name: String) -> void:
 
 
 func _page_battle(watch: bool) -> void:
+	var map_id := str(_form.get("map", "ukr_village"))
+	var summary := MapCatalog.get_summary(map_id, _form)
+	var is_gen := bool(summary.get("is_generated", false))
+
 	var title_s := "REPLAYS / AI VS AI" if watch else "MATCH RULES & DEPLOYMENT"
-	if not watch and str(_form.get("map", "")) == "blueprint" and MapBlueprint.active_blueprint != null:
-		title_s = "MAP GENERATOR · %s (%s)" % [MapBlueprint.active_blueprint.map_name, MapBlueprint.active_blueprint.code]
-	_modal_body.add_child(UiKit.label(title_s, 18, UiKit.C_ACCENT if str(_form.get("map", "")) == "blueprint" else UiKit.C_TEXT))
+	_modal_body.add_child(UiKit.label(title_s, 18, UiKit.C_TEXT, false))
+
+	# Compact Selected Map Summary Card (REPLACES duplicated Map selection grid!)
+	var map_card := PanelContainer.new()
+	var mc_st := UiKit.glass_style(0.62, 12, 1)
+	mc_st.border_color = Color(UiKit.C_ACCENT.r, UiKit.C_ACCENT.g, UiKit.C_ACCENT.b, 0.55)
+	mc_st.border_width_left = 2
+	map_card.add_theme_stylebox_override("panel", mc_st)
+
+	var mc_row := HBoxContainer.new()
+	mc_row.add_theme_constant_override("separation", 12)
+	map_card.add_child(mc_row)
+
+	var mc_info := VBoxContainer.new()
+	mc_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mc_info.add_theme_constant_override("separation", 3)
+	mc_info.add_child(UiKit.label("SELECTED BATTLEFIELD", 10, UiKit.C_ACCENT, true))
+	mc_info.add_child(UiKit.label(str(summary["display_name"]), 16, UiKit.C_TEXT, false))
+	var meta_txt := "%s  ·  %s" % [str(summary["size_label"]), str(summary["biome"])]
+	if is_gen and str(summary["code"]) != "":
+		meta_txt += "  ·  CODE: %s" % str(summary["code"])
+	mc_info.add_child(UiKit.label(meta_txt, 11, UiKit.C_DIM, true))
+	mc_row.add_child(mc_info)
+
+	var chg_btn := UiKit.button("CHANGE MAP", 12, 128.0)
+	chg_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chg_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chg_btn.pressed.connect(func(): _open_page("choose_map"))
+	mc_row.add_child(chg_btn)
+	_modal_body.add_child(map_card)
+
 	var mode_i := 1 if str(_form.get("mode", "platoon")) == "capture" else 0
-	var map_i := maxi(0, MapDefs.IDS.find(str(_form.get("map", "ukr_village"))))
-	var map_row := UiKit.choice_row([
-		"Vila 300m",
-		"Vale 500m",
-		"Vila Ucraniana 600m",
-		"Floresta 520m",
-		"Cidade 600m",
-		"Rio 640m",
-		"Regiao 1600m",
-	], map_i, func(i): _form["map"] = MapDefs.IDS[i])
 	var modes := UiKit.choice_row(["Platoon vs Platoon", "Capture Points"], mode_i, func(i):
 		_form["mode"] = ["platoon", "capture"][i])
 	_modal_body.add_child(UiKit.field("Mode", modes))
-	_modal_body.add_child(UiKit.field("Map", map_row))
 
-	var seed_in := LineEdit.new()
-	seed_in.placeholder_text = "Random (or type e.g. 1941)"
-	seed_in.custom_minimum_size = Vector2(240, 30)
-	var cur_seed := int(_form.get("seed", -1))
-	seed_in.text = str(cur_seed) if cur_seed >= 0 else ""
-	seed_in.text_changed.connect(func(txt: String):
-		var clean := txt.strip_edges()
-		_form["seed"] = int(clean) if clean.is_valid_int() else -1)
-	_modal_body.add_child(UiKit.field("Map Seed", seed_in))
+	if is_gen and str(summary["code"]) != "":
+		var code_row := HBoxContainer.new()
+		code_row.add_theme_constant_override("separation", 8)
+		var code_in := LineEdit.new()
+		code_in.text = str(summary["code"])
+		code_in.editable = false
+		code_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		code_in.custom_minimum_size = Vector2(220, 32)
+		var copy_b := UiKit.button("COPY", 12, 74.0)
+		copy_b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		copy_b.pressed.connect(func():
+			DisplayServer.clipboard_set(str(summary["code"]))
+			copy_b.text = "COPIED")
+		code_row.add_child(code_in)
+		code_row.add_child(copy_b)
+		_modal_body.add_child(UiKit.field("Map Code", code_row))
+	else:
+		var seed_row := HBoxContainer.new()
+		seed_row.add_theme_constant_override("separation", 8)
+		var seed_in := LineEdit.new()
+		seed_in.placeholder_text = "Random (or type e.g. 1941)"
+		seed_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		seed_in.custom_minimum_size = Vector2(220, 32)
+		var cur_seed := int(_form.get("seed", -1))
+		seed_in.text = str(cur_seed) if cur_seed >= 0 else ""
+		seed_in.text_changed.connect(func(txt: String):
+			var clean := txt.strip_edges()
+			_form["seed"] = int(clean) if clean.is_valid_int() else -1)
+		var roll_b := UiKit.button("ROLL", 12, 74.0)
+		roll_b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		roll_b.pressed.connect(func():
+			var ns := randi() % 90000 + 1000
+			_form["seed"] = ns
+			seed_in.text = str(ns))
+		seed_row.add_child(seed_in)
+		seed_row.add_child(roll_b)
+		_modal_body.add_child(UiKit.field("Map Seed", seed_row))
 
 	if not watch:
 		_modal_body.add_child(UiKit.field("Side", UiKit.choice_row(["Wehrmacht", "Red Army"], int(_form.get("side", 0)),
-			func(i): _form["side"] = i)))
+			func(i): _form["side"] = i, 140.0)))
 		_modal_body.add_child(UiKit.field("Difficulty", UiKit.choice_row(["Easy", "Normal", "Hard"], int(_form.get("difficulty", 1)),
-			func(i): _form["difficulty"] = i)))
+			func(i): _form["difficulty"] = i, 96.0)))
 	_modal_body.add_child(UiKit.field("Weather", UiKit.choice_row(["Random", "Golden Hour", "Misty", "Rain"], int(_form.get("weather", 1)),
 		func(i): _form["weather"] = i)))
+	# Uniform equal-width buttons for SQUADS (1, 2, 3)
 	_modal_body.add_child(UiKit.field("Squads", UiKit.choice_row(["1", "2", "3"], clampi(int(_form.get("squads", 3)) - 1, 0, 2),
-		func(i): _form["squads"] = i + 1)))
+		func(i): _form["squads"] = i + 1, 96.0)))
 	_modal_body.add_child(UiKit.field("Tanks", UiKit.choice_row(["Yes", "No"], 0 if bool(_form.get("tanks", true)) else 1,
-		func(i): _form["tanks"] = i == 0)))
+		func(i): _form["tanks"] = i == 0, 96.0)))
+
+	var sp_act := Control.new()
+	sp_act.custom_minimum_size = Vector2(0, 6)
+	_modal_body.add_child(sp_act)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	var start := UiKit.button("WATCH BATTLE" if watch else "DEPLOY", 16, 200.0)
+	row.add_theme_constant_override("separation", 12)
+	var start := UiKit.accent_button("WATCH BATTLE" if watch else "DEPLOY", 16, 220.0)
+	start.custom_minimum_size = Vector2(220, 40)
 	start.pressed.connect(func():
 		_form["spectator"] = watch
 		Settings.battle = _form.duplicate(true)
 		Settings.background = false
 		Settings.save()
 		get_tree().change_scene_to_file(BATTLE_SCENE))
-	var back := UiKit.button("BACK", 14, 110.0)
-	back.pressed.connect(func(): _open_page("home"))
+	var back := UiKit.button("BACK", 14, 120.0)
+	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	back.custom_minimum_size = Vector2(120, 40)
+	back.pressed.connect(func(): _open_page("home" if watch else "choose_map"))
 	row.add_child(start)
 	row.add_child(back)
 	_modal_body.add_child(row)
@@ -479,11 +640,12 @@ func _page_options() -> void:
 
 func _page_wiki() -> void:
 	_modal_body.add_child(UiKit.label("FIELD MANUAL / CONTROLS", 20, UiKit.C_TEXT))
-	var txt := "LMB: Select / Box-Select   |   RMB: Move to Cover / Focus Fire\nWASD / Edge Pan: Move Camera   |   Q/E: Rotate   |   Wheel: Zoom\nSPACE: Tactical Pause (orders work paused)\nT: Direct Control (Tank)   |   F: Follow Soldier   |   N: Artillery/Smoke\nF3: Procedural Zone & Road Network Debug   |   F11: Fullscreen"
+	var txt := "LMB: Select / Box-Select   |   RMB: Move to Cover / Hold RMB: Radial Orders\nWASD / Edge Pan: Move Camera   |   Q/E: Rotate   |   Wheel: Zoom\nSPACE: Tactical Pause (orders work paused)\nCtrl+1..9: Control Groups   |   T: Direct Control (Tank)   |   F: Follow Soldier\nF3: Performance Monitor   |   F11: Fullscreen"
 	var l := UiKit.label(txt, 13, UiKit.C_DIM, true)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_modal_body.add_child(l)
 	var back := UiKit.button("BACK", 14, 120.0)
+	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.pressed.connect(func(): _open_page("home"))
 	_modal_body.add_child(back)
 
@@ -492,24 +654,24 @@ func _page_credits() -> void:
 	_modal_body.add_child(UiKit.label("CREDITS", 20, UiKit.C_TEXT))
 	_modal_body.add_child(UiKit.label("FRENTE LESTE 1941 — Eastern Front Tactical RTS\nEngine: Godot 4.3 · 3D AI Soldiers & Props · Poly Haven CC0 Flora", 13, UiKit.C_DIM, true))
 	var back := UiKit.button("BACK", 14, 120.0)
+	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.pressed.connect(func(): _open_page("home"))
 	_modal_body.add_child(back)
 
 
 func _page_patch_notes() -> void:
-	_modal_body.add_child(UiKit.label("PATCH NOTES — v0.4.0 (19 DEC)", 20, UiKit.C_ACCENT))
-	var notes := "- New Live 3D Trench Diorama Main Menu with Tilt-Shift DoF & Golden Hour lighting\n- Complete Frosted-Glass Tactical HUD, 45° Diamond Minimap & Radial Fog of War\n- Giant 1600x1600m Operational City-Region with 4 Asymmetric Urban Districts\n- 4-Level Curved Organic Road Network & BFS Connectivity Validator\n- 10 Poly Haven CC0 Foliage & Tree Models instanced via MultiMesh\n- All 9 AI 3D Soldiers with HQ LOD1 active at normal RTS camera distances"
+	_modal_body.add_child(UiKit.label("PATCH NOTES — v0.5.0 (20 DEC)", 20, UiKit.C_ACCENT))
+	var notes := "- Single-source MapCatalog with unified CHOOSE A MAP -> MATCH RULES flow\n- Full mouse hover + keyboard synchronization on CHOOSE A MAP\n- Spatial chunking + HLOD/Shadow Proxy for CC0 trees (massive GPU speedup)\n- Chunked grass/wheat MultiMesh frustum culling + Quality tiers (LOW/MED/HIGH)\n- Eliminated per-frame HUD node rebuilds & time-sliced soldier AI scanning"
 	var l := UiKit.label(notes, 13, UiKit.C_TEXT, true)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_modal_body.add_child(l)
 	var back := UiKit.button("BACK", 14, 120.0)
+	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.pressed.connect(func(): _open_page("home"))
 	_modal_body.add_child(back)
 
 
 func _process(_delta: float) -> void:
-	if _show_fps and _fps_lbl != null:
-		_fps_lbl.text = "%.1f ms (%d FPS)" % [1000.0 / maxf(1.0, Engine.get_frames_per_second()), Engine.get_frames_per_second()]
 	if _shot_dir != "":
 		_shot_frames += 1
 		if _shot_frames == 12:
@@ -520,6 +682,34 @@ func _process(_delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if _page == "choose_map":
+			if event.keycode == KEY_DOWN:
+				_move_choose_selection(1)
+				get_viewport().set_input_as_handled()
+				return
+			elif event.keycode == KEY_UP:
+				_move_choose_selection(-1)
+				get_viewport().set_input_as_handled()
+				return
+			elif event.keycode == KEY_RIGHT:
+				if _choose_idx < _choose_col1_count:
+					var target := mini(_choose_col1_count + _choose_idx, _choose_entries.size() - 1)
+					while target < _choose_entries.size() and not bool(_choose_entries[target]["enabled"]):
+						target += 1
+					if target < _choose_entries.size():
+						set_selected_index(target)
+				get_viewport().set_input_as_handled()
+				return
+			elif event.keycode == KEY_LEFT:
+				if _choose_idx >= _choose_col1_count:
+					var target := clampi(_choose_idx - _choose_col1_count, 0, _choose_col1_count - 1)
+					set_selected_index(target)
+				get_viewport().set_input_as_handled()
+				return
+			elif event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
+				_activate_choose_index(_choose_idx)
+				get_viewport().set_input_as_handled()
+				return
 		if event.keycode == KEY_ESCAPE and _page != "home":
 			if _page == "map_gen" or _page == "new":
 				_open_page("choose_map")
@@ -529,6 +719,3 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_F11:
 			var m := DisplayServer.window_get_mode()
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if m == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
-		elif event.keycode == KEY_F3:
-			_show_fps = not _show_fps
-			_fps_lbl.visible = _show_fps

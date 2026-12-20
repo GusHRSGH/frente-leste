@@ -159,18 +159,45 @@ static func button(text: String, size := 16, min_w := 220.0) -> Button:
 	return b
 
 
+static func accent_button(text: String, size := 16, min_w := 200.0) -> Button:
+	var b := button(text, size, min_w)
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var normal := glass_style(0.90, 9, 1)
+	normal.bg_color = Color(0.24, 0.16, 0.08, 0.92)
+	normal.border_color = C_ACCENT
+	normal.set_border_width_all(1)
+	var hover := glass_style(0.96, 9, 1)
+	hover.bg_color = Color(0.36, 0.23, 0.10, 0.96)
+	hover.border_color = Color(0.98, 0.72, 0.36, 1.0)
+	hover.set_border_width_all(1)
+	b.add_theme_color_override("font_color", Color(1.0, 0.96, 0.88))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0))
+	b.add_theme_color_override("font_focus_color", Color(1.0, 0.96, 0.88))
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", hover)
+	b.add_theme_stylebox_override("focus", hover)
+	return b
+
+
 ## A row of mutually exclusive choices; calls on_pick(index).
-static func choice_row(options: Array, current: int, on_pick: Callable) -> HFlowContainer:
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 6)
-	row.add_theme_constant_override("v_separation", 6)
+static func choice_row(options: Array, current: int, on_pick: Callable, uniform_min_w: float = 0.0) -> Control:
+	var row: Container = HBoxContainer.new() if uniform_min_w > 0.0 else HFlowContainer.new()
+	if row is HFlowContainer:
+		(row as HFlowContainer).add_theme_constant_override("h_separation", 6)
+		(row as HFlowContainer).add_theme_constant_override("v_separation", 6)
+	else:
+		(row as HBoxContainer).add_theme_constant_override("separation", 6)
 	var group := ButtonGroup.new()
 	for i in range(options.size()):
-		var b := button(str(options[i]), 13, 0.0)
+		var b := button(str(options[i]), 13, uniform_min_w)
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = i == current
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if uniform_min_w > 0.0:
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.custom_minimum_size = Vector2(uniform_min_w, 34)
 		var sel := glass_style(0.94, 8, 1)
 		sel.bg_color = Color(0.18, 0.20, 0.22, 0.94)
 		sel.border_color = C_ACCENT

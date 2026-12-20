@@ -35,7 +35,7 @@ const ACTIONS := {
 	"speed_down": [KEY_MINUS, "Slower (spectator)"],
 }
 
-var video := {"fullscreen": false, "resolution": "1600x900", "shadows": 2, "ui_scale": 1.0, "max_fps": 0, "menu_background": true, "soldier_detail": 2}
+var video := {"fullscreen": false, "resolution": "1600x900", "quality": 1, "shadows": 2, "ui_scale": 1.0, "max_fps": 0, "menu_background": false, "soldier_detail": 2}
 var audio := {"master": 0.8, "sfx": 1.0, "ambient": 0.8}
 var game := {"camera_speed": 1.0, "show_help": true, "show_log": true, "language": "pt", "autopause_down": false, "autopause_tank": true, "edge_pan": true}
 var keys := {}

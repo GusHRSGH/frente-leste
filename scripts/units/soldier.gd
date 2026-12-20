@@ -728,7 +728,8 @@ func _physics_process(delta: float) -> void:
 	auto_cover_cooldown -= delta
 	think_timer -= delta
 	if think_timer <= 0.0:
-		think_timer = 0.35
+		# Staggered AI time-slicing per soldier instance to prevent synchronized CPU spikes
+		think_timer = 0.42 + float(get_instance_id() % 7) * 0.025
 		_think(now)
 	_move(delta)
 	_snap_to_ground()
