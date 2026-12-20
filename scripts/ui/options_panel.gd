@@ -110,8 +110,7 @@ func _audio() -> void:
 
 func _game() -> void:
 	var g: Dictionary = Settings.game
-	_body.add_child(UiKit.field(L.t("Language"), UiKit.choice_row(["Português", "English"], 0 if g["language"] == "pt" else 1,
-		func(i): Settings.set_value("game", "language", "pt" if i == 0 else "en"))))
+	_body.add_child(UiKit.field("Language", UiKit.label("ENGLISH (STANDARD)", 13, UiKit.C_TEXT, true)))
 	var cam_val := UiKit.label("x%.1f" % float(g["camera_speed"]), 16, UiKit.C_TEXT, true)
 	var cam_row := HBoxContainer.new()
 	cam_row.add_child(UiKit.slider(float(g["camera_speed"]), 0.4, 2.5, 0.1, func(x):

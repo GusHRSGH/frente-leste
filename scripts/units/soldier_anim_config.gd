@@ -66,23 +66,37 @@ extends Resource
 ## All 50 retargeted clips preserve their original video base names; any missing file falls back
 ## seamlessly to procedural skeletal layers without breaking the scene.
 @export var external_clips: Dictionary = {
+	# Canonical clip library mapped to retargeted 39-bone SAM 3D clips in res://assets/animations/soldiers/
+	"idle_rifle": "res://assets/animations/soldiers/Person_standing_with_wooden_dowel_6dbd066b.glb",
 	"idle": "res://assets/animations/soldiers/Person_standing_with_wooden_dowel_6dbd066b.glb",
 	"alert": "res://assets/animations/soldiers/Person_holding_wooden_dowel_anxi…_69c3b45f.glb",
+	"crouch_idle": "res://assets/animations/soldiers/Crouching_with_wooden_dowel_c51a6fd0.glb",
 	"crouch": "res://assets/animations/soldiers/Crouching_with_wooden_dowel_c51a6fd0.glb",
 	"crouch_walk": "res://assets/animations/soldiers/Crouch-walking_while_holding_woo…_25ae7ece.glb",
 	"kneel": "res://assets/animations/soldiers/Person_kneeling_with_wooden_dowel_9e1c2894.glb",
 	"walk": "res://assets/animations/soldiers/Person_walking_with_wooden_dowel_864640f8.glb",
+	"tactical_jog": "res://assets/animations/soldiers/Person_jogs_with_wooden_dowel_2dc27545.glb",
 	"march": "res://assets/animations/soldiers/Person_marching_with_wooden_dowel_49dc3661.glb",
 	"walk_injured": "res://assets/animations/soldiers/Injured_person_walking_with_dowel_394278d3.glb",
 	"run": "res://assets/animations/soldiers/Person_running_with_wooden_dowel_ed31287b.glb",
 	"sprint": "res://assets/animations/soldiers/Person_sprinting_with_wooden_dowel_a0a1df64.glb",
 	"run_panic": "res://assets/animations/soldiers/Person_running_in_panic_385a32ad.glb",
+	"turn_left": "res://assets/animations/soldiers/Person_pivoting_with_wooden_dowel_9b939b1e.glb",
+	"turn_right": "res://assets/animations/soldiers/Person_pivoting_with_wooden_dowel_c0d41f99.glb",
+	"raise_aim": "res://assets/animations/soldiers/Tactical_side-step_strafing_with…_52174ac8.glb",
 	"cover": "res://assets/animations/soldiers/Person_dropping_into_tactical_cr…_2864407d.glb",
 	"aim": "res://assets/animations/soldiers/Tactical_side-step_strafing_with…_52174ac8.glb",
 	"step_back": "res://assets/animations/soldiers/Stepping_backward_while_aiming_d…_211b66e4.glb",
 	"prone": "res://assets/animations/soldiers/Person_lying_prone_holding_dowel_fa63d8fd.glb",
 	"crawl": "res://assets/animations/soldiers/Person_belly_crawling_with_dowel_4a498fcd.glb",
 	"dive": "res://assets/animations/soldiers/Person_belly-diving_with_wooden_…_bb230489.glb",
+	"death_01": "res://assets/animations/soldiers/Man_lying_injured_on_floor_d5863502.glb",
+	"death_02": "res://assets/animations/soldiers/Person_lying_flat_on_floor_ec1c57d5.glb",
+	"death_03": "",            # MISSING mocap clip -> expected: res://assets/animations/soldiers/death_03.glb
+	"fire_recoil": "",         # MISSING mocap clip -> expected: res://assets/animations/soldiers/fire_recoil.glb
+	"reload": "",              # MISSING mocap clip -> expected: res://assets/animations/soldiers/reload.glb
+	"hit_flinch": "",          # MISSING mocap clip -> expected: res://assets/animations/soldiers/hit_flinch.glb
+	"suppression_crouch": "",  # MISSING mocap clip -> expected: res://assets/animations/soldiers/suppression_crouch.glb
 	"down": "res://assets/animations/soldiers/Man_lying_injured_on_floor_d5863502.glb",
 	"stand_up": "res://assets/animations/soldiers/Prone_wooden_dowel_stand-up_move…_9f4dec53.glb",
 	"vault": "res://assets/animations/soldiers/Person_vaults_over_minimalist_box_7ac450ce.glb",
@@ -90,6 +104,24 @@ extends Resource
 	"radio": "res://assets/animations/soldiers/Man_standing_in_studio_db4ebbcb.glb",
 	"lookout": "res://assets/animations/soldiers/Person_standing_with_confident_p…_64f4e02d.glb",
 }
+
+const CANONICAL_CLIP_KEYS: Array[String] = [
+	"idle_rifle", "crouch_idle", "walk", "tactical_jog", "sprint",
+	"turn_left", "turn_right", "raise_aim", "fire_recoil", "reload",
+	"hit_flinch", "suppression_crouch", "death_01", "death_02", "death_03",
+]
+
+
+func audit_canonical_clips() -> Dictionary:
+	var present: Array[String] = []
+	var missing: Array[String] = []
+	for k in CANONICAL_CLIP_KEYS:
+		var path: String = str(external_clips.get(k, ""))
+		if path != "" and ResourceLoader.exists(path):
+			present.append(k)
+		else:
+			missing.append(k)
+	return {"present": present, "missing": missing}
 
 ## Canonical bone aliases (supports our 39-bone rig AND Mixamo/Humanoid rigs automatically)
 const BONE_ALIASES: Dictionary = {

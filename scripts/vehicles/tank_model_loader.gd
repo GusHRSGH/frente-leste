@@ -139,8 +139,11 @@ static func _apply_matte_tank_materials(root: Node3D) -> void:
 					var mat := m.surface_get_material(s)
 					if mat is BaseMaterial3D:
 						var bm := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
-						bm.roughness = clampf(maxf(bm.roughness, 0.68), 0.68, 0.90)
-						bm.metallic = clampf(bm.metallic, 0.12, 0.35)
+						bm.roughness = clampf(maxf(bm.roughness, 0.72), 0.72, 0.90)
+						bm.metallic = clampf(bm.metallic, 0.08, 0.22)
+						# Lift overly dark armor albedo so shaded hulls (e.g. Pz.38t, T-26) never crush to pure black
+						if bm.albedo_color.v < 0.34:
+							bm.albedo_color = bm.albedo_color.lerp(Color(0.38, 0.41, 0.38), 0.45)
 						bm.emission_enabled = false
 						m.surface_set_material(s, bm)
 		for c in n.get_children():

@@ -216,7 +216,7 @@ func _build_top_center() -> void:
 	pv.alignment = BoxContainer.ALIGNMENT_CENTER
 	var pt := UiKit.label("P A U S E D", 20, UiKit.C_TEXT, false)
 	pt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var ps := UiKit.label("SPACE to carry on", 11, UiKit.C_DIM, true)
+	var ps := UiKit.label(StringsEN.PAUSE_SUB, 11, UiKit.C_DIM, true)
 	ps.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pv.add_child(pt)
 	pv.add_child(ps)

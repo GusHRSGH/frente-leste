@@ -35,7 +35,8 @@ func _ready() -> void:
 
 
 func is_pt() -> bool:
-	return str(Settings.game.get("language", "pt")) == "pt"
+	# Standardized single-locale English UI across the entire game.
+	return false
 
 
 ## Translate an interface string.

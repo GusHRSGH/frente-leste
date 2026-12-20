@@ -5,3 +5,5 @@ __pycache__/
 assets/animations/sam3d_raw/
 assets/models/soldiers/raw/
 backup_pre_trellis2/
+
+qa_captures/

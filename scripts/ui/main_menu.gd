@@ -51,6 +51,9 @@ func _ready() -> void:
 			_shot_dir = a.get_slice("=", 1)
 		elif a.begins_with("--menu-page="):
 			_page = a.get_slice("=", 1)
+		elif a == "--qa-smoke":
+			get_tree().call_deferred("change_scene_to_file", "res://scripts/qa/qa_smoke_test.tscn")
+			return
 		elif a == "--autobattle" or a.begins_with("--shots=") or a.begins_with("--test-"):
 			if not args.has("--menu"):
 				get_tree().call_deferred("change_scene_to_file", BATTLE_SCENE)
@@ -345,24 +348,24 @@ func _make_map_entry(entry: Dictionary, idx: int) -> Dictionary:
 	var hrow := HBoxContainer.new()
 	hrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hrow.add_theme_constant_override("separation", 10)
-	var t_lbl := UiKit.label(str(entry.get("display_name", "")), 15, UiKit.C_TEXT if enabled else Color(0.45, 0.47, 0.50), false)
+	var t_lbl := UiKit.label(str(entry.get("display_name", "")), 15, UiKit.C_TEXT if enabled else Color(0.66, 0.68, 0.72), false)
 	t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hrow.add_child(t_lbl)
 	if not enabled:
-		var pl := UiKit.pill("COMING SOON", Color(0.48, 0.50, 0.54))
+		var pl := UiKit.pill(StringsEN.BADGE_COMING_SOON, Color(0.68, 0.70, 0.74))
 		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		for c in pl.get_children():
 			if c is Control:
 				(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hrow.add_child(pl)
 	elif int(entry.get("size_m", 0)) > 0:
-		var sz_lbl := UiKit.label("%dM" % int(entry.get("size_m", 0)), 10, Color(0.54, 0.56, 0.60), true)
+		var sz_lbl := UiKit.label("%dM" % int(entry.get("size_m", 0)), 10, Color(0.58, 0.60, 0.64), true)
 		sz_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		sz_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hrow.add_child(sz_lbl)
 	vb.add_child(hrow)
 
-	var d_lbl := UiKit.label(str(entry.get("subtitle", "")), 11, UiKit.C_DIM if enabled else Color(0.38, 0.40, 0.42), false)
+	var d_lbl := UiKit.label(str(entry.get("subtitle", "")), 11, UiKit.C_DIM if enabled else Color(0.54, 0.56, 0.60), false)
 	d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(d_lbl)

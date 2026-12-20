@@ -206,6 +206,7 @@ static func hq_body(id: String) -> ArrayMesh:
 		var ps: PackedScene = load(path)
 		if ps != null:
 			out = _merge_skinned(ps.instantiate())
+			_apply_faction_readability(out, id)
 	if out == null:
 		push_error("[BodyMesh] FAILED TO LOAD HQ SOLDIER GLB: %s" % path)
 	_hq_cache[id] = out
@@ -223,10 +224,27 @@ static func hq_body_lod1(id: String) -> ArrayMesh:
 		var ps: PackedScene = load(path)
 		if ps != null:
 			out = _merge_skinned(ps.instantiate())
+			_apply_faction_readability(out, id)
 	if out == null:
 		push_error("[BodyMesh] FAILED TO LOAD HQ LOD1 SOLDIER GLB: %s" % path)
 	_hq_cache[key] = out
 	return out
+
+
+## Subtle realistic faction contrast (cool Feldgrau vs warm Khaki-Olive) + lifted shadow readability.
+static func _apply_faction_readability(mesh: ArrayMesh, id: String) -> void:
+	if mesh == null:
+		return
+	var tint := Color(0.93, 0.97, 1.02) if id.begins_with("de_") else Color(1.08, 1.02, 0.90)
+	for s in range(mesh.get_surface_count()):
+		var sm := mesh.surface_get_material(s)
+		if sm is BaseMaterial3D:
+			var bm := (sm as BaseMaterial3D).duplicate() as BaseMaterial3D
+			bm.albedo_color = bm.albedo_color * tint
+			bm.roughness = clampf(bm.roughness, 0.78, 0.95)
+			bm.metallic = minf(bm.metallic, 0.18)
+			bm.emission_enabled = false
+			mesh.surface_set_material(s, bm)
 
 
 static func _merge_skinned(root: Node) -> ArrayMesh:

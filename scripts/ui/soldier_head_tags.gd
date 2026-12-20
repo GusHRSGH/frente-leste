@@ -40,7 +40,7 @@ func _short_name(s) -> String:
 	if _name_cache.has(id):
 		return str(_name_cache[id])
 	var full := str(s.display_name).strip_edges() if "display_name" in s else ""
-	var res := "SOLDADO"
+	var res := StringsEN.TAG_SOLDIER_FALLBACK
 	if full != "":
 		var parts := full.split(" ", false)
 		res = ("%s %s" % [parts[0], parts[parts.size() - 1]]).to_upper() if parts.size() >= 2 else full.to_upper()
@@ -50,29 +50,40 @@ func _short_name(s) -> String:
 
 func _action_info(s) -> Dictionary:
 	# Returns {"text": String, "color": Color, "important": bool}
+	if s.state == s.State.DEAD:
+		return {"text": StringsEN.TAG_DEAD, "color": Color(0.65, 0.25, 0.25), "important": false}
 	if s.state == s.State.DOWN:
-		return {"text": "FERIDO", "color": Color(0.92, 0.32, 0.28), "important": true}
+		return {"text": StringsEN.TAG_WOUNDED, "color": Color(0.92, 0.32, 0.28), "important": true}
 	if s.state == s.State.PANIC:
-		return {"text": "EM PÂNICO", "color": Color(0.95, 0.30, 0.25), "important": true}
+		return {"text": StringsEN.TAG_PANIC, "color": Color(0.95, 0.30, 0.25), "important": true}
 	if s.state == s.State.RETREATING:
-		return {"text": "RECUANDO", "color": Color(0.92, 0.56, 0.26), "important": true}
+		return {"text": StringsEN.TAG_RETREATING, "color": Color(0.92, 0.56, 0.26), "important": true}
 	if s.reload_timer > 0.0:
-		return {"text": "RECARREGANDO", "color": Color(0.92, 0.64, 0.24), "important": true}
-	if s.is_pinned() or s.suppression > 35.0:
-		return {"text": "SOB FOGO", "color": Color(0.88, 0.36, 0.30), "important": true}
+		return {"text": StringsEN.TAG_RELOADING, "color": Color(0.92, 0.64, 0.24), "important": true}
+	if s.is_pinned():
+		return {"text": StringsEN.TAG_PINNED, "color": Color(0.94, 0.28, 0.24), "important": true}
+	if s.suppression > 35.0:
+		return {"text": StringsEN.TAG_SUPPRESSED, "color": Color(0.88, 0.42, 0.30), "important": true}
 	if s.is_moving():
-		var mode_str := "AVANÇANDO"
+		var mode_str := StringsEN.TAG_ADVANCING
 		if "move_mode" in s:
 			if s.move_mode == "sprint":
-				mode_str = "CORRENDO"
+				mode_str = StringsEN.TAG_MOVING_FAST
 			elif s.move_mode == "tactical":
-				mode_str = "TÁTICO"
+				mode_str = StringsEN.TAG_MOVING_SLOW
 		return {"text": mode_str, "color": Color(0.86, 0.87, 0.89), "important": false}
 	if s.target != null:
-		return {"text": "ENGAJANDO", "color": Color(0.94, 0.54, 0.28), "important": true}
+		var firing_now: bool = ("last_fired_time" in s and battle != null and float(battle.sim_time) - float(s.last_fired_time) < 0.85)
+		return {
+			"text": StringsEN.TAG_FIRING if firing_now else StringsEN.TAG_AIMING,
+			"color": Color(0.96, 0.48, 0.24) if firing_now else Color(0.94, 0.64, 0.28),
+			"important": true,
+		}
+	if "hold_position" in s and bool(s.hold_position):
+		return {"text": StringsEN.TAG_DEFENDING, "color": Color(0.42, 0.72, 0.96), "important": false}
 	if s.current_cover() != null:
-		return {"text": "EM COBERTURA", "color": Color(0.36, 0.78, 0.45), "important": false}
-	return {"text": "PRONTO", "color": Color(0.64, 0.67, 0.72), "important": false}
+		return {"text": StringsEN.TAG_IN_COVER, "color": Color(0.36, 0.78, 0.45), "important": false}
+	return {"text": StringsEN.TAG_READY, "color": Color(0.64, 0.67, 0.72), "important": false}
 
 
 func _on_draw() -> void:
@@ -118,10 +129,13 @@ func _on_draw() -> void:
 		var box_h := float(fsize) + pad_y * 2.0 + 2.0
 		var r := Rect2(sp.x - box_w * 0.5, sp.y - box_h - 4.0, box_w, box_h)
 
-		var a := zoom_alpha * (1.0 if s.selected else 0.84)
-		var bg := Color(0.059, 0.067, 0.078, 0.72 * a)
-		var border := Color(0.92, 0.62, 0.24, 0.55 * a) if s.selected else Color(1.0, 1.0, 1.0, 0.16 * a)
+		var a := zoom_alpha * (1.0 if s.selected else 0.86)
+		var bg := Color(0.059, 0.067, 0.078, 0.76 * a)
+		# Subtle faction-tinted left trim + selection border (Wehrmacht cool steel-blue vs Red Army warm khaki/crimson)
+		var fac_col := Color(0.45, 0.68, 0.94, 0.85 * a) if int(s.team) == 0 else Color(0.88, 0.42, 0.34, 0.85 * a)
+		var border := Color(0.92, 0.62, 0.24, 0.68 * a) if s.selected else Color(1.0, 1.0, 1.0, 0.18 * a)
 		_canvas.draw_rect(r, bg, true)
+		_canvas.draw_rect(Rect2(r.position.x, r.position.y, 2.5, r.size.y), fac_col, true)
 		_canvas.draw_rect(r, border, false, 1.0)
 		# Status dot
 		_canvas.draw_circle(Vector2(r.position.x + pad_x + 2.0, r.position.y + box_h * 0.5), 2.3, Color(act_col.r, act_col.g, act_col.b, a))

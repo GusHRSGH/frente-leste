@@ -7,14 +7,7 @@ extends CanvasLayer
 signal order_chosen(order_id: String, world_pos: Vector3)
 signal cancelled()
 
-const BASE_SLICES := [
-	{"id": "auto_cover", "label": "AUTO COVER", "sub": "COBERTURA", "accent": Color(0.35, 0.76, 0.44)},
-	{"id": "attack",     "label": "ATACAR",     "sub": "ASSALTO",   "accent": Color(0.88, 0.34, 0.28)},
-	{"id": "sprint",     "label": "SPRINT",     "sub": "RÁPIDO",    "accent": Color(0.92, 0.62, 0.24)},
-	{"id": "tactical",   "label": "TÁTICO",     "sub": "LENTO",     "accent": Color(0.78, 0.82, 0.88)},
-	{"id": "defend",     "label": "DEFENDER",   "sub": "MANTER",    "accent": Color(0.34, 0.66, 0.96)},
-	{"id": "retreat",    "label": "RECUAR",     "sub": "FLANQUEAR", "accent": Color(0.75, 0.56, 0.88)},
-]
+const BASE_SLICES := StringsEN.RADIAL_ORDERS
 
 var is_open := false
 var center_screen := Vector2.ZERO
@@ -100,7 +93,7 @@ func _process(delta: float) -> void:
 func _active_slices() -> Array:
 	var arr := BASE_SLICES.duplicate(true)
 	if _over_building:
-		arr[5] = {"id": "occupy", "label": "OCUPAR", "sub": "PRÉDIO", "accent": Color(0.45, 0.82, 0.65)}
+		arr[5] = {"id": "occupy", "label": StringsEN.RADIAL_OCCUPY_LABEL, "sub": StringsEN.RADIAL_OCCUPY_SUB, "accent": Color(0.45, 0.82, 0.65)}
 	return arr
 
 
@@ -178,6 +171,6 @@ func _on_draw() -> void:
 	# Center cancel hub
 	_canvas.draw_circle(center_screen, r_in, Color(0.055, 0.062, 0.072, 0.88))
 	_canvas.draw_arc(center_screen, r_in, 0.0, TAU, 32, Color(1.0, 1.0, 1.0, 0.22), 1.2, true)
-	var c_txt := "CANCELAR" if hovered_idx < 0 else str(slices[hovered_idx]["label"])
+	var c_txt := StringsEN.RADIAL_CANCEL if hovered_idx < 0 else str(slices[hovered_idx]["label"])
 	var c_sz := font.get_string_size(c_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 9)
 	_canvas.draw_string(font, center_screen - Vector2(c_sz.x * 0.5, -3.5), c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.72, 0.74, 0.78))

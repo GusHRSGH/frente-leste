@@ -1,5 +1,6 @@
 class_name MenuDiorama
 extends Node3D
+const WeaponMesh = preload("res://scripts/units/weapon_mesh.gd")
 ## Live 3D Main Menu diorama scene (Defilade-inspired realistic military miniature aesthetic):
 ## - Telephoto camera (FOV 23 deg, pitch ~35 deg) with subtle breathing & tilt-shift DoF
 ## - Asymmetric composition (focal trench at ~58% horizontal, leaving left third dark for UI)
@@ -224,8 +225,12 @@ func _build_sandbags_and_mast() -> void:
 	]
 	var bag_mats: Array = []
 	for col in bag_tones:
-		# Matte woven burlap texture + normal map (eliminates smooth "bread loaf" look)
-		bag_mats.append(MaterialLibrary.get_triplanar_material("sandbag", col, 1.85))
+		# Matte woven burlap texture + normal map (roughness 0.94 — eliminates smooth "pillow" look)
+		var sm := MaterialLibrary.get_triplanar_material("sandbag", col, 2.25)
+		if sm is BaseMaterial3D:
+			(sm as BaseMaterial3D).roughness = 0.94
+			(sm as BaseMaterial3D).metallic = 0.0
+		bag_mats.append(sm)
 
 	var pit_c := Vector3(TRENCH_CENTER.x, -0.02, TRENCH_CENTER.y)
 	var rng := RandomNumberGenerator.new()
@@ -249,7 +254,8 @@ func _build_sandbags_and_mast() -> void:
 			bag.scale = Vector3(rng.randf_range(0.90, 1.14), rng.randf_range(0.88, 1.12), rng.randf_range(0.92, 1.12))
 			add_child(bag)
 
-	# Central radio/field-phone mast & crossbars
+	# Offset radio/flag mast to rear-right edge of dugout for clean flag clearance (no soldier clipping)
+	var mast_xz := Vector2(1.72, -1.62)
 	var metal_mat := StandardMaterial3D.new()
 	metal_mat.albedo_color = Color(0.30, 0.31, 0.29)
 	metal_mat.metallic = 0.38
@@ -258,37 +264,37 @@ func _build_sandbags_and_mast() -> void:
 	var pm := CylinderMesh.new()
 	pm.top_radius = 0.035
 	pm.bottom_radius = 0.055
-	pm.height = 4.2
+	pm.height = 4.6
 	pole.mesh = pm
 	pole.material_override = metal_mat
-	pole.position = Vector3(0.85, 1.2, -0.15)
+	pole.position = Vector3(mast_xz.x, 1.4, mast_xz.y)
 	add_child(pole)
-	for h in [2.35, 2.85]:
+	for h in [2.65, 3.15]:
 		var bar := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3(0.85, 0.04, 0.04)
 		bar.mesh = bm
 		bar.material_override = metal_mat
-		bar.position = Vector3(0.85, h, -0.15)
+		bar.position = Vector3(mast_xz.x, h, mast_xz.y)
 		bar.rotation.y = 0.45
 		add_child(bar)
 
-	# Physical Verlet campaign flag hoisted on the central trench mast (halyard + pulley + SSS cloth)
+	# Physical Verlet campaign flag hoisted high on the mast with clean clearance above all soldiers
 	var fcfg := FlagConfig.default_config()
-	fcfg.pole_height = 4.2
-	fcfg.hoist_max_y = 3.92
-	fcfg.hoist_min_y = 1.30
+	fcfg.pole_height = 4.6
+	fcfg.hoist_max_y = 4.35
+	fcfg.hoist_min_y = 2.05
 	fcfg.flag_width = 1.55
 	fcfg.flag_height = 0.96
 	fcfg.pole_radius = 0.055
-	fcfg.wind_base_dir = Vector3(0.88, 0.06, 0.46)
-	fcfg.wind_strength = 11.5
+	fcfg.wind_base_dir = Vector3(0.92, 0.08, 0.38)
+	fcfg.wind_strength = 12.0
 	fcfg.gust_strength = 5.5
 	var menu_fac := fcfg.menu_faction
 	if menu_fac == "LAST_PLAYED":
 		menu_fac = "GERMAN" if int(Settings.battle.get("side", 0)) == 0 else "SOVIET"
 	_flag_rig = FlagPoleRig.new()
-	_flag_rig.position = Vector3(0.85, -0.82, -0.15)
+	_flag_rig.position = Vector3(mast_xz.x, -0.82, mast_xz.y)
 	add_child(_flag_rig)
 	_flag_rig.setup(fcfg, menu_fac, 1.0, false, true)
 
@@ -363,11 +369,11 @@ func _spawn_soldiers() -> void:
 	# 4 AI 3D rigged soldiers driven by SoldierAnimator with distinct tactical roles & social glances
 	_anim_cfg = SoldierAnimConfig.default_config()
 	var spots := [
-		# Positioned crouched/braced behind the sandbag parapet facing outward for live cover skirmish
-		{"path": "res://assets/models/soldiers/su_officer.glb", "pos": Vector3(0.45, -0.82, -1.25), "yaw": 3.05, "state": SoldierAnimator.State.LOOKOUT_WEST, "seed": 19411, "dir": Vector3(-0.2, 0.05, -1.0)},
-		{"path": "res://assets/models/soldiers/su_rifleman.glb", "pos": Vector3(1.92, -0.82, -0.55), "yaw": -1.85, "state": SoldierAnimator.State.LOOKOUT_EAST, "seed": 19412, "dir": Vector3(0.95, 0.04, -0.35)},
-		{"path": "res://assets/models/soldiers/su_rifleman_pilotka.glb", "pos": Vector3(-0.78, -0.82, -0.52), "yaw": 1.95, "state": SoldierAnimator.State.LOOKOUT_WEST, "seed": 19413, "dir": Vector3(-0.92, 0.04, -0.38)},
-		{"path": "res://assets/models/soldiers/su_medic.glb", "pos": Vector3(1.55, -0.82, 1.10), "yaw": -0.75, "state": SoldierAnimator.State.READY_REST, "seed": 19414, "dir": Vector3(0.75, 0.04, 0.65)},
+		# Positioned crouched/braced behind the sandbag parapet actually gripping rifles in combat cover
+		{"path": "res://assets/models/soldiers/su_officer.glb", "pos": Vector3(-0.35, -0.82, -1.20), "yaw": 2.95, "state": SoldierAnimator.State.AIM, "seed": 19411, "dir": Vector3(-0.2, 0.05, -1.0), "wpn": "ppsh"},
+		{"path": "res://assets/models/soldiers/su_rifleman.glb", "pos": Vector3(1.85, -0.82, -0.25), "yaw": -1.75, "state": SoldierAnimator.State.COVER, "seed": 19412, "dir": Vector3(0.95, 0.04, -0.35), "wpn": "mosin"},
+		{"path": "res://assets/models/soldiers/su_rifleman_pilotka.glb", "pos": Vector3(-0.95, -0.82, -0.28), "yaw": 1.85, "state": SoldierAnimator.State.AIM, "seed": 19413, "dir": Vector3(-0.92, 0.04, -0.38), "wpn": "mosin"},
+		{"path": "res://assets/models/soldiers/su_medic.glb", "pos": Vector3(1.25, -0.82, 1.18), "yaw": -0.65, "state": SoldierAnimator.State.CROUCH, "seed": 19414, "dir": Vector3(0.75, 0.04, 0.65), "wpn": "mosin"},
 	]
 	_menu_rng.seed = 194199
 	_menu_flash_light = OmniLight3D.new()
@@ -388,6 +394,18 @@ func _spawn_soldiers() -> void:
 		inst.position = p
 		inst.rotation.y = sp["yaw"]
 		add_child(inst)
+
+		# Attach real 3D rifle/SMG to WeaponSocket_R in chest/parapet firing position
+		var wdef := WeaponMesh.get_weapon(str(sp.get("wpn", "mosin")), "smg" if str(sp.get("wpn", "")) == "ppsh" else "rifle")
+		if wdef.has("mesh") and wdef["mesh"] != null:
+			var w_sock := Node3D.new()
+			w_sock.name = "WeaponSocket_R"
+			w_sock.position = Vector3(0.14, 1.16, -0.26)
+			w_sock.rotation = Vector3(-0.06, 0.08, 0.0)
+			inst.add_child(w_sock)
+			var wmi := MeshInstance3D.new()
+			wmi.mesh = wdef["mesh"]
+			w_sock.add_child(wmi)
 
 		var anim := SoldierAnimator.new()
 		add_child(anim)
@@ -645,18 +663,7 @@ func _build_grass_and_trees() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
-	# Framing Poly Haven trees & shrubs kept STRICTLY outside the trench exclusion zone (>= 7.5 m)
-	var bush := FoliageLib.get_mesh("shrub_01")
-	if bush != null:
-		for bp in [Vector3(9.2, 0.0, 2.8), Vector3(-7.8, 0.0, 1.8), Vector3(8.8, 0.0, -5.8)]:
-			if _vegetation_mask(bp.x, bp.z) < 0.99:
-				continue
-			var bmi := MeshInstance3D.new()
-			bmi.mesh = bush
-			bmi.position = Vector3(bp.x, _ground_height(bp.x, bp.z) - 0.05, bp.z)
-			bmi.scale = Vector3(1.05, 1.05, 1.05)
-			add_child(bmi)
-
+	# Framing background pines ONLY (removed straight row of green broad-leaf shrubs left of trench!)
 	var pine := FoliageLib.get_mesh("pine_tree_01")
 	if pine != null:
 		for tp in [Vector3(11.0, 0.0, -7.8), Vector3(-9.5, 0.0, -10.2)]:

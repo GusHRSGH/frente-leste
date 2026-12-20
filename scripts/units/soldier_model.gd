@@ -183,15 +183,20 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		mi.visible = l == 0
 		meshes.append(mi)
 	lod = 0
+	# Canonical WeaponSocket_R node (weapons are NEVER skinned to arm/spine weights)
+	var weapon_socket := Node3D.new()
+	weapon_socket.name = "WeaponSocket_R"
+	add_child(weapon_socket)
 	# Weapon
 	var wname: String = extra.get("weapon_name", "")
 	gun_def = WeaponMesh.get_weapon(wname, weapon_type)
 	_lod_k = 0.6 if WeaponMesh.detail() == 0 else 1.0
 	gun_mi = MeshInstance3D.new()
+	gun_mi.name = "WeaponMesh"
 	gun_mi.mesh = gun_def["mesh"]
 	# A Blender model brings its own materials; the code-built one uses the body's shader.
 	gun_mi.material_override = null if gun_def.get("hq", false) else mat
-	add_child(gun_mi)
+	weapon_socket.add_child(gun_mi)
 	gun = gun_mi
 	# Every man a little different: height, build, the tone of his uniform and skin.
 	_height_scale = _rng.randf_range(0.95, 1.05) * TACTICAL_SCALE
@@ -377,13 +382,15 @@ func head_world() -> Vector3:
 
 
 func _drop_gun() -> void:
-	# The weapon falls next to him.
+	# Cleanly detach weapon from WeaponSocket_R onto terrain at exact miniature tactical scale
+	# (fixes oversized/stretched reddish-brown rifle stock artifact next to fallen soldiers!)
 	var xf := global_transform * _gun_xf
 	if DisplayServer.get_name() == "headless":
-		gun_mi.visible = false  # tests: no renderer to show it anyway
+		gun_mi.visible = false
 		_gun_vis = false
 		return
 	var dropped := MeshInstance3D.new()
+	dropped.name = "DroppedWeapon"
 	dropped.mesh = gun_mi.mesh
 	dropped.material_override = gun_mi.material_override
 	var world: Node = null
@@ -392,9 +399,12 @@ func _drop_gun() -> void:
 	if world != null:
 		world.add_child(dropped)
 	if dropped.is_inside_tree():
-		var p := xf.origin + Vector3(_rng.randf_range(-0.4, 0.4), 0.0, _rng.randf_range(-0.4, 0.4))
-		var gy: float = height_fn.call(p.x, p.z) + 0.03
-		dropped.global_transform = Transform3D(Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3.FORWARD, PI / 2.0 * (1 if _rng.randf() < 0.5 else -1)), Vector3(p.x, gy, p.z))
+		var p := xf.origin + Vector3(_rng.randf_range(-0.28, 0.28), 0.0, _rng.randf_range(-0.28, 0.28))
+		var gy: float = height_fn.call(p.x, p.z) + 0.032
+		var b := Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3.FORWARD, PI * 0.5 * (1.0 if _rng.randf() < 0.5 else -1.0))
+		b = b.scaled(Vector3.ONE * _height_scale)
+		dropped.global_transform = Transform3D(b, Vector3(p.x, gy, p.z))
+		dropped.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if DisplayServer.get_name() != "headless" and dropped.material_override != null:
 			dropped.set_instance_shader_parameter("dark", 0.15)
 		gun_mi.visible = false
@@ -1105,19 +1115,47 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 		_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(add["head_euler"])
 		_q[UA_L] = (_q[UA_L] as Quaternion) * Quaternion(Vector3.RIGHT, float(add["shoulder_l_pitch"]))
 		_q[UA_R] = (_q[UA_R] as Quaternion) * Quaternion(Vector3.RIGHT, float(add["shoulder_r_pitch"]))
+	# Readable top-down combat reactions: hit_flinch & suppression_crouch
+	if _rd_w < 0.05:
+		if _hit_t > 0.0:
+			var flinch := sin(clampf(_hit_t / 0.55, 0.0, 1.0) * PI)
+			_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-0.24 * flinch, 0.14 * flinch, 0.0))
+			_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-0.18 * flinch, -0.10 * flinch, 0.0))
+			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(-0.22 * flinch, 0.0, 0.0))
+		if bool(p.get("suppressed", false)):
+			# Soldier ducks lower and tightens shoulders under sustained fire
+			_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(0.26, 0.0, 0.0))
+			_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(0.22, 0.0, 0.0))
+			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(-0.18, 0.0, 0.0))
+			_q[UA_L] = (_q[UA_L] as Quaternion) * Quaternion.from_euler(Vector3(0.18, 0.0, 0.12))
+			_q[UA_R] = (_q[UA_R] as Quaternion) * Quaternion.from_euler(Vector3(0.18, 0.0, -0.12))
 	_fk(0, NMAIN)
 	var cam_d := global_position.distance_to(_cam_pos) if _cam != null else 999.0
-	if lod == 0 and cam_d < WorldMetrics.SOLDIER_IK_MAX_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"]:
-		_foot_ik()
-	_place_gun(dt, p, first)
-	_arm_ik()
-	_fingers(dt)
+	if _rd_w < 0.05 and not _rd_dead:
+		if lod == 0 and cam_d < WorldMetrics.SOLDIER_IK_MAX_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"]:
+			_foot_ik()
+		_place_gun(dt, p, first)
+		if cam_d < WorldMetrics.SOLDIER_IK_MAX_DIST:
+			_arm_ik()
+		_fingers(dt)
+	else:
+		# Freeze/disable upper-body IK & aim layers during death/ragdoll to prevent mesh stretching
+		if gun_mi != null and _rd_dead:
+			gun_mi.visible = false
 	# Write the pose
 	var w := _rd_w
 	for i in range(NMAIN):
 		var q: Quaternion = _q[i]
 		if w > 0.0:
-			q = q.slerp(_rd_q[i], w)
+			var rq: Quaternion = _rd_q[i]
+			# Clamp extreme shoulder/hip twists during ragdoll to eliminate skinned-mesh stretch artifacts
+			if i in [UA_L, UA_R, FA_L, FA_R, TH_L, TH_R]:
+				var eu := rq.get_euler()
+				eu.x = clampf(eu.x, -1.35, 1.35)
+				eu.y = clampf(eu.y, -1.10, 1.10)
+				eu.z = clampf(eu.z, -1.15, 1.15)
+				rq = Quaternion.from_euler(eu)
+			q = q.slerp(rq, w)
 		skel.set_bone_pose_rotation(i, q)
 	var pp := _pelvis_cur
 	if w > 0.0:
