@@ -9,13 +9,95 @@ var _extra_dir := ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	var run_world := false
+	var mode_flag := "smoke"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--qa-out="):
 			_extra_dir = a.get_slice("=", 1)
 		elif a == "--qa-world":
-			run_world = true
-	call_deferred("_run_world_showcase" if run_world else "_run")
+			mode_flag = "world"
+		elif a == "--qa-river":
+			mode_flag = "river"
+	if mode_flag == "world":
+		call_deferred("_run_world_showcase")
+	elif mode_flag == "river":
+		call_deferred("_run_river_showcase")
+	else:
+		call_deferred("_run")
+
+
+func _run_river_showcase() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	Settings.battle = {
+		"mode": "capture",
+		"map": "river_crossing",
+		"seed": 1941,
+		"side": 0,
+		"difficulty": 1,
+		"tanks": true,
+		"squads": 3,
+		"weather": 1,
+		"spectator": false,
+	}
+	Settings.background = false
+	var battle_sc: PackedScene = load("res://scenes/main.tscn")
+	var battle := battle_sc.instantiate()
+	add_child(battle)
+	for _i in range(30):
+		await get_tree().process_frame
+
+	var hydro: Hydrology = battle.terrain.layout.get("hydrology_v2", null)
+	var br_pos: Vector2 = hydro.crossings[0]["pos"] if (hydro != null and not hydro.crossings.is_empty()) else Vector2.ZERO
+	var ford_pos: Vector2 = hydro.crossings[hydro.crossings.size() - 1]["pos"] if (hydro != null and hydro.crossings.size() >= 2) else Vector2(0.0, -140.0)
+
+	# 1. Main Bridge + Asymmetric Banks + Shoreline Details
+	if battle.camera_rig != null:
+		battle.camera_rig.position = Vector3(br_pos.x, 0.0, br_pos.y)
+		battle.camera_rig.distance = 68.0
+	var t0 := Time.get_ticks_usec()
+	for _i in range(45):
+		await get_tree().process_frame
+	var avg_ms := float(Time.get_ticks_usec() - t0) / 1000.0 / 45.0
+	await _save_shot("print_river_1_bridge.png")
+
+	# 2. Rocky Ford + Variable Width + Island/Floodplain
+	if battle.camera_rig != null:
+		battle.camera_rig.position = Vector3(ford_pos.x, 0.0, ford_pos.y)
+		battle.camera_rig.distance = 82.0
+	await _save_shot("print_river_2_ford_island.png")
+
+	# 3. HydrologyDebug [F4] Overview showing centerline, width, floodplain, tributaries & crossings
+	if battle.camera_rig != null:
+		battle.camera_rig.position = Vector3(br_pos.x, 0.0, br_pos.y)
+		battle.camera_rig.distance = 220.0
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_F4
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await _save_shot("print_river_3_debug_f4.png")
+
+	var w_min := 999.0
+	var w_max := 0.0
+	if hydro != null:
+		for nd in hydro.river_nodes:
+			w_min = minf(w_min, float(nd["width"]))
+			w_max = maxf(w_max, float(nd["width"]))
+	var stats := {
+		"map": "river_crossing",
+		"seed": 1941,
+		"river_nodes": hydro.river_nodes.size() if hydro != null else 0,
+		"width_min_m": roundf(w_min * 10.0) / 10.0,
+		"width_max_m": roundf(w_max * 10.0) / 10.0,
+		"tributaries": hydro.tributaries.size() if hydro != null else 0,
+		"islands": hydro.islands.size() if hydro != null else 0,
+		"crossings": hydro.crossings.size() if hydro != null else 0,
+		"fps": roundf((1000.0 / maxf(0.1, avg_ms)) * 10.0) / 10.0,
+		"frame_ms": roundf(avg_ms * 100.0) / 100.0,
+		"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		"triangles": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+	}
+	print("RIVER_SHOWCASE_REPORT=" + JSON.stringify(stats))
+	get_tree().quit()
 
 
 func _run_world_showcase() -> void:

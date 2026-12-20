@@ -130,7 +130,7 @@ var ui_test := ""
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	randomize()
-	if OS.get_cmdline_user_args().is_empty() or Settings.background or OS.get_cmdline_user_args().has("--menu") or OS.get_cmdline_user_args().has("--qa-smoke") or OS.get_cmdline_user_args().has("--qa-world"):
+	if OS.get_cmdline_user_args().is_empty() or Settings.background or OS.get_cmdline_user_args().has("--menu") or OS.get_cmdline_user_args().has("--qa-smoke") or OS.get_cmdline_user_args().has("--qa-world") or OS.get_cmdline_user_args().has("--qa-river"):
 		# Started from the menu: take the battle it set up.
 		var b: Dictionary = Settings.battle
 		background = Settings.background

@@ -1004,6 +1004,19 @@ func _color(x: float, z: float) -> Color:
 	for r in ROADS:
 		if r.has_point(Vector2(x, z)):
 			c = C_ROAD.lerp(C_MUD, 0.3 + 0.2 * n)
+	if layout.has("hydrology_v2") and layout["hydrology_v2"] != null:
+		var hv: Hydrology = layout["hydrology_v2"] as Hydrology
+		var hq := hv.query_point(x, z)
+		var bz: int = int(hq["bank_zone"])
+		if bz == Hydrology.BankZone.DEEP_WATER or bz == Hydrology.BankZone.SHALLOW_WATER:
+			c = c.lerp(Color(0.24, 0.21, 0.16), 0.88)
+		elif bz == Hydrology.BankZone.MUD:
+			c = c.lerp(C_MUD, 0.78)
+		elif bz == Hydrology.BankZone.MOIST_SOIL:
+			c = c.lerp(C_MUD.lerp(Color(0.28, 0.34, 0.18), 0.45), 0.55)
+		elif bz == Hydrology.BankZone.FLOODPLAIN:
+			var fk: float = float(hq["floodplain"])
+			c = c.lerp(Color(0.29, 0.34, 0.20), fk * 0.38)
 	if road_net != null:
 		var rw := road_net.road_weight(x, z)
 		if rw > 0.02:

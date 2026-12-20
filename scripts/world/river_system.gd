@@ -66,12 +66,29 @@ var half_width := 7.2
 var water_y := -0.45
 var bridges: Array = []           # [{pos: Vector2, dir: Vector2, half_w: float, half_l: float, damaged: bool}]
 var fords: Array = []             # [{pos: Vector2, radius: float}]
+var hydrology: Hydrology = null   # Full geographic Hydrology v2 data model (when active)
+var water_body: WaterBody = null
+var debug_vis: HydrologyDebug = null
+var _terrain_ref = null
 
 
 func setup_for_terrain(terrain, map_seed: int) -> void:
 	points.clear()
 	bridges.clear()
 	fords.clear()
+	hydrology = null
+	_terrain_ref = terrain
+	if terrain.layout.has("hydrology_v2") and terrain.layout["hydrology_v2"] != null:
+		hydrology = terrain.layout["hydrology_v2"] as Hydrology
+		for nd in hydrology.river_nodes:
+			points.append(nd["pos"] as Vector2)
+		half_width = 9.0
+		for cr in hydrology.crossings:
+			if str(cr["kind"]) == "bridge":
+				bridges.append({"pos": cr["pos"], "dir": cr["dir"], "half_w": float(cr["width"]) * 0.5, "half_l": float(cr["length"]) * 0.5, "damaged": bool(cr.get("damaged", false))})
+			else:
+				fords.append({"pos": cr["pos"], "radius": float(cr["width"]) * 0.6})
+		return
 	var H: float = float(terrain.HALF)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = map_seed + 4109
@@ -120,6 +137,10 @@ func setup_for_terrain(terrain, map_seed: int) -> void:
 
 ## Carves a smooth riverbed & raised gravel banks into terrain.heights[] BEFORE terrain.build().
 func carve_into_terrain(terrain) -> void:
+	if hydrology != null:
+		RiverChannel.carve_into_terrain(hydrology, terrain)
+		water_y = hydrology.water_y
+		return
 	if points.size() < 2 or terrain.heights.is_empty():
 		return
 	var N: int = terrain.N
@@ -152,6 +173,12 @@ func carve_into_terrain(terrain) -> void:
 func build_visuals(parent: Node3D) -> void:
 	name = "RiverSystem"
 	parent.add_child(self)
+	if hydrology != null:
+		water_body = WaterBody.new()
+		water_body.build(self, hydrology, _terrain_ref)
+		debug_vis = HydrologyDebug.new()
+		debug_vis.build(self, hydrology)
+		return
 	if points.size() < 2:
 		return
 
@@ -252,6 +279,31 @@ func build_visuals(parent: Node3D) -> void:
 
 ## Blocks deep water in NavGrid (leaving bridges & fords passable as tactical choke points!).
 func apply_nav_blocking(grid, vgrid = null) -> void:
+	if hydrology != null and grid != null:
+		# Differentiate INFANTRY vs TANKS/VEHICLES across variable-width river, steep banks, bridges & fords
+		for i in range(hydrology.river_nodes.size() - 1):
+			var a: Vector2 = hydrology.river_nodes[i]["pos"]
+			var b: Vector2 = hydrology.river_nodes[i + 1]["pos"]
+			var w: float = maxf(float(hydrology.river_nodes[i]["width"]), float(hydrology.river_nodes[i + 1]["width"]))
+			var seg_len := a.distance_to(b)
+			var n := maxi(1, int(ceil(seg_len / 2.5)))
+			var perp := Vector2(-(b.y - a.y), b.x - a.x).normalized()
+			for k in range(n + 1):
+				var p := a.lerp(b, float(k) / float(n))
+				var q := hydrology.query_point(p.x, p.y)
+				if not bool(q["infantry_can_cross"]):
+					grid.block_box(Vector3(p.x, water_y, p.y), Vector3(w * 0.72, 2.0, w * 0.72))
+				if not bool(q["tank_can_cross"]):
+					grid.tank_block_box(Vector3(p.x, water_y, p.y), Vector3(w * 0.85, 2.0, w * 0.85), 1)
+					if vgrid != null:
+						vgrid.block_box(Vector3(p.x, water_y, p.y), Vector3(w * 0.85, 2.0, w * 0.85))
+				# Steep cut-banks block vehicles/tanks even outside water
+				for side_v in [-1.0, 1.0]:
+					var bp := p + perp * (float(side_v) * (w * 0.5 + 2.2))
+					var bq := hydrology.query_point(bp.x, bp.y)
+					if not bool(bq["tank_can_cross"]):
+						grid.tank_block_box(Vector3(bp.x, water_y, bp.y), Vector3(3.0, 2.0, 3.0), 1)
+		return
 	if points.size() < 2 or grid == null:
 		return
 	var step := 2.0
@@ -269,6 +321,14 @@ func apply_nav_blocking(grid, vgrid = null) -> void:
 
 
 func water_state_at(x: float, z: float) -> String:
+	if hydrology != null:
+		var q := hydrology.query_point(x, z)
+		var cr: Dictionary = q["crossing"]
+		if not cr.is_empty():
+			return str(cr["kind"])
+		if not bool(q["in_water"]):
+			return "dry"
+		return "ford" if float(q["depth"]) < 0.55 else "deep"
 	if points.size() < 2:
 		return "dry"
 	var d := _dist_to_river(x, z)
