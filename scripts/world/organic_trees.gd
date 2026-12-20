@@ -90,16 +90,19 @@ static func populate(parent: Node3D, placements: Array, biome: String) -> void:
 			continue
 		var pack: Dictionary = _cached_meshes[sp]
 
-		# 1. Trunks & branches MultiMesh
+		# 1. Trunks & branches MultiMesh (scaled to miniature diorama WorldMetrics.TREE_SCALE)
 		var t_mm := MultiMesh.new()
 		t_mm.transform_format = MultiMesh.TRANSFORM_3D
 		t_mm.mesh = pack["trunk"]
 		t_mm.instance_count = list.size()
 		for i in range(list.size()):
-			t_mm.set_instance_transform(i, list[i]["xf"])
+			var xf: Transform3D = list[i]["xf"]
+			xf.basis = xf.basis.scaled(Vector3.ONE * WorldMetrics.TREE_SCALE)
+			t_mm.set_instance_transform(i, xf)
 		var t_mi := MultiMeshInstance3D.new()
 		t_mi.multimesh = t_mm
 		t_mi.material_override = trunk_mat
+		t_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(t_mi)
 
 		# 2. Alpha-cutout foliage cards MultiMesh (with per-instance seasonal tint in custom_data)
@@ -110,7 +113,9 @@ static func populate(parent: Node3D, placements: Array, biome: String) -> void:
 			l_mm.mesh = pack["leaves"]
 			l_mm.instance_count = list.size()
 			for i in range(list.size()):
-				l_mm.set_instance_transform(i, list[i]["xf"])
+				var xf2: Transform3D = list[i]["xf"]
+				xf2.basis = xf2.basis.scaled(Vector3.ONE * WorldMetrics.TREE_SCALE)
+				l_mm.set_instance_transform(i, xf2)
 				var col: Color = list[i]["color"]
 				l_mm.set_instance_custom_data(i, col)
 			var l_mi := MultiMeshInstance3D.new()

@@ -35,9 +35,16 @@ uniform sampler2D tex_wood : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_earth : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 wpos;
 varying vec3 wnorm;
+varying float lpos_y;
+
+float h21s(vec2 p) {
+	p = fract(p * vec2(127.1, 311.7));
+	p += dot(p, p + 34.5);
+	return fract(p.x * p.y);
+}
 vec3 triplanar(sampler2D t, vec3 p, vec3 n, float scale) {
-	vec3 w = abs(n);
-	w = w / max(w.x + w.y + w.z, 0.0001);
+	vec3 w = pow(max(abs(n), vec3(0.0001)), vec3(4.0));
+	w /= max(w.x + w.y + w.z, 0.0001);
 	return texture(t, p.zy * scale).rgb * w.x
 		+ texture(t, p.xz * scale).rgb * w.y
 		+ texture(t, p.xy * scale).rgb * w.z;
@@ -45,30 +52,40 @@ vec3 triplanar(sampler2D t, vec3 p, vec3 n, float scale) {
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	lpos_y = VERTEX.y;
 }
 void fragment() {
 	vec3 vc = pow(COLOR.rgb, vec3(2.2));
 	vec3 n = normalize(wnorm);
 	float horiz = step(0.62, abs(n.y));
-	// Select surface grain by normal orientation and vertex hue without overriding painted trims.
-	vec3 wall_tex = triplanar(tex_log, wpos, n, 0.45);
+	// Uniform MaterialStandard texel density (0.36 walls / 0.40 roofs)
+	vec3 wall_tex = triplanar(tex_log, wpos, n, 0.36);
 	float bright = max(vc.r, max(vc.g, vc.b));
 	if (bright > 0.55 && min(vc.r, min(vc.g, vc.b)) > 0.45) {
-		wall_tex = triplanar(tex_clay, wpos, n, 0.35);
+		wall_tex = triplanar(tex_clay, wpos, n, 0.34);
 	} else if (vc.r > vc.g * 1.35 && vc.r > vc.b * 1.45) {
-		wall_tex = triplanar(tex_brick, wpos, n, 0.45);
+		wall_tex = triplanar(tex_brick, wpos, n, 0.38);
 	}
-	vec3 roof_tex = triplanar(tex_wood, wpos, n, 0.45);
+	vec3 roof_tex = triplanar(tex_wood, wpos, n, 0.40);
 	if (vc.r > vc.b * 1.4 && vc.g > vc.b * 1.2 && bright > 0.16) {
-		roof_tex = triplanar(tex_thatch, wpos, n, 0.4);
+		roof_tex = triplanar(tex_thatch, wpos, n, 0.40);
 	} else if (bright < 0.18) {
 		roof_tex = triplanar(tex_earth, wpos, n, 0.35);
 	}
 	vec3 tex = mix(wall_tex, roof_tex, horiz);
 	float luma = dot(tex, vec3(0.299, 0.587, 0.114));
-	vec3 grain = mix(vec3(1.0), tex / max(luma, 0.25) * (0.75 + 0.5 * luma), 0.65);
-	ALBEDO = vc * grain;
-	ROUGHNESS = 0.92;
+	vec3 grain = mix(vec3(1.0), tex / max(luma, 0.25) * (0.75 + 0.5 * luma), 0.68);
+
+	// Ground-contact AO/grime at wall base + subtle weathering streaks + per-building tint variation
+	float base_ao = mix(0.70, 1.0, smoothstep(0.0, 0.95, max(0.0, lpos_y)));
+	float streak = 1.0 - 0.10 * h21s(floor(vec2(wpos.x * 2.2 + wpos.z * 2.2, 1.0))) * (1.0 - horiz);
+	float damp = 1.0 - 0.12 * h21s(floor(wpos.xz * 0.45)) * horiz;
+	float bld_var = 0.92 + 0.16 * h21s(floor(wpos.xz * 0.12));
+
+	vec3 final_col = vc * grain * base_ao * streak * damp * bld_var;
+	ALBEDO = clamp(final_col, vec3(0.045), vec3(0.80));
+	ROUGHNESS = mix(0.89, 0.94, horiz);
+	SPECULAR = 0.14;
 }
 """
 ## Tree crowns: opened up in a circle round where the camera looks, so men under the

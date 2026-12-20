@@ -22,6 +22,7 @@ var _fog1 := 0.0
 var _vis0 := 1.0
 var _vis1 := 1.0
 var _lift_time := 0.0
+var _cam_rig: Node3D = null
 
 
 static func pick(choice: int) -> int:
@@ -46,16 +47,17 @@ func setup(parent: Node, choice: int) -> void:
 	env.fog_sky_affect = 0.35
 	env.adjustment_enabled = true
 	env.glow_enabled = true
-	env.glow_intensity = 0.24
-	env.glow_bloom = 0.015
-	env.glow_hdr_threshold = 1.65
+	env.glow_intensity = 0.14
+	env.glow_bloom = 0.008
+	env.glow_hdr_threshold = 1.85
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
 	sun = DirectionalLight3D.new()
-	sun.shadow_blur = 1.5
-	sun.directional_shadow_max_distance = 260.0
+	sun.shadow_blur = 1.2
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = WorldMetrics.SHADOW_DIST_MIN
 	parent.add_child(sun)
 	match preset:
 		1:
@@ -146,6 +148,7 @@ func _rain() -> void:
 
 ## Rain falls around the camera; wet ground is darker and shinier.
 func dress(camera_rig: Node3D, terrain_mat: Material) -> void:
+	_cam_rig = camera_rig
 	if not raining:
 		return
 	if terrain_mat is ShaderMaterial:
@@ -184,6 +187,8 @@ func display_name() -> String:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if sun != null and _cam_rig != null and is_instance_valid(_cam_rig) and "distance" in _cam_rig:
+		sun.directional_shadow_max_distance = WorldMetrics.shadow_distance_for_cam(float(_cam_rig.distance))
 	if _lift_time > 0.0:
 		var k := clampf(_t / _lift_time, 0.0, 1.0)
 		k = k * k * (3.0 - 2.0 * k)

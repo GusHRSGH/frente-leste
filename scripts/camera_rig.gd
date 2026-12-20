@@ -3,17 +3,20 @@ extends Node3D
 ## Zoomed right in (down to ~3 m) it flattens to eye level, and it can follow one man.
 ## Keeps working while the game is paused.
 
-@export var diorama_fov := 25.0
+@export var diorama_fov := WorldMetrics.CAM_FOV
 var cam: Camera3D
-var yaw := 45.0
-var pitch := 39.0
-var distance := 62.0
+var yaw := WorldMetrics.CAM_DEFAULT_YAW
+var pitch := WorldMetrics.CAM_PITCH_DEFAULT
+var distance := WorldMetrics.CAM_DEFAULT_DIST
+var _target_distance := WorldMetrics.CAM_DEFAULT_DIST
 var terrain = null
 ## Slow circle around the map (the battle behind the main menu).
 var orbit := false
 ## A soldier (or tank) the camera keeps centred on; panning lets go of him.
 var follow = null
-const MIN_DIST := 3.0
+const MIN_DIST := WorldMetrics.CAM_MIN_DIST
+var _mmb_dragging := false
+var _mmb_last := Vector2.ZERO
 ## Direct control of a tank: the camera rides behind it (or looks through the gunner's
 ## sight), turned by the mouse; the gun follows where it looks.
 var drive = null
@@ -143,32 +146,49 @@ func _process(delta: float) -> void:
 	position.z = clampf(position.z, -lim, lim)
 	if terrain != null:
 		position.y = lerpf(position.y, terrain.height_at(position.x, position.z), minf(1.0, delta * 4.0))
+	distance = lerpf(distance, _target_distance, minf(1.0, delta * WorldMetrics.CAM_ZOOM_SMOOTH))
 	_update_cam()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if orbit or drive != null:
 		return
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			distance = maxf(MIN_DIST, distance * (0.85 if distance < 16.0 else 0.9))
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			var far: float = 280.0 if terrain == null else clampf(terrain.HALF * 3.8, 320.0, StrategicConfig.MAX_STRATEGIC_ZOOM_DIST)
-			distance = minf(far, distance * (1.18 if distance < 16.0 else 1.1))
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_MIDDLE:
+			_mmb_dragging = event.pressed
+			_mmb_last = event.position
+			return
+		if event.pressed:
+			var max_d := _max_zoom_distance()
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_target_distance = maxf(MIN_DIST, _target_distance * 0.88)
+			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_target_distance = minf(max_d, _target_distance * 1.13)
+	elif event is InputEventMouseMotion and _mmb_dragging:
+		var rel: Vector2 = event.position - _mmb_last
+		_mmb_last = event.position
+		var y := deg_to_rad(yaw)
+		var fwd := Vector3(-sin(y), 0.0, -cos(y))
+		var right := Vector3(cos(y), 0.0, -sin(y))
+		var pan_k := distance * 0.0014
+		position += (-right * rel.x + fwd * rel.y) * pan_k
+		follow = null
+
+
+func _max_zoom_distance() -> float:
+	if terrain == null:
+		return 280.0
+	return clampf(terrain.HALF * WorldMetrics.CAM_MAX_DIST_MULT, 260.0, StrategicConfig.MAX_STRATEGIC_ZOOM_DIST)
 
 
 func _update_cam() -> void:
 	var y := deg_to_rad(yaw)
-	# Close in, the view comes down towards eye level and looks at the men, not the ground.
-	var close := clampf((16.0 - distance) / 13.0, 0.0, 1.0)
-	var p := deg_to_rad(lerpf(pitch, 19.0, close * close * (3.0 - 2.0 * close)))
-	var look := Vector3(0.0, 1.1 * close, 0.0)
-	cam.position = look + Vector3(sin(y) * cos(p), sin(p), cos(y) * cos(p)) * distance
-	cam.near = 0.05 if distance < 10.0 else 0.1
-	if terrain != null and close > 0.0:
-		# Never below the ground behind the camera.
-		var g: float = terrain.height_at(position.x + cam.position.x, position.z + cam.position.z) + 0.5
-		if position.y + cam.position.y < g:
-			cam.position.y = g - position.y
+	# Strictly locked top-down Defilade diorama pitch (38°..56°): NEVER drops to horizontal eye-level.
+	var max_d := _max_zoom_distance()
+	pitch = WorldMetrics.pitch_for_distance(distance, max_d)
+	var p := deg_to_rad(clampf(pitch, WorldMetrics.CAM_PITCH_MIN, WorldMetrics.CAM_PITCH_MAX))
+	cam.fov = diorama_fov
+	cam.position = Vector3(sin(y) * cos(p), sin(p), cos(y) * cos(p)) * distance
+	cam.near = clampf(distance * 0.015, 0.25, 2.5)
 	if cam.is_inside_tree():
-		cam.look_at(global_position + look, Vector3.UP)
+		cam.look_at(global_position, Vector3.UP)

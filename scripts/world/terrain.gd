@@ -67,7 +67,20 @@ uniform sampler2D tex_scars : filter_linear, repeat_disable;
 uniform sampler2D tex_blood_wet : filter_linear, repeat_disable;
 uniform float map_half = 150.0;
 uniform float wet = 0.0;
+
+// Intelligent Relief & Triplanar Rock parameters (driven by TerrainReliefConfig)
+uniform float mid_slope_start = 0.11;
+uniform float rock_slope_start = 0.23;
+uniform float rock_slope_full = 0.48;
+uniform float altitude_rock_boost = 0.012;
+uniform float altitude_rock_base_m = 5.5;
+uniform float triplanar_scale = 0.17;
+uniform float triplanar_sharpness = 4.5;
+uniform float cliff_ao_strength = 0.34;
+uniform vec3 rock_tint = vec3(0.34, 0.33, 0.30);
+
 varying vec3 wpos;
+varying vec3 wnorm;
 
 float h21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -91,20 +104,40 @@ float fbm3(vec2 p) {
 	v += 0.17 * vnoise(p * 4.19 + vec2(27.8, 19.3));
 	return v;
 }
+vec3 triplanar_rock(sampler2D t, vec3 p, vec3 n, float sc, float sharp) {
+	vec3 w = pow(max(abs(n), vec3(0.0001)), vec3(sharp));
+	w /= max(w.x + w.y + w.z, 0.0001);
+	vec3 tx = texture(t, p.zy * sc).rgb;
+	vec3 ty = texture(t, p.xz * sc).rgb;
+	vec3 tz = texture(t, p.xy * sc).rgb;
+	return tx * w.x + ty * w.y + tz * w.z;
+}
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
-	// 1. Anti-tiling dual-scale rotated world-space sampling (breaks any grid repetition)
-	vec2 uv1 = wpos.xz * 0.13;
+	vec3 n = normalize(wnorm);
+
+	// 1. Uniform texel-density dual-scale rotated world-space sampling (anti-tiling)
+	vec2 uv1 = wpos.xz * 0.135;
 	mat2 rot37 = mat2(vec2(0.7986, -0.6018), vec2(0.6018, 0.7986));
-	vec2 uv2 = (rot37 * wpos.xz) * 0.047 + vec2(0.37, 0.71);
+	vec2 uv2 = (rot37 * wpos.xz) * 0.048 + vec2(0.37, 0.71);
 	vec3 g = mix(texture(tex_grass, uv1).rgb, texture(tex_grass, uv2).rgb, 0.48);
-	vec3 r = mix(texture(tex_road, uv1 * 1.2).rgb, texture(tex_road, uv2 * 1.6).rgb, 0.42);
+	vec3 r_base = mix(texture(tex_road, wpos.xz * 0.18).rgb, texture(tex_road, uv2 * 1.4).rgb, 0.38);
 	vec3 m = mix(texture(tex_mud, uv1 * 1.1).rgb, texture(tex_mud, uv2 * 1.5).rgb, 0.45);
 	vec3 b = texture(tex_rubble, uv1 * 1.4).rgb;
-	vec3 tex = mix(g, r, clamp(UV.x, 0.0, 1.0));
+
+	// Weathered road edges: break hard road ribbon with organic fBM dust/mud transition & subtle rut/curb AO
+	float edge_noise = fbm3(wpos.xz * 0.28);
+	float road_raw = clamp(UV.x, 0.0, 1.0);
+	float road_mask = smoothstep(0.08, 0.78, road_raw + (edge_noise - 0.5) * 0.28 * step(0.01, road_raw));
+	float road_edge_ao = 1.0 - 0.14 * sin(clamp(road_raw, 0.0, 1.0) * 3.14159) * (1.0 - road_raw);
+	float tire_rut = 1.0 - 0.09 * smoothstep(0.35, 0.65, abs(sin(wpos.x * 1.4 + wpos.z * 0.35))) * road_mask;
+	vec3 r = r_base * road_edge_ao * tire_rut;
+
+	vec3 tex = mix(g, r, road_mask);
 	tex = mix(tex, m, clamp(UV.y, 0.0, 1.0));
 	tex = mix(tex, b, clamp(UV2.x, 0.0, 1.0));
 
@@ -115,21 +148,43 @@ void fragment() {
 	float elev_dry = clamp(wpos.y * 0.035, -0.15, 0.22);
 	float dry_k = smoothstep(0.24, 0.78, macro_n + elev_dry);
 	vec3 lush_tint = vec3(0.86, 0.94, 0.78);
-	vec3 dry_tint = vec3(1.12, 1.02, 0.76);
+	vec3 dry_tint = vec3(1.10, 1.01, 0.78);
 	vec3 macro_tint = mix(lush_tint, dry_tint, dry_k);
 
-	// 3. Micro grass grain & subtle wind streaks seen from above, distance-attenuated (anti-aliasing)
+	// 3. Micro grass grain & subtle wind streaks seen from above, distance-attenuated
 	float cam_dist = length(CAMERA_POSITION_WORLD - wpos);
-	float micro_lod = 1.0 - smoothstep(90.0, 380.0, cam_dist);
+	float micro_lod = 1.0 - smoothstep(90.0, 360.0, cam_dist);
 	float grain = vnoise(wpos.xz * 1.9 + vec2(0.0, wpos.x * 0.35)) - 0.5;
 	float streak = vnoise(vec2(wpos.x * 0.55, wpos.z * 2.4)) - 0.5;
-	float micro_mod = 1.0 + (grain * 0.14 + streak * 0.07) * micro_lod;
+	float micro_mod = 1.0 + (grain * 0.13 + streak * 0.06) * micro_lod;
 
 	vec3 vc = COLOR.rgb * macro_tint * micro_mod;
-	vec3 col = mix(vc, vc * (tex * 1.75), 0.62);
-	col = mix(col, tex * 0.85, clamp(UV.x * 0.35 + UV2.x * 0.45, 0.0, 0.6));
+	vec3 col = mix(vc, vc * (tex * 1.72), 0.62);
+	col = mix(col, tex * 0.84, clamp(road_mask * 0.38 + UV2.x * 0.45, 0.0, 0.62));
 
-	// 4. Dynamic battlefield scars splatmap (R=churned earth/splash, G=scorched core, B=tracks, A=blood)
+	// 4. Intelligent 3-Layer Relief Shader: Biome -> Eroded Slope Dirt -> Triplanar Stratified Rock
+	float slope = 1.0 - clamp(n.y, 0.0, 1.0);
+	float slope_noise = (fbm3(wpos.xz * 0.085) - 0.5) * 0.12;
+	float alt_boost = max(0.0, wpos.y - altitude_rock_base_m) * altitude_rock_boost;
+	float eff_slope = slope + alt_boost + slope_noise;
+
+	// Layer 2: Mid-slope exposed earth/gravel transition
+	float mid_k = smoothstep(mid_slope_start, rock_slope_start + 0.06, eff_slope) * (1.0 - road_mask * 0.7);
+	vec3 eroded_dirt = mix(m * 0.72, vec3(0.24, 0.20, 0.15), 0.38);
+	col = mix(col, eroded_dirt, mid_k * 0.72);
+
+	// Layer 3: High-slope / cliff stratified rock using true world-space Triplanar projection (zero stretching!)
+	float rock_k = smoothstep(rock_slope_start, rock_slope_full, eff_slope);
+	if (rock_k > 0.005) {
+		vec3 rock_tri = triplanar_rock(tex_rubble, wpos, n, triplanar_scale, triplanar_sharpness);
+		// Subtle horizontal geological strata bands + crevice AO darkening at cliff base/folds
+		float strata = 0.86 + 0.24 * vnoise(vec2(wpos.y * 1.85 + fbm3(wpos.xz * 0.09) * 1.4, wpos.x * 0.08));
+		float cliff_ao = 1.0 - cliff_ao_strength * smoothstep(0.0, 3.8, 3.8 - max(0.0, wpos.y)) * rock_k;
+		vec3 rock_col = rock_tri * rock_tint * 2.15 * strata * cliff_ao;
+		col = mix(col, rock_col, rock_k);
+	}
+
+	// 5. Dynamic battlefield scars splatmap (R=churned earth/splash, G=scorched core, B=tracks, A=blood)
 	vec2 scar_uv = clamp((wpos.xz + vec2(map_half)) / max(1.0, map_half * 2.0), vec2(0.0), vec2(1.0));
 	vec4 sc = texture(tex_scars, scar_uv);
 	float b_wet = texture(tex_blood_wet, scar_uv).r;
@@ -139,11 +194,12 @@ void fragment() {
 	vec3 blood_col = mix(vec3(0.11, 0.022, 0.020), vec3(0.28, 0.030, 0.028), b_wet);
 	col = mix(col, blood_col, clamp(sc.a * 1.15, 0.0, 0.94));
 
-	ALBEDO = col * mix(1.0, 0.85, wet);
+	// MaterialStandard albedo clamp (no pure white or crushed black)
+	ALBEDO = clamp(col * mix(1.0, 0.85, wet), vec3(0.045), vec3(0.82));
 	float blood_rough = mix(0.86, 0.24, b_wet);
-	float base_rough = clamp(mix(0.96, 0.58, wet) - (1.0 - dry_k) * 0.05 + UV.y * 0.04, 0.52, 0.98);
+	float base_rough = clamp(mix(0.94, 0.62, wet) - (1.0 - dry_k) * 0.04 - road_mask * 0.07 + rock_k * 0.03, 0.56, 0.97);
 	ROUGHNESS = mix(base_rough, blood_rough, clamp(sc.a * 1.2, 0.0, 1.0));
-	SPECULAR = mix(mix(0.10, 0.48, wet), mix(0.18, 0.68, b_wet), clamp(sc.a * 1.2, 0.0, 1.0));
+	SPECULAR = mix(mix(0.12, 0.42, wet) + road_mask * 0.08, mix(0.18, 0.64, b_wet), clamp(sc.a * 1.2, 0.0, 1.0));
 }
 """
 
@@ -1014,4 +1070,38 @@ func _make_material() -> Material:
 	sm.shader = sh
 	for k in paths:
 		sm.set_shader_parameter(k, load(paths[k]))
+	var rcfg := TerrainReliefConfig.default_config()
+	sm.set_shader_parameter("mid_slope_start", rcfg.mid_slope_start)
+	sm.set_shader_parameter("rock_slope_start", rcfg.rock_slope_start)
+	sm.set_shader_parameter("rock_slope_full", rcfg.rock_slope_full)
+	sm.set_shader_parameter("altitude_rock_boost", rcfg.altitude_rock_boost)
+	sm.set_shader_parameter("altitude_rock_base_m", rcfg.altitude_rock_base_m)
+	sm.set_shader_parameter("triplanar_scale", rcfg.triplanar_scale)
+	sm.set_shader_parameter("triplanar_sharpness", rcfg.triplanar_sharpness)
+	sm.set_shader_parameter("cliff_ao_strength", rcfg.cliff_ao_strength)
+	var rock_col := rcfg.rock_tint_autumn
+	if blueprint != null:
+		var bk := str(blueprint.params.get("biome", "AUTUMN"))
+		if bk == "WINTER":
+			rock_col = rcfg.rock_tint_winter
+		elif bk == "DESERT":
+			rock_col = rcfg.rock_tint_desert
+	sm.set_shader_parameter("rock_tint", Vector3(rock_col.r, rock_col.g, rock_col.b))
 	return sm
+
+
+## Returns world-space rock slope in [0.0 (flat) .. 1.0 (vertical cliff)] at (x, z).
+func rock_slope_at(x: float, z: float) -> float:
+	var e := maxf(STEP, 1.0)
+	var hx0 := height_at(x - e, z)
+	var hx1 := height_at(x + e, z)
+	var hz0 := height_at(x, z - e)
+	var hz1 := height_at(x, z + e)
+	var n := Vector3(hx0 - hx1, 2.0 * e, hz0 - hz1).normalized()
+	return 1.0 - clampf(n.y, 0.0, 1.0)
+
+
+## True when (x, z) is a steep rock cliff (blocks buildings, trees & vehicles).
+func is_rock_cliff(x: float, z: float) -> bool:
+	var rcfg := TerrainReliefConfig.default_config()
+	return rock_slope_at(x, z) >= rcfg.rock_slope_start

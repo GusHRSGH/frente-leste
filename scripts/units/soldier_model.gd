@@ -40,11 +40,11 @@ const FOREARM := 0.255
 const THIGH := 0.43
 const SHIN := 0.41
 
-## Distances (m) at which the detail drops; tuned for telephoto FOV 25° camera.
-const LOD_NEAR := 65.0
-const LOD_MID := 240.0
-## Diorama tactical scale: keeps infantry compact and proportional to roads, trenches and vehicles.
-const TACTICAL_SCALE := 0.68
+## Distances (m) at which the detail drops; tuned for locked top-down Defilade telephoto camera.
+const LOD_NEAR := WorldMetrics.SOLDIER_LOD_NEAR
+const LOD_MID := WorldMetrics.SOLDIER_LOD_MID
+## Miniature diorama tactical scale: keeps infantry proportional to vehicles, trees and vast map.
+const TACTICAL_SCALE := WorldMetrics.SOLDIER_SCALE
 ## 1 normally; below 1 at low soldier detail (LOD distances shrink).
 var _lod_k := 1.0
 
@@ -1106,7 +1106,8 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 		_q[UA_L] = (_q[UA_L] as Quaternion) * Quaternion(Vector3.RIGHT, float(add["shoulder_l_pitch"]))
 		_q[UA_R] = (_q[UA_R] as Quaternion) * Quaternion(Vector3.RIGHT, float(add["shoulder_r_pitch"]))
 	_fk(0, NMAIN)
-	if lod == 0 and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"]:
+	var cam_d := global_position.distance_to(_cam_pos) if _cam != null else 999.0
+	if lod == 0 and cam_d < WorldMetrics.SOLDIER_IK_MAX_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"]:
 		_foot_ik()
 	_place_gun(dt, p, first)
 	_arm_ik()

@@ -48,6 +48,7 @@ static var _paint_shader: Shader
 
 
 func build(def: Dictionary, faction: Dictionary, number: int) -> void:
+	scale = Vector3.ONE * WorldMetrics.VEHICLE_SCALE
 	var c: Array = def["color"]
 	_c = Color(c[0], c[1], c[2])
 	_base = _mat(_c)

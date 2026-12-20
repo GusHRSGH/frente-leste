@@ -38,9 +38,12 @@ var _bird_timer := 3.0
 var _front_timer := 8.0
 var _burst_left := 0
 var _burst_timer := 0.0
+var manager: AudioManager
 
 
 func _ready() -> void:
+	manager = AudioManager.new()
+	add_child(manager)
 	_streams = _all_streams()
 	for i in range(POOL):
 		var p := AudioStreamPlayer3D.new()
@@ -76,6 +79,8 @@ func _ready() -> void:
 func setup(focus_node: Node3D, preset: int) -> void:
 	focus = focus_node
 	weather_preset = preset
+	if manager != null and manager.ambience != null:
+		manager.ambience.start_battle_ambience(preset)
 	if preset == 1:
 		_crickets = _loop_player("crickets", -30.0)
 	elif preset == 3:
@@ -150,6 +155,10 @@ func _sing() -> void:
 
 
 func play(kind: String, pos: Vector3, volume_db := 0.0) -> void:
+	if manager != null and manager.play_sfx_3d(kind, pos, volume_db):
+		if FAR_OF.has(kind):
+			combat += 0.35
+		return
 	if not _streams.has(kind):
 		return
 	var d := 0.0
@@ -178,6 +187,16 @@ func play(kind: String, pos: Vector3, volume_db := 0.0) -> void:
 func shot(weapon_type: String, pos: Vector3) -> void:
 	var kind := weapon_type if _streams.has(weapon_type) else "rifle"
 	play(kind, pos, 2.0 if kind == "rifle" else 0.0)
+
+
+func voice(faction_lang: String, event_name: String, pos: Vector3, squad_id := -1, radio_2d := false) -> void:
+	if manager != null:
+		manager.voice(faction_lang, event_name, pos, squad_id, radio_2d)
+
+
+func play_ui(event_name: String, db := -6.0) -> void:
+	if manager != null:
+		manager.play_ui(event_name, db)
 
 
 ## Soldier foley: footsteps, kit rattling, bolts, reloads, falls. Its own small pool, so it

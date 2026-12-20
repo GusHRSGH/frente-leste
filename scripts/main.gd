@@ -282,23 +282,29 @@ func _ready() -> void:
 	camera_rig = CameraRig.new()
 	add_child(camera_rig)
 	camera_rig.position = Vector3(-(SPAWN_X - 20.0) if player_team == 0 else SPAWN_X - 20.0, 0.0, 0.0)
-	camera_rig.distance = 75.0
+	camera_rig.distance = WorldMetrics.CAM_DEFAULT_DIST
+	camera_rig._target_distance = WorldMetrics.CAM_DEFAULT_DIST
 	camera_rig.terrain = terrain
 	weather.dress(camera_rig, terrain.material)
 	sound.setup(camera_rig, weather.preset)
 	if cam_override != "":
 		var c := cam_override.split(",")
 		camera_rig.position = Vector3(float(c[0]), 0.0, float(c[1]))
-		camera_rig.distance = float(c[2])
+		camera_rig.distance = maxf(WorldMetrics.CAM_MIN_DIST, float(c[2]))
+		camera_rig._target_distance = camera_rig.distance
 		if c.size() > 3:
 			camera_rig.yaw = float(c[3])
 	if background:
 		camera_rig.orbit = true
 		camera_rig.position = Vector3(0.0, 0.0, 0.0)
 		camera_rig.distance = 110.0 * MAP_HALF / 150.0
+		camera_rig._target_distance = camera_rig.distance
 	hud = Hud.new()
 	hud.battle = self
 	add_child(hud)
+	var perf_ov := PerfOverlay.new()
+	perf_ov.battle_ref = self
+	add_child(perf_ov)
 	var overlay = Overlay.new()
 	overlay.battle = self
 	add_child(overlay)
