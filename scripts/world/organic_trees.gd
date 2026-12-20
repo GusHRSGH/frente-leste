@@ -66,48 +66,8 @@ static func populate(parent: Node3D, placements: Array, _biome: String) -> void:
 	_ensure_assets()
 	var q_tier := clampi(int(Settings.video.get("quality", 1)), 0, 2)
 	var chunk_sz := 96.0
-	var ext_trees := VegetationAssetLoader.get_external_tree_meshes()
-	if not ext_trees.is_empty():
-		var ext_holder := Node3D.new()
-		ext_holder.name = "ExternalTrees"
-		parent.add_child(ext_holder)
-		var hq_end := 115.0 if q_tier == 0 else (142.0 if q_tier == 1 else 175.0)
-		# Group external GLB trees by (chunk_key, species_idx) for true frustum culling
-		var chunk_buckets: Dictionary = {}
-		for i in range(placements.size()):
-			var xf: Transform3D = placements[i]["xf"]
-			xf.basis = xf.basis.scaled(Vector3.ONE * WorldMetrics.TREE_SCALE)
-			var cx := int(floorf(xf.origin.x / chunk_sz))
-			var cz := int(floorf(xf.origin.z / chunk_sz))
-			var sp_idx := i % ext_trees.size()
-			var key := "%d_%d_%d" % [cx, cz, sp_idx]
-			if not chunk_buckets.has(key):
-				chunk_buckets[key] = {"sp": sp_idx, "xfs": []}
-			(chunk_buckets[key]["xfs"] as Array).append(xf)
-		for key in chunk_buckets.keys():
-			var rec: Dictionary = chunk_buckets[key]
-			var xfs: Array = rec["xfs"]
-			if xfs.is_empty():
-				continue
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = ext_trees[int(rec["sp"])]
-			mm.instance_count = xfs.size()
-			for j in range(xfs.size()):
-				mm.set_instance_transform(j, xfs[j])
-			var mi := MultiMeshInstance3D.new()
-			mi.multimesh = mm
-			# High-poly GLB does NOT cast shadows directly (lightweight proxy casts shadows below)
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mi.visibility_range_end = hq_end
-			mi.visibility_range_end_margin = 10.0
-			ext_holder.add_child(mi)
-
-		# Lightweight chunked organic proxy: (1) casts real canopy shadows at 1/400th triangle cost,
-		# (2) seamlessly takes over visual rendering at strategic zoom-out (> hq_end - 12m)!
-		_populate_chunked_proxies(ext_holder, placements, chunk_sz, hq_end - 12.0, q_tier)
-		return
-
+	# Always use our unified spatially-chunked OrganicTrees across ALL zoom distances (0m..infinity).
+	# Eliminates the LOD pop/disappearing-tree bug where trees vanished on close-up leaving only shadows!
 	var holder := Node3D.new()
 	holder.name = "OrganicTrees"
 	parent.add_child(holder)

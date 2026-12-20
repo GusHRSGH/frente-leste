@@ -123,50 +123,156 @@ func _open_ground(terrain, x: float, z: float) -> bool:
 
 
 func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
-	# Clean Defilade-style diorama fields: ZERO isolated floating billboard dashes across open meadows!
-	# Concentrate 3D grass tufts strictly along forest/grove borders where they anchor tree trunks naturally.
+	# Dense swaying tall steppe grass imported from the Main Menu trench diorama (Print 2):
+	# 4-card curved crossed alpha-cutout blades clustered in organic fBM patches across fields & margins!
 	var xforms: Array = []
 	var colors: Array = []
-	var dry := Color(1.06, 0.98, 0.64)
-	var green := Color(0.76, 0.88, 0.50)
+	var dry := Color(0.96, 0.86, 0.54)
+	var green := Color(0.68, 0.78, 0.42)
 	if preset == 3:
-		green = Color(0.68, 0.78, 0.52)
+		green = Color(0.58, 0.70, 0.44)
 	var noise := FastNoiseLite.new()
 	noise.seed = int(terrain.layout.get("seed", 4141)) + 77
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	noise.frequency = 0.045
-	var step_m := 2.8 if H > 250.0 else 2.2
-	var max_inst := 4500
-	var x0 := -H + 4.0
-	while x0 < H - 4.0 and xforms.size() < max_inst:
-		var z0 := -H + 4.0
-		while z0 < H - 4.0 and xforms.size() < max_inst:
-			var x := x0 + _rng.randf_range(-step_m * 0.45, step_m * 0.45)
-			var z := z0 + _rng.randf_range(-step_m * 0.45, step_m * 0.45)
+	noise.frequency = 0.028
+	var q_tier := clampi(int(Settings.video.get("quality", 1)), 0, 2)
+	var density_mul := 0.60 if q_tier == 0 else (0.85 if q_tier == 1 else 1.0)
+	var step_m := (2.6 if H > 350.0 else 1.65) / sqrt(density_mul)
+	var max_inst := int(26000 * density_mul)
+	var hydro_old = terrain.layout.get("hydrology", null)
+	var x0 := -H + 6.0
+	while x0 < H - 6.0 and xforms.size() < max_inst:
+		var z0 := -H + 6.0
+		while z0 < H - 6.0 and xforms.size() < max_inst:
+			var x := x0 + _rng.randf_range(-step_m * 0.46, step_m * 0.46)
+			var z := z0 + _rng.randf_range(-step_m * 0.46, step_m * 0.46)
 			z0 += step_m
 			if _excl != null and _excl.is_blocked(x, z):
 				continue
-			# Only place 3D tufts inside/bordering woods & groves — keep open fields clean & velvety!
-			var in_wood: bool = (terrain.zone_at(x, z) == "wood")
-			if not in_wood and terrain.zone_map != null:
-				var zn: int = terrain.zone_map.zone_at(x, z)
-				in_wood = (zn == ZoneMap.Zone.FOREST or zn == ZoneMap.Zone.GROVE)
-			if not in_wood:
+			if hydro_old != null and hydro_old.has_method("is_water") and hydro_old.is_water(Vector2(x, z), 2.5):
 				continue
+			if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.14:
+				continue
+			if terrain.zone_map != null:
+				var zn: int = terrain.zone_map.zone_at(x, z)
+				if zn == ZoneMap.Zone.ROAD or zn == ZoneMap.Zone.VILLAGE_CORE or zn == ZoneMap.Zone.TRENCH:
+					continue
+			# Organic fBM clustering: lush dense patches alternating with short grazed clearings
 			var nval := noise.get_noise_2d(x, z) * 0.5 + 0.5
-			if nval < 0.35:
+			if nval < 0.44:
 				continue
 			var y: float = terrain.height_at(x, z)
-			var s := _rng.randf_range(0.85, 1.30) * WorldMetrics.TREE_SCALE
+			var s := _rng.randf_range(0.85, 1.55) * (0.78 + 0.45 * clampf((nval - 0.44) / 0.56, 0.0, 1.0))
 			var rot_b := Basis(Vector3.UP, _rng.randf() * TAU)
-			var b := rot_b.scaled(Vector3(s, s * _rng.randf_range(0.75, 1.15), s))
-			xforms.append(Transform3D(b, Vector3(x, y - 0.03, z)))
-			colors.append(green.lerp(dry, clampf(nval * 0.85, 0.0, 1.0)))
+			var b := rot_b.scaled(Vector3(s, s * _rng.randf_range(0.82, 1.28), s))
+			xforms.append(Transform3D(b, Vector3(x, y - 0.04, z)))
+			colors.append(green.lerp(dry, clampf(nval * 0.92, 0.0, 1.0)))
 		x0 += step_m
 	if xforms.is_empty():
 		return
-	var grass_asset := VegetationAssetLoader.get_grass_asset(windy, wet)
-	_multimesh_chunked(root, grass_asset["mesh"], grass_asset["material"], xforms, colors, false, 130.0, 64.0)
+	var mesh := _build_menu_tall_grass_mesh()
+	var mat := _build_menu_tall_grass_mat(windy, wet)
+	_multimesh_chunked(root, mesh, mat, xforms, colors, false, 165.0, 64.0)
+
+
+func _build_menu_tall_grass_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var up_n := Vector3(0.0, 1.0, 0.0)
+	var card_angles := [0.0, 0.78, 1.57, 2.36]
+	var card_offsets := [Vector2(0.0, 0.0), Vector2(0.09, -0.06), Vector2(-0.08, 0.07), Vector2(0.06, 0.09)]
+	var w_half := 0.44
+	var h_total := 0.74
+	for c_idx in range(card_angles.size()):
+		var ang: float = card_angles[c_idx]
+		var off: Vector2 = card_offsets[c_idx]
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		var perp := Vector3(-sin(ang), 0.0, cos(ang))
+		var curve := 0.16 if (c_idx % 2 == 0) else -0.14
+		for sy in range(2):
+			var t0 := float(sy) * 0.5
+			var t1 := float(sy + 1) * 0.5
+			var y0 := t0 * h_total
+			var y1 := t1 * h_total
+			var bend0 := perp * (curve * t0 * t0)
+			var bend1 := perp * (curve * t1 * t1)
+			var base_p := Vector3(off.x, 0.0, off.y)
+			var p00 := base_p - dir * w_half + Vector3(0, y0, 0) + bend0
+			var p10 := base_p + dir * w_half + Vector3(0, y0, 0) + bend0
+			var p01 := base_p - dir * w_half + Vector3(0, y1, 0) + bend1
+			var p11 := base_p + dir * w_half + Vector3(0, y1, 0) + bend1
+			var uv00 := Vector2(0.0, 1.0 - t0); var uv10 := Vector2(1.0, 1.0 - t0)
+			var uv01 := Vector2(0.0, 1.0 - t1); var uv11 := Vector2(1.0, 1.0 - t1)
+			for tri in [[p00, uv00, p10, uv10, p11, uv11], [p00, uv00, p11, uv11, p01, uv01]]:
+				st.set_normal(up_n); st.set_uv(tri[1]); st.add_vertex(tri[0])
+				st.set_normal(up_n); st.set_uv(tri[3]); st.add_vertex(tri[2])
+				st.set_normal(up_n); st.set_uv(tri[5]); st.add_vertex(tri[4])
+	return st.commit()
+
+
+func _build_menu_tall_grass_mat(windy: bool, wet: bool) -> ShaderMaterial:
+	var w := 256; var h := 256
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 194107
+	var c_root := Color(0.18, 0.16, 0.09, 1.0)
+	var c_mid := Color(0.46, 0.44, 0.21, 1.0)
+	var c_tip := Color(0.76, 0.66, 0.30, 1.0)
+	for _b in range(22):
+		var x0 := rng.randf_range(14.0, float(w - 14))
+		var blade_h := rng.randf_range(145.0, 244.0)
+		var base_hw := rng.randf_range(2.2, 4.2)
+		var bend := rng.randf_range(-44.0, 44.0)
+		var tint := rng.randf_range(0.86, 1.14)
+		for iy in range(int(blade_h)):
+			var t := float(iy) / blade_h
+			var py := h - 1 - iy
+			var cx := x0 + bend * t * t
+			var hw := maxf(0.7, base_hw * (1.0 - pow(t, 1.25)))
+			var col := c_root.lerp(c_mid, clampf(t * 1.5, 0.0, 1.0))
+			if t > 0.45:
+				col = col.lerp(c_tip, (t - 0.45) / 0.55)
+			col.r = clampf(col.r * tint, 0.0, 1.0); col.g = clampf(col.g * tint, 0.0, 1.0); col.b = clampf(col.b * tint, 0.0, 1.0)
+			for px in range(maxi(0, int(floor(cx - hw))), mini(w - 1, int(ceil(cx + hw))) + 1):
+				var edge := 1.0 - clampf((absf(float(px) - cx) - (hw - 0.8)) / 1.1, 0.0, 1.0)
+				if edge > 0.05 and edge >= img.get_pixel(px, py).a:
+					img.set_pixel(px, py, Color(col.r, col.g, col.b, edge))
+	var tex := ImageTexture.create_from_image(img)
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode cull_disabled, depth_draw_opaque;
+uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform float wind_strength = 0.14;
+uniform float rough_val = 0.88;
+varying vec3 v_col;
+void vertex() {
+	v_col = COLOR.rgb;
+	float ht = clamp(1.0 - UV.y, 0.0, 1.0);
+	vec3 wp = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	float disp = (sin(TIME * 1.15 + wp.x * 0.25 + wp.z * 0.20) + cos(TIME * 0.72 + wp.x * 0.13 - wp.z * 0.18) * 0.45) * wind_strength * ht * ht;
+	VERTEX.x += disp;
+	VERTEX.z += disp * 0.6;
+	NORMAL = vec3(0.0, 1.0, 0.0);
+}
+void fragment() {
+	vec4 t = texture(grass_tex, UV);
+	ALPHA = t.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.40;
+	float ao = mix(0.64, 1.12, clamp(1.0 - UV.y, 0.0, 1.0));
+	ALBEDO = t.rgb * v_col * ao;
+	ROUGHNESS = rough_val;
+	SPECULAR = 0.10;
+	BACKLIGHT = ALBEDO * 0.22;
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("grass_tex", tex)
+	m.set_shader_parameter("wind_strength", 0.20 if windy else 0.12)
+	m.set_shader_parameter("rough_val", 0.72 if wet else 0.88)
+	return m
 
 
 func _multimesh_chunked(root: Node3D, mesh: Mesh, mat: Material, xforms: Array, colors: Array, shadows: bool, vis_end: float, chunk_sz: float) -> void:

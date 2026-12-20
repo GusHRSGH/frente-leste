@@ -247,7 +247,7 @@ func build_visuals(parent: Node3D) -> void:
 	var deck_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.92, 0.85, 0.75), 0.45)
 	var pier_mat := MaterialLibrary.get_triplanar_material("concrete", Color(0.84, 0.82, 0.78), 0.38)
 	var rail_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.70, 0.62, 0.52), 0.65)
-	var sb_mat := MaterialLibrary.get_triplanar_material("sandbag", Color(0.76, 0.70, 0.56), 0.85)
+	var sb_mat := MaterialLibrary.get_triplanar_material("sandbag", Color(0.56, 0.48, 0.34), 1.85)
 	for br in bridges:
 		var bp: Vector2 = br["pos"]
 		var bdir: Vector2 = br["dir"]
@@ -333,19 +333,21 @@ func build_visuals(parent: Node3D) -> void:
 				pier.position = Vector3(px, -1.65, pz)
 				holder.add_child(pier)
 
-		# Defensive sandbag emplacements flanking both bridgeheads (war atmosphere!)
+		# Pillowy stacked burlap sandbag emplacements flanking both bridgeheads (Menu Print 3 style!)
+		var bag_mesh := _make_pillow_sandbag_mesh()
 		for end_s in [-1.0, 1.0]:
 			for side_s in [-1.0, 1.0]:
-				var sb_pos := Vector3(float(side_s) * (hw + 2.8), -0.15, float(end_s) * (hl + 4.8))
-				for row in range(2):
-					var bag := MeshInstance3D.new()
-					var sbm := BoxMesh.new()
-					sbm.size = Vector3(2.8, 0.42, 0.65)
-					bag.mesh = sbm
-					bag.material_override = sb_mat
-					bag.position = sb_pos + Vector3(0.0, float(row) * 0.36, 0.0)
-					bag.rotation.y = float(side_s) * 0.25
-					holder.add_child(bag)
+				var sb_pos := Vector3(float(side_s) * (hw + 2.8), -0.25, float(end_s) * (hl + 4.8))
+				for layer in range(3):
+					var n_bags := 4 if layer < 2 else 3
+					for bi in range(n_bags):
+						var bag := MeshInstance3D.new()
+						bag.mesh = bag_mesh
+						bag.material_override = sb_mat
+						var bx := (float(bi) - float(n_bags - 1) * 0.5) * 0.72 + (0.18 if layer == 1 else 0.0)
+						bag.position = sb_pos + Vector3(bx, float(layer) * 0.16, 0.0)
+						bag.rotation.y = float(side_s) * 0.22
+						holder.add_child(bag)
 
 	# 3. Shallow rocky ford markers (light gravel bed visible beneath shallow water)
 	var ford_mat := MaterialLibrary.get_triplanar_material("ruin_stucco", Color(0.72, 0.68, 0.58), 0.75)
@@ -363,6 +365,26 @@ func build_visuals(parent: Node3D) -> void:
 		fmi.position = Vector3(fp.x, water_y - 0.22, fp.y)
 		fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(fmi)
+
+
+func _make_pillow_sandbag_mesh() -> ArrayMesh:
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.18
+	cap.height = 0.76
+	cap.radial_segments = 8
+	cap.rings = 3
+	var arr := cap.get_mesh_arrays()
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	for i in range(verts.size()):
+		var v := verts[i]
+		var along := -v.y
+		var bulge := 1.0 + 0.14 * cos(clampf(along / 0.38, -1.0, 1.0) * PI * 0.5)
+		verts[i] = Vector3(along, v.x * 0.60 * bulge, v.z * 1.12 * bulge)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	var st := SurfaceTool.new()
+	st.create_from_arrays(arr)
+	st.generate_normals()
+	return st.commit()
 
 
 ## Blocks deep water in NavGrid (leaving bridges & fords passable as tactical choke points!).

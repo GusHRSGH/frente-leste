@@ -219,9 +219,9 @@ func _build_sandbag_mesh() -> ArrayMesh:
 func _build_sandbags_and_mast() -> void:
 	var bag_mesh := _build_sandbag_mesh()
 	var bag_tones := [
-		Color(0.86, 0.80, 0.68),
-		Color(0.76, 0.71, 0.60),
-		Color(0.92, 0.85, 0.72),
+		Color(0.58, 0.49, 0.35),
+		Color(0.50, 0.43, 0.31),
+		Color(0.64, 0.54, 0.38),
 	]
 	var bag_mats: Array = []
 	for col in bag_tones:
@@ -369,11 +369,11 @@ func _spawn_soldiers() -> void:
 	# 4 AI 3D rigged soldiers driven by SoldierAnimator with distinct tactical roles & social glances
 	_anim_cfg = SoldierAnimConfig.default_config()
 	var spots := [
-		# Positioned crouched/braced behind the sandbag parapet actually gripping rifles in combat cover
-		{"path": "res://assets/models/soldiers/su_officer.glb", "pos": Vector3(-0.35, -0.82, -1.20), "yaw": 2.95, "state": SoldierAnimator.State.AIM, "seed": 19411, "dir": Vector3(-0.2, 0.05, -1.0), "wpn": "ppsh"},
-		{"path": "res://assets/models/soldiers/su_rifleman.glb", "pos": Vector3(1.85, -0.82, -0.25), "yaw": -1.75, "state": SoldierAnimator.State.COVER, "seed": 19412, "dir": Vector3(0.95, 0.04, -0.35), "wpn": "mosin"},
-		{"path": "res://assets/models/soldiers/su_rifleman_pilotka.glb", "pos": Vector3(-0.95, -0.82, -0.28), "yaw": 1.85, "state": SoldierAnimator.State.AIM, "seed": 19413, "dir": Vector3(-0.92, 0.04, -0.38), "wpn": "mosin"},
-		{"path": "res://assets/models/soldiers/su_medic.glb", "pos": Vector3(1.25, -0.82, 1.18), "yaw": -0.65, "state": SoldierAnimator.State.CROUCH, "seed": 19414, "dir": Vector3(0.75, 0.04, 0.65), "wpn": "mosin"},
+		# Calm, grounded trench guard stances (subtle breathing, weight shift & horizon glances — ZERO jerky crouching!)
+		{"path": "res://assets/models/soldiers/su_officer.glb", "pos": Vector3(-0.35, -0.82, -1.20), "yaw": 2.95, "state": SoldierAnimator.State.ALERT, "seed": 19411, "dir": Vector3(-0.2, 0.05, -1.0), "wpn": "ppsh"},
+		{"path": "res://assets/models/soldiers/su_rifleman.glb", "pos": Vector3(1.85, -0.82, -0.25), "yaw": -1.75, "state": SoldierAnimator.State.IDLE, "seed": 19412, "dir": Vector3(0.95, 0.04, -0.35), "wpn": "mosin"},
+		{"path": "res://assets/models/soldiers/su_rifleman_pilotka.glb", "pos": Vector3(-0.95, -0.82, -0.28), "yaw": 1.85, "state": SoldierAnimator.State.ALERT, "seed": 19413, "dir": Vector3(-0.92, 0.04, -0.38), "wpn": "mosin"},
+		{"path": "res://assets/models/soldiers/su_medic.glb", "pos": Vector3(1.25, -0.82, 1.18), "yaw": -0.65, "state": SoldierAnimator.State.IDLE, "seed": 19414, "dir": Vector3(0.75, 0.04, 0.65), "wpn": "mosin"},
 	]
 	_menu_rng.seed = 194199
 	_menu_flash_light = OmniLight3D.new()
@@ -710,11 +710,10 @@ func _process(delta: float) -> void:
 	if _lantern != null:
 		_lantern.light_energy = 2.05 + sin(_t * 7.3) * 0.16 + cos(_t * 13.1) * 0.09
 
-	# High-fluidity layered skeletal animation (springs, breathing, Look-At, social glances)
+	# High-fluidity layered skeletal animation (calm breathing, subtle weight shift & natural glances)
 	var cpos := _cam.global_position if _cam != null else Vector3.ZERO
 	for a in _animators:
 		(a as SoldierAnimator).tick_standalone(delta, cpos)
-	_tick_trench_combat(delta)
 
 
 func _tick_trench_combat(delta: float) -> void:

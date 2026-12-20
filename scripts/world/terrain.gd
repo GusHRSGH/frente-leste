@@ -337,6 +337,16 @@ func generate(rng_seed: int) -> void:
 	for iz in range(N):
 		for ix in range(N):
 			heights[iz * N + ix] = _raw(ix * STEP - HALF, iz * STEP - HALF)
+	# 2-pass organic Laplacian smoothing on recessed riverbanks/valleys (eliminates sawtooth square steps!)
+	for _pass in range(2):
+		var tmp := heights.duplicate()
+		for iz in range(1, N - 1):
+			var row := iz * N
+			for ix in range(1, N - 1):
+				var idx := row + ix
+				if heights[idx] < 1.2:
+					tmp[idx] = (heights[idx] * 4.0 + heights[idx - 1] + heights[idx + 1] + heights[idx - N] + heights[idx + N]) * 0.125
+		heights = tmp
 	_trench_zone = Rect2()
 	for t in layout.get("trenches", []):
 		_dig_trench(t[0], t[1])
@@ -732,33 +742,15 @@ func _build_blueprint_features(parent: Node3D) -> void:
 			mi.rotation.y = -atan2(d.y, d.x)
 			root.add_child(mi)
 
-	# 3. Urban buildings (houses, civic halls, barns, factories) in exact 1:1 blueprint positions
+	# 3. Real TRELLIS 2 3D buildings in blueprint positions (ZERO white untextured BoxMesh cubes!)
 	if not blueprint.buildings.is_empty():
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		var box := BoxMesh.new()
-		box.size = Vector3(1.0, 1.0, 1.0)
-		mm.mesh = box
-		mm.instance_count = blueprint.buildings.size()
-		for i in range(blueprint.buildings.size()):
-			var b: Dictionary = blueprint.buildings[i]
+		var rng_b := RandomNumberGenerator.new()
+		rng_b.seed = MapCode.hash_string(blueprint.code + "_bldgs") & 0x7FFFFFFF
+		for b in blueprint.buildings:
 			var p: Vector2 = b["pos"]
-			var sz: Vector2 = b["size"]
 			var kind: String = str(b["kind"])
-			var bh := 7.2 if kind == "factory" else (6.4 if kind == "civic" else 4.2)
-			var gy := height_at(p.x, p.y)
-			var xf := Transform3D(Basis(Vector3.UP, -float(b["yaw"])).scaled(Vector3(sz.x, bh, sz.y)), Vector3(p.x, gy + bh * 0.5 - 0.25, p.y))
-			mm.set_instance_transform(i, xf)
-			var col := Color(0.32, 0.28, 0.25) if kind == "factory" else (Color(0.56, 0.48, 0.38) if kind == "civic" else Color(0.46, 0.38, 0.28))
-			mm.set_instance_color(i, col)
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		var mmat := StandardMaterial3D.new()
-		mmat.vertex_color_use_as_albedo = true
-		mmat.roughness = 0.90
-		mmi.material_override = mmat
-		root.add_child(mmi)
+			var t_kind := "modular_civic" if kind == "civic" else ("modular_barn" if kind == "factory" else "modular_house")
+			ModularBuildingKit.build_entry(root, {"t": t_kind, "c": p, "yaw": -float(b["yaw"]), "style": "plaster", "damage": 0}, self, rng_b)
 
 	# 4 & 5. Replace geometric hedgerow blocks and sphere forests with GPU-instanced OrganicTrees
 	_build_blueprint_organic_trees(root)
@@ -1049,13 +1041,17 @@ func _color(x: float, z: float) -> Color:
 			var fk: float = float(hq["floodplain"])
 			c = c.lerp(Color(0.29, 0.34, 0.20), fk * 0.38)
 	if layout.has("parcels"):
+		# Organic domain-warped lookup so parcel borders are NEVER stair-stepped square pixels!
+		var jx := _noise.get_noise_2d(x * 0.45 + 17.3, z * 0.45) * 3.8
+		var jz := _noise.get_noise_2d(x * 0.45, z * 0.45 + 41.7) * 3.8
+		var qp := Vector2(x + jx, z + jz)
 		var parcels_arr: Array = layout["parcels"]
 		for pc in parcels_arr:
 			var prect: Rect2 = pc["rect"]
-			if not prect.has_point(Vector2(x, z)):
+			if not prect.has_point(qp):
 				continue
 			var poly: PackedVector2Array = pc["poly"]
-			if not Geometry2D.is_point_in_polygon(Vector2(x, z), poly):
+			if not Geometry2D.is_point_in_polygon(qp, poly):
 				continue
 			var pkind: String = str(pc["kind"])
 			var pang: float = float(pc["angle"])

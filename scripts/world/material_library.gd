@@ -147,7 +147,8 @@ static func build_structures_shader_material() -> ShaderMaterial:
 		"tex_roof": "roof_hq_albedo.jpg" if ResourceLoader.exists(ARCH_DIR + "roof_hq_albedo.jpg") else "roof_tile_albedo.png",
 		"nor_roof": "roof_hq_normal.jpg" if ResourceLoader.exists(ARCH_DIR + "roof_hq_normal.jpg") else "roof_tile_normal.png",
 		"tex_fence": "fence_wood_albedo.png", "nor_fence": "fence_wood_normal.png",
-		"tex_sandbag": "sandbag_albedo.png", "nor_sandbag": "sandbag_normal.png",
+		"tex_sandbag": "sandbag_burlap_albedo.jpg" if ResourceLoader.exists(ARCH_DIR + "sandbag_burlap_albedo.jpg") else "sandbag_albedo.png",
+		"nor_sandbag": "sandbag_burlap_normal.jpg" if ResourceLoader.exists(ARCH_DIR + "sandbag_burlap_normal.jpg") else "sandbag_normal.png",
 	}
 	for k in pairs.keys():
 		var t := _load_tex(str(pairs[k]))
@@ -194,11 +195,17 @@ static func get_triplanar_material(kind: String, tint: Color = Color.WHITE, uv_s
 			if ResourceLoader.exists(NAMA_DIR + "rock_face_albedo.jpg"):
 				alb_path = NAMA_DIR + "rock_face_albedo.jpg"
 				nor_path = NAMA_DIR + "rock_face_normal.jpg"
+		"sandbag":
+			if ResourceLoader.exists(ARCH_DIR + "sandbag_burlap_albedo.jpg"):
+				alb_path = ARCH_DIR + "sandbag_burlap_albedo.jpg"
+				nor_path = ARCH_DIR + "sandbag_burlap_normal.jpg"
 	if ResourceLoader.exists(alb_path):
 		mat.albedo_texture = load(alb_path) as Texture2D
 	if ResourceLoader.exists(nor_path):
 		mat.normal_enabled = true
 		mat.normal_texture = load(nor_path) as Texture2D
-		mat.normal_scale = 0.95
+		mat.normal_scale = 1.25 if kind == "sandbag" else 0.95
+	if kind == "sandbag" and ResourceLoader.exists(ARCH_DIR + "sandbag_burlap_roughness.jpg"):
+		mat.roughness_texture = load(ARCH_DIR + "sandbag_burlap_roughness.jpg") as Texture2D
 	_mat_cache[key] = mat
 	return mat

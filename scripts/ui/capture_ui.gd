@@ -119,6 +119,9 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if capture == null:
 		return
+	# Avoid overlapping top-center bar when DioramaHud is active!
+	if battle != null and battle.hud != null and battle.hud.diorama_hud != null:
+		return
 	var vs := get_viewport_rect().size
 	var x0 := (vs.x - BAR_W) * 0.5
 	var y0 := 10.0
