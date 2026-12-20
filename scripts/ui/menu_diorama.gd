@@ -31,15 +31,21 @@ const TRENCH_TRANSITION_WIDTH := 1.0  # 3.65 m -> 4.65 m smooth height/density r
 
 var _cam: Camera3D
 var _lantern: OmniLight3D
+var _horizon_flash: OmniLight3D
 var _flag_rig: FlagPoleRig
 var _animators: Array = []
 var _anim_cfg: SoldierAnimConfig
 var _t := 0.0
 var _cam_base_pos := Vector3(-1.4, 14.8, 20.6)
 var _cam_target := Vector3(-1.8, 0.3, -0.5)
-# Lightweight menu trench combat choreography (pooled puffs, tracers, crouch/duck & return-fire timers)
-var _combat_soldiers: Array = []  # [{node, base_y, duck, recoil, state_t, phase, fire_dir}]
-var _menu_vfx: Array = []         # pooled lightweight particles/tracers
+var _mouse_parallax := Vector2.ZERO
+var _submenu_blend := 0.0
+var _submenu_active := false
+var _horizon_flash_t := 4.5
+var _horizon_flash_life := 0.0
+# Lightweight menu state
+var _combat_soldiers: Array = []
+var _menu_vfx: Array = []
 var _menu_flash_light: OmniLight3D = null
 var _menu_flash_life := 0.0
 var _incoming_timer := 1.4
@@ -52,12 +58,18 @@ func set_modal_throttled(on: bool) -> void:
 	_modal_throttled = on
 
 
+func set_submenu_focus(active: bool) -> void:
+	_submenu_active = active
+
+
 func _ready() -> void:
 	_setup_env_and_lights()
 	_build_ground_and_trench()
 	_build_sandbags_and_mast()
+	_build_command_post_interior()
 	_spawn_soldiers()
 	_build_grass_and_trees()
+	_build_living_atmosphere()
 	_setup_camera()
 
 
@@ -77,15 +89,34 @@ func _setup_env_and_lights() -> void:
 	add_child(sun)
 	EnvironmentController.apply_menu_trench(env, sm, sun)
 
-	# Warm localized lantern inside the horseshoe trench edge (soft amber, no white blowout)
+	# Warm localized lantern inside the horseshoe trench edge (soft amber illuminating map table & duckboards)
 	_lantern = OmniLight3D.new()
-	_lantern.light_color = Color(1.0, 0.60, 0.24)
-	_lantern.light_energy = 2.15
-	_lantern.omni_range = 5.6
-	_lantern.omni_attenuation = 1.85
+	_lantern.light_color = Color(1.0, 0.58, 0.22)
+	_lantern.light_energy = 2.65
+	_lantern.omni_range = 6.8
+	_lantern.omni_attenuation = 1.65
 	_lantern.shadow_enabled = true
-	_lantern.position = Vector3(-0.9, 0.52, 1.35)
+	_lantern.position = Vector3(-0.65, 0.58, 0.92)
 	add_child(_lantern)
+
+	# Soft cool twilight sky-fill inside dugout & comm trench so shadowed left walls stay rich & readable (never crushed #000000!)
+	var cool_fill := OmniLight3D.new()
+	cool_fill.light_color = Color(0.46, 0.60, 0.84)
+	cool_fill.light_energy = 1.18
+	cool_fill.omni_range = 15.0
+	cool_fill.omni_attenuation = 1.25
+	cool_fill.shadow_enabled = false
+	cool_fill.position = Vector3(TRENCH_CENTER.x - 1.8, 2.4, TRENCH_CENTER.y + 0.8)
+	add_child(cool_fill)
+
+	# Distant subtle horizon artillery flash glow (pulses softly far away in bokeh background)
+	_horizon_flash = OmniLight3D.new()
+	_horizon_flash.light_color = Color(1.0, 0.56, 0.24)
+	_horizon_flash.light_energy = 0.0
+	_horizon_flash.omni_range = 28.0
+	_horizon_flash.shadow_enabled = false
+	_horizon_flash.position = Vector3(8.5, 3.8, -19.5)
+	add_child(_horizon_flash)
 
 
 ## Returns 0.0 inside trench/sandbags/comm-trench, ramps 0..1 across transition band, 1.0 outside.
@@ -162,31 +193,45 @@ func _build_ground_and_trench() -> void:
 	gmi.material_override = gmat
 	add_child(gmi)
 
-	# Interior timber revetment planks & posts lining the horseshoe dugout
-	var wood_mat := StandardMaterial3D.new()
-	wood_mat.albedo_color = Color(0.28, 0.20, 0.13)
-	wood_mat.roughness = 0.92
-	var post_mesh := BoxMesh.new()
-	post_mesh.size = Vector3(0.16, 1.25, 0.16)
+	# Dense rustic horizontal timber/log revetment lining the circular command dugout
+	var wood_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.56, 0.44, 0.32), 0.75)
+	var post_mesh := CylinderMesh.new()
+	post_mesh.top_radius = 0.09
+	post_mesh.bottom_radius = 0.11
+	post_mesh.height = 1.32
+	post_mesh.radial_segments = 7
 	var plank_mesh := BoxMesh.new()
-	plank_mesh.size = Vector3(0.68, 0.22, 0.08)
-	var pit_c := Vector3(TRENCH_CENTER.x, -0.55, TRENCH_CENTER.y)
-	for k in range(22):
-		var ang := -0.35 + (TAU - 0.95) * float(k) / 21.0
-		var pos := pit_c + Vector3(cos(ang) * 2.25, 0.0, sin(ang) * 2.25)
+	plank_mesh.size = Vector3(0.64, 0.25, 0.10)
+	var pit_c := Vector3(TRENCH_CENTER.x, -0.52, TRENCH_CENTER.y)
+	for k in range(28):
+		var ang := -0.35 + (TAU - 0.92) * float(k) / 27.0
+		var pos := pit_c + Vector3(cos(ang) * 2.22, 0.0, sin(ang) * 2.22)
 		var post := MeshInstance3D.new()
 		post.mesh = post_mesh
 		post.material_override = wood_mat
 		post.position = pos
 		post.rotation.y = -ang
 		add_child(post)
-		for row in range(3):
+		for row in range(4):
 			var pl := MeshInstance3D.new()
 			pl.mesh = plank_mesh
 			pl.material_override = wood_mat
-			pl.position = pit_c + Vector3(cos(ang) * 2.32, -0.35 + row * 0.28, sin(ang) * 2.32)
+			pl.position = pit_c + Vector3(cos(ang) * 2.30, -0.44 + row * 0.26, sin(ang) * 2.30)
 			pl.rotation.y = -ang + PI * 0.5
 			add_child(pl)
+
+	# Wooden duckboard floor slats covering the muddy circular trench bottom
+	var slat_m := BoxMesh.new()
+	slat_m.size = Vector3(0.22, 0.06, 2.8)
+	for si in range(-5, 6):
+		var slat := MeshInstance3D.new()
+		slat.mesh = slat_m
+		slat.material_override = wood_mat
+		var sx := float(si) * 0.30
+		var max_z := sqrt(maxf(0.2, 1.85 * 1.85 - sx * sx))
+		slat.scale = Vector3(1.0, 1.0, clampf(max_z / 1.4, 0.35, 1.05))
+		slat.position = Vector3(TRENCH_CENTER.x + sx, _ground_height(TRENCH_CENTER.x + sx, TRENCH_CENTER.y) + 0.03, TRENCH_CENTER.y)
+		add_child(slat)
 
 
 ## Rounded pillow-shaped sandbag mesh (no sharp brick edges)
@@ -219,9 +264,9 @@ func _build_sandbag_mesh() -> ArrayMesh:
 func _build_sandbags_and_mast() -> void:
 	var bag_mesh := _build_sandbag_mesh()
 	var bag_tones := [
-		Color(0.58, 0.49, 0.35),
-		Color(0.50, 0.43, 0.31),
-		Color(0.64, 0.54, 0.38),
+		Color(0.76, 0.64, 0.44),
+		Color(0.66, 0.55, 0.37),
+		Color(0.84, 0.71, 0.48),
 	]
 	var bag_mats: Array = []
 	for col in bag_tones:
@@ -235,71 +280,205 @@ func _build_sandbags_and_mast() -> void:
 	var pit_c := Vector3(TRENCH_CENTER.x, -0.02, TRENCH_CENTER.y)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1941
-	for layer in range(3):
-		var count := 24 if layer < 2 else 18
+	for layer in range(4):
+		var count := 26 if layer < 2 else (20 if layer == 2 else 14)
 		for k in range(count):
-			if layer == 2 and rng.randf() < 0.32:
+			if layer >= 2 and rng.randf() < (0.24 if layer == 2 else 0.45):
 				continue
-			var ang := -0.35 + (TAU - 0.95) * float(k) / float(count - 1) + layer * 0.13 + rng.randf_range(-0.04, 0.04)
-			var rad := 2.72 + layer * 0.10 + rng.randf_range(-0.08, 0.08)
+			var ang := -0.35 + (TAU - 0.92) * float(k) / float(count - 1) + layer * 0.11 + rng.randf_range(-0.04, 0.04)
+			var rad := 2.66 + layer * 0.08 + rng.randf_range(-0.07, 0.07)
 			var bag := MeshInstance3D.new()
 			bag.mesh = bag_mesh
 			bag.material_override = bag_mats[rng.randi() % bag_mats.size()]
-			bag.position = pit_c + Vector3(cos(ang) * rad, layer * 0.145 + rng.randf_range(-0.015, 0.015), sin(ang) * rad)
+			bag.position = pit_c + Vector3(cos(ang) * rad, layer * 0.14 + rng.randf_range(-0.015, 0.015), sin(ang) * rad)
 			bag.rotation = Vector3(
 				rng.randf_range(-0.11, 0.11),
 				-ang + PI * 0.5 + rng.randf_range(-0.16, 0.16),
 				rng.randf_range(-0.09, 0.09)
 			)
-			bag.scale = Vector3(rng.randf_range(0.90, 1.14), rng.randf_range(0.88, 1.12), rng.randf_range(0.92, 1.12))
+			bag.scale = Vector3(rng.randf_range(0.92, 1.14), rng.randf_range(0.88, 1.12), rng.randf_range(0.92, 1.12))
 			add_child(bag)
 
-	# Offset radio/flag mast to rear-right edge of dugout for clean flag clearance (no soldier clipping)
+	# Detailed field radio antenna mast with crossbars, 3 tensioned steel guy wires & radio junction box
 	var mast_xz := Vector2(1.72, -1.62)
 	var metal_mat := StandardMaterial3D.new()
-	metal_mat.albedo_color = Color(0.30, 0.31, 0.29)
-	metal_mat.metallic = 0.38
-	metal_mat.roughness = 0.65
+	metal_mat.albedo_color = Color(0.28, 0.30, 0.28)
+	metal_mat.metallic = 0.45
+	metal_mat.roughness = 0.58
 	var pole := MeshInstance3D.new()
 	var pm := CylinderMesh.new()
 	pm.top_radius = 0.035
-	pm.bottom_radius = 0.055
-	pm.height = 4.6
+	pm.bottom_radius = 0.062
+	pm.height = 4.8
 	pole.mesh = pm
 	pole.material_override = metal_mat
-	pole.position = Vector3(mast_xz.x, 1.4, mast_xz.y)
+	pole.position = Vector3(mast_xz.x, 1.5, mast_xz.y)
 	add_child(pole)
-	for h in [2.65, 3.15]:
+	for h in [2.35, 2.85, 3.35]:
 		var bar := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(0.85, 0.04, 0.04)
+		bm.size = Vector3(0.95 if h < 3.0 else 0.65, 0.04, 0.04)
 		bar.mesh = bm
 		bar.material_override = metal_mat
 		bar.position = Vector3(mast_xz.x, h, mast_xz.y)
-		bar.rotation.y = 0.45
+		bar.rotation.y = 0.45 + (0.78 if h > 3.0 else 0.0)
 		add_child(bar)
+
+	# 3 tensioned guy wires anchored to wooden stakes outside the sandbag rim
+	var wire_mat := StandardMaterial3D.new()
+	wire_mat.albedo_color = Color(0.20, 0.21, 0.22)
+	wire_mat.metallic = 0.65
+	wire_mat.roughness = 0.45
+	var anchor_top := Vector3(mast_xz.x, 3.15, mast_xz.y)
+	for g_ang in [0.45, 2.35, 4.35]:
+		var gx := mast_xz.x + cos(float(g_ang)) * 3.1
+		var gz := mast_xz.y + sin(float(g_ang)) * 3.1
+		var anchor_bot := Vector3(gx, _ground_height(gx, gz) + 0.08, gz)
+		var seg := anchor_bot - anchor_top
+		var wmi := MeshInstance3D.new()
+		var wm := CylinderMesh.new()
+		wm.top_radius = 0.009
+		wm.bottom_radius = 0.009
+		wm.height = seg.length()
+		wmi.mesh = wm
+		wmi.material_override = wire_mat
+		wmi.position = (anchor_top + anchor_bot) * 0.5
+		wmi.basis = Basis(Quaternion(Vector3.UP, seg.normalized()))
+		add_child(wmi)
 
 	# Physical Verlet campaign flag hoisted high on the mast with clean clearance above all soldiers
 	var fcfg := FlagConfig.default_config()
-	fcfg.pole_height = 4.6
-	fcfg.hoist_max_y = 4.35
-	fcfg.hoist_min_y = 2.05
+	fcfg.pole_height = 4.8
+	fcfg.hoist_max_y = 4.45
+	fcfg.hoist_min_y = 2.15
 	fcfg.flag_width = 1.55
 	fcfg.flag_height = 0.96
-	fcfg.pole_radius = 0.055
+	fcfg.pole_radius = 0.062
 	fcfg.wind_base_dir = Vector3(0.92, 0.08, 0.38)
 	fcfg.wind_strength = 12.0
 	fcfg.gust_strength = 5.5
 	var menu_fac := fcfg.menu_faction
 	if menu_fac == "LAST_PLAYED":
-		menu_fac = "GERMAN" if int(Settings.battle.get("side", 0)) == 0 else "SOVIET"
+		menu_fac = "GERMAN" if int(Settings.battle.get("side", 1)) == 0 else "SOVIET"
 	_flag_rig = FlagPoleRig.new()
 	_flag_rig.position = Vector3(mast_xz.x, -0.82, mast_xz.y)
 	add_child(_flag_rig)
 	_flag_rig.setup(fcfg, menu_fac, 1.0, false, true)
 
-	# Detailed dark-metal caged trench lantern with warm amber glass (no pure-white blowout)
-	_build_lantern_prop(Vector3(-0.9, 0.20, 1.35))
+	# Detailed dark-metal caged trench lantern resting on the command map crate
+	_build_lantern_prop(Vector3(-0.65, -0.24, 0.92))
+
+
+## Builds authentic command-post interior: map table crate, field radio, ammo boxes, jerrycan & tripod MG!
+func _build_command_post_interior() -> void:
+	var crate_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.58, 0.48, 0.34), 0.95)
+	var olive_mat := StandardMaterial3D.new()
+	olive_mat.albedo_color = Color(0.24, 0.27, 0.19)
+	olive_mat.roughness = 0.78
+	var gunmetal := StandardMaterial3D.new()
+	gunmetal.albedo_color = Color(0.16, 0.17, 0.18)
+	gunmetal.metallic = 0.65
+	gunmetal.roughness = 0.48
+
+	# 1. Command map crate + illuminated parchment tactical map
+	var tbl_p := Vector3(-0.32, _ground_height(-0.32, 0.65), 0.65)
+	var tbl := MeshInstance3D.new()
+	var tbm := BoxMesh.new()
+	tbm.size = Vector3(1.15, 0.68, 0.78)
+	tbl.mesh = tbm
+	tbl.material_override = crate_mat
+	tbl.position = tbl_p + Vector3(0.0, 0.34, 0.0)
+	tbl.rotation.y = 0.28
+	add_child(tbl)
+
+	var map_mi := MeshInstance3D.new()
+	var mpm := PlaneMesh.new()
+	mpm.size = Vector2(0.76, 0.54)
+	map_mi.mesh = mpm
+	var map_mat := StandardMaterial3D.new()
+	map_mat.albedo_color = Color(0.72, 0.65, 0.52)
+	map_mat.albedo_texture = _make_tactical_map_texture()
+	map_mat.roughness = 0.94
+	map_mi.material_override = map_mat
+	map_mi.position = tbl_p + Vector3(0.06, 0.695, -0.02)
+	map_mi.rotation.y = 0.22
+	add_child(map_mi)
+
+	# 2. Compact field radio set with whip antenna & warm glowing amber dial beside the map
+	var rad := MeshInstance3D.new()
+	var rbm := BoxMesh.new()
+	rbm.size = Vector3(0.28, 0.23, 0.19)
+	rad.mesh = rbm
+	rad.material_override = olive_mat
+	rad.position = tbl_p + Vector3(0.35, 0.79, -0.16)
+	rad.rotation.y = 0.52
+	add_child(rad)
+	var ant := MeshInstance3D.new()
+	var anm := CylinderMesh.new()
+	anm.top_radius = 0.004; anm.bottom_radius = 0.007; anm.height = 0.62
+	ant.mesh = anm
+	ant.material_override = gunmetal
+	ant.position = tbl_p + Vector3(0.39, 1.18, -0.22)
+	ant.rotation.z = -0.08
+	add_child(ant)
+	var dial := MeshInstance3D.new()
+	var dqm := BoxMesh.new()
+	dqm.size = Vector3(0.09, 0.06, 0.015)
+	dial.mesh = dqm
+	var dial_mat := StandardMaterial3D.new()
+	dial_mat.albedo_color = Color(0.95, 0.68, 0.24)
+	dial_mat.emission_enabled = true
+	dial_mat.emission = Color(1.0, 0.64, 0.18)
+	dial_mat.emission_energy_multiplier = 1.45
+	dial.material_override = dial_mat
+	dial.position = tbl_p + Vector3(0.29, 0.82, -0.06)
+	dial.rotation.y = 0.52
+	add_child(dial)
+
+	# 3. Stacked wooden ammo crates & metal fuel jerrycan
+	for cp in [
+		[Vector3(1.55, -0.78, 0.55), Vector3(0.78, 0.38, 0.42), 0.42],
+		[Vector3(1.52, -0.44, 0.52), Vector3(0.68, 0.30, 0.38), 0.58],
+		[Vector3(-1.15, -0.78, -0.72), Vector3(0.84, 0.42, 0.46), -0.35],
+	]:
+		var cmi := MeshInstance3D.new()
+		var cbm := BoxMesh.new()
+		cbm.size = cp[1]
+		cmi.mesh = cbm
+		cmi.material_override = crate_mat
+		cmi.position = cp[0]
+		cmi.rotation.y = float(cp[2])
+		add_child(cmi)
+
+	# 4. Tripod-mounted Heavy Machine Gun (Maxim / MG34) aimed out over front-right sandbags
+	var mg_root := Node3D.new()
+	mg_root.position = Vector3(2.15, 0.12, 1.38)
+	mg_root.rotation.y = -0.68
+	add_child(mg_root)
+	# Tripod legs
+	for la in [-0.55, 0.55, 3.14]:
+		var leg := MeshInstance3D.new()
+		var lm := CylinderMesh.new()
+		lm.top_radius = 0.02; lm.bottom_radius = 0.02; lm.height = 0.65
+		leg.mesh = lm
+		leg.material_override = gunmetal
+		leg.position = Vector3(cos(float(la)) * 0.20, -0.18, sin(float(la)) * 0.20)
+		leg.rotation = Vector3(sin(float(la)) * 0.48, 0.0, -cos(float(la)) * 0.48)
+		mg_root.add_child(leg)
+	# Receiver, cooling jacket barrel & ammo box
+	var recv := MeshInstance3D.new()
+	var rv_m := BoxMesh.new(); rv_m.size = Vector3(0.14, 0.16, 0.52)
+	recv.mesh = rv_m; recv.material_override = gunmetal; recv.position = Vector3(0, 0.16, 0)
+	mg_root.add_child(recv)
+	var brl := MeshInstance3D.new()
+	var br_m := CylinderMesh.new(); br_m.top_radius = 0.042; br_m.bottom_radius = 0.048; br_m.height = 0.78
+	brl.mesh = br_m; brl.material_override = gunmetal
+	brl.position = Vector3(0, 0.17, 0.58); brl.rotation.x = PI * 0.5
+	mg_root.add_child(brl)
+	var abox := MeshInstance3D.new()
+	var ab_m := BoxMesh.new(); ab_m.size = Vector3(0.14, 0.22, 0.26)
+	abox.mesh = ab_m; abox.material_override = olive_mat; abox.position = Vector3(-0.18, 0.10, 0.04)
+	mg_root.add_child(abox)
 
 
 func _build_lantern_prop(pos: Vector3) -> void:
@@ -366,22 +545,21 @@ func _build_lantern_prop(pos: Vector3) -> void:
 
 
 func _spawn_soldiers() -> void:
-	# 4 AI 3D rigged soldiers driven by SoldierAnimator with distinct tactical roles & social glances
+	# 4 AI 3D rigged soldiers driven by SoldierAnimator in calm grounded command-post stances.
+	# Automatically switches between Wehrmacht (side=0) and Red Army (side=1, default).
 	_anim_cfg = SoldierAnimConfig.default_config()
+	var is_german := int(Settings.battle.get("side", 1)) == 0
 	var spots := [
-		# Calm, grounded trench guard stances (subtle breathing, weight shift & horizon glances — ZERO jerky crouching!)
-		{"path": "res://assets/models/soldiers/su_officer.glb", "pos": Vector3(-0.35, -0.82, -1.20), "yaw": 2.95, "state": SoldierAnimator.State.ALERT, "seed": 19411, "dir": Vector3(-0.2, 0.05, -1.0), "wpn": "ppsh"},
-		{"path": "res://assets/models/soldiers/su_rifleman.glb", "pos": Vector3(1.85, -0.82, -0.25), "yaw": -1.75, "state": SoldierAnimator.State.IDLE, "seed": 19412, "dir": Vector3(0.95, 0.04, -0.35), "wpn": "mosin"},
-		{"path": "res://assets/models/soldiers/su_rifleman_pilotka.glb", "pos": Vector3(-0.95, -0.82, -0.28), "yaw": 1.85, "state": SoldierAnimator.State.ALERT, "seed": 19413, "dir": Vector3(-0.92, 0.04, -0.38), "wpn": "mosin"},
-		{"path": "res://assets/models/soldiers/su_medic.glb", "pos": Vector3(1.25, -0.82, 1.18), "yaw": -0.65, "state": SoldierAnimator.State.IDLE, "seed": 19414, "dir": Vector3(0.75, 0.04, 0.65), "wpn": "mosin"},
+		# Officer consulting illuminated tactical map crate & field radio
+		{"path": "res://assets/models/soldiers/%s.glb" % ("de_officer" if is_german else "su_officer"), "pos": Vector3(-0.38, -0.82, -0.22), "yaw": 0.18, "state": SoldierAnimator.State.IDLE, "seed": 19411},
+		# Sentry standing watch by the mounted MG overlooking front-right sandbags
+		{"path": "res://assets/models/soldiers/%s.glb" % ("de_rifleman" if is_german else "su_rifleman"), "pos": Vector3(1.55, -0.82, 0.92), "yaw": -0.78, "state": SoldierAnimator.State.ALERT, "seed": 19412},
+		# Left lookout scanning outer perimeter
+		{"path": "res://assets/models/soldiers/%s.glb" % ("de_crew" if is_german else "su_rifleman_pilotka"), "pos": Vector3(-1.12, -0.82, -0.35), "yaw": 1.95, "state": SoldierAnimator.State.ALERT, "seed": 19413},
+		# Medic/radioman near rear right crates & mast
+		{"path": "res://assets/models/soldiers/%s.glb" % ("de_medic" if is_german else "su_medic"), "pos": Vector3(1.32, -0.82, -0.68), "yaw": -2.25, "state": SoldierAnimator.State.IDLE, "seed": 19414},
 	]
 	_menu_rng.seed = 194199
-	_menu_flash_light = OmniLight3D.new()
-	_menu_flash_light.light_color = Color(1.0, 0.72, 0.36)
-	_menu_flash_light.omni_range = 4.2
-	_menu_flash_light.shadow_enabled = false
-	_menu_flash_light.visible = false
-	add_child(_menu_flash_light)
 	for sp in spots:
 		if not ResourceLoader.exists(sp["path"]):
 			continue
@@ -395,29 +573,26 @@ func _spawn_soldiers() -> void:
 		inst.rotation.y = sp["yaw"]
 		add_child(inst)
 
-		# Attach real 3D rifle/SMG to WeaponSocket_R in chest/parapet firing position
-		var wdef := WeaponMesh.get_weapon(str(sp.get("wpn", "mosin")), "smg" if str(sp.get("wpn", "")) == "ppsh" else "rifle")
-		if wdef.has("mesh") and wdef["mesh"] != null:
-			var w_sock := Node3D.new()
-			w_sock.name = "WeaponSocket_R"
-			w_sock.position = Vector3(0.14, 1.16, -0.26)
-			w_sock.rotation = Vector3(-0.06, 0.08, 0.0)
-			inst.add_child(w_sock)
-			var wmi := MeshInstance3D.new()
-			wmi.mesh = wdef["mesh"]
-			w_sock.add_child(wmi)
-
 		var anim := SoldierAnimator.new()
 		add_child(anim)
 		anim.height_fn = Callable(self, "_ground_height")
 		anim.setup(inst, int(sp["state"]), int(sp["seed"]), _anim_cfg)
 		anim.micro_action_started.connect(_on_soldier_micro_action)
 		_animators.append(anim)
-		_combat_soldiers.append({
-			"node": inst, "base_y": p.y, "duck": _menu_rng.randf_range(0.12, 0.35),
-			"target_duck": 0.18, "recoil": 0.0, "state_t": _menu_rng.randf_range(0.6, 2.4),
-			"burst_left": 0, "burst_cd": 0.0, "fire_dir": (sp["dir"] as Vector3).normalized(),
-		})
+
+	# Physically lean 2 rifles against the wooden trench parapet / sandbags (ZERO floating guns!)
+	var wpn_id := "kar98k" if is_german else "mosin"
+	var wdef := WeaponMesh.get_weapon(wpn_id, "rifle")
+	if wdef.has("mesh") and wdef["mesh"] != null:
+		for rp in [
+			[Vector3(-1.55, _ground_height(-1.55, 0.45) + 0.52, 0.45), Vector3(0.32, 1.45, 0.18)],
+			[Vector3(1.92, _ground_height(1.92, -0.15) + 0.52, -0.15), Vector3(0.28, -1.65, -0.15)],
+		]:
+			var rmi := MeshInstance3D.new()
+			rmi.mesh = wdef["mesh"]
+			rmi.position = rp[0]
+			rmi.rotation = rp[1]
+			add_child(rmi)
 
 
 ## Subtle social interaction: when one soldier shifts posture or checks gear, nearby comrades
@@ -620,22 +795,21 @@ func _build_grass_and_trees() -> void:
 		Color(0.78, 0.62, 0.36),
 	]
 
-	for _i in range(11500):
+	for _i in range(24000):
 		var x := rng.randf_range(-24.0, 24.0)
 		var z := rng.randf_range(-22.0, 18.0)
 		var mask := _vegetation_mask(x, z)
 		if mask <= 0.001:
 			continue
-		# Smooth density drop in the transition band just outside the sandbags
-		if mask < 1.0 and rng.randf() > mask * 0.85:
+		if mask < 1.0 and rng.randf() > mask * 0.90:
 			continue
-		# Simplex clumping: dense tufts & natural thin patches
+		# Continuous golden sea of tall steppe grass (zero bald patches!)
 		var clump := (noise.get_noise_2d(x, z) + 1.0) * 0.5
-		if rng.randf() > lerpf(0.28, 1.0, clump):
+		if rng.randf() > lerpf(0.66, 1.0, clump):
 			continue
 		var y := _ground_height(x, z)
-		var s := rng.randf_range(0.75, 1.45) * lerpf(0.42, 1.0, mask)
-		var h_s := s * rng.randf_range(0.85, 1.45) * lerpf(0.75, 1.2, clump)
+		var s := rng.randf_range(0.85, 1.55) * lerpf(0.45, 1.0, mask)
+		var h_s := s * rng.randf_range(0.90, 1.48) * lerpf(0.80, 1.22, clump)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, h_s, s))
 		xforms.append(Transform3D(b, Vector3(x, y - 0.03, z)))
 		var c0: Color = pal[rng.randi() % pal.size()]
@@ -663,17 +837,145 @@ func _build_grass_and_trees() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
-	# Framing background pines ONLY (removed straight row of green broad-leaf shrubs left of trench!)
-	var pine := FoliageLib.get_mesh("pine_tree_01")
-	if pine != null:
-		for tp in [Vector3(11.0, 0.0, -7.8), Vector3(-9.5, 0.0, -10.2)]:
-			if _vegetation_mask(tp.x, tp.z) < 0.99:
-				continue
-			var tmi := MeshInstance3D.new()
-			tmi.mesh = pine
-			tmi.position = Vector3(tp.x, _ground_height(tp.x, tp.z) - 0.08, tp.z)
-			tmi.scale = Vector3(0.85, 0.85, 0.85)
-			add_child(tmi)
+	# Framing dark autumn trees/bushes around the outer edges (Defilade diorama silhouette)
+	var tree_pls: Array = []
+	for spec in [
+		[Vector3(8.6, 0.0, 4.2), 0.72, "broadleaf_wide", Color(0.24, 0.28, 0.14)],
+		[Vector3(10.8, 0.0, -6.5), 0.95, "broadleaf_wide", Color(0.42, 0.30, 0.12)],
+		[Vector3(-6.2, 0.0, 3.8), 0.65, "broadleaf_slim", Color(0.22, 0.25, 0.13)],
+		[Vector3(-8.8, 0.0, -9.5), 1.05, "conifer", Color(0.14, 0.22, 0.12)],
+	]:
+		var tp: Vector3 = spec[0]
+		var sc_t: float = float(spec[1])
+		var xf_t := Transform3D(Basis(Vector3.UP, tp.x).scaled(Vector3.ONE * sc_t), Vector3(tp.x, _ground_height(tp.x, tp.z) - 0.1, tp.z))
+		tree_pls.append({"xf": xf_t, "species": spec[2], "color": spec[3]})
+	OrganicTrees.populate(self, tree_pls, "autumn")
+
+
+## Generates a weathered WWII Eastern Front parchment tactical map texture for the command crate.
+func _make_tactical_map_texture() -> ImageTexture:
+	var w := 128
+	var h := 96
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for py in range(h):
+		for px in range(w):
+			var u := float(px) / float(w)
+			var v := float(py) / float(h)
+			var vig := 1.0 - 0.22 * (pow(u * 2.0 - 1.0, 2.0) + pow(v * 2.0 - 1.0, 2.0))
+			var col := Color(0.74 * vig, 0.66 * vig, 0.50 * vig, 1.0)
+			# Subtle military grid lines
+			if (px % 24 == 0) or (py % 24 == 0):
+				col = col.lerp(Color(0.45, 0.38, 0.28, 1.0), 0.35)
+			# Winding blue-grey river
+			var rx := 0.52 + sin(v * 5.2) * 0.14
+			if absf(u - rx) < 0.032:
+				col = col.lerp(Color(0.30, 0.42, 0.48, 1.0), 0.72)
+			# Tactical frontline grease-pencil arcs (muted crimson & slate blue)
+			var f_arc := 0.38 + sin(v * 3.8 + 0.6) * 0.08
+			if absf(u - f_arc) < 0.016:
+				col = col.lerp(Color(0.68, 0.18, 0.14, 1.0), 0.78)
+			elif absf(u - (f_arc + 0.24)) < 0.015:
+				col = col.lerp(Color(0.18, 0.32, 0.58, 1.0), 0.72)
+			img.set_pixel(px, py, col)
+	return ImageTexture.create_from_image(img)
+
+
+## Floating golden dust motes/embers, distant horizon smoke & drifting autumn leaves.
+func _build_living_atmosphere() -> void:
+	# Soft radial circular glow texture so dust motes / embers are smooth orbs (NEVER hard squares!)
+	var orb_tex := GradientTexture2D.new()
+	orb_tex.width = 32
+	orb_tex.height = 32
+	orb_tex.fill = GradientTexture2D.FILL_RADIAL
+	orb_tex.fill_from = Vector2(0.5, 0.5)
+	orb_tex.fill_to = Vector2(0.5, 0.0)
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(1.0, 0.90, 0.64, 0.95), Color(1.0, 0.66, 0.26, 0.38), Color(1.0, 0.50, 0.12, 0.0)])
+	grad.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
+	orb_tex.gradient = grad
+
+	# 1. Golden sunbeam dust motes & warm embers drifting slowly over the trench
+	var dust := CPUParticles3D.new()
+	dust.position = Vector3(TRENCH_CENTER.x, 1.8, TRENCH_CENTER.y)
+	dust.amount = 42
+	dust.lifetime = 8.5
+	dust.preprocess = 5.0
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	dust.emission_box_extents = Vector3(9.5, 2.5, 7.5)
+	dust.direction = Vector3(0.85, 0.22, 0.25).normalized()
+	dust.spread = 28.0
+	dust.gravity = Vector3(0.08, 0.04, 0.02)
+	dust.initial_velocity_min = 0.22
+	dust.initial_velocity_max = 0.58
+	dust.scale_amount_min = 0.65
+	dust.scale_amount_max = 1.45
+	var dqm := QuadMesh.new()
+	dqm.size = Vector2(0.075, 0.075)
+	var dmat := StandardMaterial3D.new()
+	dmat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	dmat.albedo_texture = orb_tex
+	dmat.albedo_color = Color(1.0, 0.80, 0.44, 0.62)
+	dqm.material = dmat
+	dust.mesh = dqm
+	add_child(dust)
+
+	# 2. Soft distant battlefield smoke column rising on the blurred horizon
+	var smoke := CPUParticles3D.new()
+	smoke.position = Vector3(7.5, 0.2, -16.5)
+	smoke.amount = 22
+	smoke.lifetime = 9.0
+	smoke.preprocess = 6.0
+	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	smoke.emission_sphere_radius = 1.4
+	smoke.direction = Vector3(0.55, 1.0, 0.15).normalized()
+	smoke.spread = 18.0
+	smoke.gravity = Vector3(0.35, 0.25, 0.1)
+	smoke.initial_velocity_min = 1.2
+	smoke.initial_velocity_max = 2.2
+	smoke.scale_amount_min = 2.2
+	smoke.scale_amount_max = 5.5
+	var sqm := QuadMesh.new()
+	sqm.size = Vector2(1.4, 1.4)
+	var smat := StandardMaterial3D.new()
+	smat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.albedo_color = Color(0.16, 0.14, 0.13, 0.30)
+	if ResourceLoader.exists("res://assets/textures/vfx/smoke_puff.png"):
+		smat.albedo_texture = load("res://assets/textures/vfx/smoke_puff.png")
+	sqm.material = smat
+	smoke.mesh = sqm
+	add_child(smoke)
+
+	# 3. Occasional drifting dry autumn leaves carried by wind (soft oval leaf mask)
+	var leaves := CPUParticles3D.new()
+	leaves.position = Vector3(-5.0, 3.2, -2.0)
+	leaves.amount = 10
+	leaves.lifetime = 7.0
+	leaves.preprocess = 4.0
+	leaves.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	leaves.emission_box_extents = Vector3(4.0, 2.0, 6.0)
+	leaves.direction = Vector3(1.0, -0.22, 0.25).normalized()
+	leaves.spread = 22.0
+	leaves.gravity = Vector3(0.2, -0.18, 0.05)
+	leaves.initial_velocity_min = 1.4
+	leaves.initial_velocity_max = 2.6
+	leaves.angular_velocity_min = -45.0
+	leaves.angular_velocity_max = 45.0
+	var lqm := QuadMesh.new()
+	lqm.size = Vector2(0.085, 0.048)
+	var lmat := StandardMaterial3D.new()
+	lmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	lmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lmat.albedo_texture = orb_tex
+	lmat.albedo_color = Color(0.68, 0.42, 0.16, 0.85)
+	lmat.roughness = 0.88
+	lqm.material = lmat
+	leaves.mesh = lqm
+	add_child(leaves)
 
 
 func _setup_camera() -> void:
@@ -702,13 +1004,35 @@ func _process(delta: float) -> void:
 		delta = _throttle_acc
 		_throttle_acc = 0.0
 	_t += delta
-	# Subtle organic breathing of the telephoto lens
+	# Subtle organic breathing + smooth damped mouse parallax + submenu camera transition
 	if _cam != null:
-		var sway := Vector3(sin(_t * 0.28) * 0.14, sin(_t * 0.41) * 0.06, cos(_t * 0.23) * 0.10)
-		_cam.look_at_from_position(_cam_base_pos + sway, _cam_target, Vector3.UP)
+		var vp := get_viewport()
+		var target_par := Vector2.ZERO
+		if vp != null:
+			var vs := vp.get_visible_rect().size
+			if vs.x > 1.0 and vs.y > 1.0:
+				var mp := vp.get_mouse_position()
+				target_par = Vector2((mp.x / vs.x - 0.5) * 2.0, (mp.y / vs.y - 0.5) * 2.0)
+		_mouse_parallax = _mouse_parallax.lerp(target_par, clampf(delta * 2.6, 0.0, 1.0))
+		_submenu_blend = lerpf(_submenu_blend, 1.0 if _submenu_active else 0.0, clampf(delta * 3.5, 0.0, 1.0))
+		var sway := Vector3(sin(_t * 0.28) * 0.12, sin(_t * 0.41) * 0.05, cos(_t * 0.23) * 0.08)
+		var par_off := Vector3(_mouse_parallax.x * 0.34, -_mouse_parallax.y * 0.18, 0.0)
+		var sub_off := Vector3(0.85, -0.65, -1.45) * _submenu_blend
+		_cam.look_at_from_position(_cam_base_pos + sway + par_off + sub_off, _cam_target + Vector3(0.45, 0.0, -0.25) * _submenu_blend, Vector3.UP)
 	# Gentle warm lantern flicker
 	if _lantern != null:
-		_lantern.light_energy = 2.05 + sin(_t * 7.3) * 0.16 + cos(_t * 13.1) * 0.09
+		_lantern.light_energy = 2.60 + sin(_t * 7.3) * 0.18 + cos(_t * 13.1) * 0.10
+	# Subtle distant horizon artillery flash every 6..12 seconds
+	if _horizon_flash != null:
+		_horizon_flash_t -= delta
+		if _horizon_flash_t <= 0.0:
+			_horizon_flash_t = _menu_rng.randf_range(6.5, 13.0)
+			_horizon_flash_life = 0.28
+		if _horizon_flash_life > 0.0:
+			_horizon_flash_life -= delta
+			_horizon_flash.light_energy = clampf(_horizon_flash_life / 0.28, 0.0, 1.0) * 3.8
+		else:
+			_horizon_flash.light_energy = 0.0
 
 	# High-fluidity layered skeletal animation (calm breathing, subtle weight shift & natural glances)
 	var cpos := _cam.global_position if _cam != null else Vector3.ZERO

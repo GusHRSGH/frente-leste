@@ -60,8 +60,8 @@ func _ready() -> void:
 				return
 
 	_form = Settings.battle.duplicate(true)
-	if not _form.has("map") or str(_form["map"]) == "":
-		_form["map"] = "ukr_village"
+	if not _form.has("map") or str(_form["map"]) == "" or str(_form["map"]) == "ukr_village":
+		_form["map"] = "eastern_sector_1941"
 
 	_diorama = MenuDiorama.new()
 	add_child(_diorama)
@@ -113,18 +113,19 @@ func _build_home_layout() -> void:
 	col.add_theme_constant_override("separation", 6)
 	_home_box.add_child(col)
 
-	var logo := UiKit.title("FRENTE LESTE", 44)
+	var logo := UiKit.title("FRENTE LESTE", 46)
 	col.add_child(logo)
 	var sub_row := HBoxContainer.new()
 	sub_row.add_theme_constant_override("separation", 10)
 	sub_row.add_child(UiKit.label("1 9 4 1", 13, UiKit.C_ACCENT, true))
 	var hr := ColorRect.new()
-	hr.color = Color(1, 1, 1, 0.16)
+	hr.color = Color(0.88, 0.57, 0.22, 0.45)
 	hr.custom_minimum_size = Vector2(210, 1)
 	hr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub_row.add_child(hr)
 	col.add_child(sub_row)
+	col.add_child(UiKit.label("EASTERN FRONT TACTICAL RTS", 10, Color(0.62, 0.64, 0.68), true))
 
 	var sp1 := Control.new()
 	sp1.custom_minimum_size = Vector2(0, 30)
@@ -185,13 +186,13 @@ func _build_home_layout() -> void:
 	foot.add_theme_constant_override("separation", 2)
 	_home_box.add_child(foot)
 	foot.add_child(UiKit.label("↑↓ choose    ENTER select    F11 fullscreen    F3 perf monitor", 11, UiKit.C_DIM, true))
-	foot.add_child(UiKit.label("EARLY ACCESS · v0.5.0 · FRENTE LESTE 1941", 10, Color(0.42, 0.44, 0.47), true))
+	foot.add_child(UiKit.label("EARLY ACCESS · v0.6.0 · FRENTE LESTE 1941", 10, Color(0.42, 0.44, 0.47), true))
 
 	# Bottom-right compact frosted-glass update card
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", UiKit.glass_style(0.76, 14, 1))
 	card.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	card.offset_left = -284
+	card.offset_left = -296
 	card.offset_top = -126
 	card.offset_right = -24
 	card.offset_bottom = -20
@@ -206,8 +207,8 @@ func _build_home_layout() -> void:
 	ch.add_child(c_new)
 	ch.add_child(UiKit.label("20 DEC", 10, UiKit.C_DIM, true))
 	cv.add_child(ch)
-	cv.add_child(UiKit.label("v0.5.0", 20, UiKit.C_TEXT, false))
-	cv.add_child(UiKit.label("MapCatalog, chunked LOD, 60+ FPS", 11, UiKit.C_DIM, false))
+	cv.add_child(UiKit.label("v0.6.0", 20, UiKit.C_TEXT, false))
+	cv.add_child(UiKit.label("Command Post Menu, TRELLIS 2 & Eastern Sector", 11, UiKit.C_DIM, false))
 	var pbtn := UiKit.ghost_button("PATCH NOTES ›", 11, true)
 	pbtn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	pbtn.add_theme_color_override("font_color", UiKit.C_TEXT)
@@ -300,7 +301,7 @@ func _build_choose_map_layout() -> void:
 	foot.add_theme_constant_override("separation", 2)
 	_choose_box.add_child(foot)
 	foot.add_child(UiKit.label("↑↓←→ / MOUSE choose   ·   ENTER / CLICK select   ·   ESC back   ·   F11 fullscreen", 11, UiKit.C_DIM, true))
-	foot.add_child(UiKit.label("EARLY ACCESS · v0.5.0 · FRENTE LESTE 1941", 10, Color(0.42, 0.44, 0.47), true))
+	foot.add_child(UiKit.label("EARLY ACCESS · v0.6.0 · FRENTE LESTE 1941", 10, Color(0.42, 0.44, 0.47), true))
 
 
 func _make_map_entry(entry: Dictionary, idx: int) -> Dictionary:
@@ -479,6 +480,8 @@ func _open_page(name: String) -> void:
 	var modal_open := (name != "home" and name != "choose_map")
 	if _diorama != null and _diorama.has_method("set_modal_throttled"):
 		_diorama.set_modal_throttled(modal_open)
+	if _diorama != null and _diorama.has_method("set_submenu_focus"):
+		_diorama.set_submenu_focus(name != "home")
 
 	if name == "home":
 		_home_box.visible = true
@@ -663,8 +666,8 @@ func _page_credits() -> void:
 
 
 func _page_patch_notes() -> void:
-	_modal_body.add_child(UiKit.label("PATCH NOTES — v0.5.0 (20 DEC)", 20, UiKit.C_ACCENT))
-	var notes := "- Single-source MapCatalog with unified CHOOSE A MAP -> MATCH RULES flow\n- Full mouse hover + keyboard synchronization on CHOOSE A MAP\n- Spatial chunking + HLOD/Shadow Proxy for CC0 trees (massive GPU speedup)\n- Chunked grass/wheat MultiMesh frustum culling + Quality tiers (LOW/MED/HIGH)\n- Eliminated per-frame HUD node rebuilds & time-sliced soldier AI scanning"
+	_modal_body.add_child(UiKit.label("PATCH NOTES — v0.6.0 (20 DEC)", 20, UiKit.C_ACCENT))
+	var notes := "- Overhauled Main Menu Command Post diorama: burlap sandbags, duckboards, map table, glowing radio & tripod MG\n- Real tactical soldier poses (zero floating rifles), dynamic faction switching & live atmosphere (dust motes, smoke, artillery flashes)\n- Smooth mouse parallax + submenu camera framing & refined minimalist tactical HUD\n- 5 new 3D TRELLIS 2 rural Eastern Front buildings + unified Eastern Sector 1941 showcase map\n- Organic riverbanks, continuous agricultural parcels & Poly Haven CC0 PBR textures"
 	var l := UiKit.label(notes, 13, UiKit.C_TEXT, true)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_modal_body.add_child(l)
