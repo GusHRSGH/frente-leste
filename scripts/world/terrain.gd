@@ -68,42 +68,82 @@ uniform sampler2D tex_blood_wet : filter_linear, repeat_disable;
 uniform float map_half = 150.0;
 uniform float wet = 0.0;
 varying vec3 wpos;
+
+float h21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = h21(i);
+	float b = h21(i + vec2(1.0, 0.0));
+	float c = h21(i + vec2(0.0, 1.0));
+	float d = h21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float fbm3(vec2 p) {
+	float v = 0.0;
+	v += 0.52 * vnoise(p);
+	v += 0.31 * vnoise(p * 2.07 + vec2(13.4, 7.1));
+	v += 0.17 * vnoise(p * 4.19 + vec2(27.8, 19.3));
+	return v;
+}
+
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	vec2 uv = wpos.xz * 0.14;
-	vec2 uv_macro = wpos.xz * 0.055 + vec2(0.37, 0.71);
-	vec3 g = mix(texture(tex_grass, uv).rgb, texture(tex_grass, uv_macro).rgb, 0.35);
-	vec3 r = texture(tex_road, uv * 1.3).rgb;
-	vec3 m = texture(tex_mud, uv * 1.1).rgb;
-	vec3 b = texture(tex_rubble, uv * 1.5).rgb;
+	// 1. Anti-tiling dual-scale rotated world-space sampling (breaks any grid repetition)
+	vec2 uv1 = wpos.xz * 0.13;
+	mat2 rot37 = mat2(vec2(0.7986, -0.6018), vec2(0.6018, 0.7986));
+	vec2 uv2 = (rot37 * wpos.xz) * 0.047 + vec2(0.37, 0.71);
+	vec3 g = mix(texture(tex_grass, uv1).rgb, texture(tex_grass, uv2).rgb, 0.48);
+	vec3 r = mix(texture(tex_road, uv1 * 1.2).rgb, texture(tex_road, uv2 * 1.6).rgb, 0.42);
+	vec3 m = mix(texture(tex_mud, uv1 * 1.1).rgb, texture(tex_mud, uv2 * 1.5).rgb, 0.45);
+	vec3 b = texture(tex_rubble, uv1 * 1.4).rgb;
 	vec3 tex = mix(g, r, clamp(UV.x, 0.0, 1.0));
 	tex = mix(tex, m, clamp(UV.y, 0.0, 1.0));
 	tex = mix(tex, b, clamp(UV2.x, 0.0, 1.0));
-	vec3 vc = COLOR.rgb;
-	vec3 col = mix(vc, vc * (tex * 1.85), 0.72);
+
+	// 2. Macro organic field patches (domain-warped 3-octave fBM + elevation moisture gradient)
+	vec2 mp = wpos.xz * 0.014;
+	vec2 warp = vec2(fbm3(mp + vec2(4.1, 2.3)), fbm3(mp + vec2(9.7, 6.2))) - 0.5;
+	float macro_n = fbm3(mp + warp * 1.65);
+	float elev_dry = clamp(wpos.y * 0.035, -0.15, 0.22);
+	float dry_k = smoothstep(0.24, 0.78, macro_n + elev_dry);
+	vec3 lush_tint = vec3(0.86, 0.94, 0.78);
+	vec3 dry_tint = vec3(1.12, 1.02, 0.76);
+	vec3 macro_tint = mix(lush_tint, dry_tint, dry_k);
+
+	// 3. Micro grass grain & subtle wind streaks seen from above, distance-attenuated (anti-aliasing)
+	float cam_dist = length(CAMERA_POSITION_WORLD - wpos);
+	float micro_lod = 1.0 - smoothstep(90.0, 380.0, cam_dist);
+	float grain = vnoise(wpos.xz * 1.9 + vec2(0.0, wpos.x * 0.35)) - 0.5;
+	float streak = vnoise(vec2(wpos.x * 0.55, wpos.z * 2.4)) - 0.5;
+	float micro_mod = 1.0 + (grain * 0.14 + streak * 0.07) * micro_lod;
+
+	vec3 vc = COLOR.rgb * macro_tint * micro_mod;
+	vec3 col = mix(vc, vc * (tex * 1.75), 0.62);
 	col = mix(col, tex * 0.85, clamp(UV.x * 0.35 + UV2.x * 0.45, 0.0, 0.6));
 
-	// Dynamic battlefield scars splatmap (R=churned earth/splash, G=scorched core, B=tracks, A=blood)
+	// 4. Dynamic battlefield scars splatmap (R=churned earth/splash, G=scorched core, B=tracks, A=blood)
 	vec2 scar_uv = clamp((wpos.xz + vec2(map_half)) / max(1.0, map_half * 2.0), vec2(0.0), vec2(1.0));
 	vec4 sc = texture(tex_scars, scar_uv);
 	float b_wet = texture(tex_blood_wet, scar_uv).r;
-	// 1. Parallel vehicle tracks (B): distinct dark dirt ruts with intact grass center strip
 	col = mix(col, vec3(0.17, 0.13, 0.09) * (0.75 + m.r * 0.5), clamp(sc.b * 0.92, 0.0, 0.92));
-	// 2. Churned earth & irregular radial crater splash (R)
 	col = mix(col, vec3(0.14, 0.10, 0.07) * (0.70 + m.r * 0.6), clamp(sc.r * 0.95, 0.0, 0.95));
-	// 3. Dark scorched crater center & shrapnel gashes (G)
 	col = mix(col, vec3(0.035, 0.026, 0.020), clamp(sc.g * 0.94, 0.0, 0.94));
-	// 4. Organic dark burgundy blood pools (A) drying from glossy fresh -> matte dark dried
 	vec3 blood_col = mix(vec3(0.11, 0.022, 0.020), vec3(0.28, 0.030, 0.028), b_wet);
 	col = mix(col, blood_col, clamp(sc.a * 1.15, 0.0, 0.94));
 
 	ALBEDO = col * mix(1.0, 0.85, wet);
 	float blood_rough = mix(0.86, 0.24, b_wet);
-	float base_rough = mix(0.95, 0.55, wet);
+	float base_rough = clamp(mix(0.96, 0.58, wet) - (1.0 - dry_k) * 0.05 + UV.y * 0.04, 0.52, 0.98);
 	ROUGHNESS = mix(base_rough, blood_rough, clamp(sc.a * 1.2, 0.0, 1.0));
-	SPECULAR = mix(mix(0.15, 0.6, wet), mix(0.18, 0.68, b_wet), clamp(sc.a * 1.2, 0.0, 1.0));
+	SPECULAR = mix(mix(0.10, 0.48, wet), mix(0.18, 0.68, b_wet), clamp(sc.a * 1.2, 0.0, 1.0));
 }
 """
 
@@ -594,86 +634,78 @@ func _build_blueprint_features(parent: Node3D) -> void:
 		mmi.material_override = mmat
 		root.add_child(mmi)
 
-	# 4. Rural bocage hedgerows with seasonal foliage tone
-	if not blueprint.field_hedges.is_empty():
-		var biome_k := str(blueprint.params.get("biome", "AUTUMN"))
-		var wpal: Array = StrategicConfig.WOODS_PALETTE.get(biome_k, StrategicConfig.WOODS_PALETTE["AUTUMN"])
-		var hmm := MultiMesh.new()
-		hmm.transform_format = MultiMesh.TRANSFORM_3D
-		hmm.use_colors = true
-		var hbox := BoxMesh.new()
-		hbox.size = Vector3(1.0, 2.2, 2.4)
-		hmm.mesh = hbox
-		hmm.instance_count = blueprint.field_hedges.size()
-		for i in range(blueprint.field_hedges.size()):
-			var hd: Dictionary = blueprint.field_hedges[i]
-			var a: Vector2 = hd["a"]; var b: Vector2 = hd["b"]
-			var mid := (a + b) * 0.5
-			var length := a.distance_to(b)
-			var ang := -atan2(b.y - a.y, b.x - a.x)
-			var gy := height_at(mid.x, mid.y)
-			hmm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, ang).scaled(Vector3(length, 1.0, 1.0)), Vector3(mid.x, gy + 0.9, mid.y)))
-			hmm.set_instance_color(i, (wpal[i % wpal.size()] as Color) * 0.85)
-		var hmmi := MultiMeshInstance3D.new()
-		hmmi.multimesh = hmm
-		var hmat := StandardMaterial3D.new()
-		hmat.vertex_color_use_as_albedo = true
-		hmat.roughness = 0.95
-		hmmi.material_override = hmat
-		root.add_child(hmmi)
-
-	# 5. Domain-warped seasonal forest patches (tall dense core -> lower sparse edges)
-	_build_blueprint_woods(root)
+	# 4 & 5. Replace geometric hedgerow blocks and sphere forests with GPU-instanced OrganicTrees
+	_build_blueprint_organic_trees(root)
 
 
-func _build_blueprint_woods(root: Node3D) -> void:
+func _build_blueprint_organic_trees(root: Node3D) -> void:
 	var biome_k := str(blueprint.params.get("biome", "AUTUMN"))
-	var wpal: Array = StrategicConfig.WOODS_PALETTE.get(biome_k, StrategicConfig.WOODS_PALETTE["AUTUMN"])
+	var pal: Array = FoliageConfig.AUTUMN_CANOPY_COLORS
+	if biome_k == "SUMMER":
+		pal = FoliageConfig.SUMMER_CANOPY_COLORS
+	elif biome_k == "WINTER":
+		pal = FoliageConfig.WINTER_CANOPY_COLORS
+	elif biome_k == "DESERT":
+		pal = FoliageConfig.DESERT_CANOPY_COLORS
+
 	var rng := RandomNumberGenerator.new()
-	rng.seed = MapCode.hash_string(blueprint.code + "_trees") & 0x7FFFFFFF
-	var xforms: Array = []
-	var colors: Array = []
-	var step_m := 9.0
-	var z := -HALF + 10.0
-	while z < HALF - 10.0:
-		var x := -HALF + 10.0
-		while x < HALF - 10.0:
+	rng.seed = MapCode.hash_string(blueprint.code + "_organic_trees") & 0x7FFFFFFF
+	var placements: Array = []
+
+	# A. Organic hedgerow rows along BSP field borders (varied heights, species & autumn tones)
+	for hd in blueprint.field_hedges:
+		var a: Vector2 = hd["a"]; var b: Vector2 = hd["b"]
+		var length := a.distance_to(b)
+		var n_trees := maxi(2, int(round(length / 5.2)))
+		for i in range(n_trees):
+			var t := (float(i) + rng.randf_range(0.1, 0.9)) / float(n_trees)
+			var p := a.lerp(b, t) + Vector2(rng.randf_range(-1.2, 1.2), rng.randf_range(-1.2, 1.2))
+			if absf(p.x) > HALF - 4.0 or absf(p.y) > HALF - 4.0 or blueprint.sample_river(p.x, p.y) > 0.06:
+				continue
+			var sp := _pick_weighted_species(rng, FoliageConfig.HEDGE_WEIGHTS)
+			var sc := rng.randf_range(0.68, 1.18)
+			var h_sc := sc * rng.randf_range(0.85, 1.28)
+			var gy := height_at(p.x, p.y)
+			var tilt := Basis(Vector3.RIGHT, rng.randf_range(-0.06, 0.06)) * Basis(Vector3.FORWARD, rng.randf_range(-0.06, 0.06))
+			var basis := Basis(Vector3.UP, rng.randf() * TAU) * tilt
+			var xf := Transform3D(basis.scaled(Vector3(sc, h_sc, sc)), Vector3(p.x, gy - 0.05, p.y))
+			var col: Color = (FoliageConfig.CONIFER_COLORS[rng.randi() % FoliageConfig.CONIFER_COLORS.size()] if sp == "conifer" else pal[rng.randi() % pal.size()]) * rng.randf_range(0.86, 1.14)
+			placements.append({"species": sp, "xf": xf, "color": col})
+
+	# B. Domain-warped organic forest groves (taller dense core -> shorter sparse edges)
+	var step_m := 7.2
+	var z := -HALF + 8.0
+	while z < HALF - 8.0:
+		var x := -HALF + 8.0
+		while x < HALF - 8.0:
 			var wd := blueprint.sample_woods(x, z)
-			if wd > 0.14 and rng.randf() < (0.35 + wd * 0.65):
-				var jx := x + rng.randf_range(-3.6, 3.6)
-				var jz := z + rng.randf_range(-3.6, 3.6)
-				if blueprint.sample_river(jx, jz) < 0.08:
+			if wd > 0.14 and rng.randf() < (0.38 + wd * 0.62):
+				var jx := x + rng.randf_range(-3.0, 3.0)
+				var jz := z + rng.randf_range(-3.0, 3.0)
+				if blueprint.sample_river(jx, jz) < 0.06:
+					var sp := _pick_weighted_species(rng, FoliageConfig.FOREST_WEIGHTS)
+					var sc := lerpf(0.65, 1.42, wd) * rng.randf_range(0.84, 1.22)
+					var h_sc := sc * rng.randf_range(0.88, 1.26)
 					var gy := height_at(jx, jz)
-					# Core = taller denser crowns; edges = shorter sparse bushes
-					var sc := lerpf(0.55, 1.48, wd) * rng.randf_range(0.82, 1.22)
-					var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc * 3.4, sc * 5.2, sc * 3.4)), Vector3(jx, gy + sc * 2.2, jz))
-					xforms.append(xf)
-					var c0: Color = wpal[rng.randi() % wpal.size()]
-					colors.append(c0 * rng.randf_range(0.84, 1.15))
+					var tilt := Basis(Vector3.RIGHT, rng.randf_range(-0.07, 0.07)) * Basis(Vector3.FORWARD, rng.randf_range(-0.07, 0.07))
+					var basis := Basis(Vector3.UP, rng.randf() * TAU) * tilt
+					var xf := Transform3D(basis.scaled(Vector3(sc, h_sc, sc)), Vector3(jx, gy - 0.05, jz))
+					var col: Color = (FoliageConfig.CONIFER_COLORS[rng.randi() % FoliageConfig.CONIFER_COLORS.size()] if sp == "conifer" else pal[rng.randi() % pal.size()]) * rng.randf_range(0.85, 1.15)
+					placements.append({"species": sp, "xf": xf, "color": col})
 			x += step_m
 		z += step_m
-	if xforms.is_empty():
-		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	var sph := SphereMesh.new()
-	sph.radial_segments = 7
-	sph.rings = 4
-	sph.radius = 0.65
-	sph.height = 1.25
-	mm.mesh = sph
-	mm.instance_count = xforms.size()
-	for i in range(xforms.size()):
-		mm.set_instance_transform(i, xforms[i])
-		mm.set_instance_color(i, colors[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.94
-	mmi.material_override = mat
-	root.add_child(mmi)
+
+	OrganicTrees.populate(root, placements, biome_k)
+
+
+func _pick_weighted_species(rng: RandomNumberGenerator, weights: Dictionary) -> String:
+	var r := rng.randf()
+	var acc := 0.0
+	for k in weights.keys():
+		acc += float(weights[k])
+		if r <= acc:
+			return str(k)
+	return "broadleaf_wide"
 
 
 ## Double crisp diorama border around the playable board + pale faded outer terrain skirt
