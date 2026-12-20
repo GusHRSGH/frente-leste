@@ -10,13 +10,13 @@ var STEP := 1.0
 var N := 301  # samples per side (1 m spacing)
 const MASK_WORLD := 1
 
-const C_GRASS := Color(0.28, 0.39, 0.15)
-const C_GRASS2 := Color(0.44, 0.46, 0.19)
-const C_MUD := Color(0.27, 0.22, 0.15)
-const C_ROAD := Color(0.42, 0.36, 0.26)
-const C_FIELD := Color(0.54, 0.49, 0.22)
-const C_WOOD := Color(0.19, 0.25, 0.11)
-const C_RAVINE := Color(0.25, 0.22, 0.15)
+const C_GRASS := Color(0.18, 0.27, 0.11)
+const C_GRASS2 := Color(0.28, 0.33, 0.13)
+const C_MUD := Color(0.21, 0.16, 0.11)
+const C_ROAD := Color(0.32, 0.27, 0.19)
+const C_FIELD := Color(0.46, 0.40, 0.17)
+const C_WOOD := Color(0.13, 0.19, 0.08)
+const C_RAVINE := Color(0.19, 0.16, 0.11)
 
 ## The ravine follows this line (west to east, south of the village).
 ## The whole map is mirrored across x = 0 so neither side gets better ground.
@@ -170,9 +170,9 @@ void fragment() {
 	tex = mix(tex, m, clamp(UV.y * 0.75, 0.0, 0.85));
 	tex = mix(tex, b, clamp(UV2.x, 0.0, 1.0));
 
-	// 2. Sunlit Defilade autumn olive-green -> golden-straw macro modulation
-	vec3 lush_tint = vec3(0.84, 1.04, 0.68);
-	vec3 dry_tint = vec3(1.16, 1.06, 0.66);
+	// 2. Deep cinematic cold European autumn olive-green -> warm golden straw (zero yellow washout!)
+	vec3 lush_tint = vec3(0.76, 0.98, 0.62);
+	vec3 dry_tint = vec3(1.04, 0.96, 0.62);
 	vec3 macro_tint = mix(lush_tint, dry_tint, dry_k);
 
 	// 3. Velvety high-frequency grass blade grain + subtle directional wind/plow streaks
@@ -1065,17 +1065,17 @@ func _color(x: float, z: float) -> Color:
 			var furrow_p := sin(lx_p * 1.45) * 0.065
 			match pkind:
 				"wheat":
-					c = Color(0.54, 0.49, 0.21) * (0.92 + furrow_p + n * 0.08)
+					c = Color(0.48, 0.42, 0.17) * (0.92 + furrow_p + n * 0.08)
 				"pasture":
-					c = Color(0.28, 0.39, 0.15) * (0.94 + furrow_p * 0.4 + n * 0.08)
+					c = Color(0.18, 0.29, 0.11) * (0.94 + furrow_p * 0.4 + n * 0.08)
 				"fallow_mud":
-					c = Color(0.27, 0.21, 0.14) * (0.92 + furrow_p * 1.3 + n * 0.06)
+					c = Color(0.18, 0.13, 0.09) * (0.92 + furrow_p * 1.4 + n * 0.06)
 				"orchard":
-					c = Color(0.24, 0.34, 0.14) * (0.94 + n * 0.08)
+					c = Color(0.15, 0.25, 0.10) * (0.94 + n * 0.08)
 				"vegetable":
-					c = Color(0.32, 0.34, 0.16) * (0.92 + furrow_p * 1.4)
+					c = Color(0.22, 0.26, 0.11) * (0.92 + furrow_p * 1.5)
 				"sunflower":
-					c = Color(0.46, 0.43, 0.17) * (0.92 + furrow_p)
+					c = Color(0.38, 0.35, 0.14) * (0.92 + furrow_p)
 			break
 	if road_net != null:
 		var rw := road_net.road_weight(x, z)

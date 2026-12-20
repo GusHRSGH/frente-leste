@@ -127,8 +127,8 @@ func populate_buildings(
 				placed.append(c + barn_off)
 			continue
 
-		# Walk nearby road segments and generate dense organic Eastern Front village blocks!
-		var min_spacing := 10.5 if tier == "town" else (12.5 if tier == "village" else 15.5)
+		# Walk nearby road segments and generate ULTRA-COMPACT Defilade village blocks (25-40 tight houses!)
+		var min_spacing := 7.4 if tier == "town" else (9.2 if tier == "village" else 13.0)
 		for seg in rnet.segments:
 			var a: Vector2 = seg["a"]
 			var b: Vector2 = seg["b"]
@@ -145,17 +145,17 @@ func populate_buildings(
 
 			for side_v in [-1.0, 1.0]:
 				var side: float = float(side_v)
-				# High density near town/village core so streets feel lined with real houses
-				var density_p := lerpf(0.96, 0.54, clampf(d_center / maxf(rad, 1.0), 0.0, 1.0))
+				# Dense cluster near town/village core so it reads like a true packed miniature town
+				var density_p := lerpf(0.98, 0.62, clampf(d_center / maxf(rad, 1.0), 0.0, 1.0))
 				if rng.randf() > density_p:
 					continue
-				var setback := road_w * 0.5 + rng.randf_range(4.4, 7.6)
-				var bp: Vector2 = mid + perp * (side * setback) + seg_dir * rng.randf_range(-2.6, 2.6)
-				if hydro.is_water(bp, 9.5):
+				var setback := road_w * 0.5 + rng.randf_range(3.4, 5.8)
+				var bp: Vector2 = mid + perp * (side * setback) + seg_dir * rng.randf_range(-2.2, 2.2)
+				if hydro.is_water(bp, 9.0):
 					continue
-				if field.slope_at(bp.x, bp.y) > 0.19:
+				if field.slope_at(bp.x, bp.y) > 0.21:
 					continue
-				if rnet.distance_to_road(bp, RoadNetwork.Level.STREET) < road_w * 0.5 + 3.4:
+				if rnet.distance_to_road(bp, RoadNetwork.Level.STREET) < road_w * 0.5 + 2.8:
 					continue
 				if not _clear_of(bp, placed, min_spacing):
 					continue

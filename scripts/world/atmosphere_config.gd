@@ -9,24 +9,24 @@ extends RefCounted
 # --- Time-of-Day Base Presets (In-Game Tactical Diorama) ---
 const TIME_PRESETS := {
 	"DAY": {
-		"sun_elev": 27.5,
+		"sun_elev": 25.5,
 		"sun_azim": 34.0,
-		"sun_color": Color("#FFEFD4"),
-		"sun_energy": 2.65,
-		"sky_top": Color(0.24, 0.36, 0.54),       # crisp autumn sky zenith
-		"sky_horizon": Color(0.76, 0.74, 0.68),   # bright sunlit Eastern Front horizon
-		"ground_horizon": Color(0.50, 0.48, 0.40),
-		"ground_bottom": Color(0.20, 0.21, 0.16),
-		"ambient_color": Color(0.54, 0.64, 0.78), # cool slate-blue shadow fill (crisp diorama contrast)
-		"ambient_energy": 0.96,
-		"ambient_sky_contrib": 0.80,
-		"exposure": 1.07,
-		"contrast": 1.12,
-		"saturation": 1.04,
-		"brightness": 1.02,
-		"fog_color": Color(0.72, 0.75, 0.78),
-		"fog_density": 0.00030,
-		"fog_sky_affect": 0.24,
+		"sun_color": Color("#FFEAD0"),
+		"sun_energy": 2.45,
+		"sky_top": Color(0.20, 0.32, 0.50),       # cold European autumn zenith
+		"sky_horizon": Color(0.72, 0.72, 0.68),   # crisp overcast-sunlit horizon
+		"ground_horizon": Color(0.44, 0.44, 0.38),
+		"ground_bottom": Color(0.16, 0.18, 0.14),
+		"ambient_color": Color(0.44, 0.54, 0.70), # crisp cool slate-blue shadow fill
+		"ambient_energy": 0.88,
+		"ambient_sky_contrib": 0.78,
+		"exposure": 1.04,
+		"contrast": 1.15,
+		"saturation": 0.96,
+		"brightness": 1.00,
+		"fog_color": Color(0.68, 0.72, 0.76),
+		"fog_density": 0.00032,
+		"fog_sky_affect": 0.26,
 	},
 	"DAWN": {
 		"sun_elev": 20.0,
@@ -122,13 +122,13 @@ const BIOME_MODS := {
 	},
 }
 
-# --- Contact SSAO & Restrained Bloom (RTX 4050 Forward+ Balanced) ---
-const SSAO_RADIUS := 1.25
-const SSAO_INTENSITY := 1.35
-const SSAO_POWER := 1.55
-const SSAO_DETAIL := 0.55
-const SSAO_HORIZON := 0.08
-const SSAO_LIGHT_AFFECT := 0.28
+# --- Contact SSAO & Restrained Bloom (RTX 4050 Forward+ Cinematic Diorama) ---
+const SSAO_RADIUS := 1.65
+const SSAO_INTENSITY := 1.85
+const SSAO_POWER := 1.65
+const SSAO_DETAIL := 0.65
+const SSAO_HORIZON := 0.06
+const SSAO_LIGHT_AFFECT := 0.32
 
 const GLOW_HDR_THRESHOLD := 1.45
 const GLOW_INTENSITY := 0.16

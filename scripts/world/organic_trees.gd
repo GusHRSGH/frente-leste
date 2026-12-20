@@ -346,23 +346,23 @@ static func _build_broadleaf_tree(wide: bool) -> Dictionary:
 		_add_branch_seg(t_st, start_p, end_p, trunk_r * 0.48, trunk_r * 0.18, Color(0.26, 0.20, 0.15), Color(0.32, 0.25, 0.19))
 	t_st.generate_normals()
 
-	# Foliage cards arranged in organic multi-puff crown with SPHERICAL NORMALS pointing outward
+	# Foliage cards arranged in compact, fluffy Defilade miniature crown (fine leaves, NO giant loose sheets!)
 	var l_st := SurfaceTool.new()
 	l_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var canopy_center := Vector3(0.0, 4.35 if wide else 4.0, 0.0)
-	var rx := 2.45 if wide else 1.45
-	var ry := 2.10 if wide else 2.25
-	var n_cards := 26 if wide else 18
+	var canopy_center := Vector3(0.0, 2.55 if wide else 2.25, 0.0)
+	var rx := 2.15 if wide else 1.55
+	var ry := 1.85 if wide else 1.75
+	var n_cards := 44 if wide else 32
 
 	for i in range(n_cards):
 		var u := rng.randf_range(0.0, TAU)
-		var v := rng.randf_range(-0.68, 0.92)
-		var r_frac := pow(rng.randf(), 0.45)
+		var v := rng.randf_range(-0.78, 0.94)
+		var r_frac := pow(rng.randf(), 0.52)
 		var dir := Vector3(cos(u) * sqrt(maxf(0.0, 1.0 - v * v)), v, sin(u) * sqrt(maxf(0.0, 1.0 - v * v)))
 		var pos := canopy_center + Vector3(dir.x * rx, dir.y * ry, dir.z * rx) * r_frac
-		var card_sz := rng.randf_range(1.65, 2.55) if wide else rng.randf_range(1.25, 1.90)
-		# Baked AO: darker in lower/inner core, brighter on upper outer tips
-		var ao := clampf(0.54 + r_frac * 0.34 + clampf((pos.y - (canopy_center.y - ry)) / (ry * 2.0), 0.0, 1.0) * 0.30, 0.45, 1.15)
+		var card_sz := rng.randf_range(1.15, 1.68) if wide else rng.randf_range(0.92, 1.38)
+		# Rich canopy AO: deep shaded interior/base -> bright sunlit upper crown
+		var ao := clampf(0.38 + r_frac * 0.36 + clampf((pos.y - (canopy_center.y - ry)) / (ry * 2.0), 0.0, 1.0) * 0.40, 0.34, 1.18)
 		_add_foliage_card(l_st, pos, canopy_center, card_sz, rng.randf_range(0.0, TAU), rng.randf_range(-0.55, 0.55), ao)
 
 	return {"trunk": t_st.commit(), "leaves": l_st.commit()}

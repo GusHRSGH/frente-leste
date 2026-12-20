@@ -16,7 +16,27 @@ const PROP_GLBS := {
 	"fence_wattle": "res://assets/models/modular/props/fence_wattle.glb",
 }
 
+const TRELLIS_BUILDINGS := {
+	"khata_01": "res://assets/models/buildings/khata_01.glb",
+	"khata_02": "res://assets/models/buildings/khata_02.glb",
+	"log_cabin_01": "res://assets/models/buildings/log_cabin_01.glb",
+	"kolkhoz_barn_01": "res://assets/models/buildings/kolkhoz_barn_01.glb",
+	"church_01": "res://assets/models/buildings/church_01.glb",
+}
+
 static var _prop_mesh_cache: Dictionary = {}
+static var _bldg_scene_cache: Dictionary = {}
+
+
+static func _load_trellis_building(key: String) -> PackedScene:
+	if _bldg_scene_cache.has(key):
+		return _bldg_scene_cache[key] as PackedScene
+	var p: String = str(TRELLIS_BUILDINGS.get(key, ""))
+	if p != "" and ResourceLoader.exists(p):
+		var ps := load(p) as PackedScene
+		_bldg_scene_cache[key] = ps
+		return ps
+	return null
 
 
 static func build_entry(parent: Node3D, entry: Dictionary, terrain, rng: RandomNumberGenerator) -> void:
@@ -34,6 +54,35 @@ static func build_entry(parent: Node3D, entry: Dictionary, terrain, rng: RandomN
 	var sc := WorldMetrics.BUILDING_VISUAL_SCALE
 	root.scale = Vector3.ONE * sc
 	parent.add_child(root)
+
+	# Use real photorealistic TRELLIS 2 3D building GLBs whenever generated!
+	var t_key := ""
+	if btype == "church" or btype == "modular_civic":
+		t_key = "church_01"
+	elif btype == "modular_barn" or btype == "modular_shed":
+		t_key = "kolkhoz_barn_01"
+	elif style == "log" or style == "timber":
+		t_key = "log_cabin_01"
+	else:
+		t_key = "khata_01" if rng.randf() < 0.55 else "khata_02"
+	var t_ps := _load_trellis_building(t_key)
+	if t_ps != null:
+		var inst := t_ps.instantiate()
+		var scale_mul := 1.45 if t_key == "church_01" else (1.35 if t_key == "kolkhoz_barn_01" else rng.randf_range(1.22, 1.42))
+		inst.scale = Vector3.ONE * scale_mul
+		inst.position = Vector3(0.0, -0.18, 0.0)
+		root.add_child(inst)
+		# Solid collision box for cover & line-of-sight
+		var sb_t := StaticBody3D.new()
+		sb_t.collision_layer = 1
+		var cs_t := CollisionShape3D.new()
+		var sh_t := BoxShape3D.new()
+		sh_t.size = Vector3(8.5, 4.5, 6.2) if t_key != "church_01" else Vector3(10.5, 9.5, 8.5)
+		cs_t.shape = sh_t
+		cs_t.position = Vector3(0.0, sh_t.size.y * 0.5, 0.0)
+		sb_t.add_child(cs_t)
+		root.add_child(sb_t)
+		return
 
 	var w := 7.2
 	var d := 5.4

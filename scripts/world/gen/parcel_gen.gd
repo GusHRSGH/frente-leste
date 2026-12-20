@@ -20,14 +20,16 @@ func generate(
 	parcels.clear()
 	var H := field.half_size
 
-	# Create 9 skewed regional agricultural zones with distinct dominant orientations (Defilade rural mosaic)
-	var zone_seeds: Array = []
-	for _z in range(9):
-		zone_seeds.append({
-			"center": Vector2(rng.randf_range(-H * 0.74, H * 0.74), rng.randf_range(-H * 0.74, H * 0.74)),
-			"size": Vector2(rng.randf_range(210.0, 330.0), rng.randf_range(170.0, 290.0)),
-			"angle": rng.randf_range(-0.68, 0.68),
-		})
+	# 100% CONTIGUOUS Defilade full-board agricultural partition (ZERO bare dry empty gaps!)
+	# Divides the entire playable board into 4 tightly abutted regional blocks with subtle organic axis.
+	var span := H - 24.0
+	var base_ang := rng.randf_range(-0.16, 0.16)
+	var zone_seeds := [
+		{"center": Vector2(-span * 0.5, -span * 0.5), "size": Vector2(span, span), "angle": base_ang},
+		{"center": Vector2(span * 0.5, -span * 0.5), "size": Vector2(span, span), "angle": base_ang + rng.randf_range(-0.08, 0.08)},
+		{"center": Vector2(-span * 0.5, span * 0.5), "size": Vector2(span, span), "angle": base_ang + rng.randf_range(-0.08, 0.08)},
+		{"center": Vector2(span * 0.5, span * 0.5), "size": Vector2(span, span), "angle": base_ang},
+	]
 
 	for zs in zone_seeds:
 		var local_rects: Array = []
@@ -62,16 +64,14 @@ func generate(
 				min_p = Vector2(minf(min_p.x, wp.x), minf(min_p.y, wp.y))
 				max_p = Vector2(maxf(max_p.x, wp.x), maxf(max_p.y, wp.y))
 			var center := csum / 4.0
-			if absf(center.x) > H - 65.0 or absf(center.y) > H - 65.0:
+			if absf(center.x) > H - 28.0 or absf(center.y) > H - 28.0:
 				continue
-			if hydro.is_water(center, 14.0):
+			if hydro.is_water(center, 10.0):
 				continue
-			if field.slope_at(center.x, center.y) > 0.16:
-				continue
-			if rnet.distance_to_road(center, RoadNetwork.Level.STREET) < 16.0:
+			if field.slope_at(center.x, center.y) > 0.24:
 				continue
 			var zn := zmap.zone_at(center.x, center.y)
-			if zn == ZoneMap.Zone.VILLAGE_CORE or zn == ZoneMap.Zone.SPAWN or zn == ZoneMap.Zone.OBJECTIVE or zn == ZoneMap.Zone.TRENCH:
+			if zn == ZoneMap.Zone.VILLAGE_CORE:
 				continue
 
 			# Context-driven crop & soil classification

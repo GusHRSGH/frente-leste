@@ -289,10 +289,10 @@ func _build_right_menu() -> void:
 	wrap.add_theme_constant_override("separation", 6)
 	add_child(wrap)
 
-	# Category tabs
+	# Category tabs (ONLY functional tactical reinforcements & support — non-functional STRUCT removed!)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 4)
-	var tnames := ["STRUCT", "INFANTRY", "ARMOR", "SUPPORT"]
+	var tnames := ["INFANTRY", "ARMOR", "SUPPORT"]
 	for i in range(tnames.size()):
 		var idx := i
 		var tb := _mini_btn(tnames[i], func():
@@ -318,17 +318,7 @@ func _rebuild_build_grid() -> void:
 	for c in _build_grid.get_children():
 		c.queue_free()
 	var catalog := [
-		# Tab 0: Structures / Field Works
-		[
-			["HQ", 210, "1/1", "hq"],
-			["OUTPOST", 100, "", "outpost"],
-			["BARRACKS", 170, "", "barracks"],
-			["FACTORY", 340, "", "factory"],
-			["RESEARCH", 260, "", "research"],
-			["MEDIC TENT", 160, "", "medic"],
-			["MG NEST", 90, "", "nest"],
-		],
-		# Tab 1: Infantry Reinforcements
+		# Tab 0: Infantry Reinforcements (real 3D unit studio portraits)
 		[
 			["RIFLE SQ", 80, "", "rifle"],
 			["SMG SQ", 95, "", "smg"],
@@ -337,13 +327,13 @@ func _rebuild_build_grid() -> void:
 			["SNIPER", 85, "", "sniper"],
 			["MEDIC", 50, "", "medic_unit"],
 		],
-		# Tab 2: Armor
+		# Tab 1: Armor Reinforcements (real 3D tank studio portraits)
 		[
 			["LIGHT TANK", 180, "", "light_tank"],
 			["MED TANK", 260, "", "med_tank"],
 			["HEAVY TANK", 380, "", "heavy_tank"],
 		],
-		# Tab 3: Off-map Support
+		# Tab 2: Off-map Tactical Support
 		[
 			["SMOKE", 40, "", "smoke"],
 			["MORTAR BARR", 80, "", "mortar_barrage"],
@@ -353,9 +343,9 @@ func _rebuild_build_grid() -> void:
 	var items: Array = catalog[clampi(_build_tab, 0, catalog.size() - 1)]
 	for it in items:
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(78, 74)
-		var st := UiKit.glass_style(0.84, 5, 1)
-		st.bg_color = Color(0.09, 0.10, 0.11, 0.88)
+		card.custom_minimum_size = Vector2(82, 86)
+		var st := UiKit.glass_style(0.86, 4, 1)
+		st.bg_color = Color(0.11, 0.12, 0.13, 0.92)
 		var hov := st.duplicate() as StyleBoxFlat
 		hov.border_color = UiKit.C_ACCENT
 		card.add_theme_stylebox_override("normal", st)
@@ -365,12 +355,13 @@ func _rebuild_build_grid() -> void:
 
 		var cv := VBoxContainer.new()
 		cv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		cv.add_theme_constant_override("separation", 2)
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(cv)
 
 		var top := HBoxContainer.new()
 		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var cost_l := UiKit.label(str(it[1]), 11, UiKit.C_TEXT, true)
+		var cost_l := UiKit.label(str(it[1]), 10, UiKit.C_ACCENT, true)
 		cost_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(cost_l)
 		if String(it[2]) != "":
@@ -378,9 +369,20 @@ func _rebuild_build_grid() -> void:
 		cv.add_child(top)
 
 		var key_id: String = String(it[3])
-		var mid := TacticalCardIcon.new()
-		mid.icon_id = key_id
-		cv.add_child(mid)
+		var thumb_path := "res://assets/ui/unit_thumbs/%s.png" % key_id
+		if ResourceLoader.exists(thumb_path):
+			var tr := TextureRect.new()
+			tr.texture = load(thumb_path) as Texture2D
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			tr.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cv.add_child(tr)
+		else:
+			var mid := TacticalCardIcon.new()
+			mid.icon_id = key_id
+			cv.add_child(mid)
 
 		var nm := UiKit.label(String(it[0]), 9, UiKit.C_TEXT, true)
 		nm.clip_text = true
@@ -389,10 +391,10 @@ func _rebuild_build_grid() -> void:
 		var label_txt: String = String(it[0])
 		card.pressed.connect(func():
 			if battle != null:
-				if _build_tab == 3 and battle.hud != null and battle.hud.support_panel != null:
+				if _build_tab == 2 and battle.hud != null and battle.hud.support_panel != null:
 					battle.hud.support_panel.visible = not battle.hud.support_panel.visible
 				elif battle.capture != null and battle.hud != null and battle.hud.capture_ui != null:
-					battle.log_event("Order queued: %s (%s)" % [label_txt, key_id])
+					battle.log_event("Reinforcement queued: %s (%s)" % [label_txt, key_id])
 				else:
 					battle.log_event("Tactical request: %s" % label_txt))
 		_build_grid.add_child(card)

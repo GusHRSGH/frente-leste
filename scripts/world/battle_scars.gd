@@ -56,9 +56,23 @@ func setup(terr) -> void:
 			var cp: Vector2 = cr[0]
 			var cr_r: float = float(cr[1])
 			_paint_crater_splat(Vector3(cp.x, 0.0, cp.y), cr_r, 0.0, 0.0, 3)
-		if not terrain.craters.is_empty():
-			_splat_tex.update(_splat_img)
-			_dirty = false
+
+	# Pre-stamp realistic armored/supply vehicle parallel track trails across approaches (Defilade war wear)
+	if terrain.layout.has("settlements") and not (terrain.layout["settlements"] as Array).is_empty():
+		var rng_t := RandomNumberGenerator.new()
+		rng_t.seed = int(terrain.layout.get("seed", 1941)) ^ 0x51A9
+		for s in terrain.layout["settlements"]:
+			var sc: Vector2 = s["center"]
+			var ang := rng_t.randf_range(0.0, TAU)
+			var dir := Vector2(cos(ang), sin(ang))
+			var p0 := sc + dir * 24.0
+			for step_i in range(18):
+				var pa := p0 + dir * float(step_i) * 4.0
+				var pb := pa + dir * 4.2
+				if absf(pb.x) < _half - 12.0 and absf(pb.y) < _half - 12.0:
+					stamp_track(Vector3(pa.x, 0.0, pa.y), Vector3(dir.x, 0.0, dir.y), 1.15, 0.72)
+	_splat_tex.update(_splat_img)
+	_dirty = false
 
 
 func _process(delta: float) -> void:

@@ -182,82 +182,170 @@ func build_visuals(parent: Node3D) -> void:
 	if points.size() < 2:
 		return
 
-	# 1. Animated water ribbon mesh following the river spline
+	# 1. Unified smooth C-infinity Fresnel water ribbon (8-strip subdivided, continuous node tangents — ZERO cracks!)
+	var perps: Array = []
+	for i in range(points.size()):
+		var p_prev: Vector2 = points[maxi(0, i - 1)]
+		var p_next: Vector2 = points[mini(points.size() - 1, i + 1)]
+		var tan := (p_next - p_prev).normalized()
+		if tan.length_squared() < 0.001:
+			tan = Vector2(0.0, 1.0)
+		perps.append(Vector2(-tan.y, tan.x))
+
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const U_STEPS := 8
 	var v_accum := 0.0
+	var full_hw := half_width + 1.6
 	for i in range(points.size() - 1):
 		var a := points[i]
 		var b := points[i + 1]
-		var seg := b - a
-		var slen := seg.length()
+		var slen := a.distance_to(b)
 		if slen < 0.1:
 			continue
-		var perp := Vector2(-seg.y, seg.x).normalized() * (half_width + 1.1)
-		var p0 := Vector3(a.x - perp.x, water_y, a.y - perp.y)
-		var p1 := Vector3(a.x + perp.x, water_y, a.y + perp.y)
-		var p2 := Vector3(b.x + perp.x, water_y, b.y + perp.y)
-		var p3 := Vector3(b.x - perp.x, water_y, b.y - perp.y)
-		var v0 := v_accum * 0.1
-		var v1 := (v_accum + slen) * 0.1
-		st.set_normal(Vector3.UP)
-		st.set_uv(Vector2(0, v0)); st.add_vertex(p0)
-		st.set_uv(Vector2(1, v0)); st.add_vertex(p1)
-		st.set_uv(Vector2(1, v1)); st.add_vertex(p2)
-		st.set_uv(Vector2(0, v0)); st.add_vertex(p0)
-		st.set_uv(Vector2(1, v1)); st.add_vertex(p2)
-		st.set_uv(Vector2(0, v1)); st.add_vertex(p3)
+		var pa: Vector2 = perps[i]
+		var pb: Vector2 = perps[i + 1]
+		var v_steps := maxi(1, int(ceilf(slen / 4.0)))
+		for iv in range(v_steps):
+			var tv0 := float(iv) / float(v_steps)
+			var tv1 := float(iv + 1) / float(v_steps)
+			var c0 := a.lerp(b, tv0)
+			var c1 := a.lerp(b, tv1)
+			var pr0 := pa.lerp(pb, tv0).normalized()
+			var pr1 := pa.lerp(pb, tv1).normalized()
+			var vv0 := (v_accum + slen * tv0) * 0.08
+			var vv1 := (v_accum + slen * tv1) * 0.08
+			for iu in range(U_STEPS):
+				var u0 := float(iu) / float(U_STEPS)
+				var u1 := float(iu + 1) / float(U_STEPS)
+				var s0 := (u0 * 2.0 - 1.0) * full_hw
+				var s1 := (u1 * 2.0 - 1.0) * full_hw
+				var q0 := Vector3(c0.x + pr0.x * s0, water_y, c0.y + pr0.y * s0)
+				var q1 := Vector3(c0.x + pr0.x * s1, water_y, c0.y + pr0.y * s1)
+				var q2 := Vector3(c1.x + pr1.x * s1, water_y, c1.y + pr1.y * s1)
+				var q3 := Vector3(c1.x + pr1.x * s0, water_y, c1.y + pr1.y * s0)
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(u0, vv0)); st.add_vertex(q0)
+				st.set_uv(Vector2(u1, vv0)); st.add_vertex(q1)
+				st.set_uv(Vector2(u1, vv1)); st.add_vertex(q2)
+				st.set_uv(Vector2(u0, vv0)); st.add_vertex(q0)
+				st.set_uv(Vector2(u1, vv1)); st.add_vertex(q2)
+				st.set_uv(Vector2(u0, vv1)); st.add_vertex(q3)
 		v_accum += slen
 
 	var water_mi := MeshInstance3D.new()
 	water_mi.mesh = st.commit()
 	var sh := Shader.new()
-	sh.code = WATER_SHADER
+	sh.code = WaterBody.EASTERN_WATER_SHADER
 	var wmat := ShaderMaterial.new()
 	wmat.shader = sh
 	water_mi.material_override = wmat
 	water_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water_mi)
 
-	# 2. Timber/stone bridges aligned to road crossings (deck + piers + guardrails)
-	var deck_mat := MaterialLibrary.get_triplanar_material("log_wood", Color(0.76, 0.70, 0.60), 0.55)
-	var pier_mat := MaterialLibrary.get_triplanar_material("brick", Color(0.68, 0.65, 0.62), 0.55)
-	var rail_mat := MaterialLibrary.get_triplanar_material("fence_wood", Color(0.72, 0.66, 0.56), 0.7)
+	# 2. Detailed timber & stone bridges (plank deck, wheel runners, open post-and-rail parapet, piers & abutments)
+	var deck_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.92, 0.85, 0.75), 0.45)
+	var pier_mat := MaterialLibrary.get_triplanar_material("concrete", Color(0.84, 0.82, 0.78), 0.38)
+	var rail_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.70, 0.62, 0.52), 0.65)
+	var sb_mat := MaterialLibrary.get_triplanar_material("sandbag", Color(0.76, 0.70, 0.56), 0.85)
 	for br in bridges:
 		var bp: Vector2 = br["pos"]
 		var bdir: Vector2 = br["dir"]
 		var hw: float = float(br["half_w"])
 		var hl: float = float(br["half_l"])
+		var w := hw * 2.0
+		var l := hl * 2.0
 		var holder := Node3D.new()
-		holder.position = Vector3(bp.x, water_y + 0.65, bp.y)
+		holder.position = Vector3(bp.x, water_y + 0.75, bp.y)
 		holder.rotation.y = atan2(-bdir.x, -bdir.y)
 		add_child(holder)
-		# Main bridge deck
+
+		# Plank deck + raised timber wheel runners
 		var deck := MeshInstance3D.new()
 		var dbm := BoxMesh.new()
-		dbm.size = Vector3(hw * 2.0, 0.28, hl * 2.0)
+		dbm.size = Vector3(w, 0.24, l)
 		deck.mesh = dbm
 		deck.material_override = deck_mat
 		holder.add_child(deck)
-		# Guardrails on both sides
-		for sx in [-hw + 0.14, hw - 0.14]:
-			var rail := MeshInstance3D.new()
+		for rx in [-w * 0.24, w * 0.24]:
+			var rn := MeshInstance3D.new()
 			var rbm := BoxMesh.new()
-			rbm.size = Vector3(0.22, 0.72, hl * 2.0)
-			rail.mesh = rbm
-			rail.material_override = rail_mat
-			rail.position = Vector3(sx, 0.45, 0.0)
-			holder.add_child(rail)
+			rbm.size = Vector3(w * 0.24, 0.06, l + 0.3)
+			rn.mesh = rbm
+			rn.material_override = rail_mat
+			rn.position = Vector3(rx, 0.14, 0.0)
+			holder.add_child(rn)
+
+		# Approach ramps + stone abutments
+		for end_s in [-1.0, 1.0]:
+			var ramp := MeshInstance3D.new()
+			var rmp := BoxMesh.new()
+			rmp.size = Vector3(w, 0.24, 3.6)
+			ramp.mesh = rmp
+			ramp.material_override = deck_mat
+			ramp.position = Vector3(0.0, -0.20, float(end_s) * (hl + 1.6))
+			ramp.rotation.x = float(end_s) * 0.13
+			holder.add_child(ramp)
+			var abut := MeshInstance3D.new()
+			var abm := BoxMesh.new()
+			abm.size = Vector3(w + 0.8, 2.6, 2.2)
+			abut.mesh = abm
+			abut.material_override = pier_mat
+			abut.position = Vector3(0.0, -1.45, float(end_s) * (hl + 0.6))
+			holder.add_child(abut)
+
+		# Open post-and-rail wooden parapet
+		var n_posts := maxi(4, int(roundf(l / 2.6)) + 1)
+		for sx in [-hw + 0.16, hw - 0.16]:
+			var curb := MeshInstance3D.new()
+			var cbm := BoxMesh.new()
+			cbm.size = Vector3(0.22, 0.20, l + 0.4)
+			curb.mesh = cbm
+			curb.material_override = rail_mat
+			curb.position = Vector3(sx, 0.20, 0.0)
+			holder.add_child(curb)
+			for ry in [0.56, 0.94]:
+				var hr := MeshInstance3D.new()
+				var hbm := BoxMesh.new()
+				hbm.size = Vector3(0.14, 0.12, l + 0.4)
+				hr.mesh = hbm
+				hr.material_override = rail_mat
+				hr.position = Vector3(sx, ry, 0.0)
+				holder.add_child(hr)
+			for ip in range(n_posts):
+				var pz := lerpf(-hl * 0.96, hl * 0.96, float(ip) / float(maxi(1, n_posts - 1)))
+				var post := MeshInstance3D.new()
+				var pbm2 := BoxMesh.new()
+				pbm2.size = Vector3(0.18, 1.02, 0.18)
+				post.mesh = pbm2
+				post.material_override = rail_mat
+				post.position = Vector3(sx, 0.50, pz)
+				holder.add_child(post)
+
 		# Support piers resting in riverbed
 		for pz in [-hl * 0.55, 0.0, hl * 0.55]:
 			for px in [-hw * 0.72, hw * 0.72]:
 				var pier := MeshInstance3D.new()
 				var pbm := BoxMesh.new()
-				pbm.size = Vector3(0.65, 2.6, 0.65)
+				pbm.size = Vector3(0.72, 3.0, 0.72)
 				pier.mesh = pbm
 				pier.material_override = pier_mat
-				pier.position = Vector3(px, -1.35, pz)
+				pier.position = Vector3(px, -1.65, pz)
 				holder.add_child(pier)
+
+		# Defensive sandbag emplacements flanking both bridgeheads (war atmosphere!)
+		for end_s in [-1.0, 1.0]:
+			for side_s in [-1.0, 1.0]:
+				var sb_pos := Vector3(float(side_s) * (hw + 2.8), -0.15, float(end_s) * (hl + 4.8))
+				for row in range(2):
+					var bag := MeshInstance3D.new()
+					var sbm := BoxMesh.new()
+					sbm.size = Vector3(2.8, 0.42, 0.65)
+					bag.mesh = sbm
+					bag.material_override = sb_mat
+					bag.position = sb_pos + Vector3(0.0, float(row) * 0.36, 0.0)
+					bag.rotation.y = float(side_s) * 0.25
+					holder.add_child(bag)
 
 	# 3. Shallow rocky ford markers (light gravel bed visible beneath shallow water)
 	var ford_mat := MaterialLibrary.get_triplanar_material("ruin_stucco", Color(0.72, 0.68, 0.58), 0.75)

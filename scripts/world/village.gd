@@ -34,11 +34,14 @@ func build(parent: Node3D, nav_grid, ground) -> void:
 	_rng.seed = 1941
 	base_y = 0.0
 	if str(terrain.layout.get("kind", "")) == "generated":
-		# The generated maps bring their own buildings (Structures); here only the
-		# woods, the fields and the telegraph line.
+		# The generated maps bring their own buildings (Structures); here we add 3D road ribbons,
+		# woods, hedgerows, fields and ambient war smoke.
 		_rng.seed = int(terrain.layout.get("seed", 1941))
+		var rr := RoadRibbon.new()
+		rr.build(root, terrain)
 		_outskirts()
 		_sunflowers()
+		_war_atmosphere_smoke()
 		return
 	# Coherent rural village houses (bright weathered plaster, terracotta/slate roofs, chimneys,
 	# wooden door/window trim & fenced yards — ZERO orphan walls, stray brick cubes or dark poles!)
@@ -249,7 +252,7 @@ func _outskirts() -> void:
 				z0 += spacing
 			x0 += spacing
 
-	# Dense Defilade-style Autumn Hedgerows along agricultural parcel borders
+	# Dense Defilade-style Continuous Autumn Hedgerow Walls along agricultural parcel borders
 	if terrain.layout.has("parcels"):
 		for pc in terrain.layout["parcels"]:
 			var fences_arr: Array = pc.get("fences", [])
@@ -257,20 +260,20 @@ func _outskirts() -> void:
 				var fa: Vector2 = fseg[0]
 				var fb: Vector2 = fseg[1]
 				var flen := fa.distance_to(fb)
-				var cnt := maxi(2, int(roundf(flen / 4.2)))
+				var cnt := maxi(3, int(roundf(flen / 2.2)))
 				for hi in range(cnt):
-					var ht := (float(hi) + _rng.randf_range(0.15, 0.85)) / float(cnt)
-					var hp := fa.lerp(fb, ht) + Vector2(_rng.randf_range(-0.9, 0.9), _rng.randf_range(-0.9, 0.9))
+					var ht := (float(hi) + _rng.randf_range(0.10, 0.90)) / float(cnt)
+					var hp := fa.lerp(fb, ht) + Vector2(_rng.randf_range(-0.6, 0.6), _rng.randf_range(-0.6, 0.6))
 					if absf(hp.x) > terrain.HALF - 8.0 or absf(hp.y) > terrain.HALF - 8.0:
 						continue
 					if terrain.road_net != null and terrain.road_net.road_weight(hp.x, hp.y) > 0.12:
 						continue
 					_at(hp.x, hp.y)
-					var sc_h := _rng.randf_range(1.25, 1.95)
-					var bh := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc_h, sc_h * _rng.randf_range(0.85, 1.18), sc_h))
+					var sc_h := _rng.randf_range(0.74, 1.22)
+					var bh := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc_h * 1.12, sc_h * _rng.randf_range(0.68, 1.10), sc_h * 1.12))
 					tree_placements.append({
-						"xf": Transform3D(bh, Vector3(hp.x, base_y, hp.y)),
-						"species": "broadleaf_slim" if _rng.randf() < 0.65 else "broadleaf_wide",
+						"xf": Transform3D(bh, Vector3(hp.x, base_y - 0.22, hp.y)),
+						"species": "broadleaf_wide" if _rng.randf() < 0.55 else "broadleaf_slim",
 						"color": palette[_rng.randi_range(0, palette.size() - 1)],
 					})
 
@@ -413,3 +416,48 @@ func _sunflowers() -> void:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.visibility_range_end = 250.0
 	root.add_child(mmi)
+
+
+## Rising battlefield smoke columns near river crossings & damaged outskirts (cinematic war atmosphere).
+func _war_atmosphere_smoke() -> void:
+	var smoke_pts: Array = []
+	if terrain.layout.has("river_crossings"):
+		for cr in terrain.layout["river_crossings"]:
+			var cp: Vector2 = cr["pos"]
+			smoke_pts.append(cp + Vector2(18.0, -14.0))
+	if terrain.layout.has("settlements"):
+		var s_arr: Array = terrain.layout["settlements"]
+		for si in range(mini(2, s_arr.size())):
+			var sc: Vector2 = s_arr[si]["center"]
+			smoke_pts.append(sc + Vector2(-22.0, 16.0))
+	if smoke_pts.is_empty():
+		return
+	for sp2 in smoke_pts:
+		var gy: float = terrain.height_at(sp2.x, sp2.y)
+		var p := CPUParticles3D.new()
+		p.position = Vector3(sp2.x, gy + 0.4, sp2.y)
+		p.amount = 26
+		p.lifetime = 6.5
+		p.preprocess = 4.5
+		p.explosiveness = 0.0
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		p.emission_sphere_radius = 1.2
+		p.direction = Vector3(0.45, 1.0, 0.25).normalized()
+		p.spread = 16.0
+		p.gravity = Vector3(0.6, 0.35, 0.25)
+		p.initial_velocity_min = 1.8
+		p.initial_velocity_max = 3.2
+		p.scale_amount_min = 1.8
+		p.scale_amount_max = 5.4
+		var qm := QuadMesh.new()
+		qm.size = Vector2(1.4, 1.4)
+		var sm := StandardMaterial3D.new()
+		sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.albedo_color = Color(0.14, 0.13, 0.12, 0.36)
+		if ResourceLoader.exists("res://assets/textures/vfx/smoke_puff.png"):
+			sm.albedo_texture = load("res://assets/textures/vfx/smoke_puff.png")
+		qm.material = sm
+		p.mesh = qm
+		root.add_child(p)
