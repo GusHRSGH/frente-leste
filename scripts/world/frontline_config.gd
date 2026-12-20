@@ -24,11 +24,11 @@ extends Resource
 @export var frontline_threshold := 0.16      # |F| < threshold stays 100% clean no-man's-land
 @export var terrain_warp_strength := 0.14    # low-freq Simplex + relief organic front curvature
 
-# --- 5. Rendering Visuals ---
-@export var blue_color := Color(0.36, 0.62, 0.96)
-@export var red_color := Color(0.92, 0.44, 0.26)
-@export var tint_alpha := 0.18               # 14%..22% translucent territory interior
-@export var border_px := 2.2                 # constant screen-space border thickness via fwidth()
+# --- 5. Rendering Visuals (vivid tactical colors, unaffected by distance fog) ---
+@export var blue_color := Color(0.118, 0.420, 1.0)    # #1E6BFF vibrant allied blue
+@export var red_color := Color(0.900, 0.145, 0.145)   # #E52525 vivid enemy red
+@export var tint_alpha := 0.30                        # 0.26..0.34 clear translucent fill
+@export var border_px := 2.6                          # crisp luminous outer border
 
 
 static func default_config() -> FrontlineConfig:

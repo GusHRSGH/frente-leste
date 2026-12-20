@@ -138,9 +138,15 @@ func wall_line(b: Building, along_x: bool, fixed: float, s0: float, s1: float, b
 		if o["top"] < h:
 			lintel = _wall_piece(b, along_x, fixed, o["a"], o["b"], base, o["top"], h, t, kind, col, out, style, counts, "none")
 		if o["type"] == "window":
-			_window_decor(b, along_x, fixed, (o["a"] + o["b"]) * 0.5, o["b"] - o["a"], base, o["bot"], o["top"], t, out, trim, sill if sill >= 0 else lintel)
+			var wdeps: Array = []
+			if sill >= 0:
+				wdeps.append(sill)
+			if lintel >= 0:
+				wdeps.append(lintel)
+			_window_decor(b, along_x, fixed, (o["a"] + o["b"]) * 0.5, o["b"] - o["a"], base, o["bot"], o["top"], t, out, trim, sill if sill >= 0 else lintel, wdeps)
 		elif o["type"] == "door":
-			_door_decor(b, along_x, fixed, (o["a"] + o["b"]) * 0.5, o["b"] - o["a"], base, o["top"], t, out, trim, lintel)
+			var ddeps: Array = [lintel] if lintel >= 0 else []
+			_door_decor(b, along_x, fixed, (o["a"] + o["b"]) * 0.5, o["b"] - o["a"], base, o["top"], t, out, trim, lintel, ddeps)
 		cur = o["b"]
 	if cur < s1:
 		_solid_run(b, along_x, fixed, cur, s1, base, 0.0, h, t, kind, col, out, style, counts, seg)
@@ -238,7 +244,8 @@ func _sz(along_x: bool, along: float, h: float, depth: float) -> Vector3:
 
 
 ## Carved frame, cross bars and open painted shutters (outside), plain frame inside.
-func _window_decor(b: Building, ax: bool, fixed: float, mid: float, w: float, base: float, bot: float, top: float, t: float, out: float, trim: Color, piece: int) -> void:
+## Tied to BOTH sill & lintel via `deps` so frames/bars NEVER float when upper wall or roof collapses!
+func _window_decor(b: Building, ax: bool, fixed: float, mid: float, w: float, base: float, bot: float, top: float, t: float, out: float, trim: Color, piece: int, deps: Array = []) -> void:
 	var y0 := base + bot
 	var y1 := base + top
 	var hh := y1 - y0
@@ -269,23 +276,29 @@ func _window_decor(b: Building, ax: bool, fixed: float, mid: float, w: float, ba
 		var oc: Vector3 = o[0]
 		var os: Vector3 = o[1]
 		var ocol: Color = o[2]
-		b.add_box_op(oc, os, ocol, piece, 0.0, 0)
+		b.add_op(func(g): g.box_at(oc, os, ocol, 0.0), piece, 0, "main", deps)
 
 
-func _door_decor(b: Building, ax: bool, fixed: float, mid: float, w: float, base: float, top: float, t: float, out: float, trim: Color, piece: int) -> void:
+func _door_decor(b: Building, ax: bool, fixed: float, mid: float, w: float, base: float, top: float, t: float, out: float, trim: Color, piece: int, deps: Array = []) -> void:
 	var face := t * 0.5 + 0.03
 	var fw := 0.1
 	var hh := top
 	for side: float in [1.0, -1.0]:
 		var n := face * side
-		b.add_box_op(_w(ax, fixed, mid - w * 0.5 - fw * 0.5, base + hh * 0.5, n, out), _sz(ax, fw, hh, 0.06), trim if side > 0.0 else WOOD, piece, 0.0, 0)
-		b.add_box_op(_w(ax, fixed, mid + w * 0.5 + fw * 0.5, base + hh * 0.5, n, out), _sz(ax, fw, hh, 0.06), trim if side > 0.0 else WOOD, piece, 0.0, 0)
-		b.add_box_op(_w(ax, fixed, mid, base + hh + fw * 0.5, n, out), _sz(ax, w + fw * 2.0, fw, 0.06), trim if side > 0.0 else WOOD, piece, 0.0, 0)
+		var c_side := trim if side > 0.0 else WOOD
+		var p1 := _w(ax, fixed, mid - w * 0.5 - fw * 0.5, base + hh * 0.5, n, out)
+		var s1 := _sz(ax, fw, hh, 0.06)
+		var p2 := _w(ax, fixed, mid + w * 0.5 + fw * 0.5, base + hh * 0.5, n, out)
+		var p3 := _w(ax, fixed, mid, base + hh + fw * 0.5, n, out)
+		var s3 := _sz(ax, w + fw * 2.0, fw, 0.06)
+		b.add_op(func(g): g.box_at(p1, s1, c_side, 0.0), piece, 0, "main", deps)
+		b.add_op(func(g): g.box_at(p2, s1, c_side, 0.0), piece, 0, "main", deps)
+		b.add_op(func(g): g.box_at(p3, s3, c_side, 0.0), piece, 0, "main", deps)
 	# The door leaf, swung open inwards against the wall.
 	var hinge := mid - w * 0.5
 	var leaf_c := _w(ax, fixed, hinge + 0.04, base + hh * 0.48, -(t * 0.5 + w * 0.5), out)
 	var leaf_s := Vector3(0.05, hh * 0.95, w) if ax else Vector3(w, hh * 0.95, 0.05)
-	b.add_box_op(leaf_c, leaf_s, WOOD_DARK, piece, 0.1, 0)
+	b.add_op(func(g): g.box_at(leaf_c, leaf_s, WOOD_DARK, 0.1), piece, 0, "main", deps)
 	# A step in front of the door.
 	b.add_box_op(_w(ax, fixed, mid, base + 0.06, t * 0.5 + 0.35, out), _sz(ax, w + 0.3, 0.12, 0.6), Color(0.4, 0.38, 0.35), -1, 0.0, 0)
 

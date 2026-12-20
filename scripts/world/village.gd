@@ -258,27 +258,24 @@ func _outskirts() -> void:
 			x0 += spacing
 	for i in range(tree_meshes.size()):
 		FoliageLib.spawn_multimesh(root, tree_meshes[i], tree_buckets[i], true, 480.0)
-	# Wheat: knee-to-waist high, hides men who crouch or lie in it (no protection).
-	var tuft := BoxMesh.new()
-	tuft.size = Vector3(0.7, 0.95, 0.7)
-	var tuft_mat := StandardMaterial3D.new()
-	tuft_mat.albedo_color = Color(0.55, 0.47, 0.22)
-	tuft_mat.roughness = 1.0
-	tuft.material = tuft_mat
+	# Wheat: dense golden Alpha Cutout wheat stalks (or external assets/models/crops/wheat_*.glb)
+	var wheat_asset := VegetationAssetLoader.get_wheat_asset(false, false)
 	var xforms: Array[Transform3D] = []
 	for r in terrain.FIELDS:
 		var x1: float = r.position.x
 		while x1 < r.end.x:
 			var z1: float = r.position.y
 			while z1 < r.end.y:
-				var x := x1 + _rng.randf_range(-0.4, 0.4)
-				var z := z1 + _rng.randf_range(-0.4, 0.4)
-				if terrain.zone_at(x, z) == "field":
-					var hh := _rng.randf_range(0.75, 1.05)
-					var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(1.0, hh, 1.0))
-					xforms.append(Transform3D(b, Vector3(x, terrain.height_at(x, z) + 0.45 * hh, z)))
-				z1 += 1.4
-			x1 += 1.4
+				var x := x1 + _rng.randf_range(-0.35, 0.35)
+				var z := z1 + _rng.randf_range(-0.35, 0.35)
+				if terrain.zone_at(x, z) == "field" and not _near_any_flat(x, z):
+					var hh := _rng.randf_range(0.78, 1.12)
+					var tilt_x := _rng.randf_range(-0.08, 0.08)
+					var tilt_z := _rng.randf_range(-0.08, 0.08)
+					var b := Basis.from_euler(Vector3(tilt_x, _rng.randf() * TAU, tilt_z)).scaled(Vector3(1.05, hh, 1.05))
+					xforms.append(Transform3D(b, Vector3(x, terrain.height_at(x, z) - 0.03, z)))
+				z1 += 1.15
+			x1 += 1.15
 		# A few haystacks: real (if soft) cover in open fields.
 		for i in range(4):
 			var hx := floorf(_rng.randf_range(r.position.x + 6.0, r.end.x - 6.0)) + 0.5
@@ -289,16 +286,17 @@ func _outskirts() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = tuft
+	mm.mesh = wheat_asset["mesh"]
 	mm.instance_count = xforms.size()
 	for i in range(xforms.size()):
 		mm.set_instance_transform(i, xforms[i])
-		mm.set_instance_color(i, Color(0.55, 0.47, 0.22).lerp(Color(0.62, 0.55, 0.28), _rng.randf()))
+		mm.set_instance_color(i, Color(0.92, 0.88, 0.72).lerp(Color(1.0, 0.94, 0.78), _rng.randf()))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	# The wheat waves in the wind (visual only).
-	mmi.material_override = Scenery.new().sway_material(0.22, 0.475, false)
+	if wheat_asset["material"] != null:
+		mmi.material_override = wheat_asset["material"]
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = 260.0
 	root.add_child(mmi)
 	# Burnt-out vehicles and telegraph poles along the road.
 	for w in terrain.layout["wrecks"]:
@@ -316,24 +314,19 @@ func _outskirts() -> void:
 	base_y = 0.0
 
 
-## Sunflowers: taller than a man, heads turned east. They hide anyone who is not standing.
+func _near_any_flat(x: float, z: float) -> bool:
+	var pt := Vector2(x, z)
+	for f in terrain.FLATS:
+		if pt.distance_to(f[0]) < float(f[1]) * 0.65:
+			return true
+	return false
+
+
+## Sunflowers: realistic Alpha Cutout stalks, broad leaves & sun-facing heads (or external sunflower_*.glb).
 func _sunflowers() -> void:
 	if terrain.TALL.is_empty():
 		return
-	var g := Geo.new()
-	var stem := Color(0.3, 0.38, 0.16)
-	g.cyl(Vector3.ZERO, 0.03, 1.0, stem, 4, 0.02)
-	for k in range(3):
-		var y := 0.3 + k * 0.22
-		var a := k * 2.1
-		var d := Vector3(cos(a), 0.0, sin(a))
-		var side := d.cross(Vector3.UP) * 0.12
-		g.quad_o(Vector3(0, y, 0), Vector3(0, y, 0) + d * 0.32 + side + Vector3(0, 0.05, 0), Vector3(0, y, 0) + d * 0.42 + Vector3(0, -0.04, 0), Vector3(0, y, 0) + d * 0.3 - side, Vector3.UP, Color(0.26, 0.36, 0.13))
-	var head := Vector3(0.08, 1.02, 0.0)
-	var face := Basis(Vector3(0, 0, 1), -PI * 0.5 + 0.35)  # tilted, facing +x (east)
-	g.cyl(head - face * Vector3(0, 0.02, 0), 0.2, 0.05, Color(0.85, 0.66, 0.12), 9, -1.0, face)
-	g.cyl(head, 0.11, 0.06, Color(0.24, 0.16, 0.08), 8, -1.0, face)
-	var mesh := g.to_mesh()
+	var sf_asset := VegetationAssetLoader.get_sunflower_asset(false, false)
 	var xforms: Array[Transform3D] = []
 	var cols: Array[Color] = []
 	for r in terrain.TALL:
@@ -343,24 +336,27 @@ func _sunflowers() -> void:
 			while z1 < r.end.y:
 				var x := x1 + _rng.randf_range(-0.3, 0.3)
 				var z := z1 + _rng.randf_range(-0.3, 0.3)
-				if terrain.zone_at(x, z) == "tall":
-					var hh := _rng.randf_range(1.5, 2.1)
-					var b := Basis(Vector3.UP, _rng.randf_range(-0.35, 0.35)).scaled(Vector3(hh, hh, hh))
-					xforms.append(Transform3D(b, Vector3(x, terrain.height_at(x, z) - 0.05, z)))
-					cols.append(Color(1, 1, 1).darkened(_rng.randf() * 0.2))
-				z1 += 0.85
-			x1 += 0.85
+				if terrain.zone_at(x, z) == "tall" and not _near_any_flat(x, z):
+					var hh := _rng.randf_range(1.45, 2.05) * WorldMetrics.TREE_SCALE * 1.25
+					var b := Basis(Vector3.UP, _rng.randf_range(-0.28, 0.28)).scaled(Vector3(hh, hh, hh))
+					xforms.append(Transform3D(b, Vector3(x, terrain.height_at(x, z) - 0.04, z)))
+					cols.append(Color(0.96, 0.94, 0.88).darkened(_rng.randf() * 0.14))
+				z1 += 0.90
+			x1 += 0.90
+	if xforms.is_empty():
+		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = mesh
+	mm.mesh = sf_asset["mesh"]
 	mm.instance_count = xforms.size()
 	for i in range(xforms.size()):
 		mm.set_instance_transform(i, xforms[i])
 		mm.set_instance_color(i, cols[i])
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	mmi.material_override = Scenery.new().sway_material(0.06, 0.0, false)
+	if sf_asset["material"] != null:
+		mmi.material_override = sf_asset["material"]
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = 260.0
+	mmi.visibility_range_end = 250.0
 	root.add_child(mmi)

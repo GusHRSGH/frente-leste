@@ -9,15 +9,15 @@ extends MeshInstance3D
 
 const FRONTLINE_SHADER := """
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, fog_disabled;
 
 uniform sampler2D influence_tex : filter_linear, repeat_disable;
 uniform float threshold = 0.16;
-uniform float tint_alpha = 0.18;
+uniform float tint_alpha = 0.30;
 uniform float zoom_fade = 1.0;
-uniform float border_px = 2.2;
-uniform vec3 col_blue = vec3(0.36, 0.62, 0.96);
-uniform vec3 col_red = vec3(0.92, 0.44, 0.26);
+uniform float border_px = 2.6;
+uniform vec3 col_blue = vec3(0.118, 0.420, 1.0);
+uniform vec3 col_red = vec3(0.900, 0.145, 0.145);
 
 void fragment() {
 	vec2 sg = texture(influence_tex, UV).rg;
@@ -34,19 +34,20 @@ void fragment() {
 	}
 
 	vec3 side_col = (val >= 0.0) ? col_blue : col_red;
-	float pulse = 1.0 + contested * 0.30 * sin(TIME * 5.0);
+	vec3 rim_col = (val >= 0.0) ? vec3(0.68, 0.92, 1.0) : vec3(1.0, 0.72, 0.70);
+	float pulse = 1.0 + contested * 0.28 * sin(TIME * 5.0);
 
-	// 1. Translucent interior tint (~18%) without washing out terrain textures
+	// 1. Vivid translucent interior tint (~30%) unaffected by scene fog
 	float inside = smoothstep(-fw, fw * 1.4, d);
 	// 2. Concentrated inner colored glow right along the frontline edge
 	float inner_glow = exp(-max(d, 0.0) / max(fw * 14.0, 0.042)) * inside;
-	// 3. Crisp constant-pixel-width luminous white outer line
+	// 3. Crisp luminous colored/white outer border line
 	float line_w = fw * border_px;
-	float white_line = 1.0 - smoothstep(line_w * 0.35, line_w * 1.15, abs(d));
+	float edge_line = 1.0 - smoothstep(line_w * 0.30, line_w * 1.10, abs(d));
 
-	vec3 rgb = mix(side_col, vec3(0.97, 0.98, 1.0), white_line * 0.88);
-	float a = inside * (tint_alpha + inner_glow * 0.26) + white_line * 0.88;
-	a = clamp(a * pulse * zoom_fade, 0.0, 0.95);
+	vec3 rgb = mix(side_col * 1.15, mix(rim_col, vec3(1.0), 0.55), edge_line * 0.92);
+	float a = inside * (tint_alpha + inner_glow * 0.30) + edge_line * 0.94;
+	a = clamp(a * pulse * zoom_fade, 0.0, 0.96);
 
 	ALBEDO = rgb;
 	ALPHA = a;

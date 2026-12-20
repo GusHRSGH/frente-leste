@@ -159,14 +159,14 @@ func dress(camera_rig: Node3D, terrain_mat: Material) -> void:
 		terrain_mat.metallic_specular = 0.6
 	rain = CPUParticles3D.new()
 	var drop := BoxMesh.new()
-	drop.size = Vector3(0.02, 0.7, 0.02)
+	drop.size = Vector3(0.008, 0.36, 0.008)
 	rain.mesh = drop
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.70, 0.75, 0.82, 0.28)
+	m.albedo_color = Color(0.70, 0.75, 0.82, 0.16)
 	rain.material_override = m
-	rain.amount = 2600
+	rain.amount = 1400
 	rain.lifetime = 1.4
 	rain.preprocess = 1.4
 	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -200,6 +200,8 @@ func _process(delta: float) -> void:
 			_lift_logged = true
 			battle.log_event("The morning mist is lifting")
 	if rain != null:
+		# Hide rain streaks while paused so white vertical lines never freeze in mid-air
+		rain.visible = not get_tree().paused
 		# Keep the rain over what the camera looks at, at any zoom.
 		var cam: Camera3D = get_viewport().get_camera_3d()
 		if cam != null:

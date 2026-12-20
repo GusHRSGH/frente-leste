@@ -59,6 +59,14 @@ func build(def: Dictionary, faction: Dictionary, number: int) -> void:
 	_black = _mat(Color(0.03, 0.03, 0.03))
 	_metal = _mat(_c.darkened(0.05))
 	var kind: String = def.get("model", "pz38t")
+	var ext := TankModelLoader.try_load_external(self, def, kind)
+	if not ext.is_empty():
+		body = ext["hull"]
+		turret = ext["turret"]
+		gun = ext["gun"]
+		hatch = ext["hatch"]
+		wheels = ext["wheels"]
+		return
 	if WeaponMesh.detail() >= 2 and def.has("gear") and ResourceLoader.exists(HQ_DIR + kind + ".glb"):
 		_build_hq(def, faction, number, kind)
 		return

@@ -101,9 +101,10 @@ func add_piece(c: Vector3, s: Vector3, piece_kind: String, opts := {}) -> int:
 
 
 ## Draw something. fn(geo) adds the geometry; piece: the piece it belongs to (-1: always);
-## lod: 0 close only, 1 close and far, 2 far only; layer "main" or "roof".
-func add_op(fn: Callable, piece := -1, lod := 0, layer := "main") -> void:
-	ops.append({"fn": fn, "piece": piece, "lod": lod, "layer": layer})
+## lod: 0 close only, 1 close and far, 2 far only; layer "main" or "roof";
+## deps: optional Array of piece indices that MUST ALL be alive (prevents floating windows/frames!).
+func add_op(fn: Callable, piece := -1, lod := 0, layer := "main", deps: Array = []) -> void:
+	ops.append({"fn": fn, "piece": piece, "lod": lod, "layer": layer, "deps": deps})
 	dirty = true
 
 
@@ -113,7 +114,21 @@ func add_box_op(c: Vector3, s: Vector3, col: Color, piece := -1, grime := 0.0, l
 
 
 func piece_alive(i: int) -> bool:
-	return i < 0 or bool(pieces[i]["alive"])
+	return i < 0 or (i < pieces.size() and bool(pieces[i]["alive"]))
+
+
+func _op_alive(op: Dictionary) -> bool:
+	if not piece_alive(int(op["piece"])):
+		return false
+	var deps: Array = op.get("deps", [])
+	if not deps.is_empty():
+		if roof_gone:
+			return false
+		for d in deps:
+			var di := int(d)
+			if di >= 0 and not piece_alive(di):
+				return false
+	return true
 
 
 func rebuild() -> void:
@@ -127,7 +142,7 @@ func rebuild() -> void:
 		var t := 1.0 - soot * 0.6
 		g.tint = Color(t, t * 0.97, t * 0.94)
 	for op in ops:
-		if not piece_alive(int(op["piece"])):
+		if not _op_alive(op):
 			continue
 		if op["layer"] == "canopy":
 			op["fn"].call(gc)

@@ -45,13 +45,16 @@ func sway_material(strength: float, base: float, wet: bool) -> ShaderMaterial:
 
 var H := 150.0
 var K := 1.0  # area relative to the 300 m map
+var _excl: VegetationAssetLoader.ExclusionMask = null
 
 
-func build(parent: Node3D, terrain, weather_preset: int, fx) -> void:
+func build(parent: Node3D, terrain, weather_preset: int, fx, structures = null) -> void:
 	var map_seed := int(terrain.layout.get("seed", 4141))
 	_rng = WorldSeed.new(map_seed).sub("decoration")
 	H = terrain.HALF
 	K = (H / 150.0) * (H / 150.0)
+	_excl = VegetationAssetLoader.ExclusionMask.new()
+	_excl.build_from_world(terrain, structures, 0.65)
 	var root := Node3D.new()
 	root.name = "Scenery"
 	parent.add_child(root)
@@ -103,6 +106,8 @@ func _multimesh(root: Node3D, mesh: Mesh, mat: Material, xforms: Array, colors: 
 
 
 func _open_ground(terrain, x: float, z: float) -> bool:
+	if _excl != null and _excl.is_blocked(x, z):
+		return false
 	if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.2:
 		return false
 	if terrain.zone_map != null:
@@ -120,34 +125,37 @@ func _open_ground(terrain, x: float, z: float) -> bool:
 func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 	var xforms: Array = []
 	var colors: Array = []
-	var dry := Color(0.30, 0.30, 0.14)
-	var green := Color(0.17, 0.24, 0.09)
+	var dry := Color(0.95, 0.90, 0.72)
+	var green := Color(0.78, 0.88, 0.72)
 	if preset == 3:
-		green = Color(0.14, 0.22, 0.09)
-	for i in range(int(24000 * minf(K, 2.5))):
+		green = Color(0.68, 0.80, 0.66)
+	for i in range(int(18000 * minf(K, 2.2))):
 		var x := _rng.randf_range(-H + 2.0, H - 2.0)
 		var z := _rng.randf_range(-H + 2.0, H - 2.0)
-		var zone: String = terrain.zone_at(x, z)
-		if zone == "field":
+		if _excl != null and _excl.is_blocked(x, z):
 			continue
-		if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.22:
+		var zone: String = terrain.zone_at(x, z)
+		if zone == "field" or zone == "tall":
+			continue
+		if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.18:
 			continue
 		if terrain.zone_map != null:
 			var zn: int = terrain.zone_map.zone_at(x, z)
-			if zn == ZoneMap.Zone.ROAD or zn == ZoneMap.Zone.SPAWN or zn == ZoneMap.Zone.TRENCH:
+			if zn == ZoneMap.Zone.ROAD or zn == ZoneMap.Zone.SPAWN or zn == ZoneMap.Zone.TRENCH or zn == ZoneMap.Zone.VILLAGE_CORE:
 				continue
 			if zn == ZoneMap.Zone.OBJECTIVE and _rng.randf() < 0.7:
 				continue
-		elif absf(z) < 4.0:
+		elif absf(z) < 4.5:
 			continue
 		if zone == "wood" and _rng.randf() < 0.35:
 			continue
 		var y: float = terrain.height_at(x, z)
-		var s := _rng.randf_range(0.75, 1.55)
-		var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.85, 1.35), s))
-		xforms.append(Transform3D(b, Vector3(x, y - 0.03, z)))
+		var s := _rng.randf_range(0.65, 1.35) * WorldMetrics.TREE_SCALE
+		var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.80, 1.30), s))
+		xforms.append(Transform3D(b, Vector3(x, y - 0.02, z)))
 		colors.append(green.lerp(dry, _rng.randf() * 0.65))
-	_multimesh(root, _tuft_mesh(0.45), sway_material(0.35 if windy else 0.16, 0.0, wet), xforms, colors, false, 120.0)
+	var grass_asset := VegetationAssetLoader.get_grass_asset(windy, wet)
+	_multimesh(root, grass_asset["mesh"], grass_asset["material"], xforms, colors, false, 115.0)
 
 
 func _flowers(root: Node3D, terrain, preset: int) -> void:

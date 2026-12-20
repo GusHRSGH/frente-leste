@@ -275,7 +275,7 @@ func _ready() -> void:
 	fx = Fx.new()
 	fx.name = "Fx"
 	world_root.add_child(fx)
-	Scenery.new().build(world_root, terrain, weather.preset, fx)
+	Scenery.new().build(world_root, terrain, weather.preset, fx, structures)
 	sound = Sound.new()
 	sound.name = "Sound"
 	world_root.add_child(sound)

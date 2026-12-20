@@ -57,8 +57,36 @@ static var _cached_meshes: Dictionary = {}
 
 
 ## Spawns all organic trees (forests + hedgerow rows) using MultiMeshInstance3D (minimal draw calls).
+## Automatically prefers external .glb trees dropped into res://assets/models/trees/ when present!
 static func populate(parent: Node3D, placements: Array, biome: String) -> void:
 	if placements.is_empty():
+		return
+	var ext_trees := VegetationAssetLoader.get_external_tree_meshes()
+	if not ext_trees.is_empty():
+		var ext_holder := Node3D.new()
+		ext_holder.name = "ExternalTrees"
+		parent.add_child(ext_holder)
+		var buckets: Array = []
+		for _k in range(ext_trees.size()):
+			buckets.append([])
+		for i in range(placements.size()):
+			var xf: Transform3D = placements[i]["xf"]
+			xf.basis = xf.basis.scaled(Vector3.ONE * WorldMetrics.TREE_SCALE)
+			(buckets[i % ext_trees.size()] as Array).append(xf)
+		for k in range(ext_trees.size()):
+			var xfs: Array = buckets[k]
+			if xfs.is_empty():
+				continue
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = ext_trees[k]
+			mm.instance_count = xfs.size()
+			for j in range(xfs.size()):
+				mm.set_instance_transform(j, xfs[j])
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			ext_holder.add_child(mi)
 		return
 	_ensure_assets()
 
