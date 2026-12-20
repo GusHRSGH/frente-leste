@@ -578,87 +578,187 @@ static func _building_blocked(bp: MapBlueprint, wp: Vector2, min_space: float) -
 	return false
 
 
-# ---------------------------------------------------------------- 7. Fields / Bocage
+# ---------------------------------------------------------------- 7. Organic Rural BSP Fields & Bocage
 
 static func _gen_fields(bp: MapBlueprint, rng: MapCode.Mulberry32) -> void:
-	# Create organic agricultural hedgerow grid in open rural land (great tactical infantry cover)
-	var step := bp.size_m * 0.165
-	var ang := rng.range_f(-0.22, 0.22)
-	var ca := cos(ang); var sa := sin(ang)
-	var n := 5
-	for iz in range(-n, n):
-		for ix in range(-n, n):
-			if rng.next_f() < 0.30:
-				continue
-			var p0 := Vector2(float(ix) * step, float(iz) * step)
-			var p1 := p0 + (Vector2(step, 0.0) if rng.next_f() < 0.5 else Vector2(0.0, step))
-			var w0 := Vector2(p0.x * ca - p0.y * sa, p0.x * sa + p0.y * ca)
-			var w1 := Vector2(p1.x * ca - p1.y * sa, p1.x * sa + p1.y * ca)
-			var mid := (w0 + w1) * 0.5
-			if absf(mid.x) > bp.half_m * 0.88 or absf(mid.y) > bp.half_m * 0.88:
-				continue
-			if bp.sample_river(mid.x, mid.y) > 0.08:
-				continue
-			var g := bp.world_to_grid(mid.x, mid.y)
-			if (bp.exclusion_mask[bp.idx(int(round(g.x)), int(round(g.y)))] & (1 | 2 | 4 | 8)) != 0:
-				continue
-			bp.field_hedges.append({"a": w0, "b": w1})
+	var min_side := bp.size_m * StrategicConfig.BSP_MIN_LOT_FRAC
+	var max_side := bp.size_m * StrategicConfig.BSP_MAX_LOT_FRAC
+	var dominant_yaw := rng.range_f(-0.14, 0.14)
+
+	# Recursive BSP over the playable domain (slightly expanded so rotated edges cover corners)
+	var root_rect := Rect2(-bp.half_m * 1.05, -bp.half_m * 1.05, bp.size_m * 1.10, bp.size_m * 1.10)
+	var raw_rects: Array = []
+	_bsp_split(root_rect, min_side, max_side, 0, rng, raw_rects)
+
+	# Regional crop coherence noise (avoids artificial checkerboard)
+	var crop_noise := FastNoiseLite.new()
+	crop_noise.seed = int(rng.next_u32() & 0x7FFFFFFF)
+	crop_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	crop_noise.frequency = 0.0045
+
+	var ca := cos(dominant_yaw); var sa := sin(dominant_yaw)
+	for r: Rect2 in raw_rects:
+		var c := r.get_center()
+		var wc := Vector2(c.x * ca - c.y * sa, c.x * sa + c.y * ca)
+		var nv := (crop_noise.get_noise_2d(wc.x, wc.y) + 1.0) * 0.5
+		var pick_f := clampf(nv * 0.72 + rng.next_f() * 0.28, 0.0, 0.999)
+		var crop := "pasture"
+		if pick_f < 0.34:
+			crop = "pasture"
+		elif pick_f < 0.62:
+			crop = "wheat"
+		elif pick_f < 0.78:
+			crop = "straw"
+		elif pick_f < 0.90:
+			crop = "fallow"
+		else:
+			crop = "plowed"
+		bp.field_lots.append({
+			"rect": r,
+			"yaw": dominant_yaw,
+			"crop": crop,
+			"furrow_along_x": r.size.x >= r.size.y,
+		})
+
+		# Generate hedgerows on top & left borders of each lot with road openings & tactical gaps
+		var edges := [
+			[Vector2(r.position.x, r.position.y), Vector2(r.end.x, r.position.y)],
+			[Vector2(r.position.x, r.position.y), Vector2(r.position.x, r.end.y)],
+		]
+		for ed in edges:
+			var a0: Vector2 = ed[0]; var b0: Vector2 = ed[1]
+			var wa := Vector2(a0.x * ca - a0.y * sa, a0.x * sa + a0.y * ca)
+			var wb := Vector2(b0.x * ca - b0.y * sa, b0.x * sa + b0.y * ca)
+			var length := wa.distance_to(wb)
+			var segs := maxi(2, int(round(length / 26.0)))
+			for si in range(segs):
+				if rng.next_f() < StrategicConfig.HEDGE_GAP_CHANCE:
+					continue  # tactical gap
+				var p0 := wa.lerp(wb, float(si) / float(segs))
+				var p1 := wa.lerp(wb, float(si + 1) / float(segs))
+				var mid := (p0 + p1) * 0.5
+				if absf(mid.x) > bp.half_m * 0.94 or absf(mid.y) > bp.half_m * 0.94:
+					continue
+				if bp.sample_river(mid.x, mid.y) > 0.08:
+					continue
+				var g := bp.world_to_grid(mid.x, mid.y)
+				var ex := bp.exclusion_mask[bp.idx(int(round(g.x)), int(round(g.y)))]
+				# Mandatory opening wherever roads, rivers, urban areas or spawns cross
+				if (ex & (1 | 2 | 4 | 8)) != 0:
+					continue
+				if _near_any_road(bp, mid, StrategicConfig.HEDGE_ROAD_CLEAR_M):
+					continue
+				bp.field_hedges.append({"a": p0, "b": p1})
 
 
-# ---------------------------------------------------------------- 8. Woods Clusters
+static func _bsp_split(r: Rect2, min_s: float, max_s: float, depth: int, rng: MapCode.Mulberry32, out: Array) -> void:
+	var can_x := r.size.x >= min_s * 2.0
+	var can_y := r.size.y >= min_s * 2.0
+	var must_split := r.size.x > max_s or r.size.y > max_s
+	if depth >= 6 or (not can_x and not can_y) or (not must_split and depth >= 3 and rng.next_f() < 0.28):
+		out.append(r)
+		return
+	var split_x := can_x and (not can_y or (r.size.x > r.size.y * 1.15) or (r.size.y <= r.size.x * 1.15 and rng.next_f() < 0.5))
+	var frac := rng.range_f(StrategicConfig.BSP_SPLIT_MIN, StrategicConfig.BSP_SPLIT_MAX)
+	if split_x:
+		var w1 := clampf(r.size.x * frac, min_s, r.size.x - min_s)
+		_bsp_split(Rect2(r.position.x, r.position.y, w1, r.size.y), min_s, max_s, depth + 1, rng, out)
+		_bsp_split(Rect2(r.position.x + w1, r.position.y, r.size.x - w1, r.size.y), min_s, max_s, depth + 1, rng, out)
+	else:
+		var h1 := clampf(r.size.y * frac, min_s, r.size.y - min_s)
+		_bsp_split(Rect2(r.position.x, r.position.y, r.size.x, h1), min_s, max_s, depth + 1, rng, out)
+		_bsp_split(Rect2(r.position.x, r.position.y + h1, r.size.x, r.size.y - h1), min_s, max_s, depth + 1, rng, out)
+
+
+static func _near_any_road(bp: MapBlueprint, p: Vector2, rad: float) -> bool:
+	for rd in bp.roads:
+		var pts: PackedVector2Array = rd["pts"]
+		for i in range(0, pts.size() - 1, 2):
+			if _dist_seg(p, pts[i], pts[mini(i + 2, pts.size() - 1)]) < rad:
+				return true
+	return false
+
+
+# ---------------------------------------------------------------- 8. Organic Domain-Warped Woods
 
 static func _gen_woods(bp: MapBlueprint, rng: MapCode.Mulberry32) -> void:
 	var mode := str(bp.params.get("woods", "SOME"))
 	if mode == "NONE":
 		return
-	var thresh := 0.56 if mode == "SOME" else 0.42
-	var noise := FastNoiseLite.new()
-	noise.seed = int(rng.next_u32() & 0x7FFFFFFF)
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	noise.fractal_octaves = 3
-	noise.frequency = 0.055
+	var n_blobs := rng.range_i(2, 4) if mode == "SOME" else rng.range_i(4, 6)
+	var blobs: Array = []
+	for _i in range(n_blobs):
+		var c := Vector2(rng.range_f(-bp.half_m * 0.72, bp.half_m * 0.72), rng.range_f(-bp.half_m * 0.72, bp.half_m * 0.72))
+		var r := bp.size_m * (rng.range_f(0.08, 0.14) if mode == "SOME" else rng.range_f(0.11, 0.18))
+		blobs.append({"c": c, "r": r})
+
+	var warp_x := FastNoiseLite.new()
+	warp_x.seed = int(rng.next_u32() & 0x7FFFFFFF)
+	warp_x.frequency = 0.045
+	var warp_z := FastNoiseLite.new()
+	warp_z.seed = int(rng.next_u32() & 0x7FFFFFFF)
+	warp_z.frequency = 0.045
+	var detail := FastNoiseLite.new()
+	detail.seed = int(rng.next_u32() & 0x7FFFFFFF)
+	detail.fractal_octaves = 3
+	detail.frequency = 0.075
 
 	var res := bp.grid_res
 	for gz in range(res):
 		for gx in range(res):
 			var k := bp.idx(gx, gz)
-			# Strict exclusion: never on roads, water, urban areas or spawns
 			if bp.exclusion_mask[k] != 0 or bp.river_mask[k] > 0.05:
 				continue
-			var v := (noise.get_noise_2d(float(gx), float(gz)) + 1.0) * 0.5
-			if v > thresh:
-				bp.woods_mask[k] = clampf((v - thresh) / (1.0 - thresh), 0.0, 1.0)
+			var wp := bp.grid_to_world(float(gx), float(gz))
+			# Domain warp so forest silhouettes feel 100% organic, never circular
+			var wx := wp.x + warp_x.get_noise_2d(float(gx), float(gz)) * 28.0
+			var wz := wp.y + warp_z.get_noise_2d(float(gx), float(gz)) * 28.0
+			var warped := Vector2(wx, wz)
+			var strength := 0.0
+			for b in blobs:
+				var d := warped.distance_to(b["c"]) / float(b["r"])
+				if d < 1.25:
+					strength = maxf(strength, 1.0 - smoothstep(0.25, 1.20, d))
+			var dn := (detail.get_noise_2d(float(gx), float(gz)) + 1.0) * 0.5
+			var final_v := strength * (0.65 + 0.45 * dn)
+			if final_v > 0.18:
+				bp.woods_mask[k] = clampf((final_v - 0.18) / 0.82, 0.0, 1.0)
 
 
-# ---------------------------------------------------------------- 9. Objectives
+# ---------------------------------------------------------------- 9. Objectives (5 Sectors A..E)
 
 static func _gen_objectives(bp: MapBlueprint) -> void:
 	var candidates: Array = []
 	for s in bp.settlements:
 		var d_center := (s["center"] as Vector2).length()
-		var score := (0.0 if s["kind"] == "city" else 40.0) + d_center
+		var score := (0.0 if s["kind"] == "city" else 35.0) + d_center
 		candidates.append({"score": score, "name": str(s["name"]), "pos": s["center"]})
 	for br in bp.bridges:
 		candidates.append({"score": 25.0 + (br["pos"] as Vector2).length(), "name": "BRIDGE", "pos": br["pos"]})
 	candidates.sort_custom(func(a, b): return float(a["score"]) < float(b["score"]))
 
-	var letters := ["A", "B", "C"]
+	var letters := ["A", "B", "C", "D", "E"]
 	for c in candidates:
-		if bp.objectives.size() >= 3:
+		if bp.objectives.size() >= 5:
 			break
 		var ok := true
 		for ex in bp.objectives:
-			if (ex["pos"] as Vector2).distance_to(c["pos"]) < bp.size_m * 0.16:
+			if (ex["pos"] as Vector2).distance_to(c["pos"]) < bp.size_m * 0.14:
 				ok = false
 				break
 		if ok:
 			bp.objectives.append({"letter": letters[bp.objectives.size()], "name": str(c["name"]), "pos": c["pos"]})
 
-	# Guarantee 3 balanced objectives even on 0-city/0-town open maps
-	var fallbacks := [Vector2(0.0, 0.0), Vector2(0.0, -bp.half_m * 0.38), Vector2(0.0, bp.half_m * 0.38)]
-	while bp.objectives.size() < 3:
+	var fallbacks := [
+		Vector2(0.0, 0.0),
+		Vector2(-bp.half_m * 0.40, -bp.half_m * 0.25),
+		Vector2(bp.half_m * 0.40, bp.half_m * 0.25),
+		Vector2(-bp.half_m * 0.35, bp.half_m * 0.35),
+		Vector2(bp.half_m * 0.35, -bp.half_m * 0.35),
+	]
+	while bp.objectives.size() < 5:
 		var fp: Vector2 = fallbacks[bp.objectives.size()]
-		bp.objectives.append({"letter": letters[bp.objectives.size()], "name": "SECTOR %s" % letters[bp.objectives.size()], "pos": fp})
+		bp.objectives.append({"letter": letters[bp.objectives.size()], "name": "TOWN", "pos": fp})
 
 
 # ---------------------------------------------------------------- 10. Validation (BFS)

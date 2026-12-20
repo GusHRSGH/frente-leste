@@ -520,12 +520,15 @@ func _build_blueprint_features(parent: Node3D) -> void:
 		mmi.material_override = mmat
 		root.add_child(mmi)
 
-	# 4. Rural bocage hedgerows
+	# 4. Rural bocage hedgerows with seasonal foliage tone
 	if not blueprint.field_hedges.is_empty():
+		var biome_k := str(blueprint.params.get("biome", "AUTUMN"))
+		var wpal: Array = StrategicConfig.WOODS_PALETTE.get(biome_k, StrategicConfig.WOODS_PALETTE["AUTUMN"])
 		var hmm := MultiMesh.new()
 		hmm.transform_format = MultiMesh.TRANSFORM_3D
+		hmm.use_colors = true
 		var hbox := BoxMesh.new()
-		hbox.size = Vector3(1.0, 1.8, 2.2)
+		hbox.size = Vector3(1.0, 2.2, 2.4)
 		hmm.mesh = hbox
 		hmm.instance_count = blueprint.field_hedges.size()
 		for i in range(blueprint.field_hedges.size()):
@@ -535,14 +538,68 @@ func _build_blueprint_features(parent: Node3D) -> void:
 			var length := a.distance_to(b)
 			var ang := -atan2(b.y - a.y, b.x - a.x)
 			var gy := height_at(mid.x, mid.y)
-			hmm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, ang).scaled(Vector3(length, 1.0, 1.0)), Vector3(mid.x, gy + 0.75, mid.y)))
+			hmm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, ang).scaled(Vector3(length, 1.0, 1.0)), Vector3(mid.x, gy + 0.9, mid.y)))
+			hmm.set_instance_color(i, (wpal[i % wpal.size()] as Color) * 0.85)
 		var hmmi := MultiMeshInstance3D.new()
 		hmmi.multimesh = hmm
 		var hmat := StandardMaterial3D.new()
-		hmat.albedo_color = Color(0.22, 0.28, 0.16)
+		hmat.vertex_color_use_as_albedo = true
 		hmat.roughness = 0.95
 		hmmi.material_override = hmat
 		root.add_child(hmmi)
+
+	# 5. Domain-warped seasonal forest patches (tall dense core -> lower sparse edges)
+	_build_blueprint_woods(root)
+
+
+func _build_blueprint_woods(root: Node3D) -> void:
+	var biome_k := str(blueprint.params.get("biome", "AUTUMN"))
+	var wpal: Array = StrategicConfig.WOODS_PALETTE.get(biome_k, StrategicConfig.WOODS_PALETTE["AUTUMN"])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = MapCode.hash_string(blueprint.code + "_trees") & 0x7FFFFFFF
+	var xforms: Array = []
+	var colors: Array = []
+	var step_m := 9.0
+	var z := -HALF + 10.0
+	while z < HALF - 10.0:
+		var x := -HALF + 10.0
+		while x < HALF - 10.0:
+			var wd := blueprint.sample_woods(x, z)
+			if wd > 0.14 and rng.randf() < (0.35 + wd * 0.65):
+				var jx := x + rng.randf_range(-3.6, 3.6)
+				var jz := z + rng.randf_range(-3.6, 3.6)
+				if blueprint.sample_river(jx, jz) < 0.08:
+					var gy := height_at(jx, jz)
+					# Core = taller denser crowns; edges = shorter sparse bushes
+					var sc := lerpf(0.55, 1.48, wd) * rng.randf_range(0.82, 1.22)
+					var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc * 3.4, sc * 5.2, sc * 3.4)), Vector3(jx, gy + sc * 2.2, jz))
+					xforms.append(xf)
+					var c0: Color = wpal[rng.randi() % wpal.size()]
+					colors.append(c0 * rng.randf_range(0.84, 1.15))
+			x += step_m
+		z += step_m
+	if xforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var sph := SphereMesh.new()
+	sph.radial_segments = 7
+	sph.rings = 4
+	sph.radius = 0.65
+	sph.height = 1.25
+	mm.mesh = sph
+	mm.instance_count = xforms.size()
+	for i in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, colors[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.94
+	mmi.material_override = mat
+	root.add_child(mmi)
 
 
 ## Double crisp diorama border around the playable board + pale faded outer terrain skirt
@@ -750,17 +807,31 @@ func _color(x: float, z: float) -> Color:
 		if rw > 0.02:
 			c = c.lerp(C_ROAD.lerp(C_MUD, 0.28 + 0.22 * n), rw)
 	if blueprint != null:
-		var pal: Dictionary = MapGenConfig.BIOME_PALETTE.get(str(blueprint.params.get("biome", "WINTER")), MapGenConfig.BIOME_PALETTE["WINTER"])
-		var h_n := clampf(blueprint.sample_height(x, z) / maxf(2.0, blueprint.max_elev_m), 0.0, 1.0)
-		c = (pal["land_low"] as Color).lerp(pal["land_high"] as Color, h_n) * 0.58
+		var biome_k := str(blueprint.params.get("biome", "AUTUMN"))
+		var pal: Dictionary = MapGenConfig.BIOME_PALETTE.get(biome_k, MapGenConfig.BIOME_PALETTE["AUTUMN"])
+		var cpal: Dictionary = StrategicConfig.CROP_PALETTE.get(biome_k, StrategicConfig.CROP_PALETTE["AUTUMN"])
+		var lot := blueprint.sample_lot(x, z)
+		if not lot.is_empty():
+			var crop_col: Color = cpal.get(str(lot["crop"]), cpal["pasture"])
+			# Directional plow furrows aligned to each lot's longest axis
+			var yaw: float = float(lot["yaw"])
+			var ca := cos(-yaw); var sa := sin(-yaw)
+			var lx := x * ca - z * sa
+			var lz := x * sa + z * ca
+			var axis := lz if bool(lot["furrow_along_x"]) else lx
+			var furrow := sin(axis * 1.45) * 0.055
+			c = crop_col * (0.86 + furrow + n * 0.08)
+		else:
+			var h_n := clampf(blueprint.sample_height(x, z) / maxf(2.0, blueprint.max_elev_m), 0.0, 1.0)
+			c = (pal["land_low"] as Color).lerp(pal["land_high"] as Color, h_n) * 0.62
 		var g := blueprint.world_to_grid(x, z)
 		var ex := blueprint.exclusion_mask[blueprint.idx(int(round(g.x)), int(round(g.y)))]
 		if blueprint.sample_woods(x, z) > 0.12:
-			c = c.lerp(pal["woods"] as Color * 0.55, 0.65)
+			c = c.lerp((pal["woods"] as Color) * 0.58, 0.58)
 		if (ex & 4) != 0:
 			c = c.lerp(C_MUD, 0.45)
 		if (ex & 1) != 0:
-			c = C_ROAD.lerp(C_MUD, 0.25)
+			c = C_ROAD.lerp(C_MUD, 0.22)
 		if blueprint.sample_river(x, z) > 0.15:
 			c = (pal["water_bank"] as Color) * 0.55
 	if _in_trench(x, z):

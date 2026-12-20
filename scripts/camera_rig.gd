@@ -153,7 +153,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			distance = maxf(MIN_DIST, distance * (0.85 if distance < 16.0 else 0.9))
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			var far: float = 220.0 if terrain == null else clampf(220.0 * terrain.HALF / 150.0, 220.0, 860.0)
+			var far: float = 280.0 if terrain == null else clampf(terrain.HALF * 3.8, 320.0, StrategicConfig.MAX_STRATEGIC_ZOOM_DIST)
 			distance = minf(far, distance * (1.18 if distance < 16.0 else 1.1))
 
 

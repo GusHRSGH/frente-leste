@@ -30,6 +30,12 @@ var _sq_roster: VBoxContainer
 var _build_grid: GridContainer
 var _build_tab := 0
 var _acc := 0.0
+var _top_right_panel: Control
+var _build_panel: Control
+var _squad_panel: Control
+var _cmd_pill: PanelContainer
+var _cmd_val: Label
+var _strategic_blend := 0.0
 
 
 func _ready() -> void:
@@ -40,6 +46,26 @@ func _ready() -> void:
 	_build_top_right()
 	_build_right_menu()
 	_build_bottom_left()
+	_build_strategic_cmd_pill()
+
+
+func _build_strategic_cmd_pill() -> void:
+	_cmd_pill = PanelContainer.new()
+	_cmd_pill.add_theme_stylebox_override("panel", UiKit.glass_style(0.76, 6, 1))
+	_cmd_pill.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_cmd_pill.offset_left = 14
+	_cmd_pill.offset_top = -42
+	_cmd_pill.offset_right = 154
+	_cmd_pill.offset_bottom = -14
+	_cmd_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cmd_pill.visible = false
+	add_child(_cmd_pill)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	_cmd_pill.add_child(hb)
+	hb.add_child(UiKit.label("▣ COMMAND", 10, UiKit.C_DIM, true))
+	_cmd_val = UiKit.label("840", 11, UiKit.C_TEXT, true)
+	hb.add_child(_cmd_val)
 
 
 func _mini_btn(txt: String, on_click: Callable) -> Button:
@@ -205,6 +231,7 @@ func _build_top_right() -> void:
 	panel.offset_bottom = 56
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(panel)
+	_top_right_panel = panel
 
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 14)
@@ -248,6 +275,7 @@ func _build_top_right() -> void:
 
 func _build_right_menu() -> void:
 	var wrap := VBoxContainer.new()
+	_build_panel = wrap
 	wrap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	wrap.offset_left = -284
 	wrap.offset_top = -310
@@ -370,6 +398,7 @@ func _rebuild_build_grid() -> void:
 
 func _build_bottom_left() -> void:
 	var vb := VBoxContainer.new()
+	_squad_panel = vb
 	vb.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	vb.offset_left = 14
 	vb.offset_top = -245
@@ -465,6 +494,23 @@ func _process(delta: float) -> void:
 	var paused := get_tree().paused
 	_pause_pill.visible = paused
 	_top_pause_btn.text = "RESUME  SPACE" if paused else "PAUSE  SPACE"
+
+	# Smooth Zoom-Based Strategic HUD transition (Defilade-style macro overview)
+	var cam_dist := float(battle.camera_rig.distance) if battle.camera_rig != null else 80.0
+	var want_strat := 1.0 if cam_dist >= StrategicConfig.STRATEGIC_HUD_ZOOM_DIST else 0.0
+	_strategic_blend = lerpf(_strategic_blend, want_strat, minf(1.0, delta * 8.0))
+	var tac_a := 1.0 - _strategic_blend
+	for p in [_quick_box, _top_right_panel, _build_panel, _squad_panel]:
+		if p != null:
+			p.modulate.a = tac_a
+			p.visible = tac_a > 0.03
+	if battle.minimap != null:
+		battle.minimap.modulate.a = tac_a
+		battle.minimap.visible = tac_a > 0.03
+	if _cmd_pill != null:
+		_cmd_pill.visible = _strategic_blend > 0.05
+		_cmd_pill.modulate.a = _strategic_blend
+
 	queue_redraw()
 
 	_acc += delta
@@ -501,6 +547,8 @@ func _refresh() -> void:
 		_supply_val.text = "840"
 		_supply_rate.text = "+111/MIN"
 
+	if _cmd_val != null:
+		_cmd_val.text = _supply_val.text
 	_men_val.text = str(alive_ally)
 	_army_val.text = "%d/%d" % [alive_ally, maxi(alive_ally, 60)]
 
@@ -508,14 +556,14 @@ func _refresh() -> void:
 	var time_s := "%02d:%02d" % [sec / 60, sec % 60]
 	_sub_status.text = "%s  |  ⚑ VILLAGE UNHELD  +30%%" % time_s
 
-	# Flag diamonds
+	# Flag diamonds (5 sectors A..E)
 	for c in _flag_row.get_children():
 		c.queue_free()
 	for c in _sector_dots.get_children():
 		c.queue_free()
 	var flags_list: Array = battle.capture.flags if battle.capture != null else []
 	if flags_list.is_empty():
-		for lt in ["A", "B", "C"]:
+		for lt in ["A", "B", "C", "D", "E"]:
 			var dv := VBoxContainer.new()
 			dv.alignment = BoxContainer.ALIGNMENT_CENTER
 			var sym := UiKit.label("◇", 13, UiKit.C_ACCENT, true)
@@ -528,7 +576,7 @@ func _refresh() -> void:
 			_sector_dots.add_child(UiKit.label(lt, 9, UiKit.C_DIM, true))
 	else:
 		for f in flags_list:
-			var col := UiKit.C_GOOD if int(f.owner) == team else (UiKit.C_BAD if int(f.owner) == 1 - team else UiKit.C_ACCENT)
+			var col := StrategicConfig.FRONTLINE_BLUE_COLOR if int(f.owner) == team else (StrategicConfig.FRONTLINE_RED_COLOR if int(f.owner) == 1 - team else UiKit.C_ACCENT)
 			var glyph := "◆" if int(f.owner) >= 0 else "◇"
 			var dv := VBoxContainer.new()
 			dv.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -668,7 +716,63 @@ func _draw() -> void:
 			continue
 		var is_ally := int(tk.team) == pteam
 		var crew_f := float(tk.crew_alive()) / maxf(1.0, float(tk.crew.size()))
-		_draw_tank_badge(sp, font, str(tk.short_name), crew_f, is_ally, bool(tk.selected))
+		if _strategic_blend < 0.75:
+			_draw_tank_badge(sp, font, str(tk.short_name), crew_f, is_ally, bool(tk.selected))
+
+	# 3. Clean World-Space Settlement Labels ("TOWN" / name + dynamic "TAKING · XX S" sub-line)
+	_draw_settlement_labels(cam, vp, font)
+
+
+func _draw_settlement_labels(cam: Camera3D, vp: Rect2, font: Font) -> void:
+	if battle.terrain == null:
+		return
+	var entries: Array = []
+	if battle.terrain.blueprint != null:
+		for s in battle.terrain.blueprint.settlements:
+			var p2: Vector2 = s["center"]
+			var lbl := str(s["name"]).to_upper() if str(s["kind"]) == "city" else "TOWN"
+			entries.append({"pos": p2, "label": lbl, "sub": "", "prog": 0.0})
+	if battle.capture != null:
+		for f in battle.capture.flags:
+			var sub_s := ""
+			var prog := 0.0
+			if "progress" in f and absf(float(f.progress)) > 0.05 and absf(float(f.progress)) < 0.98:
+				var rem := int(ceil((1.0 - absf(float(f.progress))) * 25.0))
+				sub_s = "TAKING · %d S" % maxi(1, rem)
+				prog = absf(float(f.progress))
+			# Attach taking status to nearest settlement or add standalone
+			var attached := false
+			for e in entries:
+				if (e["pos"] as Vector2).distance_to(Vector2(f.pos.x, f.pos.z)) < 45.0:
+					e["sub"] = sub_s
+					e["prog"] = prog
+					attached = true
+					break
+			if not attached:
+				entries.append({"pos": Vector2(f.pos.x, f.pos.z), "label": "SECTOR %s" % str(f.letter), "sub": sub_s, "prog": prog})
+
+	for e in entries:
+		var p2: Vector2 = e["pos"]
+		var gy: float = float(battle.terrain.height_at(p2.x, p2.y))
+		var wp := Vector3(p2.x, gy + 8.5, p2.y)
+		if cam.is_position_behind(wp):
+			continue
+		var sp := cam.unproject_position(wp)
+		if not vp.grow(40.0).has_point(sp):
+			continue
+		var txt: String = e["label"]
+		var sub: String = e["sub"]
+		var tw := maxf(54.0, float(txt.length()) * 7.8 + 16.0)
+		var th := 20.0 if sub == "" else 34.0
+		if sub != "":
+			tw = maxf(tw, float(sub.length()) * 6.5 + 16.0)
+		var r := Rect2(sp.x - tw * 0.5, sp.y - th * 0.5, tw, th)
+		draw_rect(r, Color(0.06, 0.07, 0.08, 0.78), true)
+		draw_rect(r, Color(1, 1, 1, 0.16), false, 1.0)
+		draw_string(font, Vector2(r.position.x + 8.0, r.position.y + 14.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.94, 0.93, 0.89))
+		if sub != "":
+			draw_string(font, Vector2(r.position.x + 8.0, r.position.y + 28.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.68, 0.78, 0.92))
+			draw_rect(Rect2(r.position.x + 2.0, r.end.y - 2.0, (tw - 4.0) * float(e["prog"]), 2.0), StrategicConfig.FRONTLINE_BLUE_COLOR, true)
 
 
 func _draw_squad_badge(p: Vector2, font: Font, sq_num: int, count: int, hp_f: float, is_ally: bool, is_sel: bool) -> void:

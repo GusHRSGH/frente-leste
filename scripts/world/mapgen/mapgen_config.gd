@@ -104,7 +104,7 @@ const NAME_SUFFIXES := [
 static func default_params() -> Dictionary:
 	return {
 		"size": "MEDIUM",
-		"biome": "WINTER",
+		"biome": "AUTUMN",
 		"ground": "REALISTIC",
 		"time": "DAY",
 		"cities": 1,

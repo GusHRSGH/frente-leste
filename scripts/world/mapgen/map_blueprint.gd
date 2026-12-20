@@ -27,7 +27,8 @@ var bridges: Array = []       # Array of {pos: Vector2, dir: Vector2, width: flo
 var settlements: Array = []   # Array of {kind: "city"|"town"|"industry", center: Vector2, radius: float, yaw: float, name: String}
 var buildings: Array = []     # Array of {pos: Vector2, yaw: float, size: Vector2, kind: "house"|"civic"|"barn"|"factory"}
 var roads: Array = []         # Array of {tier: int (1=main, 2=secondary), pts: PackedVector2Array}
-var field_hedges: Array = []  # Array of {a: Vector2, b: Vector2} (bocage/hedge lines)
+var field_lots: Array = []    # Array of {rect: Rect2, yaw: float, crop: String, furrow_along_x: bool}
+var field_hedges: Array = []  # Array of {a: Vector2, b: Vector2} (bocage/hedge lines with gaps)
 var spawns: Array = []        # Array of {team: int, pos: Vector2, facing: float}
 var objectives: Array = []    # Array of {letter: String, name: String, pos: Vector2}
 
@@ -81,3 +82,14 @@ func sample_woods(wx: float, wz: float) -> float:
 		return 0.0
 	var g := world_to_grid(wx, wz)
 	return woods_mask[idx(int(round(g.x)), int(round(g.y)))]
+
+
+## Returns the BSP agricultural lot dictionary at (wx, wz), or empty Dictionary if none.
+func sample_lot(wx: float, wz: float) -> Dictionary:
+	for lot in field_lots:
+		var yaw: float = float(lot["yaw"])
+		var ca := cos(-yaw); var sa := sin(-yaw)
+		var lp := Vector2(wx * ca - wz * sa, wx * sa + wz * ca)
+		if (lot["rect"] as Rect2).has_point(lp):
+			return lot
+	return {}
