@@ -208,6 +208,12 @@ class ExclusionMask:
 	func build_from_world(terrain, structures = null, margin := 0.75) -> void:
 		_terrain = terrain
 		_rects_by_cell.clear()
+		# Exclude pre-generated craters + rim margin so zero vegetation spawns inside or on crater crests
+		if terrain != null and "craters" in terrain:
+			for cr in terrain.craters:
+				var cp: Vector2 = cr[0]
+				var cr_r: float = float(cr[1]) + 0.85
+				_insert_rect(Rect2(cp.x - cr_r, cp.y - cr_r, cr_r * 2.0, cr_r * 2.0))
 		if structures == null:
 			return
 		for b in structures.buildings:

@@ -63,10 +63,14 @@ uniform sampler2D tex_grass : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_road : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_mud : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_rubble : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_crater_earth : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_cliff_rock : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_asphalt_cracked : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_scars : filter_linear, repeat_disable;
 uniform sampler2D tex_blood_wet : filter_linear, repeat_disable;
 uniform float map_half = 150.0;
 uniform float wet = 0.0;
+uniform float is_winter_biome = 0.0;
 
 // Intelligent Relief & Triplanar Rock parameters (driven by TerrainReliefConfig)
 uniform float mid_slope_start = 0.11;
@@ -173,33 +177,69 @@ void fragment() {
 	vec3 eroded_dirt = mix(m * 0.72, vec3(0.24, 0.20, 0.15), 0.38);
 	col = mix(col, eroded_dirt, mid_k * 0.72);
 
-	// Layer 3: High-slope / cliff stratified rock using true world-space Triplanar projection (zero stretching!)
-	float rock_k = smoothstep(rock_slope_start, rock_slope_full, eff_slope);
+	// 5. Dynamic battlefield scars splatmap (R=churned earth/splash, G=scorched core, B=tracks, A=contextual urban rubble weight)
+	vec2 scar_uv = clamp((wpos.xz + vec2(map_half)) / max(1.0, map_half * 2.0), vec2(0.0), vec2(1.0));
+	vec4 sc = texture(tex_scars, scar_uv);
+	float crater_mask = clamp(max(sc.r, sc.g), 0.0, 1.0);
+	float urban_rubble_k = clamp(sc.a, 0.0, 1.0);
+
+	// Layer 3: High-slope / cliff stratified rock using dedicated cliff_rock (NEVER urban rubble!)
+	// Suppressed inside rural craters so steep crater walls show churned earth instead of cliff rock.
+	float rock_raw = smoothstep(rock_slope_start, rock_slope_full, eff_slope);
+	float rock_k = rock_raw * (1.0 - crater_mask * (1.0 - step(0.45, alt_boost)));
 	if (rock_k > 0.005) {
-		vec3 rock_tri = triplanar_rock(tex_rubble, wpos, n, triplanar_scale, triplanar_sharpness);
-		// Subtle horizontal geological strata bands + crevice AO darkening at cliff base/folds
+		vec3 rock_tri = triplanar_rock(tex_cliff_rock, wpos, n, triplanar_scale, triplanar_sharpness);
 		float strata = 0.86 + 0.24 * vnoise(vec2(wpos.y * 1.85 + fbm3(wpos.xz * 0.09) * 1.4, wpos.x * 0.08));
 		float cliff_ao = 1.0 - cliff_ao_strength * smoothstep(0.0, 3.8, 3.8 - max(0.0, wpos.y)) * rock_k;
 		vec3 rock_col = rock_tri * rock_tint * 2.15 * strata * cliff_ao;
 		col = mix(col, rock_col, rock_k);
 	}
 
-	// 5. Dynamic battlefield scars splatmap (R=churned earth/splash, G=scorched core, B=tracks, A=blood)
-	vec2 scar_uv = clamp((wpos.xz + vec2(map_half)) / max(1.0, map_half * 2.0), vec2(0.0), vec2(1.0));
-	vec4 sc = texture(tex_scars, scar_uv);
-	float b_wet = texture(tex_blood_wet, scar_uv).r;
+	// Vehicle tracks (B channel)
 	col = mix(col, vec3(0.17, 0.13, 0.09) * (0.75 + m.r * 0.5), clamp(sc.b * 0.92, 0.0, 0.92));
-	col = mix(col, vec3(0.14, 0.10, 0.07) * (0.70 + m.r * 0.6), clamp(sc.r * 0.95, 0.0, 0.95));
-	col = mix(col, vec3(0.035, 0.026, 0.020), clamp(sc.g * 0.94, 0.0, 0.94));
-	vec3 blood_col = mix(vec3(0.11, 0.022, 0.020), vec3(0.28, 0.030, 0.028), b_wet);
-	col = mix(col, blood_col, clamp(sc.a * 1.15, 0.0, 0.94));
+
+	// Context-aware crater surface texturing:
+	//   - Rural field/grass/dirt: ONLY dark churned earth, damp bottom mud & subtle soot (ZERO bricks/concrete/tiles)
+	//   - Road/asphalt: cracked gravel/asphalt + dark sub-base + soot
+	//   - Rocky slope: shattered cliff rock & grey gravel
+	//   - Building/ruin proximity (sc.a > 0): urban brick/concrete rubble blended proportionally ONLY there
+	//   - Winter biome: dirty churned snow + frozen dark earth + soot rim
+	if (crater_mask > 0.01) {
+		vec3 earth_tex = mix(texture(tex_crater_earth, uv1 * 1.8).rgb, texture(tex_crater_earth, uv2 * 2.6).rgb, 0.42);
+		vec3 crater_col = earth_tex * (0.82 + 0.36 * fbm3(wpos.xz * 1.1));
+		// Road / paved surface context
+		if (road_mask > 0.15) {
+			vec3 asp_tex = texture(tex_asphalt_cracked, uv1 * 2.1).rgb;
+			crater_col = mix(crater_col, asp_tex * 0.78, clamp(road_mask * 0.82, 0.0, 0.82));
+		}
+		// Rocky cliff context
+		if (rock_raw > 0.35 && alt_boost > 0.05) {
+			vec3 rock_cr = texture(tex_cliff_rock, uv1 * 1.9).rgb * 0.72;
+			crater_col = mix(crater_col, rock_cr, clamp((rock_raw - 0.35) * 1.2, 0.0, 0.75));
+		}
+		// Urban building / ruin proximity ONLY (sc.a > 0)
+		if (urban_rubble_k > 0.02) {
+			vec3 rub_tex = texture(tex_rubble, uv1 * 1.6).rgb * 0.82;
+			crater_col = mix(crater_col, rub_tex, urban_rubble_k * 0.85);
+		}
+		// Winter biome dirty snow + frozen dark earth on outer splash rim
+		if (is_winter_biome > 0.5) {
+			float rim_snow = clamp(sc.r * (1.0 - sc.g) * 0.65, 0.0, 0.55);
+			crater_col = mix(crater_col, vec3(0.42, 0.44, 0.46), rim_snow);
+		}
+		// Blend churned earth rim + dark damp/sooty crater floor
+		col = mix(col, crater_col, clamp(sc.r * 0.96, 0.0, 0.96));
+		vec3 pit_floor = crater_col * 0.36 + vec3(0.022, 0.018, 0.014);
+		col = mix(col, pit_floor, clamp(sc.g * 0.90, 0.0, 0.90));
+	}
 
 	// MaterialStandard albedo clamp (no pure white or crushed black)
 	ALBEDO = clamp(col * mix(1.0, 0.85, wet), vec3(0.045), vec3(0.82));
-	float blood_rough = mix(0.86, 0.24, b_wet);
+	// Matte dry earth rim (0.90..0.96) transitioning to slightly damp shaded pit floor (0.58..0.70)
 	float base_rough = clamp(mix(0.94, 0.62, wet) - (1.0 - dry_k) * 0.04 - road_mask * 0.07 + rock_k * 0.03, 0.56, 0.97);
-	ROUGHNESS = mix(base_rough, blood_rough, clamp(sc.a * 1.2, 0.0, 1.0));
-	SPECULAR = mix(mix(0.12, 0.42, wet) + road_mask * 0.08, mix(0.18, 0.64, b_wet), clamp(sc.a * 1.2, 0.0, 1.0));
+	float crater_rough = mix(0.93, 0.62, clamp(sc.g * 1.15, 0.0, 1.0));
+	ROUGHNESS = mix(base_rough, crater_rough, crater_mask);
+	SPECULAR = mix(mix(0.12, 0.42, wet) + road_mask * 0.08, mix(0.10, 0.28, sc.g), crater_mask);
 }
 """
 
@@ -1041,13 +1081,10 @@ func _zone_uv(x: float, z: float) -> Vector2:
 
 
 func _zone_uv2(x: float, z: float) -> Vector2:
+	# Urban rubble ONLY inside destroyed urban/military zones — NEVER blindly on open-field craters!
 	var rub := 0.0
 	if zone_map != null and zone_map.zone_at(x, z) == ZoneMap.Zone.MILITARY:
-		rub = 0.35
-	for cr in _craters_near(x, z):
-		if Vector2(x, z).distance_to(cr[0]) < float(cr[1]) + 0.8:
-			rub = 0.85
-			break
+		rub = 0.25
 	return Vector2(rub, 0.0)
 
 
@@ -1070,6 +1107,20 @@ func _make_material() -> Material:
 	sm.shader = sh
 	for k in paths:
 		sm.set_shader_parameter(k, load(paths[k]))
+	# Bind dedicated context-aware crater earth, natural cliff rock & cracked asphalt textures
+	var extra_tex := {
+		"tex_crater_earth": "res://assets/textures/terrain/crater_earth_albedo.png",
+		"tex_cliff_rock": "res://assets/textures/terrain/cliff_rock_albedo.png",
+		"tex_asphalt_cracked": "res://assets/textures/terrain/asphalt_cracked_albedo.png",
+	}
+	for ek in extra_tex.keys():
+		var ep: String = extra_tex[ek]
+		if ResourceLoader.exists(ep):
+			sm.set_shader_parameter(ek, load(ep))
+		else:
+			sm.set_shader_parameter(ek, load(paths["tex_mud"]))
+	var is_win := 1.0 if (blueprint != null and str(blueprint.params.get("biome", "")) == "WINTER") else 0.0
+	sm.set_shader_parameter("is_winter_biome", is_win)
 	var rcfg := TerrainReliefConfig.default_config()
 	sm.set_shader_parameter("mid_slope_start", rcfg.mid_slope_start)
 	sm.set_shader_parameter("rock_slope_start", rcfg.rock_slope_start)

@@ -50,6 +50,16 @@ func setup(terr) -> void:
 		sm.set_shader_parameter("tex_blood_wet", _wet_tex)
 		sm.set_shader_parameter("map_half", _half)
 
+	# Paint pre-generated terrain craters into the context-aware splatmap (pure rural earth in open fields)
+	if "craters" in terrain:
+		for cr in terrain.craters:
+			var cp: Vector2 = cr[0]
+			var cr_r: float = float(cr[1])
+			_paint_crater_splat(Vector3(cp.x, 0.0, cp.y), cr_r, 0.0, 0.0, 3)
+		if not terrain.craters.is_empty():
+			_splat_tex.update(_splat_img)
+			_dirty = false
+
 
 func _process(delta: float) -> void:
 	# Gradually dry fresh blood pools (reduces wet gloss & darkens tone)
@@ -92,8 +102,67 @@ func stamp_crater(world_pos: Vector3, caliber: String = "artillery", custom_radi
 	# 1. Real 3D Heightmap excavation + irregular raised rim + local chunk/normal/collision update
 	terrain.deform_crater(world_pos.x, world_pos.z, rad, depth, rim, phase)
 
-	# 2. Persistent splatmap: dark scorched center (G), churned earth & irregular radial splash (R),
-	#    and erase any vehicle tracks (B) underneath so craters break existing ruts naturally.
+	# 2. Compute contextual urban rubble proximity (0.0 in open field, >0 ONLY near buildings/walls!)
+	var urban_w := _compute_urban_rubble_weight(world_pos, rad)
+	_paint_crater_splat(world_pos, rad, phase, urban_w, n_shrapnel)
+
+	# 3. Immediately clear any wheat/grass/sunflower instances inside the crater & rim (+0.85m)
+	_clear_vegetation_in_radius(world_pos, rad + 0.85)
+
+	_crater_log.append(Vector3(world_pos.x, world_pos.z, rad))
+	if _crater_log.size() > BattleScarsConfig.MAX_CRATERS:
+		_crater_log.pop_front()
+	if _splat_tex != null:
+		_splat_tex.update(_splat_img)
+		_dirty = false
+	else:
+		_dirty = true
+
+
+func _compute_urban_rubble_weight(world_pos: Vector3, rad: float) -> float:
+	var par := get_parent()
+	if par == null:
+		return 0.0
+	var pt := Vector2(world_pos.x, world_pos.z)
+	var best_w := 0.0
+	var check_r := rad + 3.2
+	# Check Structures buildings & wall pieces
+	if "structures" in par and par.structures != null and "buildings" in par.structures:
+		for b in par.structures.buildings:
+			if b.footprint.size != Vector2.ZERO:
+				var expanded: Rect2 = b.footprint.grow(check_r)
+				if expanded.has_point(pt):
+					var d := _dist_point_rect(pt, b.footprint)
+					var w := clampf(1.0 - d / maxf(0.5, check_r), 0.0, 1.0)
+					best_w = maxf(best_w, w)
+			for pc in b.pieces:
+				var pk: String = str(pc.get("kind", ""))
+				if pk in ["clay", "log", "brick", "stone", "stove", "rubble", "roof"]:
+					var c: Vector3 = pc["c"]
+					var d2 := pt.distance_to(Vector2(c.x, c.z))
+					if d2 < check_r:
+						best_w = maxf(best_w, clampf(1.0 - d2 / check_r, 0.0, 1.0))
+	# Also check static village buildings (StaticBody3D walls/houses under Village node)
+	var vil := par.get_node_or_null("Village")
+	if vil != null:
+		for ch in vil.get_children():
+			if ch is StaticBody3D:
+				var sb := ch as StaticBody3D
+				var d3 := pt.distance_to(Vector2(sb.global_position.x, sb.global_position.z))
+				if d3 < check_r + 1.5:
+					best_w = maxf(best_w, clampf(1.0 - maxf(0.0, d3 - 1.5) / check_r, 0.0, 1.0))
+	return clampf(best_w, 0.0, 0.95)
+
+
+func _dist_point_rect(p: Vector2, r: Rect2) -> float:
+	var dx := maxf(r.position.x - p.x, maxf(0.0, p.x - r.end.x))
+	var dy := maxf(r.position.y - p.y, maxf(0.0, p.y - r.end.y))
+	return sqrt(dx * dx + dy * dy)
+
+
+func _paint_crater_splat(world_pos: Vector3, rad: float, phase: float, urban_w: float, n_shrapnel: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(absf(world_pos.x * 73.1 + world_pos.z * 139.7) * 100.0) + _crater_log.size() * 31
 	var splash_r := rad * BattleScarsConfig.CRATER_SPLASH_MULT
 	var px_per_m := float(_res) / (_half * 2.0)
 	var cx := int(round((world_pos.x + _half) * px_per_m))
@@ -110,7 +179,6 @@ func stamp_crater(world_pos: Vector3, caliber: String = "artillery", custom_radi
 			if dist > splash_r:
 				continue
 			var ang := atan2(dz, dx)
-			# Organic jagged blast silhouette (no perfect circles!)
 			var jag := sin(ang * 5.0 + phase) * 0.14 + cos(ang * 9.0 - phase * 1.3) * 0.11 + _noise.get_noise_2d(wx * 1.4, wz * 1.4) * BattleScarsConfig.CRATER_NOISE_AMOUNT
 			var eff_d := dist / maxf(0.25, rad * (1.0 + jag))
 			if eff_d > 1.75:
@@ -118,22 +186,43 @@ func stamp_crater(world_pos: Vector3, caliber: String = "artillery", custom_radi
 			var cur := _splat_img.get_pixel(px, pz)
 			var dirt := clampf(1.0 - smoothstep(0.65, 1.65, eff_d), 0.0, 1.0)
 			var scorch := clampf(1.0 - smoothstep(0.15, 0.92, eff_d), 0.0, 1.0)
-			# Overwrite / interrupt vehicle tracks inside the blast zone
 			var track_keep := cur.b * smoothstep(0.55, 1.15, eff_d)
-			_splat_img.set_pixel(px, pz, Color(maxf(cur.r, dirt), maxf(cur.g, scorch), track_keep, cur.a))
+			# Channel A stores contextual urban rubble weight (0.0 in open field!)
+			var rub_a := maxf(cur.a, urban_w * dirt)
+			_splat_img.set_pixel(px, pz, Color(maxf(cur.r, dirt), maxf(cur.g, scorch), track_keep, rub_a))
 
-	# 3. Smaller secondary shrapnel pockmarks & dark blast gashes around the crater
 	for _s in range(n_shrapnel):
 		var a := rng.randf_range(0.0, TAU)
 		var d := rng.randf_range(rad * 1.15, rad * 2.9)
-		var sx := world_pos.x + cos(a) * d
-		var sz := world_pos.z + sin(a) * d
-		_paint_shrapnel_gash(sx, sz, a, rng.randf_range(0.35, 1.15), rng.randf_range(0.22, 0.45))
+		_paint_shrapnel_gash(world_pos.x + cos(a) * d, world_pos.z + sin(a) * d, a, rng.randf_range(0.35, 1.15), rng.randf_range(0.22, 0.45))
 
-	_crater_log.append(Vector3(world_pos.x, world_pos.z, rad))
-	if _crater_log.size() > BattleScarsConfig.MAX_CRATERS:
-		_crater_log.pop_front()
-	_dirty = true
+
+## Removes grass, wheat, sunflower & bush MultiMesh instances inside a newly blown crater (+ rim margin).
+func _clear_vegetation_in_radius(world_pos: Vector3, radius: float) -> void:
+	var par := get_parent()
+	if par == null:
+		return
+	var r2 := radius * radius
+	var zero_xf := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0.0, -500.0, 0.0))
+	for folder_name: String in ["Scenery", "Village"]:
+		var folder := par.get_node_or_null(folder_name)
+		if folder == null:
+			continue
+		var stack: Array = [folder]
+		while not stack.is_empty():
+			var n: Node = stack.pop_back()
+			if n is MultiMeshInstance3D:
+				var mmi := n as MultiMeshInstance3D
+				var mm := mmi.multimesh
+				if mm != null and mm.transform_format == MultiMesh.TRANSFORM_3D:
+					for i in range(mm.instance_count):
+						var xf := mm.get_instance_transform(i)
+						var dx := xf.origin.x - world_pos.x
+						var dz := xf.origin.z - world_pos.z
+						if dx * dx + dz * dz <= r2:
+							mm.set_instance_transform(i, zero_xf)
+			for c in n.get_children():
+				stack.append(c)
 
 
 func _paint_shrapnel_gash(wx: float, wz: float, ang: float, length: float, width: float) -> void:
