@@ -12,4 +12,3 @@ description: Regras obrigatórias de entrega, validação visual, assets 3D e Gi
 5. **Modelos 3D da IA (TRELLIS 2):**
    - Nunca manter modelos antigos/MakeHuman ativos quando houver um modelo gerado pela IA para aquele soldado/prop.
    - Preservar `tools/blender/donor_rig.glb` intacto como doador do esqueleto de 39 ossos (não sobrescrever nem deixar o Godot importar `tools/blender/` — manter `tools/blender/.gdignore`).
-   - Todos os assets devem ser originais/CC0 ou gerados por nós (nunca rips de outros jogos).
