@@ -124,10 +124,12 @@ func toggle_help() -> void:
 	help_label.visible = not help_label.visible
 
 
-func set_paused(p: bool, text := "PAUSED - orders still work") -> void:
+func set_paused(_p: bool, text := "") -> void:
+	# Prototype bottom-screen pause text removed permanently:
+	# DioramaHud's top-center "PAUSED / SPACE to carry on" banner handles pause state cleanly.
 	_pause_text = text
-	pause_label.text = L.sentence(text)
-	pause_label.visible = p
+	if pause_label != null:
+		pause_label.visible = false
 
 
 func show_end(text: String) -> void:

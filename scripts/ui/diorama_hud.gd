@@ -41,6 +41,8 @@ var _strategic_blend := 0.0
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ResourceLoader.exists("res://assets/ui/tactical_theme.tres"):
+		theme = load("res://assets/ui/tactical_theme.tres") as Theme
 	_build_top_left()
 	_build_top_center()
 	_build_top_right()
@@ -589,9 +591,33 @@ func _refresh() -> void:
 			_flag_row.add_child(dv)
 			_sector_dots.add_child(UiKit.label(str(f.letter), 9, col, true))
 
-	# Top-left quick cards for friendly squads/tanks
+	# Top-left quick cards: custom Ctrl+1..9 control groups first (amber badge), then friendly squads
 	for c in _quick_box.get_children():
 		c.queue_free()
+	var cg_dict: Dictionary = battle.control_groups if "control_groups" in battle else {}
+	var cg_keys := cg_dict.keys()
+	cg_keys.sort()
+	for gi in cg_keys:
+		var glist: Array = cg_dict[gi]
+		var alive_cnt := 0
+		for u in glist:
+			if is_instance_valid(u) and u.is_active():
+				alive_cnt += 1
+		if alive_cnt == 0:
+			continue
+		var gb := Button.new()
+		gb.custom_minimum_size = Vector2(46, 40)
+		var gst := UiKit.glass_style(0.86, 4, 1)
+		gst.border_color = Color(0.878, 0.569, 0.220, 0.85)
+		gb.add_theme_stylebox_override("normal", gst)
+		gb.text = "G%d\n%d" % [int(gi) + 1, alive_cnt]
+		gb.add_theme_font_override("font", UiKit.mono())
+		gb.add_theme_font_size_override("font_size", 10)
+		gb.add_theme_color_override("font_color", Color("#E09138"))
+		gb.mouse_filter = Control.MOUSE_FILTER_STOP
+		var cap_g: int = int(gi)
+		gb.pressed.connect(func(): battle._select_by_number(cap_g, Input.is_key_pressed(KEY_SHIFT)))
+		_quick_box.add_child(gb)
 	var sq_groups := {}
 	for u in battle.soldiers:
 		if u != null and is_instance_valid(u) and u.is_alive() and int(u.team) == team:

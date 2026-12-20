@@ -1824,7 +1824,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.capture_ui.toggle_panel()
 			hud.support_panel.toggle_panel()
 		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
-			_select_by_number(event.keycode - KEY_1, event.shift_pressed)
+			var gidx: int = event.keycode - KEY_1
+			if event.ctrl_pressed:
+				_save_control_group(gidx)
+			else:
+				_select_by_number(gidx, event.shift_pressed)
 		return
 	if autobattle or hud.menu_open():
 		return
@@ -2002,13 +2006,44 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 			hud.flash("ORDEM: OCUPAR PRÉDIO")
 ## While the right button is dragged: the line being drawn (the overlay previews the slots).
 var rdrag_line: Array = []
+var control_groups: Dictionary = {}  # key 0..8 -> Array of units (Ctrl+1..9)
 var _last_number := -1
 var _last_number_time := -10.0
 
 
-## Number keys select a soldier; pressing the same number twice centres the camera on him.
-## Keys 1-3 select a whole squad; pressing twice centres the camera on it.
+func _save_control_group(i: int) -> void:
+	var live: Array = []
+	for u in selected:
+		if is_instance_valid(u) and u.is_active():
+			live.append(u)
+	if live.is_empty():
+		control_groups.erase(i)
+		hud.flash("GROUP %d CLEARED" % (i + 1))
+		return
+	control_groups[i] = live
+	hud.flash("GROUP %d ASSIGNED (%d)" % [i + 1, live.size()])
+
+
+## Number keys select custom Ctrl+1..9 control groups (or squad/tank by default);
+## pressing twice smoothly centres the camera on the group; Shift adds to selection.
 func _select_by_number(i: int, add: bool) -> void:
+	if control_groups.has(i):
+		var grp: Array = []
+		for u in control_groups[i]:
+			if is_instance_valid(u) and u.is_active():
+				grp.append(u)
+		if not grp.is_empty():
+			var now_g := Time.get_ticks_msec() / 1000.0
+			if _last_number == i and now_g - _last_number_time < 0.4:
+				var cg := Vector3.ZERO
+				for m in grp:
+					cg += m.global_position
+				cg /= grp.size()
+				camera_rig.position = Vector3(cg.x, 0.0, cg.z)
+			_last_number = i
+			_last_number_time = now_g
+			_select(grp, add)
+			return
 	var squad_count: int = team_squads[player_team]
 	if i >= squad_count:
 		# 4, 5, 6...: the platoon's tanks.

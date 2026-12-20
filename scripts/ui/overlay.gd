@@ -217,51 +217,159 @@ func _update_threat_markers() -> void:
 			_threat_labels.erase(e)
 
 
+var _chevron_t := 0.0
+var _chevron_mat: StandardMaterial3D = null
+
+
+func _ensure_chevron_mat() -> StandardMaterial3D:
+	if _chevron_mat == null:
+		_chevron_mat = StandardMaterial3D.new()
+		_chevron_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_chevron_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_chevron_mat.vertex_color_use_as_albedo = true
+		_chevron_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_chevron_mat.no_depth_test = false
+	return _chevron_mat
+
+
+func _add_chevron(verts: PackedVector3Array, cols: PackedColorArray, pos: Vector3, dir: Vector3, sz: float, col: Color) -> void:
+	var f := Vector3(dir.x, 0.0, dir.z).normalized()
+	if f.length_squared() < 0.01:
+		f = Vector3(1.0, 0.0, 0.0)
+	var r := Vector3(-f.z, 0.0, f.x)
+	var tip := pos + f * (sz * 0.65)
+	var left_o := pos - f * (sz * 0.45) - r * (sz * 0.68)
+	var right_o := pos - f * (sz * 0.45) + r * (sz * 0.68)
+	var mid_i := pos + f * (sz * 0.10)
+	var left_i := pos - f * (sz * 0.65) - r * (sz * 0.44)
+	var right_i := pos - f * (sz * 0.65) + r * (sz * 0.44)
+	for tri in [
+		[tip, left_o, left_i], [tip, left_i, mid_i],
+		[tip, mid_i, right_i], [tip, right_i, right_o],
+	]:
+		for v in tri:
+			verts.append(v)
+			cols.append(col)
+
+
+func _add_ring_slot(verts: PackedVector3Array, cols: PackedColorArray, center: Vector3, rad: float, col: Color, segs: int = 12) -> void:
+	var r_in := rad * 0.72
+	for i in range(segs):
+		var a0 := TAU * float(i) / float(segs)
+		var a1 := TAU * float(i + 1) / float(segs)
+		var p0 := center + Vector3(cos(a0) * r_in, 0.0, sin(a0) * r_in)
+		var p1 := center + Vector3(cos(a0) * rad, 0.0, sin(a0) * rad)
+		var p2 := center + Vector3(cos(a1) * rad, 0.0, sin(a1) * rad)
+		var p3 := center + Vector3(cos(a1) * r_in, 0.0, sin(a1) * r_in)
+		for v in [p0, p1, p2, p0, p2, p3]:
+			verts.append(v)
+			cols.append(col)
+
+
+func _add_shield_icon(verts: PackedVector3Array, cols: PackedColorArray, center: Vector3, fwd: Vector3, col: Color) -> void:
+	# Compact tactical cover shield chevron floating slightly in front of a covered ghost slot
+	var f := Vector3(fwd.x, 0.0, fwd.z).normalized()
+	var r := Vector3(-f.z, 0.0, f.x)
+	var c := center + f * 0.62 + Vector3(0.0, 0.04, 0.0)
+	var top := c + f * 0.28
+	var fl := c + f * 0.14 - r * 0.24
+	var fr := c + f * 0.14 + r * 0.24
+	var bot := c - f * 0.22
+	for v in [top, fl, bot, top, bot, fr]:
+		verts.append(v)
+		cols.append(col)
+
+
 func _update_paths() -> void:
 	_path_mesh.clear_surfaces()
-	var lines := PackedVector3Array()
-	var up := Vector3(0.0, 0.12, 0.0)
+	if not get_tree().paused:
+		_chevron_t += 0.055
+	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
+	var up := Vector3(0.0, 0.11, 0.0)
+
+	# 1. Curved world-space tactical chevron trails following real pathfinding
 	for s in battle.selected:
 		if not is_instance_valid(s):
 			continue
-		var prev: Vector3 = s.global_position + Vector3(0.0, 0.08, 0.0)
+		var pts: Array[Vector3] = []
+		pts.append(battle.terrain.on_ground(s.global_position) + up)
 		if s.is_moving():
 			for i in range(s.path_index, s.path.size()):
-				var p: Vector3 = battle.terrain.on_ground(s.path[i]) + up
-				lines.append(prev)
-				lines.append(p)
-				prev = p
+				pts.append(battle.terrain.on_ground(s.path[i]) + up)
 		elif s.has_method("is_tank") and s.order_goal != null:
-			prev = battle.terrain.on_ground(s.order_goal) + up
-		# Queued waypoints: straight legs, with a small cross at each point.
+			pts.append(battle.terrain.on_ground(s.order_goal) + up)
 		for w in s.waypoints:
-			var q: Vector3 = battle.terrain.on_ground(w) + up
-			lines.append(prev)
-			lines.append(q)
-			lines.append(q + Vector3(-0.5, 0, -0.5))
-			lines.append(q + Vector3(0.5, 0, 0.5))
-			lines.append(q + Vector3(-0.5, 0, 0.5))
-			lines.append(q + Vector3(0.5, 0, -0.5))
-			prev = q
-	# Right-drag preview: the line and where each man will stand.
+			pts.append(battle.terrain.on_ground(w) + up)
+		if pts.size() < 2:
+			continue
+
+		# Semantic order color: amber move (#E09138), soft red assault (#E52525), green cover/defend (#58C171)
+		var base_col := Color("#E09138")
+		if "move_mode" in s:
+			var mm: String = str(s.move_mode)
+			if mm == "assault" or ("target" in s and s.target != null):
+				base_col = Color("#E52525")
+			elif mm == "tactical" or ("pending_cover" in s and s.pending_cover != null):
+				base_col = Color("#58C171")
+
+		var accum := 0.0
+		var chev_step := 2.4
+		for k in range(pts.size() - 1):
+			var a: Vector3 = pts[k]
+			var b: Vector3 = pts[k + 1]
+			var seg := b - a
+			var slen := seg.length()
+			if slen < 0.25:
+				continue
+			var dir := seg / slen
+			var d := fmod(accum, chev_step)
+			if d > 0.01:
+				d = chev_step - d
+			while d < slen:
+				var p := a + dir * d
+				p.y = battle.terrain.height_at(p.x, p.z) + 0.11
+				var pulse := 0.62 + 0.38 * sin(_chevron_t * 3.2 - (accum + d) * 0.55)
+				var c := Color(base_col.r, base_col.g, base_col.b, clampf(0.88 * pulse, 0.35, 0.95))
+				_add_chevron(verts, cols, p, dir, 0.62, c)
+				d += chev_step
+			accum += slen
+		# Destination ring marker
+		var end_p: Vector3 = pts[pts.size() - 1]
+		_add_ring_slot(verts, cols, end_p, 0.42, Color(base_col.r, base_col.g, base_col.b, 0.82), 10)
+
+	# 2. RMB Drag Ghost Formation Preview + Facing Arrow + Green Cover Shield Detection
 	if battle.rdrag_line.size() == 2:
 		var a: Vector3 = battle.rdrag_line[0]
 		var b: Vector3 = battle.rdrag_line[1]
-		lines.append(battle.terrain.on_ground(a) + up)
-		lines.append(battle.terrain.on_ground(b) + up)
 		var men: Array = []
 		var veh: Array = []
 		for u in battle.selected:
 			if is_instance_valid(u) and u.is_active():
 				(veh if u.has_method("is_tank") else men).append(u)
 		var slots: Dictionary = battle.formation(men, veh, (a + b) * 0.5, false, a, b)
+		var ab := b - a
+		ab.y = 0.0
+		var face_dir := Vector3(ab.z, 0.0, -ab.x).normalized() if ab.length() > 0.2 else Vector3(1, 0, 0)
 		for u in slots.keys():
-			var q2: Vector3 = battle.terrain.on_ground(slots[u]) + up
-			lines.append(q2 + Vector3(0, 0, 0))
-			lines.append(q2 + Vector3(0, 1.2, 0))
-	if lines.is_empty():
+			var sp: Vector3 = battle.terrain.on_ground(slots[u]) + up
+			var wdir: Vector3 = u.watch_dir if ("watch_dir" in u and u.watch_dir.length_squared() > 0.01) else face_dir
+			var has_cov := false
+			if battle.cover != null and battle.cover.has_method("nearest_free"):
+				var cspot = battle.cover.nearest_free(sp, sp + wdir * 25.0, 2.4)
+				has_cov = (cspot != null)
+			var slot_col := Color("#58C171") if has_cov else Color("#E09138")
+			slot_col.a = 0.90
+			var rad := 0.85 if u.has_method("is_tank") else 0.45
+			_add_ring_slot(verts, cols, sp, rad, slot_col, 14)
+			_add_chevron(verts, cols, sp + wdir * (rad + 0.35), wdir, 0.48, slot_col)
+			if has_cov:
+				_add_shield_icon(verts, cols, sp, wdir, Color(0.345, 0.757, 0.443, 0.95))
+
+	if verts.is_empty():
 		return
-	_path_mesh.surface_begin(Mesh.PRIMITIVE_LINES, _path_mat)
-	for v in lines:
-		_path_mesh.surface_add_vertex(v)
+	_path_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _ensure_chevron_mat())
+	for i in range(verts.size()):
+		_path_mesh.surface_set_color(cols[i])
+		_path_mesh.surface_add_vertex(verts[i])
 	_path_mesh.surface_end()
