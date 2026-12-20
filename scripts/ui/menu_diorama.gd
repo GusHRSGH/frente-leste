@@ -357,9 +357,9 @@ func _build_sandbags_and_mast() -> void:
 	fcfg.wind_base_dir = Vector3(0.92, 0.08, 0.38)
 	fcfg.wind_strength = 12.0
 	fcfg.gust_strength = 5.5
-	var menu_fac := fcfg.menu_faction
-	if menu_fac == "LAST_PLAYED":
-		menu_fac = "GERMAN" if int(Settings.battle.get("side", 1)) == 0 else "SOVIET"
+	var menu_fac := "GERMAN" if _is_german_side() else "SOVIET"
+	if fcfg.menu_faction != "LAST_PLAYED" and fcfg.menu_faction != "":
+		menu_fac = fcfg.menu_faction
 	_flag_rig = FlagPoleRig.new()
 	_flag_rig.position = Vector3(mast_xz.x, -0.82, mast_xz.y)
 	add_child(_flag_rig)
@@ -544,11 +544,15 @@ func _build_lantern_prop(pos: Vector3) -> void:
 		root.add_child(st)
 
 
+func _is_german_side() -> bool:
+	return int(Settings.battle.get("side", 0)) == 0
+
+
 func _spawn_soldiers() -> void:
 	# 4 AI 3D rigged soldiers driven by SoldierAnimator in calm grounded command-post stances.
-	# Automatically switches between Wehrmacht (side=0) and Red Army (side=1, default).
+	# Always synchronized with the mast flag via _is_german_side() (side=0 Wehrmacht, side=1 Red Army).
 	_anim_cfg = SoldierAnimConfig.default_config()
-	var is_german := int(Settings.battle.get("side", 1)) == 0
+	var is_german := _is_german_side()
 	var spots := [
 		# Officer consulting illuminated tactical map crate & field radio
 		{"path": "res://assets/models/soldiers/%s.glb" % ("de_officer" if is_german else "su_officer"), "pos": Vector3(-0.38, -0.82, -0.22), "yaw": 0.18, "state": SoldierAnimator.State.IDLE, "seed": 19411},

@@ -26,8 +26,8 @@ extends Resource
 @export var hoist_speed := 2.6         # smooth raising/lowering speed (m/s)
 
 # --- 4. Faction & Historical Variants (ZERO swastika / prohibited symbols) ---
-## Menu mast faction: "SOVIET", "GERMAN", "NEUTRAL" (or "LAST_PLAYED")
-@export var menu_faction := "SOVIET"
+## Menu mast faction: "LAST_PLAYED" (syncs with trench soldiers), "SOVIET", "GERMAN", or "NEUTRAL"
+@export var menu_faction := "LAST_PLAYED"
 ## German emblem variant: "IRON_CROSS" (Eisernes Kreuz) or "BALKENKREUZ"
 @export var german_variant := "IRON_CROSS"
 @export var german_waffenfarbe_stripe := true
