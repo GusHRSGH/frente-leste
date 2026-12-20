@@ -1,0 +1,37 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://h4yay1e7ba0i"
+path="res://.godot/imported/grass_02_grass_medium_02_arm_1k.webp-6d2186c7304298b31f2d74d97478f468.ctex"
+metadata={
+"vram_texture": false
+}
+generator_parameters={
+"md5": "5249a54aedc2e2b1bfd520a2ebde1b0a"
+}
+
+[deps]
+
+source_file="res://assets/models/foliage/grass_02_grass_medium_02_arm_1k.webp"
+dest_files=["res://.godot/imported/grass_02_grass_medium_02_arm_1k.webp-6d2186c7304298b31f2d74d97478f468.ctex"]
+
+[params]
+
+compress/mode=0
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=1

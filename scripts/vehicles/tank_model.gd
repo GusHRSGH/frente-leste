@@ -67,7 +67,7 @@ func build(def: Dictionary, faction: Dictionary, number: int) -> void:
 		hatch = ext["hatch"]
 		wheels = ext["wheels"]
 		return
-	if WeaponMesh.detail() >= 2 and def.has("gear") and ResourceLoader.exists(HQ_DIR + kind + ".glb"):
+	if def.has("gear") and ResourceLoader.exists(HQ_DIR + kind + ".glb"):
 		_build_hq(def, faction, number, kind)
 		return
 	var L: float = def["length"]
