@@ -56,18 +56,33 @@ extends Resource
 @export var lod_far_dist := 135.0          # 12 Hz lightweight pose
 
 # --- 8. Plug-and-Play External Animation Clips (.glb / .fbx from Mixamo or custom) ---
-## Map state names -> external asset path. If a file does not exist yet, SoldierAnimator
-## seamlessly runs the procedural skeletal fallback without breaking the scene.
+## Map state names -> retargeted 39-bone SAM 3D animation GLBs in res://assets/animations/soldiers/.
+## All 50 retargeted clips preserve their original video base names; any missing file falls back
+## seamlessly to procedural skeletal layers without breaking the scene.
 @export var external_clips: Dictionary = {
-	"idle": "res://assets/animations/soldiers/idle_tactical.glb",
-	"alert": "res://assets/animations/soldiers/idle_alert.glb",
-	"crouch": "res://assets/animations/soldiers/crouch_idle.glb",
-	"walk": "res://assets/animations/soldiers/walk_rifle.glb",
-	"run": "res://assets/animations/soldiers/run_rifle.glb",
-	"cover": "res://assets/animations/soldiers/cover_idle.glb",
-	"aim": "res://assets/animations/soldiers/aim_rifle.glb",
-	"radio": "res://assets/animations/soldiers/idle_radio.glb",
-	"lookout": "res://assets/animations/soldiers/idle_lookout.glb",
+	"idle": "res://assets/animations/soldiers/Person_standing_with_wooden_dowel_6dbd066b.glb",
+	"alert": "res://assets/animations/soldiers/Person_holding_wooden_dowel_anxi…_69c3b45f.glb",
+	"crouch": "res://assets/animations/soldiers/Crouching_with_wooden_dowel_c51a6fd0.glb",
+	"crouch_walk": "res://assets/animations/soldiers/Crouch-walking_while_holding_woo…_25ae7ece.glb",
+	"kneel": "res://assets/animations/soldiers/Person_kneeling_with_wooden_dowel_9e1c2894.glb",
+	"walk": "res://assets/animations/soldiers/Person_walking_with_wooden_dowel_864640f8.glb",
+	"march": "res://assets/animations/soldiers/Person_marching_with_wooden_dowel_49dc3661.glb",
+	"walk_injured": "res://assets/animations/soldiers/Injured_person_walking_with_dowel_394278d3.glb",
+	"run": "res://assets/animations/soldiers/Person_running_with_wooden_dowel_ed31287b.glb",
+	"sprint": "res://assets/animations/soldiers/Person_sprinting_with_wooden_dowel_a0a1df64.glb",
+	"run_panic": "res://assets/animations/soldiers/Person_running_in_panic_385a32ad.glb",
+	"cover": "res://assets/animations/soldiers/Person_dropping_into_tactical_cr…_2864407d.glb",
+	"aim": "res://assets/animations/soldiers/Tactical_side-step_strafing_with…_52174ac8.glb",
+	"step_back": "res://assets/animations/soldiers/Stepping_backward_while_aiming_d…_211b66e4.glb",
+	"prone": "res://assets/animations/soldiers/Person_lying_prone_holding_dowel_fa63d8fd.glb",
+	"crawl": "res://assets/animations/soldiers/Person_belly_crawling_with_dowel_4a498fcd.glb",
+	"dive": "res://assets/animations/soldiers/Person_belly-diving_with_wooden_…_bb230489.glb",
+	"down": "res://assets/animations/soldiers/Man_lying_injured_on_floor_d5863502.glb",
+	"stand_up": "res://assets/animations/soldiers/Prone_wooden_dowel_stand-up_move…_9f4dec53.glb",
+	"vault": "res://assets/animations/soldiers/Person_vaults_over_minimalist_box_7ac450ce.glb",
+	"pivot": "res://assets/animations/soldiers/Person_pivoting_with_wooden_dowel_9b939b1e.glb",
+	"radio": "res://assets/animations/soldiers/Man_standing_in_studio_db4ebbcb.glb",
+	"lookout": "res://assets/animations/soldiers/Person_standing_with_confident_p…_64f4e02d.glb",
 }
 
 ## Canonical bone aliases (supports our 39-bone rig AND Mixamo/Humanoid rigs automatically)
