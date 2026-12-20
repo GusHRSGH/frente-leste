@@ -20,12 +20,12 @@ func generate(
 	parcels.clear()
 	var H := field.half_size
 
-	# Create 4-6 skewed regional agricultural zones with distinct dominant orientations (breaks any grid!)
+	# Create 9 skewed regional agricultural zones with distinct dominant orientations (Defilade rural mosaic)
 	var zone_seeds: Array = []
-	for _z in range(6):
+	for _z in range(9):
 		zone_seeds.append({
-			"center": Vector2(rng.randf_range(-H * 0.72, H * 0.72), rng.randf_range(-H * 0.72, H * 0.72)),
-			"size": Vector2(rng.randf_range(190.0, 310.0), rng.randf_range(160.0, 270.0)),
+			"center": Vector2(rng.randf_range(-H * 0.74, H * 0.74), rng.randf_range(-H * 0.74, H * 0.74)),
+			"size": Vector2(rng.randf_range(210.0, 330.0), rng.randf_range(170.0, 290.0)),
 			"angle": rng.randf_range(-0.68, 0.68),
 		})
 
@@ -103,15 +103,15 @@ func generate(
 				else:
 					kind = "woodlot"
 
-			# Optional hedgerow/fence edges with mandatory access gaps
+			# Lush hedgerow/fence borders with mandatory tactical access gaps (Defilade bocage)
 			var fences: Array = []
-			if kind in ["pasture", "orchard", "vegetable", "wheat"] and rng.randf() < 0.55:
+			if kind in ["pasture", "orchard", "vegetable", "wheat", "fallow_mud"] and rng.randf() < 0.80:
 				for ei in range(4):
-					if rng.randf() < 0.42:
+					if rng.randf() < 0.28:
 						continue  # tactical gap / open edge
 					var a := poly[ei]
 					var b := poly[(ei + 1) % 4]
-					if rnet.distance_to_road((a + b) * 0.5, RoadNetwork.Level.PATH) < 7.0:
+					if rnet.distance_to_road((a + b) * 0.5, RoadNetwork.Level.PATH) < 5.5:
 						continue
 					fences.append([a, b])
 

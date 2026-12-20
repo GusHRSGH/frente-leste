@@ -1048,6 +1048,35 @@ func _color(x: float, z: float) -> Color:
 		elif bz == Hydrology.BankZone.FLOODPLAIN:
 			var fk: float = float(hq["floodplain"])
 			c = c.lerp(Color(0.29, 0.34, 0.20), fk * 0.38)
+	if layout.has("parcels"):
+		var parcels_arr: Array = layout["parcels"]
+		for pc in parcels_arr:
+			var prect: Rect2 = pc["rect"]
+			if not prect.has_point(Vector2(x, z)):
+				continue
+			var poly: PackedVector2Array = pc["poly"]
+			if not Geometry2D.is_point_in_polygon(Vector2(x, z), poly):
+				continue
+			var pkind: String = str(pc["kind"])
+			var pang: float = float(pc["angle"])
+			var ca_p := cos(-pang)
+			var sa_p := sin(-pang)
+			var lx_p := x * ca_p - z * sa_p
+			var furrow_p := sin(lx_p * 1.45) * 0.065
+			match pkind:
+				"wheat":
+					c = Color(0.54, 0.49, 0.21) * (0.92 + furrow_p + n * 0.08)
+				"pasture":
+					c = Color(0.28, 0.39, 0.15) * (0.94 + furrow_p * 0.4 + n * 0.08)
+				"fallow_mud":
+					c = Color(0.27, 0.21, 0.14) * (0.92 + furrow_p * 1.3 + n * 0.06)
+				"orchard":
+					c = Color(0.24, 0.34, 0.14) * (0.94 + n * 0.08)
+				"vegetable":
+					c = Color(0.32, 0.34, 0.16) * (0.92 + furrow_p * 1.4)
+				"sunflower":
+					c = Color(0.46, 0.43, 0.17) * (0.92 + furrow_p)
+			break
 	if road_net != null:
 		var rw := road_net.road_weight(x, z)
 		if rw > 0.02:

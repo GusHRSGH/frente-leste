@@ -152,7 +152,7 @@ static func build_entry(parent: Node3D, entry: Dictionary, terrain, rng: RandomN
 		_add_box(root, Vector3(0.62, roof_h * 0.85 + 0.7, 0.62), Vector3(w * 0.22, 0.4 + eff_h + roof_h * 0.58, d * 0.12), ch_mat)
 		_add_box(root, Vector3(0.78, 0.12, 0.78), Vector3(w * 0.22, 0.4 + eff_h + roof_h + 0.52, d * 0.12), found_mat)
 
-	# 4b. Rural Homestead Fence & Firewood Stack (so houses feel lived-in, never bare isolated boxes)
+	# 4b. Rural Homestead Fence, Tilled Garden Patch & Firewood Stack (lived-in Eastern Front village)
 	if btype == "modular_house" or btype == "modular_barn":
 		var fmat := MaterialLibrary.get_triplanar_material("fence_wood", Color(0.56, 0.48, 0.38), 0.75)
 		var yx := w * 0.5 + 2.8
@@ -164,6 +164,17 @@ static func build_entry(parent: Node3D, entry: Dictionary, terrain, rng: RandomN
 		# Stacked firewood log pile beside the wall
 		var wood_pile_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.54, 0.42, 0.30), 0.9)
 		_add_box(root, Vector3(1.8, 0.78, 0.85), Vector3(w * 0.5 + 0.55, 0.39, -d * 0.18), wood_pile_mat)
+		# Dark tilled backyard vegetable garden rows behind rural houses
+		if btype == "modular_house":
+			var soil_mat := StandardMaterial3D.new()
+			soil_mat.albedo_color = Color(0.24, 0.19, 0.13)
+			soil_mat.roughness = 0.96
+			_add_box(root, Vector3(w * 0.72, 0.08, 1.9), Vector3(-w * 0.1, 0.04, -d * 0.5 - 1.25), soil_mat)
+			var veg_mat := StandardMaterial3D.new()
+			veg_mat.albedo_color = Color(0.28, 0.38, 0.16)
+			veg_mat.roughness = 0.92
+			for vr in range(3):
+				_add_box(root, Vector3(w * 0.64, 0.22, 0.28), Vector3(-w * 0.1, 0.16, -d * 0.5 - 0.72 - float(vr) * 0.52), veg_mat)
 
 	# 5. Static collision body for line-of-sight & cover
 	var sb := StaticBody3D.new()

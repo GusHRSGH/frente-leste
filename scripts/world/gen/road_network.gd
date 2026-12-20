@@ -17,10 +17,10 @@ enum Level {
 }
 
 const WIDTHS := {
-	Level.MAIN: 6.6,
-	Level.SECONDARY: 4.8,
-	Level.STREET: 3.6,
-	Level.PATH: 2.2,
+	Level.MAIN: 4.0,
+	Level.SECONDARY: 3.0,
+	Level.STREET: 2.3,
+	Level.PATH: 1.5,
 }
 
 const BUCKET := 32.0

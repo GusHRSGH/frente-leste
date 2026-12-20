@@ -96,21 +96,21 @@ func populate_buildings(
 
 		# Civic / landmark centerpiece for Town & Village (church or village hall + well)
 		if tier == "town" or tier == "village":
-			var civic_p := c + Vector2(rng.randf_range(-12.0, 12.0), rng.randf_range(-12.0, 12.0))
-			if not hydro.is_water(civic_p, 12.0) and rnet.distance_to_road(civic_p, RoadNetwork.Level.STREET) > 7.5:
+			var civic_p := c + Vector2(rng.randf_range(-10.0, 10.0), rng.randf_range(-10.0, 10.0))
+			if not hydro.is_water(civic_p, 10.0) and rnet.distance_to_road(civic_p, RoadNetwork.Level.STREET) > 4.2:
 				var yaw := rng.randf_range(0.0, TAU)
 				plan_out.append({
-					"t": "modular_civic" if tier == "town" else "church",
+					"t": "church" if tier == "town" else "modular_civic",
 					"c": civic_p,
 					"yaw": yaw,
-					"style": "brick" if tier == "town" else "plaster",
-					"damage": 0 if rng.randf() < 0.7 else 1,
+					"style": "plaster" if tier == "town" else "brick",
+					"damage": 0,
 				})
-				flats_out.append([civic_p, 16.0])
+				flats_out.append([civic_p, 14.0])
 				placed.append(civic_p)
 			# Village well near square
-			var well_p := c + Vector2(rng.randf_range(-18.0, 18.0), rng.randf_range(-18.0, 18.0))
-			if not hydro.is_water(well_p, 8.0) and _clear_of(well_p, placed, 9.0):
+			var well_p := c + Vector2(rng.randf_range(-14.0, 14.0), rng.randf_range(-14.0, 14.0))
+			if not hydro.is_water(well_p, 8.0) and _clear_of(well_p, placed, 7.5):
 				plan_out.append({"t": "well", "c": well_p})
 				placed.append(well_p)
 
@@ -127,8 +127,8 @@ func populate_buildings(
 				placed.append(c + barn_off)
 			continue
 
-		# Walk nearby road segments and generate irregular road-aligned lots!
-		var min_spacing := 16.5 if tier == "town" else (19.5 if tier == "village" else 23.0)
+		# Walk nearby road segments and generate dense organic Eastern Front village blocks!
+		var min_spacing := 10.5 if tier == "town" else (12.5 if tier == "village" else 15.5)
 		for seg in rnet.segments:
 			var a: Vector2 = seg["a"]
 			var b: Vector2 = seg["b"]
@@ -145,17 +145,17 @@ func populate_buildings(
 
 			for side_v in [-1.0, 1.0]:
 				var side: float = float(side_v)
-				# Density gradient: higher probability near center, sparser on outskirts
-				var density_p := lerpf(0.88, 0.34, clampf(d_center / maxf(rad, 1.0), 0.0, 1.0))
+				# High density near town/village core so streets feel lined with real houses
+				var density_p := lerpf(0.96, 0.54, clampf(d_center / maxf(rad, 1.0), 0.0, 1.0))
 				if rng.randf() > density_p:
 					continue
-				var setback := road_w * 0.5 + rng.randf_range(7.2, 12.5)
-				var bp: Vector2 = mid + perp * (side * setback) + seg_dir * rng.randf_range(-3.0, 3.0)
-				if hydro.is_water(bp, 11.0):
+				var setback := road_w * 0.5 + rng.randf_range(4.4, 7.6)
+				var bp: Vector2 = mid + perp * (side * setback) + seg_dir * rng.randf_range(-2.6, 2.6)
+				if hydro.is_water(bp, 9.5):
 					continue
-				if field.slope_at(bp.x, bp.y) > 0.17:
+				if field.slope_at(bp.x, bp.y) > 0.19:
 					continue
-				if rnet.distance_to_road(bp, RoadNetwork.Level.STREET) < road_w * 0.5 + 5.2:
+				if rnet.distance_to_road(bp, RoadNetwork.Level.STREET) < road_w * 0.5 + 3.4:
 					continue
 				if not _clear_of(bp, placed, min_spacing):
 					continue

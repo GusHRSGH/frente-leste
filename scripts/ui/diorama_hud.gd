@@ -377,16 +377,15 @@ func _rebuild_build_grid() -> void:
 			top.add_child(UiKit.label(String(it[2]), 9, UiKit.C_DIM, true))
 		cv.add_child(top)
 
-		var mid := Control.new()
-		mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var key_id: String = String(it[3])
+		var mid := TacticalCardIcon.new()
+		mid.icon_id = key_id
 		cv.add_child(mid)
 
 		var nm := UiKit.label(String(it[0]), 9, UiKit.C_TEXT, true)
 		nm.clip_text = true
 		cv.add_child(nm)
 
-		var key_id: String = String(it[3])
 		var label_txt: String = String(it[0])
 		card.pressed.connect(func():
 			if battle != null:

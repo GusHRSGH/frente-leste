@@ -220,27 +220,27 @@ func _outskirts() -> void:
 			_wall_x(f.y - 14.5, f.x + minf(-sx * 2.0, -sx * 14.0), f.x + maxf(-sx * 2.0, -sx * 14.0), 1.2, 0.8, C_HEDGE)
 			add_box(Vector3(f.x - sx * 3.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
 			add_box(Vector3(f.x - sx * 2.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
-	# Woods: real CC0 .glb trees via OrganicTrees (ZERO SphereMesh / icosahedron fallback!)
+	# Woods, Bocage Hedgerows & Village Yard Trees: real CC0 .glb trees via OrganicTrees!
 	var tree_placements: Array = []
-	var spacing := 6.5 if terrain.HALF > 350.0 else 5.2
+	var spacing := 5.4 if terrain.HALF > 350.0 else 4.5
 	var species_pool := ["broadleaf_wide", "broadleaf_slim", "conifer", "bare_autumn"]
-	var palette := [Color(0.30, 0.36, 0.18), Color(0.46, 0.42, 0.18), Color(0.56, 0.34, 0.14), Color(0.24, 0.32, 0.16)]
+	var palette := FoliageConfig.AUTUMN_CANOPY_COLORS
 	for r in terrain.WOODS:
 		var x0: float = r.position.x
 		while x0 < r.end.x:
 			var z0: float = r.position.y
 			while z0 < r.end.y:
-				var x := floorf(x0 + _rng.randf_range(0.0, spacing * 0.7)) + 0.5
-				var z := floorf(z0 + _rng.randf_range(0.0, spacing * 0.7)) + 0.5
+				var x := floorf(x0 + _rng.randf_range(0.0, spacing * 0.75)) + 0.5
+				var z := floorf(z0 + _rng.randf_range(0.0, spacing * 0.75)) + 0.5
 				var road_ok := true
 				if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.15:
 					road_ok = false
 				if road_ok and terrain.slope_at(x, z) < 0.65:
 					_at(x, z)
 					grid.block_box(Vector3(x, 2.5, z), Vector3(0.7, 5.0, 0.7))
-					var sc := _rng.randf_range(0.82, 1.24)
+					var sc := _rng.randf_range(1.35, 2.05)
 					var yaw := _rng.randf() * TAU
-					var b := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * _rng.randf_range(0.92, 1.12), sc))
+					var b := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * _rng.randf_range(0.92, 1.18), sc))
 					tree_placements.append({
 						"xf": Transform3D(b, Vector3(x, base_y, z)),
 						"species": species_pool[_rng.randi_range(0, species_pool.size() - 1)],
@@ -248,6 +248,61 @@ func _outskirts() -> void:
 					})
 				z0 += spacing
 			x0 += spacing
+
+	# Dense Defilade-style Autumn Hedgerows along agricultural parcel borders
+	if terrain.layout.has("parcels"):
+		for pc in terrain.layout["parcels"]:
+			var fences_arr: Array = pc.get("fences", [])
+			for fseg in fences_arr:
+				var fa: Vector2 = fseg[0]
+				var fb: Vector2 = fseg[1]
+				var flen := fa.distance_to(fb)
+				var cnt := maxi(2, int(roundf(flen / 4.2)))
+				for hi in range(cnt):
+					var ht := (float(hi) + _rng.randf_range(0.15, 0.85)) / float(cnt)
+					var hp := fa.lerp(fb, ht) + Vector2(_rng.randf_range(-0.9, 0.9), _rng.randf_range(-0.9, 0.9))
+					if absf(hp.x) > terrain.HALF - 8.0 or absf(hp.y) > terrain.HALF - 8.0:
+						continue
+					if terrain.road_net != null and terrain.road_net.road_weight(hp.x, hp.y) > 0.12:
+						continue
+					_at(hp.x, hp.y)
+					var sc_h := _rng.randf_range(1.25, 1.95)
+					var bh := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc_h, sc_h * _rng.randf_range(0.85, 1.18), sc_h))
+					tree_placements.append({
+						"xf": Transform3D(bh, Vector3(hp.x, base_y, hp.y)),
+						"species": "broadleaf_slim" if _rng.randf() < 0.65 else "broadleaf_wide",
+						"color": palette[_rng.randi_range(0, palette.size() - 1)],
+					})
+
+	# Lush Orchard & Backyard Trees inside villages/settlements (never on roads or houses)
+	if terrain.layout.has("settlements"):
+		var plan_b: Array = terrain.layout.get("plan", [])
+		for st in terrain.layout["settlements"]:
+			var sc_c: Vector2 = st["center"]
+			var sc_r: float = float(st["radius"])
+			var n_vt := 26 if str(st["tier"]) == "town" else (18 if str(st["tier"]) == "village" else 10)
+			for _vt in range(n_vt):
+				var ang_v := _rng.randf() * TAU
+				var dist_v := _rng.randf_range(8.0, sc_r * 0.95)
+				var vp := sc_c + Vector2(cos(ang_v), sin(ang_v)) * dist_v
+				if terrain.road_net != null and terrain.road_net.road_weight(vp.x, vp.y) > 0.10:
+					continue
+				var hit_b := false
+				for pb in plan_b:
+					if vp.distance_to(pb["c"] as Vector2) < 6.8:
+						hit_b = true
+						break
+				if hit_b:
+					continue
+				_at(vp.x, vp.y)
+				var sc_v := _rng.randf_range(1.15, 1.75)
+				var bv := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc_v, sc_v * _rng.randf_range(0.90, 1.15), sc_v))
+				tree_placements.append({
+					"xf": Transform3D(bv, Vector3(vp.x, base_y, vp.y)),
+					"species": "broadleaf_wide" if _rng.randf() < 0.6 else "broadleaf_slim",
+					"color": palette[_rng.randi_range(0, palette.size() - 1)],
+				})
+
 	OrganicTrees.populate(root, tree_placements, "autumn")
 	# Wheat: dense, compact golden PNG billboards + straw ground underlay (zero bare gaps, zero black bases)
 	var wheat_asset := VegetationAssetLoader.get_wheat_asset(false, false)
