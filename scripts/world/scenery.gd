@@ -127,10 +127,10 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 	# (eliminates stray black dots and diagonal rows; cast_shadow = OFF; matched to ground palette).
 	var xforms: Array = []
 	var colors: Array = []
-	var dry := Color(0.92, 0.88, 0.68)
-	var green := Color(0.78, 0.84, 0.64)
+	var dry := Color(1.06, 0.98, 0.64)
+	var green := Color(0.76, 0.88, 0.50)
 	if preset == 3:
-		green = Color(0.68, 0.76, 0.60)
+		green = Color(0.68, 0.78, 0.52)
 	var noise := FastNoiseLite.new()
 	noise.seed = int(terrain.layout.get("seed", 4141)) + 77
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
@@ -163,10 +163,11 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 			if nval < 0.14 and _rng.randf() < 0.45:
 				continue
 			var y: float = terrain.height_at(x, z)
-			var s := _rng.randf_range(0.95, 1.55) * WorldMetrics.TREE_SCALE
-			var b := Basis().scaled(Vector3(s, s * _rng.randf_range(0.82, 1.20), s))
-			xforms.append(Transform3D(b, Vector3(x, y - 0.02, z)))
-			colors.append(green.lerp(dry, clampf(nval * 0.85, 0.0, 1.0)))
+			var s := _rng.randf_range(0.85, 1.35) * WorldMetrics.TREE_SCALE
+			var rot_b := Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3.RIGHT, _rng.randf_range(-0.12, 0.12))
+			var b := rot_b.scaled(Vector3(s, s * _rng.randf_range(0.75, 1.15), s))
+			xforms.append(Transform3D(b, Vector3(x, y - 0.03, z)))
+			colors.append(green.lerp(dry, clampf(nval * 0.90, 0.0, 1.0)))
 		x0 += step_m
 	var grass_asset := VegetationAssetLoader.get_grass_asset(windy, wet)
 	_multimesh_chunked(root, grass_asset["mesh"], grass_asset["material"], xforms, colors, false, 145.0, 64.0)

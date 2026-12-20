@@ -8,10 +8,11 @@ const EASTERN_WATER_SHADER := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled;
 
-uniform vec3 shallow_col : source_color = vec3(0.24, 0.25, 0.19); // muddy olive-brown shallows
-uniform vec3 deep_col    : source_color = vec3(0.08, 0.12, 0.13); // cold dark slate-green deep channel
-uniform vec3 mud_foam    : source_color = vec3(0.48, 0.46, 0.39); // subdued silty shoreline froth
-uniform float flow_speed = 0.36;
+uniform vec3 shallow_col : source_color = vec3(0.18, 0.21, 0.14); // muddy olive shallows
+uniform vec3 deep_col    : source_color = vec3(0.05, 0.11, 0.14); // cold dark Eastern European slate-teal
+uniform vec3 sky_refl    : source_color = vec3(0.56, 0.66, 0.76); // crisp sky Fresnel reflection
+uniform vec3 mud_foam    : source_color = vec3(0.62, 0.60, 0.54); // subtle bank froth
+uniform float flow_speed = 0.42;
 
 varying vec3 v_wpos;
 
@@ -27,32 +28,50 @@ float vne(vec2 p) {
 	return mix(mix(h21e(i), h21e(i + vec2(1.0, 0.0)), f.x),
 	           mix(h21e(i + vec2(0.0, 1.0)), h21e(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+float wave_h(vec2 p, float t) {
+	mat2 r1 = mat2(vec2(0.7986, -0.6018), vec2(0.6018, 0.7986));
+	mat2 r2 = mat2(vec2(0.3256, -0.9455), vec2(0.9455, 0.3256));
+	float a = vne(p * 1.15 + vec2(0.0, -t * flow_speed));
+	float b = vne((r1 * p) * 2.55 + vec2(t * 0.18, -t * flow_speed * 1.35));
+	float c = vne((r2 * p) * 5.20 + vec2(-t * 0.22, -t * flow_speed * 0.85));
+	return a * 0.48 + b * 0.34 + c * 0.18;
+}
 
 void vertex() {
 	v_wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float w = sin(v_wpos.x * 0.38 + TIME * 1.45) * cos(v_wpos.z * 0.42 - TIME * 1.15) * 0.022;
+	float w = sin(v_wpos.x * 0.42 + TIME * 1.55) * cos(v_wpos.z * 0.46 - TIME * 1.25) * 0.018;
 	VERTEX.y += w;
 }
 
 void fragment() {
 	float bank_t = 1.0 - abs(UV.x * 2.0 - 1.0);
-	float depth_k = smoothstep(0.0, 0.58, bank_t);
-	vec2 flow_uv = vec2(v_wpos.x * 0.26, v_wpos.z * 0.26 - TIME * flow_speed);
-	float r1 = vne(flow_uv * 2.4);
-	float r2 = vne(flow_uv * 5.6 + vec2(TIME * 0.14, -TIME * 0.32));
-	float ripple = r1 * 0.58 + r2 * 0.42;
+	float shore_noise = vne(v_wpos.xz * 0.45) * 0.09;
+	float depth_k = smoothstep(0.04, 0.55, bank_t + shore_noise);
 
-	float shore_silt = smoothstep(0.22, 0.03, bank_t) * smoothstep(0.42, 0.80, ripple);
+	// Analytic 2-layer scrolling wave normal for crisp sunlight sparkles & sky reflections
+	float eps = 0.18;
+	float h0 = wave_h(v_wpos.xz * 0.55, TIME);
+	float hx = wave_h((v_wpos.xz + vec2(eps, 0.0)) * 0.55, TIME);
+	float hz = wave_h((v_wpos.xz + vec2(0.0, eps)) * 0.55, TIME);
+	vec3 w_norm = normalize(vec3((h0 - hx) * 1.85, 1.0, (h0 - hz) * 1.85));
+	NORMAL = normalize((VIEW_MATRIX * vec4(w_norm, 0.0)).xyz);
+
+	// Fresnel reflection of overcast/autumn sky
+	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.4);
+	float shore_silt = smoothstep(0.20, 0.02, bank_t) * smoothstep(0.36, 0.78, h0);
+
 	vec3 col = mix(shallow_col, deep_col, depth_k);
-	col = mix(col, mud_foam, shore_silt * 0.38);
-	// Subtle cold sky glint on wave crests
-	col += vec3(0.045, 0.055, 0.060) * smoothstep(0.68, 0.94, ripple);
+	col = mix(col, sky_refl, clamp(fresnel * 0.62, 0.0, 0.68));
+	col = mix(col, mud_foam, shore_silt * 0.42);
+	col += vec3(0.07, 0.08, 0.085) * smoothstep(0.68, 0.92, h0);
 
 	ALBEDO = col;
-	ALPHA = clamp(mix(0.38, 0.92, depth_k) + shore_silt * 0.18, 0.32, 0.94);
-	ROUGHNESS = mix(0.32, 0.16, depth_k);
-	SPECULAR = 0.52;
-	METALLIC = 0.06;
+	// Smooth feathered shoreline alpha so water never has jagged polygonal edges
+	float edge_fade = smoothstep(0.0, 0.12, bank_t + shore_noise * 0.6);
+	ALPHA = clamp(edge_fade * mix(0.42, 0.93, depth_k) + shore_silt * 0.14, 0.0, 0.95);
+	ROUGHNESS = mix(0.24, 0.09, depth_k);
+	SPECULAR = 0.72;
+	METALLIC = 0.10;
 }
 """
 
@@ -144,11 +163,30 @@ func _make_namaqualand_mat(base_name: String, tint: Color, tri_scale: float) -> 
 	return m
 
 
+func _make_arch_pbr_mat(base_name: String, tint: Color, tri_scale: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * tri_scale
+	m.roughness = 0.88
+	const ARCH := "res://assets/textures/architecture/"
+	if ResourceLoader.exists(ARCH + base_name + "_albedo.jpg"):
+		m.albedo_texture = load(ARCH + base_name + "_albedo.jpg")
+	if ResourceLoader.exists(ARCH + base_name + "_normal.jpg"):
+		m.normal_enabled = true
+		m.normal_texture = load(ARCH + base_name + "_normal.jpg")
+		m.normal_scale = 1.15
+	if ResourceLoader.exists(ARCH + base_name + "_roughness.jpg"):
+		m.roughness_texture = load(ARCH + base_name + "_roughness.jpg")
+	return m
+
+
 func _build_crossings(hydro: Hydrology, terrain) -> void:
-	var deck_mat := MaterialLibrary.get_triplanar_material("log_wood", Color(0.68, 0.61, 0.50), 0.62)
-	var stone_mat := _make_namaqualand_mat("rock_face", Color(0.86, 0.84, 0.80), 0.35)
-	var rail_mat := MaterialLibrary.get_triplanar_material("fence_wood", Color(0.62, 0.55, 0.46), 0.75)
-	var ford_mat := _make_namaqualand_mat("sandy_gravel_02", Color(0.85, 0.82, 0.76), 0.38)
+	var deck_mat := _make_arch_pbr_mat("wood_planks_hq", Color(0.95, 0.88, 0.78), 0.42)
+	var stone_mat := _make_namaqualand_mat("rock_face", Color(0.92, 0.90, 0.86), 0.38)
+	var rail_mat := _make_arch_pbr_mat("wood_planks_hq", Color(0.76, 0.68, 0.58), 0.65)
+	var ford_mat := _make_namaqualand_mat("sandy_gravel_02", Color(0.88, 0.85, 0.78), 0.42)
 
 	for cr in hydro.crossings:
 		var cp: Vector2 = cr["pos"]

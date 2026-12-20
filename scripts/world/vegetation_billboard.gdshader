@@ -51,12 +51,12 @@ void fragment() {
 	ALPHA = tex.a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_scissor;
 
-	vec3 base_tinted = tex.rgb * v_tint;
-	float root_blend = smoothstep(0.0, 0.28, v_height_t);
-	vec3 col = mix(mix(ground_color, base_tinted, 0.72), base_tinted, root_blend);
+	vec3 base_tinted = tex.rgb * v_tint * 1.38;
+	float root_blend = smoothstep(0.0, 0.34, v_height_t);
+	vec3 col = mix(mix(ground_color * 1.12, base_tinted, 0.55), base_tinted, root_blend);
 
-	ALBEDO = clamp(col, vec3(0.16), vec3(0.86));
+	ALBEDO = clamp(col, vec3(0.22, 0.24, 0.12), vec3(0.88));
 	ROUGHNESS = roughness_val;
-	SPECULAR = 0.06;
-	BACKLIGHT = ALBEDO * 0.20;
+	SPECULAR = 0.05;
+	BACKLIGHT = ALBEDO * 0.28;
 }

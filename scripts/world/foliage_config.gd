@@ -33,12 +33,12 @@ const SSS_STRENGTH := 0.28             # soft warm backlight translucency
 
 # --- 3. Seasonal Canopy Palettes (muted realistic military diorama, zero neon) ---
 const AUTUMN_CANOPY_COLORS := [
-	Color(0.18, 0.27, 0.12),  # dark forest green
-	Color(0.28, 0.34, 0.15),  # moss olive
-	Color(0.56, 0.44, 0.14),  # muted mustard
-	Color(0.72, 0.54, 0.15),  # warm golden yellow
-	Color(0.66, 0.31, 0.11),  # autumn rust orange
-	Color(0.46, 0.36, 0.16),  # dry ochre
+	Color(0.22, 0.34, 0.14),  # lush forest green
+	Color(0.36, 0.44, 0.16),  # sunlit moss olive
+	Color(0.68, 0.54, 0.15),  # warm autumn mustard
+	Color(0.84, 0.64, 0.16),  # sunlit golden yellow
+	Color(0.78, 0.38, 0.12),  # rich autumn rust orange
+	Color(0.56, 0.44, 0.18),  # golden ochre
 ]
 const SUMMER_CANOPY_COLORS := [
 	Color(0.15, 0.25, 0.11),

@@ -139,10 +139,13 @@ static func build_structures_shader_material() -> ShaderMaterial:
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
 	var pairs := {
-		"tex_plaster": "plaster_albedo.png", "nor_plaster": "plaster_normal.png",
+		"tex_plaster": "plaster_hq_albedo.jpg" if ResourceLoader.exists(ARCH_DIR + "plaster_hq_albedo.jpg") else "plaster_albedo.png",
+		"nor_plaster": "plaster_hq_normal.jpg" if ResourceLoader.exists(ARCH_DIR + "plaster_hq_normal.jpg") else "plaster_normal.png",
 		"tex_brick": "brick_albedo.png", "nor_brick": "brick_normal.png",
-		"tex_log": "log_wood_albedo.png", "nor_log": "log_wood_normal.png",
-		"tex_roof": "roof_tile_albedo.png", "nor_roof": "roof_tile_normal.png",
+		"tex_log": "wood_planks_hq_albedo.jpg" if ResourceLoader.exists(ARCH_DIR + "wood_planks_hq_albedo.jpg") else "log_wood_albedo.png",
+		"nor_log": "wood_planks_hq_normal.jpg" if ResourceLoader.exists(ARCH_DIR + "wood_planks_hq_normal.jpg") else "log_wood_normal.png",
+		"tex_roof": "roof_hq_albedo.jpg" if ResourceLoader.exists(ARCH_DIR + "roof_hq_albedo.jpg") else "roof_tile_albedo.png",
+		"nor_roof": "roof_hq_normal.jpg" if ResourceLoader.exists(ARCH_DIR + "roof_hq_normal.jpg") else "roof_tile_normal.png",
 		"tex_fence": "fence_wood_albedo.png", "nor_fence": "fence_wood_normal.png",
 		"tex_sandbag": "sandbag_albedo.png", "nor_sandbag": "sandbag_normal.png",
 	}

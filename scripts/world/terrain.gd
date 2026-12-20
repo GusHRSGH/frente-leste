@@ -10,13 +10,13 @@ var STEP := 1.0
 var N := 301  # samples per side (1 m spacing)
 const MASK_WORLD := 1
 
-const C_GRASS := Color(0.15, 0.19, 0.09)
-const C_GRASS2 := Color(0.20, 0.22, 0.11)
-const C_MUD := Color(0.20, 0.17, 0.12)
-const C_ROAD := Color(0.29, 0.25, 0.18)
-const C_FIELD := Color(0.43, 0.37, 0.17)
-const C_WOOD := Color(0.15, 0.15, 0.09)
-const C_RAVINE := Color(0.19, 0.17, 0.12)
+const C_GRASS := Color(0.28, 0.36, 0.14)
+const C_GRASS2 := Color(0.42, 0.43, 0.18)
+const C_MUD := Color(0.26, 0.21, 0.14)
+const C_ROAD := Color(0.39, 0.33, 0.23)
+const C_FIELD := Color(0.54, 0.47, 0.20)
+const C_WOOD := Color(0.20, 0.23, 0.11)
+const C_RAVINE := Color(0.24, 0.21, 0.14)
 
 ## The ravine follows this line (west to east, south of the village).
 ## The whole map is mirrored across x = 0 so neither side gets better ground.
@@ -61,6 +61,8 @@ shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 uniform sampler2D tex_grass : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D nor_grass : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_grass_dry : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nor_grass_dry : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_road : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D nor_road : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_mud : source_color, filter_linear_mipmap, repeat_enable;
@@ -128,52 +130,62 @@ void vertex() {
 void fragment() {
 	vec3 n = normalize(wnorm);
 
-	// 1. Uniform texel-density dual-scale rotated world-space sampling (anti-tiling, Poly Haven Namaqualand PBR)
-	vec2 uv1 = wpos.xz * 0.145;
+	// 1. Crisp dual-scale rotated anti-tiling world-space sampling (Poly Haven CC0 temperate PBR)
+	vec2 uv1 = wpos.xz * 0.19;
 	mat2 rot37 = mat2(vec2(0.7986, -0.6018), vec2(0.6018, 0.7986));
-	vec2 uv2 = (rot37 * wpos.xz) * 0.052 + vec2(0.37, 0.71);
-	vec3 g = mix(texture(tex_grass, uv1).rgb, texture(tex_grass, uv2).rgb, 0.45);
-	vec3 ng = mix(texture(nor_grass, uv1).rgb, texture(nor_grass, uv2).rgb, 0.45);
-	vec3 r_base = mix(texture(tex_road, wpos.xz * 0.20).rgb, texture(tex_road, uv2 * 1.45).rgb, 0.38);
-	vec3 nr = mix(texture(nor_road, wpos.xz * 0.20).rgb, texture(nor_road, uv2 * 1.45).rgb, 0.38);
-	vec3 m = mix(texture(tex_mud, uv1 * 1.15).rgb, texture(tex_mud, uv2 * 1.55).rgb, 0.45);
-	vec3 nm = mix(texture(nor_mud, uv1 * 1.15).rgb, texture(nor_mud, uv2 * 1.55).rgb, 0.45);
+	vec2 uv2 = (rot37 * wpos.xz) * 0.068 + vec2(0.37, 0.71);
+
+	// Macro organic field patches (domain-warped 3-octave fBM + elevation moisture gradient)
+	vec2 mp = wpos.xz * 0.013;
+	vec2 warp = vec2(fbm3(mp + vec2(4.1, 2.3)), fbm3(mp + vec2(9.7, 6.2))) - 0.5;
+	float macro_n = fbm3(mp + warp * 1.75);
+	float elev_dry = clamp(wpos.y * 0.04, -0.16, 0.26);
+	float dry_k = smoothstep(0.28, 0.76, macro_n + elev_dry);
+
+	// Blend lush European meadow grass with sunlit autumn dry grass
+	vec3 g_lush = mix(texture(tex_grass, uv1).rgb, texture(tex_grass, uv2).rgb, 0.42);
+	vec3 ng_lush = mix(texture(nor_grass, uv1).rgb, texture(nor_grass, uv2).rgb, 0.42);
+	vec3 g_dry = mix(texture(tex_grass_dry, uv1 * 1.08).rgb, texture(tex_grass_dry, uv2 * 1.05).rgb, 0.42);
+	vec3 ng_dry = mix(texture(nor_grass_dry, uv1 * 1.08).rgb, texture(nor_grass_dry, uv2 * 1.05).rgb, 0.42);
+	vec3 g = mix(g_lush, g_dry, dry_k * 0.78);
+	vec3 ng = mix(ng_lush, ng_dry, dry_k * 0.78);
+
+	vec3 r_base = mix(texture(tex_road, wpos.xz * 0.24).rgb, texture(tex_road, uv2 * 1.55).rgb, 0.36);
+	vec3 nr = mix(texture(nor_road, wpos.xz * 0.24).rgb, texture(nor_road, uv2 * 1.55).rgb, 0.36);
+	vec3 m = mix(texture(tex_mud, uv1 * 1.18).rgb, texture(tex_mud, uv2 * 1.48).rgb, 0.44);
+	vec3 nm = mix(texture(nor_mud, uv1 * 1.18).rgb, texture(nor_mud, uv2 * 1.48).rgb, 0.44);
 	vec3 b = texture(tex_rubble, uv1 * 1.4).rgb;
 
-	// Weathered road edges: break hard road ribbon with organic fBM dust/mud transition & subtle rut/curb AO
-	float edge_noise = fbm3(wpos.xz * 0.28);
+	// Crisp double-track dirt roads: break edges with organic dust/grass + two darker wheel ruts
+	float edge_noise = fbm3(wpos.xz * 0.32);
 	float road_raw = clamp(UV.x, 0.0, 1.0);
-	float road_mask = smoothstep(0.08, 0.78, road_raw + (edge_noise - 0.5) * 0.28 * step(0.01, road_raw));
-	float road_edge_ao = 1.0 - 0.14 * sin(clamp(road_raw, 0.0, 1.0) * 3.14159) * (1.0 - road_raw);
-	float tire_rut = 1.0 - 0.09 * smoothstep(0.35, 0.65, abs(sin(wpos.x * 1.4 + wpos.z * 0.35))) * road_mask;
-	vec3 r = r_base * road_edge_ao * tire_rut;
+	float road_mask = smoothstep(0.14, 0.80, road_raw + (edge_noise - 0.5) * 0.26 * step(0.02, road_raw));
+	float road_edge_ao = 1.0 - 0.18 * sin(clamp(road_raw, 0.0, 1.0) * 3.14159) * (1.0 - road_raw);
+	float tire_rut = 1.0 - 0.14 * smoothstep(0.32, 0.68, abs(sin(wpos.x * 1.6 + wpos.z * 0.42))) * road_mask;
+	vec3 r = mix(r_base * vec3(1.18, 1.08, 0.92), vec3(0.42, 0.35, 0.25), 0.22) * road_edge_ao * tire_rut;
 
 	vec3 tex = mix(g, r, road_mask);
 	tex = mix(tex, m, clamp(UV.y, 0.0, 1.0));
 	tex = mix(tex, b, clamp(UV2.x, 0.0, 1.0));
 
-	// 2. Macro organic field patches (domain-warped 3-octave fBM + elevation moisture gradient)
-	vec2 mp = wpos.xz * 0.014;
-	vec2 warp = vec2(fbm3(mp + vec2(4.1, 2.3)), fbm3(mp + vec2(9.7, 6.2))) - 0.5;
-	float macro_n = fbm3(mp + warp * 1.65);
-	float elev_dry = clamp(wpos.y * 0.035, -0.15, 0.22);
-	float dry_k = smoothstep(0.24, 0.78, macro_n + elev_dry);
-	vec3 lush_tint = vec3(0.86, 0.94, 0.78);
-	vec3 dry_tint = vec3(1.10, 1.01, 0.78);
+	// 2. Sunlit autumn olive-to-golden macro modulation (Defilade diorama palette)
+	vec3 lush_tint = vec3(0.88, 1.02, 0.72);
+	vec3 dry_tint = vec3(1.18, 1.06, 0.70);
 	vec3 macro_tint = mix(lush_tint, dry_tint, dry_k);
 
-	// 3. Micro grass grain & subtle wind streaks seen from above, distance-attenuated
+	// 3. Crisp velvety micro grass grain seen from aerial diorama camera, distance-attenuated
 	float cam_dist = length(CAMERA_POSITION_WORLD - wpos);
-	float micro_lod = 1.0 - smoothstep(90.0, 360.0, cam_dist);
-	float grain = vnoise(wpos.xz * 1.9 + vec2(0.0, wpos.x * 0.35)) - 0.5;
-	float streak = vnoise(vec2(wpos.x * 0.55, wpos.z * 2.4)) - 0.5;
-	float micro_mod = 1.0 + (grain * 0.13 + streak * 0.06) * micro_lod;
+	float micro_lod = 1.0 - smoothstep(95.0, 380.0, cam_dist);
+	float grain = vnoise(wpos.xz * 2.6 + vec2(0.0, wpos.x * 0.4)) - 0.5;
+	float streak = vnoise(vec2(wpos.x * 0.65, wpos.z * 3.1)) - 0.5;
+	float micro_mod = 1.0 + (grain * 0.16 + streak * 0.08) * micro_lod;
 
 	vec3 vc = COLOR.rgb * macro_tint * micro_mod;
-	// Let photogrammetric Namaqualand PBR textures drive crisp micro-detail instead of flat vertex tint
+	// Preserve photogrammetric PBR detail while letting the vibrant sunlit olive/gold zone palette shine
 	float tex_luma = dot(tex, vec3(0.299, 0.587, 0.114));
-	vec3 tinted_pbr = mix(tex, vc * (tex / max(tex_luma, 0.24)) * 0.92, 0.42);
-	vec3 col = mix(tinted_pbr, tex * 0.92, clamp(road_mask * 0.55 + UV.y * 0.55 + UV2.x * 0.45, 0.0, 0.78));
+	vec3 detail_ratio = clamp(tex / max(tex_luma, 0.22), vec3(0.45), vec3(1.65));
+	vec3 tinted_pbr = mix(tex * macro_tint * micro_mod * 1.12, vc * detail_ratio * 1.06, 0.62);
+	vec3 col = mix(tinted_pbr, tex * 1.04, clamp(road_mask * 0.42 + UV.y * 0.45 + UV2.x * 0.45, 0.0, 0.70));
 
 	// 4. Intelligent 3-Layer Relief Shader: Biome -> Eroded Slope Dirt -> Triplanar Stratified Rock
 	float slope = 1.0 - clamp(n.y, 0.0, 1.0);
@@ -1119,14 +1131,17 @@ func _zone_uv2(x: float, z: float) -> Vector2:
 
 
 func _make_material() -> Material:
+	const PBR_DIR := "res://assets/textures/pbr_cc0/"
 	const NAMA_DIR := "res://assets/textures/namaqualand/"
 	var paths := {
-		"tex_grass": NAMA_DIR + "aerial_grass_rock_albedo.jpg" if ResourceLoader.exists(NAMA_DIR + "aerial_grass_rock_albedo.jpg") else TEX_DIR + "steppe_meadow_01.jpg",
-		"nor_grass": NAMA_DIR + "aerial_grass_rock_normal.jpg",
-		"tex_road": NAMA_DIR + "gravelly_sand_albedo.jpg" if ResourceLoader.exists(NAMA_DIR + "gravelly_sand_albedo.jpg") else TEX_DIR + "dirt_road_01.jpg",
-		"nor_road": NAMA_DIR + "gravelly_sand_normal.jpg",
-		"tex_mud": NAMA_DIR + "brown_mud_leaves_01_albedo.jpg" if ResourceLoader.exists(NAMA_DIR + "brown_mud_leaves_01_albedo.jpg") else TEX_DIR + "peat_bog_01.jpg",
-		"nor_mud": NAMA_DIR + "brown_mud_leaves_01_normal.jpg",
+		"tex_grass": PBR_DIR + "grass_meadow_albedo.jpg" if ResourceLoader.exists(PBR_DIR + "grass_meadow_albedo.jpg") else TEX_DIR + "steppe_meadow_01.jpg",
+		"nor_grass": PBR_DIR + "grass_meadow_normal.jpg",
+		"tex_grass_dry": PBR_DIR + "grass_dry_albedo.jpg" if ResourceLoader.exists(PBR_DIR + "grass_dry_albedo.jpg") else NAMA_DIR + "aerial_grass_rock_albedo.jpg",
+		"nor_grass_dry": PBR_DIR + "grass_dry_normal.jpg",
+		"tex_road": PBR_DIR + "dirt_road_albedo.jpg" if ResourceLoader.exists(PBR_DIR + "dirt_road_albedo.jpg") else NAMA_DIR + "gravelly_sand_albedo.jpg",
+		"nor_road": PBR_DIR + "dirt_road_normal.jpg",
+		"tex_mud": PBR_DIR + "forest_floor_albedo.jpg" if ResourceLoader.exists(PBR_DIR + "forest_floor_albedo.jpg") else NAMA_DIR + "brown_mud_leaves_01_albedo.jpg",
+		"nor_mud": PBR_DIR + "forest_floor_normal.jpg",
 		"tex_rubble": NAMA_DIR + "rock_face_albedo.jpg" if ResourceLoader.exists(NAMA_DIR + "rock_face_albedo.jpg") else TEX_DIR + "rubble_01.jpg",
 	}
 	var sh := Shader.new()
