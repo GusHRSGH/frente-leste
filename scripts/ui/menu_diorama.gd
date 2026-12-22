@@ -136,6 +136,22 @@ func _vegetation_mask(x: float, z: float) -> float:
 	return minf(pit_m, comm_m)
 
 
+## X of the communication-trench centerline at depth z (single source shared by terrain, mask & props).
+func _comm_x(z: float) -> float:
+	return 0.6 + sin(z * 0.22) * 2.8 + (z + 1.2) * 0.18
+
+
+## Angle (around TRENCH_CENTER) where the communication trench crosses the pit ring.
+func _comm_gap_angle() -> float:
+	var z := -1.2
+	while z > -8.0:
+		var d := Vector2(_comm_x(z) - TRENCH_CENTER.x, z - TRENCH_CENTER.y)
+		if d.length() >= 2.3:
+			return atan2(d.y, d.x)
+		z -= 0.05
+	return -1.74
+
+
 func _ground_height(x: float, z: float) -> float:
 	var y := sin(x * 0.12) * 0.28 + cos(z * 0.15) * 0.22
 	var d_pit := Vector2(x - TRENCH_CENTER.x, z - TRENCH_CENTER.y).length()
@@ -204,8 +220,9 @@ func _build_ground_and_trench() -> void:
 	var plank_mesh := BoxMesh.new()
 	plank_mesh.size = Vector3(0.64, 0.25, 0.10)
 	var pit_c := Vector3(TRENCH_CENTER.x, -0.52, TRENCH_CENTER.y)
-	const GAP_CENTER := -1.74
-	const GAP_HALF := 0.50
+	# Gap angle computed from the REAL communication-trench path (was hardcoded & ~0.4 rad off -> blocked mouth)
+	var GAP_CENTER := _comm_gap_angle()
+	const GAP_HALF := 0.42
 	var arc_start := GAP_CENTER + GAP_HALF
 	var arc_span := TAU - GAP_HALF * 2.0
 	for k in range(28):
@@ -227,14 +244,24 @@ func _build_ground_and_trench() -> void:
 
 	# Timber revetment walls & wooden duckboards continuing straight into the communication trench (open walkway!)
 	var comm_plank := BoxMesh.new()
-	comm_plank.size = Vector3(1.15, 0.24, 0.09)
+	comm_plank.size = Vector3(0.98, 0.22, 0.08)
 	var comm_slat := BoxMesh.new()
-	comm_slat.size = Vector3(1.25, 0.05, 0.32)
-	for ci in range(16):
-		var cz := -2.35 - float(ci) * 1.02
-		var cx := 0.6 + sin(cz * 0.22) * 2.8 + (cz + 1.2) * 0.18
-		var cz2 := cz - 0.8
-		var cx2 := 0.6 + sin(cz2 * 0.22) * 2.8 + (cz2 + 1.2) * 0.18
+	comm_slat.size = Vector3(1.05, 0.05, 0.30)
+	var comm_post := CylinderMesh.new()
+	comm_post.top_radius = 0.07
+	comm_post.bottom_radius = 0.085
+	comm_post.height = 0.98
+	comm_post.radial_segments = 6
+	var ci := 0
+	var cz := -1.2
+	# Start exactly where the corridor leaves the round pit (just outside the ring revetment)
+	while cz > -6.0 and Vector2(_comm_x(cz) - TRENCH_CENTER.x, cz - TRENCH_CENTER.y).length() < 2.45:
+		cz -= 0.05
+	while ci < 18:
+		ci += 1
+		var cx := _comm_x(cz)
+		var cz2 := cz - 0.4
+		var cx2 := _comm_x(cz2)
 		var ctan := Vector2(cx2 - cx, cz2 - cz).normalized()
 		var cperp := Vector2(-ctan.y, ctan.x)
 		var cyaw := atan2(-ctan.x, -ctan.y)
@@ -247,22 +274,24 @@ func _build_ground_and_trench() -> void:
 		cfl.rotation.y = cyaw
 		add_child(cfl)
 		# Left & right timber revetment walls
+		# Revetment sits INSIDE the cut (below the rim) so it never reads as a floating fence
 		for side_v in [-1.0, 1.0]:
 			var sv: float = float(side_v)
-			var wx := cx + cperp.x * sv * 0.88
-			var wz := cz + cperp.y * sv * 0.88
+			var wx := cx + cperp.x * sv * 0.62
+			var wz := cz + cperp.y * sv * 0.62
 			var wpost := MeshInstance3D.new()
-			wpost.mesh = post_mesh
+			wpost.mesh = comm_post
 			wpost.material_override = wood_mat
-			wpost.position = Vector3(wx, gy + 0.48, wz)
+			wpost.position = Vector3(wx, gy + 0.40, wz)
 			add_child(wpost)
 			for row in range(3):
 				var cpl := MeshInstance3D.new()
 				cpl.mesh = comm_plank
 				cpl.material_override = wood_mat
-				cpl.position = Vector3(wx + cperp.x * sv * 0.06, gy + 0.18 + float(row) * 0.26, wz + cperp.y * sv * 0.06)
+				cpl.position = Vector3(wx - cperp.x * sv * 0.05, gy + 0.14 + float(row) * 0.23, wz - cperp.y * sv * 0.05)
 				cpl.rotation.y = cyaw + PI * 0.5
 				add_child(cpl)
+		cz -= 0.95
 
 	# Subtle warm lantern glow inside the communication trench bend so the corridor reads with depth (never pure black!)
 	var comm_light := OmniLight3D.new()
@@ -271,7 +300,7 @@ func _build_ground_and_trench() -> void:
 	comm_light.omni_range = 7.5
 	comm_light.omni_attenuation = 1.3
 	comm_light.shadow_enabled = false
-	comm_light.position = Vector3(-0.65, 0.35, -5.8)
+	comm_light.position = Vector3(_comm_x(-4.6), _ground_height(_comm_x(-4.6), -4.6) + 0.75, -4.6)
 	add_child(comm_light)
 
 	# Wooden duckboard floor slats covering the muddy circular trench bottom
@@ -334,8 +363,8 @@ func _build_sandbags_and_mast() -> void:
 	var pit_c := Vector3(TRENCH_CENTER.x, -0.02, TRENCH_CENTER.y)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1941
-	const SB_GAP_CENTER := -1.74
-	const SB_GAP_HALF := 0.54
+	var SB_GAP_CENTER := _comm_gap_angle()
+	const SB_GAP_HALF := 0.48
 	var sb_start := SB_GAP_CENTER + SB_GAP_HALF
 	var sb_span := TAU - SB_GAP_HALF * 2.0
 	for layer in range(4):
