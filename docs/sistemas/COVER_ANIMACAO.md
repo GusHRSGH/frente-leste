@@ -29,10 +29,10 @@ Questionário respondido em 22/dez/2026. Entrega combinada: **tudo no fim**, num
 - Props do Sandbox (sacos e caixotes) têm colisão, bloqueiam caminho e geram cover. Antes eram só visuais.
 - `sandbox_flat` ficou vazio de verdade (construía as 4 casas da vila antiga).
 - O soldado não atira mais no próprio cover: `_can_hit` julga pela altura real do cano em repouso, e a supressão também levanta ou inclina.
-- `scripts/dev/cover_lab.gd`: cenário repetível com números.
+- `scripts/dev/dev_scenarios.gd`: 9 cenários repetíveis com números e nota (cover, flanco, trincheira, avanço).
 
 ```
-Godot --headless --path . --fixed-fps 30 res://scenes/main.tscn -- --sandbox --map=sandbox_flat --dev-cover=open|sandbags|crates --seed=1 --seconds=40
+Godot --headless --path . --fixed-fps 30 res://scenes/main.tscn -- --sandbox --map=sandbox_flat --dev-scenario=all --dev-runs=3 --seconds=30
 ```
 
 Abrir a cena da batalha direto: pelo menu, sem `--autobattle`, ela nunca começa.
@@ -56,3 +56,28 @@ Alemães vivos no fim, depois da correção: campo aberto 9 de 18, sacos 5 de 18
 6. Clipes tocando na batalha (corpo por clipe; mãos, mira e pés por código). Vídeos no Flow e mocap.
 7. Movimentos de cover, tiro cego, arma apoiada, revezamento.
 8. Cavar, memória do perigo, cover vivo, personalidade. Câmera a 6 m.
+
+## Modo Dev (pronto)
+
+- Menu > DEV MODE, ou F10 dentro de uma batalha do Sandbox. Teclas: `[` `]` velocidade, `.` um passo.
+- `scripts/dev/dev_mode.gd` painel e tempo; `dev_xray.gd` raio-X, tiros, linhas de tiro e cabeça da IA; `dev_scenarios.gd` cenários com nota.
+- Nota = 50 sobreviver + 35 baixas no inimigo + 15 não acertar a própria cobertura. Comparar sempre com OPEN.
+- `scenes/anim_studio.tscn` (`scripts/dev/anim_studio.gd`): os clipes num soldado do jogo, ao lado da pose de hoje. Notas em `user://anim_ratings.json`.
+- Clipes: `python tools/retarget_clips.py` lê `sam3d_raw/` e grava `data/anim_clips.json`, que `ClipLibrary` lê. Os GLBs de `assets/animations/soldiers/` (retarget antigo) perdiam a inclinação do quadril e o apoio no chão: não usar.
+- Na captura, o ponto `Nose` fica na garganta: usar os olhos para a direção da cabeça.
+
+Linha de base, 3 rodadas de 30 s (nota / vivos / visto pelo inimigo / em pé):
+
+| Cenário | Nota | Vivos | Visto | Em pé |
+|---|---|---|---|---|
+| open | 60 | 38% | 99% | 18% |
+| sandbags | 51 | 33% | 58% | 58% |
+| crates | 50 | 55% | 32% | 36% |
+| wall_mg | 48 | 44% | 2% | 63% |
+| corner | 60 | 72% | 25% | 9% |
+| window | 46 | 66% | 11% | 18% |
+| trench | 62 | 44% | 21% | 53% |
+| flank | 31 | 5% | 86% | 63% |
+| advance | 79 | 66% | 50% | 58% |
+
+O jogo dá "100% coberto" a um homem em pé atrás de cobertura baixa: é o primeiro ponto a corrigir.

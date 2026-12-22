@@ -5,6 +5,7 @@ extends Node
 ## open in matching dark frosted-glass overlays without leaving the diorama.
 
 const BATTLE_SCENE := "res://scenes/main.tscn"
+const STUDIO_SCENE := "res://scenes/anim_studio.tscn"
 
 const VIGNETTE_SHADER := """
 shader_type canvas_item;
@@ -61,6 +62,13 @@ func _ready() -> void:
 				get_tree().call_deferred("change_scene_to_file", BATTLE_SCENE)
 				return
 
+	if Settings.battle.get("dev", false):
+		# The Dev Mode battle is a one-off: it must not leak into the next normal one.
+		for k in ["dev", "sandbox", "blue_roster", "red_roster"]:
+			Settings.battle.erase(k)
+		Settings.battle["map"] = "eastern_sector_1941"
+		Settings.battle["mode"] = "capture"
+		Settings.battle["squads"] = 3
 	_form = Settings.battle.duplicate(true)
 	if not _form.has("map") or str(_form["map"]) == "" or str(_form["map"]) == "ukr_village":
 		_form["map"] = "eastern_sector_1941"
@@ -143,6 +151,7 @@ func _build_home_layout() -> void:
 		["REPLAYS", true, "", func(): _open_page("watch")],
 		["WIKI", true, "", func(): _open_page("wiki")],
 		["OPTIONS", true, "", func(): _open_page("options")],
+		["DEV MODE", true, "", func(): _open_page("dev")],
 	]
 	for it in items:
 		var row := HBoxContainer.new()
@@ -542,6 +551,8 @@ func _open_page(name: String) -> void:
 			_page_wiki()
 		"credits":
 			_page_credits()
+		"dev":
+			_page_dev()
 		"patch_notes":
 			_page_patch_notes()
 
@@ -688,6 +699,33 @@ func _page_credits() -> void:
 	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.pressed.connect(func(): _open_page("home"))
 	_modal_body.add_child(back)
+
+
+func _page_dev() -> void:
+	_modal_body.add_child(UiKit.label("DEV MODE", 20, UiKit.C_ACCENT))
+	_modal_body.add_child(UiKit.label("Where new systems are tried out before they reach the battle.", 13, UiKit.C_DIM, true))
+	for it in [
+		["COVER & AI LAB", "Cover X-ray, what each soldier is thinking, graded scenarios, slow motion, free camera", _launch_lab],
+		["ANIMATION STUDIO", "Every captured clip on a real soldier, frame by frame, next to what the game does today",
+			func(): get_tree().change_scene_to_file(STUDIO_SCENE)],
+	]:
+		var b := UiKit.accent_button(it[0], 15, 240.0)
+		b.pressed.connect(it[2])
+		_modal_body.add_child(b)
+		var l := UiKit.label(it[1], 12, UiKit.C_TEXT, true)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_modal_body.add_child(l)
+	var back := UiKit.button("BACK", 14, 120.0)
+	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	back.pressed.connect(func(): _open_page("home"))
+	_modal_body.add_child(back)
+
+
+func _launch_lab() -> void:
+	Settings.battle = {"sandbox": true, "dev": true, "spectator": false, "side": 0, "map": "sandbox_flat",
+		"weather": 1, "mode": "sandbox", "tanks": true, "squads": 1}
+	Settings.background = false
+	get_tree().change_scene_to_file(BATTLE_SCENE)
 
 
 func _page_patch_notes() -> void:

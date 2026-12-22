@@ -187,7 +187,7 @@ func find_cover(soldier, center: Vector3, radius: float, threats: Array, fallbac
 			for t in ths:
 				if cp.pos.distance_to(t) < 6.0:
 					score -= 6.0
-			cands.append([score, cp])
+			cands.append([score, cp, prot])
 	cands.sort_custom(func(a, b): return a[0] > b[0])
 	for i in range(mini(6, cands.size())):
 		var cp = cands[i][1]
@@ -195,8 +195,23 @@ func find_cover(soldier, center: Vector3, radius: float, threats: Array, fallbac
 		# Verify with a real ray: a crouched soldier there must be hidden from the threat.
 		if battle.has_los_solid(t + Vector3(0.0, 1.5, 0.0), cp.pos + Vector3(0.0, 0.7, 0.0)):
 			continue
+		if battle.dev != null:
+			_explain(soldier, cands, i, battle)
 		return cp
+	if battle.dev != null:
+		_explain(soldier, cands, -1, battle)
 	return null
+
+
+## Dev Mode: keep the reasoning so it can be drawn over the soldier.
+func _explain(soldier, cands: Array, picked: int, battle) -> void:
+	var top: Array = []
+	for c in cands.slice(0, 6):
+		top.append([c[0], c[1].pos])
+	soldier.cover_debug = {"time": battle.sim_time, "count": cands.size(), "top": top, "skipped": maxi(picked, 0),
+		"picked": cands[picked][1].pos if picked >= 0 else null, "score": cands[picked][0] if picked >= 0 else 0.0,
+		"prot": cands[picked][2] if picked >= 0 else 0.0,
+		"dist": cands[picked][1].pos.distance_to(soldier.global_position) if picked >= 0 else 0.0}
 
 
 func _nearest(ths: Array, p: Vector3) -> Vector3:

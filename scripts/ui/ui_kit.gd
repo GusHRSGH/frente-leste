@@ -238,6 +238,18 @@ static func vbox(sep := 10) -> VBoxContainer:
 	return v
 
 
+static var _box_tex: ImageTexture
+
+
+static func _empty_box() -> ImageTexture:
+	if _box_tex == null:
+		var im := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+		im.fill_rect(Rect2i(1, 1, 14, 14), Color(0.62, 0.64, 0.66))
+		im.fill_rect(Rect2i(2, 2, 12, 12), Color(0.10, 0.11, 0.12))
+		_box_tex = ImageTexture.create_from_image(im)
+	return _box_tex
+
+
 static func check(text: String, on: bool, on_toggle: Callable) -> CheckBox:
 	var c := CheckBox.new()
 	c.text = text
@@ -245,5 +257,6 @@ static func check(text: String, on: bool, on_toggle: Callable) -> CheckBox:
 	c.add_theme_font_override("font", sans())
 	c.add_theme_font_size_override("font_size", 14)
 	c.add_theme_color_override("font_color", C_TEXT)
+	c.add_theme_icon_override("unchecked", _empty_box())  # the default one is invisible on dark panels
 	c.toggled.connect(on_toggle)
 	return c

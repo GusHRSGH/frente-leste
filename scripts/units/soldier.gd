@@ -49,6 +49,7 @@ var take_cover_on_arrival := false
 ## Player's queued move points (Shift + right click).
 var waypoints: Array = []
 var cover_point = null
+var cover_debug := {}  # why he picked his last cover (filled only in Dev Mode)
 var pending_cover = null
 var auto_cover_cooldown := 0.0
 var target = null
@@ -362,6 +363,8 @@ func stop() -> void:
 func take_hit(dmg: float, head: bool, shooter, region := "", dir := Vector3.ZERO) -> void:
 	if not is_alive():
 		return
+	if battle.dev != null and battle.dev.invulnerable:
+		dmg = 0.0
 	if head:
 		dmg *= 2.5
 	_hit_region = "head" if head else (region if region != "" else "torso")

@@ -71,8 +71,8 @@ var sound
 var hud
 var sandbox_ctrl: SandboxController = null
 var is_sandbox := false
-var cover_lab: CoverLab = null  # Dev Mode cover scenarios (--dev-cover=)
-var _dev_cover := ""
+var dev: DevMode = null  # Dev Mode panel, overlays and scenarios
+var _want_dev := false
 var camera_rig
 var driver: TankDriver  # direct control of one of our tanks
 var support: Support  # off-map fire support
@@ -148,6 +148,7 @@ func _ready() -> void:
 		map_seed = int(b.get("seed", -1))
 		mode = str(b.get("mode", "skirmish"))
 		is_sandbox = (bool(b.get("sandbox", false)) or mode == "sandbox") and not background
+		_want_dev = bool(b.get("dev", false)) and is_sandbox
 		if background:
 			# Behind the menu: always the small, quick battle.
 			map_id = "village300"
@@ -164,8 +165,8 @@ func _ready() -> void:
 		elif a == "--sandbox":
 			is_sandbox = true
 			mode = "sandbox"
-		elif a.begins_with("--dev-cover="):
-			_dev_cover = a.get_slice("=", 1)
+		elif a == "--dev" or a.begins_with("--dev-scenario="):
+			_want_dev = true
 		elif a.begins_with("--difficulty="):
 			difficulty = clampi(int(a.get_slice("=", 1)), 0, 2)
 		elif a == "--spectator":
@@ -443,17 +444,22 @@ func _ready() -> void:
 		_intro_message()
 	ready_done = true
 	_apply_settings()
-	if _dev_cover != "" and is_sandbox:
-		cover_lab = CoverLab.new()
-		cover_lab.setup(self, _dev_cover, autobattle_seconds)
-		add_child(cover_lab)
-		cover_lab.start()
+	if _want_dev and is_sandbox:
+		open_dev_mode()
 		return
 	if headless_test:
 		_self_test()
 	elif not test_orders and shot_times.is_empty() and not autobattle:
 		# Deployment phase: the battle starts paused so the player can place the squad.
 		set_game_paused(true, "DEPLOYMENT - give orders, then press %s to start" % Settings.key_name("pause").to_upper())
+
+
+func open_dev_mode() -> void:
+	if dev != null:
+		return
+	dev = DevMode.new()
+	add_child(dev)
+	dev.setup(self)
 
 
 func _load_json(path: String) -> Dictionary:
@@ -549,12 +555,12 @@ func spawn_sandbox_squad(team: int, unit_id: String, at: Vector3) -> int:
 	var label := "Rifle Squad"
 	if unit_id == "smg_sq":
 		label = "SMG Squad"
-		var w := "mp40" if team == 0 else "ppsh"
+		var w := "mp40" if team == 0 else "ppsh41"
 		for i in range(5):
 			slots.append({"role": "submachine", "rank": "NCO" if i == 0 else "Pvt", "weapon": w, "skill": 1.05})
 	elif unit_id == "mg_team":
 		label = "MG Team"
-		var mg_w := "mg34" if team == 0 else "dp27"
+		var mg_w := "mg34" if team == 0 else "dp28"
 		var rf_w := "kar98k" if team == 0 else "mosin"
 		slots.append({"role": "mg", "rank": "Cpl", "weapon": mg_w, "skill": 1.1})
 		slots.append({"role": "rifle", "rank": "Pvt", "weapon": rf_w, "skill": 1.0})
@@ -1263,8 +1269,8 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 			victim = c
 		elif c != null and c.has_method("bullet_hit"):
 			c.bullet_hit(impact, dir, shooter)
-	if cover_lab != null:
-		cover_lab.on_shot(shooter, origin, impact, victim)
+	if dev != null:
+		dev.on_shot(shooter, origin, impact, victim)
 	if victim != null:
 		stats["hits"][shooter.team] += 1
 		# Hit location: head kills, torso may kill, limbs wound.
@@ -1603,6 +1609,8 @@ func lane_for(team: int, sq: int) -> float:
 
 
 func _check_end() -> void:
+	if is_sandbox:
+		return  # an empty side only means it has not been placed yet
 	if capture != null:
 		return  # the capture mode decides (victory points, time)
 	for team in range(2):
@@ -1895,6 +1903,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_ESCAPE:
 			hud.toggle_pause_menu()
 			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_F10 and is_sandbox and dev == null:
+			open_dev_mode()
 			return
 		if hud.menu_open():
 			return

@@ -15,6 +15,10 @@ var orbit := false
 ## A soldier (or tank) the camera keeps centred on; panning lets go of him.
 var follow = null
 const MIN_DIST := WorldMetrics.CAM_MIN_DIST
+## Dev Mode: come down to a man's face and look from any angle.
+const FREE_MIN_DIST := 2.5
+var free := false
+var free_pitch := 38.0
 var _mmb_dragging := false
 var _mmb_last := Vector2.ZERO
 var _trauma := 0.0
@@ -36,6 +40,22 @@ var drive_dist := 13.0
 var sight := false
 var sight_zoom := 0  # 0: low power, 1: high power
 const SIGHT_FOV := [14.0, 8.0]  # 2.5x and ~4.5x against the normal view
+
+
+## Jump to a view at once (Dev Mode).
+func frame(at: Vector3, dist: float, yaw_deg: float, pitch_deg: float) -> void:
+	position = at
+	distance = dist
+	_target_distance = dist
+	yaw = yaw_deg
+	free_pitch = pitch_deg
+
+
+func set_free(on: bool) -> void:
+	free = on
+	free_pitch = pitch
+	if not on:
+		_target_distance = maxf(_target_distance, MIN_DIST)
 
 
 func drive_look(rel: Vector2) -> void:
@@ -174,12 +194,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed:
 			var max_d := _max_zoom_distance()
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-				_target_distance = maxf(MIN_DIST, _target_distance * 0.88)
+				_target_distance = maxf(FREE_MIN_DIST if free else MIN_DIST, _target_distance * 0.88)
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				_target_distance = minf(max_d, _target_distance * 1.13)
 	elif event is InputEventMouseMotion and _mmb_dragging:
 		var rel: Vector2 = event.position - _mmb_last
 		_mmb_last = event.position
+		if free and event.shift_pressed:
+			yaw -= rel.x * 0.25
+			free_pitch = clampf(free_pitch + rel.y * 0.2, 3.0, 89.0)
+			return
 		var y := deg_to_rad(yaw)
 		var fwd := Vector3(-sin(y), 0.0, -cos(y))
 		var right := Vector3(cos(y), 0.0, -sin(y))
@@ -200,11 +224,14 @@ func _update_cam() -> void:
 	var max_d := _max_zoom_distance()
 	pitch = WorldMetrics.pitch_for_distance(distance, max_d)
 	var p := deg_to_rad(clampf(pitch, WorldMetrics.CAM_PITCH_MIN, WorldMetrics.CAM_PITCH_MAX))
+	if free:
+		pitch = free_pitch
+		p = deg_to_rad(free_pitch)
 	cam.fov = diorama_fov
 	cam.position = Vector3(sin(y) * cos(p), sin(p), cos(y) * cos(p)) * distance
-	cam.near = clampf(distance * 0.015, 0.25, 2.5)
+	cam.near = clampf(distance * 0.015, 0.05 if free else 0.25, 2.5)
 	if cam.is_inside_tree():
-		cam.look_at(global_position, Vector3.UP)
+		cam.look_at(global_position + (Vector3.UP * 0.6 if free else Vector3.ZERO), Vector3.UP)
 		# Subtle trauma² camera shake on Camera3D only (never affects mouse raycast or UI; frozen when PAUSED)
 		if _trauma > 0.001 and not get_tree().paused and VfxConfig.shake_enabled:
 			var sh := _trauma * _trauma

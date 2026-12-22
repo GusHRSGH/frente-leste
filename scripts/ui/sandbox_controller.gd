@@ -10,6 +10,9 @@ extends CanvasLayer
 const PROP_CARDS := [
 	{"id": "sandbags", "label": "SANDBAGS"},
 	{"id": "crates", "label": "AMMO CRATES"},
+	{"id": "wall", "label": "LOW WALL"},
+	{"id": "high_wall", "label": "HIGH WALL"},
+	{"id": "window_wall", "label": "WINDOW WALL"},
 ]
 
 var battle = null
@@ -299,10 +302,18 @@ func _refresh_start_btn() -> void:
 	_start_btn.text = "START  >" if battle.get_tree().paused else "PAUSE  ||"
 
 
+## Placing by hand on or off: palettes, ground ring and clicks (Dev Mode turns it off).
+func set_tools(on: bool) -> void:
+	visible = on
+	_ring_mesh.visible = false
+	set_process(on)
+	set_process_unhandled_input(on)
+
+
 func _process(_delta: float) -> void:
 	if battle == null or battle.camera_rig == null or _ring_mesh == null:
 		return
-	if _shot_dir != "" and battle.cover_lab == null:
+	if _shot_dir != "" and battle.dev == null:
 		_shot_frames += 1
 		if _shot_frames == 14:
 			DirAccess.make_dir_recursive_absolute(_shot_dir)
@@ -412,6 +423,7 @@ func spawn_prop(prop_id: String, pos: Vector3, yaw: float) -> void:
 ## Makes a prop real: it stops bullets, blocks the way and gives cover.
 ## boxes: [centre, size] in the prop's own space. low: soldiers can climb over it.
 func _make_solid(holder: Node3D, boxes: Array, low: bool) -> void:
+	var cells: Array = []
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
@@ -437,6 +449,10 @@ func _make_solid(holder: Node3D, boxes: Array, low: bool) -> void:
 			battle.grid.soft_box(wc, ws, 1)
 		else:
 			battle.grid.block_box(wc, ws)
+		cells.append([wc, ws])
+	holder.set_meta("cells", cells)
+	holder.set_meta("low", low)
+	holder.set_meta("reach", reach)
 	# Rays only see the new shapes after a physics step.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -444,7 +460,51 @@ func _make_solid(holder: Node3D, boxes: Array, low: bool) -> void:
 		battle.cover.rebuild_area(battle._space, battle.grid, battle.terrain, holder.global_position, reach + 2.0)
 
 
+## Takes every placed prop away and gives the ground, paths and cover back.
+func clear_props() -> void:
+	var areas: Array = []
+	for h in _props_root.get_children():
+		if h.has_meta("cells"):
+			for c in h.get_meta("cells"):
+				if h.get_meta("low"):
+					battle.grid.unvault_box(c[0], c[1])
+					battle.grid.soft_box(c[0], c[1], -1)
+				else:
+					battle.grid.unblock_box(c[0], c[1])
+			areas.append([h.global_position, float(h.get_meta("reach")) + 2.0])
+		h.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for a in areas:
+		battle.cover.rebuild_area(battle._space, battle.grid, battle.terrain, a[0], a[1])
+
+
+## Plain masonry pieces: [centre, size] boxes that are both what is seen and what is solid.
+const WALLS := {
+	"wall": {"low": true, "boxes": [[Vector3(0, 0.425, 0), Vector3(4.6, 0.85, 0.4)]]},
+	"high_wall": {"low": false, "boxes": [[Vector3(0, 1.1, 0), Vector3(2.4, 2.2, 0.35)]]},
+	"window_wall": {"low": false, "boxes": [[Vector3(-1.3, 1.1, 0), Vector3(1.4, 2.2, 0.35)], [Vector3(1.3, 1.1, 0), Vector3(1.4, 2.2, 0.35)],
+		[Vector3(0, 0.35, 0), Vector3(1.2, 0.7, 0.35)], [Vector3(0, 1.8, 0), Vector3(1.2, 0.8, 0.35)]]},
+}
+
+
 func _spawn_prop(prop_id: String, pos: Vector3, yaw: float) -> void:
+	if WALLS.has(prop_id):
+		var wall := Node3D.new()
+		wall.position = Vector3(pos.x, battle.terrain.h(pos), pos.z)
+		wall.rotation.y = yaw
+		var stone := MaterialLibrary.get_triplanar_material("brick", Color(0.72, 0.62, 0.54), 0.6)
+		for b in WALLS[prop_id]["boxes"]:
+			var bm := BoxMesh.new()
+			bm.size = b[1]
+			var mi := MeshInstance3D.new()
+			mi.mesh = bm
+			mi.material_override = stone
+			mi.position = b[0]
+			wall.add_child(mi)
+		_props_root.add_child(wall)
+		_make_solid(wall, WALLS[prop_id]["boxes"], WALLS[prop_id]["low"])
+		return
 	var gy: float = battle.terrain.h(pos)
 	var p := Vector3(pos.x, gy, pos.z)
 	if prop_id == "sandbags":
