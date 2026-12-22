@@ -1379,7 +1379,7 @@ func _choose_target(threats: Array) -> void:
 			max_age = 12.0
 		if want:
 			var p = battle.latest_threat_pos(team, global_position, rng, max_age)
-			if p != null:
+			if p != null and _can_suppress(p):
 				suppress_pos = p
 
 
@@ -1388,13 +1388,15 @@ func _choose_target(threats: Array) -> void:
 func _can_hit(e) -> bool:
 	_lean_choice = Vector3.ZERO
 	_stand_choice = false
-	var eye := eye_position() - lean
+	# Judge from where the rifle rests between shots. While he is up peeking he sees over his
+	# cover, but he will be down again for the next shot and would fire into it.
+	var eye := _muzzle_at(Posture.CROUCH if peek_stand else posture)
 	if battle.has_los(eye, e.aim_point()) or battle.has_los(eye, e.head_position()):
 		return true
-	if posture == Posture.PRONE or is_moving():
+	if (posture == Posture.PRONE and not peek_stand) or is_moving():
 		return false
-	var stand_eye := global_position + Vector3(0.0, 1.65, 0.0)
-	if posture != Posture.STAND and battle.has_los(stand_eye, e.aim_point()):
+	var up := _muzzle_at(Posture.STAND)
+	if (posture != Posture.STAND or peek_stand) and (battle.has_los(up, e.aim_point()) or battle.has_los(up, e.head_position())):
 		_stand_choice = true
 		return true
 	var dir: Vector3 = e.global_position - global_position
@@ -1405,6 +1407,39 @@ func _can_hit(e) -> bool:
 			_lean_choice = off
 			return true
 	return false
+
+
+## Where his shots leave from in a given posture, before any lean.
+func _muzzle_at(p: int) -> Vector3:
+	return global_position + Vector3(0.0, maxf(POSTURE_HEIGHT[p] - 0.15, 0.35) - 0.1, 0.0)
+
+
+## Suppressive fire at a remembered spot: the far end may be behind the enemy's cover, but the
+## first metres must be clear, or he only shoots up his own. Picks the peek that clears them.
+func _can_suppress(p: Vector3) -> bool:
+	_lean_choice = Vector3.ZERO
+	_stand_choice = false
+	var at := p + Vector3(0.0, 0.7, 0.0)
+	var rest := _muzzle_at(Posture.CROUCH if peek_stand else posture)
+	if _own_cover_clear(rest, at):
+		return true
+	if (posture == Posture.PRONE and not peek_stand) or is_moving():
+		return false
+	if _own_cover_clear(_muzzle_at(Posture.STAND), at):
+		_stand_choice = true
+		return true
+	var dir := at - global_position
+	dir.y = 0.0
+	var perp := dir.normalized().cross(Vector3.UP) * 0.6
+	for off in [perp, -perp]:
+		if battle.grid.is_walkable_world(global_position + off) and _own_cover_clear(rest + off, at):
+			_lean_choice = off
+			return true
+	return false
+
+
+func _own_cover_clear(from: Vector3, at: Vector3) -> bool:
+	return battle.has_los_solid(from, from + (at - from).limit_length(4.0))
 
 
 func _move(delta: float) -> void:
@@ -1640,7 +1675,7 @@ func _combat(delta: float, now: float) -> void:
 	if is_pinned() and randf() < 0.75:
 		fire_cooldown = 0.6  # too scared to return fire most of the time
 		return
-	if not suppressing and (_lean_choice != Vector3.ZERO or _stand_choice):
+	if _lean_choice != Vector3.ZERO or _stand_choice:
 		lean = _lean_choice
 		peek_stand = _stand_choice
 		lean_timer = 1.6

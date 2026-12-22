@@ -71,6 +71,8 @@ var sound
 var hud
 var sandbox_ctrl: SandboxController = null
 var is_sandbox := false
+var cover_lab: CoverLab = null  # Dev Mode cover scenarios (--dev-cover=)
+var _dev_cover := ""
 var camera_rig
 var driver: TankDriver  # direct control of one of our tanks
 var support: Support  # off-map fire support
@@ -162,6 +164,8 @@ func _ready() -> void:
 		elif a == "--sandbox":
 			is_sandbox = true
 			mode = "sandbox"
+		elif a.begins_with("--dev-cover="):
+			_dev_cover = a.get_slice("=", 1)
 		elif a.begins_with("--difficulty="):
 			difficulty = clampi(int(a.get_slice("=", 1)), 0, 2)
 		elif a == "--spectator":
@@ -439,6 +443,12 @@ func _ready() -> void:
 		_intro_message()
 	ready_done = true
 	_apply_settings()
+	if _dev_cover != "" and is_sandbox:
+		cover_lab = CoverLab.new()
+		cover_lab.setup(self, _dev_cover, autobattle_seconds)
+		add_child(cover_lab)
+		cover_lab.start()
+		return
 	if headless_test:
 		_self_test()
 	elif not test_orders and shot_times.is_empty() and not autobattle:
@@ -1253,6 +1263,8 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 			victim = c
 		elif c != null and c.has_method("bullet_hit"):
 			c.bullet_hit(impact, dir, shooter)
+	if cover_lab != null:
+		cover_lab.on_shot(shooter, origin, impact, victim)
 	if victim != null:
 		stats["hits"][shooter.team] += 1
 		# Hit location: head kills, torso may kill, limbs wound.

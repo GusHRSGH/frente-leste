@@ -43,6 +43,8 @@ func build(parent: Node3D, nav_grid, ground) -> void:
 		_sunflowers()
 		_war_atmosphere_smoke()
 		return
+	if bool(terrain.layout.get("flat_sandbox", false)):
+		return  # the empty field really is empty: the player builds it
 	# Coherent rural village houses (bright weathered plaster, terracotta/slate roofs, chimneys,
 	# wooden door/window trim & fenced yards — ZERO orphan walls, stray brick cubes or dark poles!)
 	_house(-12, -10, 9, 7, "south", ["west", "east", "north"], 3.0, Color(0.84, 0.80, 0.72), true)

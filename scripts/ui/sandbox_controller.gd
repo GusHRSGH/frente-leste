@@ -1,19 +1,15 @@
 class_name SandboxController
 extends CanvasLayer
 ## In-Game Sandbox Placement Controller (Print 3 reference):
-## - Left dark frosted-glass palette: BLUE (Your Army), RED (Enemy Army), PROPS (Buildings, Sandbags, Trees, Craters)
+## - Left dark frosted-glass palette: BLUE (Your Army), RED (Enemy Army), PROPS (Sandbags, Ammo Crates)
 ## - Ground 3D placement ring following cursor on terrain (blue / red / amber)
 ## - LMB places selected squad, tank, or 3D prop; R rotates prop; RMB clears brush
 ## - Bottom translucent dock: BLUE | RED | PROPS | START > / PAUSE
 
+## Only props verified working in-game (non-functional houses/trees/craters removed).
 const PROP_CARDS := [
 	{"id": "sandbags", "label": "SANDBAGS"},
 	{"id": "crates", "label": "AMMO CRATES"},
-	{"id": "khata", "label": "KHATA HOUSE"},
-	{"id": "cabin", "label": "LOG CABIN"},
-	{"id": "barn", "label": "BARN"},
-	{"id": "tree", "label": "AUTUMN TREE"},
-	{"id": "crater", "label": "CRATER"},
 ]
 
 var battle = null
@@ -61,6 +57,9 @@ func setup(b) -> void:
 	_build_ground_ring()
 	_build_ui()
 	_switch_tab("blue")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--sandbox-tab="):
+			_switch_tab(a.get_slice("=", 1))
 	# Start paused in deployment phase so the player can freely place armies & props first
 	battle.get_tree().paused = true
 	_refresh_start_btn()
@@ -303,7 +302,7 @@ func _refresh_start_btn() -> void:
 func _process(_delta: float) -> void:
 	if battle == null or battle.camera_rig == null or _ring_mesh == null:
 		return
-	if _shot_dir != "":
+	if _shot_dir != "" and battle.cover_lab == null:
 		_shot_frames += 1
 		if _shot_frames == 14:
 			DirAccess.make_dir_recursive_absolute(_shot_dir)
@@ -405,29 +404,49 @@ func _place_at(pos: Vector3) -> void:
 	_update_status()
 
 
+## Places a prop from code (Dev Mode scenarios).
+func spawn_prop(prop_id: String, pos: Vector3, yaw: float) -> void:
+	_spawn_prop(prop_id, pos, yaw)
+
+
+## Makes a prop real: it stops bullets, blocks the way and gives cover.
+## boxes: [centre, size] in the prop's own space. low: soldiers can climb over it.
+func _make_solid(holder: Node3D, boxes: Array, low: bool) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	holder.add_child(body)
+	var reach := 0.0
+	for b in boxes:
+		var c: Vector3 = b[0]
+		var size: Vector3 = b[1]
+		var cs := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		cs.shape = shape
+		cs.position = c
+		body.add_child(cs)
+		reach = maxf(reach, Vector2(c.x, c.z).length() + maxf(size.x, size.z) * 0.5)
+		# The grid only knows axis-aligned boxes: use the extent of the turned one.
+		var wc: Vector3 = holder.global_transform * c
+		var cy := absf(cos(holder.rotation.y))
+		var sy := absf(sin(holder.rotation.y))
+		var ws := Vector3(size.x * cy + size.z * sy, size.y, size.x * sy + size.z * cy)
+		if low:
+			battle.grid.vault_box(wc, ws)
+			battle.grid.soft_box(wc, ws, 1)
+		else:
+			battle.grid.block_box(wc, ws)
+	# Rays only see the new shapes after a physics step.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if is_instance_valid(holder):
+		battle.cover.rebuild_area(battle._space, battle.grid, battle.terrain, holder.global_position, reach + 2.0)
+
+
 func _spawn_prop(prop_id: String, pos: Vector3, yaw: float) -> void:
 	var gy: float = battle.terrain.h(pos)
 	var p := Vector3(pos.x, gy, pos.z)
-	if prop_id == "crater":
-		if battle.terrain != null and battle.terrain.has_method("add_crater"):
-			battle.terrain.add_crater(p, 4.2, 0.95)
-		return
-	if prop_id in ["khata", "cabin", "barn"]:
-		var glb_map := {
-			"khata": "res://assets/models/buildings/khata_01.glb",
-			"cabin": "res://assets/models/buildings/log_cabin_01.glb",
-			"barn": "res://assets/models/buildings/kolkhoz_barn_01.glb",
-		}
-		var path: String = glb_map[prop_id]
-		if ResourceLoader.exists(path):
-			var ps := load(path) as PackedScene
-			if ps != null:
-				var inst := ps.instantiate() as Node3D
-				inst.position = p
-				inst.rotation.y = yaw
-				inst.scale = Vector3.ONE * 6.5
-				_props_root.add_child(inst)
-				return
 	if prop_id == "sandbags":
 		var holder := Node3D.new()
 		holder.position = p
@@ -444,6 +463,10 @@ func _spawn_prop(prop_id: String, pos: Vector3, yaw: float) -> void:
 				mi.rotation.z = PI * 0.5
 				holder.add_child(mi)
 		_props_root.add_child(holder)
+		var bags: Array = []
+		for k in range(5):
+			bags.append([Vector3((float(k) - 2.0) * 0.92 + 0.12, 0.36, 0.0), Vector3(1.0, 0.72, 0.5)])
+		_make_solid(holder, bags, true)
 		return
 	if prop_id == "crates":
 		var holder := Node3D.new()
@@ -456,7 +479,7 @@ func _spawn_prop(prop_id: String, pos: Vector3, yaw: float) -> void:
 			mi.mesh = bm; mi.material_override = wmat; mi.position = off
 			holder.add_child(mi)
 		_props_root.add_child(holder)
+		_make_solid(holder, [[Vector3(-0.6, 0.45, 0.0), Vector3(1.1, 0.85, 0.75)],
+			[Vector3(0.6, 0.45, 0.2), Vector3(1.1, 0.85, 0.75)], [Vector3(0.0, 1.25, 0.1), Vector3(1.1, 0.85, 0.75)]], false)
 		return
-	if prop_id == "tree":
-		var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * 1.1), p)
-		OrganicTrees.populate(_props_root, [{"xf": xf, "species": "oak", "color": Color(0.72, 0.52, 0.22)}], "autumn")
+	push_error("[Sandbox] Unknown prop id '%s' (only SANDBAGS and AMMO CRATES are supported)" % prop_id)
