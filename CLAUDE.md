@@ -26,10 +26,14 @@ O README.md (em português) descreve o jogo para o jogador: controles, mecânica
   - Ao fim de cada marco, exportar o .exe do Windows e mandar zip + prints + relatório em PT-BR com ressalvas honestas: o que ficou fraco, o que não foi testado.
   - Para a fatia de animação, ele escolheu **uma entrega só, no fim**.
 - **Commits:**
-  - Só locais, nunca dar push.
+  - Dar push em `origin master` a cada mudança (regra do `AGENTS.md`, mais nova).
   - Mensagem em inglês, sem identificador de modelo e sem linha Co-Authored-By.
   - O git não está no PATH: `$env:Path += ";C:\Program Files\Git\cmd"; git -c user.name=Claude -c user.email=noreply@anthropic.com commit ...`
 - **Acompanhamento:** ele costuma seguir pelo celular (Remote Control). Mande prints com SendUserFile e dê notícias curtas. Arquivo acima de ~30 MB não chega no celular.
+
+## Em andamento (22/dez/2026): cover, animação e Modo Dev
+
+Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.md`. Ler antes de mexer em cover, tiro ou animação.
 
 ## Onde paramos (18/dez/2026) e próximos passos
 
