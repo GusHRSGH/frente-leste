@@ -2076,7 +2076,8 @@ func _model_pose() -> Dictionary:
 	var moving := _move_speed > 0.15
 	var p := {"moving": moving, "speed": _move_speed, "gun": "carry", "pose": "stand",
 		"suppression": suppression, "morale": morale, "officer": role == "officer",
-		"panic": state == State.PANIC and moving}
+		"panic": state == State.PANIC and moving,
+		"vault": moving and battle.grid.is_vault(battle.grid.world_to_cell(global_position))}
 	if wounded:
 		p["wound"] = _wound_region
 	var engaging := (target != null or suppress_pos != null) and state != State.PANIC

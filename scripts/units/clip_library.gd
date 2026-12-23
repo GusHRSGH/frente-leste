@@ -4,11 +4,45 @@ extends RefCounted
 ## data/anim_clips.json is made by tools/retarget_clips.py from the raw captures: one local
 ## rotation per bone and frame, plus the pelvis height that keeps the body on the ground.
 
-const PATH := "res://data/anim_clips.json"
+const PATH := "res://data/anim_clips.json"  # every clip whole, for the studio
+const MOVES := "res://data/anim_moves.json"  # the pieces the battle plays
+const MAIN_BONES := 19
 const BodyMesh := preload("res://scripts/units/body_mesh.gd")
 
 static var _clips := {}
 static var _bones: Array = []  # skeleton index of each bone in the file
+
+
+static var _moves := {}
+
+
+## A piece the battle plays: {frames, fps, stride, secs, q: [frame][bone index] Quaternion, y: [frame] pelvis height}.
+static func move(name: String) -> Dictionary:
+	if _moves.is_empty():
+		var d = JSON.parse_string(FileAccess.get_file_as_string(MOVES))
+		if not d is Dictionary:
+			push_error("[ClipLibrary] cannot read %s" % MOVES)
+			return {}
+		var index := {}
+		var table: Array = BodyMesh.bone_table()
+		for i in range(table.size()):
+			index[table[i][0]] = i
+		var n: int = d["bones"].size()
+		for k in d["moves"]:
+			var c: Dictionary = d["moves"][k]
+			var raw := PackedFloat32Array(c["q"])
+			var frames: Array = []
+			var ys := PackedFloat32Array()
+			for f in range(int(c["frames"])):
+				var pose: Array = []
+				pose.resize(MAIN_BONES)
+				pose.fill(Quaternion())
+				for b in range(n):
+					pose[index[d["bones"][b]]] = _quat(raw, (f * n + b) * 4)
+				frames.append(pose)
+				ys.append(float(c["y"][f]) * 0.0001)
+			_moves[k] = {"frames": frames.size(), "fps": float(c["fps"]), "stride": float(c.get("stride", 0.0)), "secs": float(c.get("secs", 0.0)), "q": frames, "y": ys}
+	return _moves[name]
 
 
 static func _load() -> void:

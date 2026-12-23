@@ -130,6 +130,21 @@ var _dust := 0.0
 var _burn := 0.0
 ## Shared high-fluidity additive & spring-damped animation layer (reused with Main Menu).
 var _fluid_anim: SoldierAnimator
+
+# --- captured movement (ClipLibrary.move): replaces the calculated body where there is a clip
+static var use_clips := true
+var _clip_src := ""  # what drives the body now; "" = the calculated pose
+var _clip_from: Array = []  # body and pelvis when the source last changed, to fade from
+var _clip_from_pel := Vector3.ZERO
+var _clip_fade := 1.0
+var _clip_fade_len := 0.2
+var _clip_out: Array = []  # body and pelvis written last
+var _clip_out_pel := Vector3.ZERO
+var _clip_shot := ""  # one-off movement playing (kneeling down, throwing himself flat...)
+var _clip_shot_t := 0.0
+var _clip_level := "stand"
+var _clip_vaulting := false
+var _clip_nervous := false
 static var _shared_anim_cfg: SoldierAnimConfig
 
 
@@ -882,6 +897,10 @@ func _gait(pose: String, p: Dictionary, dt: float) -> void:
 		freq = clampf(s / maxf(0.4, 0.62 * (_height_scale / TACTICAL_SCALE)), 0.65, 1.65)
 	elif pose in ["prone", "crawl", "down"]:
 		freq = clampf(0.6 + 0.55 * s, 0.55, 1.5)
+	if use_clips:
+		var cf := _clip_cadence(pose, s, p)
+		if cf > 0.0:
+			freq = cf
 	var prev := _phase
 	_phase += dt * freq * TAU * (-1.0 if backwards else 1.0)
 	# Footsteps right at each heel-strike (twice per full cycle)
@@ -1103,6 +1122,8 @@ func _blend(dt: float, p: Dictionary) -> void:
 func _finish(dt: float, p: Dictionary, first: bool) -> void:
 	for i in range(NB):
 		_q[i] = Quaternion.from_euler(_cur[i])
+	if use_clips and not first and not _rd_dead:
+		_clip_layer(dt, p)
 	# Apply continuous additive micro-life, spring-damped hierarchical Look-At & locomotion lean
 	# BEFORE _fk / _place_gun / _arm_ik so two-hand weapon IK and foot IK remain 100% locked.
 	if _fluid_anim != null and not first and _rd_w < 0.05:
@@ -1164,6 +1185,189 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 	if lod == 0:
 		for i in range(NMAIN, NB):
 			skel.set_bone_pose_rotation(i, _q[i])
+
+
+# ---------------------------------------------------------------- captured movement
+
+const CLIP_FLAT := ["stand_prone", "run_prone", "kneel_prone", "prone_kneel", "prone_stand"]
+const CLIP_IDLES := ["idle_a", "idle_b", "idle_c", "idle_d"]
+## Fastest believable step rate of each loop, in cycles per second.
+const CLIP_MAX_HZ := {"walk": 1.65, "walk_heavy": 1.5, "run": 1.9, "sprint": 2.05, "crouch_walk": 1.7, "crawl": 1.1, "limp": 1.2, "panic": 2.0}
+
+
+## The loops for how he moves: [slower, faster, share of the faster].
+func _clip_loops(pose: String, s: float, p: Dictionary) -> Array:
+	match pose:
+		"stand":
+			if p.get("panic", false):
+				return ["panic", "panic", 0.0]
+			if String(p.get("wound", "")).begins_with("leg"):
+				return ["limp", "limp", 0.0]
+			var walk := "walk_heavy" if String(gun_def.get("type", "")) in ["mg", "atr"] or p.get("gun", "") == "slung" else "walk"
+			if s < 3.0:
+				return [walk, "run", smoothstep(1.6, 2.3, s)]
+			return ["run", "sprint", smoothstep(3.1, 3.9, s)]
+		"crouch", "kneel":
+			return ["crouch_walk", "crouch_walk", 0.0]
+		"prone", "crawl":
+			return ["crawl", "crawl", 0.0]
+	return []
+
+
+## Cycles per second that keep the feet from sliding, as far as a man can step that fast.
+func _clip_cadence(pose: String, s: float, p: Dictionary) -> float:
+	var l := _clip_loops(pose, s, p)
+	if l.is_empty():
+		return 0.0
+	var stride: float = lerpf(ClipLibrary.move(l[0])["stride"], ClipLibrary.move(l[1])["stride"], l[2])
+	return clampf(s / maxf(0.1, stride * _height_scale), 0.45, lerpf(CLIP_MAX_HZ[l[0]], CLIP_MAX_HZ[l[1]], l[2]))
+
+
+## Puts the captured movement on the body (_q, _pelvis_cur). The weapon, the hands on it, the head
+## looking around, recoil and uneven ground are still worked out on top of it by the caller.
+func _clip_layer(dt: float, p: Dictionary) -> void:
+	var pose: String = p.get("pose", "stand")
+	var going: bool = _speed_s > 0.3
+	_clip_pick_shot(pose, going, p)
+	if _clip_shot != "":
+		_clip_shot_t += dt / float(ClipLibrary.move(_clip_shot)["secs"])
+		# On his feet and already moving off: hand over to the steps.
+		if _clip_shot_t >= 1.0 or (going and _clip_shot_t > 0.7 and _clip_shot in ["prone_stand", "prone_kneel"]):
+			_clip_shot = ""
+	var src := ""
+	var loops: Array = []
+	var hold := ""
+	var legs_only := false
+	if _clip_shot != "":
+		src = _clip_shot
+	elif going:
+		loops = _clip_loops(pose, _speed_s, p)
+		if not loops.is_empty():
+			src = "steps" if loops[0] != loops[1] else loops[0]
+	elif pose in ["stand", "crouch", "kneel"]:
+		# Aiming and loading keep the calculated upper body: the clip gives the stance.
+		legs_only = _gun_mode in ["aim", "reload"]
+		var fear: float = p.get("suppression", 0.0) + maxf(0.0, 40.0 - float(p.get("morale", 80.0)))
+		_clip_nervous = fear > (25.0 if _clip_nervous else 40.0)
+		if pose == "stand":
+			hold = "stance" if legs_only else ("nervous" if _clip_nervous else CLIP_IDLES[_seed % 4])
+		elif legs_only or pose == "kneel":
+			hold = "kneel"
+		else:
+			hold = "duck" if _clip_nervous else ("kneel" if _seed % 3 > 0 else "squat")
+		src = hold + ("+" if legs_only else "")
+	if _clip_out.is_empty():
+		_clip_out = _q.slice(0, NMAIN)
+		_clip_from = _clip_out.duplicate()
+		_clip_out_pel = _pelvis_cur
+	if src != _clip_src:
+		_clip_src = src
+		for i in range(NMAIN):
+			_clip_from[i] = _clip_out[i]
+		_clip_from_pel = _clip_out_pel
+		_clip_fade = 0.0
+		_clip_fade_len = 0.14 if _clip_shot != "" else (0.2 if going else 0.32)
+	if src != "":
+		var smooth := lod < 2
+		if _clip_shot != "":
+			var m := ClipLibrary.move(_clip_shot)
+			_clip_write(m, _clip_shot_t * (int(m["frames"]) - 1), false, 1.0, smooth, false)
+			if (_clip_shot in CLIP_FLAT or _clip_shot == "vault") and _clip_shot_t < 0.85 and _gun_mode in ["aim", "carry", "prone_aim", "prone_carry", "reload"]:
+				_gun_mode = "low"  # the weapon stays in his hands until he is settled
+		elif hold != "":
+			var h := ClipLibrary.move(hold)
+			_clip_write(h, pingpong((_t + float(_seed % 13)) * float(h["fps"]), int(h["frames"]) - 1), false, 1.0, smooth, legs_only)
+		else:
+			var u := fposmod(_phase / TAU, 1.0)
+			var a := ClipLibrary.move(loops[0])
+			var b := ClipLibrary.move(loops[1])
+			var w: float = loops[2]
+			if w < 0.98:
+				_clip_write(a, u * int(a["frames"]), true, 1.0, smooth, false)
+			if w > 0.02:
+				_clip_write(b, u * int(b["frames"]), true, 1.0 if w >= 0.98 else w, smooth, false)
+			_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(_accel_lean * 0.6, 0.0, _bank_lean * 0.6))
+			if loops[0] == "panic":
+				_ik_arms = [false, false]  # the clip already holds the helmet
+		_clip_keep_arms(p)
+		if _hit_t > 0.0 and _hit_region.begins_with("leg"):
+			var k := sin(clampf(_hit_t / 0.55, 0.0, 1.0) * PI)
+			var th := TH_L if _hit_region == "leg_l" else TH_R
+			_q[th] = (_q[th] as Quaternion) * Quaternion(Vector3.RIGHT, 0.3 * k)
+			_q[th + 1] = (_q[th + 1] as Quaternion) * Quaternion(Vector3.RIGHT, -0.6 * k)
+			_pelvis_cur.y -= 0.1 * k
+	if _clip_fade < 1.0:
+		_clip_fade = minf(1.0, _clip_fade + dt / _clip_fade_len)
+		var e := _clip_fade * _clip_fade * (3.0 - 2.0 * _clip_fade)
+		for i in range(1, NMAIN):
+			_q[i] = (_clip_from[i] as Quaternion).slerp(_q[i], e)
+		_pelvis_cur = _clip_from_pel.lerp(_pelvis_cur, e)
+	for i in range(NMAIN):
+		_clip_out[i] = _q[i]
+	_clip_out_pel = _pelvis_cur
+
+
+## Starts the movement between two levels (standing, kneeling, flat) or over an obstacle.
+func _clip_pick_shot(pose: String, going: bool, p: Dictionary) -> void:
+	var level := "other"
+	match pose:
+		"stand":
+			level = "stand"
+		"crouch", "kneel":
+			level = "kneel"
+		"prone", "crawl":
+			level = "prone"
+	var vaulting: bool = p.get("vault", false) and level in ["stand", "kneel"]
+	if vaulting and not _clip_vaulting:
+		_clip_shot = "vault"
+		_clip_shot_t = 0.0
+	_clip_vaulting = vaulting
+	if level == _clip_level:
+		return
+	var shot := "%s_%s" % [_clip_level, level]
+	_clip_level = level
+	_clip_shot = ""
+	if shot == "stand_prone" and _speed_s > 1.6:
+		shot = "run_prone"
+	if shot in CLIP_FLAT or (shot in ["stand_kneel", "kneel_stand"] and not going):
+		_clip_shot = shot
+		_clip_shot_t = 0.0
+
+
+## Writes one frame of a clip into the body; share < 1 mixes it over what is there.
+func _clip_write(m: Dictionary, f: float, loop: bool, share: float, smooth: bool, legs_only: bool) -> void:
+	var n: int = m["frames"]
+	var a := int(f)
+	var w := f - a
+	a = a % n if loop else clampi(a, 0, n - 1)
+	var b := (a + 1) % n if loop else mini(a + 1, n - 1)
+	var fa: Array = m["q"][a]
+	var fb: Array = m["q"][b]
+	var torso := Quaternion()
+	if legs_only:
+		torso = (_q[PELVIS] as Quaternion) * (_q[SPINE] as Quaternion)
+	for i in range(PELVIS, NMAIN):
+		if i == JAW or (legs_only and i > PELVIS and i < TH_L):
+			continue
+		var q: Quaternion = fa[i]
+		if smooth:
+			q = q.slerp(fb[i], w)
+		_q[i] = q if share >= 1.0 else (_q[i] as Quaternion).slerp(q, share)
+	if legs_only:
+		_q[SPINE] = (_q[PELVIS] as Quaternion).inverse() * torso  # the shoulders stay where the aim needs them
+	var pel := Vector3(0.0, lerpf(m["y"][a], m["y"][b], w), 0.0)
+	_pelvis_cur = pel if share >= 1.0 else _pelvis_cur.lerp(pel, share)
+
+
+## Arms that are doing something of their own: an officer's signal, clutching a wound.
+func _clip_keep_arms(p: Dictionary) -> void:
+	var wound: String = p.get("wound", "")
+	if _signal_t >= 0.0 or (wound == "arm_l" and not _ik_arms[0]):
+		for i in [UA_L, FA_L]:
+			_q[i] = Quaternion.from_euler(_cur[i])
+	if wound == "arm_r" and not _ik_arms[1]:
+		for i in [UA_R, FA_R]:
+			_q[i] = Quaternion.from_euler(_cur[i])
 
 
 ## Model-space transforms of the main bones from the local rotations.

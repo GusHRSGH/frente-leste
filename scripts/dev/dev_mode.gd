@@ -8,6 +8,8 @@ extends CanvasLayer
 const RATES := [0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
 const BASE_TICKS := 30
 
+const SoldierModel := preload("res://scripts/units/soldier_model.gd")
+
 var battle
 var scenarios: DevScenarios
 var xray: DevXray
@@ -201,6 +203,7 @@ func _build_panel() -> void:
 	g.add_child(_tick("Nobody dies", false, func(on): invulnerable = on))
 	g.add_child(_tick("Battle HUD", false, _set_hud))
 	g.add_child(_tick("Place by hand", false, battle.sandbox_ctrl.set_tools))
+	g.add_child(_tick("Captured clips", SoldierModel.use_clips, func(on): SoldierModel.use_clips = on))
 	v.add_child(UiKit.label("Shift + middle mouse: turn camera", 10, UiKit.C_DIM, true))
 
 	v.add_child(UiKit.label("SCENARIO", 10, UiKit.C_DIM, true))

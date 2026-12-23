@@ -81,3 +81,13 @@ Linha de base, 3 rodadas de 30 s (nota / vivos / visto pelo inimigo / em pé):
 | advance | 79 | 66% | 50% | 58% |
 
 O jogo dá "100% coberto" a um homem em pé atrás de cobertura baixa: é o primeiro ponto a corrigir.
+
+## Clipes na batalha (pronto)
+
+- `tools/retarget_clips.py` também grava `data/anim_moves.json`, com os pedaços que a batalha usa. A escolha fica nas tabelas `LOOPS`, `HOLDS` e `SHOTS` no topo do arquivo: trocar um clipe é trocar uma linha e rodar o script.
+- `soldier_model.gd`, `_clip_layer`: o clipe manda no corpo; arma, mãos, cabeça, coice e terreno continuam calculados por cima. Mirando ou recarregando, o clipe dá só as pernas.
+- Todo ciclo começa no apoio do pé esquerdo, então andar, correr e disparar se misturam sem tropeço.
+- Continuam calculados (sem clipe): mira deitado, granada, arrastar e tratar ferido, ferido no chão, rendição, mortos (ragdoll).
+- Comparar com o antigo: Modo Dev > "Captured clips". Custo medido: +16 us por homem por passo (68 -> 84).
+- Limite: os homens têm escala 0,56 e andam em velocidade real, então o pé ainda escorrega um pouco no andar e na corrida.
+- Para refilmar no Flow: rastejar baixo (o atual levanta o quadril) e pular obstáculo com o corpo passando por cima.
