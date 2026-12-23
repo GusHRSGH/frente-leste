@@ -14,7 +14,7 @@ var _lang := ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	add_theme_stylebox_override("panel", UiKit.panel_style(0.93))
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new() if UiKit.paper else UiKit.panel_style(0.93))  # in the menu the sheet is already there
 	custom_minimum_size = Vector2(760, 560)
 	_lang = str(Settings.game["language"])
 	_build()
@@ -90,13 +90,11 @@ func _video() -> void:
 	var fps_names := [L.t("No limit"), "30", "60", "120", "144"]
 	_body.add_child(UiKit.field(L.t("FPS limit"), UiKit.choice_row(fps_names, maxi(0, fps_opts.find(int(v["max_fps"]))),
 		func(i): Settings.set_value("video", "max_fps", fps_opts[i]))))
-	_body.add_child(UiKit.check(L.t("Battle behind the main menu (turn off on slow PCs)"), bool(v["menu_background"]),
-		func(on): Settings.set_value("video", "menu_background", on)))
 
 
 func _audio() -> void:
 	var a: Dictionary = Settings.audio
-	for pair in [["master", "Master volume"], ["sfx", "Effects (shots, explosions, engines)"], ["ambient", "Ambience (wind)"]]:
+	for pair in [["master", "Master volume"], ["sfx", "Effects (shots, explosions, engines)"], ["ambient", "Ambience (wind)"], ["music", "Music"]]:
 		var key: String = pair[0]
 		var val := UiKit.label("%d%%" % int(float(a[key]) * 100.0), 16, UiKit.C_TEXT, true)
 		var row := HBoxContainer.new()
@@ -105,6 +103,8 @@ func _audio() -> void:
 			Settings.set_value("audio", key, x)))
 		row.add_child(val)
 		_body.add_child(UiKit.field(L.t(pair[1]), row))
+	_body.add_child(UiKit.field(L.t("Menu music"), UiKit.choice_row(MenuSound.MUSIC_NAMES.map(func(n): return L.t(n)), int(a["menu_music"]),
+		func(i): Settings.set_value("audio", "menu_music", i))))
 	_body.add_child(UiKit.label(L.t("Soldiers' shouts are shown as text; there are no recorded voices yet."), 14, UiKit.C_DIM))
 
 

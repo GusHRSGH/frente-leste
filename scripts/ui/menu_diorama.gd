@@ -1,19 +1,21 @@
 class_name MenuDiorama
 extends Node3D
-const WeaponMesh = preload("res://scripts/units/weapon_mesh.gd")
-## Live 3D Main Menu diorama scene (Defilade-inspired realistic military miniature aesthetic):
-## - Telephoto camera (FOV 23 deg, pitch ~35 deg) with subtle breathing & tilt-shift DoF
-## - Asymmetric composition (focal trench at ~58% horizontal, leaving left third dark for UI)
-## - Strict circular & communication-trench exclusion mask (zero vegetation inside dugout/sandbags)
-## - Realistic alpha-cutout crossed/curved grass cards with Simplex clustering & diagonal wind shader
-##   (automatically loads external .glb / .png if placed at the configured paths below)
-## - Desynchronized skeletal tactical idle animation for the 4 soldiers (with Mixamo .glb/.fbx hook)
-## - Rounded irregular sandbags & caged amber-glass trench lantern
+## The command post behind the main menu, in our own trench: MenuCrew are the men in it, MenuTable
+## the map table with the papers that are the menu. The camera begins high above the post and comes
+## down to the table (descend). Every start draws one of three hours: evening, night, dawn.
 
-@export var camera_fov := 23.0
-@export var camera_pitch_deg := 34.5
-@export var dof_focus_dist := 25.5
-@export var dof_blur_amount := 0.22
+enum {EVENING, NIGHT, DAWN}
+## sky top, sky horizon, sun colour, sun energy, sun height, ambient colour and energy, fog colour,
+## fog start and end, lantern, lamp over the table, fill in the dugout, exposure
+const HOURS := [
+	{"top": Color(0.24, 0.33, 0.47), "hor": Color(0.86, 0.60, 0.36), "sun": Color(1.0, 0.77, 0.50), "sun_e": 3.1, "sun_h": -23.0, "amb": Color(0.62, 0.62, 0.66), "amb_e": 1.7,
+		"fog": Color(0.62, 0.45, 0.31), "fog0": 30.0, "fog1": 95.0, "lantern": 0.7, "lamp": 0.35, "fill": 1.7, "exp": 1.12},
+	{"top": Color(0.030, 0.045, 0.085), "hor": Color(0.10, 0.12, 0.18), "sun": Color(0.52, 0.66, 1.0), "sun_e": 1.5, "sun_h": -42.0, "amb": Color(0.30, 0.40, 0.62), "amb_e": 1.25,
+		"fog": Color(0.055, 0.075, 0.12), "fog0": 24.0, "fog1": 80.0, "lantern": 1.5, "lamp": 0.85, "fill": 1.3, "exp": 1.15},
+	{"top": Color(0.42, 0.50, 0.60), "hor": Color(0.80, 0.74, 0.70), "sun": Color(1.0, 0.86, 0.76), "sun_e": 1.25, "sun_h": -13.0, "amb": Color(0.70, 0.76, 0.84), "amb_e": 2.4,
+		"fog": Color(0.66, 0.69, 0.73), "fog0": 16.0, "fog1": 52.0, "lantern": 0.8, "lamp": 0.4, "fill": 2.6, "exp": 1.06},
+]
+
 
 ## --- ONDE TROCAR A VEGETAÇÃO POR ASSET EXTERNO (.glb OU .png) ---
 ## 1) Se você colocar um modelo 3D de capim seco aqui, ele será instanciado automaticamente:
@@ -29,45 +31,64 @@ const TRENCH_SAFETY_MARGIN := 0.55
 const TRENCH_EXCLUSION_RADIUS := TRENCH_INNER_RADIUS + TRENCH_WALL_THICKNESS + TRENCH_SAFETY_MARGIN  # 3.65 m
 const TRENCH_TRANSITION_WIDTH := 1.0  # 3.65 m -> 4.65 m smooth height/density ramp
 
+## The camera: high over the post, and at the table.
+const HIGH_POS := Vector3(-1.05, 9.6, 15.2)
+const HIGH_AT := Vector3(-0.95, 0.1, -0.8)
+const HIGH_FOV := 27.0
+const DESCENT := 3.4  # seconds
+
+var hour := EVENING
+var table: MenuTable
+var crew: MenuCrew
 var _cam: Camera3D
+var _attr: CameraAttributesPractical
 var _lantern: OmniLight3D
+var _lamp: SpotLight3D
 var _horizon_flash: OmniLight3D
 var _flag_rig: FlagPoleRig
-var _animators: Array = []
-var _anim_cfg: SoldierAnimConfig
 var _t := 0.0
-var _cam_base_pos := Vector3(-1.4, 14.8, 20.6)
-var _cam_target := Vector3(-1.8, 0.3, -0.5)
-var _mouse_parallax := Vector2.ZERO
-var _submenu_blend := 0.0
-var _submenu_active := false
-var _horizon_flash_t := 4.5
-var _horizon_flash_life := 0.0
-# Lightweight menu state
-var _combat_soldiers: Array = []
-var _menu_vfx: Array = []
-var _menu_flash_light: OmniLight3D = null
-var _menu_flash_life := 0.0
-var _incoming_timer := 1.4
-var _menu_rng := RandomNumberGenerator.new()
+var _down := 0.0  # 0 high over the post, 1 at the table
+var _down_to := 0.0
+var _parallax := Vector2.ZERO
+var _flash_life := 0.0
 var _modal_throttled := false
 var _throttle_acc := 0.0
+
+signal arrived  # the camera is at the table
 
 
 func set_modal_throttled(on: bool) -> void:
 	_modal_throttled = on
 
 
-func set_submenu_focus(active: bool) -> void:
-	_submenu_active = active
+## Down to the table, or back up. at_once: without the way there.
+func descend(to_table: bool, at_once := false) -> void:
+	_down_to = 1.0 if to_table else 0.0
+	if at_once:
+		_down = _down_to
+
+
+func at_table() -> bool:
+	return _down >= 1.0
+
+
+## A gun far away: its flash over the horizon (MenuSound lets the thunder follow).
+func flash() -> void:
+	_flash_life = 0.3
 
 
 func _ready() -> void:
+	hour = randi() % 3
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--menu-hour="):
+			hour = clampi(int(a.get_slice("=", 1)), 0, 2)
 	_setup_env_and_lights()
 	_build_ground_and_trench()
 	_build_sandbags_and_mast()
 	_build_command_post_interior()
-	_spawn_soldiers()
+	crew = MenuCrew.new()
+	add_child(crew)
+	crew.setup(_is_german_side(), _floor_height)
 	_build_grass_and_trees()
 	_build_living_atmosphere()
 	_setup_camera()
@@ -88,21 +109,48 @@ func _setup_env_and_lights() -> void:
 	var sun := DirectionalLight3D.new()
 	add_child(sun)
 	EnvironmentController.apply_menu_trench(env, sm, sun)
+	var h: Dictionary = HOURS[hour]
+	sm.sky_top_color = h["top"]
+	sm.sky_horizon_color = h["hor"]
+	sm.ground_horizon_color = (h["hor"] as Color).darkened(0.35)
+	sun.light_color = h["sun"]
+	sun.light_energy = h["sun_e"]
+	sun.rotation_degrees = Vector3(h["sun_h"], -52.0, 0.0)
+	env.ambient_light_color = h["amb"]
+	env.ambient_light_energy = h["amb_e"]
+	env.ambient_light_sky_contribution = 0.3
+	env.fog_light_color = h["fog"]
+	env.fog_depth_begin = h["fog0"]
+	env.fog_depth_end = h["fog1"]
+	env.tonemap_exposure = h["exp"]
 
 	# Warm localized lantern inside the horseshoe trench edge (soft amber illuminating map table & duckboards)
 	_lantern = OmniLight3D.new()
 	_lantern.light_color = Color(1.0, 0.58, 0.22)
-	_lantern.light_energy = 2.65
+	_lantern.light_energy = h["lantern"]
 	_lantern.omni_range = 6.8
-	_lantern.omni_attenuation = 1.65
+	_lantern.omni_attenuation = 1.1
 	_lantern.shadow_enabled = true
-	_lantern.position = Vector3(-0.65, 0.58, 0.92)
+	_lantern.position = MenuTable.AT + Vector3(-0.56, 0.36, -0.30)
 	add_child(_lantern)
+
+	# A lamp on the post beside the table, so that the papers can be read at any hour.
+	_lamp = SpotLight3D.new()
+	_lamp.light_color = Color(1.0, 0.80, 0.56)
+	_lamp.light_energy = h["lamp"]
+	_lamp.spot_range = 4.5
+	_lamp.spot_angle = 52.0
+	_lamp.spot_angle_attenuation = 0.6
+	_lamp.spot_attenuation = 0.8
+	_lamp.shadow_enabled = true
+	_lamp.position = MenuTable.AT + Vector3(-0.75, 1.75, -0.55)
+	add_child(_lamp)
+	_lamp.look_at_from_position(_lamp.position, MenuTable.AT + Vector3(0.12, 0.0, 0.08), Vector3.UP)
 
 	# Soft cool twilight sky-fill inside dugout & comm trench so shadowed left walls stay rich & readable (never crushed #000000!)
 	var cool_fill := OmniLight3D.new()
 	cool_fill.light_color = Color(0.46, 0.60, 0.84)
-	cool_fill.light_energy = 1.18
+	cool_fill.light_energy = h["fill"]
 	cool_fill.omni_range = 15.0
 	cool_fill.omni_attenuation = 1.25
 	cool_fill.shadow_enabled = false
@@ -115,7 +163,7 @@ func _setup_env_and_lights() -> void:
 	_horizon_flash.light_energy = 0.0
 	_horizon_flash.omni_range = 28.0
 	_horizon_flash.shadow_enabled = false
-	_horizon_flash.position = Vector3(8.5, 3.8, -19.5)
+	_horizon_flash.position = Vector3(7.0, 5.5, -17.0)
 	add_child(_horizon_flash)
 
 
@@ -125,6 +173,8 @@ func _vegetation_mask(x: float, z: float) -> float:
 	if d_pit < TRENCH_EXCLUSION_RADIUS:
 		return 0.0
 	var pit_m := clampf((d_pit - TRENCH_EXCLUSION_RADIUS) / TRENCH_TRANSITION_WIDTH, 0.0, 1.0)
+	if Vector2(x, z).distance_to(MenuCrew.PIT_AT) < 1.35:
+		return 0.0
 	# Communication trench exclusion + transition
 	var comm_m := 1.0
 	if z < -1.0 and z > -26.5:
@@ -159,6 +209,9 @@ func _ground_height(x: float, z: float) -> float:
 		y -= 1.05 * (1.0 - smoothstep(1.9, 3.1, d_pit))
 	elif d_pit < 4.5:
 		y += 0.28 * (1.0 - absf(d_pit - 3.7) / 0.8)
+	var dig := Vector2(x, z).distance_to(MenuCrew.PIT_AT)
+	if dig < 1.5:  # the hole somebody is digging, and the earth round it
+		y += 0.16 * exp(-pow((dig - 0.95) / 0.28, 2.0)) - 0.42 * (1.0 - smoothstep(0.35, 0.80, dig))
 	if z < -1.2 and z > -26.0:
 		var tx := 0.6 + sin(z * 0.22) * 2.8 + (z + 1.2) * 0.18
 		var dt := absf(x - tx)
@@ -169,10 +222,16 @@ func _ground_height(x: float, z: float) -> float:
 	return y
 
 
+## Where a man stands: on the duckboards inside the post, on the ground elsewhere.
+func _floor_height(x: float, z: float) -> float:
+	var y := _ground_height(x, z)
+	return y + 0.06 if Vector2(x, z).distance_to(TRENCH_CENTER) < 1.9 else y
+
+
 func _build_ground_and_trench() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 64
+	var n := 160
 	var half := 32.0
 	var step := (half * 2.0) / float(n)
 	var verts: Array = []
@@ -192,7 +251,7 @@ func _build_ground_and_trench() -> void:
 			var v11: Vector3 = verts[iz + 1][ix + 1]
 			for tri in [[v00, v10, v11], [v00, v11, v01]]:
 				for v: Vector3 in tri:
-					var dirt := clampf((-v.y + 0.05) * 1.1, 0.0, 1.0)
+					var dirt := maxf(clampf((-v.y + 0.05) * 1.1, 0.0, 1.0), 1.0 - smoothstep(1.0, 1.4, Vector2(v.x, v.z).distance_to(MenuCrew.PIT_AT)))
 					var col := Color(0.28, 0.30, 0.16).lerp(Color(0.14, 0.11, 0.08), dirt)
 					st.set_color(col)
 					st.set_uv(Vector2(v.x * 0.2, v.z * 0.2))
@@ -417,7 +476,7 @@ func _build_sandbags_and_mast() -> void:
 	wire_mat.metallic = 0.65
 	wire_mat.roughness = 0.45
 	var anchor_top := Vector3(mast_xz.x, 3.15, mast_xz.y)
-	for g_ang in [0.45, 2.35, 4.35]:
+	for g_ang in [0.45, 3.35, 4.75]:
 		var gx := mast_xz.x + cos(float(g_ang)) * 3.1
 		var gz := mast_xz.y + sin(float(g_ang)) * 3.1
 		var anchor_bot := Vector3(gx, _ground_height(gx, gz) + 0.08, gz)
@@ -453,7 +512,7 @@ func _build_sandbags_and_mast() -> void:
 	_flag_rig.setup(fcfg, menu_fac, 1.0, false, true)
 
 	# Detailed dark-metal caged trench lantern resting on the command map crate
-	_build_lantern_prop(Vector3(-0.65, -0.24, 0.92))
+	_build_lantern_prop(MenuTable.AT + Vector3(-0.56, 0.0, -0.44))
 
 
 ## Builds authentic command-post interior: map table crate, field radio, ammo boxes, jerrycan & tripod MG!
@@ -467,66 +526,19 @@ func _build_command_post_interior() -> void:
 	gunmetal.metallic = 0.65
 	gunmetal.roughness = 0.48
 
-	# 1. Command map crate + illuminated parchment tactical map
-	var tbl_p := Vector3(-0.32, _ground_height(-0.32, 0.65), 0.65)
-	var tbl := MeshInstance3D.new()
-	var tbm := BoxMesh.new()
-	tbm.size = Vector3(1.15, 0.68, 0.78)
-	tbl.mesh = tbm
-	tbl.material_override = crate_mat
-	tbl.position = tbl_p + Vector3(0.0, 0.34, 0.0)
-	tbl.rotation.y = 0.28
-	add_child(tbl)
-
-	var map_mi := MeshInstance3D.new()
-	var mpm := PlaneMesh.new()
-	mpm.size = Vector2(0.76, 0.54)
-	map_mi.mesh = mpm
-	var map_mat := StandardMaterial3D.new()
-	map_mat.albedo_color = Color(0.72, 0.65, 0.52)
-	map_mat.albedo_texture = _make_tactical_map_texture()
-	map_mat.roughness = 0.94
-	map_mi.material_override = map_mat
-	map_mi.position = tbl_p + Vector3(0.06, 0.695, -0.02)
-	map_mi.rotation.y = 0.22
-	add_child(map_mi)
-
-	# 2. Compact field radio set with whip antenna & warm glowing amber dial beside the map
-	var rad := MeshInstance3D.new()
-	var rbm := BoxMesh.new()
-	rbm.size = Vector3(0.28, 0.23, 0.19)
-	rad.mesh = rbm
-	rad.material_override = olive_mat
-	rad.position = tbl_p + Vector3(0.35, 0.79, -0.16)
-	rad.rotation.y = 0.52
-	add_child(rad)
-	var ant := MeshInstance3D.new()
-	var anm := CylinderMesh.new()
-	anm.top_radius = 0.004; anm.bottom_radius = 0.007; anm.height = 0.62
-	ant.mesh = anm
-	ant.material_override = gunmetal
-	ant.position = tbl_p + Vector3(0.39, 1.18, -0.22)
-	ant.rotation.z = -0.08
-	add_child(ant)
-	var dial := MeshInstance3D.new()
-	var dqm := BoxMesh.new()
-	dqm.size = Vector3(0.09, 0.06, 0.015)
-	dial.mesh = dqm
-	var dial_mat := StandardMaterial3D.new()
-	dial_mat.albedo_color = Color(0.95, 0.68, 0.24)
-	dial_mat.emission_enabled = true
-	dial_mat.emission = Color(1.0, 0.64, 0.18)
-	dial_mat.emission_energy_multiplier = 1.45
-	dial.material_override = dial_mat
-	dial.position = tbl_p + Vector3(0.29, 0.82, -0.06)
-	dial.rotation.y = 0.52
-	add_child(dial)
+	# 1. The map table: what lies on it is the menu
+	table = MenuTable.new()
+	table.floor_y = _floor_height(MenuTable.AT.x, MenuTable.AT.z)
+	table.wood = crate_mat
+	table.metal = gunmetal
+	table.olive = olive_mat
+	add_child(table)
 
 	# 3. Stacked wooden ammo crates & metal fuel jerrycan
 	for cp in [
-		[Vector3(1.55, -0.78, 0.55), Vector3(0.78, 0.38, 0.42), 0.42],
-		[Vector3(1.52, -0.44, 0.52), Vector3(0.68, 0.30, 0.38), 0.58],
-		[Vector3(-1.15, -0.78, -0.72), Vector3(0.84, 0.42, 0.46), -0.35],
+		[Vector3(2.05, -0.62, -0.62), Vector3(0.78, 0.38, 0.42), 1.25],
+		[Vector3(2.03, -0.28, -0.60), Vector3(0.68, 0.30, 0.38), 1.10],
+		[Vector3(-0.62, -0.62, -1.42), Vector3(0.84, 0.42, 0.46), -0.35],
 	]:
 		var cmi := MeshInstance3D.new()
 		var cbm := BoxMesh.new()
@@ -635,68 +647,8 @@ func _is_german_side() -> bool:
 	return int(Settings.battle.get("side", 0)) == 0
 
 
-func _spawn_soldiers() -> void:
-	# 4 AI 3D rigged soldiers driven by SoldierAnimator in calm grounded command-post stances.
-	# Always synchronized with the mast flag via _is_german_side() (side=0 Wehrmacht, side=1 Red Army).
-	_anim_cfg = SoldierAnimConfig.default_config()
-	var is_german := _is_german_side()
-	var spots := [
-		# Officer consulting illuminated tactical map crate & field radio
-		{"path": "res://assets/models/soldiers/%s.glb" % ("de_officer" if is_german else "su_officer"), "pos": Vector3(-0.38, -0.82, -0.22), "yaw": 0.18, "state": SoldierAnimator.State.IDLE, "seed": 19411},
-		# Sentry standing watch by the mounted MG overlooking front-right sandbags
-		{"path": "res://assets/models/soldiers/%s.glb" % ("de_rifleman" if is_german else "su_rifleman"), "pos": Vector3(1.55, -0.82, 0.92), "yaw": -0.78, "state": SoldierAnimator.State.ALERT, "seed": 19412},
-		# Left lookout scanning outer perimeter
-		{"path": "res://assets/models/soldiers/%s.glb" % ("de_crew" if is_german else "su_rifleman_pilotka"), "pos": Vector3(-1.12, -0.82, -0.35), "yaw": 1.95, "state": SoldierAnimator.State.ALERT, "seed": 19413},
-		# Medic/radioman near rear right crates & mast
-		{"path": "res://assets/models/soldiers/%s.glb" % ("de_medic" if is_german else "su_medic"), "pos": Vector3(1.32, -0.82, -0.68), "yaw": -2.25, "state": SoldierAnimator.State.IDLE, "seed": 19414},
-	]
-	_menu_rng.seed = 194199
-	for sp in spots:
-		if not ResourceLoader.exists(sp["path"]):
-			continue
-		var ps: PackedScene = load(sp["path"])
-		if ps == null:
-			continue
-		var inst := ps.instantiate() as Node3D
-		var p: Vector3 = sp["pos"]
-		p.y = _ground_height(p.x, p.z)
-		inst.position = p
-		inst.rotation.y = sp["yaw"]
-		add_child(inst)
-
-		var anim := SoldierAnimator.new()
-		add_child(anim)
-		anim.height_fn = Callable(self, "_ground_height")
-		anim.setup(inst, int(sp["state"]), int(sp["seed"]), _anim_cfg)
-		anim.micro_action_started.connect(_on_soldier_micro_action)
-		_animators.append(anim)
-
-	# Physically lean 2 rifles against the wooden trench parapet / sandbags (ZERO floating guns!)
-	var wpn_id := "kar98k" if is_german else "mosin"
-	var wdef := WeaponMesh.get_weapon(wpn_id, "rifle")
-	if wdef.has("mesh") and wdef["mesh"] != null:
-		for rp in [
-			[Vector3(-1.55, _ground_height(-1.55, 0.45) + 0.52, 0.45), Vector3(0.32, 1.45, 0.18)],
-			[Vector3(1.92, _ground_height(1.92, -0.15) + 0.52, -0.15), Vector3(0.28, -1.65, -0.15)],
-		]:
-			var rmi := MeshInstance3D.new()
-			rmi.mesh = wdef["mesh"]
-			rmi.position = rp[0]
-			rmi.rotation = rp[1]
-			add_child(rmi)
-
-
 ## Subtle social interaction: when one soldier shifts posture or checks gear, nearby comrades
 ## occasionally glance toward him after a natural 0.5s..1.2s delay.
-func _on_soldier_micro_action(actor: Node3D, world_pos: Vector3, _action: String) -> void:
-	for a in _animators:
-		var sa: SoldierAnimator = a
-		if sa.root_node != actor:
-			sa.notify_comrade_motion(world_pos)
-
-
-## Generates a 256x256 RGBA alpha-cutout texture of fine curved dry steppe grass blades
-## (dark roots -> olive/straw mid -> golden sunlit tips).
 func _build_grass_cards_texture() -> ImageTexture:
 	if external_grass_texture != "" and ResourceLoader.exists(external_grass_texture):
 		var ext := load(external_grass_texture)
@@ -943,35 +895,6 @@ func _build_grass_and_trees() -> void:
 	OrganicTrees.populate(self, tree_pls, "autumn")
 
 
-## Generates a weathered WWII Eastern Front parchment tactical map texture for the command crate.
-func _make_tactical_map_texture() -> ImageTexture:
-	var w := 128
-	var h := 96
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	for py in range(h):
-		for px in range(w):
-			var u := float(px) / float(w)
-			var v := float(py) / float(h)
-			var vig := 1.0 - 0.22 * (pow(u * 2.0 - 1.0, 2.0) + pow(v * 2.0 - 1.0, 2.0))
-			var col := Color(0.74 * vig, 0.66 * vig, 0.50 * vig, 1.0)
-			# Subtle military grid lines
-			if (px % 24 == 0) or (py % 24 == 0):
-				col = col.lerp(Color(0.45, 0.38, 0.28, 1.0), 0.35)
-			# Winding blue-grey river
-			var rx := 0.52 + sin(v * 5.2) * 0.14
-			if absf(u - rx) < 0.032:
-				col = col.lerp(Color(0.30, 0.42, 0.48, 1.0), 0.72)
-			# Tactical frontline grease-pencil arcs (muted crimson & slate blue)
-			var f_arc := 0.38 + sin(v * 3.8 + 0.6) * 0.08
-			if absf(u - f_arc) < 0.016:
-				col = col.lerp(Color(0.68, 0.18, 0.14, 1.0), 0.78)
-			elif absf(u - (f_arc + 0.24)) < 0.015:
-				col = col.lerp(Color(0.18, 0.32, 0.58, 1.0), 0.72)
-			img.set_pixel(px, py, col)
-	return ImageTexture.create_from_image(img)
-
-
-## Floating golden dust motes/embers, distant horizon smoke & drifting autumn leaves.
 func _build_living_atmosphere() -> void:
 	# Soft radial circular glow texture so dust motes / embers are smooth orbs (NEVER hard squares!)
 	var orb_tex := GradientTexture2D.new()
@@ -1009,6 +932,9 @@ func _build_living_atmosphere() -> void:
 	dmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	dmat.albedo_texture = orb_tex
 	dmat.albedo_color = Color(1.0, 0.80, 0.44, 0.62)
+	dmat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA  # not in front of the lens
+	dmat.distance_fade_min_distance = 1.5
+	dmat.distance_fade_max_distance = 4.0
 	dqm.material = dmat
 	dust.mesh = dqm
 	add_child(dust)
@@ -1071,20 +997,31 @@ func _build_living_atmosphere() -> void:
 
 func _setup_camera() -> void:
 	_cam = Camera3D.new()
-	_cam.fov = camera_fov
+	_cam.near = 0.05
 	_cam.far = 160.0
-	var attr := CameraAttributesPractical.new()
-	attr.dof_blur_far_enabled = true
-	attr.dof_blur_far_distance = dof_focus_dist + 3.0
-	attr.dof_blur_far_transition = 7.0
-	attr.dof_blur_near_enabled = true
-	attr.dof_blur_near_distance = maxf(2.0, dof_focus_dist - 4.5)
-	attr.dof_blur_near_transition = 6.0
-	attr.dof_blur_amount = dof_blur_amount
-	_cam.attributes = attr
+	_attr = CameraAttributesPractical.new()
+	_attr.dof_blur_far_enabled = true
+	_attr.dof_blur_near_enabled = true
+	_cam.attributes = _attr
 	add_child(_cam)
-	_cam.look_at_from_position(_cam_base_pos, _cam_target, Vector3.UP)
+	_place_camera()
 	_cam.current = true
+
+
+func _place_camera() -> void:
+	var u := _down * _down * _down * (_down * (_down * 6.0 - 15.0) + 10.0)  # slow out, slow in
+	var sway := Vector3(sin(_t * 0.28) * 0.12, sin(_t * 0.41) * 0.05, cos(_t * 0.23) * 0.08) * lerpf(1.0, 0.06, u)
+	var par := Vector3(_parallax.x * 0.34, -_parallax.y * 0.18, 0.0) * lerpf(1.0, 0.10, u)
+	var pos := HIGH_POS.lerp(MenuTable.EYE, u)
+	pos.y += sin(u * PI) * 0.9  # over the sandbags
+	_cam.fov = lerpf(HIGH_FOV, MenuTable.FOV, u)
+	_cam.look_at_from_position(pos + sway + par, HIGH_AT.lerp(MenuTable.LOOK, u) + par * 0.4, Vector3.UP)
+	var focus := pos.distance_to(HIGH_AT.lerp(MenuTable.LOOK, u))
+	_attr.dof_blur_far_distance = focus + lerpf(4.5, 1.6, u)
+	_attr.dof_blur_far_transition = lerpf(8.0, 5.0, u)
+	_attr.dof_blur_near_distance = maxf(0.2, focus - lerpf(5.0, 1.4, u))
+	_attr.dof_blur_near_transition = lerpf(6.0, 0.4, u)
+	_attr.dof_blur_amount = lerpf(0.14, 0.05, u)
 
 
 func _process(delta: float) -> void:
@@ -1095,164 +1032,16 @@ func _process(delta: float) -> void:
 		delta = _throttle_acc
 		_throttle_acc = 0.0
 	_t += delta
-	# Subtle organic breathing + smooth damped mouse parallax + submenu camera transition
-	if _cam != null:
-		var vp := get_viewport()
-		var target_par := Vector2.ZERO
-		if vp != null:
-			var vs := vp.get_visible_rect().size
-			if vs.x > 1.0 and vs.y > 1.0:
-				var mp := vp.get_mouse_position()
-				target_par = Vector2((mp.x / vs.x - 0.5) * 2.0, (mp.y / vs.y - 0.5) * 2.0)
-		_mouse_parallax = _mouse_parallax.lerp(target_par, clampf(delta * 2.6, 0.0, 1.0))
-		_submenu_blend = lerpf(_submenu_blend, 1.0 if _submenu_active else 0.0, clampf(delta * 3.5, 0.0, 1.0))
-		var sway := Vector3(sin(_t * 0.28) * 0.12, sin(_t * 0.41) * 0.05, cos(_t * 0.23) * 0.08)
-		var par_off := Vector3(_mouse_parallax.x * 0.34, -_mouse_parallax.y * 0.18, 0.0)
-		var sub_off := Vector3(0.85, -0.65, -1.45) * _submenu_blend
-		_cam.look_at_from_position(_cam_base_pos + sway + par_off + sub_off, _cam_target + Vector3(0.45, 0.0, -0.25) * _submenu_blend, Vector3.UP)
-	# Gentle warm lantern flicker
-	if _lantern != null:
-		_lantern.light_energy = 2.60 + sin(_t * 7.3) * 0.18 + cos(_t * 13.1) * 0.10
-	# Subtle distant horizon artillery flash every 6..12 seconds
-	if _horizon_flash != null:
-		_horizon_flash_t -= delta
-		if _horizon_flash_t <= 0.0:
-			_horizon_flash_t = _menu_rng.randf_range(6.5, 13.0)
-			_horizon_flash_life = 0.28
-		if _horizon_flash_life > 0.0:
-			_horizon_flash_life -= delta
-			_horizon_flash.light_energy = clampf(_horizon_flash_life / 0.28, 0.0, 1.0) * 3.8
-		else:
-			_horizon_flash.light_energy = 0.0
-
-	# High-fluidity layered skeletal animation (calm breathing, subtle weight shift & natural glances)
-	var cpos := _cam.global_position if _cam != null else Vector3.ZERO
-	for a in _animators:
-		(a as SoldierAnimator).tick_standalone(delta, cpos)
-
-
-func _tick_trench_combat(delta: float) -> void:
-	var dt := minf(delta, 0.05)
-	if _menu_flash_life > 0.0:
-		_menu_flash_life -= dt
-		if _menu_flash_life <= 0.0 and _menu_flash_light != null:
-			_menu_flash_light.visible = false
-
-	# 1. Periodic incoming distant enemy tracers + sandbag dust/spark impacts
-	_incoming_timer -= dt
-	if _incoming_timer <= 0.0:
-		_incoming_timer = _menu_rng.randf_range(1.35, 2.75)
-		var ang := _menu_rng.randf_range(-2.6, -0.5)
-		var impact := Vector3(TRENCH_CENTER.x + cos(ang) * 2.85, 0.25, TRENCH_CENTER.y + sin(ang) * 2.85)
-		var src := impact + Vector3(cos(ang) * 26.0, 2.2, sin(ang) * 26.0)
-		_spawn_menu_tracer(src, impact, Color(1.0, 0.72, 0.34, 0.92))
-		_spawn_menu_puff(impact, Color(0.58, 0.48, 0.34, 0.78), 0.36, 1.4, 0.65, Vector3(0.0, 1.4, 0.0), false)
-		_spawn_menu_puff(impact + Vector3(0, 0.06, 0), Color(1.0, 0.76, 0.32, 0.95), 0.20, 0.4, 0.14, Vector3(0.0, 0.8, 0.0), true)
-		# Nearby trench soldiers flinch/duck quickly behind the sandbags!
-		for cs in _combat_soldiers:
-			var n: Node3D = cs["node"]
-			if n.position.distance_to(impact) < 3.6:
-				cs["target_duck"] = 0.42
-				cs["state_t"] = _menu_rng.randf_range(0.85, 1.55)
-				cs["burst_left"] = 0
-
-	# 2. Desynchronized cover combat loop for the 4 trench soldiers (peek -> aim -> short burst -> duck)
-	for cs in _combat_soldiers:
-		var n: Node3D = cs["node"]
-		cs["state_t"] = float(cs["state_t"]) - dt
-		if float(cs["state_t"]) <= 0.0:
-			if float(cs["target_duck"]) > 0.25:
-				# Rise up to parapet to aim & return fire
-				cs["target_duck"] = _menu_rng.randf_range(0.08, 0.16)
-				cs["burst_left"] = _menu_rng.randi_range(2, 4)
-				cs["burst_cd"] = 0.25
-				cs["state_t"] = _menu_rng.randf_range(1.6, 2.8)
-			else:
-				# Crouch back down into cover
-				cs["target_duck"] = _menu_rng.randf_range(0.28, 0.40)
-				cs["state_t"] = _menu_rng.randf_range(1.2, 2.4)
-		if int(cs["burst_left"]) > 0:
-			cs["burst_cd"] = float(cs["burst_cd"]) - dt
-			if float(cs["burst_cd"]) <= 0.0:
-				cs["burst_left"] = int(cs["burst_left"]) - 1
-				cs["burst_cd"] = _menu_rng.randf_range(0.14, 0.24)
-				cs["recoil"] = 0.12
-				var fdir: Vector3 = cs["fire_dir"]
-				var muzzle := n.position + Vector3(0.0, 1.25 - float(cs["duck"]), 0.0) + fdir * 0.55
-				_spawn_menu_puff(muzzle, Color(1.0, 0.72, 0.28, 0.95), 0.24, 1.2, 0.06, Vector3.ZERO, true)
-				_spawn_menu_puff(muzzle + fdir * 0.15, Color(0.75, 0.73, 0.70, 0.30), 0.18, 0.65, 0.45, fdir * 0.8 + Vector3(0, 0.4, 0), false)
-				if _menu_rng.randf() < 0.45:
-					_spawn_menu_tracer(muzzle, muzzle + fdir * 24.0, Color(1.0, 0.86, 0.46, 0.90))
-				if _menu_flash_light != null:
-					_menu_flash_light.position = muzzle
-					_menu_flash_light.light_energy = 2.4
-					_menu_flash_light.visible = true
-					_menu_flash_life = 0.06
-
-		# Smooth damped crouch/duck & shoulder recoil
-		cs["duck"] = lerpf(float(cs["duck"]), float(cs["target_duck"]), clampf(dt * 7.5, 0.0, 1.0))
-		cs["recoil"] = maxf(0.0, float(cs["recoil"]) - dt * 0.85)
-		n.position.y = float(cs["base_y"]) - float(cs["duck"])
-		n.rotation.x = -float(cs["recoil"]) * 0.55
-
-	# 3. Step lightweight menu VFX
-	var keep: Array = []
-	for v in _menu_vfx:
-		v["life"] = float(v["life"]) - dt
-		var mi: MeshInstance3D = v["mi"]
-		if float(v["life"]) <= 0.0:
-			mi.queue_free()
-			continue
-		mi.position += (v["vel"] as Vector3) * dt
-		var g: float = float(v["grow"])
-		if g != 0.0:
-			mi.scale += Vector3(g, g, g) * dt
-		keep.append(v)
-	_menu_vfx = keep
-
-
-func _spawn_menu_puff(pos: Vector3, col: Color, sz: float, grow: float, life: float, vel: Vector3, glow: bool) -> void:
-	if _menu_vfx.size() > 36:
-		return
-	var mi := MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = Vector2(sz, sz)
-	mi.mesh = qm
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.albedo_color = col
-	if ResourceLoader.exists("res://assets/textures/vfx/vfx_smoke.png"):
-		m.albedo_texture = load("res://assets/textures/vfx/vfx_smoke.png")
-	if glow:
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = pos
-	add_child(mi)
-	_menu_vfx.append({"mi": mi, "vel": vel, "grow": grow, "life": life})
-
-
-func _spawn_menu_tracer(a: Vector3, b: Vector3, col: Color) -> void:
-	if _menu_vfx.size() > 36:
-		return
-	var d := b - a
-	var dist := d.length()
-	if dist < 1.0:
-		return
-	var dir := d / dist
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.03, 0.03, 2.2)
-	mi.mesh = bm
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = col
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	mi.position = a + dir * 1.1
-	mi.look_at(b, Vector3.UP)
-	_menu_vfx.append({"mi": mi, "vel": dir * 140.0, "grow": 0.0, "life": minf(0.25, dist / 140.0)})
+	var vs := get_viewport().get_visible_rect().size
+	var mp := get_viewport().get_mouse_position()
+	if vs.x > 1.0 and vs.y > 1.0:
+		var to := Vector2((mp.x / vs.x - 0.5) * 2.0, (mp.y / vs.y - 0.5) * 2.0).clamp(-Vector2.ONE, Vector2.ONE)
+		_parallax = _parallax.lerp(to, clampf(delta * 2.6, 0.0, 1.0))
+	if _down != _down_to:
+		_down = move_toward(_down, _down_to, delta / DESCENT)
+		if _down == 1.0:
+			arrived.emit()
+	_place_camera()
+	_lantern.light_energy = float(HOURS[hour]["lantern"]) * (1.0 + sin(_t * 7.3) * 0.06 + cos(_t * 13.1) * 0.035)
+	_flash_life = maxf(0.0, _flash_life - delta)
+	_horizon_flash.light_energy = _flash_life / 0.3 * (9.0 if hour == NIGHT else 4.0)

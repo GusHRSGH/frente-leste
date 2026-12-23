@@ -1,30 +1,40 @@
 extends Node
-## Main menu: live 3D golden-hour trench diorama (MenuDiorama) + heavy left directional vignette
-## + purely typographic left navigation + bottom-right frosted-glass update card.
-## Sub-pages (Choose a Map, Map Generator, Match Rules & Deployment, Replays, Wiki, Options, Credits)
-## open in matching dark frosted-glass overlays without leaving the diorama.
+## Main menu. It opens high over a living command post (MenuDiorama); any key brings the camera down
+## to the map table, where the papers are the menu (MenuTable). The pages (map, rules, sandbox,
+## options...) are sheets of paper held up in front of the table.
 
 const BATTLE_SCENE := "res://scenes/main.tscn"
 const STUDIO_SCENE := "res://scenes/anim_studio.tscn"
+const VERSION := "v0.7.0"
+const PALE := Color(0.93, 0.90, 0.82)  # writing on the picture itself, not on paper
+const PALE_DIM := Color(0.76, 0.73, 0.66)
+const AMBER := Color(0.90, 0.60, 0.26)
 
 const VIGNETTE_SHADER := """
 shader_type canvas_item;
+uniform float wide = 1.0;  // 1 over the whole post, 0 at the table
+uniform float page = 0.0;  // 1 behind an open sheet
 void fragment() {
-	vec2 uv = UV;
-	// Heavy dark gradient over the left third for crisp typographic legibility (zero boxes!)
-	float left_dark = smoothstep(0.56, 0.04, uv.x) * 0.88;
-	// Soft radial vignette on top, bottom and right edges
-	vec2 d = (uv - vec2(0.56, 0.50)) * vec2(1.1, 1.35);
-	float rad = smoothstep(0.32, 0.92, length(d)) * 0.62;
-	float a = clamp(max(left_dark, rad), 0.0, 0.94);
-	COLOR = vec4(0.035, 0.040, 0.045, a);
+	vec2 d = (UV - vec2(0.5, 0.5)) * vec2(1.1, 1.25);
+	float rad = smoothstep(0.42, 1.0, length(d)) * 0.62;
+	float left = smoothstep(0.46, 0.0, UV.x) * 0.50 * wide;
+	float a = max(max(rad, left), page * 0.62);
+	COLOR = vec4(0.030, 0.027, 0.022, a);
 }
 """
+
+static var _been_here := false  # back from a battle: straight to the table
 
 var _diorama: MenuDiorama
 var _ui: CanvasLayer
 var _root: Control
+var _veil: ShaderMaterial
 var _home_box: Control
+var _title_box: Control
+var _hint: Label
+var _sound: MenuSound
+var _curtain: ColorRect
+var _leaving := false
 var _choose_box: Control
 var _sandbox_page: SandboxSetupPage
 var _mapgen_return_page := "choose_map"
@@ -46,6 +56,8 @@ var _choose_back_btn: Button = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	UiKit.set_paper(true)
+	tree_exiting.connect(func(): UiKit.set_paper(false))
 	var args := OS.get_cmdline_user_args()
 	for a in args:
 		if a.begins_with("--lang="):
@@ -54,7 +66,7 @@ func _ready() -> void:
 			_shot_dir = a.get_slice("=", 1)
 		elif a.begins_with("--menu-page="):
 			_page = a.get_slice("=", 1)
-		elif a == "--qa-smoke":
+		elif a == "--qa-smoke" and get_tree().current_scene == self:  # not when the test itself opens the menu
 			get_tree().call_deferred("change_scene_to_file", "res://scripts/qa/qa_smoke_test.tscn")
 			return
 		elif a == "--autobattle" or a.begins_with("--shots=") or a.begins_with("--test-"):
@@ -69,9 +81,7 @@ func _ready() -> void:
 		Settings.battle["map"] = "eastern_sector_1941"
 		Settings.battle["mode"] = "capture"
 		Settings.battle["squads"] = 3
-	_form = Settings.battle.duplicate(true)
-	if not _form.has("map") or str(_form["map"]) == "" or str(_form["map"]) == "ukr_village":
-		_form["map"] = "eastern_sector_1941"
+	_form = _playable(Settings.battle)
 
 	_diorama = MenuDiorama.new()
 	add_child(_diorama)
@@ -85,7 +95,7 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_root)
 
-	# Heavy directional vignette shader over the live 3D diorama (strictly MOUSE_FILTER_IGNORE)
+	_root.theme = UiKit.paper_theme()
 	var vig := ColorRect.new()
 	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -94,6 +104,7 @@ func _ready() -> void:
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
 	vig.material = sm
+	_veil = sm
 	_root.add_child(vig)
 
 	_build_home_layout()
@@ -103,129 +114,236 @@ func _ready() -> void:
 	_perf_overlay = PerfOverlay.new()
 	add_child(_perf_overlay)
 
+	_sound = MenuSound.new()
+	add_child(_sound)
+	_sound.gun.connect(_diorama.flash)
+	_diorama.table.hovered.connect(func(id):
+		_say(id)
+		if id != "":
+			_sound.paper())
+	_diorama.table.chosen.connect(_on_paper)
+	_diorama.arrived.connect(func(): _diorama.table.active = _page == "home")
+	_lay_papers()
+
+	_curtain = ColorRect.new()
+	_curtain.color = Color(0.02, 0.018, 0.015)
+	_curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_curtain)
+	create_tween().tween_property(_curtain, "modulate:a", 0.0, 1.2)
+
+	if _been_here or _page != "home" or args.has("--menu-table"):
+		_diorama.descend(true, true)
+		_diorama.table.active = true
+	_been_here = true
 	if _page != "home":
 		_open_page(_page)
 
 
+## The last battle set up, if it can still be fought: a map that is open, a real mode, no leftovers
+## of the sandbox or of Dev Mode.
+func _playable(b: Dictionary) -> Dictionary:
+	var f := b.duplicate(true)
+	for k in ["dev", "sandbox", "blue_roster", "red_roster", "blue_faction", "red_faction"]:
+		f.erase(k)
+	f["spectator"] = false
+	var e := MapCatalog.get_by_id(str(f.get("map", "")))
+	if e.is_empty() or str(e.get("status", "")) != MapCatalog.STATUS_AVAILABLE or bool(e.get("is_generator", false)):
+		f["map"] = "eastern_sector_1941"
+		f["mode"] = "capture"
+		f["weather"] = 1
+	if str(f.get("mode", "")) not in ["platoon", "capture"]:
+		f["mode"] = "capture"
+		f["squads"] = 3
+	return f
+
+
+func _pale(text: String, size: int, col := PALE, font: Font = null) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", font if font != null else UiKit.typed())
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
 func _build_home_layout() -> void:
+	# High over the post: the name of the game, and what to press.
+	_title_box = VBoxContainer.new()
+	_title_box.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	_title_box.offset_left = 72
+	_title_box.offset_right = 900
+	_title_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_title_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_box.add_theme_constant_override("separation", 2)
+	_root.add_child(_title_box)
+	_title_box.add_child(_pale("FRENTE LESTE", 76, PALE, UiKit.stencil()))
+	_title_box.add_child(_pale("1 9 4 1", 34, AMBER, UiKit.stencil()))
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 46)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_box.add_child(gap)
+	var press := _pale("PRESS ANY KEY", 20)
+	_title_box.add_child(press)
+	var tw := press.create_tween().set_loops()
+	tw.tween_property(press, "modulate:a", 0.35, 1.1).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(press, "modulate:a", 1.0, 1.1).set_trans(Tween.TRANS_SINE)
+
+	# At the table: a small heading and one line on the paper under the hand.
 	_home_box = Control.new()
 	_home_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_home_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_home_box.modulate.a = 0.0
 	_root.add_child(_home_box)
+	var head := HBoxContainer.new()
+	head.position = Vector2(36, 24)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_theme_constant_override("separation", 12)
+	head.add_child(_pale("FRENTE LESTE", 30, PALE, UiKit.stencil()))
+	head.add_child(_pale("1941", 30, AMBER, UiKit.stencil()))
+	_home_box.add_child(head)
+	_hint = _pale("", 16)
+	_hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_hint.offset_top = -40
+	_hint.offset_bottom = -14
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_home_box.add_child(_hint)
+	var ver := _pale("%s  EARLY ACCESS" % VERSION, 12, PALE_DIM)
+	ver.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	ver.offset_left = -330
+	ver.offset_right = -36
+	ver.offset_top = 32
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_home_box.add_child(ver)
+	_say("")
 
-	# Top-left stenciled title + thin hairline + purely typographic vertical menu
-	var col := VBoxContainer.new()
-	col.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	col.offset_left = 54
-	col.offset_top = 72
-	col.offset_right = 420
-	col.offset_bottom = -84
-	col.add_theme_constant_override("separation", 6)
-	_home_box.add_child(col)
 
-	var logo := UiKit.title("FRENTE LESTE", 46)
-	col.add_child(logo)
-	var sub_row := HBoxContainer.new()
-	sub_row.add_theme_constant_override("separation", 10)
-	sub_row.add_child(UiKit.label("1 9 4 1", 13, UiKit.C_ACCENT, true))
-	var hr := ColorRect.new()
-	hr.color = Color(0.88, 0.57, 0.22, 0.45)
-	hr.custom_minimum_size = Vector2(210, 1)
-	hr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sub_row.add_child(hr)
-	col.add_child(sub_row)
-	col.add_child(UiKit.label("EASTERN FRONT TACTICAL RTS", 10, Color(0.62, 0.64, 0.68), true))
+const SAYS := {
+	"": "Click a paper, or arrow keys and ENTER.  ESC steps back from the table.",
+	"play": "Straight into battle with your last choices.",
+	"custom": "Pick the map, side, weather, difficulty and forces.",
+	"sandbox": "Build two armies by hand and let them meet.",
+	"watch": "The computer plays both sides. You only look on.",
+	"options": "Picture, sound, music, keys.",
+	"quit": "Leave the front.",
+	"news": "What is new in this version.",
+	"wiki": "Controls and orders.",
+	"credits": "Who and what made this.",
+	"dev": "The workshop: cover lab and animation studio.",
+}
 
-	var sp1 := Control.new()
-	sp1.custom_minimum_size = Vector2(0, 30)
-	sp1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(sp1)
 
-	var first_btn: Button = null
-	var items := [
-		["SINGLE PLAYER", true, "", func(): _open_page("choose_map")],
-		["SANDBOX", true, "", func(): _open_page("sandbox")],
-		["CAMPAIGN", false, "COMING SOON", Callable()],
-		["MULTIPLAYER", false, "COMING SOON", Callable()],
-		["REPLAYS", true, "", func(): _open_page("watch")],
-		["WIKI", true, "", func(): _open_page("wiki")],
-		["OPTIONS", true, "", func(): _open_page("options")],
-		["DEV MODE", true, "", func(): _open_page("dev")],
-	]
-	for it in items:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 18)
-		var b := UiKit.ghost_button(it[0], 18, it[1])
-		b.custom_minimum_size = Vector2(180, 30)
-		if it[1] and (it[3] as Callable).is_valid():
-			b.pressed.connect(it[3])
-		if first_btn == null and it[1]:
-			first_btn = b
-		row.add_child(b)
-		if String(it[2]) != "":
-			var pl := UiKit.pill(it[2], UiKit.C_DIM)
-			pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			row.add_child(pl)
-		col.add_child(row)
+func _say(id: String) -> void:
+	_hint.text = SAYS[id]
 
-	var sp2 := Control.new()
-	sp2.custom_minimum_size = Vector2(0, 18)
-	sp2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(sp2)
 
-	for it2 in [
-		["CREDITS", func(): _open_page("credits")],
-		["QUIT", func(): get_tree().quit()],
-	]:
-		var b2 := UiKit.ghost_button(it2[0], 15, true)
-		b2.add_theme_color_override("font_color", UiKit.C_DIM)
-		b2.pressed.connect(it2[1])
-		col.add_child(b2)
+# ---------------------------------------------------------------- the papers
 
-	if first_btn != null:
-		first_btn.grab_focus()
+## A paper's text: [text, size, colour or null, stencil?] lines from the top, sizes in 1/1000 m.
+func _written(lines: Array, margin := 26, centred := false) -> Control:
+	var m := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + side, margin)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER if centred else BoxContainer.ALIGNMENT_BEGIN
+	m.add_child(v)
+	for l in lines:
+		if l[0] == "-":
+			var hr := ColorRect.new()
+			hr.color = Color(UiKit.C_TEXT, 0.6)
+			hr.custom_minimum_size = Vector2(0, 3)
+			v.add_child(hr)
+			continue
+		var lb := UiKit.label(l[0], int(float(l[1]) * MenuTable.PX / 1000.0), l[2] if l.size() > 2 and l[2] != null else UiKit.C_TEXT)
+		if l.size() > 3 and l[3]:
+			lb.add_theme_font_override("font", UiKit.stencil())
+		lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if centred:
+			lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(lb)
+	return m
 
-	# Bottom-left responsive footer
-	var foot := VBoxContainer.new()
-	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	foot.offset_left = 54
-	foot.offset_top = -54
-	foot.offset_right = 640
-	foot.offset_bottom = -16
-	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	foot.add_theme_constant_override("separation", 2)
-	_home_box.add_child(foot)
-	foot.add_child(UiKit.label("↑↓ choose    ENTER select    F11 fullscreen    F3 perf monitor", 11, UiKit.C_DIM, true))
-	foot.add_child(UiKit.label("EARLY ACCESS · v0.6.0 · FRENTE LESTE 1941", 10, Color(0.42, 0.44, 0.47), true))
 
-	# Bottom-right compact frosted-glass update card
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UiKit.glass_style(0.76, 14, 1))
-	card.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	card.offset_left = -296
-	card.offset_top = -126
-	card.offset_right = -24
-	card.offset_bottom = -20
-	_home_box.add_child(card)
+## A photograph with its caption on the white border.
+func _photographed(file: String, caption: String) -> Control:
+	var c := Control.new()
+	var t := TextureRect.new()
+	t.texture = load("res://assets/ui/menu/%s.jpg" % file)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.set_anchors_preset(Control.PRESET_FULL_RECT)
+	t.offset_bottom = -0.058 * MenuTable.PX
+	c.add_child(t)
+	var l := UiKit.label(caption, int(0.041 * MenuTable.PX))
+	l.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	l.offset_top = -0.066 * MenuTable.PX
+	l.offset_bottom = -0.012 * MenuTable.PX
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(l)
+	return c
 
-	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 4)
-	card.add_child(cv)
-	var ch := HBoxContainer.new()
-	var c_new := UiKit.label("NEW UPDATE", 10, UiKit.C_ACCENT, true)
-	c_new.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ch.add_child(c_new)
-	ch.add_child(UiKit.label("20 DEC", 10, UiKit.C_DIM, true))
-	cv.add_child(ch)
-	cv.add_child(UiKit.label("v0.6.0", 20, UiKit.C_TEXT, false))
-	cv.add_child(UiKit.label("Command Post Menu, TRELLIS 2 & Eastern Sector", 11, UiKit.C_DIM, false))
-	var pbtn := UiKit.ghost_button("PATCH NOTES ›", 11, true)
-	pbtn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	pbtn.add_theme_color_override("font_color", UiKit.C_TEXT)
-	pbtn.pressed.connect(func(): _open_page("patch_notes"))
-	cv.add_child(pbtn)
+
+func _lay_papers() -> void:
+	var red := UiKit.C_ACCENT
+	var dim := UiKit.C_DIM
+	var e := MapCatalog.get_by_id(str(_form["map"]))
+	var side: String = ["Wehrmacht", "Red Army"][int(_form.get("side", 0))]
+	var mode := "Capture points" if str(_form["mode"]) == "capture" else "Platoon battle"
+	var hard: String = ["Easy", "Normal", "Hard"][clampi(int(_form.get("difficulty", 1)), 0, 2)]
+	_diorama.table.lay({
+		"play": _written([["ORDER OF THE DAY", 21, dim], ["-"], ["PLAY", 92, red, true], [str(e.get("display_name", "")).capitalize(), 27],
+			[mode, 25], ["%s, %s" % [side, hard.to_lower()], 25]], 40),
+		"custom": _written([["FORM 12", 17, dim], ["-"], ["CUSTOMIZE", 43, null, true], ["map  [x]", 25], ["side  [x]", 25], ["weather  [x]", 25], ["forces  [x]", 25]], 30),
+		"sandbox": _photographed("photo_kneel", "SANDBOX"),
+		"watch": _photographed("photo_run", "WATCH BATTLE"),
+		"options": _written([["OPTIONS", 45, null, true], ["picture, sound, keys", 18, dim]], 14, true),
+		"quit": _written([["QUIT", 47, null, true]], 10, true),
+		"wiki": _written([["FIELD MANUAL", 35]], 8, true),
+		"credits": _written([["CREDITS", 35]], 8, true),
+		"dev": _written([["DEV MODE", 35]], 8, true),
+		"news": _written([["TELEGRAM    23 DEC", 19, dim], ["-"], ["NEWS " + VERSION, 42, red, true], ["MEN DIG IN STOP DEATHS ALL PHYSICS STOP NEW MOVEMENTS STOP", 29]], 26),
+	})
+
+
+func _on_paper(id: String) -> void:
+	if _leaving:
+		return
+	match id:
+		"play":
+			_diorama.table.stamp("play", "APPROVED")
+			_sound.stamp()
+			_go(_form)
+		"quit":
+			_leaving = true
+			_sound.fade_out(0.5)
+			_curtain_then(0.5, func(): get_tree().quit())
+		_:
+			_sound.paper()
+			_open_page({"custom": "new", "news": "patch_notes"}.get(id, id))
+
+
+## The curtain falls, then the battle.
+func _go(battle: Dictionary) -> void:
+	if _leaving:
+		return
+	_leaving = true
+	_diorama.table.active = false
+	Settings.battle = battle.duplicate(true)
+	Settings.background = false
+	if not battle.has("sandbox"):  # what PLAY repeats next time
+		Settings.save()
+	_sound.fade_out(0.9)
+	_curtain_then(0.9, func(): get_tree().change_scene_to_file(BATTLE_SCENE))
+
+
+func _curtain_then(secs: float, what: Callable) -> void:
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	var tw := create_tween()
+	tw.tween_property(_curtain, "modulate:a", 1.0, secs)
+	tw.tween_callback(what)
 
 
 func _build_choose_map_layout() -> void:
@@ -234,6 +352,16 @@ func _build_choose_map_layout() -> void:
 	_choose_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_choose_box.visible = false
 	_root.add_child(_choose_box)
+
+	var sheet := Panel.new()
+	sheet.add_theme_stylebox_override("panel", UiKit.sheet_style())
+	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sheet.offset_left = 24
+	sheet.offset_top = 20
+	sheet.offset_right = -24
+	sheet.offset_bottom = -8
+	sheet.mouse_filter = Control.MOUSE_FILTER_STOP
+	_choose_box.add_child(sheet)
 
 	# Top-left stenciled title + "CHOOSE A MAP" header
 	var top := VBoxContainer.new()
@@ -264,11 +392,11 @@ func _build_choose_map_layout() -> void:
 	_choose_box.add_child(cols)
 
 	var col1 := VBoxContainer.new()
-	col1.custom_minimum_size = Vector2(380, 0)
+	col1.custom_minimum_size = Vector2(680, 0)
 	col1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col1.add_theme_constant_override("separation", 10)
 	var col2 := VBoxContainer.new()
-	col2.custom_minimum_size = Vector2(380, 0)
+	col2.custom_minimum_size = Vector2(680, 0)
 	col2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col2.add_theme_constant_override("separation", 10)
 	cols.add_child(col1)
@@ -299,7 +427,7 @@ func _build_choose_map_layout() -> void:
 	_choose_back_btn = UiKit.ghost_button("←  BACK", 14, true)
 	_choose_back_btn.custom_minimum_size = Vector2(140, 32)
 	_choose_back_btn.add_theme_color_override("font_color", UiKit.C_DIM)
-	_choose_back_btn.pressed.connect(func(): _open_page("home"))
+	_choose_back_btn.pressed.connect(func(): _open_page("new"))
 	col1.add_child(_choose_back_btn)
 
 	# Bottom-left responsive 2-line footer (never clips on 720p / 900p / 1080p)
@@ -313,7 +441,7 @@ func _build_choose_map_layout() -> void:
 	foot.add_theme_constant_override("separation", 2)
 	_choose_box.add_child(foot)
 	foot.add_child(UiKit.label("↑↓←→ / MOUSE choose   ·   ENTER / CLICK select   ·   ESC back   ·   F11 fullscreen", 11, UiKit.C_DIM, true))
-	foot.add_child(UiKit.label("EARLY ACCESS · v0.6.0 · FRENTE LESTE 1941", 10, Color(0.42, 0.44, 0.47), true))
+	foot.add_child(UiKit.label("EARLY ACCESS · %s · FRENTE LESTE 1941" % VERSION, 10, UiKit.C_DIM, true))
 
 
 func _make_map_entry(entry: Dictionary, idx: int) -> Dictionary:
@@ -324,7 +452,7 @@ func _make_map_entry(entry: Dictionary, idx: int) -> Dictionary:
 	b.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
 	b.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_PASS
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if enabled else Control.CURSOR_ARROW
-	b.custom_minimum_size = Vector2(376, 62)
+	b.custom_minimum_size = Vector2(680, 66)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 	var normal_st := StyleBoxFlat.new()
@@ -333,7 +461,7 @@ func _make_map_entry(entry: Dictionary, idx: int) -> Dictionary:
 	normal_st.border_color = Color(1.0, 1.0, 1.0, 0.0)
 
 	var active_st := StyleBoxFlat.new()
-	active_st.bg_color = Color(1.0, 1.0, 1.0, 0.045)
+	active_st.bg_color = Color(0.2, 0.15, 0.1, 0.10)
 	active_st.border_width_left = 2
 	active_st.border_color = UiKit.C_ACCENT
 
@@ -361,24 +489,24 @@ func _make_map_entry(entry: Dictionary, idx: int) -> Dictionary:
 	var hrow := HBoxContainer.new()
 	hrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hrow.add_theme_constant_override("separation", 10)
-	var t_lbl := UiKit.label(str(entry.get("display_name", "")), 15, UiKit.C_TEXT if enabled else Color(0.66, 0.68, 0.72), false)
+	var t_lbl := UiKit.label(str(entry.get("display_name", "")), 15, UiKit.C_TEXT if enabled else UiKit.C_DISABLED, false)
 	t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hrow.add_child(t_lbl)
 	if not enabled:
-		var pl := UiKit.pill(StringsEN.BADGE_COMING_SOON, Color(0.68, 0.70, 0.74))
+		var pl := UiKit.pill(StringsEN.BADGE_COMING_SOON, UiKit.C_DISABLED)
 		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		for c in pl.get_children():
 			if c is Control:
 				(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hrow.add_child(pl)
 	elif int(entry.get("size_m", 0)) > 0:
-		var sz_lbl := UiKit.label("%dM" % int(entry.get("size_m", 0)), 10, Color(0.58, 0.60, 0.64), true)
+		var sz_lbl := UiKit.label("%dM" % int(entry.get("size_m", 0)), 10, UiKit.C_DIM, true)
 		sz_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		sz_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hrow.add_child(sz_lbl)
 	vb.add_child(hrow)
 
-	var d_lbl := UiKit.label(str(entry.get("subtitle", "")), 11, UiKit.C_DIM if enabled else Color(0.54, 0.56, 0.60), false)
+	var d_lbl := UiKit.label(str(entry.get("subtitle", "")), 11, UiKit.C_DIM if enabled else UiKit.C_DISABLED, false)
 	d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(d_lbl)
@@ -416,8 +544,8 @@ func set_selected_index(idx: int, grab_btn_focus := true) -> void:
 		var dl: Label = rec["desc_lbl"]
 		if en:
 			b.add_theme_stylebox_override("normal", rec["active_st"] if is_sel else rec["normal_st"])
-			tl.add_theme_color_override("font_color", Color(1.0, 0.98, 0.93) if is_sel else UiKit.C_TEXT)
-			dl.add_theme_color_override("font_color", Color(0.76, 0.77, 0.80) if is_sel else UiKit.C_DIM)
+			tl.add_theme_color_override("font_color", UiKit.C_STRONG if is_sel else UiKit.C_TEXT)
+			dl.add_theme_color_override("font_color", UiKit.C_TEXT if is_sel else UiKit.C_DIM)
 	if grab_btn_focus:
 		var target_btn: Button = _choose_entries[_choose_idx]["btn"]
 		if not target_btn.has_focus():
@@ -490,15 +618,13 @@ func _open_page(name: String) -> void:
 	_choose_box.visible = false
 	_modal_wrap.visible = false
 
-	# Throttle background diorama slightly when heavy modals are open (keeps live look, saves GPU/CPU)
-	var modal_open := (name != "home" and name != "choose_map")
-	if _diorama != null and _diorama.has_method("set_modal_throttled"):
-		_diorama.set_modal_throttled(modal_open)
-	if _diorama != null and _diorama.has_method("set_submenu_focus"):
-		_diorama.set_submenu_focus(name != "home")
+	_diorama.set_modal_throttled(name != "home")
+	_diorama.table.active = name == "home" and _diorama.at_table()
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 	if name == "home":
 		_home_box.visible = true
+		_lay_papers()
 		return
 	if name == "choose_map":
 		_mapgen_return_page = "choose_map"
@@ -513,10 +639,7 @@ func _open_page(name: String) -> void:
 				_mapgen_return_page = "sandbox"
 				_open_page("map_gen"))
 			_sandbox_page.launch_sandbox.connect(func(cfg: Dictionary):
-				Settings.battle = cfg.duplicate(true)
-				Settings.background = false
-				Settings.save()
-				get_tree().change_scene_to_file(BATTLE_SCENE))
+				_go(cfg))
 			_root.add_child(_sandbox_page)
 		_sandbox_page.visible = true
 		return
@@ -562,7 +685,7 @@ func _page_battle(watch: bool) -> void:
 	var summary := MapCatalog.get_summary(map_id, _form)
 	var is_gen := bool(summary.get("is_generated", false))
 
-	var title_s := "REPLAYS / AI VS AI" if watch else "MATCH RULES & DEPLOYMENT"
+	var title_s := "WATCH BATTLE: AI AGAINST AI" if watch else "CUSTOMIZE BATTLE"
 	_modal_body.add_child(UiKit.label(title_s, 18, UiKit.C_TEXT, false))
 
 	# Compact Selected Map Summary Card (REPLACES duplicated Map selection grid!)
@@ -660,14 +783,12 @@ func _page_battle(watch: bool) -> void:
 	start.custom_minimum_size = Vector2(220, 40)
 	start.pressed.connect(func():
 		_form["spectator"] = watch
-		Settings.battle = _form.duplicate(true)
-		Settings.background = false
-		Settings.save()
-		get_tree().change_scene_to_file(BATTLE_SCENE))
+		_sound.stamp()
+		_go(_form))
 	var back := UiKit.button("BACK", 14, 120.0)
 	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.custom_minimum_size = Vector2(120, 40)
-	back.pressed.connect(func(): _open_page("home" if watch else "choose_map"))
+	back.pressed.connect(func(): _open_page("home"))
 	row.add_child(start)
 	row.add_child(back)
 	_modal_body.add_child(row)
@@ -682,7 +803,7 @@ func _page_options() -> void:
 
 func _page_wiki() -> void:
 	_modal_body.add_child(UiKit.label("FIELD MANUAL / CONTROLS", 20, UiKit.C_TEXT))
-	var txt := "LMB: Select / Box-Select   |   RMB: Move to Cover / Hold RMB: Radial Orders\nWASD / Edge Pan: Move Camera   |   Q/E: Rotate   |   Wheel: Zoom\nSPACE: Tactical Pause (orders work paused)\nCtrl+1..9: Control Groups   |   T: Direct Control (Tank)   |   F: Follow Soldier\nF3: Performance Monitor   |   F11: Fullscreen"
+	var txt := "LMB: Select / Box-Select   |   RMB: Move to Cover / Hold RMB: Radial Orders\nWASD / Edge Pan: Move Camera   |   Q/E: Rotate   |   Wheel: Zoom\nSPACE: Tactical Pause (orders work paused)   |   J: Dig In\nCtrl+1..9: Control Groups   |   T: Direct Control (Tank)   |   F: Follow Soldier\nF3: Performance Monitor   |   F11: Fullscreen"
 	var l := UiKit.label(txt, 13, UiKit.C_DIM, true)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_modal_body.add_child(l)
@@ -694,7 +815,7 @@ func _page_wiki() -> void:
 
 func _page_credits() -> void:
 	_modal_body.add_child(UiKit.label("CREDITS", 20, UiKit.C_TEXT))
-	_modal_body.add_child(UiKit.label("FRENTE LESTE 1941 — Eastern Front Tactical RTS\nEngine: Godot 4.3 · 3D AI Soldiers & Props · Poly Haven CC0 Flora", 13, UiKit.C_DIM, true))
+	_modal_body.add_child(UiKit.label("FRENTE LESTE 1941, Eastern Front tactical RTS\nEngine: Godot 4.3\nSoldiers and props: 3D AI and our own Blender scripts\nFlora: Poly Haven, CC0\nMusic and sound: synthesised by our own code", 13, UiKit.C_DIM, true))
 	var back := UiKit.button("BACK", 14, 120.0)
 	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.pressed.connect(func(): _open_page("home"))
@@ -735,8 +856,14 @@ func _launch_lab() -> void:
 
 
 func _page_patch_notes() -> void:
-	_modal_body.add_child(UiKit.label("PATCH NOTES — v0.6.0 (20 DEC)", 20, UiKit.C_ACCENT))
-	var notes := "- Overhauled Main Menu Command Post diorama: burlap sandbags, duckboards, map table, glowing radio & tripod MG\n- Real tactical soldier poses (zero floating rifles), dynamic faction switching & live atmosphere (dust motes, smoke, artillery flashes)\n- Smooth mouse parallax + submenu camera framing & refined minimalist tactical HUD\n- 5 new 3D TRELLIS 2 rural Eastern Front buildings + unified Eastern Sector 1941 showcase map\n- Organic riverbanks, continuous agricultural parcels & Poly Haven CC0 PBR textures"
+	_modal_body.add_child(UiKit.label("PATCH NOTES %s (23 DEC)" % VERSION, 20, UiKit.C_ACCENT))
+	var notes := "\n".join([
+		"- Dig in: J, or DIG IN on the order wheel. The hole grows spadeful by spadeful and protects whoever is in it.",
+		"- Death is all physics: men fall the way they were hit, stumble, and drop what they carry.",
+		"- Captured movement everywhere: walking, stopping, turning, signals, reloading, first aid.",
+		"- Hands hold every weapon where a real soldier would. Machine guns and anti-tank rifles fire only when supported.",
+		"- Cover you can read: exposure, flanks, men who peek and go back down.",
+		"- New main menu: a living command post, a map table, an hour of the day by chance, music and the sound of the front."])
 	var l := UiKit.label(notes, 13, UiKit.C_TEXT, true)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_modal_body.add_child(l)
@@ -746,16 +873,35 @@ func _page_patch_notes() -> void:
 	_modal_body.add_child(back)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	var near := _diorama.at_table()
+	_title_box.modulate.a = move_toward(_title_box.modulate.a, 0.0 if _diorama._down_to > 0.0 else 1.0, delta * 1.6)
+	_home_box.modulate.a = move_toward(_home_box.modulate.a, 1.0 if near else 0.0, delta * 2.0)
+	_veil.set_shader_parameter("wide", _title_box.modulate.a)
+	_veil.set_shader_parameter("page", 0.0 if _page == "home" else 1.0)
 	if _shot_dir != "":
 		_shot_frames += 1
-		if _shot_frames == 12:
+		if _shot_frames == 40:
 			DirAccess.make_dir_recursive_absolute(_shot_dir)
 			get_viewport().get_texture().get_image().save_png("%s/menu_%s.png" % [_shot_dir, _page])
 			get_tree().quit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _leaving:
+		return
+	# High over the post any key or click goes down to the table.
+	if _page == "home" and _diorama._down_to == 0.0:
+		if (event is InputEventKey or event is InputEventMouseButton) and event.pressed and not event.is_echo() and not (event is InputEventKey and event.keycode == KEY_F11):
+			_diorama.descend(true)
+			_sound.paper()
+			get_viewport().set_input_as_handled()
+			return
+	elif _page == "home" and not _diorama.at_table() and (event is InputEventKey or event is InputEventMouseButton) and event.pressed and not event.is_echo():
+		_diorama.descend(true, true)  # in a hurry
+		_diorama.arrived.emit()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if _page == "choose_map":
 			if event.keycode == KEY_DOWN:
@@ -785,9 +931,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				_activate_choose_index(_choose_idx)
 				get_viewport().set_input_as_handled()
 				return
-		if event.keycode == KEY_ESCAPE and _page != "home":
-			if _page == "map_gen" or _page == "new":
-				_open_page("choose_map")
+		if event.keycode == KEY_ESCAPE and _page == "home":
+			_diorama.table.active = false
+			_diorama.table.point_at("")
+			_diorama.descend(false)
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ESCAPE:
+			if _page == "map_gen":
+				_open_page(_mapgen_return_page)
+			elif _page == "choose_map":
+				_open_page("new")
 			else:
 				_open_page("home")
 			get_viewport().set_input_as_handled()

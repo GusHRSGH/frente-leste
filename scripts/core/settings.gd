@@ -37,7 +37,7 @@ const ACTIONS := {
 }
 
 var video := {"fullscreen": false, "resolution": "1600x900", "quality": 1, "shadows": 2, "ui_scale": 1.0, "max_fps": 0, "menu_background": false, "soldier_detail": 2}
-var audio := {"master": 0.8, "sfx": 1.0, "ambient": 0.8}
+var audio := {"master": 0.8, "sfx": 1.0, "ambient": 0.8, "music": 0.7, "menu_music": 1}
 var game := {"camera_speed": 1.0, "show_help": true, "show_log": true, "language": "en", "autopause_down": false, "autopause_tank": true, "edge_pan": true}
 var keys := {}
 ## The battle the menu sets up: read by main.gd when it starts.
@@ -120,7 +120,7 @@ func apply() -> void:
 
 
 func _ensure_buses() -> void:
-	for b in ["SFX", "Ambient"]:
+	for b in ["SFX", "Ambient", "Music", "UI"]:
 		if AudioServer.get_bus_index(b) == -1:
 			AudioServer.add_bus()
 			var i := AudioServer.bus_count - 1
@@ -143,6 +143,8 @@ func _apply_audio() -> void:
 	_set_bus("Master", float(audio["master"]))
 	_set_bus("SFX", float(audio["sfx"]))
 	_set_bus("Ambient", float(audio["ambient"]))
+	_set_bus("Music", float(audio["music"]))
+	_set_bus("UI", float(audio["sfx"]))
 
 
 func _set_bus(bus: String, v: float) -> void:

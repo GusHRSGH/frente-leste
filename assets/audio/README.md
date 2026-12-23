@@ -31,3 +31,5 @@ assets/audio/
       ├─ under_fire_01.ogg, reload_01.ogg, grenade_01.ogg
       └─ casualty_01.ogg, capture_01.ogg, retreat_01.ogg, victory_01.ogg
 ```
+
+Os arquivos do menu (`music/menu_*`, `ambience/menu_wind`, `menu_radio`, `far_*`, `ui/paper_*`, `ui/stamp_01`) são sintetizados por `tools/compose_menu_audio.py`. Nada é gravação.

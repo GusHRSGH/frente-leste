@@ -51,6 +51,10 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 - **Mapas:** a lista e o que está liberado ficam em `scripts/data/map_catalog.gd`. Hoje só `eastern_sector_1941` está liberado no Single Player.
 - **Modo Dev:** itens 1 (editor) e 2 (ver os dois lados) prontos; faltam controle, teste de tiro, resultado por morte e props novos.
 - **Cover, ainda por fazer:** penetração por material, controle híbrido com fantasmas, memória do perigo, câmera a 6 m.
+- **Menu principal (refeito, 23/dez/2026, falta ele avaliar):** `scripts/ui/menu_diorama.gd` (cena, hora do dia, câmera), `menu_crew.gd` (os homens), `menu_table.gd` (mesa e papéis clicáveis), `menu_sound.gd` (ambiente e música), `main_menu.gd` (páginas). A cara de papel é `UiKit.set_paper(true)`, só no menu; a interface da batalha continua escura.
+  - Papéis, mapa e fotos: `tools/menu_paper.py`. Sons e músicas: `tools/compose_menu_audio.py`. Os dois geram os arquivos de `assets/`; edite o script, não o arquivo.
+  - **Sem foto de tanque no menu** (pedido dele): o design dos tanques está incompleto e vai ser retrabalhado.
+  - Prints: `--menu --menu-shot=PASTA [--menu-page=NOME] [--menu-table] [--menu-hour=0|1|2]`.
 - **Cavar posição (feito, 23/dez/2026, falta ele avaliar):** `scripts/world/foxholes.gd`; ver a seção de mesmo nome em `docs/sistemas/COVER_ANIMACAO.md`.
 - **Como o soldado segura a arma (feito, 23/dez/2026, falta ele avaliar):** `scripts/units/weapon_hold.gd`; ver `docs/sistemas/PEGADA_ARMAS.md`. Metralhadora e fuzil anticarro só atiram apoiados.
 - **Armas:** todas do Blender (`tools/blender/small_arms.py` e `kar98k.py`), com `Bolt`, `Mag` e `Bipod` separados e pontos de pegada em `WeaponMesh.HOLD`.
@@ -62,7 +66,7 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 - Lama, molhado e escurecer do shader do corpo também no corpo HQ (hoje o HQ é pulado em `_apply_env` e no tint).
 - LOD de longe derivado do corpo HQ, no lugar do boneco em código.
 - Dobras ainda discretas: a simulação move o pano só ~5 cm. Ideias que faltam testar: 2 cortes de subdivisão, menos rigidez de compressão, simular numa pose, ou padrão de dobras desenhado no normal map.
-- A reclamação de **controles e interface** continua aberta e ainda não foi atacada.
+- A reclamação de **controles e interface** continua aberta na batalha (o menu foi refeito em 23/dez/2026).
 
 **Sempre:**
 - Nunca colocar dados pessoais do usuário (e-mail etc.) em arquivos, commits ou requisições externas.

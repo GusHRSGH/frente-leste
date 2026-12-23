@@ -1,6 +1,6 @@
 # Frente Leste 1941
 
-RTS tático da Frente Oriental em 1941, alemães contra soviéticos, feito em Godot 4.3. Versão 0.6.0, em desenvolvimento. Tu comanda grupos de infantaria e tanques num setor de 1,2 km, com visual de maquete realista, cobertura e tiro físicos e soldados animados por **captura de movimento**.
+RTS tático da Frente Oriental em 1941, alemães contra soviéticos, feito em Godot 4.3. Versão 0.7.0, em desenvolvimento. Tu comanda grupos de infantaria e tanques num setor de 1,2 km, com visual de maquete realista, cobertura e tiro físicos e soldados animados por **captura de movimento**.
 
 ## Como rodar
 
@@ -17,15 +17,15 @@ Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 
 ## Menu, opções e pausa
 
-O jogo abre no **menu principal**, com uma trincheira em 3D ao fundo:
+O jogo abre num **posto de comando**, visto de cima, com a hora do dia sorteada (entardecer, noite ou amanhecer). Qualquer tecla desce a câmera até a **mesa de mapa**, e os papéis em cima dela são o menu (mouse, ou setas + Enter; Esc volta a subir):
 
-- **SINGLE PLAYER:** escolhe o mapa e depois as regras da partida (modo, lado, dificuldade, clima, tamanho da força, tanques). Hoje só o **Eastern Sector 1941** está liberado; os outros mapas aparecem como "coming soon".
+- **PLAY** (ordem do dia): entra direto na batalha com as últimas escolhas, que estão escritas no papel.
+- **CUSTOMIZE:** mapa, modo, lado, dificuldade, clima, tamanho da força e tanques. Hoje só o **Eastern Sector 1941** está liberado; os outros mapas aparecem como "coming soon".
 - **SANDBOX:** monta a batalha do teu jeito: mapa (ou o gerador de mapas), as tropas e os tanques de cada lado.
-- **REPLAYS:** IA contra IA, modo espectador. As teclas `-` e `=` mudam a velocidade (x0,25 até x8).
-- **WIKI:** consulta dentro do jogo.
-- **DEV MODE:** bancada de testes. Veja "Modo Dev".
-- **CAMPAIGN** e **MULTIPLAYER** ainda não existem.
-- **Opções:** Vídeo (janela/tela cheia, tamanho, sombras, escala da interface, limite de FPS, detalhe dos soldados, batalha ao fundo do menu), Áudio (geral, efeitos, ambiente), Jogo (idioma, velocidade da câmera, ajuda, registro de eventos, pausar quando um homem cai, pausar quando aparece tanque inimigo) e **Teclas** (clica na tecla e aperta a nova; se ela já era de outra ação, as duas trocam). Tudo é salvo sozinho.
+- **WATCH BATTLE:** IA contra IA, modo espectador. As teclas `-` e `=` mudam a velocidade (x0,25 até x8).
+- **NEWS** (telegrama): o que mudou na versão.
+- **FIELD MANUAL, CREDITS** e **DEV MODE:** nas tiras de papel do canto. O Dev Mode é a bancada de testes; veja "Modo Dev".
+- **Opções:** Vídeo (janela/tela cheia, tamanho, sombras, escala da interface, limite de FPS, detalhe dos soldados), Áudio (geral, efeitos, ambiente, música e qual das três músicas toca no menu: Elegy, Lacrimosa ou Chorus), Jogo (idioma, velocidade da câmera, ajuda, registro de eventos, pausar quando um homem cai, pausar quando aparece tanque inimigo) e **Teclas** (clica na tecla e aperta a nova; se ela já era de outra ação, as duas trocam). Tudo é salvo sozinho.
 - **Idioma:** inglês (padrão) ou português, troca na hora, até no meio da batalha (o registro de eventos já mostrado também muda). Os gritos dos soldados continuam em alemão e russo.
 
 **Dificuldade** mexe em três coisas do inimigo: qualidade da tropa (experiência e moral), tamanho da força (Fácil: um tanque a menos; Difícil: um grupo a mais) e esperteza (com que frequência os comandantes de grupo reavaliam a situação e tentam flanquear).
@@ -241,7 +241,6 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
 - O som é todo sintetizado pelo próprio jogo (não tem gravação). Eu conferi por espectrograma, mas não consigo ouvir: se algo soar estranho, me fala.
 - Cerca de madeira só na vila gerada. Ela é de verdade: vime e tábua param pouca bala e quebram com tiro, então não confia nelas como cobertura.
 - Não tem vozes gravadas ainda, então não tem volume de voz nas opções.
-- A batalha ao fundo do menu é uma batalha de verdade e pesa igual a uma partida; em PC fraco, desliga em Opções → Vídeo.
 - Os dois mapas antigos continuam fixos e sem destruição (as casas deles são do sistema velho). Só os mapas gerados (*Vila ucraniana* e *Floresta bielorrussa*) têm casa com interior, destruição e cratera nova.
 - **Mapas adicionados:**
   - **Rio com Ponte** (River Crossing): 800×600m, rio largo (80-120m) com 3 pontes estratégicas (uma intacta, uma danificada, uma destruída). Zona de vila em ruínas no ocidente.

@@ -48,7 +48,7 @@ var _map_label: Label
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_ui()
 	_refresh_all()
@@ -61,10 +61,10 @@ func set_blueprint_map(code: String) -> void:
 
 
 func _build_ui() -> void:
-	# Subtle dark scrim over live 3D trench background for crisp legibility
-	var scrim := ColorRect.new()
-	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scrim.color = Color(0.04, 0.05, 0.06, 0.62)
+	# One big sheet in front of the map table
+	var scrim := Panel.new()
+	scrim.add_theme_stylebox_override("panel", UiKit.sheet_style())
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 14)
 	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(scrim)
 
@@ -162,7 +162,8 @@ func _build_ui() -> void:
 
 
 func _build_army_panel(is_blue: bool) -> PanelContainer:
-	var pc := UiKit.panel(0.76)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", UiKit.glass_style(0.76, 16, 1))
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
@@ -197,7 +198,7 @@ func _build_army_panel(is_blue: bool) -> PanelContainer:
 		btn_list.append(tb)
 
 	var sep := ColorRect.new()
-	sep.color = Color(1.0, 1.0, 1.0, 0.14)
+	sep.color = UiKit.C_BORDER
 	sep.custom_minimum_size = Vector2(0, 1)
 	vb.add_child(sep)
 
@@ -266,11 +267,11 @@ func _make_unit_card(cdef: Dictionary, is_blue: bool) -> Button:
 	b.button_mask = MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT
 
 	var st_n := StyleBoxFlat.new()
-	st_n.bg_color = Color(0.08, 0.09, 0.11, 0.88)
-	st_n.border_color = Color(1.0, 1.0, 1.0, 0.14)
+	st_n.bg_color = UiKit.C_CARD
+	st_n.border_color = UiKit.C_BORDER
 	st_n.set_border_width_all(1)
 	var st_h := st_n.duplicate() as StyleBoxFlat
-	st_h.bg_color = Color(0.14, 0.15, 0.18, 0.94)
+	st_h.bg_color = UiKit.C_CARD_HI
 	st_h.border_color = UiKit.C_ACCENT
 	b.add_theme_stylebox_override("normal", st_n)
 	b.add_theme_stylebox_override("hover", st_h)
@@ -297,7 +298,7 @@ func _make_unit_card(cdef: Dictionary, is_blue: bool) -> Button:
 	b.add_child(lbl)
 
 	# Count badge at top-left
-	var badge := UiKit.label("", 15, Color(1.0, 0.96, 0.86), true)
+	var badge := UiKit.label("", 15, UiKit.C_ACCENT, true)
 	badge.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	badge.offset_left = 6; badge.offset_top = 3
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -334,7 +335,7 @@ func _refresh_all() -> void:
 		var badges := _blue_badges if is_blue else _red_badges
 		var fac := _blue_faction if is_blue else _red_faction
 		var btns := _blue_fac_btns if is_blue else _red_fac_btns
-		var accent := Color(0.32, 0.64, 0.98) if is_blue else Color(0.92, 0.34, 0.26)
+		var accent := UiKit.C_BLUE if is_blue else UiKit.C_RED
 		for i in range(btns.size()):
 			var tb: Button = btns[i]
 			tb.add_theme_color_override("font_color", accent if i == fac else UiKit.C_DIM)

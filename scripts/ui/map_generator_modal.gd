@@ -24,7 +24,7 @@ var _layer_btns: Dictionary = {}
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	params = MapGenConfig.default_params()
 	_build_ui()
 	_regenerate(true)
@@ -42,7 +42,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UiKit.glass_style(0.88, 18, 1))
+	panel.add_theme_stylebox_override("panel", UiKit.panel_style(0.88))
 	panel.custom_minimum_size = Vector2(560, 0)
 	center.add_child(panel)
 
@@ -95,7 +95,7 @@ func _build_ui() -> void:
 
 	# Thin divider
 	var div1 := ColorRect.new()
-	div1.color = Color(1, 1, 1, 0.12)
+	div1.color = UiKit.C_BORDER
 	div1.custom_minimum_size = Vector2(0, 1)
 	vb.add_child(div1)
 
@@ -248,7 +248,7 @@ func _refresh_layer_buttons(active: String) -> void:
 		var b: Button = _layer_btns[k]
 		var on := str(k) == active
 		var st := UiKit.glass_style(0.90 if on else 0.55, 3, 1)
-		st.border_color = UiKit.C_ACCENT if on else Color(1, 1, 1, 0.14)
+		st.border_color = UiKit.C_ACCENT if on else UiKit.C_BORDER
 		b.add_theme_stylebox_override("normal", st)
 		b.add_theme_stylebox_override("hover", st)
 		b.add_theme_color_override("font_color", UiKit.C_ACCENT if on else UiKit.C_DIM)
