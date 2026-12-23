@@ -103,8 +103,8 @@ func _audio() -> void:
 			Settings.set_value("audio", key, x)))
 		row.add_child(val)
 		_body.add_child(UiKit.field(L.t(pair[1]), row))
-	_body.add_child(UiKit.field(L.t("Menu music"), UiKit.choice_row(MenuSound.MUSIC_NAMES.map(func(n): return L.t(n)), int(a["menu_music"]),
-		func(i): Settings.set_value("audio", "menu_music", i))))
+	_body.add_child(UiKit.field(L.t("Menu music"), UiKit.choice_row(MenuSound.MUSIC_NAMES.map(func(n): return L.t(n)), int(a["menu_tune"]),
+		func(i): Settings.set_value("audio", "menu_tune", i))))
 	_body.add_child(UiKit.label(L.t("Soldiers' shouts are shown as text; there are no recorded voices yet."), 14, UiKit.C_DIM))
 
 

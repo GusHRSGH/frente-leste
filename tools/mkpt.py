@@ -68,6 +68,7 @@ ui = {
 "Elegy": "Elegia",
 "Lacrimosa": "Lacrimosa",
 "Chorus": "Coro",
+"All three": "As três",
 "Soldiers' shouts are shown as text; there are no recorded voices yet.": "Os gritos dos soldados aparecem como texto; ainda não há vozes gravadas.",
 "Language": "Idioma", "Camera speed": "Velocidade da câmera",
 "Show key help at the start": "Mostrar ajuda de teclas no início", "Show event log": "Mostrar registro de eventos",

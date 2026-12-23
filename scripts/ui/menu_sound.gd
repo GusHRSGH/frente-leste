@@ -1,19 +1,22 @@
 class_name MenuSound
 extends Node
 ## What the command post hears: wind, a field set between stations, the front kilometres away, paper
-## under the hand, and one of three pieces of music. All of it is synthesised by our own
+## under the hand, and three pieces of music that take turns. All of it is synthesised by our own
 ## tools/compose_menu_audio.py; nothing is a recording.
 
 const MUSIC := ["", "menu_elegy", "menu_lacrimosa", "menu_chorus"]
-const MUSIC_NAMES := ["Off", "Elegy", "Lacrimosa", "Chorus"]
+const MUSIC_NAMES := ["Off", "Elegy", "Lacrimosa", "Chorus", "All three"]
+const ALL := 4  # begins with any of them, then always a different one
 
 signal gun  # a big one: the horizon flashes now, the thunder comes later
 
 var _music: AudioStreamPlayer
-var _piece := -1
+var _choice := -1
+var _piece := 0  # the one playing
 var _paper: AudioStreamPlayer
 var _far: Array = []
 var _next := 1.5
+var _fades := {}
 var _due: Array = []  # [seconds left, stream, dB]
 
 
@@ -24,8 +27,9 @@ func _ready() -> void:
 		_far.append(_player("Ambient"))
 	_paper = _player("UI")
 	_music = _player("Music")
-	set_piece(int(Settings.audio.get("menu_music", 1)))
-	Settings.changed.connect(func(): set_piece(int(Settings.audio.get("menu_music", 1))))
+	_music.finished.connect(func(): if is_processing(): _start(_another(), 0.5))
+	set_piece(int(Settings.audio.get("menu_tune", ALL)))
+	Settings.changed.connect(func(): set_piece(int(Settings.audio.get("menu_tune", ALL))))
 
 
 func _player(bus: String) -> AudioStreamPlayer:
@@ -46,23 +50,42 @@ func _loop(path: String, db: float) -> void:
 	p.stream = st
 	p.volume_db = -50.0
 	p.play()
-	create_tween().tween_property(p, "volume_db", db, 2.5)
+	_fade(p, db, 2.5)
+
+
+## One fade at a time on each player: a new one takes over from the last.
+func _fade(p: AudioStreamPlayer, db: float, secs: float) -> void:
+	if _fades.has(p):
+		_fades[p].kill()
+	_fades[p] = create_tween()
+	_fades[p].tween_property(p, "volume_db", db, secs)
 
 
 func set_piece(i: int) -> void:
-	i = clampi(i, 0, MUSIC.size() - 1)
-	if i == _piece:
+	i = clampi(i, 0, ALL)
+	if i == _choice:
 		return
-	_piece = i
+	_choice = i
 	if i == 0:
 		_music.stop()
-		return
+	else:
+		_start(_another() if i == ALL else i, 3.0)
+
+
+func _another() -> int:
+	var left := [1, 2, 3]
+	left.erase(_piece)
+	return left.pick_random()
+
+
+func _start(i: int, fade: float) -> void:
+	_piece = i
 	var st: AudioStreamOggVorbis = _stream("music/" + MUSIC[i])
-	st.loop = true
+	st.loop = _choice != ALL
 	_music.stream = st
 	_music.volume_db = -36.0
 	_music.play()
-	create_tween().tween_property(_music, "volume_db", -8.0, 3.0)
+	_fade(_music, -8.0, fade)
 
 
 func paper() -> void:
@@ -84,7 +107,7 @@ func fade_out(secs: float) -> void:
 	set_process(false)
 	for p in get_children():
 		if p != _paper:
-			create_tween().tween_property(p, "volume_db", -60.0, secs)
+			_fade(p, -60.0, secs)
 
 
 func _process(delta: float) -> void:

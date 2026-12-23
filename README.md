@@ -25,7 +25,7 @@ O jogo abre num **posto de comando**, visto de cima, com a hora do dia sorteada 
 - **WATCH BATTLE:** IA contra IA, modo espectador. As teclas `-` e `=` mudam a velocidade (x0,25 até x8).
 - **NEWS** (telegrama): o que mudou na versão.
 - **FIELD MANUAL, CREDITS** e **DEV MODE:** nas tiras de papel do canto. O Dev Mode é a bancada de testes; veja "Modo Dev".
-- **Opções:** Vídeo (janela/tela cheia, tamanho, sombras, escala da interface, limite de FPS, detalhe dos soldados), Áudio (geral, efeitos, ambiente, música e qual das três músicas toca no menu: Elegy, Lacrimosa ou Chorus), Jogo (idioma, velocidade da câmera, ajuda, registro de eventos, pausar quando um homem cai, pausar quando aparece tanque inimigo) e **Teclas** (clica na tecla e aperta a nova; se ela já era de outra ação, as duas trocam). Tudo é salvo sozinho.
+- **Opções:** Vídeo (janela/tela cheia, tamanho, sombras, escala da interface, limite de FPS, detalhe dos soldados), Áudio (geral, efeitos, ambiente, música e a música do menu: Elegy, Lacrimosa, Chorus ou as três se alternando, que é o padrão), Jogo (idioma, velocidade da câmera, ajuda, registro de eventos, pausar quando um homem cai, pausar quando aparece tanque inimigo) e **Teclas** (clica na tecla e aperta a nova; se ela já era de outra ação, as duas trocam). Tudo é salvo sozinho.
 - **Idioma:** inglês (padrão) ou português, troca na hora, até no meio da batalha (o registro de eventos já mostrado também muda). Os gritos dos soldados continuam em alemão e russo.
 
 **Dificuldade** mexe em três coisas do inimigo: qualidade da tropa (experiência e moral), tamanho da força (Fácil: um tanque a menos; Difícil: um grupo a mais) e esperteza (com que frequência os comandantes de grupo reavaliam a situação e tentam flanquear).
