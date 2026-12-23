@@ -98,6 +98,11 @@ func _controllable(s) -> bool:
 	return s.state != s.State.PANIC and s.state != s.State.RETREATING and not s.is_pinned() and not s.hold_position and s.rescuing == null and s.throw_windup <= 0.0 and s.role != "sniper"
 
 
+## The machine gun is down and has something to shoot at: it stays and covers the others.
+func _covering(s) -> bool:
+	return s._needs_support() and not s.is_moving() and (s.target != null or s.suppress_pos != null) and s.suppression < 60.0
+
+
 func _advance(men: Array) -> void:
 	for s in men:
 		if s.is_moving() and s.role != "sniper" and s.rescuing == null:
@@ -127,7 +132,7 @@ func _advance(men: Array) -> void:
 		last_contact = Vector3(randf_range(-110.0, 110.0), 0.0, clampf(lane_z + randf_range(-50.0, 50.0), -130.0, 130.0))
 		objective = last_contact
 		battle.log_event("%s %s: searching the area" % [battle.team_name(team), battle.squad_name(team, squad)])
-	var movers: Array = men.filter(func(s): return s.squad_index % 2 == bound_group and _controllable(s))
+	var movers: Array = men.filter(func(s): return s.squad_index % 2 == bound_group and _controllable(s) and not _covering(s))
 	var given: bool = battle.signal_group(men, "signal_spread" if bound > 20.0 and randf() < 0.3 else "signal_advance")
 	battle.after_signal(movers, given, _bound.bind(objective, bound))
 
@@ -191,7 +196,7 @@ func _engage(men: Array, threats: Array) -> void:
 
 	# Base of fire: get into cover facing the enemy, close in if too far.
 	for s in men:
-		if maneuver.has(s) or not _controllable(s) or s.is_moving():
+		if maneuver.has(s) or not _controllable(s) or s.is_moving() or _covering(s):
 			continue
 		if dist > 40.0:
 			var goal: Vector3 = battle.clamp_to_map(s.global_position + to_enemy * 10.0)

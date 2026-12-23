@@ -44,7 +44,7 @@ Pedido (23/dez/2026): "melhorar a maneira como os personagens seguram as armas".
 - **Pontos de cada arma:** `WeaponMesh.HOLD`. Arma nova precisa de uma linha ali.
 - **O que o soldado manda** (`_model_pose`): `alert`, `cheek`, `rest` (altura da borda), `hip`, `wall` (0–1, cano recolhido), `tired`, `skill`.
 - **Regras de jogo** (`soldier.gd`): `_needs_support()` (MG e fuzil anticarro) só dispara com `_supported()`: deitado, ou espiando por cima de cobertura baixa. `_heavy_spot()` acha de onde dá. Apoiado na borda, a dispersão cai 35%. Submetralhadora a menos de 9 m atira do quadril: 40% mais rápido para mirar, 35% mais dispersão. Cansaço soma até 50% de dispersão.
-- **Desempenho:** 60 homens no `village300`: cerca de 48 fps, contra 51 antes (ruído de ±4).
+- **Desempenho:** 60 homens no `village300`: cerca de 48 fps, contra 51 antes (ruído de ±4). Depois da correção da linha de frente, ~229 (ver "Exposto, flanqueado e equilíbrio" em `COVER_ANIMACAO.md`).
 - **De longe (LOD 1 e 2)** a arma volta a ser uma malha só e os dedos guardam a última pegada; o pente e a cápsula só existem de perto.
 
 ## Medido depois (10 armas, 7 poses)
@@ -60,7 +60,7 @@ Pedido (23/dez/2026): "melhorar a maneira como os personagens seguram as armas".
 - A mão no ferrolho passa em frente ao rosto quando ele não tira a arma do ombro.
 - Ferimento no braço direito aparece só na mira tremida; não troca a arma de mão.
 - IA contra IA no `village300` continua pendendo para os soviéticos (5×1 em 6 partidas decididas de 8; antes desta mudança, 5×0): quem decide são os tanques.
-- Cenário "flanqueado" do Modo Dev ficou mais duro: ~17% de sobreviventes (6 homens contra 9 com MG).
+- Cenário "flanqueado" do Modo Dev ficou mais duro: ~16% de sobreviventes (6 homens contra 9 com MG); subiu para ~24% com as regras de `COVER_ANIMACAO.md`.
 - Metralhadora em janela usa a mesma regra da cobertura baixa; não há bipé no parapeito com pose própria.
 - Medição por folha de fotos e números; o jogo com mouse e teclado ainda não foi testado por pessoa.
 

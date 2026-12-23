@@ -63,6 +63,10 @@ var _tex: ImageTexture
 var _mat: ShaderMaterial
 var _acc := 0.0
 var _initialized := false
+const STEP_S := 0.12  # the line creeps: this often is enough
+var _step := 0.0
+var _stale := 0.0  # seconds it has not been kept up
+var _headless := DisplayServer.get_name() == "headless"
 
 
 func setup(b, half_size: float, cfg: FrontlineConfig = null) -> void:
@@ -141,15 +145,25 @@ func setup(b, half_size: float, cfg: FrontlineConfig = null) -> void:
 func _process(delta: float) -> void:
 	if not _initialized or battle == null:
 		return
+	# Close to the ground it has faded out: nothing to work out or draw.
+	var zf := 0.0
+	if battle.camera_rig != null:
+		zf = clampf((float(battle.camera_rig.distance) - 85.0) / 140.0, 0.0, 1.0)
+	visible = zf > 0.0
+	if not visible or _headless:
+		_stale += delta
+		return
+	_mat.set_shader_parameter("zoom_fade", zf)
 	_acc += delta
-	if _acc >= (1.0 / config.update_hz):
+	_step += delta
+	if _acc >= (1.0 / config.update_hz) or _stale > 0.0:
 		_acc = 0.0
-		solver.solve(_collect_emitters(), false)
-	solver.step_temporal(delta)
-
-	if _mat != null and battle.camera_rig != null:
-		var zf := clampf((float(battle.camera_rig.distance) - 85.0) / 140.0, 0.0, 1.0)
-		_mat.set_shader_parameter("zoom_fade", zf)
+		solver.solve(_collect_emitters(), _stale > 2.0)
+	if _step < STEP_S and _stale <= 0.0:
+		return
+	solver.step_temporal(_step)
+	_step = 0.0
+	_stale = 0.0
 	_upload_texture()
 
 

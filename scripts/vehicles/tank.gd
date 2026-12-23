@@ -518,7 +518,7 @@ func _pick_target() -> void:
 	var tanks: Array = battle.visible_enemy_tanks(team)
 	for e in tanks:
 		var d: float = global_position.distance_to(e.global_position)
-		if d > rng or not _gun_los(e):
+		if d > rng or not _gun_los(e) or (battle.sim_time < float(_unreachable.get(e, 0.0)) and e != focus_target):
 			continue
 		var score := d
 		if e == focus_target:
@@ -649,17 +649,26 @@ func _plan_movement() -> void:
 	# A tank in our sights: stop and fight; if our gun cannot hurt its front, move to its flank.
 	if target_tank != null:
 		var d: float = global_position.distance_to(target_tank.global_position)
+		if _moving_up:
+			if clear_shot and blocked_time <= 0.0:
+				_moving_up = false  # it opened up on the way: fight from here
+				_moved_up = 0
+			elif path.is_empty():
+				_moving_up = false
+			else:
+				return
 		if blocked_time > 2.5 and can_move():
-			# The muzzle sees only the ground in front: move up (or sideways) for a clear shot.
-			if path.is_empty():
-				var to_t: Vector3 = target_tank.global_position - global_position
-				to_t.y = 0.0
-				to_t = to_t.normalized()
-				var lat := to_t.cross(Vector3.UP) * (1.0 if randf() < 0.5 else -1.0)
-				var spot: Vector3 = battle.clamp_to_map(global_position + to_t * 9.0 + lat * randf_range(0.0, 8.0))
-				if _plan_to(spot, false):
-					blocked_time = 0.0
-					battle.log_event("%s moves up for a clear shot" % display_name)
+			# The muzzle sees only the ground in front: move to where the gun clears it.
+			blocked_time = 0.0
+			_moved_up += 1
+			if _moved_up > 3:
+				# No way to get at that one from around here: leave it and get on with the battle.
+				_moved_up = 0
+				_unreachable[target_tank] = battle.sim_time + 15.0
+				return
+			if _plan_to(_clear_spot(target_tank), false):
+				_moving_up = true
+				battle.log_event("%s moves up for a clear shot" % display_name)
 			return
 		# The fastest tank goes round if our guns cannot hurt the enemy front; the others hold and shoot.
 		if _can_penetrate(target_tank, d) or d < 110.0 or not _is_flanker():
@@ -689,6 +698,38 @@ func _plan_movement() -> void:
 		return
 	if path.is_empty() or _last_goal == null or (_last_goal as Vector3).distance_to(goal) > 12.0:
 		_plan_to(goal, false)
+
+
+var _moving_up := false
+var _moved_up := 0
+var _unreachable := {}  # enemy tank: until when it is not worth aiming at
+
+
+## The nearest place ahead or to the side from which the gun reaches that tank over the ground.
+func _clear_spot(e) -> Vector3:
+	var to: Vector3 = e.global_position - global_position
+	to.y = 0.0
+	to = to.normalized()
+	var lat := to.cross(Vector3.UP)
+	var tp: Array = e.def["turret"]["pos"]
+	var ts: Array = e.def["turret"]["size"]
+	var at: Vector3 = e.global_transform * Vector3(tp[0], float(tp[1]) + float(ts[1]) * 0.45, tp[2])
+	var up: float = float(def["turret"]["pos"][1]) + 0.4
+	var best: Vector3 = battle.clamp_to_map(global_position + to * 18.0)
+	var best_cost := INF
+	for f in [0.0, 6.0, 12.0, 18.0, 26.0, 34.0, 44.0]:
+		for l in [0.0, 8.0, -8.0, 16.0, -16.0, 26.0, -26.0]:
+			var cost: float = f + absf(l) * 1.2
+			if cost < 5.0 or cost >= best_cost:
+				continue
+			var p: Vector3 = battle.clamp_to_map(global_position + to * f + lat * l)
+			if not battle.vgrid.is_walkable(battle.vgrid.world_to_cell(p)):
+				continue
+			p.y = battle.terrain.h(p)
+			if _clear_to(p + Vector3.UP * up, at, e):
+				best = p
+				best_cost = cost
+	return best
 
 
 var _hd_goal = null

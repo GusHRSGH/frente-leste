@@ -47,6 +47,7 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 Último marco: a morte refeita só com física (ver "A morte" em `docs/sistemas/COVER_ANIMACAO.md`). Antes dele, `a7f336d`: o passo capturado move o soldado; o usuário jogou e gostou. Falta ele jogar e avaliar a morte, a letalidade maior e o tamanho dos soldados de perto (era 1,0 por bug, voltou a 0,56).
 
 - **Soldados:** os 9 modelos ativos são de IA (TRELLIS 2, `5f40a77`), nos dois lados. As seções sobre MakeHuman abaixo são histórico; não reativar (regra do `AGENTS.md`).
+- **Exposto, flanco e equilíbrio (feito, 23/dez/2026, falta ele avaliar):** ver a seção de mesmo nome em `docs/sistemas/COVER_ANIMACAO.md`. Meça equilíbrio no `ukr_village` (espelhado) ou no mapa liberado, não no `village300`, que favorece o oeste.
 - **Mapas:** a lista e o que está liberado ficam em `scripts/data/map_catalog.gd`. Hoje só `eastern_sector_1941` está liberado no Single Player.
 - **Modo Dev:** itens 1 (editor) e 2 (ver os dois lados) prontos; faltam controle, teste de tiro, resultado por morte e props novos.
 - **Cover, ainda por fazer:** penetração por material, controle híbrido com fantasmas, cavar posição, memória do perigo, câmera a 6 m.

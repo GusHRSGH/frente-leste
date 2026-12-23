@@ -16,6 +16,7 @@ const FATAL_LIMB := 0.12
 const FATAL_BLAST := 0.55
 const POSTURE_HEIGHT := [1.26, 0.85, 0.36]
 const POSTURE_SPEED := [SoldierMoveConfig.SPEED_JOG, SoldierMoveConfig.SPEED_CROUCH, SoldierMoveConfig.SPEED_PRONE]
+const KNEEL_UP := 1.0  # kneeling with a straight back
 const POSTURE_ACCURACY := [1.0, 0.8, 0.6]
 const PINNED_AT := 65.0
 
@@ -35,6 +36,8 @@ var base_morale := 80.0
 var suppression := 0.0
 var last_suppressed_time := -100.0
 var last_hit_time := -100.0
+var _open: Array = []  # known enemies his cover does nothing against, see _open_to
+var _flat_until := -1.0  # nowhere better to go: lying flat
 var last_fired_time := -100.0
 var ammo_mag := 0
 var ammo_reserve := 0
@@ -1098,14 +1101,38 @@ func _think(now: float) -> void:
 		return
 	if role == "sniper" and _sniper_think(threats):
 		return
+	if is_moving() and _needs_support() and rescue_phase == "" and suppression < 40.0 and (team != battle.player_team or battle.autobattle):
+		# The squad's machine gun does not walk past a good shot: down, and cover the others.
+		for e in battle.visible_enemies(team):
+			if global_position.distance_to(e.global_position) < 150.0 and _sees_part(_muzzle_h(POSTURE_HEIGHT[Posture.PRONE]), e):
+				stop()
+				_release(pending_cover)
+				pending_cover = null
+				break
+	_open = [] if is_moving() or threats.is_empty() else _open_to(threats)
 	# Smart soldiers: under fire in a bad spot, they find cover on their own.
 	if not is_moving() and not hold_position and auto_cover_cooldown <= 0.0 and not threats.is_empty():
 		var prot := protection_against(threats)
 		var under_fire := now - last_suppressed_time < 3.0
-		if prot < 0.45 and (under_fire or _nearest_dist(threats) < 50.0):
+		# A wall in front is worth nothing to a man being shot at from the side: what counts are
+		# the enemies who have a clear line to him where he crouches.
+		var open_to := _open
+		if not open_to.is_empty() and prot >= 0.45 and (under_fire or _nearest_dist(open_to) < 70.0):
+			prot = 0.0
+		var laid := _needs_support() and target != null and suppression < 40.0  # the gun is down and firing
+		if prot < 0.45 and not laid and (under_fire or _nearest_dist(threats) < 50.0):
 			auto_cover_cooldown = 5.0
-			var cp = battle.cover.find_cover(self, global_position, 10.0, threats, Vector3.ZERO, battle)
-			if cp != null and cp.pos.distance_to(global_position) > 0.6:
+			var against: Array = threats if open_to.is_empty() else open_to + open_to + threats
+			var cp = battle.cover.find_cover(self, global_position, 10.0, against, Vector3.ZERO, battle)
+			if (cp == null or cp.pos.distance_to(global_position) <= 0.6 or cp == cover_point) and under_fire and not open_to.is_empty():
+				# Nothing here helps: look further off, away from the men who have him in their sights.
+				var away := global_position - _centre(open_to)
+				away.y = 0.0
+				cp = battle.cover.find_cover(self, battle.clamp_to_map(global_position + away.normalized() * 9.0), 13.0, open_to, Vector3.ZERO, battle)
+			if not open_to.is_empty() and under_fire and (cp == null or battle.cover.protection(cp, open_to) < 0.6):
+				# Running from one bad place to another only gets him shot: down flat, and fire back.
+				_flat_until = now + 5.0
+			elif cp != null and cp.pos.distance_to(global_position) > 0.6:
 				move_to_cover(cp, false)
 		elif prot >= 0.45 and now - _blind_since > 7.0 and not is_pinned() and role != "medic":
 			# Safe but useless: nothing to shoot at from here. Look for a spot with a view.
@@ -1642,6 +1669,34 @@ func _flee() -> void:
 	order_move(Vector3(edge, 0.0, global_position.z), false, false)
 
 
+func _centre(points: Array) -> Vector3:
+	var c := Vector3.ZERO
+	for p in points:
+		c += p
+	return c / maxf(1.0, points.size())
+
+
+## The known enemies (of the five nearest) his cover does nothing against, and who have a clear
+## line to him as he crouches. Those on the far side of his cover do not count: he ducks.
+func _open_to(threats: Array) -> Array:
+	var near: Array = threats.filter(func(p): return global_position.distance_to(p) < 120.0)
+	near.sort_custom(func(a, b): return global_position.distance_squared_to(a) < global_position.distance_squared_to(b))
+	var cp = current_cover()
+	return near.slice(0, 5).filter(func(p):
+		return battle.cover.protection(cp, [p]) < 0.6 \
+			and battle.has_los_solid(p + Vector3(0.0, 1.0, 0.0), global_position + Vector3(0.0, 0.55, 0.0)))
+
+
+## Nothing in front of him, and bullets about or an enemy near who could send some.
+func _keeps_low() -> bool:
+	return _cover_top <= 0.0 and _bare() and (battle.sim_time - last_suppressed_time < 5.0 or (not _open.is_empty() and _nearest_dist(_open) < 90.0))
+
+
+## Nothing between him and somebody who could shoot him.
+func _bare() -> bool:
+	return current_cover() == null or not _open.is_empty()
+
+
 func _nearest_dist(points: Array) -> float:
 	var best := INF
 	for p in points:
@@ -1768,7 +1823,13 @@ func _can_hit(e) -> bool:
 		return true
 	if (posture == Posture.PRONE and not peek_stand) or is_moving():
 		return false
-	if (posture != Posture.STAND or peek_stand) and _sees_part(_muzzle_h(POSTURE_HEIGHT[Posture.STAND]), e):
+	if (posture != Posture.STAND or peek_stand) and _keeps_low():
+		# Up on one knee at most, never on his feet.
+		if _sees_part(_muzzle_h(KNEEL_UP), e):
+			_stand_choice = true
+			_peek_choice_h = KNEEL_UP
+			return true
+	elif (posture != Posture.STAND or peek_stand) and _sees_part(_muzzle_h(POSTURE_HEIGHT[Posture.STAND]), e):
 		_stand_choice = true
 		_peek_choice_h = POSTURE_HEIGHT[Posture.STAND]
 		# No higher than the rifle needs to clear the edge.
@@ -1851,7 +1912,7 @@ func _can_suppress(p: Vector3) -> bool:
 		return true
 	if (posture == Posture.PRONE and not peek_stand) or is_moving():
 		return false
-	if _own_cover_clear(_muzzle_h(POSTURE_HEIGHT[Posture.STAND]), at):
+	if not _keeps_low() and _own_cover_clear(_muzzle_h(POSTURE_HEIGHT[Posture.STAND]), at):
 		_stand_choice = true
 		_peek_choice_h = POSTURE_HEIGHT[Posture.STAND]
 		var low := _cover_top + 0.07 + MUZZLE_DROP
@@ -2151,9 +2212,11 @@ func _update_posture() -> void:
 		want = Posture.CROUCH if (suppression > 30.0 or move_mode == "tactical") else Posture.STAND
 	elif _feeds_mg() != null:
 		want = Posture.PRONE
-	elif current_cover() != null:
+	elif battle.sim_time < _flat_until and _cover_top <= 0.0:
+		want = Posture.PRONE
+	elif current_cover() != null and (_cover_top > 0.0 or not _bare() or (suppression < 14.0 and battle.sim_time - last_suppressed_time > 2.5)):
 		want = Posture.CROUCH
-	elif suppression > 35.0:
+	elif suppression > 22.0:
 		want = Posture.PRONE
 	elif target != null or suppress_pos != null:
 		want = Posture.CROUCH

@@ -45,8 +45,8 @@ func setup(cfg: FrontlineConfig, half_size: float, terrain = null, blue_spawn :=
 	_relief_bias.resize(n)
 
 	# Precompute low-frequency domain warp + terrain relief friction
-	var nx := FastNoiseLite.new(); nx.seed = 19411; nx.noise_type = FastNoiseLite.TYPE_SIMPLEX; nx.frequency = 0.032
-	var nz := FastNoiseLite.new(); nz.seed = 19412; nz.noise_type = FastNoiseLite.TYPE_SIMPLEX; nz.frequency = 0.032
+	var nx := FastNoiseLite.new(); nx.seed = 19411; nx.noise_type = FastNoiseLite.TYPE_SIMPLEX; nx.frequency = 0.032 * 128.0 / res
+	var nz := FastNoiseLite.new(); nz.seed = 19412; nz.noise_type = FastNoiseLite.TYPE_SIMPLEX; nz.frequency = 0.032 * 128.0 / res
 	for gz in range(res):
 		for gx in range(res):
 			var i := gz * res + gx

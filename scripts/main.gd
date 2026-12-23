@@ -233,6 +233,11 @@ func _ready() -> void:
 		team_squads[1 - player_team] = squad_count + 1
 	weapons = _load_json("res://data/weapons.json")
 	factions = _load_json("res://data/factions.json")
+	if OS.get_cmdline_user_args().has("--swap-squads"):
+		# Balance test: each side fights with the other's men and weapons. Tells the map from the troops.
+		var other: Array = factions["germany"]["squad"]
+		factions["germany"]["squad"] = factions["soviet"]["squad"]
+		factions["soviet"]["squad"] = other
 	grenade_defs = _load_json("res://data/grenades.json")
 	vehicle_defs = _load_json("res://data/vehicles.json")
 

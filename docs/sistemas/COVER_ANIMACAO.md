@@ -185,6 +185,34 @@ Pedido do usuário: "o personagem acompanhar a animação". Respostas: animaçã
 - Muro alto: espia pela lateral, se houver lateral livre.
 - O lado inteiro lembra de um inimigo visto por 2,5 s (`SIGHT_MEMORY`), senão o duelo de espiar e atirar não funciona.
 
+### Exposto, flanqueado e equilíbrio (23/dez/2026)
+
+Regras novas em `soldier.gd`:
+
+- `_open_to(threats)`: dos cinco inimigos conhecidos mais próximos, quais têm linha limpa até ele e contra quais o cover dele não serve. Com alguém nessa lista, a proteção do lugar vale zero: ele procura cover contra esses, ou mais longe deles, ou deita.
+- `_keeps_low()`: sem nada na frente e com tiro perto (ou inimigo descoberto a menos de 90 m), atira no máximo de joelho, nunca de pé.
+- MG e fuzil anticarro já deitados e com alvo não são tirados do lugar pelo grupo (`squad_commander._covering`).
+
+Cenário "flanqueado", 45 s: 16% vivos antes (120 rodadas), 24% depois (160 rodadas). Ganho pequeno: seis homens contra nove com MG continuam perdendo. Nos outros cenários (40 rodadas) a diferença ficou dentro do ruído, de -7 a +8 pontos. Com 40 rodadas o mesmo código deu 18% e 27%: **para decidir regra, use 80 ou mais**.
+
+Testado e descartado: deitar sempre que descoberto. Piorou os seis cenários medidos com ela.
+
+Equilíbrio, IA contra IA:
+
+| Mapa | Teste | Resultado |
+|---|---|---|
+| `ukr_village` (espelhado), só infantaria, 6 sementes | baixas causadas, alemão x soviético | 42 x 45 |
+| O mesmo, com os esquadrões trocados | baixas causadas, esquadrão alemão x soviético | 42 x 56 |
+| `eastern_sector_1941`, captura, ~14 min, 3 sementes | pontos restantes, alemão x soviético | 500 x 468, 453 x 459, 447 x 432 (nenhuma terminou) |
+| `village300`, só infantaria, 8 sementes | vitórias | 7 x 0 (e 5 x 1 com os esquadrões trocados: é o lado oeste do mapa) |
+| `village300`, 2 tanques contra 4, 8 sementes | vitórias | 0 x 7 |
+
+Nenhuma arma nem lista de tanques foi alterada. No `village300`, um tanque a mais ou a menos vira o resultado inteiro. `--swap-squads` dá a cada lado o esquadrão do outro, para separar arma de terreno.
+
+Tanque (`tank.gd`): ele mandava a si mesmo avançar para ter tiro limpo e parava meio segundo depois, ficando atrás da crista a batalha toda. Agora vai até o ponto com linha de tiro (`_clear_spot`) e desiste por 15 s de um alvo inalcançável.
+
+Linha de frente (`frontline_overlay.gd`): recalculava um mapa de 128 x 128 em GDScript a cada quadro, mesmo invisível. Agora só calcula com a câmera longe (85 m ou mais), 2 vezes por segundo, em 64 x 64. De perto o jogo foi de ~50 para ~229 fps no PC de desenvolvimento (RTX 4050).
+
 ### A morte (23/dez/2026)
 
 Pedido do usuário: "deixar ela de maneira fria, como se fosse a vida real e natural". Respostas: apaga e desaba; mais mortes na hora; o corpo assenta e a arma cai de verdade; explosão com empurrão realista.

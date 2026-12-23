@@ -3,8 +3,8 @@ extends Resource
 ## Centralized configuration for the continuous Steel Division / Defilade-style Frontline solver.
 
 # --- 1. Grid & Temporal Smoothing ---
-@export var grid_res := 128
-@export var update_hz := 6.0                 # solver tick rate (4..8 Hz)
+@export var grid_res := 64
+@export var update_hz := 2.0                 # how often it is worked out again (the line itself glides)
 @export var frontline_lerp_speed := 3.0      # smooth advance/retreat interpolation speed
 
 # --- 2. Home Edge & Rear Supply Backfill ---
@@ -18,7 +18,7 @@ extends Resource
 @export var unit_strength := 0.26
 @export var tank_strength := 0.48
 @export var sector_strength := 0.88
-@export var diffusion_passes := 5            # separable Gaussian passes (morphological closing)
+@export var diffusion_passes := 1            # separable Gaussian passes (one at 64 cells spreads like four at 128)
 
 # --- 4. No-Man's-Land Threshold & Organic Terrain Warp ---
 @export var frontline_threshold := 0.16      # |F| < threshold stays 100% clean no-man's-land
