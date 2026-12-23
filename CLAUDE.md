@@ -50,6 +50,7 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 - **Mapas:** a lista e o que está liberado ficam em `scripts/data/map_catalog.gd`. Hoje só `eastern_sector_1941` está liberado no Single Player.
 - **Modo Dev:** itens 1 (editor) e 2 (ver os dois lados) prontos; faltam controle, teste de tiro, resultado por morte e props novos.
 - **Cover, ainda por fazer:** penetração por material, controle híbrido com fantasmas, cavar posição, memória do perigo, câmera a 6 m.
+- **Próximo, já decidido com o usuário:** como o soldado segura a arma. Decisões, medições e ordem em `docs/sistemas/PEGADA_ARMAS.md`; entrega única no fim.
 - **Animação, ainda por fazer:** freada com captura própria e giro de 180°.
 
 **Ideias mais antigas, anteriores aos modelos de IA (conferir se ainda valem):**
