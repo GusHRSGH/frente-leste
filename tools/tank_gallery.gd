@@ -31,6 +31,8 @@ func _initialize() -> void:
 		kinds = args[1].split(",")
 	if args.size() > 2:
 		_view = args[2]
+	if "--hatch" in args:
+		_shot_at = 75
 	if args.size() > 3 and not args[3].begins_with("--"):
 		_speed = float(args[3])
 	if _speed > 0.0:
@@ -88,6 +90,7 @@ func _initialize() -> void:
 		holder.add_child(m)
 		var fac: Dictionary = f["soviet"] if k.begins_with("t") or k.begins_with("bt") or k.begins_with("kv") else f["germany"]
 		m.build(vd[k], fac, 210 + i)
+		m.set_hatch_open("--hatch" in args)
 		m.set_aim(0.25 if i % 2 == 0 else -0.2, 0.03)
 		_tanks.append([m, holder])
 	_cam = Camera3D.new()

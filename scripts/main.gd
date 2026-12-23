@@ -1065,6 +1065,7 @@ func _physics_process(delta: float) -> void:
 	sim_time += delta
 	if test_armor:
 		return
+	_run_pending_orders()
 	vis_timer -= delta
 	if vis_timer <= 0.0:
 		vis_timer = 0.20
@@ -1146,6 +1147,68 @@ func _physics_process(delta: float) -> void:
 
 
 var _vis_team_toggle := 0
+# Eyes stay on a man for a moment after he ducks: that is what keeps a duel over cover going.
+const SIGHT_MEMORY := 2.5
+var _sighted := [{}, {}]
+
+# Orders the men carry out once the hand signal has been given: [when, what to do, who].
+const SIGNAL_DELAY := 0.45
+var _pending_orders: Array = []
+
+
+## The group's leader gives the order by hand and everybody moves on it together. Returns false
+## when there is nobody to signal to, or no time for it: then the order goes out at once.
+func signal_group(men: Array, sign: String) -> bool:
+	var group: Array = men.filter(func(s): return is_instance_valid(s) and s.is_active())
+	if group.size() < 3 or sign == "":
+		return false
+	var lead = group[0]
+	var c := Vector3.ZERO
+	for s in group:
+		c += s.global_position
+		if s.role == "officer" and lead.role != "officer":
+			lead = s
+	c /= group.size()
+	if lead.global_position.distance_to(c) > 25.0 or lead.suppression > 25.0 or lead.busy() or lead.rescue_phase != "" or lead.throw_windup > 0.0:
+		return false
+	if not lead.is_moving() and lead.target == null and c.distance_to(lead.global_position) > 1.0:
+		lead.facing = ((c - lead.global_position) * Vector3(1, 0, 1)).normalized()
+	lead.do_act(sign)
+	return true
+
+
+## Runs what once the signal has been seen. A newer order for the same men replaces it.
+func after_signal(men: Array, given: bool, what: Callable) -> void:
+	for o in _pending_orders:
+		o[2] = o[2].filter(func(s): return not men.has(s))
+	if given:
+		_pending_orders.append([sim_time + SIGNAL_DELAY, what, men.duplicate()])
+	else:
+		what.call(men)
+
+
+func _run_pending_orders() -> void:
+	while not _pending_orders.is_empty() and float(_pending_orders[0][0]) <= sim_time:
+		var o: Array = _pending_orders.pop_front()
+		o[1].call(o[2].filter(func(s): return is_instance_valid(s) and s.is_active()))
+
+
+## Which hand signal suits a move order.
+func _sign_for(men: Array, point: Vector3) -> String:
+	if men.is_empty():
+		return ""
+	var from: Vector3 = men[0].global_position
+	var move := (point - from) * Vector3(1, 0, 1)
+	if move.length() < 9.0:
+		return "signal_rally"
+	var foe = latest_threat_pos(player_team, from, 120.0, 20.0)
+	if foe != null:
+		var ang := absf(move.angle_to((foe - from) * Vector3(1, 0, 1)))
+		if ang > PI * 0.7:
+			return "signal_rally"
+		if ang > PI * 0.25:
+			return "signal_flank"
+	return "signal_advance"
 
 func _update_visibility() -> void:
 	# Time-sliced visibility: process 1 team per tick (alternating 0 / 1) to halve physics raycast spikes
@@ -1187,6 +1250,9 @@ func _update_visibility() -> void:
 						break
 			if vis.has(e):
 				last_known[team][e] = {"pos": e_pos, "time": sim_time}
+				_sighted[team][e] = sim_time
+			elif sim_time - float(_sighted[team].get(e, -100.0)) < SIGHT_MEMORY:
+				vis[e] = true
 		for e in active_tanks(1 - team):
 			var firing2: bool = sim_time - e.last_fired_time < 1.5
 			var seen_it := false
@@ -1962,6 +2028,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				all_hold = all_hold and s.hold_position
 			for s in selected:
 				s.hold_position = not all_hold
+			if not all_hold:
+				# Halt: the arm goes up, everybody stops and gets down at once.
+				var men: Array = selected.filter(func(s): return not s.has_method("is_tank") and s.is_moving())
+				signal_group(men, "signal_halt")
+				after_signal(men, false, func(who): for s in who: s.halt())
 		elif event.is_action_pressed("select_all"):
 			_select(active_soldiers(player_team) + active_tanks(player_team), false)
 		elif event.is_action_pressed("grenade"):
@@ -2326,6 +2397,7 @@ func _command(pos: Vector2) -> void:
 		for s in selected:
 			s.focus_target = enemy
 		log_event("Focus fire on %s" % enemy.display_name)
+		signal_group(selected.filter(func(s): return not s.has_method("is_tank") and not s.is_moving()), "signal_point")
 		return
 	var g = mouse_ground(pos)
 	if g == null:
@@ -2355,17 +2427,24 @@ func command_world(point: Vector3, queue := false, line_a = null, line_b = null)
 			return
 	var slots: Dictionary = formation(men, veh, point, queue, line_a, line_b)
 	fx.move_marker(terrain.on_ground(point))
+	var on_foot: Array = []
 	for u in slots.keys():
 		var goal: Vector3 = clamp_to_map(slots[u])
 		u.focus_target = null
-		if queue and (u.is_moving() or not u.waypoints.is_empty() or (u.has_method("is_tank") and u.order_goal != null)):
+		if queue and (_pending_orders.any(func(o): return o[2].has(u)) or u.is_moving() or not u.waypoints.is_empty() or (u.has_method("is_tank") and u.order_goal != null)):
 			u.waypoints.append(goal)
 			continue
 		u.waypoints.clear()
 		if u.has_method("is_tank"):
 			u.order_move(goal, false, true)
 		else:
-			u.order_move(goal, true, true)
+			on_foot.append(u)
+	if on_foot.is_empty():
+		return
+	var given := signal_group(on_foot, "signal_spread" if line_a != null else _sign_for(on_foot, point))
+	after_signal(on_foot, given, func(who):
+		for u in who:
+			u.order_move(clamp_to_map(slots[u]), true, true))
 
 
 ## --test-structures: shell a house, set one on fire, dig a crater, run over a fence and
@@ -2780,7 +2859,7 @@ func _make_wreck_cover(t) -> void:
 	cover.rebuild_area(_space, grid, terrain, centre, maxf(L, W) + 3.0)
 
 
-func spawn_crewman(t, c: Dictionary, pos: Vector3) -> void:
+func spawn_crewman(t, c: Dictionary, pos: Vector3, wait := 0.0) -> void:
 	var f: Dictionary = factions[FACTION_IDS[t.team]]
 	var wname: String = f.get("crew_weapon", "p08")
 	var slot := {"role": "crew", "weapon": wname}
@@ -2808,6 +2887,11 @@ func spawn_crewman(t, c: Dictionary, pos: Vector3) -> void:
 		s.say("bail", false)
 		s.state = Soldier.State.PANIC
 		s._flee()
+		# Up through the hatch, over the side and down; then he runs.
+		var from: Vector3 = t.model.hatch.global_position if t.model.hatch != null else pos
+		s.do_act("hatch_out")
+		s.act_t = -wait
+		s.act_from = from - s.global_position + Vector3(0.0, -0.35, 0.0)
 
 
 func shell_near_miss(p: Vector3, team: int) -> void:

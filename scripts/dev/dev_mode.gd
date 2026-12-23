@@ -262,6 +262,19 @@ func _build_panel() -> void:
 	g.add_child(_tick("Captured clips", SoldierModel.use_clips, func(on): SoldierModel.use_clips = on))
 	v.add_child(UiKit.label("Shift + middle mouse: turn camera", 10, UiKit.C_DIM, true))
 
+	v.add_child(UiKit.label("ANIMATION   on the selected men, or on all", 10, UiKit.C_DIM, true))
+	var ar := HBoxContainer.new()
+	v.add_child(ar)
+	var acts := OptionButton.new()
+	acts.focus_mode = Control.FOCUS_NONE
+	acts.add_theme_font_size_override("font_size", 12)
+	acts.custom_minimum_size.x = 150
+	for a in SoldierActs.T:
+		acts.add_item(String(a).replace("_", " "))
+	acts.get_popup().max_size.y = 420
+	ar.add_child(acts)
+	ar.add_child(_small("PLAY IT", func(): play_act(SoldierActs.T.keys()[acts.selected]), 64))
+
 	v.add_child(UiKit.label("SCENARIO", 10, UiKit.C_DIM, true))
 	var pick := OptionButton.new()
 	pick.focus_mode = Control.FOCUS_NONE
@@ -280,6 +293,16 @@ func _build_panel() -> void:
 	r1.add_child(_small("ALL", func(): _toggle_run(DevScenarios.LIST.map(func(d): return d["id"])), 44))
 	_table = UiKit.label("Grade: 50 for staying alive, 35 for hurting\nthe enemy, 15 for not hitting own cover.", 10, UiKit.C_TEXT, true)
 	v.add_child(_table)
+
+
+## Every man selected (or everybody, when nobody is) does this, so it can be looked at up close.
+func play_act(act: String) -> void:
+	var men: Array = battle.selected.filter(func(s): return is_instance_valid(s) and not s.has_method("is_tank"))
+	if men.is_empty():
+		men = battle.soldiers.filter(func(s): return is_instance_valid(s) and s.is_active())
+	for s in men:
+		if s.is_active():
+			s.do_act(act, maxf(ClipLibrary.secs(act), 4.0) if act in s.RESTING else -1.0)
 
 
 func _toggle_run(ids: Array) -> void:

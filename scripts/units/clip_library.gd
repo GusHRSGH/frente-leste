@@ -14,11 +14,15 @@ static var _bones: Array = []  # skeleton index of each bone in the file
 
 
 static var _moves := {}
+static var _moves_raw := {}
+static var _moves_index: Array = []
 
 
 ## A piece the battle plays: {frames, fps, stride, secs, q: [frame][bone index] Quaternion, y: [frame] pelvis height}.
 static func move(name: String) -> Dictionary:
-	if _moves.is_empty():
+	if _moves.has(name):
+		return _moves[name]
+	if _moves_raw.is_empty():
 		var d = JSON.parse_string(FileAccess.get_file_as_string(MOVES))
 		if not d is Dictionary:
 			push_error("[ClipLibrary] cannot read %s" % MOVES)
@@ -27,22 +31,32 @@ static func move(name: String) -> Dictionary:
 		var table: Array = BodyMesh.bone_table()
 		for i in range(table.size()):
 			index[table[i][0]] = i
-		var n: int = d["bones"].size()
-		for k in d["moves"]:
-			var c: Dictionary = d["moves"][k]
-			var raw := PackedFloat32Array(c["q"])
-			var frames: Array = []
-			var ys := PackedFloat32Array()
-			for f in range(int(c["frames"])):
-				var pose: Array = []
-				pose.resize(MAIN_BONES)
-				pose.fill(Quaternion())
-				for b in range(n):
-					pose[index[d["bones"][b]]] = _quat(raw, (f * n + b) * 4)
-				frames.append(pose)
-				ys.append(float(c["y"][f]) * 0.0001)
-			_moves[k] = {"frames": frames.size(), "fps": float(c["fps"]), "stride": float(c.get("stride", 0.0)), "secs": float(c.get("secs", 0.0)), "q": frames, "y": ys}
+		for b in d["bones"]:
+			_moves_index.append(index[b])
+		_moves_raw = d["moves"]
+	# Each piece is unpacked the first time someone needs it.
+	var n := _moves_index.size()
+	var c: Dictionary = _moves_raw[name]
+	var raw := PackedFloat32Array(c["q"])
+	var frames: Array = []
+	var ys := PackedFloat32Array()
+	for f in range(int(c["frames"])):
+		var pose: Array = []
+		pose.resize(MAIN_BONES)
+		pose.fill(Quaternion())
+		for b in range(n):
+			pose[_moves_index[b]] = _quat(raw, (f * n + b) * 4)
+		frames.append(pose)
+		ys.append(float(c["y"][f]) * 0.0001)
+	_moves[name] = {"frames": frames.size(), "fps": float(c["fps"]), "stride": float(c.get("stride", 0.0)), "secs": float(c.get("secs", 0.0)),
+		"cyclic": bool(c.get("cyclic", false)), "q": frames, "y": ys}
 	return _moves[name]
+
+
+## Seconds a movement takes in the game.
+static func secs(name: String) -> float:
+	var m := move(name)
+	return float(m["secs"]) if float(m["secs"]) > 0.0 else (int(m["frames"]) - 1) / float(m["fps"])
 
 
 static func _load() -> void:

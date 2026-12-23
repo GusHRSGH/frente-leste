@@ -114,6 +114,36 @@ var hunt_refused := {}
 var shots_since_move := 0
 var relocate_timer := 0.0
 
+# What he is doing besides moving and shooting (soldier_acts.gd), and for how long.
+const BUSY := ["hit_chest", "hit_leg", "hit_arm", "exhausted", "throw_stand", "throw_cover", "throw_prone", "throw_back",
+	"place_charge", "kick_door", "boost", "hatch_out", "helmet_bait"]
+const ON_THE_MOVE := ["slide_cover", "dive_cover", "drop_in", "climb_high"]
+const RESTING := ["sit_cover", "smoke_sit", "clean_rifle", "cold_hands", "cold_shiver", "drink", "talk_a", "talk_b", "binoculars"]
+var act := ""
+var act_t := 0.0
+var act_secs := 0.0  # 0 = until something else happens
+var halt_until := -1.0
+var _boosted := false
+var act_from := Vector3.ZERO  # where the act starts, seen from where it ends (climbing off a tank)
+var rest_timer := 15.0
+var stamina := 1.0
+# Looking from cover: hidden he sees nothing past it, with his head up he does, and can be hit there.
+var look_t := 0.0
+var look_len := 1.0
+var look_rest := 1.0
+var look_quick := false
+var _look_side := Vector3.ZERO  # high cover: the side he can put his head round
+var _blind_left := 0
+var _blind_at := Vector3.ZERO
+var _surrender_t := 0.0
+var _dazed_len := 1.0
+var _throw_low := false
+var carrying := false  # the wounded man goes over his shoulders instead of along the ground
+var _in_house = null
+var _last_ground := []
+var _charge_until := -1.0
+var _hugging := false
+
 var _died_lying := false
 var speech_label: Label3D
 var speech_timer := 0.0
@@ -225,6 +255,78 @@ func peeking() -> bool:
 	return lean_timer > 0.0
 
 
+## Behind cover with the threat on the far side of it.
+func hidden_by_cover() -> bool:
+	return _cover_top > 0.45 and posture != Posture.PRONE and not is_moving()
+
+
+## A wall he cannot look over: he stands with his back to it and looks round the edge.
+func _high_cover() -> bool:
+	return _cover_top >= 1.25
+
+
+## Starts something he does with his body. secs: how long; 0 = it goes on; -1 = as captured.
+func do_act(name: String, secs := -1.0) -> void:
+	act = name
+	act_t = 0.0
+	act_secs = ClipLibrary.secs(name) if secs < 0.0 else secs
+	act_from = Vector3.ZERO
+
+
+func stop_act() -> void:
+	act = ""
+
+
+func busy() -> bool:
+	return act in BUSY
+
+
+func _update_act(delta: float) -> void:
+	if _move_speed > 2.3:
+		stamina = maxf(0.0, stamina - delta / 22.0)
+	else:
+		stamina = minf(1.0, stamina + delta / 30.0)
+	if act == "":
+		return
+	act_t += delta
+	if act_secs > 0.0 and act_t >= act_secs:
+		if act == "slide_cover" or act == "dive_cover":
+			look_rest = 0.8
+		act = ""
+	elif act in RESTING and (is_moving() or suppression > 5.0 or battle.sim_time - last_suppressed_time < 3.0):
+		act = ""
+
+
+## Head up over the edge, or round the corner of a high wall.
+func _update_look(delta: float) -> void:
+	if look_t > 0.0:
+		look_t -= delta
+		if look_t <= 0.0 or not hidden_by_cover() or peeking():
+			_end_look()
+		return
+	if not hidden_by_cover() or peeking() or reload_timer > 0.0 or busy() or throw_windup > 0.0 or dazed_timer > 0.0 \
+			or rescue_phase != "" or _blind_left > 0 or (_high_cover() and _look_side == Vector3.ZERO):
+		return
+	look_rest -= delta
+	if look_rest > 0.0:
+		return
+	if is_pinned():
+		look_rest = 0.9  # not for anything in the world
+		return
+	look_quick = suppression > 22.0 or battle.sim_time - last_suppressed_time < 2.5
+	look_len = 0.75 if look_quick else randf_range(1.3, 2.1)
+	look_t = look_len
+	if _high_cover():
+		_lean_goal = _look_side * 0.6
+
+
+func _end_look() -> void:
+	look_t = 0.0
+	if not peeking():
+		_lean_goal = Vector3.ZERO
+	look_rest = randf_range(1.0, 2.6) * (1.3 - experience * 0.6) * (1.0 + suppression / 50.0)
+
+
 ## How much of him shows over what he hides behind, in metres.
 func exposed_h() -> float:
 	return maxf(0.0, _body_h - _cover_top)
@@ -234,6 +336,8 @@ func exposed_h() -> float:
 func _wanted_height() -> float:
 	if peeking() and peek_stand:
 		return _peek_h
+	if look_t > 0.0 and not _high_cover():
+		return _cover_top + 0.17  # eyes and helmet, no more
 	if posture == Posture.CROUCH and _cover_top > 0.0 and not is_moving():
 		return clampf(_cover_top - 0.05, 0.5, POSTURE_HEIGHT[Posture.CROUCH])
 	return POSTURE_HEIGHT[posture]
@@ -264,6 +368,14 @@ func _measure_cover(threats: Array) -> void:
 	while h < 1.5 and not battle.has_los_solid(global_position + Vector3(0.0, h, 0.0), global_position + dir * 1.7 + Vector3(0.0, h, 0.0)):
 		_cover_top = h
 		h += 0.07
+	_look_side = Vector3.ZERO
+	if _high_cover():
+		var perp := dir.cross(Vector3.UP)
+		var eye := global_position + Vector3(0.0, 1.05, 0.0)
+		for off in [perp * 0.6, -perp * 0.6, perp * 0.95, -perp * 0.95]:
+			if battle.grid.is_walkable_world(global_position + off) and battle.has_los_solid(eye + off, eye + off + dir * 2.5):
+				_look_side = off
+				break
 
 
 func eye_position() -> Vector3:
@@ -272,6 +384,12 @@ func eye_position() -> Vector3:
 
 ## Where the soldier looks from when observing (they pop up to look around).
 func observer_eye() -> Vector3:
+	if hidden_by_cover():
+		if look_t <= 0.0 and not peeking():
+			return global_position + Vector3(0.0, minf(_body_h, _cover_top) - 0.12, 0.0)
+		if _high_cover():
+			return global_position + (_look_side if look_t > 0.0 else _lean_choice) + Vector3(0.0, 1.1, 0.0)
+		return global_position + lean + Vector3(0.0, maxf(_cover_top + 0.12, _body_h - 0.12), 0.0)
 	var h := 0.35 if posture == Posture.PRONE else 1.6
 	return global_position + Vector3(0.0, h, 0.0)
 
@@ -387,6 +505,8 @@ func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
 		_speed_jitter = randf_range(SoldierMoveConfig.SPEED_JITTER_MIN, SoldierMoveConfig.SPEED_JITTER_MAX)
 	if not is_active():
 		return false
+	if not busy() and not act.begins_with("signal") and act != "tap_shoulder":
+		act = ""
 	if from_player and state == State.PANIC:
 		return false
 	if from_player and rescuing != null:
@@ -416,6 +536,13 @@ func move_to_cover(cp, from_player: bool) -> bool:
 func stop() -> void:
 	path = PackedVector3Array()
 	path_index = 0
+
+
+## The halt signal: he stops where he is and gets down low.
+func halt() -> void:
+	stop()
+	waypoints.clear()
+	halt_until = battle.sim_time + 5.0
 
 
 # ---------------------------------------------------------------- damage & morale events
@@ -451,6 +578,9 @@ func take_hit(dmg: float, head: bool, shooter, region := "", dir := Vector3.ZERO
 		battle.log_event("%s is wounded" % display_name)
 		_wound_region = _hit_region if _hit_region in ["arm_l", "arm_r", "leg_l", "leg_r"] else "torso"
 	model.hit(_hit_region, _hit_dir)
+	if posture == Posture.STAND and dmg > 12.0 and throw_windup <= 0.0 and rescue_phase == "" and act not in BUSY and current_cover() == null:
+		# In the open and on his feet: it shows, and it costs him a moment.
+		do_act("hit_leg" if _hit_region.begins_with("leg") else ("hit_arm" if _hit_region == "arm_l" else "hit_chest"))
 
 
 func add_suppression(amount: float, from_pos: Vector3) -> void:
@@ -502,6 +632,8 @@ func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
 		battle.log_event("%s is wounded by fragments" % display_name)
 	if frac < 0.6 and throw_windup <= 0.0:
 		dazed_timer = randf_range(2.5, 4.5)
+		_dazed_len = dazed_timer
+		act = ""
 		diving = false
 		stop()
 		model.fall("torso", _hit_dir, _hit_blast * 0.5, false)
@@ -537,6 +669,9 @@ func _go_down(by) -> void:
 	throw_windup = 0.0
 	_end_rescue()
 	state = State.DOWN
+	act = ""
+	look_t = 0.0
+	_blind_left = 0
 	times_downed += 1
 	health = 1.0
 	wounded = true
@@ -611,6 +746,8 @@ func _consider_surrender() -> bool:
 	if not close:
 		return false
 	state = State.SURRENDERED
+	act = ""
+	look_t = 0.0
 	_end_rescue()
 	stop()
 	throw_windup = 0.0
@@ -664,6 +801,7 @@ func _end_rescue() -> void:
 		rescuing.rescuer = null
 	rescuing = null
 	rescue_phase = ""
+	carrying = false
 
 
 func _rescue_think(threats: Array) -> void:
@@ -694,6 +832,8 @@ func _rescue_think(threats: Array) -> void:
 			var cp = battle.cover.find_cover(self, center, 10.0, threats, Vector3.ZERO, battle)
 			if cp != null and cp.pos.distance_to(global_position) < 16.0 and move_to_cover(cp, false):
 				rescue_phase = "drag"
+				# Nobody is shooting: over the shoulders. Otherwise low, along the ground.
+				carrying = suppression < 5.0 and battle.sim_time - last_suppressed_time > 5.0 and cp.pos.distance_to(global_position) > 5.0
 				target = null
 				suppress_pos = null
 				_drag_prev = global_position
@@ -732,11 +872,18 @@ func _update_rescue(delta: float) -> void:
 			_drag_dir = mv.normalized()
 		if _drag_dir == Vector3.ZERO:
 			_drag_dir = -facing
+		if carrying and last_suppressed_time > battle.sim_time - 1.0:
+			carrying = false  # down with him
+		if carrying:
+			facing = _drag_dir
+			rescuing.global_position = global_position
+			rescuing.facing = _drag_dir.cross(Vector3.UP)
+			return
 		facing = -_drag_dir
 		var p: Vector3 = global_position - _drag_dir * 0.95
 		if battle.grid.is_walkable_world(p):
 			rescuing.global_position = p
-		rescuing.facing = -_drag_dir
+		rescuing.facing = -_drag_dir  # his collar towards the man who pulls
 	elif rescue_phase == "treat":
 		var to: Vector3 = rescuing.global_position - global_position
 		to.y = 0.0
@@ -781,6 +928,7 @@ func _physics_process(delta: float) -> void:
 		_process_down(delta)
 		return
 	if state == State.SURRENDERED:
+		_surrender_t += delta
 		_update_visuals()
 		return
 	if not is_active():
@@ -789,6 +937,7 @@ func _physics_process(delta: float) -> void:
 	if now - last_suppressed_time > 0.7:
 		suppression = maxf(0.0, suppression - 14.0 * delta)
 	_update_morale(delta, now)
+	_update_act(delta)
 	_update_grenade_state(delta)
 	auto_cover_cooldown -= delta
 	think_timer -= delta
@@ -800,8 +949,9 @@ func _physics_process(delta: float) -> void:
 	_snap_to_ground()
 	_update_rescue(delta)
 	_update_posture()
-	if throw_windup <= 0.0 and dazed_timer <= 0.0 and rescue_phase != "drag" and rescue_phase != "treat":
+	if throw_windup <= 0.0 and dazed_timer <= 0.0 and rescue_phase != "drag" and rescue_phase != "treat" and not busy():
 		_combat(delta, now)
+	_update_look(delta)
 	peek_rest -= delta
 	if lean_timer > 0.0:
 		lean_timer -= delta
@@ -822,6 +972,7 @@ func _end_peek() -> void:
 
 
 func _begin_peek() -> void:
+	look_t = 0.0
 	_lean_goal = _lean_choice
 	peek_stand = _stand_choice
 	_peek_h = _peek_choice_h
@@ -930,6 +1081,68 @@ func _think(now: float) -> void:
 	_choose_target(threats)
 	if target != null or suppress_pos != null or is_moving() or threats.is_empty():
 		_blind_since = now
+	if threats.is_empty():
+		_idle_life(now)
+	else:
+		if act in RESTING:
+			act = ""
+		_try_bait(now, threats)
+
+
+## Nothing going on: what a man does while he waits.
+func _idle_life(now: float) -> void:
+	rest_timer -= 0.45
+	if rest_timer > 0.0 or act != "" or is_moving() or forced_posture == Posture.PRONE or suppression > 5.0 or now - last_suppressed_time < 10.0 \
+			or reload_timer > 0.0 or rescue_phase != "" or is_mortar():
+		return
+	rest_timer = randf_range(7.0, 20.0)
+	if stamina < 0.3 and posture == Posture.STAND:
+		do_act("exhausted")
+		return
+	var w: int = int(battle.weather.preset) if battle.weather != null else 0
+	var mate = null
+	for f in battle.active_soldiers(team):
+		if f != self and f.act == "" and not f.is_moving() and f.global_position.distance_to(global_position) < 2.4 and f.state != State.PANIC:
+			mate = f
+			break
+	if role == "officer" and randf() < 0.5:
+		do_act("binoculars", randf_range(6.0, 11.0))
+	elif w >= 2 and randf() < 0.45:
+		do_act("cold_hands" if randf() < 0.5 else "cold_shiver", randf_range(5.0, 9.0))
+	elif mate != null and randf() < 0.6:
+		var to: Vector3 = mate.global_position - global_position
+		to.y = 0.0
+		if to.length() > 0.1:
+			facing = to.normalized()
+			mate.facing = -facing
+		var t := randf_range(6.0, 12.0)
+		do_act("talk_a", t)
+		mate.do_act("talk_b", t)
+	elif current_cover() != null or posture == Posture.CROUCH:
+		do_act(["sit_cover", "smoke_sit", "clean_rifle"][randi() % 3], randf_range(9.0, 18.0))
+	elif randf() < 0.4:
+		do_act("drink")
+
+
+## An old trick: the helmet on the muzzle, slowly over the edge. Whoever shoots at it shows himself.
+func _try_bait(now: float, threats: Array) -> void:
+	if act != "" or experience < 0.55 or not hidden_by_cover() or _high_cover() or peeking() or target != null or is_pinned() \
+			or now - last_suppressed_time > 12.0 or suppression > 30.0 or role == "medic" or _heavy_weapon() or randf() > 0.02:
+		return
+	do_act("helmet_bait")
+	look_t = 0.0
+	var spot := global_position + Vector3(0.0, _cover_top + 0.15, 0.0)
+	for e in battle.active_soldiers(1 - team):
+		if e.global_position.distance_to(global_position) > 130.0 or e.is_pinned() or e.is_moving() or e.reload_timer > 0.0 or e.ammo_mag <= 0 or e.role == "medic":
+			continue
+		if randf() < 0.75 - e.experience * 0.6 and battle.has_los(e.observer_eye(), spot):
+			battle.fire_shot(e, e.eye_position(), spot, e._spread())
+			e.model.on_fire()
+			e.ammo_mag -= 1
+			e.last_fired_time = now
+			battle.report_heard(team, e)
+			battle.log_event("%s falls for the helmet trick" % e.display_name)
+			break
 
 
 # ---------------------------------------------------------------- grenades
@@ -949,6 +1162,10 @@ func start_throw(point: Vector3, from_player: bool) -> bool:
 	throw_target = point
 	throw_windup = 0.9 * (1.2 - experience * 0.4)
 	throw_windup_total = throw_windup
+	look_t = 0.0
+	_throw_low = forced_posture == Posture.PRONE
+	var how := "throw_prone" if _throw_low else ("throw_cover" if current_cover() != null else "throw_stand")
+	do_act(how, throw_windup / float(SoldierActs.T[how]["cue"]))
 	var to := point - global_position
 	to.y = 0.0
 	if to.length() > 0.1:
@@ -1027,6 +1244,8 @@ func _react_to_grenade(g) -> void:
 		if to != null and global_position.distance_to(to) < 28.0:
 			var sigma := 0.8 + global_position.distance_to(to) * 0.05
 			g.rethrow(self, battle.clamp_to_map(to + Vector3(randfn(0.0, sigma), 0.0, randfn(0.0, sigma))))
+			do_act("throw_back")
+			act_t = act_secs * 0.2  # it is already leaving his hand
 			battle.stats["throwbacks"][team] += 1
 			battle.log_event("%s throws the grenade back!" % display_name)
 			return
@@ -1246,7 +1465,12 @@ func _tank_hunt() -> bool:
 	var rmax := float(gd2.get("max_throw", 12.0)) - 1.5
 	var tp: Vector3 = best.global_position
 	var d2 := global_position.distance_to(tp)
-	if d2 <= rmax and d2 >= 3.0 and battle.has_los(eye_position(), best.deck_point(), [best.get_rid()]):
+	# A steady man goes right up to a tank that stands still and lays the charge on it.
+	var lay: bool = at_item != "molotov" and experience > 0.55 and absf(best.speed) < 0.3 and not _tank_escorted(best) and d2 < rmax + 6.0
+	if lay and _charge_until < 0.0:
+		_charge_until = battle.sim_time + 9.0
+	lay = lay and battle.sim_time < _charge_until
+	if d2 <= (float(best.def["width"]) * 0.5 + 2.2 if lay else rmax) and (lay or d2 >= 3.0) and battle.has_los(eye_position(), best.deck_point(), [best.get_rid()]):
 		return _start_at_throw(best)
 	# Close in on the blind side: freeze in cover while the turret looks our way,
 	# and crawl the last stretch.
@@ -1266,7 +1490,10 @@ func _tank_hunt() -> bool:
 		if side.dot(away) < 0.0:
 			side = -side
 		var dir := (side + away - tf * 0.6).normalized()
-		var goal: Vector3 = battle.clamp_to_map(tp + dir * maxf(rmax - 4.0, 5.0))
+		var goal: Vector3 = battle.clamp_to_map(tp + dir * (float(best.def["width"]) * 0.5 + 1.3 if lay else maxf(rmax - 4.0, 5.0)))
+		if lay:
+			order_move(goal, false, false)
+			return true
 		var cp = battle.cover.find_cover(self, goal, 5.0, [tp], tp, battle)
 		if cp != null:
 			move_to_cover(cp, false)
@@ -1303,7 +1530,13 @@ func _start_at_throw(t) -> bool:
 	throw_item = at_item
 	throw_target = t.deck_point()
 	throw_windup = 1.1 * (1.2 - experience * 0.4)
+	_throw_low = false
+	var laying: bool = at_item != "molotov" and global_position.distance_to(t.global_position) < float(t.def["width"]) * 0.5 + 2.3
+	if laying:
+		throw_windup = 1.7
 	throw_windup_total = throw_windup
+	var how := "place_charge" if laying else "throw_stand"
+	do_act(how, throw_windup / float(SoldierActs.T[how]["cue"]))
 	var to: Vector3 = t.global_position - global_position
 	to.y = 0.0
 	if to.length() > 0.1:
@@ -1578,6 +1811,22 @@ func _move(delta: float) -> void:
 		_reaction_delay -= delta
 		return
 	var climbing: bool = battle.grid.is_vault(battle.grid.world_to_cell(global_position))
+	if climbing and not _boosted:
+		_boosted = true
+		# A comrade close by gives him a leg up.
+		if suppression < 15.0 and state != State.PANIC:
+			for f in battle.squad_members(team, squad_id):
+				if f != self and not f.busy() and f.target == null and f.rescue_phase == "" and f.dazed_timer <= 0.0 and f.posture != Posture.PRONE \
+						and f.global_position.distance_to(global_position) < 1.8 and not battle.grid.is_vault(battle.grid.world_to_cell(f.global_position)):
+					f.do_act("boost")
+					f.act_t = f.act_secs * 0.25
+					f.facing = (global_position - f.global_position).normalized() * Vector3(1, 0, 1)
+					break
+	elif not climbing:
+		_boosted = false
+	if busy() and not climbing:
+		_cur_vel_speed = maxf(0.0, _cur_vel_speed - SoldierMoveConfig.DECELERATION * 2.0 * delta)
+		return
 	if is_pinned() and not diving and state != State.DOWN and not climbing:
 		_cur_vel_speed = maxf(0.0, _cur_vel_speed - SoldierMoveConfig.DECELERATION * delta)
 		return  # hit the dirt; the order resumes when suppression drops
@@ -1587,6 +1836,10 @@ func _move(delta: float) -> void:
 	var dist_to_wp := to.length()
 	var is_final := (path_index >= path.size() - 1) and waypoints.is_empty()
 	var dir := to / maxf(0.0001, dist_to_wp)
+	if is_final and dist_to_wp < 1.7 and dist_to_wp > 0.7 and _cur_vel_speed > 1.7 and act == "" and pending_cover != null and state != State.DOWN \
+			and (suppression > 12.0 or battle.sim_time - last_suppressed_time < 4.0):
+		# The last steps under fire: he throws himself in behind it.
+		do_act("dive_cover" if suppression > 40.0 else "slide_cover")
 	# Strict Forward-Locked Movement (NEVER run sideways):
 	# Always turn body toward travel direction while moving; if angle > 38°, turn-in-place first!
 	if dist_to_wp > 0.05:
@@ -1625,6 +1878,24 @@ func _move(delta: float) -> void:
 
 func _snap_to_ground() -> void:
 	global_position.y = battle.terrain.h(global_position)
+	if not is_moving() or state == State.DOWN or state == State.PANIC:
+		_last_ground.clear()
+		return
+	# Down into a trench or crater, or up out of it: half a metre within a step or two.
+	_last_ground.append(global_position.y)
+	if _last_ground.size() > 14:
+		var drop: float = float(_last_ground.pop_front()) - global_position.y
+		if absf(drop) > 0.5 and act == "" and posture != Posture.PRONE and rescue_phase == "":
+			do_act("drop_in" if drop > 0.0 else "climb_high", 0.95)
+			_last_ground.clear()
+	if act == "" and battle.structures != null and int(battle.sim_time * 30.0) % 6 == squad_index % 6:
+		var b = battle.structures.building_at(global_position)
+		if b != _in_house:
+			_in_house = b
+			if b != null and b.has_interior and rescue_phase == "" and not b.has_meta("entered"):
+				b.set_meta("entered", true)  # the first man in does it with his boot
+				do_act("kick_door")
+				battle.sound.foley("bodyfall", global_position, 2.0)
 
 
 func _speed() -> float:
@@ -1719,7 +1990,7 @@ func _update_posture() -> void:
 	elif diving:
 		want = Posture.CROUCH
 	elif throw_windup > 0.0:
-		want = Posture.STAND  # you have to get up to throw: the dangerous moment
+		want = Posture.PRONE if _throw_low else Posture.STAND  # you have to get up to throw: the dangerous moment
 	elif state == State.PANIC:
 		want = Posture.STAND
 	elif lean_timer > 0.0 and peek_stand:
@@ -1731,10 +2002,14 @@ func _update_posture() -> void:
 		want = Posture.PRONE
 	elif forced_posture >= 0:
 		want = forced_posture
+	elif battle.sim_time < halt_until and not is_moving():
+		want = Posture.CROUCH
 	elif is_moving():
 		want = Posture.CROUCH if (suppression > 30.0 or move_mode == "tactical") else Posture.STAND
 	elif is_atr() and target != null:
 		want = Posture.PRONE  # down behind the bipod
+	elif _feeds_mg() != null:
+		want = Posture.PRONE
 	elif current_cover() != null:
 		want = Posture.CROUCH
 	elif suppression > 35.0:
@@ -1759,6 +2034,9 @@ func _combat(delta: float, now: float) -> void:
 			ammo_reserve -= take
 		return
 	if state == State.PANIC:
+		return
+	if _blind_left > 0:
+		_blind_shot(now)
 		return
 	if ammo_reserve > 0 and (ammo_mag <= 0 or (target == null and suppress_pos == null and ammo_mag < int(weapon["mag"]) / 2)):
 		reload_timer = float(weapon["reload"])
@@ -1796,6 +2074,8 @@ func _combat(delta: float, now: float) -> void:
 			return  # hidden: works the bolt, waits, listens
 		if is_pinned() and randf() < 0.75:
 			peek_rest = 0.8  # too scared to put his head up
+			if suppression < 95.0 and hidden_by_cover() and not _heavy_weapon() and role != "sniper" and to.length() < 70.0 and randf() < 0.3:
+				_begin_blind(aim_at)
 			return
 		_begin_peek()
 		return
@@ -1844,6 +2124,46 @@ func _combat(delta: float, now: float) -> void:
 			lean_timer = minf(lean_timer, PEEK_AFTER_S)  # shot fired: down before they answer
 	if is_pinned():
 		fire_cooldown *= 2.0
+
+
+## Only the weapon goes over the edge, or round it. He hits nothing on purpose, but it keeps heads down.
+func _begin_blind(at: Vector3) -> void:
+	_blind_at = at
+	_blind_left = mini(ammo_mag, 2 if String(weapon["type"]) == "rifle" else 6)
+	look_t = 0.0
+	if _high_cover():
+		var right := facing.cross(Vector3.UP)
+		do_act("blind_side" if _lean_choice.dot(right) >= 0.0 else "blind_side_m", 0.7 + _blind_left * maxf(float(weapon["interval"]), 0.12))
+	else:
+		do_act("blind_over", 0.7 + _blind_left * maxf(float(weapon["interval"]), 0.12))
+	fire_cooldown = 0.45
+
+
+func _blind_shot(now: float) -> void:
+	if act != "" and not act.begins_with("blind") or is_moving():
+		_blind_left = 0
+		return
+	if fire_cooldown > 0.0:
+		return
+	var from := global_position + facing * 0.3 + Vector3(0.0, _cover_top + 0.12, 0.0)
+	if _high_cover():
+		from = global_position + _lean_choice + Vector3(0.0, 0.7, 0.0)
+	battle.fire_shot(self, from, _blind_at, maxf(_spread(), 1.0) * 4.0)
+	model.on_fire()
+	ammo_mag -= 1
+	last_fired_time = now
+	_blind_left -= 1
+	fire_cooldown = float(weapon["interval"]) if _blind_left > 0 else 1.2
+
+
+## The assistant lies down beside his gunner and feeds the gun.
+func _feeds_mg():
+	if role != "assistant" or is_moving() or _cover_top > 0.0:
+		return null
+	for f in battle.squad_members(team, squad_id):
+		if f.role == "mg" and f.posture == Posture.PRONE and not f.is_moving() and f.global_position.distance_to(global_position) < 2.6:
+			return f
+	return null
 
 
 # ---------------------------------------------------------------- light mortar
@@ -1941,6 +2261,8 @@ func _mortar_combat(delta: float) -> void:
 		ammo_reserve -= 1
 	last_fired_time = battle.sim_time
 	fire_cooldown = float(weapon["interval"]) * randf_range(0.9, 1.3) * (1.5 if is_pinned() else 1.0)
+	do_act("tube_load")
+	act_t = act_secs * 0.38  # the round is already at the mouth of the tube
 	if mortar_mission != null:
 		mortar_rounds_left -= 1
 		if mortar_rounds_left <= 0:
@@ -2168,6 +2490,14 @@ func _update_visuals() -> void:
 		return
 	var lift: float = battle.grid.vault_lift(global_position)
 	pivot.position = lean + Vector3(0.0, lift, 0.0)
+	if act_from != Vector3.ZERO and act != "":
+		pivot.visible = act_t >= 0.0 and (seen or team == battle.player_team)  # still inside, waiting for his turn at the hatch
+		pivot.position += act_from * (1.0 - smoothstep(0.35, 0.75, act_t / maxf(act_secs, 0.01)))
+	elif act_from != Vector3.ZERO:
+		act_from = Vector3.ZERO
+		pivot.visible = seen or team == battle.player_team
+	if state == State.DOWN and rescuer != null and is_instance_valid(rescuer) and rescuer.carrying and rescuer.rescue_phase == "drag":
+		pivot.position.y += 0.93 * WorldMetrics.SOLDIER_SCALE / 0.7
 	var dt := get_physics_process_delta_time()
 	if dt > 0.0:
 		var mv := global_position - _last_pos
@@ -2247,11 +2577,14 @@ func _model_pose() -> Dictionary:
 			p["gun"] = "slung"
 	if role == "officer" and speech_timer > 0.0:
 		p["calling"] = true
+	_act_pose(p, moving)
 	if state == State.SURRENDERED:
 		p["pose"] = "surrender"
 	elif state == State.DOWN:
 		var dragged: bool = rescuer != null and is_instance_valid(rescuer) and rescuer.rescue_phase == "drag"
-		p["pose"] = "dragged" if dragged else ("crawl" if moving else "down")
+		p["pose"] = ("carried" if rescuer.carrying else "dragged") if dragged else ("crawl" if moving else "down")
+		if dragged:
+			p.erase("act")
 	elif throw_windup > 0.0:
 		p["pose"] = "throw"
 		p["throw_t"] = clampf(1.0 - throw_windup / maxf(throw_windup_total, 0.01), 0.0, 1.0)
@@ -2268,6 +2601,63 @@ func _model_pose() -> Dictionary:
 	if p.has("pose_hint") and p["pose"] in ["stand", "crouch"]:
 		p["pose"] = p["pose_hint"]
 	return p
+
+
+## Which captured act the body plays: one he started himself, or the one that goes with his state.
+func _act_pose(p: Dictionary, moving: bool) -> void:
+	p["edge"] = _cover_top
+	if act != "":
+		p["act"] = act
+		p["act_t"] = act_t / act_secs if act_secs > 0.0 and act not in RESTING and not act.begins_with("blind") else -1.0
+		if act.begins_with("blind"):
+			p["act_t"] = -1.0
+			if act == "blind_side":
+				p["side"] = 1.0
+			elif act == "blind_side_m":
+				p["side"] = -1.0
+				p["act"] = "blind_side"
+			if act != "blind_over":
+				p["edge"] = 0.55
+		return
+	if state == State.DOWN:
+		p["act"] = "crawl_hurt" if moving else "lie_hurt"
+	elif state == State.SURRENDERED:
+		p["act"] = "give_up"
+		p["act_t"] = minf(1.0, _surrender_t / ClipLibrary.secs("give_up"))
+	elif dazed_timer > 0.0:
+		p["act"] = "dazed"
+		p["act_t"] = clampf(1.0 - dazed_timer / _dazed_len, 0.0, 1.0)
+	elif rescue_phase == "treat":
+		p["act"] = "bandage"
+	elif rescue_phase == "drag":
+		p["act"] = "carry_sack" if carrying else "drag_backward"
+	elif state == State.PANIC or throw_windup > 0.0:
+		return
+	elif reload_timer > 0.0 and not is_mortar() and String(weapon.get("type", "")) != "mg":
+		var bolt: bool = String(weapon.get("type", "")) in ["rifle", "atr"]
+		if posture == Posture.PRONE:
+			p["act"] = "reload_prone"
+		elif not bolt or moving:
+			p["act"] = "reload_mag"
+		else:
+			p["act"] = "reload_bolt" if posture == Posture.CROUCH else "reload_stand"
+		p["act_t"] = p["reload_t"]
+	elif look_t > 0.0 and hidden_by_cover():
+		var k := 1.0 - look_t / look_len
+		p["act_t"] = k
+		if _high_cover():
+			p["act"] = "peek_side" if _look_side.dot(facing.cross(Vector3.UP)) >= 0.0 else "peek_side_m"
+		else:
+			p["act"] = "peek_quick" if look_quick else "peek_over"
+			p["rise"] = clampf((_cover_top - 0.54) / 0.27, 0.0, 1.0) * smoothstep(0.0, 0.2, k) * (1.0 - smoothstep(0.8, 1.0, k))
+			p.erase("hidden")
+	elif hidden_by_cover() and not peeking():
+		if is_pinned():
+			p["act"] = "hunker"
+		elif _high_cover():
+			p["act"] = "wall_hug"
+	elif not moving and posture == Posture.PRONE and role == "assistant" and _feeds_mg() != null:
+		p["act"] = "feed_belt"
 
 
 ## Mud on boots and knees, wet in the rain, breath in the cold damp air.

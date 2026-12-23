@@ -145,6 +145,23 @@ var _clip_shot_t := 0.0
 var _clip_level := "stand"
 var _clip_vaulting := false
 var _clip_nervous := false
+## An act (soldier_acts.gd) over the legs: which one, how far in, and how strongly it shows.
+var _act_over := ""
+var _act_f := 0.0
+var _act_w := 0.0
+var _act_d := 0.0  # ground covered, for the acts that move
+var _act_whole := {}  # the act that has the whole body, or empty
+var _ik_w := [1.0, 1.0]  # how much each hand holds on to the weapon
+var _prop: MeshInstance3D
+var _prop_kind := ""
+var _prop_side := 1
+## A captured death: played on his feet, the physics take over before he is down.
+var _dying := ""
+var _dying_t := 0.0
+var _dying_start := 0.0
+var _dying_v := Vector3.ZERO
+var _dying_from: Array = []
+static var _props := {}
 static var _shared_anim_cfg: SoldierAnimConfig
 
 
@@ -326,6 +343,8 @@ func shout(t := 1.2) -> void:
 func fall(region: String, dir_world: Vector3, blast: float, dead: bool, body_vel := Vector3.ZERO) -> void:
 	if height_fn.is_null():
 		return
+	if dead and _begin_dying(region, dir_world, blast, body_vel):
+		return
 	var pts := _joint_points_world()
 	rd = Ragdoll.new()
 	rd.setup(pts, body_vel, height_fn)
@@ -373,6 +392,65 @@ func fall(region: String, dir_world: Vector3, blast: float, dead: bool, body_vel
 			_drop_gun()
 
 
+## A man shot on his feet does not turn to jelly at once. He plays a captured fall that suits the
+## hit, and the physics take the body over on the way down. Blasts and head shots are physics only.
+func _begin_dying(region: String, dir_world: Vector3, blast: float, body_vel: Vector3) -> bool:
+	if _dying != "" or not use_clips or blast > 0.05 or region in ["head", "none"] or lod > 1 or _rd_w > 0.0:
+		return false
+	if _last_pose not in ["stand", "crouch", "kneel"] or _clip_out.is_empty() or not is_inside_tree() or _rng.randf() < 0.2:
+		return false
+	var d := _to_model_dir(dir_world)
+	if body_vel.length() > 1.4:
+		_dying = "fall_run" if d.z < 0.3 or _rng.randf() < 0.5 else "fall_spin"
+	elif region in ["leg_l", "leg_r"] or d.z < -0.2:
+		_dying = "fall_knees"
+	else:
+		_dying = "fall_back" if _rng.randf() < 0.65 else "fall_knees"
+	_dying_t = 0.0
+	if _last_pose != "stand":
+		# Already low: he joins the fall half-way down.
+		_dying = "fall_back" if d.z > 0.2 and _rng.randf() < 0.6 else "fall_knees"
+		_dying_t = 0.5 if _dying == "fall_back" else 0.42
+	_dying_start = _dying_t
+	_dying_v = body_vel
+	_dying_from = _clip_out.duplicate()
+	_clip_from_pel = _clip_out_pel
+	_rd_dead = true
+	_jaw = 1.0
+	if _prop != null:
+		_prop.visible = false
+	set_physics_process(true)
+	return true
+
+
+func _step_dying(dt: float) -> void:
+	var m := ClipLibrary.move(_dying)
+	_dying_t += dt / float(m["secs"])
+	_dying_v *= exp(-dt * 2.6)
+	global_position += _dying_v * dt
+	global_position.y = lerpf(global_position.y, float(height_fn.call(global_position.x, global_position.z)), 1.0 - exp(-dt * 12.0))
+	_clip_write(m, clampf(_dying_t, 0.0, 1.0) * (int(m["frames"]) - 1), false, 1.0, true, false)
+	var e := smoothstep(0.0, 0.18, _dying_t - _dying_start)
+	if e < 1.0:
+		for i in range(1, NMAIN):
+			_q[i] = (_dying_from[i] as Quaternion).slerp(_q[i], e)
+		_pelvis_cur = _clip_from_pel.lerp(_pelvis_cur, e)
+	_q[JAW] = Quaternion(Vector3.RIGHT, -0.3)
+	_fk(0, NMAIN)
+	for i in range(NMAIN):
+		skel.set_bone_pose_rotation(i, _q[i])
+	skel.set_bone_pose_position(PELVIS, _pelvis_cur)
+	if gun_mi != null and gun_mi.visible:
+		_gun_mode = "trail"
+		_place_gun(dt, {}, false)
+		if _dying_t - _dying_start > 0.25:
+			_drop_gun()
+	if _dying_t >= 1.0:
+		var v := _dying_v + Vector3.DOWN * 0.8
+		fall("none", global_transform.basis.z, 0.0, true, v)
+		_dying = ""
+
+
 ## The man is dragged or rises: blend from the ragdoll back to animation.
 func recover_from_fall() -> void:
 	if rd != null and not _rd_dead:
@@ -418,7 +496,11 @@ func _drop_gun() -> void:
 		var gy: float = height_fn.call(p.x, p.z) + 0.032
 		var b := Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3.FORWARD, PI * 0.5 * (1.0 if _rng.randf() < 0.5 else -1.0))
 		b = b.scaled(Vector3.ONE * _height_scale)
-		dropped.global_transform = Transform3D(b, Vector3(p.x, gy, p.z))
+		# It falls out of his hands; it does not jump to the ground.
+		var land := Transform3D(b, Vector3(p.x, gy, p.z))
+		dropped.global_transform = xf
+		var tw := dropped.create_tween()
+		tw.tween_property(dropped, "global_transform", land, 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		dropped.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if DisplayServer.get_name() != "headless" and dropped.material_override != null:
 			dropped.set_instance_shader_parameter("dark", 0.15)
@@ -490,7 +572,9 @@ func _choose_lod() -> int:
 
 ## The dead keep falling on their own (the soldier no longer animates them).
 func _physics_process(delta: float) -> void:
-	if rd != null and _rd_dead:
+	if _dying != "":
+		_step_dying(delta)
+	elif rd != null and _rd_dead:
 		_step_ragdoll(delta, {})
 	else:
 		set_physics_process(false)
@@ -509,8 +593,8 @@ func _step_ragdoll(dt: float, p: Dictionary) -> void:
 		if fx != null and rd.t < 2.0:
 			fx.dust_puff(rd.p[Ragdoll.PELVIS], 0.6)
 	_from_ragdoll()
-	if _rd_recover >= 0.0:
-		_rd_recover -= dt
+	if _rd_recover >= 0.0 or _rd_w < 1.0:
+		_rd_recover = maxf(_rd_recover - dt, -0.5)
 		if _rd_recover < 0.0:
 			_rd_w = maxf(0.0, _rd_w - dt / 0.6)
 			if _rd_w <= 0.0:
@@ -649,6 +733,23 @@ func _pose(p: Dictionary, dt: float) -> void:
 			_ps(FA_L, 0.4)
 			_ps(UA_R, 0.6, 0.0, 0.3)
 			_ps(FA_R, 1.6)
+			g = "none"
+		"carried":
+			# Face down over the other man's shoulders, limp.
+			_pelvis_tgt = Vector3(0.0, 0.2, 0.1)
+			_ps(PELVIS, -PI / 2.0)
+			_ps(SPINE, -0.4)
+			_ps(CHEST, -0.35)
+			_ps(NECK, -0.4)
+			_ps(HEAD, -0.3, sin(_t * 5.0) * 0.08)
+			_ps(UA_L, 1.7 + sin(_t * 5.0) * 0.1, 0.0, -0.1)
+			_ps(UA_R, 1.8 + sin(_t * 5.0 + 1.0) * 0.1, 0.0, 0.1)
+			_ps(FA_L, 0.25)
+			_ps(FA_R, 0.35)
+			_ps(TH_L, 0.75)
+			_ps(TH_R, 0.9)
+			_ps(SH_L, -0.45)
+			_ps(SH_R, -0.6)
 			g = "none"
 		"dragged":
 			_pelvis_tgt = Vector3(0.0, 0.12, -0.15)
@@ -841,7 +942,7 @@ func _pose(p: Dictionary, dt: float) -> void:
 	_jaw = maxf(mouth, _jaw - dt * 1.5)
 	_ps(JAW, -_jaw * 0.35)
 	# Fingers: a grip on the weapon, or relaxed
-	if g in ["aim", "carry", "low"] and pose not in ["down", "surrender", "dragged"]:
+	if g in ["aim", "carry", "low"] and pose not in ["down", "surrender", "dragged", "carried"]:
 		_grip = [maxf(_grip[0], 1.15), maxf(_grip[1], 1.2)]
 
 
@@ -1021,7 +1122,7 @@ func _down_pose(p: Dictionary, wound: String) -> void:
 func _weapon_pose(pose: String, g: String, p: Dictionary, dt: float, reload_t: float, fear: float, low_morale: float) -> void:
 	var type := String(gun_def.get("type", "rifle"))
 	_gun_mode = g
-	if reload_t >= 0.0 and g != "none" and pose not in ["down", "surrender", "drag", "treat", "dragged"]:
+	if reload_t >= 0.0 and g != "none" and pose not in ["down", "surrender", "drag", "treat", "dragged", "carried"]:
 		_gun_mode = "reload"
 	if g == "aim":
 		if pose in ["prone", "crawl"]:
@@ -1122,11 +1223,14 @@ func _blend(dt: float, p: Dictionary) -> void:
 func _finish(dt: float, p: Dictionary, first: bool) -> void:
 	for i in range(NB):
 		_q[i] = Quaternion.from_euler(_cur[i])
+	_ik_w = [1.0, 1.0]
+	if not use_clips and _prop_kind != "":
+		_show_prop({}, 0.0)
 	if use_clips and not first and not _rd_dead:
 		_clip_layer(dt, p)
 	# Apply continuous additive micro-life, spring-damped hierarchical Look-At & locomotion lean
 	# BEFORE _fk / _place_gun / _arm_ik so two-hand weapon IK and foot IK remain 100% locked.
-	if _fluid_anim != null and not first and _rd_w < 0.05:
+	if _fluid_anim != null and not first and _rd_w < 0.05 and _act_whole.is_empty():
 		var vel := Vector3(0.0, 0.0, -float(p.get("speed", 0.0)))
 		var is_cr := String(p.get("pose", "stand")) in ["crouch", "kneel"]
 		var add := _fluid_anim.tick_ingame_layer(dt, vel, _look_yaw, float(p.get("aim_pitch", 0.0)), is_cr, _cam_pos)
@@ -1153,11 +1257,13 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 	_fk(0, NMAIN)
 	var cam_d := global_position.distance_to(_cam_pos) if _cam != null else 999.0
 	if _rd_w < 0.05 and not _rd_dead:
-		if lod == 0 and cam_d < WorldMetrics.SOLDIER_IK_MAX_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"]:
+		if lod == 0 and cam_d < WorldMetrics.SOLDIER_IK_MAX_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"] and (_act_whole.is_empty() or _pelvis_cur.y > 0.75):
 			_foot_ik()
 		_place_gun(dt, p, first)
 		if cam_d < WorldMetrics.SOLDIER_IK_MAX_DIST:
 			_arm_ik()
+		if _prop_kind != "":
+			_place_prop(_prop_side)
 		_fingers(dt)
 	else:
 		# Freeze/disable upper-body IK & aim layers during death/ragdoll to prevent mesh stretching
@@ -1231,6 +1337,15 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 	var going: bool = _speed_s > 0.3
 	_rise = move_toward(_rise, float(p.get("rise", 0.0)), dt * 3.6)
 	_clip_pick_shot(pose, going, p)
+	var act: String = p.get("act", "")
+	var info: Dictionary = SoldierActs.T.get(act, {})
+	if String(info.get("part", "all")) != "all" and info.has("legs"):
+		_act_whole = SoldierActs.T[info["legs"]]
+	else:
+		_act_whole = info if info.get("part", "") == "all" else {}
+	if not _act_whole.is_empty():
+		_clip_shot = ""
+	_act_d += _speed_s * dt / _height_scale
 	if _clip_shot != "":
 		_clip_shot_t += dt / float(ClipLibrary.move(_clip_shot)["secs"])
 		# On his feet and already moving off: hand over to the steps.
@@ -1240,7 +1355,9 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 	var loops: Array = []
 	var hold := ""
 	var legs_only := false
-	if _clip_shot != "":
+	if not _act_whole.is_empty():
+		src = "act:" + String(info.get("legs", act))
+	elif _clip_shot != "":
 		src = _clip_shot
 	elif going:
 		loops = _clip_loops(pose, _speed_s, p)
@@ -1270,10 +1387,14 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 			_clip_from[i] = _clip_out[i]
 		_clip_from_pel = _clip_out_pel
 		_clip_fade = 0.0
-		_clip_fade_len = 0.14 if _clip_shot != "" else (0.2 if going else 0.32)
+		_clip_fade_len = 0.14 if _clip_shot != "" else (0.2 if going or not _act_whole.is_empty() else 0.32)
 	if src != "":
 		var smooth := lod < 2
-		if _clip_shot != "":
+		if not _act_whole.is_empty():
+			var am := ClipLibrary.move(src.trim_prefix("act:"))
+			_clip_write(am, _act_frame(am, -1.0 if info.has("legs") else float(p.get("act_t", -1.0))), am["cyclic"], 1.0, smooth, false)
+			_act_gun(_act_whole, 1.0)
+		elif _clip_shot != "":
 			var m := ClipLibrary.move(_clip_shot)
 			_clip_write(m, _clip_shot_t * (int(m["frames"]) - 1), false, 1.0, smooth, false)
 			if (_clip_shot in CLIP_FLAT or _clip_shot == "vault") and _clip_shot_t < 0.85 and _gun_mode in ["aim", "carry", "prone_aim", "prone_carry", "reload"]:
@@ -1293,7 +1414,8 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 			_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(_accel_lean * 0.6, 0.0, _bank_lean * 0.6))
 			if loops[0] == "panic":
 				_ik_arms = [false, false]  # the clip already holds the helmet
-		_clip_keep_arms(p)
+		if _act_whole.is_empty():
+			_clip_keep_arms(p)
 		if _hit_t > 0.0 and _hit_region.begins_with("leg"):
 			var k := sin(clampf(_hit_t / 0.55, 0.0, 1.0) * PI)
 			var th := TH_L if _hit_region == "leg_l" else TH_R
@@ -1309,6 +1431,138 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 	for i in range(NMAIN):
 		_clip_out[i] = _q[i]
 	_clip_out_pel = _pelvis_cur
+	_act_layer(dt, p, act if info.get("part", "all") != "all" else "")
+	_show_prop(info, float(p.get("act_t", 0.0)))
+
+
+## Which frame of an act to show: t is 0..1, or below 0 for something that goes on and on.
+func _act_frame(m: Dictionary, t: float) -> float:
+	var n: int = m["frames"]
+	if t >= 0.0:
+		return clampf(t, 0.0, 1.0) * (n - 1)
+	if float(m["stride"]) > 0.0 and _speed_s > 0.1:
+		return fposmod(_act_d / float(m["stride"]), 1.0) * n
+	var f := (_t + float(_seed % 13)) * float(m["fps"])
+	return fposmod(f, n) if m["cyclic"] else pingpong(f, n - 1)
+
+
+## Where an act wants the weapon, and which hands stay on it.
+func _act_gun(info: Dictionary, w: float) -> void:
+	var g: String = info["gun"]
+	if g == "keep":
+		return
+	_gun_mode = g
+	var held: bool = g in ["low", "reload", "blind"]
+	_ik_arms = [held, held]
+	for side in info.get("free", []):
+		_ik_arms[side] = false
+	if held and w < 1.0:
+		_ik_w = [w, w]
+
+
+## The acts of arms and head: laid over the legs and body of the moment, fading in and out.
+func _act_layer(dt: float, p: Dictionary, over: String) -> void:
+	if over != _act_over and _act_w < 0.05:
+		_act_over = over
+	_act_w = move_toward(_act_w, 1.0 if over != "" and over == _act_over else 0.0, dt * 4.5)
+	if _act_over == "" or _act_w <= 0.0:
+		return
+	var info: Dictionary = SoldierActs.T[_act_over]
+	var m := ClipLibrary.move(_act_over)
+	if over == _act_over:
+		_act_f = _act_frame(m, float(p.get("act_t", -1.0)))
+	var a := int(_act_f)
+	var b := mini(a + 1, int(m["frames"]) - 1)
+	var qa: Array = m["q"][mini(a, b)]
+	var qb: Array = m["q"][b]
+	var w := _act_w * _act_w * (3.0 - 2.0 * _act_w)
+	var one_arm: bool = info["part"] == "arm_l"
+	for i in [SPINE, CHEST, NECK, HEAD, UA_L, FA_L, HA_L] if one_arm else [SPINE, CHEST, NECK, HEAD, UA_L, FA_L, HA_L, UA_R, FA_R, HA_R]:
+		var share := w * (0.5 if one_arm and i in [SPINE, CHEST] else 1.0)
+		_q[i] = (_q[i] as Quaternion).slerp((qa[i] as Quaternion).slerp(qb[i], _act_f - a), share)
+	_ik_w = [1.0 - w, 1.0 if one_arm else 1.0 - w]
+	if w > 0.4 and not one_arm:
+		_act_gun(info, w)
+	elif one_arm and _gun_mode == "aim":
+		_gun_mode = "low"
+
+
+## Something small in his hand: the grenade before it flies, binoculars, a cigarette.
+func _show_prop(info: Dictionary, t: float) -> void:
+	var pr: Array = info.get("prop", [])
+	var kind: String = pr[0] if not pr.is_empty() and lod < 2 and t <= float(pr[2]) else ""
+	if kind != _prop_kind:
+		_prop_kind = kind
+		_prop_side = int(pr[1]) if kind != "" else 1
+		if kind != "" and _prop == null:
+			_prop = MeshInstance3D.new()
+			add_child(_prop)
+		if _prop != null:
+			_prop.visible = kind != ""
+			if kind != "":
+				_prop.mesh = _prop_mesh(kind)
+
+
+func _place_prop(side: int) -> void:
+	var r := (_glob[HA_R] as Transform3D)
+	var l := (_glob[HA_L] as Transform3D)
+	if side == 2 and _prop_kind == "helmet":
+		_prop.transform = _gun_xf * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, 0.0, -float(gun_def.get("muzzle", 0.75)) - 0.02))
+	elif side == 2:
+		# In front of the eyes when it is up there, otherwise between the hands.
+		var mid := (r * Vector3(0, -0.07, 0) + l * Vector3(0, -0.07, 0)) * 0.5
+		var hb := (_glob[HEAD] as Transform3D)
+		var eyes := hb * Vector3(0.0, 0.1, -0.15)
+		_prop.transform = Transform3D(hb.basis, eyes if mid.distance_to(eyes) < 0.2 else mid)
+	else:
+		var h := r if side == 1 else l
+		_prop.transform = h * Transform3D(Basis(), Vector3(0.0, -0.09, -0.02))
+
+
+static func _prop_mesh(kind: String) -> Mesh:
+	if _props.has(kind):
+		return _props[kind]
+	# [shape, size or [radius, height], place, colour]
+	var parts := {
+		"grenade": [["cyl", [0.012, 0.2], Vector3(0, 0.02, 0), Color(0.45, 0.33, 0.2)], ["cyl", [0.032, 0.09], Vector3(0, -0.11, 0), Color(0.2, 0.22, 0.18)]],
+		"satchel": [["box", Vector3(0.24, 0.16, 0.1), Vector3(0, -0.06, 0), Color(0.33, 0.29, 0.2)]],
+		"shell": [["cyl", [0.025, 0.16], Vector3(0, -0.04, 0), Color(0.24, 0.25, 0.2)]],
+		"bandage": [["cyl", [0.03, 0.06], Vector3.ZERO, Color(0.85, 0.83, 0.76)]],
+		"canteen": [["cyl", [0.05, 0.15], Vector3(0, 0.0, 0), Color(0.3, 0.27, 0.2)]],
+		"cigarette": [["cyl", [0.005, 0.08], Vector3(0.0, 0.0, -0.03), Color(0.88, 0.85, 0.78)]],
+		"binoculars": [["cyl2", [0.026, 0.11], Vector3(-0.034, 0, 0), Color(0.06, 0.06, 0.06)], ["cyl2", [0.026, 0.11], Vector3(0.034, 0, 0), Color(0.06, 0.06, 0.06)], ["box", Vector3(0.05, 0.02, 0.05), Vector3.ZERO, Color(0.09, 0.09, 0.08)]],
+		"helmet": [["dome", [0.14, 0.17], Vector3.ZERO, Color(0.24, 0.27, 0.23)]],
+	}
+	var out := ArrayMesh.new()
+	for s in parts[kind]:
+		var pm: PrimitiveMesh
+		var b := Basis()
+		if s[0] == "box":
+			pm = BoxMesh.new()
+			pm.size = s[1]
+		elif s[0] == "dome":
+			pm = SphereMesh.new()
+			pm.radius = s[1][0]
+			pm.height = s[1][1]
+			pm.is_hemisphere = true
+		else:
+			pm = CylinderMesh.new()
+			pm.top_radius = s[1][0]
+			pm.bottom_radius = s[1][0]
+			pm.height = s[1][1]
+			pm.radial_segments = 10
+			if s[0] == "cyl2":
+				b = Basis(Vector3.RIGHT, PI * 0.5)
+		var st := SurfaceTool.new()
+		st.append_from(pm, 0, Transform3D(b, s[2]))
+		var mt := StandardMaterial3D.new()
+		mt.albedo_color = s[3]
+		mt.roughness = 0.8
+		mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+		st.set_material(mt)
+		st.commit(out)
+	_props[kind] = out
+	return out
 
 
 ## Starts the movement between two levels (standing, kneeling, flat) or over an obstacle.
@@ -1447,10 +1701,29 @@ func _place_gun(dt: float, p: Dictionary, first: bool) -> void:
 					vis = false  # holstered
 			else:
 				tgt = Transform3D(Basis.looking_at(Vector3(-0.15, 1.0, 0.3).normalized(), Vector3(0, 0, 1)), ch * Vector3(0.12, 0.05, 0.16))
+		"hands", "trail", "blind", "port", "bait":
+			var rp := (_glob[HA_R] as Transform3D) * Vector3(0.0, -0.08, 0.0)
+			var lp := (_glob[HA_L] as Transform3D) * Vector3(0.0, -0.08, 0.0)
+			var along := Vector3(-0.12, -0.12, -1.0)
+			if mode == "hands" and rp.distance_to(lp) > 0.12:
+				along = lp - rp
+			elif mode == "port":
+				along = Vector3(-0.35, 1.0, -0.12)  # upright against his chest
+			elif mode == "bait":
+				along = Vector3(-0.1, 1.0, -0.45)
+				rp = rp.lerp(lp, 0.3)
+			along = along.normalized()
+			var hold := Vector3(0.0, -0.035, 0.03 if mode == "hands" else -0.16)
+			tgt.basis = Basis.looking_at(along, Vector3.UP if absf(along.y) < 0.95 else Vector3.BACK)
+			tgt.origin = rp - tgt.basis * hold
+			if mode == "blind":
+				# Laid over the edge without looking.
+				var mid := (rp + lp) * 0.5
+				tgt = Transform3D(level * Basis(Vector3.UP, sin(_t * 5.0) * 0.05), Vector3(mid.x + 0.55 * float(p.get("side", 0.0)), float(p.get("edge", mid.y)) / _height_scale + 0.09, minf(mid.z, -0.25)))
 		_:
 			vis = false
 	# The reload moves the hands; the rifle comes off the shoulder for it
-	if _recoil > 0.0 and mode in ["aim", "prone_aim"]:
+	if _recoil > 0.0 and mode in ["aim", "prone_aim", "blind"]:
 		var r := _recoil * _recoil
 		var kick := 0.05 if type == "rifle" else (0.09 if type == "atr" else 0.025)
 		tgt.origin += tgt.basis * Vector3(0.0, 0.004 * r, kick * r)
@@ -1466,7 +1739,7 @@ func _place_gun(dt: float, p: Dictionary, first: bool) -> void:
 		gun_mi.visible = vis and _gun_vis
 		gun_mi.transform = _gun_xf
 	# Hand targets on the weapon
-	if vis and mode in ["aim", "carry", "low", "prone_aim", "prone_carry", "reload"]:
+	if vis and mode in ["aim", "carry", "low", "prone_aim", "prone_carry", "reload", "blind"]:
 		var lh: Vector3 = gun_def.get("lh", Vector3(0, -0.02, -0.32))
 		var rh := Vector3(0.0, -0.035, 0.03)
 		_hand_tgt = [_gun_xf * lh, _gun_xf * rh]
@@ -1545,8 +1818,16 @@ func _arm_ik() -> void:
 		var pole := (ch * Vector3(sx * 0.7, -0.8, 0.35)).normalized()
 		if side == 1 and _throw_t >= 0.25:
 			pole = (ch * Vector3(1.0, -0.15, 0.25)).normalized()  # elbow out and up for the throw
+		var w: float = _ik_w[side]
+		if w < 0.02:
+			continue
+		var free := [_q[ua], _q[fa], _q[ha]]
 		var res := _two_bone(sh, _hand_tgt[side], UPPER_ARM, FOREARM, pole, false)
 		_set_ik(ua, fa, ha, res[0], res[1], false)
+		if w < 0.98:
+			for i in range(3):
+				_q[ua + i] = (free[i] as Quaternion).slerp(_q[ua + i], w)
+			_fk(ua, ua + 3)
 
 
 ## Feet stay planted on uneven ground, slopes & craters with terrain-normal sole alignment.

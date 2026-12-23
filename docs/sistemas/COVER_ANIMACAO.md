@@ -156,3 +156,30 @@ Pedido: jogo muito rico em animação capturada, para vários cenários, o mais 
 - Armas: granadas, tiro às cegas, caçar tanque, tripulação.
 - Descanso: vigiar, cuidar das coisas, conversar, clima.
 - Tanques: hoje o comandante fora da escotilha faz parte do modelo. Rever todos: tirar do modelo e usar um tripulante animado.
+
+## Animações: como funciona
+
+- `scripts/units/soldier_acts.gd`: tabela do que um soldado pode fazer além de andar e atirar. Para cada movimento: corpo todo, da cintura para cima ou só o braço esquerdo; onde fica a arma; que objeto tem na mão; em que momento o objeto sai.
+- `soldier.gd`: `do_act(nome, segundos)` começa um movimento. `_act_pose` escolhe o que combina com o estado (ferido, atordoado, recarregando, espiando, preso no cover). `BUSY` são os que impedem de atirar e andar.
+- `soldier_model.gd`: `_clip_layer` toca os de corpo todo, `_act_layer` sobrepõe os de braço e cintura, `_place_gun` põe a arma, `_begin_dying` toca a queda capturada antes da física.
+- `main.gd`: `signal_group` faz o líder sinalizar; `after_signal` solta a ordem 0,45 s depois, para todos juntos. Líder sob fogo ou grupo com menos de 3: a ordem sai na hora.
+- Ver um movimento: Modo Dev, bloco ANIMATION; ou `G --path . -s tools/act_gallery.gd -- saida.png peek_over,hunker 60`.
+
+### Espiar e enxergar
+
+- Escondido atrás de cover e parado, o olho do soldado fica abaixo da borda: ele não enxerga por cima.
+- De tempos em tempos põe a cabeça para fora (`look_t`): 1,3 a 2,1 s, ou 0,75 s sob fogo. Nesse tempo enxerga, e a cabeça pode ser atingida. Preso pelo fogo, não espia.
+- Muro alto: espia pela lateral, se houver lateral livre.
+- O lado inteiro lembra de um inimigo visto por 2,5 s (`SIGHT_MEMORY`), senão o duelo de espiar e atirar não funciona.
+
+### Incluir um movimento novo
+
+1. Vídeo em mp4, de corpo inteiro, câmera parada. Ligar o ComfyUI e rodar `python tools/video_to_mocap.py PASTA` (uns 30 s por vídeo de 6 s na RTX 4050).
+2. Pôr em `ACTS` no `tools/retarget_clips.py` o trecho (primeiro e último quadro) e rodar o script. Ele grava `data/anim_moves.json`.
+3. Pôr o nome em `soldier_acts.gd` e conferir na galeria.
+
+### Origem e licença
+
+- Os movimentos com nome em inglês comum vêm de vídeos gerados pelo usuário no Google Flow e capturados no PC dele com SAM 3D Body.
+- Os que têm código `NN_NN` vêm do CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), na conversão BVH de Bruce Hahne. Uso livre, inclusive comercial; pede-se o crédito: "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
+- Os arquivos brutos ficam só no PC (`assets/animations/sam3d_raw` e `cmu_raw`, fora do git). O jogo usa apenas os JSON de `data/`.

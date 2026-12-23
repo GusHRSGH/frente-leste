@@ -35,6 +35,11 @@ O README.md (em português) descreve o jogo para o jogador: controles, mecânica
 
 Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.md`. Ler antes de mexer em cover, tiro ou animação.
 
+- Animações capturadas: `tools/video_to_mocap.py` (vídeo → captura, precisa do ComfyUI ligado), `tools/retarget_clips.py` (captura → `data/anim_moves.json`), `scripts/units/soldier_acts.gd` (o que cada movimento faz). Conferir com `tools/act_gallery.gd`.
+- Soldado escondido no cover não enxerga por cima; ele espia de tempos em tempos.
+- Ordem do jogador para 3 ou mais soldados sai 0,45 s depois do sinal do líder (`after_signal`).
+- O comandante do tanque é um `SoldierModel` em `tank_model.gd`, não faz parte do modelo do tanque.
+
 ## Onde paramos (18/dez/2026) e próximos passos
 
 Último commit: `d4ac1ec` (soldado alemão realista). **Entrega concluída.**

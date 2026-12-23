@@ -15,6 +15,7 @@ import numpy as np
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 RAW = os.path.join(ROOT, "assets", "animations", "sam3d_raw")
+CMU = os.path.join(ROOT, "assets", "animations", "cmu_raw")
 OUT = os.path.join(ROOT, "data", "anim_clips.json")
 OUT_MOVES = os.path.join(ROOT, "data", "anim_moves.json")
 
@@ -22,9 +23,11 @@ OUT_MOVES = os.path.join(ROOT, "data", "anim_moves.json")
 # One stride cycle each: clip, frames to search for the best seam, cycle length limits (frames).
 LOOPS = {
     "walk": ("864640f8", 20, 118, 28, 38), "walk_heavy": ("01e029b3", 10, 95, 30, 42), "run": ("9ea00f4d", 10, 95, 22, 32),
-    "sprint": ("a0a1df64", 30, 95, 20, 30), "crouch_walk": ("25ae7ece", 24, 95, 18, 30), "crawl": ("4a498fcd", 5, 95, 40, 60),
+    "sprint": ("a0a1df64", 30, 95, 20, 30), "crouch_walk": ("25ae7ece", 24, 95, 18, 30), "crawl": ("low_crawl", 6, 143, 24, 70),
     "limp": ("d9f67f6c", 5, 95, 30, 44), "panic": ("385a32ad", 5, 95, 13, 20),
 }
+# Metres per cycle where the arms do the pulling, so that the legs do not tell.
+STRIDE = {"crawl": .65}
 # Standing or kneeling still: played back and forth. clip, first and last frame.
 HOLDS = {
     "idle_a": ("fdc83a15", 0, 95), "idle_b": ("e682b18e", 0, 95), "idle_c": ("119cfc18", 0, 95), "idle_d": ("db4ebbcb", 0, 95),
@@ -35,7 +38,59 @@ HOLDS = {
 SHOTS = {
     "stand_kneel": ("2864407d", 8, 32, .5), "kneel_stand": ("a8eb2043", 38, 64, .5), "stand_prone": ("2dbd494d", 28, 60, .85),
     "run_prone": ("bb230489", 54, 95, .95), "kneel_prone": ("0d8ac28e", 32, 60, .7), "prone_kneel": ("0b36fb12", 46, 76, .8),
-    "prone_stand": ("9f4dec53", 34, 80, 1.1), "vault": ("7ac450ce", 26, 82, 1.0),
+    "prone_stand": ("9f4dec53", 34, 80, 1.1), "vault": ("vault_low", 38, 110, 1.0),
+}
+
+# What soldiers do besides moving and shooting (scripts/units/soldier_acts.gd says when and how).
+# name: (capture, first, last frame, seconds, options). Captures named NN_NN are from the CMU database
+# (assets/animations/cmu_raw), the others are ours. Options: "turn" degrees he is turned so that the
+# enemy is ahead of him (he may have his back to the wall); "loop" (shortest, longest cycle) for a gait;
+# "steady" takes a turn out of the capture; "stride" metres per cycle
+# when the feet do not tell; "mirror" adds a left-right copy, "swap" uses
+# that copy instead.
+SWAP = {"swap": 1}  # filmed with the right arm, which in the game holds the weapon
+ACTS = {
+    # signals
+    "signal_halt": ("signal_halt", 40, 130, 2.6, SWAP), "signal_advance": ("signal_advance", 14, 68, 2.1, SWAP),
+    "signal_rally": ("signal_rally", 18, 96, 2.8, SWAP), "signal_point": ("signal_point", 20, 100, 2.4, SWAP),
+    "signal_spread": ("signal_spread", 14, 62, 2.0, {}), "signal_flank": ("signal_flank", 14, 62, 1.9, SWAP),
+    "tap_shoulder": ("tap_shoulder", 60, 104, 1.2, SWAP),
+    # cover
+    "peek_over": ("peek_over", 24, 132, 0, {"face": "mean"}), "peek_quick": ("peek_quick", 24, 88, 0, {"face": "mean"}),
+    "peek_side": ("peek_side", 14, 98, 0, {"mirror": 1}), "wall_hug": ("peek_side", 100, 143, 0, {}),
+    "helmet_bait": ("helmet_bait", 8, 143, 5.5, {"face": "mean"}), "hunker": ("hunker", 26, 143, 0, {"face": "mean"}),
+    "sit_cover": ("sit_cover", 40, 143, 0, {"turn": 180}),
+    # Firing blind the arms follow the weapon, so only the ducked body counts.
+    "blind_over": ("hunker", 60, 143, 0, {"face": "mean"}), "blind_side": ("blind_side", 100, 143, 0, {"face": "mean"}),
+    "slide_cover": ("slide_cover", 26, 90, 1.3, {}), "dive_cover": ("dive_cover", 14, 96, 1.3, {}),
+    "wall_sidestep": ("wall_sidestep", 0, 999, 0, {}),
+    # loading
+    "reload_bolt": ("reload_bolt", 0, 999, 0, {"face": "mean"}), "reload_stand": ("reload_bolt", 0, 999, 0, {"face": "mean"}),
+    "reload_mag": ("reload_mag", 0, 999, 0, {"face": "mean"}), "reload_prone": ("reload_prone", 4, 140, 0, {}),
+    "feed_belt": ("feed_belt", 4, 143, 0, {"face": "mean"}), "tube_load": ("tube_load", 20, 135, 0, {}),
+    # grenades and charges
+    "throw_stand": ("throw_stand", 45, 110, 0, {}), "throw_cover": ("throw_cover", 56, 124, 0, {}),
+    "throw_prone": ("throw_prone", 24, 74, 0, {"steady": 1}), "throw_back": ("throw_back", 34, 88, 0, {}),
+    "place_charge": ("place_charge", 14, 94, 0, {}),
+    # hurt
+    "hit_chest": ("hit_chest", 28, 116, 2.4, {}), "hit_leg": ("hit_leg", 14, 128, 3.2, {}), "hit_arm": ("hit_arm", 28, 84, 1.7, {}),
+    "lie_hurt": ("lie_hurt", 0, 143, 0, {"face": "mean", "turn": 180}), "crawl_hurt": ("crawl_hurt", 6, 84, 0, {"loop": (34, 70), "stride": .55}),
+    "dazed": ("dazed", 0, 999, 0, {"steady": 1}),
+    "fall_back": ("fall_back", 28, 100, 1.5, {}), "fall_knees": ("fall_knees", 28, 100, 1.7, {}),
+    "fall_spin": ("fall_spin", 22, 72, 1.1, {}), "fall_run": ("fall_run", 44, 92, 1.0, {}),
+    # helping each other
+    "bandage": ("bandage", 0, 999, 0, {"face": "mean"}), "drag_backward": ("drag_backward", 6, 143, 0, {"loop": (30, 70), "stride": .7}),
+    "carry_sack": ("carry_sack", 62, 143, 0, {"loop": (24, 60)}), "boost": ("boost", 30, 104, 1.8, {}),
+    # terrain and crews
+    "climb_high": ("climb_high", 52, 124, 1.4, {"steady": 1}), "drop_in": ("drop_in", 26, 104, 1.1, {}),
+    "kick_door": ("kick_door", 20, 92, 1.4, {}), "hatch_out": ("hatch_out", 26, 100, 1.9, {}),
+    "binoculars": ("binoculars", 0, 143, 0, {"face": "mean"}),
+    # nerves and rest
+    "give_up": ("give_up", 44, 122, 2.6, {}), "exhausted": ("exhausted", 26, 126, 0, {}),
+    "scared": ("79_73", 20, 160, 0, {"face": "mean"}), "smoke_sit": ("smoke_sit", 0, 999, 0, {"face": "mean"}),
+    "clean_rifle": ("clean_rifle", 0, 143, 0, {"face": "mean"}), "cold_hands": ("cold_hands", 8, 136, 0, {"face": "mean"}),
+    "cold_shiver": ("80_41", 48, 240, 0, {"face": "mean"}), "drink": ("80_40", 62, 190, 0, {"face": "mean"}),
+    "talk_a": ("14_04", 17, 103, 0, {"face": "mean"}), "talk_b": ("18_12", 20, 200, 0, {"face": "mean"}),
 }
 
 # Same as BodyMesh.BONES: name, parent, offset. Forward is -Z, the soldier's right is +X.
@@ -73,6 +128,63 @@ def read_glb(path):
                 times = out[name][0]
     fps = (len(times) - 1) / (times[-1] - times[0])
     return fps, {k: np.stack([np.interp(times, t, p[:, a]) for a in range(3)], 1) for k, (t, p) in out.items()}
+
+
+def read_bvh(path, fps=30.0):
+    """A CMU motion capture file as the same joint positions read_glb gives. The head joints are placed
+    from the head bone, so that retarget() finds eyes and ears where it expects them."""
+    lines = open(path).read().split("\n")
+    names, parent, offs, chans, stack = [], [], [], [], []
+    k = 0
+    while not lines[k].startswith("MOTION"):
+        w = lines[k].split()
+        if w and w[0] in ("ROOT", "JOINT", "End"):
+            names.append(w[1] if w[0] != "End" else names[stack[-1]] + "_end")
+            parent.append(stack[-1] if stack else -1)
+            offs.append([0, 0, 0])
+            chans.append([])
+            stack.append(len(names) - 1)
+        elif w and w[0] == "OFFSET":
+            offs[stack[-1]] = [float(x) for x in w[1:4]]
+        elif w and w[0] == "CHANNELS":
+            chans[stack[-1]] = w[2:]
+        elif w and w[0] == "}":
+            stack.pop()
+        k += 1
+    dt = float(lines[k + 2].split()[-1])
+    step = max(1, round(1 / dt / fps))
+    data = np.array([[float(x) for x in l.split()] for l in lines[k + 3:] if l.strip()][1::step])  # frame 0 is a T-pose
+    n, c = len(data), 0
+    pos, rot = [], []
+    for i in range(len(names)):
+        local, move = np.repeat(np.eye(3)[None], n, 0), np.repeat(np.array(offs[i], float)[None], n, 0)
+        for ch in chans[i]:
+            v = data[:, c]
+            c += 1
+            axis = "XYZ".index(ch[0])
+            if ch.endswith("position"):
+                move[:, axis] += v
+                continue
+            a, b = (axis + 1) % 3, (axis + 2) % 3
+            m = np.repeat(np.eye(3)[None], n, 0)
+            m[:, a, a], m[:, a, b], m[:, b, a], m[:, b, b] = np.cos(np.radians(v)), -np.sin(np.radians(v)), np.sin(np.radians(v)), np.cos(np.radians(v))
+            local = local @ m
+        if parent[i] < 0:
+            pos.append(move), rot.append(local)
+        else:
+            pos.append(pos[parent[i]] + (rot[parent[i]] @ move[:, :, None])[:, :, 0]), rot.append(rot[parent[i]] @ local)
+    j = dict(zip(names, range(len(names))))
+    s = 0.056444  # the files are in odd units; this makes a man of about 1.75 m
+    out = {}
+    for S, side in (("L", "Left"), ("R", "Right")):
+        for a, b in (("Shoulder", "Arm"), ("Elbow", "ForeArm"), ("Wrist", "Hand"), ("Hip", "UpLeg"), ("Knee", "Leg"), ("Ankle", "Foot")):
+            out[S + a] = pos[j[side + b]] * s
+    out["Neck"] = pos[j["Neck1"]] * s
+    head = rot[j["Head"]]
+    at = pos[j["Head"]] * s
+    for name, off in (("LEar", (.07, .05, 0)), ("REar", (-.07, .05, 0)), ("LEye", (.03, .06, .09)), ("REye", (-.03, .06, .09))):
+        out[name] = at + head @ np.array(off)
+    return 1 / dt / step, out
 
 
 def smooth(x, sigma):
@@ -247,14 +359,46 @@ def make_loop(rot, y, first, last, pmin, pmax):
     return rot, np.roll(y, -start), stride, "seam %.3f at %d+%d, stride %.2f m, right foot at %.2f" % (e, a, n, stride, second)
 
 
+def mirrored(rot):
+    """The same movement with left and right swapped."""
+    other = lambda k: k[:-1] + {"l": "r", "r": "l"}[k[-1]] if k[-2:] in ("_l", "_r") else k
+    return {other(k): q * [1, -1, -1, 1] for k, q in rot.items()}
+
+
+def cut_act(rot, y, fps, a, b, secs, opt):
+    if "swap" in opt:
+        rot = mirrored(rot)
+    if "loop" in opt:
+        rot, y, stride, note = make_loop(rot, y, a, b, *opt["loop"])
+        return dict(pack(rot, y, fps), stride=round(opt.get("stride", stride), 3), cyclic=True)
+    b = min(b, len(y) - 1)
+    rot, y = {k: q[a:b + 1] for k, q in rot.items()}, y[a:b + 1]
+    g = mat(rot["pelvis"]) @ mat(rot["spine"]) @ mat(rot["chest"])
+    # Facing ahead where the act begins (or ends, or on average); what he turns within it is part of it.
+    yaw = yaw_of(g)
+    ref = {"start": yaw[0], "end": yaw[-1], "mean": yaw.mean()}[opt.get("face", "start")]
+    if "steady" in opt:  # the capture turned him round, the man did not
+        ref = np.linspace(yaw[0], yaw[-1], len(yaw))
+    rot = turned(rot, ref + np.radians(opt.get("turn", 0)))
+    # 20 pictures a second are plenty: the game blends between them.
+    n = max(2, round((len(y) - 1) / fps * 20) + 1)
+    t = np.linspace(0, len(y) - 1, n)
+    i = np.minimum(t.astype(int), len(y) - 2)
+    rot = {k: slerpish(q[i], q[i + 1], t - i) for k, q in rot.items()}
+    return dict(pack(rot, y[i] * (1 - (t - i)) + y[i + 1] * (t - i), 20.0), secs=round(secs or (len(y) - 1) / fps, 2))
+
+
 def main():
     clips, parts = {}, {}
     for f in sorted(glob.glob(os.path.join(RAW, "*.glb"))):
         name = os.path.basename(f)[:-4]
         fps, p = read_glb(f)
         rot, y, tilt, feet = retarget(p)
-        clips[name] = pack(rot, y, fps)
-        parts[name.replace("_1080p", "")[-8:]] = (rot, y, fps)
+        if any(name == v[0] for t in (ACTS, LOOPS, SHOTS) for v in t.values()):
+            parts[name] = (rot, y, fps)
+        else:
+            clips[name] = pack(rot, y, fps)
+            parts[name.replace("_1080p", "")[-8:]] = (rot, y, fps)
         print("%-42s %3d fr %4.1f fps  lean %3d..%3d deg  hip %.2f..%.2f  foot %.2f..%.2f" % (
             name[:42].encode("ascii", "replace").decode(), len(y), fps, tilt.min(), tilt.max(), y.min(), y.max(), feet.min(), feet.max()))
     save(OUT, "clips", clips)
@@ -262,7 +406,7 @@ def main():
     for name, (cid, a, b, lo, hi) in LOOPS.items():
         rot, y, fps = parts[cid]
         rot, y, stride, note = make_loop(rot, y, a, b, lo, hi)
-        moves[name] = dict(pack(rot, y, fps), stride=round(stride, 3))
+        moves[name] = dict(pack(rot, y, fps), stride=round(STRIDE.get(name, stride), 3))
         print("loop %-12s %s" % (name, note))
     for name, (cid, a, b, *secs) in list(HOLDS.items()) + list(SHOTS.items()):
         rot, y, fps = parts[cid]
@@ -274,6 +418,14 @@ def main():
         if secs:
             moves[name]["secs"] = secs[0]
         print("%-17s turned %d..%d deg, hip %.2f -> %.2f" % (name, np.degrees(yaw[0]), np.degrees(yaw[-1]), y[0], y[-1]))
+    for name, (cid, a, b, secs, opt) in ACTS.items():
+        if cid[2:3] == "_" and cid not in parts:
+            fps, p = read_bvh(os.path.join(CMU, cid + ".bvh"))
+            parts[cid] = retarget(p)[:2] + (fps,)
+        rot, y, fps = parts[cid]
+        moves[name] = cut_act(rot, y, fps, a, b, secs, opt)
+        if "mirror" in opt:
+            moves[name + "_m"] = cut_act(mirrored(rot), y, fps, a, b, secs, dict(opt, turn=-opt.get("turn", 0)))
     save(OUT_MOVES, "moves", moves)
 
 

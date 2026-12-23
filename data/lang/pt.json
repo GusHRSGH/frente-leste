@@ -343,6 +343,7 @@
   "%s: charge blows in the engine deck": "{0}: a carga arrebenta o deck do motor",
   "%s: charge breaches the side": "{0}: a carga rompe a lateral",
   "%s: crew bails out (%s)": "{0}: tripulação abandona o tanque ({1})",
+  "%s falls for the helmet trick": "{0} caiu no truque do capacete",
   "%s: engine %s": "{0}: motor {1}",
   "%s: fuel tank hit": "{0}: tanque de combustível atingido",
   "%s: main gun %s": "{0}: canhão principal {1}",

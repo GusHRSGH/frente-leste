@@ -7,7 +7,14 @@ var turret: Node3D
 var gun: Node3D
 var hatch: Node3D
 var muzzle_socket: Node3D
+const SoldierModel = preload("res://scripts/units/soldier_model.gd")
 var commander_fig: Node3D
+var commander: SoldierModel
+var number_seed := 0
+var _cmd_belt := 0.9
+var _cmd_up := 0.0
+var _cmd_wanted := false
+var _cmd_time := 0.0
 var _recoil_offset := 0.0
 var _gun_rest_z := 0.0
 var turret_parts: Array = []  # meshes that fly off with the turret when the ammo goes up
@@ -52,6 +59,7 @@ static var _paint_shader: Shader
 
 func build(def: Dictionary, faction: Dictionary, number: int) -> void:
 	scale = Vector3.ONE * WorldMetrics.VEHICLE_SCALE
+	number_seed = number
 	var c: Array = def["color"]
 	_c = Color(c[0], c[1], c[2])
 	_base = _mat(_c)
@@ -372,25 +380,40 @@ func _markings(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 		number_labels.append(l)
 
 
-## The commander's head and shoulders, shown when he rides with the hatch open.
+## The commander is a man of his own, not part of the tank: the same body and captured movements as
+## the infantry, standing in the turret. He climbs up when the hatch opens and drops down when it shuts.
 func _commander(faction: Dictionary, def: Dictionary) -> void:
 	commander_fig = Node3D.new()
-	var soviet := String(faction.get("grenade", "")) == "rgd33"
-	var cc: Array = faction.get("crew_color", [0.1, 0.1, 0.1])
-	var uni := _mat(Color(cc[0], cc[1], cc[2]))
-	var skin := _mat(Color(0.62, 0.47, 0.38))
-	var cap := _mat(Color(0.08, 0.08, 0.08) if not soviet else Color(0.12, 0.11, 0.1))
-	_box(commander_fig, Vector3(0.38, 0.4, 0.26), Vector3(0.0, 0.0, 0.0), uni)
-	_sphere(commander_fig, 0.11, Vector3(0.0, 0.32, 0.0), skin)
-	if soviet:
-		var h := _sphere(commander_fig, 0.135, Vector3(0.0, 0.36, 0.0), cap)
-		h.scale = Vector3(1.0, 0.8, 1.05)
-	else:
-		_box(commander_fig, Vector3(0.12, 0.08, 0.26), Vector3(0.0, 0.43, 0.0), cap)
-		_box(commander_fig, Vector3(0.1, 0.03, 0.08), Vector3(0.0, 0.57, -0.02), _mat(Color(0.03, 0.03, 0.03)))
 	turret.add_child(commander_fig)
 	var p: Vector3 = hatch.position
 	commander_fig.position = Vector3(p.x + 0.27 if def.get("model", "") == "pz38t" else 0.35, p.y + 0.12, 0.25 if def.get("model", "") == "pz38t" else 0.0)
+	commander = SoldierModel.new()
+	commander_fig.add_child(commander)
+	commander.build(faction, "pistol", "crew", {"rank": "nco", "seed": number_seed})
+	commander.scale /= WorldMetrics.VEHICLE_SCALE
+	_cmd_belt = 1.0 * commander.scale.y  # his belt, over his boots
+	commander_fig.visible = false
+
+
+## Raises him to the belt out of the hatch or takes him down inside, and moves him.
+func _tick_commander(delta: float) -> void:
+	if commander == null:
+		return
+	_cmd_up = move_toward(_cmd_up, 1.0 if _cmd_wanted else 0.0, delta * (1.1 if _cmd_wanted else 2.4))
+	commander_fig.visible = _cmd_up > 0.02
+	if _cmd_up <= 0.02 or not is_visible_in_tree():
+		return
+	var e := _cmd_up * _cmd_up * (3.0 - 2.0 * _cmd_up)
+	commander.position.y = -_cmd_belt - 0.1 - (1.0 - e) * 0.85
+	_cmd_time += delta
+	# Glasses up for a while, then a look round with his own eyes.
+	var scan := fposmod(_cmd_time + number_seed % 17, 17.0)
+	commander.rotation.y = sin(_cmd_time * 0.23 + number_seed) * 0.7 * e
+	var p := {"pose": "stand", "gun": "slung", "moving": false, "morale": 80.0}
+	if scan < 10.0 and _cmd_up > 0.9:
+		p["act"] = "binoculars"
+		p["act_t"] = -1.0
+	commander.animate(delta, p)
 
 
 # ---------------------------------------------------------------- detailed model
@@ -577,6 +600,7 @@ func _hq_mat(m: Material, cache: Dictionary, dust: float, tint: Color) -> Materi
 
 ## Called every frame by the tank: track travel, wheel spin, suspension, hull pitch.
 func tick(delta: float, speed: float) -> void:
+	_tick_commander(delta)
 	if not hq or delta <= 0.0:
 		return
 	var yaw := global_transform.basis.get_euler().y
@@ -722,7 +746,7 @@ func set_hatch_open(open: bool, commander_alive := true) -> void:
 		else:
 			hatch.rotation = Vector3(0.0, 0.0, 1.9 if open else 0.0)
 	if commander_fig != null:
-		commander_fig.visible = open and commander_alive
+		_cmd_wanted = open and commander_alive
 
 
 func kick_recoil(amount: float = 0.24) -> void:

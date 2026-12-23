@@ -1933,7 +1933,7 @@ func _bail_out(reason: String, by) -> void:
 		var off := Vector3(side_dir * (float(def["width"]) * 0.5 + 1.2), 0.0, -1.0 + k * 1.1)
 		var p: Vector3 = global_transform * off
 		p.y = hatch_y
-		battle.spawn_crewman(self, c, p)
+		battle.spawn_crewman(self, c, p, k * 0.7)
 		c["out"] = true
 		k += 1
 	model.set_hatch_open(true, false)

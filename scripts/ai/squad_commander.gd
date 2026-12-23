@@ -84,6 +84,7 @@ func update(delta: float) -> void:
 			verb = "regroups and advances again"
 		mode = new_mode
 		battle.log_event("%s: %s" % [battle.team_name(team) + " " + battle.squad_name(team, squad), verb])
+		battle.signal_group(men, {"engage": "signal_point", "retreat": "signal_rally"}.get(mode, ""))
 	match mode:
 		"advance":
 			_advance(men)
@@ -126,9 +127,16 @@ func _advance(men: Array) -> void:
 		last_contact = Vector3(randf_range(-110.0, 110.0), 0.0, clampf(lane_z + randf_range(-50.0, 50.0), -130.0, 130.0))
 		objective = last_contact
 		battle.log_event("%s %s: searching the area" % [battle.team_name(team), battle.squad_name(team, squad)])
+	var movers: Array = men.filter(func(s): return s.squad_index % 2 == bound_group and _controllable(s))
+	var given: bool = battle.signal_group(men, "signal_spread" if bound > 20.0 and randf() < 0.3 else "signal_advance")
+	battle.after_signal(movers, given, _bound.bind(objective, bound))
+
+
+## Half the squad goes forward to its next cover. A man lying behind another taps his shoulder first.
+func _bound(movers: Array, objective: Vector3, bound: float) -> void:
 	var fallback := objective
-	for s in men:
-		if s.squad_index % 2 != bound_group or not _controllable(s):
+	for s in movers:
+		if not _controllable(s):
 			continue
 		var dir: Vector3 = objective - s.global_position
 		dir.y = 0.0
@@ -139,6 +147,11 @@ func _advance(men: Array) -> void:
 			s.move_to_cover(cp, false)
 		else:
 			s.order_move(goal, true, false)
+		if s.act == "":
+			for m in battle.squad_members(team, squad):
+				if not movers.has(m) and not m.is_moving() and m.global_position.distance_to(s.global_position) < 1.8:
+					s.do_act("tap_shoulder")
+					break
 
 
 ## On the flag: spread out into cover inside the circle, facing the enemy's side.
@@ -216,6 +229,7 @@ func _engage(men: Array, threats: Array) -> void:
 			if s.move_to_cover(cp, false):
 				moved += 1
 		if moved > 0:
+			battle.signal_group(men, "signal_flank")
 			battle.log_event("%s: %d men %s" % [battle.team_name(team) + " " + battle.squad_name(team, squad), moved, verb])
 		elif not in_place:
 			flank_side = -flank_side
