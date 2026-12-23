@@ -91,3 +91,20 @@ O jogo dá "100% coberto" a um homem em pé atrás de cobertura baixa: é o prim
 - Comparar com o antigo: Modo Dev > "Captured clips". Custo medido: +16 us por homem por passo (68 -> 84).
 - Limite: os homens têm escala 0,56 e andam em velocidade real, então o pé ainda escorrega um pouco no andar e na corrida.
 - Para refilmar no Flow: rastejar baixo (o atual levanta o quadril) e pular obstáculo com o corpo passando por cima.
+
+## Modo Dev 2: decisões do usuário (a fazer)
+
+Tela: um painel só, texto em inglês. Mapas: plano e vila. Não precisa salvar cenas em arquivo.
+
+1. Prévia e edição (primeiro)
+   - Prop: janela 3D girando no painel e fantasma no chão no tamanho real (verde cabe, vermelho não cabe). Mostrar medidas, material e o que atravessa.
+   - Esquadrão: fantasma da formação com a direção, ficha (arma, alcance, munição, precisão, moral, experiência) e alcance de visão e tiro no chão.
+   - Depois de colocar: arrastar, girar, apagar um só, duplicar, desfazer e refazer. Encaixe livre, com ímã na ponta do vizinho segurando uma tecla.
+   - Monta pausado, PLAY começa, RESET devolve a cena de antes da luta.
+2. Ver os dois lados: sem névoa, tecla que troca a câmera de lado, e visão só do azul ou só do vermelho. Sem tela dividida.
+3. Controle: dar ordem aos dois lados, forçar ação (ajoelhar, deitar, recarregar, granada, pânico), ligar e desligar a IA (lado ou homem), mudar vida, moral, medo, munição e experiência.
+4. Tiro: atirar onde clicar, ver o que atravessa, explosão com círculo de dano, mapa de perigo no chão.
+5. Resultado: como cada um morreu (quem, arma, de onde, se estava no cover) e comparação com a nota anterior. Sem replay e sem placar duplo.
+6. Props novos: cercas e sebes, trincheira e cratera, casas, tanque destruído.
+
+"O que atravessa" depende da penetração por material, que ainda não existe na batalha: fazer junto com o item 4.
