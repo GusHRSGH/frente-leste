@@ -89,7 +89,7 @@ O jogo dá "100% coberto" a um homem em pé atrás de cobertura baixa: é o prim
 - Todo ciclo começa no apoio do pé esquerdo, então andar, correr e disparar se misturam sem tropeço.
 - Continuam calculados (sem clipe): mira deitado, granada, arrastar e tratar ferido, ferido no chão, rendição, mortos (ragdoll).
 - Comparar com o antigo: Modo Dev > "Captured clips". Custo medido: +16 us por homem por passo (68 -> 84).
-- Limite: os homens têm escala 0,56 e andam em velocidade real, então o pé ainda escorrega um pouco no andar e na corrida.
+- O pé que escorregava foi resolvido em 23/dez/2026: ver "O passo move o soldado".
 - Para refilmar no Flow: rastejar baixo (o atual levanta o quadril) e pular obstáculo com o corpo passando por cima.
 
 ## Modo Dev 2: decisões do usuário (a fazer)
@@ -174,6 +174,8 @@ Pedido do usuário: "o personagem acompanhar a animação". Respostas: animaçã
 - `soldier_model._feet`: pé apoiado fica travado no chão; parado, o corpo que gira ou se desloca dá passos.
 - Curva: até 70° faz a curva correndo; acima disso freia, gira pisando e arranca.
 - Cover baixo: sobe em ~0,55 s com a arma baixa, leva ao ombro, atira, olha o resultado e desce. Quina: passo pro lado e volta mais rápida (`LEAN_*`). Só 70% do deslocamento conta pro corpo que pode ser atingido (`LEAN_BODY`); o desenho sai um pouco mais pra arma não entrar na parede.
+- Notas em 23/dez/2026 (8 rodadas de 15 s; nota / vivos): quina 64 / 70%, janela 67 / 87%, trincheira 72 / 75%, sacos 66 / 64%. Flanco (medido um pouco antes do último ajuste): 48 / 41%.
+- Falta: freada com captura própria (CMU 16_57 e 16_08 já baixados), giro de 180° que às vezes vai por um caminho estranho, e medir a duração de partidas inteiras.
 - A batalha roda a 30 passos por segundo; até 40 m da câmera o corpo é desenhado entre os dois últimos (`_keep_picture`/`_process`).
 
 ### Espiar e enxergar

@@ -1,10 +1,10 @@
 # Frente Leste 1941: notas para o Claude
 
-Jogo de estratégia tática em tempo real (RTS) da Segunda Guerra, Frente Oriental, Alemanha × URSS no verão de 1941. Feito em **Godot 4.3**, GDScript. Começou low-poly e todo em código; hoje caminha pro realista.
+Jogo de estratégia tática em tempo real (RTS) da Segunda Guerra, Frente Oriental, Alemanha × URSS no verão de 1941. Feito em **Godot 4.3**, GDScript. Começou low-poly e todo em código; hoje é uma maquete realista, com soldados de IA (TRELLIS 2) e animação capturada.
 
 Regra de origem dos assets (dez/2026):
 - Modelos saem de **scripts nossos no Blender** (`tools/blender/`) ou de código GDScript.
-- Exceção combinada: o corpo humano base é **MakeHuman CC0**. Terreno e vegetação podem usar assets licenciados (CC0 ou de uso livre), sempre com a licença conferida.
+- Exceções combinadas: soldados e alguns props vêm de IA de imagem→3D (**TRELLIS 2**), no lugar do antigo corpo MakeHuman CC0. Terreno e vegetação podem usar assets licenciados (CC0 ou de uso livre), sempre com a licença conferida.
 - Nada de Men of War, Gates of Hell ou Defilade, nem convertido nem "inspirado de perto". Imagem de entrada para IA de 3D também não pode vir desses jogos.
 - Áudio continua procedural.
 
@@ -23,7 +23,8 @@ O README.md (em português) descreve o jogo para o jogador: controles, mecânica
 - Quando ele diz "só vai" ou vai dormir ou trabalhar, trabalhar de forma autônoma, sem ficar perguntando.
 - Gosta de questionários com opções (AskUserQuestion) quando pede "me faça perguntas".
 - **Entregas:**
-  - Ao fim de cada marco, exportar o .exe do Windows e mandar zip + prints + relatório em PT-BR com ressalvas honestas: o que ficou fraco, o que não foi testado.
+  - Ao fim de cada marco, exportar o .exe em `build/` e mandar prints + relatório em PT-BR com ressalvas honestas: o que ficou fraco, o que não foi testado.
+  - **GitHub 100% atualizado, menos a build** (pedido de 23/dez/2026): código, dados, README e notas sobem sempre; o .exe fica só no PC dele, nunca no GitHub.
   - Para a fatia de animação, ele escolheu **uma entrega só, no fim**.
 - **Commits:**
   - Dar push em `origin master` a cada mudança (regra do `AGENTS.md`, mais nova).
@@ -41,40 +42,29 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 - Ordem do jogador para 3 ou mais soldados sai 0,45 s depois do sinal do líder (`after_signal`).
 - O comandante do tanque é um `SoldierModel` em `tank_model.gd`, não faz parte do modelo do tanque.
 
-## Onde paramos (18/dez/2026) e próximos passos
+## Onde paramos (23/dez/2026) e próximos passos
 
-Último commit: `d4ac1ec` (soldado alemão realista). **Entrega concluída.**
+Último marco: `a7f336d`, o passo capturado move o soldado e a saída do cover para atirar foi refeita. Falta o usuário jogar e dizer se o ritmo está bom.
 
-**Status:**
-- ✅ Fatia de animação entregue (soldado alemão HQ, anotações, galeria de screenshots)
-- ✅ Dois novos mapas implementados: **River Crossing** e **Small Town**
-- ❌ Soldado soviético: ficha criada, scripts iniciados
-- ❌ Oficial, médico, patentes: pendentes
-- ❌ Mapas de río/cidade: pendentes de teste real
+- **Soldados:** os 9 modelos ativos são de IA (TRELLIS 2, `5f40a77`), nos dois lados. As seções sobre MakeHuman abaixo são histórico; não reativar (regra do `AGENTS.md`).
+- **Mapas:** a lista e o que está liberado ficam em `scripts/data/map_catalog.gd`. Hoje só `eastern_sector_1941` está liberado no Single Player.
+- **Modo Dev:** itens 1 (editor) e 2 (ver os dois lados) prontos; faltam controle, teste de tiro, resultado por morte e props novos.
+- **Cover, ainda por fazer:** penetração por material, controle híbrido com fantasmas, cavar posição, memória do perigo, câmera a 6 m.
+- **Animação, ainda por fazer:** freada com captura própria e giro de 180°.
 
-**Próximos passos:**
-1. ✅ **Soldado sovietico** - ficha em `docs/modelos/soldado_sovietico.md` (CRIADA), scripts `su_kit.py` e `su_soldier.py` iniciados
-2. ✅ **Mapas novos** - `river_crossing_gen.gd` e `small_town_gen.gd` criados, registrados em `maps.gd`
-3. **Soldado soviético:** rodar pipeline Blender, testar no jogo, criar variações
-4. **Oficial, médico, patentes:** criar scripts de equipamento
-5. **Testes de integração** dos novos mapas
-
-**Depois disso:**
+**Ideias mais antigas, anteriores aos modelos de IA (conferir se ainda valem):**
 - Oficial (quepe, pistola, binóculo), médico (braçadeira), tanquista e patentes no corpo novo.
 - Lama, molhado e escurecer do shader do corpo também no corpo HQ (hoje o HQ é pulado em `_apply_env` e no tint).
-- Mandíbula do rosto MakeHuman (expressões de grito e dor).
 - LOD de longe derivado do corpo HQ, no lugar do boneco em código.
 - Dobras ainda discretas: a simulação move o pano só ~5 cm. Ideias que faltam testar: 2 cortes de subdivisão, menos rigidez de compressão, simular numa pose, ou padrão de dobras desenhado no normal map.
 - A reclamação de **controles e interface** continua aberta e ainda não foi atacada.
-- Ideia do usuário ainda sem decisão: usar IA de imagem→3D (Hyper3D Rodin, ou a ferramenta `generate_3d` do conector Higgsfield) para peças rígidas (capacete, equipamento, armas).
-  - Corpo inteiro por IA não serve: sai uma malha fundida, sem esqueleto e com a luz gravada na textura.
-  - Conferir a licença antes, e a imagem de entrada tem que ser nossa.
-- Ao fechar o marco: exportar o .exe, mandar zip, prints e relatório.
+
+**Sempre:**
 - Nunca colocar dados pessoais do usuário (e-mail etc.) em arquivos, commits ou requisições externas.
 
-## Estado atual (dez/2026)
+## Histórico até 18/dez/2026
 
-Commits na ordem:
+O que veio depois está no `git log` e em `docs/sistemas/`. Commits na ordem:
 
 | Commit | Conteúdo |
 |---|---|

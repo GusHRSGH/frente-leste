@@ -1,10 +1,10 @@
-# Frente Leste 1941: pelotão e tanques leves
+# Frente Leste 1941
 
-Protótipo jogável da Frente Leste em 1941: pelotões alemães e soviéticos com tanques leves (**Panzer 38(t)** contra **T-26 e BT-7**), em dois modos: pelotão contra pelotão num campo de 300 x 300 m, ou **captura de pontos** com cinco bandeiras e reforços num vale de 500 x 500 m. Tudo low-poly, modelado e animado por código.
+RTS tático da Frente Oriental em 1941, alemães contra soviéticos, feito em Godot 4.3. Versão 0.6.0, em desenvolvimento. Tu comanda grupos de infantaria e tanques num setor de 1,2 km, com visual de maquete realista, cobertura e tiro físicos e soldados animados por **captura de movimento**.
 
 ## Como rodar
 
-**Jeito fácil (Windows):** abre o `FrenteLeste.exe` (vem num zip separado). Não precisa instalar nada. O Windows pode avisar que o arquivo é de "editor desconhecido": clica em "Mais informações" → "Executar assim mesmo".
+**Jeito fácil (Windows):** abre o `FrenteLeste.exe`. Ele não fica neste repositório: aqui está só o código. Não precisa instalar nada. O Windows pode avisar que o arquivo é de "editor desconhecido": clica em "Mais informações" → "Executar assim mesmo".
 
 **Pelo Godot (pra mexer no projeto):**
 
@@ -17,12 +17,16 @@ Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 
 ## Menu, opções e pausa
 
-O jogo abre no **menu principal**, com uma batalha de IA rolando ao fundo:
+O jogo abre no **menu principal**, com uma trincheira em 3D ao fundo:
 
-- **Nova batalha:** escolhe o modo (*Pelotão contra pelotão* ou *Captura de pontos*), o mapa (*Aldeia da colina*, 300 m, ou *Vale do rio*, 500 m), o lado (Wehrmacht ou Exército Vermelho), a dificuldade, quantos grupos cada lado tem (1 a 3) e se tem tanques.
-- **Assistir IA contra IA:** modo espectador. As teclas `-` e `=` mudam a velocidade (x0,25 até x8).
-- **Opções:** Vídeo (janela/tela cheia, tamanho, sombras, escala da interface, limite de FPS, batalha ao fundo do menu), Áudio (geral, efeitos, ambiente), Jogo (idioma, velocidade da câmera, ajuda, registro de eventos, pausar quando um homem cai, pausar quando aparece tanque inimigo) e **Teclas** (clica na tecla e aperta a nova; se ela já era de outra ação, as duas trocam). Tudo é salvo sozinho.
-- **Idioma:** português ou inglês, troca na hora, até no meio da batalha (o registro de eventos já mostrado também muda). Os gritos dos soldados continuam em alemão e russo.
+- **SINGLE PLAYER:** escolhe o mapa e depois as regras da partida (modo, lado, dificuldade, clima, tamanho da força, tanques). Hoje só o **Eastern Sector 1941** está liberado; os outros mapas aparecem como "coming soon".
+- **SANDBOX:** monta a batalha do teu jeito: mapa (ou o gerador de mapas), as tropas e os tanques de cada lado.
+- **REPLAYS:** IA contra IA, modo espectador. As teclas `-` e `=` mudam a velocidade (x0,25 até x8).
+- **WIKI:** consulta dentro do jogo.
+- **DEV MODE:** bancada de testes. Veja "Modo Dev".
+- **CAMPAIGN** e **MULTIPLAYER** ainda não existem.
+- **Opções:** Vídeo (janela/tela cheia, tamanho, sombras, escala da interface, limite de FPS, detalhe dos soldados, batalha ao fundo do menu), Áudio (geral, efeitos, ambiente), Jogo (idioma, velocidade da câmera, ajuda, registro de eventos, pausar quando um homem cai, pausar quando aparece tanque inimigo) e **Teclas** (clica na tecla e aperta a nova; se ela já era de outra ação, as duas trocam). Tudo é salvo sozinho.
+- **Idioma:** inglês (padrão) ou português, troca na hora, até no meio da batalha (o registro de eventos já mostrado também muda). Os gritos dos soldados continuam em alemão e russo.
 
 **Dificuldade** mexe em três coisas do inimigo: qualidade da tropa (experiência e moral), tamanho da força (Fácil: um tanque a menos; Difícil: um grupo a mais) e esperteza (com que frequência os comandantes de grupo reavaliam a situação e tentam flanquear).
 
@@ -56,6 +60,9 @@ As teclas abaixo são as padrão; todas (menos números, Esc e mouse) podem ser 
 | WASD ou setas | Move a câmera (o mouse encostado na borda da tela também; dá pra desligar em Opções → Jogo) |
 | Q / E | Gira a câmera |
 | Roda do mouse | Zoom |
+| F | A câmera segue o soldado selecionado |
+| Segurar o botão direito | Abre a roda de ordens; solta em cima da ordem |
+| F3 | Painel de desempenho |
 | F1 | Esconde a ajuda |
 | R | Reinicia |
 | - / = | Mais lento / mais rápido (só no modo espectador) |
@@ -64,7 +71,23 @@ A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e
 
 Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cobertura, granada, resgate, curativo. Os grupos inimigos avançam cada um pela sua faixa do mapa e vão ajudar onde o pelotão deles fizer contato. Os tanques acompanham a infantaria sozinhos (ficam um pouco atrás, de vigia), caçam os tanques inimigos e só recebem ordem se tu quiser dar. Com os tanques na mesa, uma partida dura em média uns 3 a 5 minutos de jogo.
 
+## Movimento e animação
+
+- **O passo move o soldado:** ele avança só o que a pessoa filmada avançou, e o pé apoiado fica travado no chão. Por isso o ritmo é mais lento e pesado: demora pra arrancar e pra frear.
+- **Virar:** curva leve ele faz correndo; curva fechada ele freia, gira pisando e arranca de novo.
+- **Atirar da cobertura:** atrás de cobertura baixa ele sobe com a arma baixa, leva ao ombro, atira, olha o resultado e desce. Na quina, dá um passo pro lado, atira e volta.
+- **Escondido não enxerga:** ele espia de tempos em tempos, e aí a cabeça pode ser atingida.
+- **Sinais:** o líder faz o gesto e o grupo (3 ou mais) obedece junto, logo depois.
+- **Movimentos capturados:** recarga, ferimentos, quedas, resgate, medo na cobertura, rendição e tripulação saindo do tanque.
+
+## Modo Dev
+
+No menu ou com **F10** dentro do Sandbox. Monta uma cena (objetos, grupos, tanques), aperta PLAY e RESET volta ao começo. Mostra a cobertura em raio-X, os tiros, o que a IA pensa e o que cada lado enxerga (**Tab**). Teclas `[` `]` mudam a velocidade e `.` avança um passo. Tem cenários prontos com nota e um estúdio de animação. A tela é só em inglês.
+
 ## O campo de batalha
+
+Esta seção e as três seguintes descrevem mapas que hoje aparecem como "coming soon" no Single Player.
+
 
 - **Relevo de verdade**: morros suaves, uma crista baixa na frente de cada linha de partida (de cima dá pra vigiar; atrás dela ninguém te vê), uma **ravina** de 4,5 m de fundo cruzando o mapa ao sul da vila (caminho coberto pra flanquear) e crateras de artilharia. O terreno bloqueia visão e bala de verdade, e beirada de cratera ou de ravina vira cobertura sozinha.
 - **Trigal**: não protege de bala, mas esconde. Agachado no trigo é difícil de ver; deitado, quase invisível.
@@ -74,7 +97,7 @@ Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cober
 
 ## Vila ucraniana (400 m, nova a cada batalha)
 
-O terceiro mapa do menu é **gerado na hora**: cada partida sorteia uma vila diferente (mesmo tipo de lugar, arranjo novo). A metade leste é o espelho da oeste, então continua justo pros dois lados.
+Este mapa é **gerado na hora**: cada partida sorteia uma vila diferente (mesmo tipo de lugar, arranjo novo). A metade leste é o espelho da oeste, então continua justo pros dois lados.
 
 - **Como é a vila:** uma rua de terra comprida com as chácaras dos dois lados. Cada uma tem a **khata** (casa caiada de barro, rodapé escuro, janelas pintadas com moldura entalhada e postigos, telhado grosso de palha), a **komora** (celeiro de toras), o **khliv** (estábulo de tábuas), palheiros, poço de alavanca, cerca de vime com portão e o pomar de cerejeira ou macieira no fundo. Algumas casas já estão em ruínas. Na praça do meio, a **igreja de madeira** com cúpulas e o soviete da vila. Ao sul, depois da ravina, o **kolkhoz** (estábulos de tijolo, trator abandonado, carroça); ao norte, uma **khutir** (fazenda isolada). Girassol e trigo nos campos, bosques nas bordas.
 - **Dentro das casas:** parede divisória com vão de porta, o **fogão de barro** com a boca e as panelas, o canto dos ícones com a toalha bordada (rushnyk), mesa, bancos, cama com travesseiros, baú. O **telhado some** quando a câmera chega perto, pra tu ver quem está lá dentro.
@@ -92,7 +115,7 @@ O terceiro mapa do menu é **gerado na hora**: cada partida sorteia uma vila dif
 
 ## Floresta bielorrussa (320 m, nova a cada batalha)
 
-O quarto mapa do menu também é **gerado na hora**, com a metade leste espelhada. É mata fechada: combate de perto, pouca visão, e tanque só anda por estrada e clareira.
+Também é **gerado na hora**, com a metade leste espelhada. É mata fechada: combate de perto, pouca visão, e tanque só anda por estrada e clareira.
 
 - **A mata:** uns 3 mil pinheiros (casca cinza embaixo e alaranjada em cima), abetos escuros e bétulas brancas, samambaia, arbusto, toco e galho no chão. Troncos velhos caídos (com a raiz arrancada) dão cobertura baixa e se pula por cima. Manchas de **capoeira** (abetinho novo bem junto) escondem quase tudo: só se vê quem está ali quando se tromba com ele.
 - **A copa some perto da câmera:** num círculo em volta de onde tu olha, as copas se desfazem pra tu enxergar os soldados embaixo. De longe a floresta aparece inteira.
@@ -153,7 +176,7 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
 - **Esquadrão de 10**: sargento, metralhador, municiador, 5 fuzileiros, **padioleiro** e **atirador de elite**.
 - **Padioleiro** (braçadeira com cruz vermelha, só pistola): corre atrás de quem caiu a até 45 m, faz o curativo 2x mais rápido e, quando o fogo acalma, enfaixa quem está ferido mas de pé.
 - **Atirador de elite** (Kar98k com luneta ZF39 / Mosin com luneta PU): enxerga mais longe, é mais difícil de ver, prioriza oficial, metralhador e o sniper inimigo, nunca atira "no escuro" e troca de posição depois de alguns tiros. Age sozinho, fora das ordens do esquadrão.
-- **Bonecos animados**: andar, agachar, mirar, deitar, rastejar, lançar granada, arrastar ferido andando de costas, ferido deitado de barriga pra cima, mãos pro alto. Capacete e equipamento diferentes pra cada lado (Stahlhelm e cantil vs. SSh-40 e o capote enrolado no ombro).
+- **Uniforme e equipamento**: capacete e equipamento diferentes pra cada lado (Stahlhelm e cantil vs. SSh-40 e o capote enrolado no ombro).
 - **Feridos e resgate** (inspirado no Defilade): tiro no corpo que mataria derruba em vez de matar (tiro na cabeça mata). O caído rasteja pra cobertura se consegue, grita pelo padioleiro e sangra até morrer em 45–80 s. O colega mais perto corre até ele, arrasta pra cobertura e faz o curativo, enquanto o resto do esquadrão dá fogo de cobertura. Quem volta fica com menos vida máxima; caindo pela terceira vez, morre.
 - **Rendição rara**: soldado sozinho, com moral no chão e inimigo a menos de 12 m pode se render. O prisioneiro fala: a posição dos colegas dele aparece pro outro lado.
 - **Pular muro baixo**: os muros de pedra baixos dá pra pular (mais devagar); o caminho só passa por cima quando compensa em relação a dar a volta. Cerca viva e parede de casa não.
@@ -198,13 +221,16 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
 - Nas batalhas IA contra IA os tanques ficam de vigia atrás das cristas, então quase nunca chegam perto o bastante pra levar carga ou molotov. É contigo: se tu mandar um tanque sozinho pra vila, ele vai sofrer.
 - Tanque não tem interior visível, e a torre arremessada é só a animação simples.
 - Qualquer soldado faz curativo de emergência; o padioleiro é só mais rápido. Ainda não tem maca. O ferido arrastado também não atira de pistola (no Defilade atira).
-- As animações são procedurais e simples (sem ossos nem captura de movimento); o mergulho ainda é um deslizar agachado.
+- Nem tudo é captura: a mira deitado, por exemplo, ainda é calculada por código.
+- A freada ainda não usa uma captura própria de "correr e parar de repente", e na meia-volta o soldado às vezes gira por um caminho estranho.
+- O ritmo novo dos soldados deixa as partidas mais longas. As durações citadas neste texto são de antes dessa mudança.
+- Atacar pelo flanco ainda custa caro: nos testes, perto de metade do grupo sobrevive.
+- A bala para em qualquer obstáculo sólido, até em tábua fina. A penetração por material está planejada.
 - O PTRD-41 só chegou à frente em agosto/setembro de 1941; está no jogo pra os soviéticos terem fuzil anticarro (em junho eles praticamente não tinham).
 - O mapa de 500 m leva uns 10 segundos pra ser montado quando a batalha começa (terreno, caminhos e os 16 mil pontos de cobertura são calculados na hora).
 - A IA de captura é simples: ela não tenta adivinhar onde tu vai atacar, só reage ao que os homens dela veem. Ela também não guarda reforço pra uma ofensiva grande, compra conforme junta.
 - A tradução do registro de eventos é feita por modelos de frase: se aparecer alguma linha em inglês no meio do português, é frase que escapou do dicionário (`data/lang/pt.json`).
 - O som é todo sintetizado pelo próprio jogo (não tem gravação). Eu conferi por espectrograma, mas não consigo ouvir: se algo soar estranho, me fala.
-- As capturas de tela foram feitas num renderizador de software; numa placa de vídeo de verdade a luz e a névoa podem ficar um pouco diferentes.
 - Cerca de madeira só na vila gerada. Ela é de verdade: vime e tábua param pouca bala e quebram com tiro, então não confia nelas como cobertura.
 - Não tem vozes gravadas ainda, então não tem volume de voz nas opções.
 - A batalha ao fundo do menu é uma batalha de verdade e pesa igual a uma partida; em PC fraco, desliga em Opções → Vídeo.
@@ -213,6 +239,13 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
   - **Rio com Ponte** (River Crossing): 800×600m, rio largo (80-120m) com 3 pontes estratégicas (uma intacta, uma danificada, uma destruída). Zona de vila em ruínas no ocidente.
   - **Cidade Pequena** (Small Town): 600×600m, cidade compacta 400×400m no centro com grade de ruas, setor industrial, estação ferroviária e zona de defesas.
 - As ordens de grupo são de formação (linha, fila de pontos); ainda não tem ordem pronta do tipo "flanquear pela esquerda".
+
+## Créditos das animações
+
+- Parte dos movimentos vem de vídeos feitos no Google Flow, convertidos em captura.
+- The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+Detalhes em `docs/sistemas/COVER_ANIMACAO.md`.
 
 ## Mods
 
