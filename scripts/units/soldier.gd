@@ -11,7 +11,7 @@ enum State { IDLE, MOVING, IN_COVER, RETREATING, PANIC, DEAD, FLED, DOWN, SURREN
 
 const MASK_UNITS := 2
 const POSTURE_HEIGHT := [1.26, 0.85, 0.36]
-const POSTURE_SPEED := [2.75, 1.05, 0.55]
+const POSTURE_SPEED := [SoldierMoveConfig.SPEED_JOG, SoldierMoveConfig.SPEED_CROUCH, SoldierMoveConfig.SPEED_PRONE]
 const POSTURE_ACCURACY := [1.0, 0.8, 0.6]
 const PINNED_AT := 65.0
 
@@ -64,10 +64,19 @@ var lean := Vector3.ZERO
 var lean_timer := 0.0
 var peek_stand := false
 ## Shooting from cover: hidden, up just as far as needed, one aimed shot or burst, down again.
-const PEEK_RISE_S := 0.3
-const PEEK_MAX_S := 2.2
-const PEEK_AFTER_S := 0.15
+const PEEK_RISE_S := 0.55
+const PEEK_MAX_S := 4.0
+const PEEK_AFTER_S := 0.5    # sees where the shot went before he goes down
+const PEEK_AFTER_FIRE_S := 0.2  # the same with bullets coming in
+const LEAN_SPEED := 1.6      # m/s stepping out round a corner
+const LEAN_BODY := 0.7       # the part of him that can be hit: the rest of him is still behind the edge
+const LEAN_BACK := 2.4       # and jumping back behind it
 const MUZZLE_DROP := 0.25  # the muzzle sits this far below the top of his head
+var _peek_t := 0.0         # since he started to come up or out
+var _peek_shots := 0
+var _lean_v := 0.0
+var _body_h_v := 0.0
+var _engaged_until := -10.0  # weapon ready at the corner until then
 var peek_rest := 0.0       # stays hidden this long before the next look
 var _body_h := 1.26        # how tall he is right now; follows the posture smoothly
 var _lean_goal := Vector3.ZERO
@@ -149,8 +158,13 @@ var speech_label: Label3D
 var speech_timer := 0.0
 var _last_pos := Vector3.ZERO
 var _move_speed := 0.0
+var _gait: Array = []       # the steps of this moment, see _gait_step
+var _gait_phase := 0.0
+var _last_gait_time := -10.0
+var _pivoting := false     # turning on the spot before he sets off
+var _turn_v := 0.0         # rad/s
+var _body_yaw := INF       # which way the drawn body points: follows facing at a human pace
 var _cur_vel_speed := 0.0
-var _stride_phase := 0.0
 var watch_dir := Vector3.ZERO
 var _reaction_delay := 0.0
 var _speed_jitter := 1.0
@@ -282,7 +296,7 @@ func busy() -> bool:
 
 
 func _update_act(delta: float) -> void:
-	if _move_speed > 2.3:
+	if _move_speed > SoldierMoveConfig.SPEED_JOG * 0.9:
 		stamina = maxf(0.0, stamina - delta / 22.0)
 	else:
 		stamina = minf(1.0, stamina + delta / 30.0)
@@ -395,11 +409,11 @@ func observer_eye() -> Vector3:
 
 
 func aim_point() -> Vector3:
-	return global_position + lean + Vector3(0.0, body_height() * 0.6, 0.0)
+	return global_position + lean * LEAN_BODY + Vector3(0.0, body_height() * 0.6, 0.0)
 
 
 func head_position() -> Vector3:
-	return global_position + lean + Vector3(0.0, body_height() - 0.12, 0.0)
+	return global_position + lean * (LEAN_BODY + 0.15) + Vector3(0.0, body_height() - 0.12, 0.0)
 
 
 func current_cover():
@@ -957,8 +971,19 @@ func _physics_process(delta: float) -> void:
 		lean_timer -= delta
 		if lean_timer <= 0.0 or is_moving():
 			_end_peek()
-	lean = lean.move_toward(_lean_goal, 3.0 * delta)
-	_body_h = move_toward(_body_h, _wanted_height(), 2.8 * delta)
+	if peeking():
+		_peek_t += delta
+	if target != null or suppress_pos != null or peeking():
+		_engaged_until = now + 4.0
+	# Out round the corner in a step or two, gathering speed and slowing down again.
+	var way_left := lean.distance_to(_lean_goal)
+	var back := _lean_goal == Vector3.ZERO
+	_lean_v = move_toward(_lean_v, minf(LEAN_BACK if back else LEAN_SPEED, sqrt(2.0 * 6.0 * way_left)), (12.0 if back else 8.0) * delta)
+	lean = lean.move_toward(_lean_goal, maxf(_lean_v, 0.05) * delta)
+	# Up and down with the weight of a man: from low to standing in about half a second.
+	var h_left := _wanted_height() - _body_h
+	_body_h_v = move_toward(_body_h_v, clampf(h_left * 9.0, -1.7, 1.25), 14.0 * delta)
+	_body_h = move_toward(_body_h, _wanted_height(), absf(_body_h_v) * delta) if _body_h_v * h_left > 0.0 else _body_h
 	_apply_shape()
 	_update_visuals()
 
@@ -977,7 +1002,10 @@ func _begin_peek() -> void:
 	peek_stand = _stand_choice
 	_peek_h = _peek_choice_h
 	lean_timer = PEEK_MAX_S
-	aim_timer = PEEK_RISE_S + float(weapon.get("aim", 0.5)) * 0.5 * (1.2 - experience * 0.5)
+	_peek_t = 0.0
+	_peek_shots = 0
+	var out := PEEK_RISE_S if _lean_goal == Vector3.ZERO else 0.25 + lean.distance_to(_lean_goal) / LEAN_SPEED
+	aim_timer = out + float(weapon.get("aim", 0.5)) * 0.5 * (1.2 - experience * 0.5)
 	burst_left = int(weapon["burst"])
 
 
@@ -1801,11 +1829,9 @@ func _own_cover_clear(from: Vector3, at: Vector3) -> bool:
 
 
 func _move(delta: float) -> void:
-	if not is_moving():
-		_cur_vel_speed = maxf(0.0, _cur_vel_speed - SoldierMoveConfig.DECELERATION * delta)
-		return
-	if dazed_timer > 0.0:
-		_cur_vel_speed = maxf(0.0, _cur_vel_speed - SoldierMoveConfig.DECELERATION * delta)
+	_gait = []
+	if not is_moving() or dazed_timer > 0.0:
+		_run_out(delta)
 		return
 	if _reaction_delay > 0.0:
 		_reaction_delay -= delta
@@ -1825,10 +1851,10 @@ func _move(delta: float) -> void:
 	elif not climbing:
 		_boosted = false
 	if busy() and not climbing:
-		_cur_vel_speed = maxf(0.0, _cur_vel_speed - SoldierMoveConfig.DECELERATION * 2.0 * delta)
+		_run_out(delta * 1.6)
 		return
 	if is_pinned() and not diving and state != State.DOWN and not climbing:
-		_cur_vel_speed = maxf(0.0, _cur_vel_speed - SoldierMoveConfig.DECELERATION * delta)
+		_run_out(delta * 1.6)
 		return  # hit the dirt; the order resumes when suppression drops
 	var tgt: Vector3 = path[path_index]
 	var to := tgt - global_position
@@ -1836,44 +1862,113 @@ func _move(delta: float) -> void:
 	var dist_to_wp := to.length()
 	var is_final := (path_index >= path.size() - 1) and waypoints.is_empty()
 	var dir := to / maxf(0.0001, dist_to_wp)
-	if is_final and dist_to_wp < 1.7 and dist_to_wp > 0.7 and _cur_vel_speed > 1.7 and act == "" and pending_cover != null and state != State.DOWN \
+	if is_final and dist_to_wp < 1.7 and dist_to_wp > 0.7 and _cur_vel_speed > 1.2 and act == "" and pending_cover != null and state != State.DOWN \
 			and (suppression > 12.0 or battle.sim_time - last_suppressed_time < 4.0):
 		# The last steps under fire: he throws himself in behind it.
 		do_act("dive_cover" if suppression > 40.0 else "slide_cover")
-	# Strict Forward-Locked Movement (NEVER run sideways):
-	# Always turn body toward travel direction while moving; if angle > 38°, turn-in-place first!
+	# He goes where he looks. A small change of direction is a curve; for a big one he brakes, turns
+	# on the spot and sets off again.
+	var off := absf(facing.signed_angle_to(dir, Vector3.UP))
+	var pivot_at := deg_to_rad(SoldierMoveConfig.PIVOT_ANGLE_DEG)
+	var free_move: bool = climbing or diving or act in ON_THE_MOVE or rescue_phase == "drag"
+	var rate := SoldierMoveConfig.TURN_SPOT if _cur_vel_speed < 0.3 else (SoldierMoveConfig.TURN_WALK if _cur_vel_speed < 1.1 else SoldierMoveConfig.TURN_RUN)
 	if dist_to_wp > 0.05:
-		var turn_k := clampf(SoldierMoveConfig.ANGULAR_SPEED_RAD * delta, 0.0, 1.0)
-		facing = facing.lerp(dir, turn_k).normalized()
-	var dot_fwd := facing.dot(dir)
-	var min_cos := cos(deg_to_rad(SoldierMoveConfig.TURN_LOCK_ANGLE_DEG))
-	var align_k := 0.06 if dot_fwd < min_cos else clampf((dot_fwd - min_cos) / maxf(0.01, 1.0 - min_cos), 0.20, 1.0)
-	var desired_spd := _speed() * align_k
-	if is_final and dist_to_wp < SoldierMoveConfig.BRAKING_DISTANCE:
-		var brake_k := clampf(dist_to_wp / SoldierMoveConfig.BRAKING_DISTANCE, 0.22, 1.0)
-		desired_spd *= brake_k
-	if desired_spd > _cur_vel_speed:
-		_cur_vel_speed = minf(desired_spd, _cur_vel_speed + SoldierMoveConfig.ACCELERATION * delta)
-	else:
-		_cur_vel_speed = maxf(desired_spd, _cur_vel_speed - SoldierMoveConfig.DECELERATION * delta)
-	# Stride-locked cadence modulation: step push matches real stride length (zero foot-sliding)
-	var stride_len := SoldierMoveConfig.STRIDE_LEN_CROUCH if posture == Posture.CROUCH else (
-		SoldierMoveConfig.STRIDE_LEN_SPRINT if move_mode == "sprint" else (
-		SoldierMoveConfig.STRIDE_LEN_WALK if move_mode == "tactical" else SoldierMoveConfig.STRIDE_LEN_JOG))
-	var cycles_per_sec := _cur_vel_speed / maxf(0.5, stride_len)
-	_stride_phase = fposmod(_stride_phase + cycles_per_sec * TAU * delta, TAU)
-	var foot_push := 0.86 + 0.14 * absf(sin(_stride_phase))
-	var step := maxf(0.005, _cur_vel_speed * foot_push) * delta
-	if dist_to_wp <= step:
-		global_position = Vector3(tgt.x, 0.0, tgt.z)
+		_turn_to(dir, rate * (1.6 if free_move else 1.0), delta)
+	if _pivoting:
+		_pivoting = off > 0.35
+	elif off > pivot_at and not free_move:
+		_pivoting = true
+	var top := _speed()
+	var desired := 0.0 if _pivoting else top * lerpf(1.0, 0.5, clampf(off / pivot_at, 0.0, 1.0))
+	if is_final and not free_move:
+		# Brakes so that the last step ends on the spot.
+		desired = minf(desired, maxf(0.22, sqrt(2.0 * SoldierMoveConfig.DECELERATION * 0.85 * dist_to_wp)))
+	var gain := SoldierMoveConfig.ACCELERATION * (3.0 if free_move else 1.0)
+	_cur_vel_speed = move_toward(_cur_vel_speed, desired, (gain if desired > _cur_vel_speed else SoldierMoveConfig.DECELERATION) * delta)
+	var step := _cur_vel_speed * delta if climbing or diving or act in ON_THE_MOVE else _gait_step(_cur_vel_speed, delta)
+	# Between the points of the route it is enough to pass close by.
+	if dist_to_wp <= maxf(step, 0.03 if is_final else 0.22):
+		if is_final:
+			global_position = Vector3(tgt.x, 0.0, tgt.z)
 		path_index += 1
 		if path_index >= path.size():
 			_cur_vel_speed = 0.0
+			_pivoting = false
 			if watch_dir.length_squared() > 0.01 and target == null:
-				facing = watch_dir.normalized()
+				facing = watch_dir.normalized()  # the body follows at its own pace, see _update_visuals
 			_arrived()
-	else:
-		global_position += dir * step
+		return
+	var way := dir
+	if not free_move and off < pivot_at and dist_to_wp > 0.35:
+		var ahead := facing * maxf(step, 0.2)
+		if battle.grid.is_walkable_world(global_position + ahead):
+			way = facing
+	global_position += way * step
+
+
+## Told to stop while on the move: he runs out in a step or two.
+func _run_out(delta: float) -> void:
+	_pivoting = false
+	if _cur_vel_speed <= 0.0:
+		return
+	_cur_vel_speed = maxf(0.0, _cur_vel_speed - SoldierMoveConfig.DECELERATION * 1.5 * delta)
+	var step := _gait_step(_cur_vel_speed, get_physics_process_delta_time())
+	if state != State.DEAD and battle.grid.is_walkable_world(global_position + facing * maxf(step, 0.2)):
+		global_position += facing * step
+
+
+## Turns towards dir: the turn builds up and eases off, never at once.
+func _turn_to(dir: Vector3, rate: float, delta: float) -> void:
+	var a := facing.signed_angle_to(dir, Vector3.UP)
+	var want := clampf(a * 7.0, -rate, rate)
+	_turn_v = move_toward(_turn_v, want, SoldierMoveConfig.TURN_GAIN * delta)
+	var turn := _turn_v * delta
+	if absf(turn) >= absf(a):
+		turn = a
+		_turn_v = 0.0
+	facing = facing.rotated(Vector3.UP, turn).normalized()
+
+
+## The captured steps he uses at this speed: [slower, faster, share of the faster].
+func _pick_gait(v: float) -> Array:
+	if state == State.DOWN:
+		return ["crawl_hurt", "crawl_hurt", 0.0]
+	if rescue_phase == "drag" and not carrying:
+		return ["drag_backward", "drag_backward", 0.0]
+	if posture == Posture.PRONE:
+		return ["crawl", "crawl", 0.0]
+	if wounded and _wound_region.begins_with("leg"):
+		return ["limp", "limp", 0.0]
+	if posture == Posture.CROUCH and rescue_phase != "drag":
+		return ["crouch_walk", "crouch_walk", 0.0]
+	if v < 1.7:
+		return ["walk", "run", smoothstep(0.88, 1.3, v)]
+	return ["run", "sprint", smoothstep(1.95, 2.3, v)]
+
+
+## Takes him forward by what his steps cover: the animation moves the man. Returns the metres and
+## leaves what the body has to show in _gait: [slower, faster, share, phase, size of the steps].
+func _gait_step(v: float, delta: float) -> float:
+	if v < 0.02:
+		return 0.0
+	var g := _pick_gait(v)
+	var a := ClipLibrary.move(g[0])
+	var b := ClipLibrary.move(g[1])
+	var w: float = g[2]
+	var size: float = model.body_scale()
+	var stride := lerpf(a["stride"], b["stride"], w) * size
+	var hz := 1.0 / lerpf(a["cycle"], b["cycle"], w)
+	var most: float = lerpf(SoldierMoveConfig.GAIT_RATE[g[0]], SoldierMoveConfig.GAIT_RATE[g[1]], w)
+	var rate := clampf(v / (stride * hz), SoldierMoveConfig.GAIT_SLOWEST, most)
+	var amp := clampf(v / (stride * hz * rate), 0.12, 1.0)
+	if _last_gait_time < battle.sim_time - 0.2:
+		_gait_phase = 0.2 if randf() < 0.5 else 0.7  # from standing: one foot under him, the other goes first
+	_last_gait_time = battle.sim_time
+	var u := _gait_phase + hz * rate * delta
+	var step := amp * size * lerpf(ClipLibrary.way(a, u) - ClipLibrary.way(a, _gait_phase), ClipLibrary.way(b, u) - ClipLibrary.way(b, _gait_phase), w)
+	_gait_phase = fposmod(u, 1.0)
+	_gait = [g[0], g[1], w, _gait_phase, amp]
+	return maxf(step, 0.0)
 
 
 func _snap_to_ground() -> void:
@@ -1900,15 +1995,17 @@ func _snap_to_ground() -> void:
 
 func _speed() -> float:
 	if battle.grid.is_vault(battle.grid.world_to_cell(global_position)):
-		return 1.6  # climbing over a low wall
+		return 1.2  # climbing over a low wall
 	if diving:
 		return 5.0
 	if state == State.DOWN:
-		return 0.35  # crawling
+		return SoldierMoveConfig.SPEED_CRAWL_HURT
 	if rescue_phase == "drag":
-		return 1.3
+		return SoldierMoveConfig.SPEED_CARRY if carrying else SoldierMoveConfig.SPEED_DRAG
+	if wounded and _wound_region.begins_with("leg") and posture == Posture.STAND:
+		return SoldierMoveConfig.SPEED_LIMP
 	if state == State.PANIC:
-		return POSTURE_SPEED[Posture.STAND] * 1.1
+		return SoldierMoveConfig.SPEED_SPRINT * 0.95
 	var v: float = POSTURE_SPEED[posture]
 	if move_mode == "sprint":
 		v = SoldierMoveConfig.SPEED_SPRINT
@@ -2063,8 +2160,7 @@ func _combat(delta: float, now: float) -> void:
 	to.y = 0.0
 	if to.length() > 0.1:
 		var tdir := to.normalized()
-		var turn_k := clampf(SoldierMoveConfig.ANGULAR_SPEED_RAD * 1.15 * delta, 0.0, 1.0)
-		facing = facing.lerp(tdir, turn_k).normalized()
+		_turn_to(tdir, SoldierMoveConfig.TURN_SPOT, delta)
 		if facing.dot(tdir) < 0.90:
 			aim_timer = maxf(aim_timer, SoldierMoveConfig.AIM_RAISE_TIME_S * 0.75)
 			return
@@ -2121,7 +2217,12 @@ func _combat(delta: float, now: float) -> void:
 		burst_left = int(weapon["burst"])
 		fire_cooldown = float(weapon["interval"]) + float(weapon["burst_pause"]) * randf_range(0.7, 1.4)
 		if peeking():
-			lean_timer = minf(lean_timer, PEEK_AFTER_S)  # shot fired: down before they answer
+			_peek_shots += 1
+			var corner := _lean_goal != Vector3.ZERO  # nothing in front of him out there
+			if suppression < (4.0 if corner else 12.0) and now - last_hit_time > 6.0 and ammo_mag > 0 and _peek_shots < (2 if corner else 3) and fire_cooldown < 2.6 and randf() < 0.2 + 0.4 * experience:
+				lean_timer = maxf(lean_timer, fire_cooldown + 0.9)  # nobody shoots back: works the bolt up there and fires again
+			else:
+				lean_timer = minf(lean_timer, PEEK_AFTER_FIRE_S if corner or suppression > 25.0 else PEEK_AFTER_S)
 	if is_pinned():
 		fire_cooldown *= 2.0
 
@@ -2471,7 +2572,7 @@ func _build() -> void:
 func _apply_shape() -> void:
 	var h := maxf(body_height(), 0.5)
 	capsule.height = h
-	col.position = lean + Vector3(0.0, h * 0.5, 0.0)
+	col.position = lean * LEAN_BODY + Vector3(0.0, h * 0.5, 0.0)
 
 
 func set_seen(b: bool) -> void:
@@ -2489,7 +2590,11 @@ func _update_visuals() -> void:
 		status_label.visible = false
 		return
 	var lift: float = battle.grid.vault_lift(global_position)
-	pivot.position = lean + Vector3(0.0, lift, 0.0)
+	# Drawn far enough out for the weapon to clear the edge; it is on his right, so on the left he goes further.
+	var clear := 0.0
+	if lean != Vector3.ZERO:
+		clear = (0.12 if lean.dot(facing.cross(Vector3.UP)) > 0.0 else 0.24) * minf(1.0, lean.length() / 0.5)
+	pivot.position = lean + lean.normalized() * clear + Vector3(0.0, lift, 0.0)
 	if act_from != Vector3.ZERO and act != "":
 		pivot.visible = act_t >= 0.0 and (seen or team == battle.player_team)  # still inside, waiting for his turn at the hatch
 		pivot.position += act_from * (1.0 - smoothstep(0.35, 0.75, act_t / maxf(act_secs, 0.01)))
@@ -2504,10 +2609,17 @@ func _update_visuals() -> void:
 		mv.y = 0.0
 		_move_speed = lerpf(_move_speed, mv.length() / dt, 0.3)
 	_last_pos = global_position
+	# The drawn body turns at a human pace, stepping round, whatever facing was just set to.
+	var yaw := atan2(-facing.x, -facing.z)
+	if _body_yaw == INF:
+		_body_yaw = yaw
+	var left := wrapf(yaw - _body_yaw, -PI, PI)
+	var most := (5.0 if is_moving() else 4.0) * dt
+	_body_yaw = wrapf(_body_yaw + clampf(left * (1.0 if is_moving() else minf(1.0, dt * 9.0)), -most, most), -PI, PI)
+	pivot.rotation.y = _body_yaw
 	if seen or team == battle.player_team:
 		model.animate(dt, _model_pose())
 		_update_env(dt)
-	pivot.rotation.y = atan2(-facing.x, -facing.z)
 	if is_mortar() and (seen or team == battle.player_team):
 		_update_mortar_mesh()
 	if team != battle.player_team:
@@ -2541,10 +2653,12 @@ func _update_visuals() -> void:
 ## What the body should be doing, for the procedural animation.
 func _model_pose() -> Dictionary:
 	var moving := _move_speed > 0.15
-	var p := {"moving": moving, "speed": _move_speed, "gun": "carry", "pose": "stand",
+	var p := {"moving": moving, "steps": true, "speed": _move_speed, "gun": "carry", "pose": "stand",
 		"suppression": suppression, "morale": morale, "officer": role == "officer",
 		"panic": state == State.PANIC and moving,
 		"vault": moving and battle.grid.is_vault(battle.grid.world_to_cell(global_position))}
+	if not _gait.is_empty():
+		p["gait"] = _gait
 	if wounded:
 		p["wound"] = _wound_region
 	var engaging := (target != null or suppress_pos != null) and state != State.PANIC
@@ -2556,6 +2670,8 @@ func _model_pose() -> Dictionary:
 		p["hidden"] = true
 	if engaging and not hiding and (not moving or posture == Posture.PRONE):
 		p["gun"] = "aim"
+		if peeking() and (_peek_t < 0.3 or lean.distance_to(_lean_goal) > 0.25):
+			p["gun"] = "low"  # weapon in both hands until he is up, then to the shoulder
 		var aim_at = null
 		if target != null and is_instance_valid(target):
 			aim_at = target.global_position
@@ -2564,6 +2680,10 @@ func _model_pose() -> Dictionary:
 		if aim_at != null:
 			var flat := Vector2(aim_at.x - global_position.x, aim_at.z - global_position.z).length()
 			p["aim_pitch"] = clampf(atan2(aim_at.y - global_position.y, maxf(flat, 1.0)), -0.5, 0.5)
+	elif engaging and hiding:
+		p["gun"] = "low"
+	if lean.length() > 0.05 and peeking():
+		p["corner"] = clampf(lean.length() / 0.5, 0.0, 1.0) * signf(lean.dot(facing.cross(Vector3.UP)))
 	if reload_timer > 0.0:
 		p["reload_t"] = clampf(1.0 - reload_timer / maxf(float(weapon["reload"]), 0.1), 0.0, 1.0)
 	if String(weapon.get("type", "")) in ["mg", "atr"] and posture == Posture.PRONE and not moving:
@@ -2597,7 +2717,7 @@ func _model_pose() -> Dictionary:
 	elif posture == Posture.PRONE:
 		p["pose"] = "crawl" if moving else "prone"
 	elif posture == Posture.CROUCH:
-		p["pose"] = "crouch"
+		p["pose"] = "stand" if _high_cover() and not moving and (peeking() or lean.length() > 0.1 or not is_pinned()) else "crouch"
 	if p.has("pose_hint") and p["pose"] in ["stand", "crouch"]:
 		p["pose"] = p["pose_hint"]
 	return p
@@ -2654,8 +2774,8 @@ func _act_pose(p: Dictionary, moving: bool) -> void:
 	elif hidden_by_cover() and not peeking():
 		if is_pinned():
 			p["act"] = "hunker"
-		elif _high_cover():
-			p["act"] = "wall_hug"
+		elif _high_cover() and battle.sim_time > _engaged_until:
+			p["act"] = "wall_hug"  # back to the wall; with the enemy near he faces the corner, weapon ready
 	elif not moving and posture == Posture.PRONE and role == "assistant" and _feeds_mg() != null:
 		p["act"] = "feed_belt"
 

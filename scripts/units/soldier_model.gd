@@ -515,6 +515,9 @@ func _drop_gun() -> void:
 # ---------------------------------------------------------------- per frame
 
 func animate(delta: float, p: Dictionary) -> void:
+	if _between:
+		transform = Transform3D.IDENTITY  # the drawn place trails the real one, see _process
+	_walks = p.has("gait")
 	_t += delta
 	_acc_dt += delta
 	_frame += 1
@@ -522,16 +525,67 @@ func animate(delta: float, p: Dictionary) -> void:
 	if rd != null and _rd_w > 0.0:
 		every = mini(every, 2)
 	if every > 1 and (_frame + _seed) % every != 0:
+		_between = false
 		return
 	var dt := _acc_dt
 	_acc_dt = 0.0
 	if rd != null and _rd_w > 0.0:
 		_step_ragdoll(dt, p)
 		if _rd_w >= 1.0:
+			_between = false
 			return
 	_pose(p, dt)
 	_blend(dt, p)
 	_finish(dt, p, false)
+	_keep_picture()
+
+
+# The battle runs at 30 steps a second. Close to the camera the body is drawn between the last two
+# of them, so that it moves at the full frame rate of the screen.
+const BETWEEN_DIST := 40.0
+var _between := false
+var _headless := DisplayServer.get_name() == "headless"
+var _walks := false
+var _pic_q: Array = []      # the last two poses
+var _pic_pel := [Vector3.ZERO, Vector3.ZERO]
+var _pic_xf := [Transform3D.IDENTITY, Transform3D.IDENTITY]
+var _pic_gun := [Transform3D.IDENTITY, Transform3D.IDENTITY]
+
+
+func _keep_picture() -> void:
+	if lod != 0 or _rd_w > 0.0 or _rd_dead or not is_inside_tree() or _cam == null or global_position.distance_to(_cam_pos) > BETWEEN_DIST or _headless:
+		_between = false
+		return
+	var now: Array = []
+	now.resize(NMAIN)
+	for i in range(NMAIN):
+		now[i] = _q[i]
+	var xf := global_transform
+	if not _between or xf.origin.distance_to((_pic_xf[1] as Transform3D).origin) > 0.6:
+		_pic_q = [now, now]
+		_pic_pel = [_pelvis_cur, _pelvis_cur]
+		_pic_xf = [xf, xf]
+		_pic_gun = [_gun_xf, _gun_xf]
+		_between = true
+		return
+	_pic_q = [_pic_q[1], now]
+	_pic_pel = [_pic_pel[1], _pelvis_cur]
+	_pic_xf = [_pic_xf[1], xf]
+	_pic_gun = [_pic_gun[1], _gun_xf]
+
+
+func _process(_delta: float) -> void:
+	if not _between or _rd_dead or _rd_w > 0.0:
+		return
+	var f := Engine.get_physics_interpolation_fraction()
+	var a: Array = _pic_q[0]
+	var b: Array = _pic_q[1]
+	for i in range(NMAIN):
+		skel.set_bone_pose_rotation(i, (a[i] as Quaternion).slerp(b[i], f))
+	skel.set_bone_pose_position(PELVIS, (_pic_pel[0] as Vector3).lerp(_pic_pel[1], f))
+	global_transform = (_pic_xf[0] as Transform3D).interpolate_with(_pic_xf[1], f)
+	if gun_mi != null and gun_mi.visible:
+		gun_mi.transform = (_pic_gun[0] as Transform3D).interpolate_with(_pic_gun[1], f)
 
 
 ## Picks the mesh detail and how often to animate, by distance to the camera.
@@ -566,7 +620,7 @@ func _choose_lod() -> int:
 	if lod == 0:
 		return 1
 	if lod == 1:
-		return 2 if d > 30.0 else 1
+		return 1 if d < 75.0 and _walks or d <= 30.0 else 2
 	return 4
 
 
@@ -1003,7 +1057,11 @@ func _gait(pose: String, p: Dictionary, dt: float) -> void:
 		if cf > 0.0:
 			freq = cf
 	var prev := _phase
-	_phase += dt * freq * TAU * (-1.0 if backwards else 1.0)
+	if use_clips and p.has("gait"):
+		# The soldier has already moved by this step: show that very moment of it.
+		_phase += wrapf(float(p["gait"][3]) * TAU - _phase, -PI, PI)
+	else:
+		_phase += dt * freq * TAU * (-1.0 if backwards else 1.0)
 	# Footsteps right at each heel-strike (twice per full cycle)
 	var a0 := int(floor(prev / PI))
 	var a1 := int(floor(_phase / PI))
@@ -1257,8 +1315,10 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 	_fk(0, NMAIN)
 	var cam_d := global_position.distance_to(_cam_pos) if _cam != null else 999.0
 	if _rd_w < 0.05 and not _rd_dead:
-		if lod == 0 and cam_d < WorldMetrics.SOLDIER_IK_MAX_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"] and (_act_whole.is_empty() or _pelvis_cur.y > 0.75):
-			_foot_ik()
+		if lod < 2 and cam_d < FEET_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"] and (_act_whole.is_empty() or _pelvis_cur.y > 0.75):
+			_feet(dt, p)
+		else:
+			_foot_state = [0, 0]
 		_place_gun(dt, p, first)
 		if cam_d < WorldMetrics.SOLDIER_IK_MAX_DIST:
 			_arm_ik()
@@ -1297,6 +1357,10 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 
 const CLIP_FLAT := ["stand_prone", "run_prone", "kneel_prone", "prone_kneel", "prone_stand"]
 var _rise := 0.0
+var _rise_v := 0.0
+var _corner := 0.0  # leaning out: -1 to his left, 1 to his right
+const WALL_ACTS := ["act:wall_hug", "act:peek_side", "act:peek_side_m"]  # turned towards the wall or away from it
+var _clip_was := ""
 const CLIP_IDLES := ["idle_a", "idle_b", "idle_c", "idle_d"]
 ## Fastest believable step rate of each loop, in cycles per second.
 const CLIP_MAX_HZ := {"walk": 1.65, "walk_heavy": 1.5, "run": 1.9, "sprint": 2.05, "crouch_walk": 1.7, "crawl": 1.1, "limp": 1.2, "panic": 2.0}
@@ -1321,6 +1385,11 @@ func _clip_loops(pose: String, s: float, p: Dictionary) -> Array:
 	return []
 
 
+## How big he is drawn, compared with the captured man.
+func body_scale() -> float:
+	return _height_scale
+
+
 ## Cycles per second that keep the feet from sliding, as far as a man can step that fast.
 func _clip_cadence(pose: String, s: float, p: Dictionary) -> float:
 	var l := _clip_loops(pose, s, p)
@@ -1334,8 +1403,12 @@ func _clip_cadence(pose: String, s: float, p: Dictionary) -> float:
 ## looking around, recoil and uneven ground are still worked out on top of it by the caller.
 func _clip_layer(dt: float, p: Dictionary) -> void:
 	var pose: String = p.get("pose", "stand")
-	var going: bool = _speed_s > 0.3
-	_rise = move_toward(_rise, float(p.get("rise", 0.0)), dt * 3.6)
+	var gait: Array = p.get("gait", [])
+	var going: bool = not gait.is_empty() or (_speed_s > 0.3 and not p.has("steps"))
+	var up := float(p.get("rise", 0.0)) - _rise
+	_rise_v = move_toward(_rise_v, clampf(up * 8.0, -2.6, 2.1), dt * 16.0)
+	_rise = clampf(_rise + _rise_v * dt, 0.0, 1.0)
+	_corner = lerpf(_corner, float(p.get("corner", 0.0)), 1.0 - exp(-dt * 7.0))
 	_clip_pick_shot(pose, going, p)
 	var act: String = p.get("act", "")
 	var info: Dictionary = SoldierActs.T.get(act, {})
@@ -1360,9 +1433,9 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 	elif _clip_shot != "":
 		src = _clip_shot
 	elif going:
-		loops = _clip_loops(pose, _speed_s, p)
+		loops = gait if not gait.is_empty() else _clip_loops(pose, _speed_s, p)
 		if not loops.is_empty():
-			src = "steps" if loops[0] != loops[1] else loops[0]
+			src = "steps" if loops[0] in ["walk", "run", "sprint"] else loops[0]
 	elif pose in ["stand", "crouch", "kneel"]:
 		# Aiming and loading keep the calculated upper body: the clip gives the stance.
 		legs_only = _gun_mode in ["aim", "reload"]
@@ -1387,12 +1460,19 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 			_clip_from[i] = _clip_out[i]
 		_clip_from_pel = _clip_out_pel
 		_clip_fade = 0.0
-		_clip_fade_len = 0.14 if _clip_shot != "" else (0.2 if going or not _act_whole.is_empty() else 0.32)
+		var by_wall: bool = src in WALL_ACTS or _clip_was in WALL_ACTS
+		_clip_was = src
+		_clip_fade_len = 0.65 if by_wall else 0.14 if _clip_shot != "" else (0.2 if going or not _act_whole.is_empty() else 0.32)
 	if src != "":
 		var smooth := lod < 2
 		if not _act_whole.is_empty():
 			var am := ClipLibrary.move(src.trim_prefix("act:"))
-			_clip_write(am, _act_frame(am, -1.0 if info.has("legs") else float(p.get("act_t", -1.0))), am["cyclic"], 1.0, smooth, false)
+			var af := _act_frame(am, -1.0 if info.has("legs") else float(p.get("act_t", -1.0)))
+			if not gait.is_empty() and am.has("adv"):
+				af = float(gait[3]) * int(am["frames"])
+			_clip_write(am, af, am["cyclic"], 1.0, smooth, false)
+			if act == "carry_sack" and not gait.is_empty():
+				_clip_steps(gait, smooth, true)  # his load on his back, his own steps under it
 			_act_gun(_act_whole, 1.0)
 		elif _clip_shot != "":
 			var m := ClipLibrary.move(_clip_shot)
@@ -1403,14 +1483,12 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 			var h := ClipLibrary.move(hold)
 			_clip_write(h, _rise * (int(h["frames"]) - 1) if hold == "kneel_stand" else pingpong((_t + float(_seed % 13)) * float(h["fps"]), int(h["frames"]) - 1), false, 1.0, smooth, legs_only)
 		else:
-			var u := fposmod(_phase / TAU, 1.0)
-			var a := ClipLibrary.move(loops[0])
-			var b := ClipLibrary.move(loops[1])
-			var w: float = loops[2]
-			if w < 0.98:
-				_clip_write(a, u * int(a["frames"]), true, 1.0, smooth, false)
-			if w > 0.02:
-				_clip_write(b, u * int(b["frames"]), true, 1.0 if w >= 0.98 else w, smooth, false)
+			var scared: bool = p.get("panic", false) and loops[0] != "panic"
+			if scared:
+				var pm := ClipLibrary.move("panic")
+				_clip_write(pm, fposmod(_phase / TAU, 1.0) * int(pm["frames"]), true, 1.0, smooth, false)
+				_ik_arms = [false, false]
+			_clip_steps(loops, smooth, scared)
 			_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(_accel_lean * 0.6, 0.0, _bank_lean * 0.6))
 			if loops[0] == "panic":
 				_ik_arms = [false, false]  # the clip already holds the helmet
@@ -1422,6 +1500,11 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 			_q[th] = (_q[th] as Quaternion) * Quaternion(Vector3.RIGHT, 0.3 * k)
 			_q[th + 1] = (_q[th + 1] as Quaternion) * Quaternion(Vector3.RIGHT, -0.6 * k)
 			_pelvis_cur.y -= 0.1 * k
+	if absf(_corner) > 0.02:
+		# Only the shoulders and the head go round the edge.
+		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion(Vector3.BACK, -0.1 * _corner)
+		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.BACK, -0.08 * _corner)
+		_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion(Vector3.BACK, 0.08 * _corner)
 	if _clip_fade < 1.0:
 		_clip_fade = minf(1.0, _clip_fade + dt / _clip_fade_len)
 		var e := _clip_fade * _clip_fade * (3.0 - 2.0 * _clip_fade)
@@ -1433,6 +1516,24 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 	_clip_out_pel = _pelvis_cur
 	_act_layer(dt, p, act if info.get("part", "all") != "all" else "")
 	_show_prop(info, float(p.get("act_t", 0.0)))
+
+
+## The steps: two loops mixed in time with each other, smaller when he is only just setting off.
+## loops: [slower, faster, share of the faster, phase, size]; the last two may be missing.
+func _clip_steps(loops: Array, smooth: bool, legs_only: bool) -> void:
+	var u := fposmod(_phase / TAU, 1.0)
+	var a := ClipLibrary.move(loops[0])
+	var b := ClipLibrary.move(loops[1])
+	var w: float = loops[2]
+	if w < 0.98:
+		_clip_write(a, u * int(a["frames"]), true, 1.0, smooth, legs_only)
+	if w > 0.02:
+		_clip_write(b, u * int(b["frames"]), true, 1.0 if w >= 0.98 else w, smooth, legs_only)
+	var amp: float = loops[4] if loops.size() > 4 else 1.0
+	if amp < 0.98 and loops[0] in ["walk", "run"]:
+		_clip_write(ClipLibrary.move("idle_a"), 0.0, true, 1.0 - amp, smooth, legs_only)
+	elif amp < 0.98 and loops[0] == "crouch_walk":
+		_clip_write(ClipLibrary.move("squat"), 0.0, true, 1.0 - amp, smooth, legs_only)
 
 
 ## Which frame of an act to show: t is 0..1, or below 0 for something that goes on and on.
@@ -1644,6 +1745,8 @@ func _chest_xf() -> Transform3D:
 
 
 ## Weapon transform in model space, for the mode of the moment.
+var _gun_was := ""
+var _gun_t := 1.0
 func _place_gun(dt: float, p: Dictionary, first: bool) -> void:
 	var mode := _gun_mode
 	var type := String(gun_def.get("type", "rifle"))
@@ -1728,7 +1831,12 @@ func _place_gun(dt: float, p: Dictionary, first: bool) -> void:
 		var kick := 0.05 if type == "rifle" else (0.09 if type == "atr" else 0.025)
 		tgt.origin += tgt.basis * Vector3(0.0, 0.004 * r, kick * r)
 		tgt.basis = tgt.basis * Basis(Vector3.RIGHT, 0.12 * r * (0.5 if type in ["smg", "mg"] else 1.0))
-	var k := 1.0 if first else 1.0 - exp(-dt * 16.0)
+	# From one hold to another the weapon travels; within a hold it follows closely.
+	if mode != _gun_was:
+		_gun_was = mode
+		_gun_t = 0.0
+	_gun_t += dt
+	var k := 1.0 if first else 1.0 - exp(-dt * lerpf(6.0, 20.0, smoothstep(0.1, 0.55, _gun_t)))
 	if not _gun_vis:
 		vis = false
 	if vis and gun_mi.visible:
@@ -1830,49 +1938,158 @@ func _arm_ik() -> void:
 			_fk(ua, ua + 3)
 
 
-## Feet stay planted on uneven ground, slopes & craters with terrain-normal sole alignment.
-func _foot_ik() -> void:
-	var cfg := _shared_anim_cfg if _shared_anim_cfg != null else SoldierAnimConfig.default_config()
-	if cfg.foot_ik_weight <= 0.01:
-		return
-	var gy: float = height_fn.call(global_position.x, global_position.z)
-	var drops := []
-	var slope_normals := []
+# ---------------------------------------------------------------- feet
+
+const FEET_DIST := 75.0      # beyond this nobody sees where a foot stands
+const STEP_AWAY := 0.13      # standing: a foot this far from where it belongs takes a step (full-size metres)
+const STEP_YAW := 0.5
+const STEP_SECS := 0.3
+# Per foot: 0 free, 1 on the ground, 2 stepping. Where it stands (world), and which way it points.
+var _foot_state := [0, 0]
+var _foot_at := [Vector3.ZERO, Vector3.ZERO]
+var _foot_yaw := [0.0, 0.0]
+var _foot_from := [Vector3.ZERO, Vector3.ZERO]
+var _foot_from_yaw := [0.0, 0.0]
+var _foot_t := [0.0, 0.0]
+var _foot_off := [Vector3.ZERO, Vector3.ZERO]  # what is left of the old place after a foot lifts off
+var _foot_off_yaw := [0.0, 0.0]
+var _foot_last := Vector3.ZERO
+var _foot_vel := Vector3.ZERO
+var _foot_drop := 0.0
+
+
+## A foot on the ground stays where it is, in the world, until it is lifted. Walking, the capture
+## says when that is; standing, he takes a small step whenever the body has moved or turned too far
+## from his feet. Also fits the feet to slopes and craters.
+func _feet(dt: float, p: Dictionary) -> void:
 	var xf := global_transform
-	var inv_basis := xf.basis.inverse().orthonormalized()
+	var inv := xf.affine_inverse()
+	var yaw := global_rotation.y
+	var root := xf.origin
+	var gy: float = height_fn.call(root.x, root.z)
+	var moved := root - _foot_last
+	moved.y = 0.0
+	if moved.length() > 0.6:  # just placed here
+		_foot_state = [0, 0]
+		moved = Vector3.ZERO
+	_foot_last = root
+	_foot_vel = _foot_vel.lerp(moved / maxf(dt, 0.001), 0.4)
+	var gait: Array = p.get("gait", [])
+	var walking: bool = not gait.is_empty() and _act_whole.is_empty() and _clip_shot == ""
+	var standing: bool = gait.is_empty() and _clip_shot == "" and (_act_whole.is_empty() or _clip_src in WALL_ACTS) and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel"]
+	var loop := {}
+	if walking:
+		loop = ClipLibrary.move(gait[0] if float(gait[2]) < 0.5 else gait[1])
+	var target := [Vector3.ZERO, Vector3.ZERO]
+	var turn := [0.0, 0.0]
+	var want := [Vector3.ZERO, Vector3.ZERO]
+	var way := [yaw, yaw]  # where each foot points in the movement itself
 	for side in range(2):
-		var th := TH_L if side == 0 else TH_R
-		var ft := th + 2
-		var foot := (_glob[ft] as Transform3D).origin
-		var wp := xf * foot
-		var h: float = height_fn.call(wp.x, wp.z) - gy
-		drops.append(h * cfg.foot_ik_weight)
-		# Sample local terrain normal under each boot so soles match slopes & crater rims
-		var hx0: float = height_fn.call(wp.x - 0.14, wp.z)
-		var hx1: float = height_fn.call(wp.x + 0.14, wp.z)
-		var hz0: float = height_fn.call(wp.x, wp.z - 0.14)
-		var hz1: float = height_fn.call(wp.x, wp.z + 0.14)
-		var wn := Vector3(hx0 - hx1, 0.28, hz0 - hz1).normalized()
-		slope_normals.append((inv_basis * wn).normalized())
-	var lowest := minf(float(drops[0]), float(drops[1]))
-	if absf(lowest) < 0.008 and absf(float(drops[0]) - float(drops[1])) < 0.008:
-		return
-	# Lower the hips to reach the lower foot, then bend each leg to its ground.
-	_pelvis_cur.y += minf(lowest, 0.0) / _height_scale
-	_fk(PELVIS, NMAIN)
+		var ft := (TH_L if side == 0 else TH_R) + 2
+		want[side] = xf * (_glob[ft] as Transform3D).origin
+		var toe: Vector3 = -(_glob[ft] as Transform3D).basis.z
+		if Vector2(toe.x, toe.z).length() > 0.3:
+			way[side] = yaw + atan2(-toe.x, -toe.z)
+	# Standing: which foot is worse off goes first, and never both at once.
+	if standing:
+		var worst := -1
+		var worst_e := 1.0
+		for side in range(2):
+			if _foot_state[side] == 1:
+				var away: Vector3 = want[side] - _foot_at[side]
+				away.y = 0.0
+				var e := maxf(away.length() / (STEP_AWAY * _height_scale), absf(wrapf(way[side] - _foot_yaw[side], -PI, PI)) / STEP_YAW)
+				if e > worst_e:
+					worst = side
+					worst_e = e
+		if worst >= 0 and (_foot_state[1 - worst] != 2 or worst_e > 3.0):
+			_foot_state[worst] = 2
+			_foot_t[worst] = 0.0
+			_foot_from[worst] = _foot_at[worst]
+			_foot_from_yaw[worst] = _foot_yaw[worst]
+	for side in range(2):
+		var w: Vector3 = want[side]
+		var down: bool = standing or (walking and ClipLibrary.stands(loop, float(gait[3]), side))
+		var lift := 0.0
+		if _foot_state[side] == 2 and not standing:
+			_foot_state[side] = 0
+			_foot_off[side] = _foot_at[side] - w
+			_foot_off_yaw[side] = wrapf(_foot_yaw[side] - way[side], -PI, PI)
+		if _foot_state[side] == 0 and down:
+			# Comes down where it is drawn at this moment.
+			_foot_state[side] = 1
+			_foot_at[side] = w + _foot_off[side]
+			_foot_yaw[side] = way[side] + _foot_off_yaw[side]
+		elif _foot_state[side] == 1 and not down:
+			_foot_state[side] = 0
+			_foot_off[side] = _foot_at[side] - w
+			_foot_off_yaw[side] = wrapf(_foot_yaw[side] - way[side], -PI, PI)
+		if _foot_state[side] == 1 and walking:
+			var gap: Vector3 = _foot_at[side] - w
+			gap.y = 0.0
+			var most := 0.24 * _height_scale
+			if gap.length() > most:  # further than the leg can be asked to reach
+				_foot_at[side] = w + gap.normalized() * most
+		if _foot_state[side] == 2:
+			_foot_t[side] += dt / (STEP_SECS * (0.75 if _foot_vel.length() > 0.5 else 1.0))
+			var k := minf(_foot_t[side], 1.0)
+			var e := k * k * (3.0 - 2.0 * k)
+			# He puts it down where the body will be, not where it was.
+			var lead := (_foot_vel * STEP_SECS * 0.55).limit_length(0.3 * _height_scale)
+			_foot_at[side] = (_foot_from[side] as Vector3).lerp(w + lead, e)
+			_foot_yaw[side] = lerp_angle(_foot_from_yaw[side], way[side], e)
+			lift = sin(k * PI) * 0.075
+			if k >= 1.0:
+				_foot_state[side] = 1
+		if _foot_state[side] == 0:
+			var fade := exp(-dt * 11.0)
+			_foot_off[side] = (_foot_off[side] as Vector3) * fade
+			_foot_off_yaw[side] = _foot_off_yaw[side] * fade
+			target[side] = w + _foot_off[side]
+			turn[side] = _foot_off_yaw[side]
+		else:
+			_foot_off[side] = Vector3.ZERO
+			_foot_off_yaw[side] = 0.0
+			target[side] = _foot_at[side]
+			turn[side] = wrapf(_foot_yaw[side] - way[side], -PI, PI)
+		var t: Vector3 = target[side]
+		var h: float = height_fn.call(t.x, t.z) - gy
+		t.y = w.y + h + lift * _height_scale
+		target[side] = inv * t
+	# The hips come down as far as the longer leg needs.
+	var drop := 0.0
+	for side in range(2):
+		var hip := (_glob[TH_L if side == 0 else TH_R] as Transform3D).origin
+		var t: Vector3 = target[side]
+		var flat := Vector2(hip.x - t.x, hip.z - t.z).length()
+		var reach := THIGH + SHIN - 0.004
+		drop = maxf(drop, hip.y - t.y - sqrt(maxf(reach * reach - flat * flat, 0.04)))
+	_foot_drop = lerpf(_foot_drop, clampf(drop, 0.0, 0.35), 1.0 - exp(-dt * 18.0))
+	var soles := []
+	for side in range(2):
+		soles.append((_glob[(TH_L if side == 0 else TH_R) + 2] as Transform3D).basis)
+	if _foot_drop > 0.001:
+		_pelvis_cur.y -= _foot_drop
+		_fk(PELVIS, NMAIN)
 	var fwd := ((_glob[PELVIS] as Transform3D).basis * Vector3(0, 0, -1)).normalized()
 	for side in range(2):
 		var th := TH_L if side == 0 else TH_R
 		var hip := (_glob[th] as Transform3D).origin
-		var foot := (_glob[th + 2] as Transform3D).origin
-		var target := foot + Vector3(0.0, float(drops[side]) / _height_scale, 0.0)
-		var res := _two_bone(hip, target, THIGH, SHIN, fwd, true)
+		# The knee points between where the hips and where the foot point.
+		var pole := fwd.rotated(Vector3.UP, clampf(turn[side], -0.8, 0.8) * 0.5)
+		var knee := (_glob[th + 1] as Transform3D).origin
+		var bent := knee - (hip + (_glob[th + 2] as Transform3D).origin) * 0.5
+		if bent.length() > 0.05:
+			pole = bent.normalized().rotated(Vector3.UP, clampf(turn[side], -0.8, 0.8) * 0.5)
+		var res := _two_bone(hip, target[side], THIGH, SHIN, pole, true)
 		_set_ik(th, th + 1, -1, res[0], res[1], true)
-		# Tilt boot sole to match local slope normal (clamped for anatomical comfort)
-		var sn: Vector3 = slope_normals[side]
-		var tilt_q := Quaternion(Vector3.UP, sn)
-		var ft := th + 2
-		_q[ft] = (_q[ft] as Quaternion) * Quaternion().slerp(tilt_q, 0.65 * cfg.foot_ik_weight)
+		var sole := Basis(Vector3.UP, clampf(turn[side], -1.0, 1.0)) * (soles[side] as Basis)
+		var at: Vector3 = xf * (target[side] as Vector3)
+		var n := Vector3(height_fn.call(at.x - 0.14, at.z) - height_fn.call(at.x + 0.14, at.z), 0.28, height_fn.call(at.x, at.z - 0.14) - height_fn.call(at.x, at.z + 0.14)).normalized()
+		if n.y < 0.999:
+			sole = Basis(Quaternion().slerp(Quaternion(Vector3.UP, (inv.basis * n).normalized()), 0.65)) * sole
+		_q[th + 2] = Quaternion(((_glob[th + 1] as Transform3D).basis.transposed() * sole).orthonormalized())
+		_glob[th + 2] = Transform3D(sole, res[1])
 
 
 ## Solves a two-bone chain; returns [middle joint, end point].

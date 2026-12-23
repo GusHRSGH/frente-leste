@@ -26,6 +26,8 @@ LOOPS = {
     "sprint": ("a0a1df64", 30, 95, 20, 30), "crouch_walk": ("25ae7ece", 24, 95, 18, 30), "crawl": ("low_crawl", 6, 143, 24, 70),
     "limp": ("d9f67f6c", 5, 95, 30, 44), "panic": ("385a32ad", 5, 95, 13, 20),
 }
+# Gaits from the CMU database, where the man really covers ground: file, frames to search, cycle limits (60 fps).
+TRAVEL = {"walk": ("35_01", 20, 160, 56, 76), "run": ("35_17", 12, 78, 34, 50), "sprint": ("09_01", 14, 66, 30, 46)}
 # Metres per cycle where the arms do the pulling, so that the legs do not tell.
 STRIDE = {"crawl": .65}
 # Standing or kneeling still: played back and forth. clip, first and last frame.
@@ -359,6 +361,70 @@ def make_loop(rot, y, first, last, pmin, pmax):
     return rot, np.roll(y, -start), stride, "seam %.3f at %d+%d, stride %.2f m, right foot at %.2f" % (e, a, n, stride, second)
 
 
+def travel_loop(name, first, last, pmin, pmax, fps=60.0):
+    """One cycle of a gait out of a capture of a man who really covers ground. Besides the pose it
+    gives how far he has moved at each frame and which feet stand on the ground: in the game the
+    steps move the soldier, not the other way round."""
+    fps, p = read_bvh(os.path.join(CMU, name + ".bvh"), fps)
+    p = {k: smooth(v, 1.5) for k, v in p.items()}
+    hip = (p["LHip"] + p["RHip"]) / 2
+    leg = np.median(sum(np.linalg.norm(p[a] - p[b], axis=1) for a, b in (("LHip", "LKnee"), ("LKnee", "LAnkle"))))
+    k = .84 / leg
+    path = smooth(hip, 4 * fps / 60)
+    way = unit((path[-1] - path[0]) * [1, 0, 1])
+    # He faces the way he goes.
+    a = np.arctan2(way[0], -way[2])
+    turn = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+    rot = retarget(p)[0]
+    rot = turned(rot, yaw_of(mat(rot["pelvis"]) @ mat(rot["spine"]) @ mat(rot["chest"])).mean())
+    gone = -(hip @ turn.T)[:, 2] * k
+    feet = feet_of(rot)
+    y = hip[:, 1] * k
+    y = y - np.percentile(np.minimum(feet[0][:, 1], feet[1][:, 1]) + y, 8) + RADIUS["foot_l"]
+    legs = np.concatenate([rot[b] for b in ("pelvis", "spine", "thigh_l", "shin_l", "thigh_r", "shin_r")], 1)
+    m = 8
+    best = (9., 0, 0)
+    for n in range(pmin, pmax + 1):
+        for a in range(max(first, m), min(last, len(y) - 1) - n):
+            best = min(best, (np.abs(legs[a - m:a + 1] - legs[a - m + n:a + n + 1]).mean() + abs(gone[a + n] - gone[a + n - 1] - gone[a + 1] + gone[a]) * .5, a, n))
+    e, a, n = best
+    w = np.zeros(n)
+    w[n - m:] = np.arange(1, m + 1) / (m + 1)
+    rot = {b: slerpish(q[a:a + n], q[a - n:a] if a >= n else q[np.arange(a - n, a).clip(0)], w) for b, q in rot.items()}
+    y = y[a:a + n] * (1 - w) + y[np.arange(a - n, a).clip(0)] * w
+    step = np.diff(gone)[a:a + n]
+    return fps, finish_loop(rot, y, step) + ("seam %.3f at %d+%d" % (e, a, n),)
+
+
+def finish_loop(rot, y, step=None):
+    """Turns a cycle so that it begins with the left foot furthest ahead, and works out its ground contact.
+    step: metres forward per frame, taken from the standing foot when the capture stayed in place."""
+    f = feet_of(rot)
+    h = np.stack([f[0][:, 1] + y, f[1][:, 1] + y])
+    z = np.stack([f[0][:, 2], f[1][:, 2]])
+    back = np.roll(z, -1, 1) - z
+    if step is None:
+        low = np.argmin(h, 0)
+        step = back[low, np.arange(len(y))]
+        step = np.where(step > 0, step, np.nan)
+        step = np.where(np.isnan(step), np.nanmedian(step), step)
+        step = smooth(np.tile(step, 3)[:, None], 1.5)[len(y):2 * len(y), 0]
+    # A foot stands while it goes back about as fast as he goes forward, near the ground.
+    ground = h.min(1, keepdims=True)
+    con = (np.abs(back - step) < .3 * step.mean()) & (h < ground + .045)
+    start = int(np.argmin(z[0]))
+    rot = {k: np.roll(q, -start, 0) for k, q in rot.items()}
+    con, step = np.roll(con, -start, 1), np.roll(step, -start)
+    bits = (con[0] * 1 + con[1] * 2).astype(int)
+    return rot, np.roll(y, -start), step, bits
+
+
+def gait(rot, y, step, bits, fps):
+    """Everything the game needs to walk on a loop: adv is the way covered up to each frame, in 0.1 mm."""
+    adv = np.concatenate([[0], np.cumsum(step)])
+    return dict(pack(rot, y, fps), stride=round(float(adv[-1]), 4), cyclic=True, adv=np.round(adv * 10000).astype(int).tolist(), con=bits.tolist())
+
+
 def mirrored(rot):
     """The same movement with left and right swapped."""
     other = lambda k: k[:-1] + {"l": "r", "r": "l"}[k[-1]] if k[-2:] in ("_l", "_r") else k
@@ -370,7 +436,8 @@ def cut_act(rot, y, fps, a, b, secs, opt):
         rot = mirrored(rot)
     if "loop" in opt:
         rot, y, stride, note = make_loop(rot, y, a, b, *opt["loop"])
-        return dict(pack(rot, y, fps), stride=round(opt.get("stride", stride), 3), cyclic=True)
+        stride = opt.get("stride", stride)
+        return gait(rot, y, np.full(len(y), stride / len(y)), np.zeros(len(y), int), fps)
     b = min(b, len(y) - 1)
     rot, y = {k: q[a:b + 1] for k, q in rot.items()}, y[a:b + 1]
     g = mat(rot["pelvis"]) @ mat(rot["spine"]) @ mat(rot["chest"])
@@ -406,8 +473,17 @@ def main():
     for name, (cid, a, b, lo, hi) in LOOPS.items():
         rot, y, fps = parts[cid]
         rot, y, stride, note = make_loop(rot, y, a, b, lo, hi)
-        moves[name] = dict(pack(rot, y, fps), stride=round(STRIDE.get(name, stride), 3))
+        if name in ("crawl",):
+            step, bits = np.full(len(y), STRIDE[name] / len(y)), np.zeros(len(y), int)
+        else:
+            rot, y, step, bits = finish_loop(rot, y)
+        moves[name] = gait(rot, y, step, bits, fps)
         print("loop %-12s %s" % (name, note))
+    for name, spec in TRAVEL.items():
+        fps, (rot, y, step, bits, note) = travel_loop(*spec)
+        moves[name] = gait(rot, y, step, bits, fps)
+        print("travel %-9s %s, %.2f m in %.2f s = %.2f m/s, on the ground L %.0f%% R %.0f%%" % (name, note, step.sum(), len(y) / fps, step.sum() * fps / len(y),
+              100 * np.mean(bits & 1 > 0), 100 * np.mean(bits & 2 > 0)))
     for name, (cid, a, b, *secs) in list(HOLDS.items()) + list(SHOTS.items()):
         rot, y, fps = parts[cid]
         rot, y = {k: q[a:b + 1] for k, q in rot.items()}, y[a:b + 1]

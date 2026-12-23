@@ -3,26 +3,33 @@ extends RefCounted
 ## Centralized tuning for Animation-First (Stride-Locked) soldier locomotion,
 ## realistic WWII human speeds, reaction desync, RMB Radial Wheel, and minimalist head tags.
 
-# --- 1. Gradual Acceleration, Braking & Turn-Before-Stride ---
-const ACCELERATION := 2.6             # m/s² heavy human ramp-up (first step before full pace)
-const DECELERATION := 5.4             # m/s² grounded braking
-const BRAKING_DISTANCE := 1.35        # metres before destination to begin decelerating
-const ANGULAR_SPEED_RAD := 6.5        # rad/s natural torso/body turn before sprinting off
-const TURN_LOCK_ANGLE_DEG := 38.0     # > 38° executes turn-in-place before accelerating forward
-const AIM_RAISE_TIME_S := 0.45        # mandatory raise-and-aim time after stopping before firing
+# --- 1. Weight: how he gathers speed, brakes and turns ---
+const ACCELERATION := 1.5             # m/s² about a second to full pace
+const DECELERATION := 2.3             # m/s² two or three steps to stop from a run
+const TURN_RUN := 2.6                 # rad/s he can swing round while running: he takes a curve
+const TURN_WALK := 3.6                # rad/s at a walk or slower
+const TURN_SPOT := 4.0                # rad/s turning on the spot, stepping round
+const TURN_GAIN := 23.0               # rad/s² how fast a turn builds up
+const PIVOT_ANGLE_DEG := 70.0         # beyond this he brakes, turns on the spot and sets off again
+const AIM_RAISE_TIME_S := 0.55        # mandatory raise-and-aim time after stopping before firing
 
-# --- 2. Realistic Human Tactical Speeds (m/s) ---
-const SPEED_CROUCH := 1.05            # crouched tactical advance (0.9–1.2 m/s)
-const SPEED_SLOW_TACTICAL := 1.45     # patrol / cautious walk (1.3–1.6 m/s)
-const SPEED_WALK := 1.50              # standard walk (1.3–1.6 m/s)
-const SPEED_JOG := 2.75               # combat trot / tactical advance (2.4–3.2 m/s)
-const SPEED_SPRINT := 4.25            # sprint order only (4.0–4.6 m/s)
+# --- 2. Speeds (m/s) ---
+# The steps move the man (Soldier._gait_step), so these are what the captured strides reach at a
+# believable step rate for a body of WorldMetrics.SOLDIER_SCALE. Raising them alone does nothing:
+# he cannot go faster than his legs.
+const SPEED_CROUCH := 0.60
+const SPEED_SLOW_TACTICAL := 0.82     # walk
+const SPEED_JOG := 1.90               # combat trot
+const SPEED_SPRINT := 2.40            # sprint order only
+const SPEED_PRONE := 0.38
+const SPEED_CARRY := 0.70
+const SPEED_DRAG := 0.42
+const SPEED_LIMP := 0.52
+const SPEED_CRAWL_HURT := 0.26
 
-# --- 3. Stride-Locked Locomotion Calibration (Animation-First) ---
-const STRIDE_LEN_CROUCH := 0.88       # metres per full 2-step crouch cycle
-const STRIDE_LEN_WALK := 1.32         # metres per full 2-step walk cycle
-const STRIDE_LEN_JOG := 1.76          # metres per full 2-step jog cycle
-const STRIDE_LEN_SPRINT := 2.18       # metres per full 2-step sprint cycle
+# --- 3. Gaits: the highest step rate of each, compared with the capture ---
+const GAIT_RATE := {"walk": 1.25, "run": 1.2, "sprint": 1.28, "crouch_walk": 1.65, "crawl": 2.4, "limp": 2.1, "crawl_hurt": 1.6, "drag_backward": 2.1}
+const GAIT_SLOWEST := 0.68            # below this rate he takes shorter steps instead of slower ones
 
 # --- 4. Human Squad Reaction Desync ---
 const REACTION_DELAY_MIN_S := 0.10

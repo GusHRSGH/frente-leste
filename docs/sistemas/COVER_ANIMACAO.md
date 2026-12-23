@@ -165,6 +165,17 @@ Pedido: jogo muito rico em animação capturada, para vários cenários, o mais 
 - `main.gd`: `signal_group` faz o líder sinalizar; `after_signal` solta a ordem 0,45 s depois, para todos juntos. Líder sob fogo ou grupo com menos de 3: a ordem sai na hora.
 - Ver um movimento: Modo Dev, bloco ANIMATION; ou `G --path . -s tools/act_gallery.gd -- saida.png peek_over,hunker 60`.
 
+### O passo move o soldado (23/dez/2026)
+
+Pedido do usuário: "o personagem acompanhar a animação". Respostas: animação manda 100%, arrancar e parar bem pesado, curva depende do ângulo, e sair do cover pra atirar era o pior ponto.
+
+- Cada ciclo de marcha em `anim_moves.json` guarda `adv` (quanto o corpo avança em cada quadro da captura) e `con` (qual pé está no chão). `soldier._gait_step` é dono da fase e anda exatamente esse tanto. Não existe mais velocidade "solta": pra mudar a velocidade, troque a captura ou `GAIT_RATE` em `soldier_move_config.gd`.
+- Velocidades: caminhada tática 0,82, trote 1,90, corrida 2,40, agachado 0,60, rastejar 0,38 m/s (o trote era 2,75 e a corrida 4,25, impossíveis pro tamanho das pernas).
+- `soldier_model._feet`: pé apoiado fica travado no chão; parado, o corpo que gira ou se desloca dá passos.
+- Curva: até 70° faz a curva correndo; acima disso freia, gira pisando e arranca.
+- Cover baixo: sobe em ~0,55 s com a arma baixa, leva ao ombro, atira, olha o resultado e desce. Quina: passo pro lado e volta mais rápida (`LEAN_*`). Só 70% do deslocamento conta pro corpo que pode ser atingido (`LEAN_BODY`); o desenho sai um pouco mais pra arma não entrar na parede.
+- A batalha roda a 30 passos por segundo; até 40 m da câmera o corpo é desenhado entre os dois últimos (`_keep_picture`/`_process`).
+
 ### Espiar e enxergar
 
 - Escondido atrás de cover e parado, o olho do soldado fica abaixo da borda: ele não enxerga por cima.
@@ -181,5 +192,6 @@ Pedido: jogo muito rico em animação capturada, para vários cenários, o mais 
 ### Origem e licença
 
 - Os movimentos com nome em inglês comum vêm de vídeos gerados pelo usuário no Google Flow e capturados no PC dele com SAM 3D Body.
+- Caminhada, trote e corrida: CMU 35_01, 35_17 e 09_01 (conversão em github.com/sfd158/cmu-mocap). Os `.bvh` ficam em `assets/animations/cmu_raw/`, fora do git.
 - Os que têm código `NN_NN` vêm do CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), na conversão BVH de Bruce Hahne. Uso livre, inclusive comercial; pede-se o crédito: "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
 - Os arquivos brutos ficam só no PC (`assets/animations/sam3d_raw` e `cmu_raw`, fora do git). O jogo usa apenas os JSON de `data/`.

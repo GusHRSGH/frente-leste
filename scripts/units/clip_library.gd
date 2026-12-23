@@ -50,7 +50,30 @@ static func move(name: String) -> Dictionary:
 		ys.append(float(c["y"][f]) * 0.0001)
 	_moves[name] = {"frames": frames.size(), "fps": float(c["fps"]), "stride": float(c.get("stride", 0.0)), "secs": float(c.get("secs", 0.0)),
 		"cyclic": bool(c.get("cyclic", false)), "q": frames, "y": ys}
+	if c.has("adv"):
+		var adv := PackedFloat32Array(c["adv"])
+		for i in range(adv.size()):
+			adv[i] *= 0.0001
+		_moves[name]["adv"] = adv
+		_moves[name]["con"] = PackedInt32Array(c["con"])
+		_moves[name]["cycle"] = frames.size() / float(c["fps"])
 	return _moves[name]
+
+
+## Metres (for a man of full size) a gait has covered at phase u, counting whole cycles.
+static func way(m: Dictionary, u: float) -> float:
+	var adv: PackedFloat32Array = m["adv"]
+	var n := adv.size() - 1
+	var whole := floorf(u)
+	var f := (u - whole) * n
+	var a := mini(int(f), n - 1)
+	return whole * adv[n] + lerpf(adv[a], adv[a + 1], f - a)
+
+
+## Does this foot (0 left, 1 right) stand on the ground at phase u?
+static func stands(m: Dictionary, u: float, foot: int) -> bool:
+	var con: PackedInt32Array = m["con"]
+	return con[int(fposmod(u, 1.0) * con.size()) % con.size()] & (1 << foot) != 0
 
 
 ## Seconds a movement takes in the game.
