@@ -10,6 +10,10 @@ enum Posture { STAND, CROUCH, PRONE }
 enum State { IDLE, MOVING, IN_COVER, RETREATING, PANIC, DEAD, FLED, DOWN, SURRENDERED }
 
 const MASK_UNITS := 2
+# A hit that takes the last of his health kills outright this often; otherwise he goes down wounded.
+const FATAL_TORSO := 0.65
+const FATAL_LIMB := 0.12
+const FATAL_BLAST := 0.55
 const POSTURE_HEIGHT := [1.26, 0.85, 0.36]
 const POSTURE_SPEED := [SoldierMoveConfig.SPEED_JOG, SoldierMoveConfig.SPEED_CROUCH, SoldierMoveConfig.SPEED_PRONE]
 const POSTURE_ACCURACY := [1.0, 0.8, 0.6]
@@ -153,7 +157,6 @@ var _last_ground := []
 var _charge_until := -1.0
 var _hugging := false
 
-var _died_lying := false
 var speech_label: Label3D
 var speech_timer := 0.0
 var _last_pos := Vector3.ZERO
@@ -582,7 +585,7 @@ func take_hit(dmg: float, head: bool, shooter, region := "", dir := Vector3.ZERO
 	last_suppressed_time = battle.sim_time
 	morale -= 6.0
 	if health <= 0.0:
-		if head or health < -45.0 or times_downed >= 2:
+		if head or health < -45.0 or times_downed >= 2 or randf() < (FATAL_TORSO if _hit_region == "torso" else FATAL_LIMB):
 			_die(shooter)
 		else:
 			_go_down(shooter)
@@ -636,7 +639,7 @@ func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
 		return
 	morale -= 10.0
 	if health <= 0.0:
-		if health < -45.0 or times_downed >= 2:
+		if health < -45.0 or times_downed >= 2 or randf() < FATAL_BLAST:
 			_die(thrower)
 		else:
 			_go_down(thrower)
@@ -738,7 +741,7 @@ func _process_down(delta: float) -> void:
 		medic_call_timer = randf_range(7.0, 12.0)
 		if rescuer == null:
 			say("medic")
-	if rescuer == null:
+	if rescuer == null and not model.is_ragdoll():
 		_move(delta)
 	_snap_to_ground()
 	_update_posture()
@@ -2470,7 +2473,6 @@ func _die(killer) -> void:
 	_end_rescue()
 	var was_down := state == State.DOWN
 	state = State.DEAD
-	_died_lying = was_down or posture == Posture.PRONE
 	health = 0.0
 	collision_layer = 0
 	stop()
@@ -2479,21 +2481,37 @@ func _die(killer) -> void:
 	_set_cover(null)
 	posture = Posture.STAND
 	lean = Vector3.ZERO
-	pivot.position = Vector3.ZERO
 	var vel := Vector3.ZERO
 	if _move_speed > 0.3 and not was_down:
 		vel = facing * minf(_move_speed, 4.0)
 	model.fall(_hit_region, _hit_dir, _hit_blast, true, vel)
-	if battle != null and battle.terrain != null:
-		global_position.y = battle.terrain.height_at(global_position.x, global_position.z)
-		var sn: Vector3 = battle.terrain.normal_at(global_position.x, global_position.z)
-		if sn.y > 0.4:
-			pivot.basis = Basis(Quaternion(Vector3.UP, sn)) * pivot.basis
-	if battle != null and battle.fx != null:
-		var sn_b: Vector3 = battle.terrain.normal_at(global_position.x, global_position.z) if battle.terrain != null else Vector3.UP
-		battle.fx.blood_pool(global_position, sn_b)
+	pivot.position = Vector3.ZERO
+	if was_down:
+		_blood_under(global_position)
 	battle.on_soldier_died(self, killer)
 	_update_visuals()
+
+
+func _blood_under(at: Vector3) -> void:
+	if state != State.DEAD or battle == null or battle.fx == null or battle.terrain == null:
+		return
+	var y: float = battle.terrain.height_at(at.x, at.z)
+	battle.fx.blood_pool(Vector3(at.x, y, at.z), battle.terrain.normal_at(at.x, at.z))
+
+
+## A wounded man goes on from where his body came to lie, the way it lies.
+func _on_settled(at: Vector3, head: Vector3, face_up: bool) -> void:
+	var to := Vector3(at.x, global_position.y, at.z)
+	if battle.grid.is_walkable_world(to):
+		global_position = to
+		_snap_to_ground()
+	if head.length() > 0.5:
+		var crawls: bool = state == State.DOWN and is_moving()
+		facing = head if crawls or (state != State.DOWN and not face_up) else -head
+	_body_yaw = atan2(-facing.x, -facing.z)
+	_last_pos = global_position
+	pivot.position = Vector3.ZERO
+	pivot.rotation = Vector3(0.0, _body_yaw, 0.0)
 
 
 func _flee_out() -> void:
@@ -2524,6 +2542,8 @@ func _build() -> void:
 	model.height_fn = Callable(battle.terrain, "height_at")
 	model.sound = battle.sound
 	model.fx = battle.fx
+	model.on_landed = _blood_under
+	model.on_settled = _on_settled
 	model.build(faction, String(weapon.get("type", "rifle")), role,
 		{"weapon_name": String(weapon.get("name", "")), "rank": _rank_kind(), "seed": randi()})
 	_env_timer = randf() * 2.0
@@ -2617,7 +2637,7 @@ func _update_visuals() -> void:
 	var most := (5.0 if is_moving() else 4.0) * dt
 	_body_yaw = wrapf(_body_yaw + clampf(left * (1.0 if is_moving() else minf(1.0, dt * 9.0)), -most, most), -PI, PI)
 	pivot.rotation.y = _body_yaw
-	if seen or team == battle.player_team:
+	if seen or team == battle.player_team or model.is_ragdoll():
 		model.animate(dt, _model_pose())
 		_update_env(dt)
 	if is_mortar() and (seen or team == battle.player_team):

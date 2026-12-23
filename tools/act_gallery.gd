@@ -1,6 +1,6 @@
 extends SceneTree
 ## One row per act, eight moments of it from left to right, on the real soldier with the real weapon.
-## die_back, die_front, die_run and die_low show a death: captured fall, then physics.
+## die_back, die_front, die_run and die_low show a death.
 ## godot --path . -s tools/act_gallery.gd -- OUT.png ACT,ACT,... [yaw] [weapon]
 const Model = preload("res://scripts/units/soldier_model.gd")
 const COLS := 8

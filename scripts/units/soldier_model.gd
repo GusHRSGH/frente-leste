@@ -13,6 +13,7 @@ extends Node3D
 const BodyMesh = preload("res://scripts/units/body_mesh.gd")
 const WeaponMesh = preload("res://scripts/units/weapon_mesh.gd")
 const Ragdoll = preload("res://scripts/units/ragdoll.gd")
+const DroppedGun = preload("res://scripts/units/dropped_gun.gd")
 
 const NB := 39
 const NMAIN := 19
@@ -121,6 +122,18 @@ var _rd_pelvis := Vector3.ZERO
 var _rd_w := 0.0  # 1 = fully ragdoll, 0 = fully animated
 var _rd_recover := -1.0  # time left before a wounded man takes his body back
 var _rd_dead := false
+var _rd_fix: Array = []  # per bone: how the pose at the hit differs from what the joints alone say
+var _rd_hinge := {}  # per limb: the axis its joint bends on, kept while the limb is straight
+var _rd_nod := 0.0  # which way the head rolls once he lies
+var _rd_gun := -1.0  # time until the weapon slips from his hand
+var _rd_grip := Transform3D.IDENTITY
+var _lying_gun: Node3D = null
+var _home := Transform3D.IDENTITY  # own size, at the feet of the soldier
+var _drawn: Array = []  # the pose written last
+## Set by the soldier: on_landed(where) when the trunk reaches the ground, and
+## on_settled(where, towards the head, face up) before a wounded man takes his body back.
+var on_landed := Callable()
+var on_settled := Callable()
 var _fallen_sound := false
 # Look state for the shader
 var _dark := 0.0
@@ -155,12 +168,6 @@ var _ik_w := [1.0, 1.0]  # how much each hand holds on to the weapon
 var _prop: MeshInstance3D
 var _prop_kind := ""
 var _prop_side := 1
-## A captured death: played on his feet, the physics take over before he is down.
-var _dying := ""
-var _dying_t := 0.0
-var _dying_start := 0.0
-var _dying_v := Vector3.ZERO
-var _dying_from: Array = []
 static var _props := {}
 static var _shared_anim_cfg: SoldierAnimConfig
 
@@ -234,6 +241,7 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	_height_scale = _rng.randf_range(0.95, 1.05) * TACTICAL_SCALE
 	var girth := _rng.randf_range(0.96, 1.08)
 	scale = Vector3(girth, 1.0, girth) * _height_scale
+	_home = transform
 	var tone := _rng.randf_range(0.9, 1.08)
 	var cloth := Color(tone * _rng.randf_range(0.97, 1.03), tone * _rng.randf_range(0.97, 1.03), tone * _rng.randf_range(0.96, 1.04))
 	var skin_t := _rng.randf_range(0.82, 1.08)
@@ -340,115 +348,111 @@ func shout(t := 1.2) -> void:
 
 ## Fall with physics: dead, or wounded (he takes his body back after a moment).
 ## dir_world is the bullet's direction, or for a blast the direction away from it.
+## A bullet hardly moves a man: what fells him is that his body stops holding him up.
 func fall(region: String, dir_world: Vector3, blast: float, dead: bool, body_vel := Vector3.ZERO) -> void:
 	if height_fn.is_null():
 		return
-	if dead and _begin_dying(region, dir_world, blast, body_vel):
+	if rd != null and _rd_w >= 1.0 and not _rd_dead and not rd.frozen and blast <= 0.0:
+		# Killed while still falling: he just goes on falling.
+		_rd_dead = dead
+		rd.give = 0.0
+		if dead:
+			set_physics_process(true)
 		return
-	var pts := _joint_points_world()
+	# From here on he is where the physics put him, whatever happens to the soldier's own node.
+	# He falls out of the pose that is on the screen, leaning out of cover or not.
+	var xf := global_transform
+	for i in range(NMAIN):
+		var par: int = _parent[i]
+		var bone := Transform3D(Basis(skel.get_bone_pose_rotation(i)), skel.get_bone_pose_position(i))
+		_glob[i] = bone if par < 0 else (_glob[par] as Transform3D) * bone
+	top_level = true
+	global_transform = xf
+	var standing := PackedVector3Array()
+	var lying := _last_pose in ["down", "dragged", "prone", "crawl"]
+	standing = _joint_points(_rest_glob(), Transform3D(Basis.from_scale(_home.basis.get_scale()), Vector3.ZERO))
 	rd = Ragdoll.new()
-	rd.setup(pts, body_vel, height_fn)
+	rd.block = _blocked
+	rd.setup(_joint_points(_glob, xf), standing, body_vel, height_fn, _height_scale)
 	_rd_dead = dead
 	_rd_w = 1.0
-	_rd_recover = -1.0 if dead else _rng.randf_range(0.9, 1.3)
-	rd.tone = 0.0 if dead else 0.15
-	_fallen_sound = false
+	_acc_dt = 0.0  # time from before the hit is not part of the fall
+	_rd_recover = -1.0 if dead else _rng.randf_range(1.5, 2.0)
+	_rd_nod = _rng.randf_range(0.35, 0.8) * (1.0 if _rng.randf() < 0.5 else -1.0)
+	_rd_hinge = {}
+	_rd_fix = []
+	_from_ragdoll(true)
+	_fallen_sound = lying
 	var d := dir_world
 	d.y = 0.0
-	if d.length() < 0.01:
-		d = global_transform.basis * Vector3(0, 0, 1)
 	d = d.normalized()
+	var k := _height_scale
 	if blast > 0.0:
-		rd.push_all(d * (2.5 + 4.5 * blast) + Vector3.UP * (2.0 + 4.0 * blast))
-		rd.impulse(Ragdoll.CHEST, Vector3(_rng.randf_range(-1, 1), 1.5, _rng.randf_range(-1, 1)) * blast)
+		# Knocked over with weight; only right next to it do his feet leave the ground.
+		rd.push_all((d * (1.6 + 3.6 * blast) + Vector3.UP * (0.5 + 5.0 * maxf(0.0, blast - 0.45))) * k)
 	else:
+		if not lying:
+			rd.give = 0.1 if region == "head" else _rng.randf_range(0.25, 0.5)
+			# The knees go, one a little before the other.
+			var fwd := -xf.basis.z.normalized()
+			var first := _rng.randf_range(0.5, 1.1) if _last_pose == "stand" else 0.0
+			rd.impulse(Ragdoll.KN_L, fwd * first * k)
+			rd.impulse(Ragdoll.KN_R, fwd * ((1.6 - first) if first > 0.0 else 0.0) * k)
+			rd.impulse(Ragdoll.CHEST, xf.basis.x.normalized() * _rng.randf_range(-0.35, 0.35) * k)
 		match region:
 			"none":
 				pass  # he just collapses where he is
 			"head":
-				# Out like a light: the legs go first, the head snaps back a little.
-				rd.impulse(Ragdoll.HEAD, d * 3.0)
-				rd.impulse(Ragdoll.KN_L, -d * 0.6 + Vector3.DOWN * 0.5)
-				rd.impulse(Ragdoll.KN_R, -d * 0.6 + Vector3.DOWN * 0.5)
+				rd.impulse(Ragdoll.HEAD, d * 1.5 * k)
 			"leg_l", "leg_r":
-				# The leg is knocked out from under him: he goes down sideways.
-				var kn: int = Ragdoll.KN_L if region == "leg_l" else Ragdoll.KN_R
-				var hips: Vector3 = rd.p[Ragdoll.HIP_R] - rd.p[Ragdoll.HIP_L]
-				var side := hips.normalized() * (1.0 if region == "leg_l" else -1.0)
-				rd.impulse(kn, d * 2.5 + Vector3.UP * 0.5)
-				rd.impulse(Ragdoll.CHEST, -side * 1.6)
+				rd.impulse(Ragdoll.KN_L if region == "leg_l" else Ragdoll.KN_R, d * 1.6 * k)
 			"arm_l", "arm_r":
-				var sh: int = Ragdoll.SH_L if region == "arm_l" else Ragdoll.SH_R
-				rd.impulse(sh, d * 3.5)
-				rd.impulse(Ragdoll.CHEST, d * 1.2)
+				rd.impulse(Ragdoll.SH_L if region == "arm_l" else Ragdoll.SH_R, d * 1.3 * k)
 			_:
-				# Torso: a shove backwards along the shot.
-				rd.impulse(Ragdoll.CHEST, d * 3.2)
-				rd.impulse(Ragdoll.PELVIS, d * 1.0)
-	_jaw = 1.0
-	if dead:
-		set_physics_process(true)
-		if gun_mi != null and gun_mi.visible:
-			_drop_gun()
-
-
-## A man shot on his feet does not turn to jelly at once. He plays a captured fall that suits the
-## hit, and the physics take the body over on the way down. Blasts and head shots are physics only.
-func _begin_dying(region: String, dir_world: Vector3, blast: float, body_vel: Vector3) -> bool:
-	if _dying != "" or not use_clips or blast > 0.05 or region in ["head", "none"] or lod > 1 or _rd_w > 0.0:
-		return false
-	if _last_pose not in ["stand", "crouch", "kneel"] or _clip_out.is_empty() or not is_inside_tree() or _rng.randf() < 0.2:
-		return false
-	var d := _to_model_dir(dir_world)
-	if body_vel.length() > 1.4:
-		_dying = "fall_run" if d.z < 0.3 or _rng.randf() < 0.5 else "fall_spin"
-	elif region in ["leg_l", "leg_r"] or d.z < -0.2:
-		_dying = "fall_knees"
+				rd.impulse(Ragdoll.CHEST, d * 1.1 * k)
+	if gun_mi != null and gun_mi.visible:
+		_rd_gun = 0.06 if region == "head" or blast > 0.0 else _rng.randf_range(0.08, 0.24)
+		_rd_grip = _hand_xf().affine_inverse() * (xf * gun_mi.transform)
 	else:
-		_dying = "fall_back" if _rng.randf() < 0.65 else "fall_knees"
-	_dying_t = 0.0
-	if _last_pose != "stand":
-		# Already low: he joins the fall half-way down.
-		_dying = "fall_back" if d.z > 0.2 and _rng.randf() < 0.6 else "fall_knees"
-		_dying_t = 0.5 if _dying == "fall_back" else 0.42
-	_dying_start = _dying_t
-	_dying_v = body_vel
-	_dying_from = _clip_out.duplicate()
-	_clip_from_pel = _clip_out_pel
-	_rd_dead = true
-	_jaw = 1.0
+		_rd_gun = -1.0
 	if _prop != null:
 		_prop.visible = false
-	set_physics_process(true)
-	return true
+	if dead:
+		rd.min_time = 2.2  # the head and hands are still settling
+		set_physics_process(true)
 
 
-func _step_dying(dt: float) -> void:
-	var m := ClipLibrary.move(_dying)
-	_dying_t += dt / float(m["secs"])
-	_dying_v *= exp(-dt * 2.6)
-	global_position += _dying_v * dt
-	global_position.y = lerpf(global_position.y, float(height_fn.call(global_position.x, global_position.z)), 1.0 - exp(-dt * 12.0))
-	_clip_write(m, clampf(_dying_t, 0.0, 1.0) * (int(m["frames"]) - 1), false, 1.0, true, false)
-	var e := smoothstep(0.0, 0.18, _dying_t - _dying_start)
-	if e < 1.0:
-		for i in range(1, NMAIN):
-			_q[i] = (_dying_from[i] as Quaternion).slerp(_q[i], e)
-		_pelvis_cur = _clip_from_pel.lerp(_pelvis_cur, e)
-	_q[JAW] = Quaternion(Vector3.RIGHT, -0.3)
-	_fk(0, NMAIN)
+## Solid things in the way of a falling joint or weapon: [] or [where it stops, the face it met].
+func _blocked(from: Vector3, to: Vector3, r: float) -> Array:
+	if not is_inside_tree():
+		return []
+	var way := to - from
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return []
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to + way.normalized() * r, 1))
+	if hit.is_empty() or (hit["normal"] as Vector3).length() < 0.5:
+		return []
+	return [hit["position"] + hit["normal"] * r, hit["normal"]]
+
+
+func _rest_glob() -> Array:
+	var out := []
 	for i in range(NMAIN):
-		skel.set_bone_pose_rotation(i, _q[i])
-	skel.set_bone_pose_position(PELVIS, _pelvis_cur)
-	if gun_mi != null and gun_mi.visible:
-		_gun_mode = "trail"
-		_place_gun(dt, {}, false)
-		if _dying_t - _dying_start > 0.25:
-			_drop_gun()
-	if _dying_t >= 1.0:
-		var v := _dying_v + Vector3.DOWN * 0.8
-		fall("none", global_transform.basis.z, 0.0, true, v)
-		_dying = ""
+		var par: int = _parent[i]
+		var off: Vector3 = _rest[i] if i != PELVIS else Vector3(0.0, STAND_HIP, 0.0)
+		out.append(Transform3D(Basis(), off if par < 0 else (out[par] as Transform3D).origin + off))
+	return out
+
+
+## The right hand as the physics have it, in the world.
+func _hand_xf() -> Transform3D:
+	var g := Quaternion()
+	var i := HA_R
+	while i >= 0:
+		g = (_rd_q[i] as Quaternion) * g
+		i = _parent[i]
+	return Transform3D(global_transform.basis.orthonormalized() * Basis(g), rd.p[Ragdoll.HA_R])
 
 
 ## The man is dragged or rises: blend from the ragdoll back to animation.
@@ -474,65 +478,50 @@ func head_world() -> Vector3:
 	return global_position + Vector3(0, 1.6, 0)
 
 
-func _drop_gun() -> void:
-	# Cleanly detach weapon from WeaponSocket_R onto terrain at exact miniature tactical scale
-	# (fixes oversized/stretched reddish-brown rifle stock artifact next to fallen soldiers!)
-	var xf := global_transform * _gun_xf
-	if DisplayServer.get_name() == "headless":
-		gun_mi.visible = false
+## The weapon leaves his hands and falls by itself. A wounded man picks it up again when he rises.
+func _drop_gun(vel := Vector3.ZERO) -> void:
+	gun_mi.visible = false
+	if _rd_dead:
 		_gun_vis = false
+	if _headless or not is_inside_tree():
 		return
-	var dropped := MeshInstance3D.new()
-	dropped.name = "DroppedWeapon"
-	dropped.mesh = gun_mi.mesh
-	dropped.material_override = gun_mi.material_override
-	var world: Node = null
-	if is_inside_tree():
-		world = get_tree().current_scene if get_tree().current_scene != null else get_tree().root
-	if world != null:
-		world.add_child(dropped)
-	if dropped.is_inside_tree():
-		var p := xf.origin + Vector3(_rng.randf_range(-0.28, 0.28), 0.0, _rng.randf_range(-0.28, 0.28))
-		var gy: float = height_fn.call(p.x, p.z) + 0.032
-		var b := Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3.FORWARD, PI * 0.5 * (1.0 if _rng.randf() < 0.5 else -1.0))
-		b = b.scaled(Vector3.ONE * _height_scale)
-		# It falls out of his hands; it does not jump to the ground.
-		var land := Transform3D(b, Vector3(p.x, gy, p.z))
-		dropped.global_transform = xf
-		var tw := dropped.create_tween()
-		tw.tween_property(dropped, "global_transform", land, 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		dropped.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if DisplayServer.get_name() != "headless" and dropped.material_override != null:
-			dropped.set_instance_shader_parameter("dark", 0.15)
-		gun_mi.visible = false
-		_gun_vis = false
-		if sound != null:
-			sound.foley("gunfall", p, -6.0)
-	else:
-		dropped.free()
+	var world: Node = get_tree().current_scene if get_tree().current_scene != null else get_tree().root
+	var g := DroppedGun.new()
+	g.name = "DroppedWeapon"
+	g.mesh = gun_mi.mesh
+	g.material_override = gun_mi.material_override
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(g)
+	if g.material_override != null:
+		g.set_instance_shader_parameter("dark", 0.15)
+	g.start(global_transform * gun_mi.transform, gun_def, vel, _height_scale, height_fn, _blocked, sound)
+	if not _rd_dead:
+		if is_instance_valid(_lying_gun):
+			_lying_gun.queue_free()
+		_lying_gun = g
 
 
 # ---------------------------------------------------------------- per frame
 
 func animate(delta: float, p: Dictionary) -> void:
-	if _between:
-		transform = Transform3D.IDENTITY  # the drawn place trails the real one, see _process
+	if _between and not top_level:
+		transform = _home  # the drawn place trails the real one, see _process
 	_walks = p.has("gait")
 	_t += delta
 	_acc_dt += delta
 	_frame += 1
 	var every := _choose_lod()
 	if rd != null and _rd_w > 0.0:
-		every = mini(every, 2)
+		every = 1
 	if every > 1 and (_frame + _seed) % every != 0:
 		_between = false
 		return
 	var dt := _acc_dt
 	_acc_dt = 0.0
 	if rd != null and _rd_w > 0.0:
-		_step_ragdoll(dt, p)
+		_step_ragdoll(dt)
 		if _rd_w >= 1.0:
-			_between = false
+			_keep_picture()
 			return
 	_pose(p, dt)
 	_blend(dt, p)
@@ -553,29 +542,31 @@ var _pic_gun := [Transform3D.IDENTITY, Transform3D.IDENTITY]
 
 
 func _keep_picture() -> void:
-	if lod != 0 or _rd_w > 0.0 or _rd_dead or not is_inside_tree() or _cam == null or global_position.distance_to(_cam_pos) > BETWEEN_DIST or _headless:
+	if lod != 0 or not is_inside_tree() or _cam == null or global_position.distance_to(_cam_pos) > BETWEEN_DIST or _headless:
 		_between = false
 		return
 	var now: Array = []
 	now.resize(NMAIN)
 	for i in range(NMAIN):
-		now[i] = _q[i]
+		now[i] = _drawn[i]
 	var xf := global_transform
+	var pel: Vector3 = skel.get_bone_pose_position(PELVIS)
+	var gun_now: Transform3D = gun_mi.transform if gun_mi != null else Transform3D.IDENTITY
 	if not _between or xf.origin.distance_to((_pic_xf[1] as Transform3D).origin) > 0.6:
 		_pic_q = [now, now]
-		_pic_pel = [_pelvis_cur, _pelvis_cur]
+		_pic_pel = [pel, pel]
 		_pic_xf = [xf, xf]
-		_pic_gun = [_gun_xf, _gun_xf]
+		_pic_gun = [gun_now, gun_now]
 		_between = true
 		return
 	_pic_q = [_pic_q[1], now]
-	_pic_pel = [_pic_pel[1], _pelvis_cur]
+	_pic_pel = [_pic_pel[1], pel]
 	_pic_xf = [_pic_xf[1], xf]
-	_pic_gun = [_pic_gun[1], _gun_xf]
+	_pic_gun = [_pic_gun[1], gun_now]
 
 
 func _process(_delta: float) -> void:
-	if not _between or _rd_dead or _rd_w > 0.0:
+	if not _between:
 		return
 	var f := Engine.get_physics_interpolation_fraction()
 	var a: Array = _pic_q[0]
@@ -626,40 +617,65 @@ func _choose_lod() -> int:
 
 ## The dead keep falling on their own (the soldier no longer animates them).
 func _physics_process(delta: float) -> void:
-	if _dying != "":
-		_step_dying(delta)
-	elif rd != null and _rd_dead:
-		_step_ragdoll(delta, {})
-	else:
+	if rd == null or not _rd_dead:
+		set_physics_process(false)
+		return
+	_choose_lod()
+	_step_ragdoll(delta)
+	_keep_picture()
+	if rd.frozen:
+		# At rest: write him down once and for all.
+		_between = false
+		_write_ragdoll()
 		set_physics_process(false)
 
 
-func _step_ragdoll(dt: float, p: Dictionary) -> void:
-	var left := dt
-	while left > 0.0001:
-		var h := minf(left, 1.0 / 30.0)
-		rd.step(h)
-		left -= h
-	if not _fallen_sound and rd.t > 0.35 and rd.pelvis_speed() < 1.0:
-		_fallen_sound = true
-		if sound != null:
-			sound.foley("bodyfall", global_transform * Vector3(0, 0.2, 0), -4.0)
-		if fx != null and rd.t < 2.0:
-			fx.dust_puff(rd.p[Ragdoll.PELVIS], 0.6)
-	_from_ragdoll()
-	if _rd_recover >= 0.0 or _rd_w < 1.0:
-		_rd_recover = maxf(_rd_recover - dt, -0.5)
-		if _rd_recover < 0.0:
-			_rd_w = maxf(0.0, _rd_w - dt / 0.6)
+func _step_ragdoll(dt: float) -> void:
+	var fresh: bool = rd.landed < 0.0
+	if _rd_recover > 0.0 or _rd_dead:
+		rd.step(dt)
+	if fresh and rd.landed >= 0.0:
+		if on_landed.is_valid():
+			on_landed.call(rd.p[Ragdoll.PELVIS])
+		if not _fallen_sound:
+			_fallen_sound = true
+			if sound != null:
+				sound.foley("bodyfall", rd.p[Ragdoll.PELVIS], -4.0)
+	if not _rd_dead:
+		var before := _rd_recover
+		_rd_recover -= dt
+		if _rd_recover <= 0.0:
+			if before > 0.0:
+				# The soldier moves to where his body lies, and turns the way it lies.
+				var head: Vector3 = rd.p[Ragdoll.HEAD] - rd.p[Ragdoll.PELVIS]
+				head.y = 0.0
+				var right: Vector3 = rd.p[Ragdoll.HIP_R] - rd.p[Ragdoll.HIP_L]
+				var up: bool = right.cross(rd.p[Ragdoll.CHEST] - rd.p[Ragdoll.PELVIS]).y > 0.0
+				top_level = false
+				transform = _home
+				_between = false
+				if on_settled.is_valid():
+					on_settled.call(rd.p[Ragdoll.PELVIS], head.normalized(), up)
+			_rd_w = maxf(0.0, _rd_w - dt / 0.9)
 			if _rd_w <= 0.0:
 				rd = null
+				return
+	_from_ragdoll()
 	if _rd_w >= 1.0:
-		# Fully ragdoll: write the pose straight away.
-		for i in range(NMAIN):
-			skel.set_bone_pose_rotation(i, _rd_q[i])
-		skel.set_bone_pose_position(PELVIS, _rd_pelvis)
-		if rd != null and rd.frozen and _rd_dead:
-			set_physics_process(false)
+		_write_ragdoll()
+		if _rd_gun >= 0.0:
+			_rd_gun -= dt
+			var gx := _hand_xf() * _rd_grip
+			gun_mi.transform = global_transform.affine_inverse() * gx
+			if _rd_gun < 0.0:
+				_drop_gun(rd.velocity(Ragdoll.HA_R) * 0.6)
+
+
+func _write_ragdoll() -> void:
+	_drawn = _rd_q.duplicate()
+	for i in range(NMAIN):
+		skel.set_bone_pose_rotation(i, _rd_q[i])
+	skel.set_bone_pose_position(PELVIS, _rd_pelvis)
 
 
 # ---------------------------------------------------------------- the pose
@@ -1331,22 +1347,17 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 			gun_mi.visible = false
 	# Write the pose
 	var w := _rd_w
+	_drawn.resize(NMAIN)
 	for i in range(NMAIN):
 		var q: Quaternion = _q[i]
 		if w > 0.0:
 			var rq: Quaternion = _rd_q[i]
-			# Clamp extreme shoulder/hip twists during ragdoll to eliminate skinned-mesh stretch artifacts
-			if i in [UA_L, UA_R, FA_L, FA_R, TH_L, TH_R]:
-				var eu := rq.get_euler()
-				eu.x = clampf(eu.x, -1.35, 1.35)
-				eu.y = clampf(eu.y, -1.10, 1.10)
-				eu.z = clampf(eu.z, -1.15, 1.15)
-				rq = Quaternion.from_euler(eu)
-			q = q.slerp(rq, w)
+			q = q.slerp(rq, smoothstep(0.0, 1.0, w))
 		skel.set_bone_pose_rotation(i, q)
+		_drawn[i] = q
 	var pp := _pelvis_cur
 	if w > 0.0:
-		pp = pp.lerp(_rd_pelvis, w)
+		pp = pp.lerp(_rd_pelvis, smoothstep(0.0, 1.0, w))
 	skel.set_bone_pose_position(PELVIS, pp)
 	if lod == 0:
 		for i in range(NMAIN, NB):
@@ -1843,6 +1854,10 @@ func _place_gun(dt: float, p: Dictionary, first: bool) -> void:
 		_gun_xf = _gun_xf.interpolate_with(tgt, k)
 	else:
 		_gun_xf = tgt
+	if vis and _lying_gun != null:
+		if is_instance_valid(_lying_gun):
+			_lying_gun.queue_free()
+		_lying_gun = null
 	if gun_mi != null:
 		gun_mi.visible = vis and _gun_vis
 		gun_mi.transform = _gun_xf
@@ -2169,31 +2184,27 @@ func _to_model_dir(dir_world: Vector3) -> Vector3:
 
 
 ## World positions of the 15 ragdoll joints from the current pose.
-func _joint_points_world() -> PackedVector3Array:
-	var xf := global_transform
+func _joint_points(glob: Array, xf: Transform3D) -> PackedVector3Array:
 	var pts := PackedVector3Array()
 	pts.resize(Ragdoll.N)
-	var g := func(i: int) -> Vector3: return xf * (_glob[i] as Transform3D).origin
-	pts[Ragdoll.PELVIS] = g.call(PELVIS)
-	pts[Ragdoll.CHEST] = xf * ((_glob[CHEST] as Transform3D) * Vector3(0, 0.1, 0))
-	pts[Ragdoll.HEAD] = xf * ((_glob[HEAD] as Transform3D) * Vector3(0, 0.1, 0))
-	pts[Ragdoll.SH_L] = g.call(UA_L)
-	pts[Ragdoll.EL_L] = g.call(FA_L)
-	pts[Ragdoll.HA_L] = g.call(HA_L)
-	pts[Ragdoll.SH_R] = g.call(UA_R)
-	pts[Ragdoll.EL_R] = g.call(FA_R)
-	pts[Ragdoll.HA_R] = g.call(HA_R)
-	pts[Ragdoll.HIP_L] = g.call(TH_L)
-	pts[Ragdoll.KN_L] = g.call(SH_L)
-	pts[Ragdoll.FT_L] = g.call(FT_L)
-	pts[Ragdoll.HIP_R] = g.call(TH_R)
-	pts[Ragdoll.KN_R] = g.call(SH_R)
-	pts[Ragdoll.FT_R] = g.call(FT_R)
+	var at := {Ragdoll.PELVIS: PELVIS, Ragdoll.SH_L: UA_L, Ragdoll.EL_L: FA_L, Ragdoll.HA_L: HA_L, Ragdoll.SH_R: UA_R,
+		Ragdoll.EL_R: FA_R, Ragdoll.HA_R: HA_R, Ragdoll.HIP_L: TH_L, Ragdoll.KN_L: SH_L, Ragdoll.FT_L: FT_L,
+		Ragdoll.HIP_R: TH_R, Ragdoll.KN_R: SH_R, Ragdoll.FT_R: FT_R}
+	for j in at:
+		pts[j] = xf * (glob[at[j]] as Transform3D).origin
+	pts[Ragdoll.CHEST] = xf * ((glob[CHEST] as Transform3D) * Vector3(0, 0.1, 0))
+	pts[Ragdoll.HEAD] = xf * ((glob[HEAD] as Transform3D) * Vector3(0, 0.1, 0))
 	return pts
 
 
 ## Bone rotations from the ragdoll's joint positions.
-func _from_ragdoll() -> void:
+## `first`: remember how the pose differs from what the joints alone say, so that nothing jumps.
+func _from_ragdoll(first := false) -> void:
+	if top_level:
+		# The model travels under the body, so no part of the mesh is stretched back to where he stood.
+		var o: Vector3 = rd.p[Ragdoll.PELVIS]
+		if not first:
+			global_position = Vector3(o.x, float(height_fn.call(o.x, o.z)), o.z)
 	var inv := global_transform.affine_inverse()
 	var P := PackedVector3Array()
 	P.resize(Ragdoll.N)
@@ -2226,23 +2237,30 @@ func _from_ragdoll() -> void:
 	_limb_basis(G, UA_R, P[Ragdoll.SH_R], P[Ragdoll.EL_R], P[Ragdoll.HA_R], chb, false)
 	_limb_basis(G, TH_L, P[Ragdoll.HIP_L], P[Ragdoll.KN_L], P[Ragdoll.FT_L], pel, true)
 	_limb_basis(G, TH_R, P[Ragdoll.HIP_R], P[Ragdoll.KN_R], P[Ragdoll.FT_R], pel, true)
+	if first:
+		for i in range(NMAIN):
+			_rd_fix.append(((G[i] as Basis).orthonormalized().inverse() * (_glob[i] as Transform3D).basis.orthonormalized()).get_rotation_quaternion())
+	# Once down, what muscles held lets go: the head rolls over, feet drop, hands open.
+	var loose := smoothstep(0.0, 1.0, (rd.t - 0.1) / 0.9)
+	var nod := smoothstep(0.0, 1.0, (rd.t - rd.landed - 0.15) / 1.1) if rd.landed >= 0.0 else 0.0
+	for i in range(NMAIN):
+		var fix: Quaternion = _rd_fix[i]
+		if i == FT_L or i == FT_R:
+			fix = fix.slerp(Quaternion.from_euler(Vector3(-0.6, 0.0, 0.0)), loose)
+		elif i == HA_L or i == HA_R:
+			fix = fix.slerp(Quaternion.from_euler(Vector3(0.3, 0.0, 0.0)), loose)
+		elif i == HEAD or i == JAW:
+			fix = Quaternion(Vector3.UP, _rd_nod * nod) * fix.slerp(Quaternion(), loose)
+		elif i == NECK:
+			fix = Quaternion(Vector3.UP, _rd_nod * nod * 0.5) * fix.slerp(Quaternion(), loose)
+		G[i] = (G[i] as Basis).orthonormalized() * Basis(fix)
+	_rd_q.resize(NMAIN)
 	for i in range(NMAIN):
 		var par: int = _parent[i]
 		var pb: Basis = G[par] if par >= 0 else Basis()
 		_rd_q[i] = Quaternion((pb.transposed() * (G[i] as Basis)).orthonormalized())
-	_rd_q[JAW] = Quaternion(Basis(Vector3.RIGHT, 0.25))
-	# Clamp pelvis offset so vertices weighted to Root never stretch into a brown ribbon on death
-	_rd_pelvis = Vector3(
-		clampf(P[Ragdoll.PELVIS].x, -0.35, 0.35),
-		clampf(P[Ragdoll.PELVIS].y, 0.06, 0.38),
-		clampf(P[Ragdoll.PELVIS].z, -0.35, 0.35)
-	)
-	if gun_mi != null and gun_mi.visible:
-		# Keep weapon cleanly attached without non-uniform scale or extreme stretch
-		var hand := P[Ragdoll.HA_R]
-		var gb: Basis = (G[FA_R] as Basis).orthonormalized()
-		_gun_xf = Transform3D(gb, hand.clamp(Vector3(-0.8, 0.03, -0.8), Vector3(0.8, 0.6, 0.8)))
-		gun_mi.transform = _gun_xf
+	_rd_q[JAW] = Quaternion(Vector3.RIGHT, -0.12 * loose)
+	_rd_pelvis = P[Ragdoll.PELVIS]
 
 
 func _limb_basis(G: Array, b0: int, a: Vector3, m: Vector3, e: Vector3, ref: Basis, leg: bool) -> void:
@@ -2250,16 +2268,16 @@ func _limb_basis(G: Array, b0: int, a: Vector3, m: Vector3, e: Vector3, ref: Bas
 	var d2 := (e - m).normalized()
 	var y := -d1
 	var fp := d2 - d1 * d2.dot(d1)
-	var z: Vector3
-	if fp.length() < 0.02:
-		z = ref.z - y * ref.z.dot(y)
-		if z.length() < 0.001:
-			z = ref.x.cross(y)
-		z = z.normalized()
-	else:
-		z = fp.normalized() * (1.0 if leg else -1.0)
-	var x := y.cross(z).normalized()
-	z = x.cross(y).normalized()
+	# The axis the joint bends on. A straight limb does not show it, so it keeps the one it had.
+	var had: Vector3 = _rd_hinge.get(b0, ref.x)
+	had = (had - y * had.dot(y)).normalized()
+	var x := had
+	if fp.length() > 0.02:
+		var now := y.cross(fp * (1.0 if leg else -1.0)).normalized()
+		x = had.lerp(now, smoothstep(0.05, 0.35, fp.length()) * (1.0 if not _rd_hinge.has(b0) else 0.35))
+		x = (x - y * x.dot(y)).normalized() if x.length() > 0.1 else had
+	_rd_hinge[b0] = x
+	var z := x.cross(y).normalized()
 	var g0 := Basis(x, y, z)
 	var y1 := -d2
 	var z1 := x.cross(y1).normalized()

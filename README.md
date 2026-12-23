@@ -78,7 +78,8 @@ Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cober
 - **Atirar da cobertura:** atrás de cobertura baixa ele sobe com a arma baixa, leva ao ombro, atira, olha o resultado e desce. Na quina, dá um passo pro lado, atira e volta.
 - **Escondido não enxerga:** ele espia de tempos em tempos, e aí a cabeça pode ser atingida.
 - **Sinais:** o líder faz o gesto e o grupo (3 ou mais) obedece junto, logo depois.
-- **Movimentos capturados:** recarga, ferimentos, quedas, resgate, medo na cobertura, rendição e tripulação saindo do tanque.
+- **Morte:** o corpo perde a força e desaba no próprio peso, sem voar nem levantar os braços; a arma escapa da mão, cai e fica no chão. Só explosão empurra, e só bem de perto ela tira o homem do chão.
+- **Movimentos capturados:** recarga, ferimentos, resgate, medo na cobertura, rendição e tripulação saindo do tanque.
 
 ## Modo Dev
 
@@ -177,7 +178,7 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
 - **Padioleiro** (braçadeira com cruz vermelha, só pistola): corre atrás de quem caiu a até 45 m, faz o curativo 2x mais rápido e, quando o fogo acalma, enfaixa quem está ferido mas de pé.
 - **Atirador de elite** (Kar98k com luneta ZF39 / Mosin com luneta PU): enxerga mais longe, é mais difícil de ver, prioriza oficial, metralhador e o sniper inimigo, nunca atira "no escuro" e troca de posição depois de alguns tiros. Age sozinho, fora das ordens do esquadrão.
 - **Uniforme e equipamento**: capacete e equipamento diferentes pra cada lado (Stahlhelm e cantil vs. SSh-40 e o capote enrolado no ombro).
-- **Feridos e resgate** (inspirado no Defilade): tiro no corpo que mataria derruba em vez de matar (tiro na cabeça mata). O caído rasteja pra cobertura se consegue, grita pelo padioleiro e sangra até morrer em 45–80 s. O colega mais perto corre até ele, arrasta pra cobertura e faz o curativo, enquanto o resto do esquadrão dá fogo de cobertura. Quem volta fica com menos vida máxima; caindo pela terceira vez, morre.
+- **Feridos e resgate** (inspirado no Defilade): tiro na cabeça mata na hora, e o tiro no corpo que acaba com a vida dele mata na hora em cerca de 2 de cada 3 vezes; nas outras ele cai ferido. O caído rasteja pra cobertura se consegue, grita pelo padioleiro e sangra até morrer em 45–80 s. O colega mais perto corre até ele, arrasta pra cobertura e faz o curativo, enquanto o resto do esquadrão dá fogo de cobertura. Quem volta fica com menos vida máxima; caindo pela terceira vez, morre.
 - **Rendição rara**: soldado sozinho, com moral no chão e inimigo a menos de 12 m pode se render. O prisioneiro fala: a posição dos colegas dele aparece pro outro lado.
 - **Pular muro baixo**: os muros de pedra baixos dá pra pular (mais devagar); o caminho só passa por cima quando compensa em relação a dar a volta. Cerca viva e parede de casa não.
 - **Fim de munição**: sem pente reserva, metralhadora e submetralhadora param de dar rajada e passam a tiro único mirado.

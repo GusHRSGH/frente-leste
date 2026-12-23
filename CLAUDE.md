@@ -44,7 +44,7 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 
 ## Onde paramos (23/dez/2026) e próximos passos
 
-Último marco: `a7f336d`, o passo capturado move o soldado e a saída do cover para atirar foi refeita. Falta o usuário jogar e dizer se o ritmo está bom.
+Último marco: a morte refeita só com física (ver "A morte" em `docs/sistemas/COVER_ANIMACAO.md`). Antes dele, `a7f336d`: o passo capturado move o soldado; o usuário jogou e gostou. Falta ele jogar e avaliar a morte, a letalidade maior e o tamanho dos soldados de perto (era 1,0 por bug, voltou a 0,56).
 
 - **Soldados:** os 9 modelos ativos são de IA (TRELLIS 2, `5f40a77`), nos dois lados. As seções sobre MakeHuman abaixo são histórico; não reativar (regra do `AGENTS.md`).
 - **Mapas:** a lista e o que está liberado ficam em `scripts/data/map_catalog.gd`. Hoje só `eastern_sector_1941` está liberado no Single Player.

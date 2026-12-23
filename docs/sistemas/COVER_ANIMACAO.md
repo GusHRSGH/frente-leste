@@ -161,7 +161,7 @@ Pedido: jogo muito rico em animação capturada, para vários cenários, o mais 
 
 - `scripts/units/soldier_acts.gd`: tabela do que um soldado pode fazer além de andar e atirar. Para cada movimento: corpo todo, da cintura para cima ou só o braço esquerdo; onde fica a arma; que objeto tem na mão; em que momento o objeto sai.
 - `soldier.gd`: `do_act(nome, segundos)` começa um movimento. `_act_pose` escolhe o que combina com o estado (ferido, atordoado, recarregando, espiando, preso no cover). `BUSY` são os que impedem de atirar e andar.
-- `soldier_model.gd`: `_clip_layer` toca os de corpo todo, `_act_layer` sobrepõe os de braço e cintura, `_place_gun` põe a arma, `_begin_dying` toca a queda capturada antes da física.
+- `soldier_model.gd`: `_clip_layer` toca os de corpo todo, `_act_layer` sobrepõe os de braço e cintura, `_place_gun` põe a arma, `fall` entrega o corpo à física.
 - `main.gd`: `signal_group` faz o líder sinalizar; `after_signal` solta a ordem 0,45 s depois, para todos juntos. Líder sob fogo ou grupo com menos de 3: a ordem sai na hora.
 - Ver um movimento: Modo Dev, bloco ANIMATION; ou `G --path . -s tools/act_gallery.gd -- saida.png peek_over,hunker 60`.
 
@@ -184,6 +184,19 @@ Pedido do usuário: "o personagem acompanhar a animação". Respostas: animaçã
 - De tempos em tempos põe a cabeça para fora (`look_t`): 1,3 a 2,1 s, ou 0,75 s sob fogo. Nesse tempo enxerga, e a cabeça pode ser atingida. Preso pelo fogo, não espia.
 - Muro alto: espia pela lateral, se houver lateral livre.
 - O lado inteiro lembra de um inimigo visto por 2,5 s (`SIGHT_MEMORY`), senão o duelo de espiar e atirar não funciona.
+
+### A morte (23/dez/2026)
+
+Pedido do usuário: "deixar ela de maneira fria, como se fosse a vida real e natural". Respostas: apaga e desaba; mais mortes na hora; o corpo assenta e a arma cai de verdade; explosão com empurrão realista.
+
+- Só física, sem queda capturada. Os clipes `fall_*` continuam no JSON, mas a morte não usa mais.
+- `ragdoll.gd` roda no tamanho do boneco (0,56), a 90 passos/s. As pernas cedem em `give` segundos; braços e cabeça caem na hora. Depois de `landed` o corpo só perde energia. Junta tem limite, membro não atravessa o tronco, e parede ou degrau seguram (`block`).
+- `soldier_model.fall`: o modelo vira `top_level` e parte da pose que está na tela (`_rd_fix` guarda a diferença), para não haver salto. Zera `_acc_dt`: o tempo guardado pela economia de longe não pode cair dentro da queda.
+- Ferido: `on_settled` leva o soldado para onde o corpo parou, virado como ele caiu, antes de retomar os movimentos.
+- `dropped_gun.gd`: a arma que cai. O ferido a recolhe quando volta a segurar a arma.
+- Chance de matar na hora: `FATAL_TORSO`, `FATAL_LIMB`, `FATAL_BLAST` em `soldier.gd`. Em 3 batalhas (village300, ~110 s): de 50% para 79% das baixas.
+- Medido: o salto no primeiro instante era de 4 a 31 m/s (39 ao retomar o corpo); em 205 quedas sorteadas em 3 mapas, nenhuma junta passou de 5,1 m/s e nenhum corpo parou com membro no ar.
+- Junto: o soldado perto da câmera era desenhado no tamanho 1,0 em vez de 0,56 (`_home` corrige).
 
 ### Incluir um movimento novo
 
