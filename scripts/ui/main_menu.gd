@@ -705,7 +705,7 @@ func _page_dev() -> void:
 	_modal_body.add_child(UiKit.label("DEV MODE", 20, UiKit.C_ACCENT))
 	_modal_body.add_child(UiKit.label("Where new systems are tried out before they reach the battle.", 13, UiKit.C_DIM, true))
 	for it in [
-		["COVER & AI LAB", "Cover X-ray, what each soldier is thinking, graded scenarios, slow motion, free camera", _launch_lab],
+		["COVER & AI LAB", "Build a scene with props and squads, press PLAY, RESET and try again. Cover X-ray, what each soldier is thinking, graded scenarios, slow motion, free camera", _launch_lab],
 		["ANIMATION STUDIO", "Every captured clip on a real soldier, frame by frame, next to what the game does today",
 			func(): get_tree().change_scene_to_file(STUDIO_SCENE)],
 	]:
@@ -715,14 +715,20 @@ func _page_dev() -> void:
 		var l := UiKit.label(it[1], 12, UiKit.C_TEXT, true)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_modal_body.add_child(l)
+		if it[2] == _launch_lab:
+			_modal_body.add_child(UiKit.choice_row(DEV_MAPS.map(func(m): return m[0]), _dev_map, func(i): _dev_map = i, 130.0))
 	var back := UiKit.button("BACK", 14, 120.0)
 	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.pressed.connect(func(): _open_page("home"))
 	_modal_body.add_child(back)
 
 
+const DEV_MAPS := [["OPEN FIELD", "sandbox_flat"], ["VILLAGE", "village300"]]
+var _dev_map := 0
+
+
 func _launch_lab() -> void:
-	Settings.battle = {"sandbox": true, "dev": true, "spectator": false, "side": 0, "map": "sandbox_flat",
+	Settings.battle = {"sandbox": true, "dev": true, "spectator": false, "side": 0, "map": DEV_MAPS[_dev_map][1],
 		"weather": 1, "mode": "sandbox", "tanks": true, "squads": 1}
 	Settings.background = false
 	get_tree().change_scene_to_file(BATTLE_SCENE)

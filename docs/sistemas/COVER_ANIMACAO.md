@@ -96,7 +96,7 @@ O jogo dá "100% coberto" a um homem em pé atrás de cobertura baixa: é o prim
 
 Tela: um painel só, texto em inglês. Mapas: plano e vila. Não precisa salvar cenas em arquivo.
 
-1. Prévia e edição (primeiro)
+1. Prévia e edição (PRONTO, `scripts/dev/dev_build.gd`)
    - Prop: janela 3D girando no painel e fantasma no chão no tamanho real (verde cabe, vermelho não cabe). Mostrar medidas, material e o que atravessa.
    - Esquadrão: fantasma da formação com a direção, ficha (arma, alcance, munição, precisão, moral, experiência) e alcance de visão e tiro no chão.
    - Depois de colocar: arrastar, girar, apagar um só, duplicar, desfazer e refazer. Encaixe livre, com ímã na ponta do vizinho segurando uma tecla.
@@ -108,3 +108,13 @@ Tela: um painel só, texto em inglês. Mapas: plano e vila. Não precisa salvar 
 6. Props novos: cercas e sebes, trincheira e cratera, casas, tanque destruído.
 
 "O que atravessa" depende da penetração por material, que ainda não existe na batalha: fazer junto com o item 4.
+
+### Como funciona o editor (item 1)
+
+- A cena é uma lista (`items`): prop, esquadrão ou tanque, com posição, direção e semente. Desfazer troca a lista; RESET monta a lista de novo, com os mesmos homens nos mesmos lugares.
+- `sandbox_controller.gd` separa a aparência do prop (`prop_model`) da parte sólida (`prop_shape`). Prop novo = entrada nesses dois, em `PROP_CARDS` e em `PROP_INFO`.
+- `main.gd`: `squad_spots` diz onde cada homem nasce; o fantasma e o esquadrão de verdade usam a mesma conta.
+- WATCH transforma o cenário em cena editável. Diferença: no RESET, quem chegaria depois (cenário FLANKED) já aparece no campo.
+- RESET não desfaz crateras, manchas no chão nem casas quebradas da vila.
+- Corrigido junto: tanque colocado com o jogo pausado criava cover fantasma no centro do mapa; carcaça removida deixava o chão bloqueado.
+- A caixa sólida do tanque tem o tamanho real, mas o desenho usa 78% dele: a bala pode parar um pouco antes da lataria. Ainda não corrigido.

@@ -183,6 +183,8 @@ func clear_field() -> void:
 	battle.commanders.clear()
 	battle.live_grenades.clear()
 	battle.fire_zones.clear()
+	if battle.vfx != null:
+		battle.vfx._columns.clear()
 	for t in range(2):
 		battle.visible_to[t].clear()
 		battle.visible_tanks[t].clear()
@@ -194,6 +196,7 @@ func clear_field() -> void:
 		battle.last_team_grenade[t] = -100.0
 	battle.camera_rig.follow = null
 	var gone: Array = battle.soldiers + battle.tanks
+	var wrecks: Array = battle.open_wreck_ground(battle.tanks)
 	battle.soldiers.clear()
 	battle.tanks.clear()
 	for u in gone:
@@ -202,7 +205,8 @@ func clear_field() -> void:
 	battle.game_over = false
 	if battle.dev != null:
 		battle.dev.xray.clear_shots()
-	await battle.sandbox_ctrl.clear_props()
+		battle.dev.build.on_field_cleared()
+	await battle.sandbox_ctrl.clear_props(wrecks)
 
 
 func on_shot(shooter, origin: Vector3, impact: Vector3, victim) -> void:

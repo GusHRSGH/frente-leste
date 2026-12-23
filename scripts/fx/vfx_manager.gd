@@ -386,6 +386,7 @@ func on_tank_destroyed(tank) -> void:
 		var lw := float(tank.def.get("width", 2.4)) * WorldMetrics.VEHICLE_SCALE
 		var ll := float(tank.def.get("length", 5.0)) * WorldMetrics.VEHICLE_SCALE
 		battle.grid.block_box(Vector3(pos.x, ground_y + 1.0, pos.z), Vector3(lw, 2.0, ll))
+		tank.set_meta("wreck_fx", [Vector3(pos.x, ground_y + 1.0, pos.z), Vector3(lw, 2.0, ll)])
 	if battle != null and "cover" in battle and battle.cover != null and battle.cover.has_method("rebuild_around"):
 		battle.cover.rebuild_around(pos, 6.0)
 	_trigger_shake(pos, float(VfxConfig.CALIBER_TRAUMA["cookoff"]))

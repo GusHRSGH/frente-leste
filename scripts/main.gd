@@ -386,6 +386,7 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	_space = get_world_3d().direct_space_state
 	cover = CoverMap.new()
+	cover.live_vehicles = func() -> Array: return (active_tanks(0) + active_tanks(1)).map(func(t): return t.get_rid())
 	cover.build(_space, grid, terrain)
 	if test_armor:
 		ready_done = true
@@ -490,12 +491,26 @@ func _spawn_team(team: int) -> void:
 		_place_squad(team, sq, squad, Vector3(x, 0.0, lane_for(team, sq)))
 
 
-func _place_squad(team: int, sq: int, slots: Array, at: Vector3) -> void:
+## Where each man of a squad stands when it appears at `at` looking along `fwd`: {man: {pos, watch}}.
+func squad_spots(men: Array, at: Vector3, fwd: Vector3, form_kind: int, rng_seed: int) -> Dictionary:
+	var out := FormationManager.compute_slots(men, at, fwd, form_kind, 2.35, cover, rng_seed)
+	for m in men:
+		var pos: Vector3 = out[m]["pos"] if out.has(m) else at
+		var cell: Vector2i = grid.nearest_walkable(grid.world_to_cell(clamp_to_map(pos)))
+		if cell.x < 0:
+			cell = grid.nearest_walkable(grid.world_to_cell(clamp_to_map(at)))
+		pos = grid.cell_to_world(cell)
+		pos.y = terrain.h(pos)
+		out[m] = {"pos": pos, "watch": out[m]["watch"] if out.has(m) else fwd}
+	return out
+
+
+## look / form: direction and formation number chosen by hand (Dev Mode); otherwise it faces the enemy side.
+func _place_squad(team: int, sq: int, slots: Array, at: Vector3, look := Vector3.ZERO, form := -1) -> void:
 	var f: Dictionary = factions[FACTION_IDS[team]]
-	var x := at.x
 	var squad_used_lasts: Dictionary = {}
-	var form_kind := FormationManager.choose_contextual("", false, false, sq)
-	var fwd := Vector3(signf(-x), 0.0, 0.0)
+	var form_kind := FormationManager.choose_contextual("", false, false, sq if form < 0 else form)
+	var fwd := look if look != Vector3.ZERO else Vector3(signf(-at.x), 0.0, 0.0)
 	if fwd.length_squared() < 0.1:
 		fwd = Vector3(1.0, 0.0, 0.0)
 	var spawned: Array = []
@@ -509,33 +524,27 @@ func _place_squad(team: int, sq: int, slots: Array, at: Vector3) -> void:
 	var men_nodes: Array = []
 	for item in spawned:
 		men_nodes.append(item["s"])
-	var fslots := FormationManager.compute_slots(men_nodes, at, fwd, form_kind, 2.35, cover, sq * 997 + team * 31 + 1941)
+	var spots := squad_spots(men_nodes, at, fwd, form_kind, (sq if form < 0 else form) * 997 + team * 31 + 1941)
 	for item in spawned:
 		var s = item["s"]
 		var slot: Dictionary = item["slot"]
 		var i: int = item["i"]
-		var pos: Vector3 = fslots[s]["pos"] if fslots.has(s) else at
-		var cell: Vector2i = grid.nearest_walkable(grid.world_to_cell(clamp_to_map(pos)))
-		if cell.x < 0:
-			cell = grid.nearest_walkable(grid.world_to_cell(clamp_to_map(Vector3(x, 0.0, at.z))))
-		pos = grid.cell_to_world(cell)
-		pos.y = terrain.h(pos)
+		var pos: Vector3 = spots[s]["pos"]
 		s.setup(self, team, i, f, slot, weapons[slot["weapon"]], _make_name(f, slot, _used_names[team], squad_used_lasts), pos)
-		if fslots.has(s):
-			s.watch_dir = fslots[s]["watch"]
-			s.facing = fslots[s]["watch"]
+		s.watch_dir = spots[s]["watch"]
+		s.facing = spots[s]["watch"]
 		soldiers.append(s)
 		if team != player_team and difficulty != 1:
 			_harden(s)
 
 
 ## A new squad in the middle of the battle (capture mode reinforcements). Returns its number.
-func spawn_squad(team: int, slots: Array, at: Vector3, label: String) -> int:
+func spawn_squad(team: int, slots: Array, at: Vector3, label: String, look := Vector3.ZERO, form := -1) -> int:
 	var sq: int = team_squads[team]
 	team_squads[team] += 1
 	if label != "":
 		squad_labels[team][sq] = label
-	_place_squad(team, sq, slots, at)
+	_place_squad(team, sq, slots, at, look, form)
 	if commander_teams().has(team):
 		var c = Commander.new(self, team, sq)
 		if team != player_team:
@@ -548,7 +557,13 @@ func spawn_squad(team: int, slots: Array, at: Vector3, label: String) -> int:
 
 
 ## Sandbox spawner: places a custom infantry squad directly at world position `at`.
-func spawn_sandbox_squad(team: int, unit_id: String, at: Vector3) -> int:
+func spawn_sandbox_squad(team: int, unit_id: String, at: Vector3, look := Vector3.ZERO, form := -1) -> int:
+	var sq_def := sandbox_squad(team, unit_id)
+	return spawn_squad(team, sq_def["slots"], at, sq_def["label"], look, form)
+
+
+## Who is in a Sandbox squad: {"label", "slots": [{role, rank, weapon, skill}]}.
+func sandbox_squad(team: int, unit_id: String) -> Dictionary:
 	var f: Dictionary = factions[FACTION_IDS[team]]
 	var base_slots: Array = f.get("squad", [])
 	var slots: Array = []
@@ -580,7 +595,7 @@ func spawn_sandbox_squad(team: int, unit_id: String, at: Vector3) -> int:
 	if slots.is_empty():
 		var rf_w := "kar98k" if team == 0 else "mosin"
 		slots.append({"role": "rifle", "rank": "Pvt", "weapon": rf_w, "skill": 1.0})
-	return spawn_squad(team, slots, at, label)
+	return {"label": label, "slots": slots}
 
 
 ## Sandbox spawner: places any vehicle/tank directly at world position `at` with orientation `yaw`.
@@ -597,8 +612,9 @@ func spawn_sandbox_tank(team: int, kind: String, at: Vector3, yaw := 0.0):
 		names.append(_crew_name(f, cd["station"], used))
 	var t = Tank.new()
 	t.name = "%s_sb_tank_%d" % [FACTION_IDS[team], tanks.size()]
-	units_root.add_child(t)
 	var pos := Vector3(at.x, terrain.h(at), at.z)
+	t.position = pos  # while paused its body stays where it first entered the world
+	units_root.add_child(t)
 	t.setup(self, team, kind, vehicle_defs[kind], f, 200 + tanks.size(), pos, names)
 	t.rotation.y = yaw
 	tanks.append(t)
@@ -1481,7 +1497,7 @@ func set_game_paused(p: bool, text := "PAUSED - orders still work") -> void:
 
 ## Optional pause on important events (Options > Game).
 func _autopause(setting: String, text: String) -> void:
-	if autobattle or game_over or _user_paused or not bool(Settings.game.get(setting, false)):
+	if autobattle or game_over or _user_paused or dev != null or not bool(Settings.game.get(setting, false)):
 		return
 	set_game_paused(true, "%s - %s to continue" % [text, Settings.key_name("pause").to_upper()])
 
@@ -2717,8 +2733,25 @@ func on_tank_lost(t, by) -> void:
 	_make_wreck_cover.call_deferred(t)
 
 
+## Dev Mode takes wrecks off the field: their ground opens again. Returns [centre, radius] areas
+## whose cover has to be rebuilt once the bodies are gone.
+func open_wreck_ground(units: Array) -> Array:
+	var areas: Array = []
+	for t in units:
+		if is_instance_valid(t) and t.has_meta("wreck"):
+			var w: Array = t.get_meta("wreck")
+			grid.unblock_box(w[0], w[1])
+			vgrid.unblock_box(w[0], w[1] + Vector3(2.0, 0.0, 2.0))
+			areas.append([w[0], w[2]])
+			if t.has_meta("wreck_fx"):
+				grid.unblock_box(t.get_meta("wreck_fx")[0], t.get_meta("wreck_fx")[1])
+	return areas
+
+
 ## A knocked-out tank becomes a solid obstacle and a source of cover.
 func _make_wreck_cover(t) -> void:
+	if not is_instance_valid(t) or t.is_queued_for_deletion():
+		return
 	var L: float = t.def["length"]
 	var W: float = t.def["width"]
 	var corners: Array = []
@@ -2736,6 +2769,7 @@ func _make_wreck_cover(t) -> void:
 	size = Vector3(maxf(W * 0.9, size.x * 0.8), 1.0, maxf(W * 0.9, size.z * 0.8))
 	grid.block_box(centre, size)
 	vgrid.block_box(centre, size + Vector3(2.0, 0.0, 2.0))
+	t.set_meta("wreck", [centre, size, maxf(L, W) + 3.0])
 	cover.rebuild_area(_space, grid, terrain, centre, maxf(L, W) + 3.0)
 
 

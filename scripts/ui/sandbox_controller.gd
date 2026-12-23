@@ -416,8 +416,8 @@ func _place_at(pos: Vector3) -> void:
 
 
 ## Places a prop from code (Dev Mode scenarios).
-func spawn_prop(prop_id: String, pos: Vector3, yaw: float) -> void:
-	_spawn_prop(prop_id, pos, yaw)
+func spawn_prop(prop_id: String, pos: Vector3, yaw: float) -> Node3D:
+	return _spawn_prop(prop_id, pos, yaw)
 
 
 ## Makes a prop real: it stops bullets, blocks the way and gives cover.
@@ -461,9 +461,13 @@ func _make_solid(holder: Node3D, boxes: Array, low: bool) -> void:
 
 
 ## Takes every placed prop away and gives the ground, paths and cover back.
-func clear_props() -> void:
-	var areas: Array = []
-	for h in _props_root.get_children():
+func clear_props(areas: Array = []) -> void:
+	await remove_props(_props_root.get_children(), areas)
+
+
+## areas: more ground [centre, radius] whose cover changed along with these props.
+func remove_props(holders: Array, areas: Array = []) -> void:
+	for h in holders:
 		if h.has_meta("cells"):
 			for c in h.get_meta("cells"):
 				if h.get_meta("low"):
@@ -488,29 +492,25 @@ const WALLS := {
 }
 
 
-func _spawn_prop(prop_id: String, pos: Vector3, yaw: float) -> void:
+## The solid part of a prop in its own space: {"low": can be climbed over, "boxes": [[centre, size]]}.
+static func prop_shape(prop_id: String) -> Dictionary:
 	if WALLS.has(prop_id):
-		var wall := Node3D.new()
-		wall.position = Vector3(pos.x, battle.terrain.h(pos), pos.z)
-		wall.rotation.y = yaw
-		var stone := MaterialLibrary.get_triplanar_material("brick", Color(0.72, 0.62, 0.54), 0.6)
-		for b in WALLS[prop_id]["boxes"]:
-			var bm := BoxMesh.new()
-			bm.size = b[1]
-			var mi := MeshInstance3D.new()
-			mi.mesh = bm
-			mi.material_override = stone
-			mi.position = b[0]
-			wall.add_child(mi)
-		_props_root.add_child(wall)
-		_make_solid(wall, WALLS[prop_id]["boxes"], WALLS[prop_id]["low"])
-		return
-	var gy: float = battle.terrain.h(pos)
-	var p := Vector3(pos.x, gy, pos.z)
+		return WALLS[prop_id]
 	if prop_id == "sandbags":
-		var holder := Node3D.new()
-		holder.position = p
-		holder.rotation.y = yaw
+		var bags: Array = []
+		for k in range(5):
+			bags.append([Vector3((float(k) - 2.0) * 0.92 + 0.12, 0.36, 0.0), Vector3(1.0, 0.72, 0.5)])
+		return {"low": true, "boxes": bags}
+	if prop_id == "crates":
+		return {"low": false, "boxes": [[Vector3(-0.6, 0.45, 0.0), Vector3(1.1, 0.85, 0.75)],
+			[Vector3(0.6, 0.45, 0.2), Vector3(1.1, 0.85, 0.75)], [Vector3(0.0, 1.25, 0.1), Vector3(1.1, 0.85, 0.75)]]}
+	return {}
+
+
+## Only what is seen of a prop: for the battlefield, the ghost under the mouse and the preview.
+static func prop_model(prop_id: String) -> Node3D:
+	var holder := Node3D.new()
+	if prop_id == "sandbags":
 		var sb_mat := MaterialLibrary.get_triplanar_material("sandbag", Color(0.76, 0.64, 0.44), 2.1)
 		var cap := CapsuleMesh.new()
 		cap.radius = 0.26; cap.height = 1.05
@@ -522,24 +522,28 @@ func _spawn_prop(prop_id: String, pos: Vector3, yaw: float) -> void:
 				mi.position = Vector3((float(k) - 2.0) * 0.92 + float(layer) * 0.25, 0.18 + float(layer) * 0.28, 0.0)
 				mi.rotation.z = PI * 0.5
 				holder.add_child(mi)
-		_props_root.add_child(holder)
-		var bags: Array = []
-		for k in range(5):
-			bags.append([Vector3((float(k) - 2.0) * 0.92 + 0.12, 0.36, 0.0), Vector3(1.0, 0.72, 0.5)])
-		_make_solid(holder, bags, true)
-		return
-	if prop_id == "crates":
-		var holder := Node3D.new()
-		holder.position = p
-		holder.rotation.y = yaw
-		var wmat := MaterialLibrary.get_triplanar_material("wood", Color(0.62, 0.50, 0.36), 0.9)
-		for off in [Vector3(-0.6, 0.45, 0), Vector3(0.6, 0.45, 0.2), Vector3(0.0, 1.25, 0.1)]:
-			var mi := MeshInstance3D.new()
-			var bm := BoxMesh.new(); bm.size = Vector3(1.1, 0.85, 0.75)
-			mi.mesh = bm; mi.material_override = wmat; mi.position = off
-			holder.add_child(mi)
-		_props_root.add_child(holder)
-		_make_solid(holder, [[Vector3(-0.6, 0.45, 0.0), Vector3(1.1, 0.85, 0.75)],
-			[Vector3(0.6, 0.45, 0.2), Vector3(1.1, 0.85, 0.75)], [Vector3(0.0, 1.25, 0.1), Vector3(1.1, 0.85, 0.75)]], false)
-		return
-	push_error("[Sandbox] Unknown prop id '%s' (only SANDBAGS and AMMO CRATES are supported)" % prop_id)
+		return holder
+	var mat := MaterialLibrary.get_triplanar_material("wood", Color(0.62, 0.50, 0.36), 0.9) if prop_id == "crates" \
+		else MaterialLibrary.get_triplanar_material("brick", Color(0.72, 0.62, 0.54), 0.6)
+	for b in prop_shape(prop_id).get("boxes", []):
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = b[1]
+		mi.mesh = bm
+		mi.material_override = mat
+		mi.position = b[0]
+		holder.add_child(mi)
+	return holder
+
+
+func _spawn_prop(prop_id: String, pos: Vector3, yaw: float) -> Node3D:
+	var shape := prop_shape(prop_id)
+	if shape.is_empty():
+		push_error("[Sandbox] Unknown prop id '%s'" % prop_id)
+		return null
+	var holder := prop_model(prop_id)
+	holder.position = Vector3(pos.x, battle.terrain.h(pos), pos.z)
+	holder.rotation.y = yaw
+	_props_root.add_child(holder)
+	_make_solid(holder, shape["boxes"], shape["low"])
+	return holder

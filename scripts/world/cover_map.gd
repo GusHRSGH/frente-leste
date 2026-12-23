@@ -55,6 +55,7 @@ func build(space: PhysicsDirectSpaceState3D, nav_grid, terrain = null) -> void:
 ## Something new appeared (a knocked-out tank): redo the cover points around it.
 func rebuild_area(space: PhysicsDirectSpaceState3D, nav_grid, terrain, center: Vector3, radius: float) -> void:
 	grid = nav_grid
+	_skip.assign(live_vehicles.call() if live_vehicles.is_valid() else [])
 	var cc: Vector2i = grid.world_to_cell(center)
 	var r := ceili(radius)
 	for dx in range(-r, r + 1):
@@ -104,8 +105,13 @@ func _terrain_lip(terrain, p: Vector3) -> bool:
 	return false
 
 
+## Returns the bodies of tanks that can still drive off: only wrecks are lasting cover.
+var live_vehicles: Callable
+var _skip: Array[RID] = []
+
+
 func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * RAY_LEN, MASK_WORLD | 4)
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * RAY_LEN, MASK_WORLD | 4, _skip)
 	return not space.intersect_ray(q).is_empty()
 
 

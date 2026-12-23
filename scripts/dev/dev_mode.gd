@@ -1,6 +1,6 @@
 class_name DevMode
 extends CanvasLayer
-## Dev Mode panel (menu > DEV MODE, or F10 inside a Sandbox battle): time control, free
+## Dev Mode panel (menu > DEV MODE, or F10 inside a Sandbox battle): scene editor, time control, free
 ## camera, cover X-ray, AI mind and graded scenarios.
 ## Command line, straight into the battle scene:
 ##   res://scenes/main.tscn -- --sandbox --map=sandbox_flat --dev-scenario=all|id,id --dev-runs=3 --seconds=40
@@ -13,6 +13,7 @@ const SoldierModel := preload("res://scripts/units/soldier_model.gd")
 var battle
 var scenarios: DevScenarios
 var xray: DevXray
+var build: DevBuild
 var invulnerable := false
 var rate := 1.0
 var _panel: PanelContainer
@@ -38,6 +39,9 @@ func setup(b) -> void:
 	xray.battle = b
 	b.add_child(xray)
 	xray.view_team = b.player_team
+	build = DevBuild.new()
+	b.add_child(build)
+	build.setup(b)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--dev-runs="):
 			_runs = int(a.get_slice("=", 1))
@@ -93,6 +97,10 @@ func change_rate(step: int) -> void:
 	set_rate(RATES[clampi(RATES.find(rate) + step, 0, RATES.size() - 1)])
 
 
+func toggle_play() -> void:
+	get_tree().paused = not get_tree().paused
+
+
 func step_once() -> void:
 	battle.get_tree().paused = false
 	await get_tree().physics_frame
@@ -120,7 +128,12 @@ func toggle_panel() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.pressed or event.echo:
 		return
+	if build.key(event):
+		get_viewport().set_input_as_handled()
+		return
 	match event.keycode:
+		KEY_SPACE:
+			toggle_play()
 		KEY_F10:
 			toggle_panel()
 		KEY_BRACKETLEFT:
@@ -164,7 +177,7 @@ func _build_panel() -> void:
 	_panel.offset_left = -404
 	_panel.offset_right = -12
 	_panel.offset_top = 12
-	_panel.offset_bottom = -100
+	_panel.offset_bottom = -12
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_panel)
 	var scroll := ScrollContainer.new()
@@ -177,11 +190,12 @@ func _build_panel() -> void:
 	_status = UiKit.label("", 11, UiKit.C_DIM, true)
 	v.add_child(_status)
 
-	v.add_child(UiKit.label("TIME   [ ] speed   . step", 10, UiKit.C_DIM, true))
+	v.add_child(UiKit.label("TIME   Space play   [ ] speed   . step", 10, UiKit.C_DIM, true))
 	var tr := HBoxContainer.new()
 	v.add_child(tr)
-	_pause_btn = _small("PAUSE", func(): battle.get_tree().paused = not battle.get_tree().paused, 62)
+	_pause_btn = _small("PAUSE", toggle_play, 62)
 	tr.add_child(_pause_btn)
+	tr.add_child(_small("RESET", build.reset, 52))
 	tr.add_child(_small("STEP", step_once, 48))
 	tr.add_child(_small("-", func(): change_rate(-1), 28))
 	_rate_lbl = UiKit.label("x1.0", 12, UiKit.C_TEXT, true)
@@ -189,6 +203,9 @@ func _build_panel() -> void:
 	_rate_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tr.add_child(_rate_lbl)
 	tr.add_child(_small("+", func(): change_rate(1), 28))
+
+	v.add_child(UiKit.label("SCENE", 10, UiKit.C_DIM, true))
+	build.build_panel(v)
 
 	v.add_child(UiKit.label("SEE", 10, UiKit.C_DIM, true))
 	var g := GridContainer.new()
@@ -202,7 +219,6 @@ func _build_panel() -> void:
 	g.add_child(_tick("Free camera", true, set_free_camera))
 	g.add_child(_tick("Nobody dies", false, func(on): invulnerable = on))
 	g.add_child(_tick("Battle HUD", false, _set_hud))
-	g.add_child(_tick("Place by hand", false, battle.sandbox_ctrl.set_tools))
 	g.add_child(_tick("Captured clips", SoldierModel.use_clips, func(on): SoldierModel.use_clips = on))
 	v.add_child(UiKit.label("Shift + middle mouse: turn camera", 10, UiKit.C_DIM, true))
 
@@ -218,13 +234,10 @@ func _build_panel() -> void:
 	v.add_child(pick)
 	var r1 := HBoxContainer.new()
 	v.add_child(r1)
-	r1.add_child(_small("WATCH", func(): scenarios.place(_picked), 80))
+	r1.add_child(_small("WATCH", func(): build.watch(_picked), 80))
 	_run_btn = _small("RUN & GRADE", func(): _toggle_run([_picked]), 100)
 	r1.add_child(_run_btn)
 	r1.add_child(_small("ALL", func(): _toggle_run(DevScenarios.LIST.map(func(d): return d["id"])), 44))
-	r1.add_child(_small("CLEAR", func():
-		if not scenarios.running:
-			scenarios.clear_field(), 60))
 	_table = UiKit.label("Grade: 50 for staying alive, 35 for hurting\nthe enemy, 15 for not hitting own cover.", 10, UiKit.C_TEXT, true)
 	v.add_child(_table)
 
