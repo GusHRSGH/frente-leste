@@ -58,6 +58,7 @@ const T := {
 	"carry_sack": {"part": "all", "gun": "slung"},
 	"boost": {"part": "all", "gun": "slung"},
 	# terrain
+	"dig": {"part": "all", "gun": "slung", "prop": ["spade", 3, 1.0]},
 	"climb_high": {"part": "all", "gun": "slung"},
 	"drop_in": {"part": "all", "gun": "low"},
 	"kick_door": {"part": "all", "gun": "low"},

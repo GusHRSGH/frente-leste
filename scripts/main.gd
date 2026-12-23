@@ -54,6 +54,7 @@ var MAP_HALF := 150.0
 var map_id := "village300"
 var map_seed := -1  # generated maps: which village (--map-seed=N, else random)
 var structures: Structures
+var foxholes: Foxholes
 var mode := "skirmish"
 var capture: Capture = null
 var squad_labels := [{}, {}]
@@ -278,6 +279,9 @@ func _ready() -> void:
 	structures = Structures.new()
 	world_root.add_child(structures)
 	structures.setup(self, grid, terrain, map_seed)
+	foxholes = Foxholes.new()
+	world_root.add_child(foxholes)
+	foxholes.setup(self)
 	if map_def.has("plan"):
 		structures.dig_craters = true
 		var legacy_plan: Array = []
@@ -2038,6 +2042,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				var men: Array = selected.filter(func(s): return not s.has_method("is_tank") and s.is_moving())
 				signal_group(men, "signal_halt")
 				after_signal(men, false, func(who): for s in who: s.halt())
+		elif event.is_action_pressed("dig"):
+			order_dig()
 		elif event.is_action_pressed("select_all"):
 			_select(active_soldiers(player_team) + active_tanks(player_team), false)
 		elif event.is_action_pressed("grenade"):
@@ -2215,6 +2221,17 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 			if sound != null:
 				sound.voice(lang, "select", world_pos, -1, true)
 			hud.flash("ORDEM: DEFENDER / MANTER POSIÇÃO")
+		"dig":
+			for u in selected:
+				if u.has_method("set_tactical_mode"):
+					u.set_tactical_mode("jog", false)
+			command_world(world_pos, false)
+			for u in selected:
+				if "dig_there" in u:
+					u.dig_there = true
+			if sound != null:
+				sound.voice(lang, "select", world_pos, -1, true)
+			hud.flash("ORDEM: CAVAR POSIÇÃO")
 		"retreat":
 			for u in selected:
 				if u.has_method("set_tactical_mode"):
@@ -2323,6 +2340,32 @@ func _take_tank() -> void:
 	driver.take(pick)
 
 
+## The selected men dig in where they are, facing the enemy; again to stop.
+func order_dig() -> void:
+	var men: Array = selected.filter(func(s): return is_instance_valid(s) and not s.has_method("is_tank") and s.is_active())
+	if men.is_empty():
+		return
+	if men.all(func(s): return s.digging):
+		for s in men:
+			s.stop_digging()
+		return
+	var why := ""
+	var n := 0
+	for s in men:
+		if s.digging:
+			n += 1
+			continue
+		var no: String = s.order_dig(true)
+		if no == "":
+			n += 1
+		else:
+			why = no
+	if n > 0:
+		log_event("%d men dig in" % n)
+	else:
+		hud.flash(L.t(why))
+
+
 func _set_posture(p: int) -> void:
 	for s in selected:
 		if not s.has_method("is_tank"):
@@ -2417,6 +2460,9 @@ func _command(pos: Vector2) -> void:
 func command_world(point: Vector3, queue := false, line_a = null, line_b = null) -> void:
 	if selected.is_empty():
 		return
+	for x in selected:
+		if is_instance_valid(x) and "dig_there" in x:
+			x.dig_there = false
 	var men: Array = []
 	var veh: Array = []
 	for x in selected:
@@ -2744,6 +2790,10 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 		for q in [s.head_position(), s.aim_point(), s.global_position + Vector3(0.0, 0.2, 0.0)]:
 			if has_los_solid(p, q):
 				exposed += 1.0 / 3.0
+		if not foxholes.holes.is_empty():
+			var in_hole = foxholes.at(s.global_position)
+			if in_hole != null and in_hole == foxholes.at(p):
+				exposed = 1.0  # it went off in there with him
 		var sup := 95.0 * (1.0 - d / sup_r)
 		s.add_suppression(sup * (0.5 + 0.5 * exposed), p)
 		if exposed <= 0.0 or d > radius:

@@ -462,7 +462,7 @@ func _physics_process(delta: float) -> void:
 				continue
 			var key := Vector2i(floori(e[0].x / 3.0), floori(e[0].z / 3.0))
 			if merged.has(key):
-				merged[key][1] = maxf(merged[key][1], e[1])
+				merged[key][1] = maxf(merged[key][1], e[1] + (merged[key][0] as Vector3).distance_to(e[0]))
 			else:
 				merged[key] = [e[0], e[1]]
 		for k in merged:
@@ -527,7 +527,10 @@ func queue_cover(c: Vector3, r: float) -> void:
 ## A shell or grenade bursts on open ground: dig a crater (not under a building).
 ## Returns the crater radius, 0 if none.
 func crater(p: Vector3, power: float) -> float:
-	if power < 60.0 or not dig_craters:
+	if power < 60.0:
+		return 0.0
+	if not dig_craters:
+		battle.foxholes.blast(p, power, 0.0)
 		return 0.0
 	var r := clampf(0.7 + power / 520.0, 0.8, 2.8)
 	var depth := clampf(0.18 + power / 2200.0, 0.2, 0.85)
@@ -543,6 +546,7 @@ func crater(p: Vector3, power: float) -> float:
 	battle.refresh_vehicle_grid(p, r + 4.0)
 	queue_cover(p, r + 2.5)
 	craters_dug += 1
+	battle.foxholes.blast(p, power, r)
 	return r
 
 

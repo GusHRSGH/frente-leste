@@ -108,6 +108,7 @@ func _build_help() -> void:
 		var n: int = battle.team_squads[battle.player_team] if battle != null else 3
 		lines.append(L.t("LMB select / drag box (click empty ground to deselect)    RMB move (they take cover at the destination)"))
 		lines.append(L.tf("RMB on a visible enemy: focus fire    %s throw grenade at cursor (they also throw on their own)", [_k("grenade")]))
+		lines.append(L.tf("%s dig in (right-click wheel: dig in over there)", [_k("dig")]))
 		lines.append(L.tf("%s stand  %s crouch  %s prone  %s auto posture    %s hold position (no auto cover)", [
 			_k("stand"), _k("crouch"), _k("prone"), _k("auto_posture"), _k("hold")]))
 		lines.append(L.tf("1-%d select squad, %d+ select tank (twice: centre camera)   %s select all", [n, n + 1, _k("select_all")]))

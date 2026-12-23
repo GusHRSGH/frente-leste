@@ -23,6 +23,7 @@ const ACTIONS := {
 	"prone": [KEY_C, "Prone"],
 	"auto_posture": [KEY_V, "Auto posture"],
 	"hold": [KEY_H, "Hold position"],
+	"dig": [KEY_J, "Dig in"],
 	"grenade": [KEY_G, "Throw grenade"],
 	"select_all": [KEY_QUOTELEFT, "Select all"],
 	"reinforce": [KEY_B, "Reinforcements"],

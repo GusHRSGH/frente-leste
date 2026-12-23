@@ -55,7 +55,7 @@ Alemães vivos no fim, depois da correção: campo aberto 9 de 18, sacos 5 de 18
 5. Controle híbrido com fantasmas.
 6. Clipes tocando na batalha (corpo por clipe; mãos, mira e pés por código). Vídeos no Flow e mocap.
 7. Movimentos de cover, tiro cego, arma apoiada, revezamento.
-8. Cavar, memória do perigo, cover vivo, personalidade. Câmera a 6 m.
+8. Cavar (feito), memória do perigo, cover vivo, personalidade. Câmera a 6 m.
 
 ## Modo Dev (pronto)
 
@@ -230,6 +230,23 @@ Pedido do usuário: "deixar ela de maneira fria, como se fosse a vida real e nat
 - Chance de matar na hora: `FATAL_TORSO`, `FATAL_LIMB`, `FATAL_BLAST` em `soldier.gd`. Em 3 batalhas (village300, ~110 s): de 50% para 79% das baixas.
 - Medido: o salto no primeiro instante era de 4 a 31 m/s (39 ao retomar o corpo); em 205 quedas sorteadas em 3 mapas, nenhuma junta passou de 5,1 m/s e nenhum corpo parou com membro no ar.
 - Junto: o soldado perto da câmera era desenhado no tamanho 1,0 em vez de 0,56 (`_home` corrige).
+
+### Cavar posição (23/dez/2026)
+
+Escolha do usuário no questionário de mecânicas novas. `scripts/world/foxholes.gd` (`battle.foxholes`) cuida dos buracos; `soldier.gd` (`order_dig`, `_update_dig`, `stop_digging`) cuida de quem cava.
+
+- **Por que não usa o terreno:** a malha do chão tem 1 a 3 m, grande demais para um buraco de um homem. Cada buraco é uma malha própria. O shader do chão abre a cova consultando `pit_map` (o custo não depende de quantos buracos há) e `terrain.height_at()` soma `Foxholes.shape()`. `base_at()` dá o chão sem buracos.
+- **Medidas:** fundo a 0,30 m e monte de terra de 0,44 m na frente, 0,35 m dos lados e 0,12 m atrás. O monte é sólido, então o mapa de cobertura, o tiro e a visão funcionam como em qualquer muro.
+- **Tempo:** `SECS` = 45 s por homem, uma pazada a cada 2,5 s. O colisor é refeito a cada 25%.
+- **Quando para:** inimigo a menos de 90 m, supressão, recarga, granada. Volta sozinho. Ordem de andar cancela.
+- **Dentro do buraco pronto ninguém deita** (o corpo atravessaria a parede): senta abaixo da borda. A metralhadora apoia no monte.
+- **Some:** obus em cima (`blast`) e tanque passando (`crush`).
+- **IA:** `squad_commander._hold_flag` manda cavar quem está na bandeira sem cobertura e sem inimigo a menos de 60 m; um em cada três fica de guarda por 25 s.
+- **Animação:** o corpo ajoelhado vem da captura `tube_load`; tronco, braços e pá são feitos em código (`SoldierModel.SPADE`), porque não temos captura de alguém cavando.
+
+Medição (6 x 6 a 42 m, 60 s, 80 batalhas por cenário): sobrevivem 81% entrincheirados e 42% em campo aberto. Sacos de areia deram 73%, medidos antes do conserto abaixo. Com o buraco pela metade foram 85%, mas em só 16 batalhas. Cenários `foxhole` e `scrape` no Modo Dev.
+
+Consertos que vieram junto: `cover_map.rebuild_area` apagava os pontos de cobertura dos cantos e não os refazia (acontecia perto de toda cratera); dois pedidos próximos de recálculo perdiam parte da área; limpar a grama varria o mapa inteiro (208 ms no Setor Leste, agora ~3,5 ms com o resto da primeira pazada).
 
 ### Incluir um movimento novo
 

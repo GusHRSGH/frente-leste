@@ -616,6 +616,16 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 			using = [false, false]
 		curl = [bend(0.026), bend(0.0165)]
 		thumb = [Vector3(0.5, 0.0, 0.6), Vector3(0.45, 0.0, 1.0)]
+	if m._spade_u >= 0.0 and String(p.get("act", "")) == "dig":
+		# Left hand low on the shaft, right hand on the grip at its end.
+		var sp: Transform3D = m.spade_xf()
+		hands[0] = fist(0, sp * Vector3(0.0, 0.33, 0.0), sp.basis.y, sp.basis * Vector3(0.7, 0.0, -0.7), 0.015)
+		hands[1] = fist(1, sp * Vector3(0.0, 0.60, 0.0), sp.basis.y, sp.basis * Vector3(-0.7, 0.0, -0.7), 0.016)
+		curl = [bend(0.016), bend(0.016)]
+		thumb = [Vector3(0.5, 0.0, 0.9), Vector3(0.45, 0.0, 1.0)]
+		using = [true, true]
+		m._ik_arms = [true, true]
+		return
 	if p.get("officer", false) and m._signal_t >= 0.0:
 		using[0] = false
 	if mode in ["trail", "hip", "sling", "shoulder", "pistol_low"]:

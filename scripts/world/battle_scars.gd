@@ -211,13 +211,16 @@ func _paint_crater_splat(world_pos: Vector3, rad: float, phase: float, urban_w: 
 		_paint_shrapnel_gash(world_pos.x + cos(a) * d, world_pos.z + sin(a) * d, a, rng.randf_range(0.35, 1.15), rng.randf_range(0.22, 0.45))
 
 
+func clear_plants(p: Vector3, radius: float) -> void:
+	_clear_vegetation_in_radius(p, radius)
+
+
 ## Removes grass, wheat, sunflower & bush MultiMesh instances inside a newly blown crater (+ rim margin).
 func _clear_vegetation_in_radius(world_pos: Vector3, radius: float) -> void:
 	var par := get_parent()
 	if par == null:
 		return
 	var r2 := radius * radius
-	var zero_xf := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0.0, -500.0, 0.0))
 	for folder_name: String in ["Scenery", "Village"]:
 		var folder := par.get_node_or_null(folder_name)
 		if folder == null:
@@ -228,15 +231,27 @@ func _clear_vegetation_in_radius(world_pos: Vector3, radius: float) -> void:
 			if n is MultiMeshInstance3D:
 				var mmi := n as MultiMeshInstance3D
 				var mm := mmi.multimesh
-				if mm != null and mm.transform_format == MultiMesh.TRANSFORM_3D:
+				if mm != null and mm.transform_format == MultiMesh.TRANSFORM_3D and _reaches(mmi, world_pos, radius):
 					for i in range(mm.instance_count):
 						var xf := mm.get_instance_transform(i)
 						var dx := xf.origin.x - world_pos.x
 						var dz := xf.origin.z - world_pos.z
 						if dx * dx + dz * dz <= r2:
-							mm.set_instance_transform(i, zero_xf)
+							# Stays in its place on the map, so that the box round its patch does not grow.
+							mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), xf.origin))
 			for c in n.get_children():
 				stack.append(c)
+
+
+var _patch := {}  # the box round each patch of plants, measured once
+
+
+## Whether this patch of plants comes near the spot: on a big map nearly all do not.
+func _reaches(mmi: MultiMeshInstance3D, p: Vector3, r: float) -> bool:
+	if not _patch.has(mmi):
+		_patch[mmi] = mmi.get_aabb()
+	var b: AABB = _patch[mmi]
+	return b.size == Vector3.ZERO or (p.x > b.position.x - r and p.x < b.end.x + r and p.z > b.position.z - r and p.z < b.end.z + r)
 
 
 func _paint_shrapnel_gash(wx: float, wz: float, ang: float, length: float, width: float) -> void:

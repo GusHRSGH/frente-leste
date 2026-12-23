@@ -63,14 +63,14 @@ func rebuild_area(space: PhysicsDirectSpaceState3D, nav_grid, terrain, center: V
 			var c := cc + Vector2i(dx, dy)
 			if not grid.in_bounds(c):
 				continue
+			var p: Vector3 = grid.cell_to_world(c)
+			if p.distance_to(Vector3(center.x, 0.0, center.z)) > radius:
+				continue  # before anything is erased: it would not come back
 			if by_cell.has(c):
 				var old = by_cell[c]
 				points.erase(old)
 				by_cell.erase(c)
 			if not grid.is_walkable(c):
-				continue
-			var p: Vector3 = grid.cell_to_world(c)
-			if p.distance_to(Vector3(center.x, 0.0, center.z)) > radius:
 				continue
 			p.y = terrain.h(p)
 			var cp := CoverPoint.new()

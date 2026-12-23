@@ -87,6 +87,7 @@ ACTS = {
     "bandage": ("bandage", 0, 999, 0, {"face": "mean"}), "drag_backward": ("drag_backward", 6, 143, 0, {"loop": (30, 70), "stride": .7}),
     "carry_sack": ("carry_sack", 62, 143, 0, {"loop": (24, 60)}), "boost": ("boost", 30, 104, 1.8, {}),
     # terrain and crews
+    "dig": ("tube_load", 20, 60, 0, {}),  # only the kneeling; the spade leads the arms (SoldierModel._spade)
     "climb_high": ("climb_high", 52, 124, 1.4, {"steady": 1}), "drop_in": ("drop_in", 26, 104, 1.1, {}),
     "kick_door": ("kick_door", 20, 92, 1.4, {}), "hatch_out": ("hatch_out", 26, 100, 1.9, {}),
     "binoculars": ("binoculars", 0, 143, 0, {"face": "mean"}),

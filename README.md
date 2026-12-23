@@ -56,6 +56,7 @@ As teclas abaixo são as padrão; todas (menos números, Esc e mouse) podem ser 
 | G | O soldado selecionado mais perto lança granada onde está o cursor. Com um morteiro selecionado, pede uma missão de 4 disparos ali |
 | Z / X / C / V | Em pé / agachado / deitado / postura automática |
 | H | Segurar posição (não procura cobertura sozinho) |
+| J | Cavar posição: os selecionados cavam onde estão, virados pro inimigo. J de novo para. Pra cavar em outro lugar, use DIG IN na roda de ordens |
 | Espaço | Pausa (dá pra dar ordens pausado) |
 | WASD ou setas | Move a câmera (o mouse encostado na borda da tela também; dá pra desligar em Opções → Jogo) |
 | Q / E | Gira a câmera |
@@ -79,6 +80,7 @@ Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cober
 - **Escondido não enxerga:** ele espia de tempos em tempos, e aí a cabeça pode ser atingida.
 - **Sinais:** o líder faz o gesto e o grupo (3 ou mais) obedece junto, logo depois.
 - **A arma nas mãos:** cada soldado segura do seu jeito parado (na diagonal, baixa ou no ombro) e muda com o ritmo: baixa andando, na diagonal no trote, numa mão só na corrida. Com inimigo por perto a arma sobe a meia altura; pra atirar ele encosta a bochecha e olha pela mira. Cansaço, medo, ferimento no braço e inexperiência fazem a mira balançar. De frente pra parede ou com colega na linha, ele recolhe o cano.
+- **Cavar posição (J):** cada soldado abre o próprio buraco com a pá, em uns 45 segundos. Com metade pronta já protege quase tanto quanto inteiro. Ele para de cavar pra atirar ou se abaixar e continua quando acalma; se tu mandar andar, ele larga, e o buraco fica pra quem quiser usar. Obus em cima ou tanque passando tapa o buraco. A IA também cava quando segura uma bandeira sem cobertura.
 - **Metralhadora e fuzil anticarro só atiram apoiados:** deitado no bipé ou em cima do muro, da janela ou dos sacos de areia. Em pé ele só carrega (no ombro longe do inimigo, pela alça no perigo). Qualquer arma apoiada na cobertura acerta mais.
 - **Submetralhadora:** no ombro de longe; a menos de 9 m, do quadril, mais rápido e menos preciso.
 - **Recarga por arma:** pente no fuzil, carregador, tambor, prato ou fita, com a peça na mão; no fuzil dá pra ver o ferrolho e a cápsula saindo.

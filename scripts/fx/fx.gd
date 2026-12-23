@@ -171,6 +171,15 @@ func impact(p: Vector3) -> void:
 	_puff(_puff_dust, p + Vector3(0, 0.15, 0), 0.5, 0.6, Vector3(0.0, 0.7, 0.0), 1.6)
 
 
+## A spadeful of earth thrown forward onto the bank.
+func spadeful(p: Vector3, dir: Vector3) -> void:
+	for i in range(5):
+		var v := dir * randf_range(0.5, 1.1) + Vector3(randf_range(-0.35, 0.35), randf_range(0.1, 0.7), randf_range(-0.35, 0.35))
+		var m := _spawn(_blood_mesh, _dirt_mat, p + Vector3(randf_range(-0.08, 0.08), 0.0, randf_range(-0.08, 0.08)), 0.45, v)
+		m.scale = Vector3.ONE * randf_range(0.5, 1.1)
+	_puff(_puff_dust, p + dir * 0.3, 0.22, 0.5, dir * 0.4 + Vector3(0.0, 0.2, 0.0), 1.2)
+
+
 ## A small, discreet spray where the bullet hits.
 func blood_spray(p: Vector3, dir: Vector3) -> void:
 	for i in range(3):

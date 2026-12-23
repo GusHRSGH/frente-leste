@@ -79,6 +79,8 @@ func _action_info(s) -> Dictionary:
 			"color": Color(0.96, 0.48, 0.24) if firing_now else Color(0.94, 0.64, 0.28),
 			"important": true,
 		}
+	if s.digging:
+		return {"text": StringsEN.TAG_DIGGING, "color": Color(0.80, 0.62, 0.40), "important": false}
 	if "hold_position" in s and bool(s.hold_position):
 		return {"text": StringsEN.TAG_DEFENDING, "color": Color(0.42, 0.72, 0.96), "important": false}
 	if s.current_cover() != null:

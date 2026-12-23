@@ -27,6 +27,10 @@ const LIST := [
 		"blue": [["rifle_sq", X - 2.0, 0.0, 0.0]], "red": [["rifle_sq", 22.0, 0.0, 0.0]]},
 	{"id": "trench", "label": "TRENCH", "props": [], "trench": true,
 		"blue": [["rifle_sq", X, TRENCH_Z, 0.0]], "red": [["rifle_sq", 22.0, TRENCH_Z, 0.0]]},
+	{"id": "foxhole", "label": "DUG IN", "props": [], "dug": 1.0,
+		"blue": [["rifle_sq", X, 0.0, 0.0]], "red": [["rifle_sq", 22.0, 0.0, 0.0]]},
+	{"id": "scrape", "label": "DUG IN, HALF DONE", "props": [], "dug": 0.5,
+		"blue": [["rifle_sq", X, 0.0, 0.0]], "red": [["rifle_sq", 22.0, 0.0, 0.0]]},
 	{"id": "flank", "label": "FLANKED BEHIND SANDBAGS", "props": [["sandbags", X + 1.3, -5.4, 90], ["sandbags", X + 1.3, 0.0, 90], ["sandbags", X + 1.3, 5.4, 90], ["sandbags", X - 3.0, 10.0, 0]],
 		"blue": [["rifle_sq", X - 2.0, 0.0, 0.0]], "red": [["mg_team", 22.0, 0.0, 0.0], ["rifle_sq", X - 2.0, 42.0, 10.0]]},
 	{"id": "advance", "label": "ADVANCE UNDER FIRE", "advance": true,
@@ -153,6 +157,19 @@ func _build(d: Dictionary, run_seed: int) -> void:
 			else:
 				_spawn(team, u)
 	battle.commanders.clear()
+	if d.has("dug"):
+		for s in battle.active_soldiers(0):
+			if s.order_dig(false) == "":
+				var h = s.hole
+				s.stop()
+				s.digging = true
+				battle.foxholes.dig(h, float(d["dug"]))
+				s.global_position = h.pos
+				s.stop_digging()
+		for i in range(6):
+			await get_tree().physics_frame
+		for s in battle.active_soldiers(0):
+			s._set_cover(battle.cover.point_near(s.global_position))
 	if d.get("advance", false):
 		for sq in range(battle.team_squads[0]):
 			battle.commanders.append(battle.Commander.new(battle, 0, sq))
@@ -183,6 +200,7 @@ func clear_field() -> void:
 	battle.commanders.clear()
 	battle.live_grenades.clear()
 	battle.fire_zones.clear()
+	battle.foxholes.clear()
 	if battle.vfx != null:
 		battle.vfx._columns.clear()
 	for t in range(2):

@@ -1505,6 +1505,12 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 			if not gait.is_empty() and am.has("adv"):
 				af = float(gait[3]) * int(am["frames"])
 			_clip_write(am, af, am["cyclic"], 1.0, smooth, false)
+			_spade_u = float(p.get("dig_u", -1.0)) if act == "dig" else -1.0
+			if _spade_u >= 0.0:
+				var bent: float = _spade_key(_spade_u)[2]
+				_q[SPINE] = Quaternion(Vector3.RIGHT, -bent * 0.55)
+				_q[CHEST] = Quaternion(Vector3.RIGHT, -bent * 0.5)
+				_q[HEAD] = Quaternion(Vector3.RIGHT, -0.12)
 			if act == "carry_sack" and not gait.is_empty():
 				_clip_steps(gait, smooth, true)  # his load on his back, his own steps under it
 			_act_gun(_act_whole, 1.0)
@@ -1641,7 +1647,43 @@ func _show_prop(info: Dictionary, t: float) -> void:
 				_prop.mesh = _prop_mesh(kind)
 
 
+var _spade_u := -1.0
+# One spadeful: when, where the edge of the blade is, which way the shaft points up from it,
+# how far he bends (metres of a full-size man, his own axes).
+const SPADE := [
+	[0.00, Vector3(0.06, 0.24, -0.50), Vector3(0.10, 0.90, 0.42), 0.30],
+	[0.18, Vector3(0.04, -0.06, -0.52), Vector3(0.12, 0.88, 0.40), 0.62],
+	[0.40, Vector3(0.04, -0.03, -0.46), Vector3(0.14, 0.62, 0.77), 0.66],
+	[0.58, Vector3(0.02, 0.26, -0.62), Vector3(0.18, 0.42, 0.88), 0.46],
+	[0.74, Vector3(-0.10, 0.52, -0.92), Vector3(0.22, 0.16, 0.96), 0.24],
+	[0.84, Vector3(-0.08, 0.50, -0.86), Vector3(0.20, 0.24, 0.94), 0.22],
+	[1.00, Vector3(0.06, 0.24, -0.50), Vector3(0.10, 0.90, 0.42), 0.30],
+]
+
+
+func _spade_key(u: float) -> Array:
+	for i in range(1, SPADE.size()):
+		if u <= SPADE[i][0]:
+			var a: Array = SPADE[i - 1]
+			var b: Array = SPADE[i]
+			var k := smoothstep(0.0, 1.0, (u - a[0]) / (b[0] - a[0]))
+			return [(a[1] as Vector3).lerp(b[1], k), (a[2] as Vector3).lerp(b[2], k).normalized(), lerpf(a[3], b[3], k)]
+	return [SPADE[0][1], (SPADE[0][2] as Vector3).normalized(), SPADE[0][3]]
+
+
+## The spade in his hands: origin at the edge of the blade, +Y up the shaft, the hollow of the blade towards him.
+func spade_xf() -> Transform3D:
+	var k := _spade_key(_spade_u)
+	var y: Vector3 = k[1]
+	var x := Vector3.RIGHT
+	x = (x - y * x.dot(y)).normalized()
+	return Transform3D(Basis(x, y, x.cross(y)), k[0])
+
+
 func _place_prop(side: int) -> void:
+	if side == 3:
+		_prop.transform = spade_xf()
+		return
 	var r := (_glob[HA_R] as Transform3D)
 	var l := (_glob[HA_L] as Transform3D)
 	if side == 2 and _prop_kind == "helmet":
@@ -1669,6 +1711,7 @@ static func _prop_mesh(kind: String) -> Mesh:
 		"canteen": [["cyl", [0.05, 0.15], Vector3(0, 0.0, 0), Color(0.3, 0.27, 0.2)]],
 		"cigarette": [["cyl", [0.005, 0.08], Vector3(0.0, 0.0, -0.03), Color(0.88, 0.85, 0.78)]],
 		"binoculars": [["cyl2", [0.026, 0.11], Vector3(-0.034, 0, 0), Color(0.06, 0.06, 0.06)], ["cyl2", [0.026, 0.11], Vector3(0.034, 0, 0), Color(0.06, 0.06, 0.06)], ["box", Vector3(0.05, 0.02, 0.05), Vector3.ZERO, Color(0.09, 0.09, 0.08)]],
+		"spade": [["box", Vector3(0.15, 0.20, 0.006), Vector3(0, 0.10, 0), Color(0.23, 0.23, 0.22)], ["cyl", [0.015, 0.44], Vector3(0, 0.40, 0), Color(0.42, 0.29, 0.17)], ["box", Vector3(0.10, 0.03, 0.03), Vector3(0, 0.62, 0), Color(0.40, 0.27, 0.16)]],
 		"helmet": [["dome", [0.14, 0.17], Vector3.ZERO, Color(0.24, 0.27, 0.23)]],
 	}
 	var out := ArrayMesh.new()

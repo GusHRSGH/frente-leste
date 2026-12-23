@@ -15,6 +15,7 @@ const TAG_RELOADING := "RELOADING"
 const TAG_SUPPRESSED := "SUPPRESSED"
 const TAG_PINNED := "PINNED"
 const TAG_DEFENDING := "DEFENDING"
+const TAG_DIGGING := "DIGGING IN"
 const TAG_RETREATING := "RETREATING"
 const TAG_OCCUPYING := "OCCUPYING"
 const TAG_WOUNDED := "WOUNDED"
@@ -29,6 +30,7 @@ const RADIAL_ORDERS: Array[Dictionary] = [
 	{"id": "sprint",     "label": "MOVE FAST",  "sub": "SPRINT",     "accent": Color(0.92, 0.62, 0.24)},
 	{"id": "tactical",   "label": "MOVE SLOW",  "sub": "TACTICAL",   "accent": Color(0.78, 0.82, 0.88)},
 	{"id": "defend",     "label": "DEFEND",     "sub": "HOLD LINE",  "accent": Color(0.34, 0.66, 0.96)},
+	{"id": "dig",        "label": "DIG IN",     "sub": "FOXHOLE",    "accent": Color(0.80, 0.62, 0.40)},
 	{"id": "retreat",    "label": "RETREAT",    "sub": "FALL BACK",  "accent": Color(0.75, 0.56, 0.88)},
 ]
 const RADIAL_OCCUPY_LABEL := "OCCUPY"

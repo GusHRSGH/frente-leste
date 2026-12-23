@@ -74,8 +74,9 @@ func update_cursor(mouse_pos: Vector2) -> void:
 	var dist := d.length()
 	var next_idx := -1
 	if dist >= SoldierMoveConfig.RADIAL_INNER_RADIUS:
-		var ang := fposmod(atan2(d.y, d.x) + PI * 0.5 + PI / 6.0, TAU)
-		next_idx = clampi(int(floor(ang / (TAU / 6.0))), 0, 5)
+		var n := BASE_SLICES.size()
+		var ang := fposmod(atan2(d.y, d.x) + PI * 0.5 + PI / n, TAU)
+		next_idx = clampi(int(floor(ang / (TAU / n))), 0, n - 1)
 	if next_idx != hovered_idx:
 		hovered_idx = next_idx
 		_canvas.queue_redraw()
@@ -93,7 +94,7 @@ func _process(delta: float) -> void:
 func _active_slices() -> Array:
 	var arr := BASE_SLICES.duplicate(true)
 	if _over_building:
-		arr[5] = {"id": "occupy", "label": StringsEN.RADIAL_OCCUPY_LABEL, "sub": StringsEN.RADIAL_OCCUPY_SUB, "accent": Color(0.45, 0.82, 0.65)}
+		arr[arr.size() - 1] = {"id": "occupy", "label": StringsEN.RADIAL_OCCUPY_LABEL, "sub": StringsEN.RADIAL_OCCUPY_SUB, "accent": Color(0.45, 0.82, 0.65)}
 	return arr
 
 
@@ -133,10 +134,10 @@ func _on_draw() -> void:
 	var r_out := SoldierMoveConfig.RADIAL_OUTER_RADIUS * ease_k
 	var slices := _active_slices()
 	var font := ThemeDB.fallback_font
-	var step := TAU / 6.0
+	var step := TAU / slices.size()
 
-	# Draw 6 frosted dark-glass radial wedges
-	for i in range(6):
+	# Draw the frosted dark-glass radial wedges
+	for i in range(slices.size()):
 		var a0 := -PI * 0.5 - step * 0.5 + float(i) * step
 		var a1 := a0 + step
 		var is_hov := (i == hovered_idx)

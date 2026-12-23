@@ -85,6 +85,9 @@ func update(delta: float) -> void:
 		mode = new_mode
 		battle.log_event("%s: %s" % [battle.team_name(team) + " " + battle.squad_name(team, squad), verb])
 		battle.signal_group(men, {"engage": "signal_point", "retreat": "signal_rally"}.get(mode, ""))
+	for s in men:
+		if s.digging and (mode == "retreat" or (flag_goal != null and s.global_position.distance_to(flag_goal) > flag_radius * 1.2)):
+			s.stop_digging()  # the squad moves on
 	match mode:
 		"advance":
 			_advance(men)
@@ -95,7 +98,7 @@ func update(delta: float) -> void:
 
 
 func _controllable(s) -> bool:
-	return s.state != s.State.PANIC and s.state != s.State.RETREATING and not s.is_pinned() and not s.hold_position and s.rescuing == null and s.throw_windup <= 0.0 and s.role != "sniper"
+	return s.state != s.State.PANIC and s.state != s.State.RETREATING and not s.is_pinned() and not s.hold_position and s.rescuing == null and s.throw_windup <= 0.0 and s.role != "sniper" and not s.digging
 
 
 ## The machine gun is down and has something to shoot at: it stays and covers the others.
@@ -169,6 +172,14 @@ func _hold_flag(men: Array) -> void:
 		var d: float = s.global_position.distance_to(flag_goal)
 		if d < flag_radius * 0.85 and s.current_cover() != null:
 			continue
+		if d < flag_radius * 0.85 and s.dig_tired < battle.sim_time and not threats.any(func(t): return s.global_position.distance_to(t) < 60.0):
+			# Open ground to be held and nobody about: spades out, one man in three keeps watch.
+			if s.squad_index % 3 != 0 or s.dig_watch > 25.0:
+				if s.order_dig(false) == "":
+					continue
+			else:
+				s.dig_watch += think_interval
+				continue
 		var spot: Vector3 = flag_goal + Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)) * flag_radius * 0.55
 		var cp = battle.cover.find_cover(s, spot, flag_radius * 0.5, threats, enemy_dir, battle)
 		if cp != null and cp.pos.distance_to(flag_goal) < flag_radius * 0.95:

@@ -90,6 +90,8 @@ uniform float cliff_ao_strength = 0.34;
 uniform vec3 rock_tint = vec3(0.34, 0.33, 0.30);
 
 varying vec3 wpos;
+uniform sampler2D pit_map : filter_nearest, repeat_disable;  // foxholes: the middle of the one in each half metre, see Foxholes
+uniform bool has_pits = false;
 varying vec3 wnorm;
 
 float h21(vec2 p) {
@@ -128,6 +130,12 @@ void vertex() {
 	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
+	if (has_pits) {
+		ivec2 cell = ivec2(mod(floor(wpos.xz * 2.0), 256.0));
+		if (distance(wpos.xz, texelFetch(pit_map, cell, 0).rg) < 0.66) {
+			discard;
+		}
+	}
 	vec3 n = normalize(wnorm);
 
 	// 1. Crisp dual-scale rotated anti-tiling world-space sampling (Poly Haven CC0 temperate PBR)
@@ -506,8 +514,20 @@ func in_ravine(p: Vector3) -> bool:
 	return _ravine_dist(p.x, p.z) < 5.0
 
 
-## Ground height at any point (bilinear between the 1 m samples).
+var dug := {}  # foxholes by 2 m square (Foxholes keeps it)
+
+
+## Ground height at any point, foxholes included.
 func height_at(x: float, z: float) -> float:
+	var y := base_at(x, z)
+	if not dug.is_empty():
+		for h in dug.get(Vector2i(floori(x * 0.5), floori(z * 0.5)), []):
+			y += Foxholes.shape(h, x, z)
+	return y
+
+
+## The ground without foxholes (bilinear between the samples of the grid).
+func base_at(x: float, z: float) -> float:
 	var fx := clampf((x + HALF) / STEP, 0.0, N - 1.001)
 	var fz := clampf((z + HALF) / STEP, 0.0, N - 1.001)
 	var ix := int(fx)

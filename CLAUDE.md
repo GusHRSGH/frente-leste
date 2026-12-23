@@ -50,7 +50,8 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 - **Exposto, flanco e equilíbrio (feito, 23/dez/2026, falta ele avaliar):** ver a seção de mesmo nome em `docs/sistemas/COVER_ANIMACAO.md`. Meça equilíbrio no `ukr_village` (espelhado) ou no mapa liberado, não no `village300`, que favorece o oeste.
 - **Mapas:** a lista e o que está liberado ficam em `scripts/data/map_catalog.gd`. Hoje só `eastern_sector_1941` está liberado no Single Player.
 - **Modo Dev:** itens 1 (editor) e 2 (ver os dois lados) prontos; faltam controle, teste de tiro, resultado por morte e props novos.
-- **Cover, ainda por fazer:** penetração por material, controle híbrido com fantasmas, cavar posição, memória do perigo, câmera a 6 m.
+- **Cover, ainda por fazer:** penetração por material, controle híbrido com fantasmas, memória do perigo, câmera a 6 m.
+- **Cavar posição (feito, 23/dez/2026, falta ele avaliar):** `scripts/world/foxholes.gd`; ver a seção de mesmo nome em `docs/sistemas/COVER_ANIMACAO.md`.
 - **Como o soldado segura a arma (feito, 23/dez/2026, falta ele avaliar):** `scripts/units/weapon_hold.gd`; ver `docs/sistemas/PEGADA_ARMAS.md`. Metralhadora e fuzil anticarro só atiram apoiados.
 - **Armas:** todas do Blender (`tools/blender/small_arms.py` e `kar98k.py`), com `Bolt`, `Mag` e `Bipod` separados e pontos de pegada em `WeaponMesh.HOLD`.
 - **Corpos dos soldados:** `tools/blender/rig_trellis2_soldiers.py` refaz os 9 a partir do modelo cru do TRELLIS 2 (`soldier_shell.py` fecha a malha e assa a textura; `soldier_arms.py` mede o braço, troca a mão por uma com dedos e pesa os ossos).

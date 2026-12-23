@@ -1127,6 +1127,8 @@ func _crush_check() -> void:
 	var hw: float = def["width"] * 0.5 + 0.2
 	if battle.structures != null:
 		battle.structures.crush(global_transform, hl, hw)
+	if not battle.foxholes.holes.is_empty():
+		battle.foxholes.crush(global_transform, hl, hw)
 	for s in battle.soldiers:
 		if not (s.is_active() or s.is_down()):
 			continue

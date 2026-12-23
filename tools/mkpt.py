@@ -76,7 +76,7 @@ ui = {
 "Camera right": "Câmera para a direita", "Rotate camera left": "Girar câmera à esquerda", "Rotate camera right": "Girar câmera à direita",
 "Follow soldier (camera)": "Seguir soldado (câmera)",
 "Pause": "Pausar", "Stand": "De pé", "Crouch": "Agachado", "Prone": "Deitado", "Auto posture": "Postura automática",
-"Hold position": "Manter posição", "Throw grenade": "Lançar granada", "Select all": "Selecionar todos",
+"Hold position": "Manter posição", "Dig in": "Cavar posição", "Throw grenade": "Lançar granada", "Select all": "Selecionar todos",
 "Show / hide help": "Mostrar / esconder ajuda", "Restart": "Reiniciar",
 "Faster (spectator)": "Mais rápido (espectador)", "Slower (spectator)": "Mais lento (espectador)",
 # pause / report
@@ -101,6 +101,8 @@ ui = {
  "Botão esq. seleciona / arrasta caixa (clique no chão vazio p/ desmarcar)    Botão dir. move (buscam cobertura no destino)",
 "RMB on a visible enemy: focus fire    %s throw grenade at cursor (they also throw on their own)":
  "Botão dir. num inimigo visível: concentrar fogo    %s granada no cursor (também lançam sozinhos)",
+"%s dig in (right-click wheel: dig in over there)": "%s cavar posição (roda do botão direito: cavar naquele lugar)",
+"He cannot dig now": "Ele não pode cavar agora", "No open ground to dig here": "Não dá pra cavar aqui",
 "%s stand  %s crouch  %s prone  %s auto posture    %s hold position (no auto cover)":
  "%s de pé  %s agachado  %s deitado  %s postura auto    %s manter posição (sem cobertura auto)",
 "1-%d select squad, %d+ select tank (twice: centre camera)   %s select all":
@@ -123,7 +125,7 @@ ui = {
 "Surrendered": "Rendido", "Being patched up": "Sendo tratado", "Being dragged": "Sendo arrastado",
 "Fled": "Fugiu", "PANIC": "PÂNICO", "Falling back": "Recuando", "Dazed": "Atordoado",
 "Throwing grenade": "Lançando granada", "PINNED": "PREGADO", "Suppressed": "Suprimido", "Reloading": "Recarregando",
-"Moving": "Em movimento", "In cover": "Em cobertura", "In the open": "Exposto",
+"Moving": "Em movimento", "Digging in": "Cavando", "In cover": "Em cobertura", "In the open": "Exposto",
 "SURRENDERED": "RENDIDO", "DOWN - BEING HELPED": "CAÍDO - SENDO SOCORRIDO", "RESCUE": "SOCORRO",
 "DAZED": "ATORDOADO", "GRENADE!": "GRANADA!", "FALLING BACK": "RECUANDO", "NO AMMO": "SEM MUNIÇÃO",
 "TAKING AMMO": "PEGANDO MUNIÇÃO", "SUPPRESSED": "SUPRIMIDO", "RELOADING": "RECARREGANDO", "WOUNDED": "FERIDO",
@@ -213,6 +215,7 @@ log = {
 "%s is crushed under %s": "{0} é esmagado pelo {1}",
 "Map: generated village, seed %d (%d buildings and fences)": "Mapa: vila gerada, semente {0} ({1} construções e cercas)",
 "Map: generated forest, seed %d (%d trees)": "Mapa: floresta gerada, semente {0} ({1} árvores)",
+"%d men dig in": "{0} homens cavam posição",
 "%d men take up positions in the house": "{0} homens tomam posição na casa",
 "%s is down!": "{0} caiu!",
 "%s is knocked down by the blast": "{0} é derrubado pela explosão",

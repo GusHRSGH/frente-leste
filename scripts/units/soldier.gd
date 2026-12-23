@@ -138,6 +138,15 @@ const BUSY := ["hit_chest", "hit_leg", "hit_arm", "exhausted", "throw_stand", "t
 const ON_THE_MOVE := ["slide_cover", "dive_cover", "drop_in", "climb_high"]
 const RESTING := ["sit_cover", "smoke_sit", "clean_rifle", "cold_hands", "cold_shiver", "drink", "talk_a", "talk_b", "binoculars"]
 var act := ""
+# Digging in (see Foxholes)
+var digging := false       # he has a hole to dig, though he may have stopped to fight
+var hole = null            # Foxholes.Hole
+var dig_there := false     # dig when he gets where he was sent
+var dig_tired := -1.0      # until then the squad leader does not ask him again
+var dig_watch := 0.0       # how long he has kept watch while the others dug
+var _pit = null            # the foxhole he is in, dug by whom it may
+var _spading := false      # the spade is in his hands
+var _dig_t := 0.0
 var act_t := 0.0
 var act_secs := 0.0  # 0 = until something else happens
 var halt_until := -1.0
@@ -507,6 +516,8 @@ func status_text() -> String:
 		s = "Suppressed"
 	elif reload_timer > 0.0:
 		s = "Reloading"
+	elif digging:
+		s = "Digging in"
 	elif is_moving():
 		s = "Moving"
 	elif current_cover() != null:
@@ -537,6 +548,8 @@ func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
 		act = ""
 	if from_player and state == State.PANIC:
 		return false
+	if digging and Vector2(hole.pos.x - goal.x, hole.pos.z - goal.z).length() > 0.6:
+		stop_digging()
 	if from_player and rescuing != null:
 		_end_rescue()
 	var p: PackedVector3Array = battle.grid.find_path(global_position, goal)
@@ -564,6 +577,93 @@ func move_to_cover(cp, from_player: bool) -> bool:
 func stop() -> void:
 	path = PackedVector3Array()
 	path_index = 0
+
+
+## Digs a hole where he stands (or on the nearest good spot). Returns why not, "" when he does.
+func order_dig(from_player: bool) -> String:
+	if not is_active() or state == State.PANIC or state == State.RETREATING or rescuing != null:
+		return "He cannot dig now"
+	if digging:
+		return ""
+	if not from_player:
+		dig_tired = battle.sim_time + 20.0
+	var spot: Vector3 = battle.foxholes.spot_near(global_position, self)
+	if spot == Vector3.INF:
+		return "No open ground to dig here"
+	var threats: Array = battle.threat_positions(team)
+	var to := Vector3(battle.enemy_side_x(team), 0.0, global_position.z)
+	if not threats.is_empty():
+		to = threats[0]
+		for t in threats:
+			if global_position.distance_to(t) < global_position.distance_to(to):
+				to = t
+	var face := to - spot
+	face.y = 0.0
+	if Vector2(spot.x - global_position.x, spot.z - global_position.z).length() > 0.15 and not order_move(spot, false, from_player):
+		return "No open ground to dig here"
+	dig_there = false
+	hole = battle.foxholes.begin(spot, face, self)
+	digging = true
+	return ""
+
+
+func stop_digging() -> void:
+	if act == "dig":
+		act = ""
+	_spading = false
+	digging = false
+	var h = hole
+	hole = null
+	if h != null:
+		battle.foxholes.leave(h)
+
+
+## The spade goes away when there is shooting to be done, and comes out again when it is quiet.
+func _update_dig(delta: float) -> void:
+	_spading = false
+	if not digging:
+		return
+	if state == State.PANIC or state == State.RETREATING or rescuing != null or hole == null:
+		stop_digging()
+		return
+	if is_moving():
+		if (path[path.size() - 1] as Vector3).distance_to(Vector3(hole.pos.x, path[path.size() - 1].y, hole.pos.z)) > 0.6:
+			stop_digging()  # sent somewhere else
+		return
+	if Vector2(hole.pos.x - global_position.x, hole.pos.z - global_position.z).length() > 0.7:
+		if not is_pinned() and not order_move(hole.pos, false, false):
+			stop_digging()
+		return
+	var now: float = battle.sim_time
+	var fight: bool = target != null and (global_position.distance_to(target.global_position) < 90.0 or now - last_suppressed_time < 6.0)
+	if fight or suppression > 18.0 or now - last_hit_time < 4.0 or reload_timer > 0.0 or throw_windup > 0.0 or dazed_timer > 0.0 or diving or peeking() \
+			or _cur_vel_speed > 0.05 or (act != "" and act != "dig" and busy()):
+		if act == "dig":
+			act = ""
+		return
+	if act != "dig":
+		do_act("dig", 0.0)
+		_dig_t = randf() * 0.4  # they do not all swing together
+	_spading = true
+	_turn_to(hole.face, 2.0, delta)
+	var before := fposmod(_dig_t / DIG_STROKE, 1.0)
+	_dig_t += delta * (0.85 + 0.3 * experience) * (0.75 if wounded else 1.0)
+	var u := fposmod(_dig_t / DIG_STROKE, 1.0)
+	if before < 0.18 and u >= 0.18:
+		battle.sound.foley("step", global_position, -4.0)
+	if before < 0.74 and u >= 0.74:
+		battle.foxholes.dig(hole, DIG_STROKE / Foxholes.SECS)  # one spadeful
+		if seen or team == battle.player_team:
+			battle.fx.spadeful(global_position + hole.face * 0.75 + Vector3(0.0, 0.45, 0.0), hole.face)
+	if hole.done >= 1.0:
+		var h = hole
+		stop_digging()
+		h.by = null
+		_top_key = []
+		_set_cover(battle.cover.point_near(global_position))
+
+
+const DIG_STROKE := 2.5  # seconds per spadeful
 
 
 ## The halt signal: he stops where he is and gets down low.
@@ -696,6 +796,7 @@ func _go_down(by) -> void:
 		battle.drop_grenade(self)
 	throw_windup = 0.0
 	_end_rescue()
+	stop_digging()
 	state = State.DOWN
 	act = ""
 	look_t = 0.0
@@ -979,8 +1080,9 @@ func _physics_process(delta: float) -> void:
 	_move(delta)
 	_snap_to_ground()
 	_update_rescue(delta)
+	_update_dig(delta)
 	_update_posture()
-	if throw_windup <= 0.0 and dazed_timer <= 0.0 and rescue_phase != "drag" and rescue_phase != "treat" and not busy():
+	if not _spading and throw_windup <= 0.0 and dazed_timer <= 0.0 and rescue_phase != "drag" and rescue_phase != "treat" and not busy():
 		_combat(delta, now)
 	_update_look(delta)
 	peek_rest -= delta
@@ -1117,7 +1219,7 @@ func _think(now: float) -> void:
 				break
 	_open = [] if is_moving() or threats.is_empty() else _open_to(threats)
 	# Smart soldiers: under fire in a bad spot, they find cover on their own.
-	if not is_moving() and not hold_position and auto_cover_cooldown <= 0.0 and not threats.is_empty():
+	if not is_moving() and not hold_position and not digging and auto_cover_cooldown <= 0.0 and not threats.is_empty():
 		var prot := protection_against(threats)
 		var under_fire := now - last_suppressed_time < 3.0
 		# A wall in front is worth nothing to a man being shot at from the side: what counts are
@@ -2202,6 +2304,10 @@ func _gait_step(v: float, delta: float) -> float:
 
 func _snap_to_ground() -> void:
 	global_position.y = battle.terrain.h(global_position)
+	_pit = null if battle.terrain.dug.is_empty() else battle.foxholes.at(global_position)
+	if not battle.terrain.dug.is_empty() and battle.foxholes.at(global_position, Foxholes.OUT_R) != null:
+		_last_ground.clear()  # in and out of a foxhole is just a step
+		return
 	if not is_moving() or state == State.DOWN or state == State.PANIC:
 		_last_ground.clear()
 		return
@@ -2290,6 +2396,10 @@ func _arrived() -> void:
 	_release(pending_cover)
 	pending_cover = null
 	_set_cover(cp if cp != null else battle.cover.point_near(global_position))
+	if dig_there:
+		dig_there = false
+		if cp == null and not digging:
+			order_dig(true)
 
 
 func _set_cover(cp) -> void:
@@ -2319,6 +2429,8 @@ func _update_posture() -> void:
 		want = Posture.PRONE if _throw_low else Posture.STAND  # you have to get up to throw: the dangerous moment
 	elif state == State.PANIC:
 		want = Posture.STAND
+	elif _spading:
+		want = Posture.CROUCH
 	elif lean_timer > 0.0 and peek_stand:
 		want = Posture.STAND if _peek_h > 1.15 else Posture.CROUCH
 	elif is_pinned():
@@ -2344,6 +2456,8 @@ func _update_posture() -> void:
 		want = Posture.PRONE
 	elif target != null or suppress_pos != null:
 		want = Posture.CROUCH
+	if want == Posture.PRONE and _pit != null and _pit.solid >= 0.5 and state != State.DOWN and not is_moving():
+		want = Posture.CROUCH  # no room to lie down in there: he sits below the edge
 	posture = want
 
 
@@ -2742,6 +2856,7 @@ func _die(killer) -> void:
 		battle.drop_grenade(self)
 	throw_windup = 0.0
 	_end_rescue()
+	stop_digging()
 	var was_down := state == State.DOWN
 	state = State.DEAD
 	health = 0.0
@@ -3033,6 +3148,8 @@ func _act_pose(p: Dictionary, moving: bool) -> void:
 	p["edge"] = _cover_top
 	if act != "":
 		p["act"] = act
+		if act == "dig":
+			p["dig_u"] = fposmod(_dig_t / DIG_STROKE, 1.0)
 		p["act_t"] = act_t / act_secs if act_secs > 0.0 and act not in RESTING and not act.begins_with("blind") else -1.0
 		if act.begins_with("blind"):
 			p["act_t"] = -1.0
