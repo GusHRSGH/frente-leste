@@ -64,12 +64,6 @@ def build(scope=False):
     lib.tube(m, (0, BORE, -0.115), (0, BORE, -0.18), 0.0175, blued, seg=16)
     lib.box(m, (0, BORE + 0.01, -0.012), (0.012, 0.012, 0.01), blued)  # stripper-clip guide
     lib.box(m, (0, 0.012, 0.05), (0.016, 0.006, 0.06), blued)  # rear tang into the wrist
-    # Bolt: body in the opening, the sleeve and wing safety behind, the turned-down handle.
-    lib.tube(m, (0, BORE + 0.003, 0.03), (0, BORE + 0.003, -0.11), 0.0098, bright, seg=12)
-    lib.tube(m, (0, BORE + 0.002, 0.025), (0, BORE + 0.002, 0.07), 0.0115, blued, 0.009, seg=12)
-    lib.box(m, (0, BORE + 0.017, 0.06), (0.004, 0.016, 0.012), blued)  # safety wing
-    lib.path_tube(m, [(0.008, BORE + 0.004, 0.012), (0.03, BORE - 0.002, 0.014), (0.046, BORE - 0.018, 0.018)], 0.0045, bright)
-    lib.tube(m, (0.046, BORE - 0.018, 0.018), (0.047, BORE - 0.03, 0.019), 0.0105, bright, seg=12)  # knob
     # Trigger guard with the floorplate, and the trigger.
     lib.box(m, (0, -0.046, -0.075), (0.026, 0.006, 0.11), blued)  # floorplate
     lib.path_tube(m, [(0, -0.044, -0.018), (0, -0.062, -0.012), (0, -0.068, 0.008), (0, -0.062, 0.03), (0, -0.05, 0.04)], 0.0035, blued)
@@ -106,6 +100,16 @@ def build(scope=False):
         lib.box(m, (0, BORE + 0.035, -0.02), (0.014, 0.03, 0.025), blued)
         lib.box(m, (0, BORE + 0.035, -0.15), (0.014, 0.03, 0.025), blued)
     m.finish(35)
+
+    # The bolt moves on its own.
+    bo = lib.Part("Bolt")
+    # Bolt: body in the opening, the sleeve and wing safety behind, the turned-down handle.
+    lib.tube(bo, (0, BORE + 0.003, 0.03), (0, BORE + 0.003, -0.11), 0.0098, bright, seg=12)
+    lib.tube(bo, (0, BORE + 0.002, 0.025), (0, BORE + 0.002, 0.07), 0.0115, blued, 0.009, seg=12)
+    lib.box(bo, (0, BORE + 0.017, 0.06), (0.004, 0.016, 0.012), blued)  # safety wing
+    lib.path_tube(bo, [(0.008, BORE + 0.004, 0.012), (0.03, BORE - 0.002, 0.014), (0.046, BORE - 0.018, 0.018)], 0.0045, bright)
+    lib.tube(bo, (0.046, BORE - 0.018, 0.018), (0.047, BORE - 0.03, 0.019), 0.0105, bright, seg=12)  # knob
+    bo.finish(35)
 
     # Sling: from the slot in the butt to the band's ring, sagging on the left side.
     sl = lib.Part("sling")

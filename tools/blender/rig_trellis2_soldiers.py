@@ -3,14 +3,11 @@
 Post-processes raw Trellis 2 soldier GLBs (assets/models/soldiers/raw/*.glb) in Blender 4.3:
 1. Removes loose floating islands, normalizes height (1.76 m), centers X/Y, places soles at Z=0,
    and rotates 180° around Z so all soldiers face +Y in Blender (= -Z in Godot glTF export).
-2. Enforces matte military PBR (roughness >= 0.86, metallic <= 0.10, zero emission) and resizes
-   embedded textures safely (1024x1024 LOD0, 512x512 LOD1).
-3. Decimates cleanly to RTS budget (~7,200 tris LOD0, ~2,800 tris LOD1).
-4. Computes clean anatomical capsule-based skinning directly against the 39-bone donor_rig.glb
-   posed in the mesh's exact A-pose (rigid helmet/head & boot soles, smooth shoulder/hip blends,
-   max 4 influences/vertex), then smoothly bakes the A-pose arms down into the canonical Rest Pose
-   (matching BodyMesh.make_skin() 1:1 with zero shoulder spikes).
-5. Exports rigged LOD0 (<name>.glb) and LOD1 (<name>_lod1.glb) to assets/models/soldiers/.
+2. Wraps it in a clean new skin, reduced to ~7,200 tris (LOD1 ~2,800), with the original's colour and
+   relief baked in (see soldier_shell.py). Matte everywhere: uniforms do not shine.
+3. Skins it to the 39 bones of donor_rig.glb. Arms are measured on the mesh, hung straight on the
+   skeleton, and get our own articulated hands (see soldier_arms.py).
+4. Exports rigged LOD0 (<name>.glb) and LOD1 (<name>_lod1.glb) to assets/models/soldiers/.
 """
 
 import json
@@ -21,6 +18,10 @@ from pathlib import Path
 import bpy
 import bmesh
 from mathutils import Vector, Euler
+
+sys.path.append(str(Path(__file__).resolve().parent))
+import soldier_arms as arms  # noqa: E402
+import soldier_shell as shell  # noqa: E402
 
 PROJECT_ROOT = Path(r"c:\Users\Diplomat 2\Desktop\FreeLLMAPI - Teste\frente-leste")
 DONOR_RIG = PROJECT_ROOT / "tools" / "blender" / "donor_rig.glb"
@@ -42,7 +43,7 @@ ROTATE_Z_DEG = {
     "su_rifleman_pilotka": 180.0,
     "su_officer": 180.0,
     "su_medic": 180.0,
-    "su_crew": 90.0,
+    "su_crew": 180.0,
 }
 
 
@@ -140,74 +141,14 @@ def normalize_and_orient(obj, soldier_name: str):
     obj.select_set(False)
 
 
-def estimate_a_pose_angle(obj) -> float:
-    angles = []
-    sh_x = 0.185
-    sh_z = 1.43
-    for v in obj.data.vertices:
-        ax = abs(v.co.x)
-        if ax > 0.27 and 0.85 < v.co.z < 1.44:
-            dx = ax - sh_x
-            dz = sh_z - v.co.z
-            if dz > 0.05:
-                ang = math.atan2(dx, dz)
-                if 0.15 < ang < 1.35:
-                    angles.append(ang)
-    if not angles:
-        return math.radians(38.0)
-    angles.sort()
-    med = angles[int(len(angles) * 0.65)]
-    return max(math.radians(24.0), min(math.radians(52.0), med))
-
-
-def enforce_matte_pbr_and_resize(obj, max_tex_size: int):
-    tmp_dir = Path(tempfile.gettempdir()) / "frente_leste_tex_tmp"
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-
-    for idx, img in enumerate(list(bpy.data.images)):
-        if img.size[0] == 0 or img.size[1] == 0:
-            continue
-        if img.size[0] > max_tex_size or img.size[1] > max_tex_size:
-            img.pixels[0]
-            img.scale(max_tex_size, max_tex_size)
-            tmp_png = tmp_dir / f"tex_{idx}_{max_tex_size}.png"
-            img.filepath_raw = str(tmp_png)
-            img.file_format = "PNG"
-            img.save()
-            img.reload()
-            img.pack()
-
-    for mat in obj.data.materials:
-        if mat is None or not mat.use_nodes:
-            continue
-        nt = mat.node_tree
-        bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
-        if bsdf is None:
-            continue
-        if "Emission Strength" in bsdf.inputs:
-            bsdf.inputs["Emission Strength"].default_value = 0.0
-        met_in = bsdf.inputs.get("Metallic")
-        if met_in is not None and not met_in.is_linked:
-            met_in.default_value = min(met_in.default_value, 0.10)
-        rough_in = bsdf.inputs.get("Roughness")
-        if rough_in is not None and not rough_in.is_linked:
-            rough_in.default_value = max(rough_in.default_value, 0.86)
-        if "Specular IOR Level" in bsdf.inputs:
-            bsdf.inputs["Specular IOR Level"].default_value = 0.22
-
-
-def decimate_mesh(obj, target_tris: int):
-    cur_tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
-    if cur_tris <= target_tris:
-        return cur_tris
-    ratio = max(0.01, min(1.0, float(target_tris) / float(cur_tris)))
-    mod = obj.modifiers.new(name="RTS_Decimate", type="DECIMATE")
-    mod.decimate_type = "COLLAPSE"
-    mod.ratio = ratio
-    mod.use_collapse_triangulate = True
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-    return sum(len(p.vertices) - 2 for p in obj.data.polygons)
+def weld_seams(obj):
+    """glTF splits vertices along texture seams; joined again, the body is one surface."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0002)
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
 
 
 def smoothstep(e0: float, e1: float, x: float) -> float:
@@ -215,77 +156,32 @@ def smoothstep(e0: float, e1: float, x: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
-def assign_anatomical_weights(soldier, arm, apose_ang: float):
+def assign_anatomical_weights(soldier, arm, arm_share, fore_share):
     """
-    Clean anatomical skinning directly onto the 39 canonical bones of donor_rig.glb,
-    computed in the soldier's actual A-pose geometry so arms, shoulders, coat skirt,
-    helmet, and boots deform cleanly with ZERO spikes or stray torso-to-arm bleeding.
+    Skinning directly onto the 39 canonical bones of donor_rig.glb. Arms come measured from
+    soldier_arms.arm_weights; what is left of each vertex belongs to head, trunk and legs by height.
     """
     soldier.vertex_groups.clear()
     vgs = {}
     for b in arm.data.bones:
         vgs[b.name] = soldier.vertex_groups.new(name=b.name)
 
-    sh_x = 0.185
-    sh_z = 1.435
-    # Unit direction along the A-pose arm from shoulder toward wrist
-    arm_dx = math.sin(apose_ang)
-    arm_dz = -math.cos(apose_ang)
-
     for v in soldier.data.vertices:
         x, y, z = v.co.x, v.co.y, v.co.z
         ax = abs(x)
         side = "_l" if x < 0.0 else "_r"
         weights = {}
+        aw = float(arm_share[v.index])
+        fw = float(fore_share[v.index])
 
         # 1. Rigid helmet & skull (never stretches)
         if z >= 1.54 and ax < 0.20:
             weights["head"] = 1.0
+            aw = 0.0
 
         # 2. Rigid boot soles
         elif z <= 0.075:
             weights["foot" + side] = 1.0
-
-        # 3. Arms & smooth shoulder transition (computed along the actual A-pose arm axis!)
-        elif ax > 0.175 and 0.72 < z < 1.52:
-            # Project onto arm axis starting from shoulder (sh_x, sh_z)
-            rx = ax - sh_x
-            rz = z - sh_z
-            along = rx * arm_dx + rz * arm_dz  # 0 at shoulder, ~0.29 at elbow, ~0.55 at wrist
-            perp = abs(rx * (-arm_dz) + rz * arm_dx)
-
-            # Is this vertex on the arm (or shoulder cap) vs. lower torso/hip pouch?
-            is_arm = (along > -0.06 and perp < 0.145 and (ax > 0.225 or z > 1.24))
-            if is_arm:
-                # Smooth shoulder blend from chest -> upperarm across along in [-0.04..+0.07]
-                arm_w = smoothstep(-0.04, 0.075, along)
-                if along < 0.25:
-                    ua_w = arm_w
-                    fa_w = 0.0
-                    ha_w = 0.0
-                elif along < 0.34:
-                    t_el = smoothstep(0.24, 0.34, along)
-                    ua_w = arm_w * (1.0 - t_el)
-                    fa_w = arm_w * t_el
-                    ha_w = 0.0
-                elif along < 0.50:
-                    ua_w = 0.0
-                    fa_w = arm_w
-                    ha_w = 0.0
-                else:
-                    t_wr = smoothstep(0.49, 0.56, along)
-                    ua_w = 0.0
-                    fa_w = arm_w * (1.0 - t_wr)
-                    ha_w = arm_w * t_wr
-
-                if 1.0 - arm_w > 0.001:
-                    weights["chest"] = 1.0 - arm_w
-                if ua_w > 0.001:
-                    weights["upperarm" + side] = ua_w
-                if fa_w > 0.001:
-                    weights["forearm" + side] = fa_w
-                if ha_w > 0.001:
-                    weights["hand" + side] = ha_w
 
         # 4. Legs & smooth coat-skirt / hip transition
         if not weights and z < 0.92:
@@ -328,6 +224,12 @@ def assign_anatomical_weights(soldier, arm, apose_ang: float):
                 weights["neck"] = 1.0 - t_hd
                 weights["head"] = t_hd
 
+        # 3. The arm takes its share from whatever the height said
+        if aw > 0.001:
+            weights = {k: w * (1.0 - aw) for k, w in weights.items()}
+            weights["upperarm" + side] = aw * (1.0 - fw)
+            weights["forearm" + side] = aw * fw
+
         total = sum(weights.values())
         if total > 1e-6:
             for bname, w in weights.items():
@@ -341,41 +243,16 @@ def assign_anatomical_weights(soldier, arm, apose_ang: float):
     soldier.select_set(False)
 
 
-def lower_apose_arms_directly(soldier, apose_ang: float):
-    """
-    Directly rotates A-pose arm vertices DOWN into the canonical arms-down Rest Pose
-    around each shoulder pivot (±0.185, 0, 1.435) in the world X-Z plane.
-    100% immune to bone local-axis ambiguity: |x| strictly decreases toward 0.185 and z moves down!
-    """
-    sh_x = 0.185
-    sh_z = 1.435
-    arm_dx = math.sin(apose_ang)
-    arm_dz = -math.cos(apose_ang)
-    # Rotating (rx, rz) from (sin(a), -cos(a)) to (0, -1):
-    # rx' = rx * cos(a) + rz * sin(a)
-    # rz' = -rx * sin(a) + rz * cos(a)
-    for v in soldier.data.vertices:
-        x, y, z = v.co.x, v.co.y, v.co.z
-        ax = abs(x)
-        if ax > 0.175 and 0.72 < z < 1.52:
-            rx = ax - sh_x
-            rz = z - sh_z
-            along = rx * arm_dx + rz * arm_dz
-            perp = abs(rx * (-arm_dz) + rz * arm_dx)
-            if along > -0.05 and perp < 0.145 and (ax > 0.225 or z > 1.24):
-                w = smoothstep(-0.04, 0.09, along)
-                ang = apose_ang * w
-                ca = math.cos(ang)
-                sa = math.sin(ang)
-                new_rx = rx * ca + rz * sa
-                new_rz = -rx * sa + rz * ca
-                sgn = -1.0 if x < 0.0 else 1.0
-                v.co.x = sgn * (sh_x + new_rx)
-                v.co.z = sh_z + new_rz
-    soldier.data.update()
+def build_rigged(raw_glb: Path) -> dict:
+    """Both detail levels of one soldier, from one shell."""
+    stats = {}
+    for lod, tris, tex in ((0, LOD0_TRIS, 1024), (1, LOD1_TRIS, 512)):
+        stats["lod%d" % lod] = build_variant(raw_glb, lod, tris, tex)
+    return stats
 
 
-def build_rigged_variant(raw_glb: Path, out_glb: Path, target_tris: int, max_tex: int) -> dict:
+def build_variant(raw_glb: Path, lod: int, target_tris: int, max_tex: int) -> dict:
+    out_glb = OUT_DIR / (raw_glb.stem + ("_lod1.glb" if lod else ".glb"))
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
     # 1. Import Trellis 2 raw mesh
@@ -383,25 +260,37 @@ def build_rigged_variant(raw_glb: Path, out_glb: Path, target_tris: int, max_tex
     raw_meshes = [o for o in bpy.data.objects if o.type == "MESH"]
     if not raw_meshes:
         raise RuntimeError(f"No mesh found in {raw_glb}")
-
     if len(raw_meshes) > 1:
         bpy.ops.object.select_all(action="DESELECT")
         for m in raw_meshes:
             m.select_set(True)
         bpy.context.view_layer.objects.active = raw_meshes[0]
         bpy.ops.object.join()
-    soldier = raw_meshes[0]
-    soldier.name = raw_glb.stem
-
+    raw = raw_meshes[0]
+    raw.name = raw_glb.stem
     for o in list(bpy.data.objects):
-        if o != soldier:
+        if o != raw:
             bpy.data.objects.remove(o, do_unlink=True)
 
-    remove_small_islands(soldier)
-    normalize_and_orient(soldier, raw_glb.stem)
-    enforce_matte_pbr_and_resize(soldier, max_tex)
-    final_tris = decimate_mesh(soldier, target_tris)
-    apose_ang = estimate_a_pose_angle(soldier)
+    normalize_and_orient(raw, raw_glb.stem)
+    weld_seams(raw)  # before looking for crumbs: every texture chart is an island until then
+    remove_small_islands(raw)
+    line, tone = arms.measure(raw)
+    # Stand him over his own spine: shoulders above the skeleton's shoulders.
+    dy = -0.75 * float(line[0][1])
+    for v in raw.data.vertices:
+        v.co.y += dy
+    for p in line:
+        p[1] += dy
+    soldier = shell.wrap(raw)
+    arms.cut_hands(soldier, line)
+    shell.reduce(soldier, target_tris - (900 if lod == 0 else 240))
+    shell.unwrap(soldier)
+    shell.bake(raw, soldier, max_tex)
+    bpy.data.objects.remove(raw, do_unlink=True)
+    patch = arms.paint_patch(soldier, tone)
+    print("ARM", raw_glb.stem, "shift %.3f" % dy, "tone", [round(float(c) * 255) for c in tone],
+          " ".join("(%.3f %.3f %.3f)" % tuple(p) for p in line), flush=True)
 
     # 2. Import donor_rig.glb (keeping ONLY the 39-bone Armature in pure Rest Pose)
     pre_objs = set(bpy.data.objects)
@@ -415,10 +304,12 @@ def build_rigged_variant(raw_glb: Path, out_glb: Path, target_tris: int, max_tex
         if o not in (soldier, arm):
             bpy.data.objects.remove(o, do_unlink=True)
 
-    # 3. Assign clean anatomical weights in A-pose BEFORE lowering arms, then lower arms mathematically
-    #    directly in the world X-Z plane so they align 1:1 with the arms-down Rest Pose skeleton!
-    assign_anatomical_weights(soldier, arm, apose_ang)
-    lower_apose_arms_directly(soldier, apose_ang)
+    # 3. Weigh the body in the pose it was generated in, then hang the arms on the skeleton.
+    arm_share, fore_share, co = arms.arm_weights(soldier, line)
+    assign_anatomical_weights(soldier, arm, arm_share, fore_share)
+    arms.straighten(soldier, line, arm_share, fore_share, co)
+    arms.add_hands(soldier, patch, lod, [g.name for g in soldier.vertex_groups])
+    final_tris = sum(len(p.vertices) - 2 for p in soldier.data.polygons)
 
     # Ensure armature is in pure canonical Rest Pose (0, 0, 0)
     for pb in arm.pose.bones:
@@ -454,7 +345,6 @@ def build_rigged_variant(raw_glb: Path, out_glb: Path, target_tris: int, max_tex
     return {
         "tris": final_tris,
         "tex_max": max_tex,
-        "apose_deg": round(math.degrees(apose_ang), 1),
         "size_kb": round(out_glb.stat().st_size / 1024.0, 1),
     }
 
@@ -475,15 +365,13 @@ def main():
     for raw_glb in raw_files:
         name = raw_glb.stem
         print(f"=== Rigging {name} ===", flush=True)
-        lod0_out = OUT_DIR / f"{name}.glb"
-        lod1_out = OUT_DIR / f"{name}_lod1.glb"
-        s0 = build_rigged_variant(raw_glb, lod0_out, LOD0_TRIS, 1024)
-        s1 = build_rigged_variant(raw_glb, lod1_out, LOD1_TRIS, 512)
+        res = build_rigged(raw_glb)
+        s0, s1 = res["lod0"], res["lod1"]
         stats[name] = {"lod0": s0, "lod1": s1}
         STATS_PATH.write_text(json.dumps(stats, indent=2), encoding="utf-8")
         print(
             f"  [OK] {name}: LOD0={s0['tris']} tris ({s0['size_kb']} KB), "
-            f"LOD1={s1['tris']} tris ({s1['size_kb']} KB), A-pose={s0['apose_deg']}°",
+            f"LOD1={s1['tris']} tris ({s1['size_kb']} KB)",
             flush=True,
         )
 

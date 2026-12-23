@@ -14,6 +14,7 @@ const BodyMesh = preload("res://scripts/units/body_mesh.gd")
 const WeaponMesh = preload("res://scripts/units/weapon_mesh.gd")
 const Ragdoll = preload("res://scripts/units/ragdoll.gd")
 const DroppedGun = preload("res://scripts/units/dropped_gun.gd")
+const WeaponHold = preload("res://scripts/units/weapon_hold.gd")
 
 const NB := 39
 const NMAIN := 19
@@ -59,6 +60,8 @@ var meshes: Array = []
 var gun_mi: MeshInstance3D
 var gun: Node3D  # kept for older callers: the weapon node
 var gun_def: Dictionary = {}
+var hold: WeaponHold  # where the weapon is and how the hands close round it
+var _fingers_stale := true
 var look: Dictionary = {}
 var lod := 1
 var height_fn: Callable  # terrain height (x, z) -> y, for feet and the ragdoll
@@ -237,6 +240,8 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	gun_mi.material_override = null if gun_def.get("hq", false) else mat
 	weapon_socket.add_child(gun_mi)
 	gun = gun_mi
+	hold = WeaponHold.new()
+	hold.setup(self, gun_def)
 	# Every man a little different: height, build, the tone of his uniform and skin.
 	_height_scale = _rng.randf_range(0.95, 1.05) * TACTICAL_SCALE
 	var girth := _rng.randf_range(0.96, 1.08)
@@ -331,6 +336,7 @@ func mud_level() -> float:
 ## A shot leaves the muzzle: recoil, and a bolt action has to be worked afterwards.
 func on_fire() -> void:
 	_recoil = 1.0
+	hold.on_fire()
 	if bool(gun_def.get("bolt_action", false)):
 		_bolt = -0.25  # a short pause before the hand goes to the bolt
 
@@ -488,7 +494,7 @@ func _drop_gun(vel := Vector3.ZERO) -> void:
 	var world: Node = get_tree().current_scene if get_tree().current_scene != null else get_tree().root
 	var g := DroppedGun.new()
 	g.name = "DroppedWeapon"
-	g.mesh = gun_mi.mesh
+	g.mesh = gun_def["mesh"]
 	g.material_override = gun_mi.material_override
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(g)
@@ -1199,29 +1205,44 @@ func _weapon_pose(pose: String, g: String, p: Dictionary, dt: float, reload_t: f
 	if reload_t >= 0.0 and g != "none" and pose not in ["down", "surrender", "drag", "treat", "dragged", "carried"]:
 		_gun_mode = "reload"
 	if g == "aim":
-		if pose in ["prone", "crawl"]:
+		if pose in ["prone", "crawl"] and _gun_mode != "reload":
 			_gun_mode = "prone_aim"
 		if pose in ["prone", "crawl"]:
 			_pa(NECK, 0.05)
 			_pa(HEAD, 0.05, 0.0, 0.15)
 		else:
-			_pa(NECK, -0.32, 0.05, 0.1)
-			_pa(HEAD, -0.12, 0.08, 0.22)  # cheek down on the stock
+			_pa(NECK, -0.12)  # the rest of the way to the sight: weapon_hold.gd
 		# Shaking hands with low morale or under fire
-		_sway = Vector2(sin(_t * 9.0 + 1.0), sin(_t * 7.3)) * (0.004 + 0.02 * maxf(low_morale, fear * 0.6))
+		# and slower, wider, with his breath when he is spent, hurt or new to it.
+		var tired: float = p.get("tired", 0.0)
+		var green: float = 1.0 - float(p.get("skill", 0.5))
+		var hurt := 1.0 if String(p.get("wound", "")).begins_with("arm") else 0.0
+		_sway = Vector2(sin(_t * 9.0 + 1.0), sin(_t * 7.3)) * (0.002 + 0.004 * green + 0.02 * maxf(low_morale, fear * 0.6) + 0.012 * hurt)
+		_sway += Vector2(0.35 * sin(_t * 1.5), sin(_t * 3.1)) * (0.003 + 0.022 * tired + 0.005 * green + 0.008 * hurt)
+		if p.has("rest") or pose in ["prone", "crawl"]:
+			_sway *= 0.35
 		if pose in ["stand", "crouch", "kneel"] and type != "pistol":
 			# Lean into the weapon; turn the shoulders a little
-			_pa(CHEST, 0.0, -0.2)
-			_pa(SPINE, 0.0, -0.15)
-			_pa(PELVIS, 0.0, 0.1)
+			if type not in ["mg", "atr"] or p.has("rest"):
+				_pa(CHEST, -0.10, -0.30)
+				_pa(SPINE, -0.10, -0.26)
+				_pa(PELVIS, 0.0, 0.1)
+		elif type == "pistol" and pose in ["stand", "crouch", "kneel"]:
+			# Side on, arm straight out
+			_pa(CHEST, 0.0, 0.42)
+			_pa(SPINE, 0.0, 0.34)
+			_pa(NECK, 0.0, -0.38)
+			_pa(HEAD, 0.0, -0.36)
 	elif g == "carry" and pose in ["prone", "crawl"]:
 		_gun_mode = "prone_carry"
 	elif g == "carry" and pose == "crouch":
 		_gun_mode = "low"
-	if p.get("mg_deployed", false):
+	if p.get("mg_deployed", false) and _gun_mode != "reload":
 		_gun_mode = "prone_aim"
 	if _gun_mode in ["aim", "carry", "low", "prone_aim", "prone_carry", "reload"]:
 		_ik_arms = [true, true]
+	elif _gun_mode == "holster":
+		_ik_arms = [false, false]
 	if _gun_mode == "slung" or _gun_mode == "none":
 		_ik_arms = [_ik_arms[0] and pose in ["drag", "treat"], _ik_arms[1] and pose in ["drag", "treat"]]
 	# Recoil and the bolt
@@ -1335,7 +1356,8 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 			_feet(dt, p)
 		else:
 			_foot_state = [0, 0]
-		_place_gun(dt, p, first)
+		hold.far = cam_d >= WorldMetrics.SOLDIER_IK_MAX_DIST
+		hold.place(dt, p, first)
 		if cam_d < WorldMetrics.SOLDIER_IK_MAX_DIST:
 			_arm_ik()
 		if _prop_kind != "":
@@ -1359,9 +1381,10 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 	if w > 0.0:
 		pp = pp.lerp(_rd_pelvis, smoothstep(0.0, 1.0, w))
 	skel.set_bone_pose_position(PELVIS, pp)
-	if lod == 0:
+	if lod == 0 or _fingers_stale:
 		for i in range(NMAIN, NB):
 			skel.set_bone_pose_rotation(i, _q[i])
+		_fingers_stale = false
 
 
 # ---------------------------------------------------------------- captured movement
@@ -1755,202 +1778,9 @@ func _chest_xf() -> Transform3D:
 	return _glob[CHEST]
 
 
-## Weapon transform in model space, for the mode of the moment.
-var _gun_was := ""
-var _gun_t := 1.0
-func _place_gun(dt: float, p: Dictionary, first: bool) -> void:
-	var mode := _gun_mode
-	var type := String(gun_def.get("type", "rifle"))
-	var ch := _chest_xf()
-	var butt: float = gun_def.get("butt", 0.35)
-	var pitch: float = p.get("aim_pitch", 0.0)
-	var level := Basis(Vector3.RIGHT, pitch)
-	var tgt := Transform3D()
-	var vis := true
-	match mode:
-		"aim":
-			if type == "pistol":
-				tgt = Transform3D(level, ch * Vector3(0.06, 0.24, -0.5))
-			elif type == "mg":
-				# Assault fire from the hip
-				tgt = Transform3D(level, ch * Vector3(0.14, -0.02, -0.28))
-			else:
-				var pocket := ch * Vector3(0.115, 0.21, -0.08)
-				tgt = Transform3D(level, pocket - level * Vector3(0.0, 0.0, butt - 0.02))
-			tgt.basis = tgt.basis * Basis.from_euler(Vector3(_sway.y, _sway.x, 0.0))
-		"prone_aim":
-			var fwd := Vector3(0.0, 0.0, -1.0)
-			var shoulder := (_glob[UA_R] as Transform3D).origin
-			var by := 0.27 if type not in ["mg", "atr"] else 0.24
-			var pos := Vector3(0.09, by, shoulder.z - 0.04) - level * Vector3(0.0, 0.0, butt - 0.02)
-			tgt = Transform3D(level * Basis.from_euler(Vector3(_sway.y, _sway.x, 0.0)), pos)
-		"prone_carry":
-			var b := Basis.looking_at(Vector3(0.25, -0.05, -1.0).normalized(), Vector3.UP)
-			var sh := (_glob[UA_R] as Transform3D).origin
-			tgt = Transform3D(b, Vector3(0.12, 0.1, sh.z - 0.3))
-		"carry":
-			var dir := Vector3(-0.45, 0.75, -0.5).normalized()
-			if type == "pistol":
-				dir = Vector3(0.0, -0.4, -1.0).normalized()
-				tgt = Transform3D(Basis.looking_at(dir, Vector3.UP), ch * Vector3(0.17, -0.1, -0.12))
-			elif type == "smg":
-				dir = Vector3(-0.2, -0.25, -1.0).normalized()
-				tgt = Transform3D(Basis.looking_at(dir, Vector3.UP), ch * Vector3(0.1, -0.02, -0.24))
-			elif type in ["mg", "atr"]:
-				dir = Vector3(-0.1, -0.15, -1.0).normalized()
-				tgt = Transform3D(Basis.looking_at(dir, Vector3.UP), ch * Vector3(0.16, -0.08, -0.22))
-			else:
-				tgt = Transform3D(Basis.looking_at(dir, Vector3(0.3, 0.3, 1.0).normalized()), ch * Vector3(0.11, -0.02, -0.22))
-		"low", "reload":
-			var dir2 := Vector3(-0.15, -0.45, -1.0).normalized()
-			if mode == "reload":
-				dir2 = Vector3(-0.35, 0.35, -1.0).normalized()
-			tgt = Transform3D(Basis.looking_at(dir2, Vector3.UP), ch * Vector3(0.11, -0.02, -0.26))
-			if type == "pistol":
-				tgt.origin = ch * Vector3(0.14, -0.05, -0.2)
-		"slung":
-			if type in ["smg", "pistol"]:
-				tgt = Transform3D(Basis.looking_at(Vector3(0.7, -0.7, 0.0).normalized(), Vector3(0, 0, -1)), ch * Vector3(-0.08, 0.02, -0.15))
-				if type == "pistol":
-					vis = false  # holstered
-			else:
-				tgt = Transform3D(Basis.looking_at(Vector3(-0.15, 1.0, 0.3).normalized(), Vector3(0, 0, 1)), ch * Vector3(0.12, 0.05, 0.16))
-		"hands", "trail", "blind", "port", "bait":
-			var rp := (_glob[HA_R] as Transform3D) * Vector3(0.0, -0.08, 0.0)
-			var lp := (_glob[HA_L] as Transform3D) * Vector3(0.0, -0.08, 0.0)
-			var along := Vector3(-0.12, -0.12, -1.0)
-			if mode == "hands" and rp.distance_to(lp) > 0.12:
-				along = lp - rp
-			elif mode == "port":
-				along = Vector3(-0.35, 1.0, -0.12)  # upright against his chest
-			elif mode == "bait":
-				along = Vector3(-0.1, 1.0, -0.45)
-				rp = rp.lerp(lp, 0.3)
-			along = along.normalized()
-			var hold := Vector3(0.0, -0.035, 0.03 if mode == "hands" else -0.16)
-			tgt.basis = Basis.looking_at(along, Vector3.UP if absf(along.y) < 0.95 else Vector3.BACK)
-			tgt.origin = rp - tgt.basis * hold
-			if mode == "blind":
-				# Laid over the edge without looking.
-				var mid := (rp + lp) * 0.5
-				tgt = Transform3D(level * Basis(Vector3.UP, sin(_t * 5.0) * 0.05), Vector3(mid.x + 0.55 * float(p.get("side", 0.0)), float(p.get("edge", mid.y)) / _height_scale + 0.09, minf(mid.z, -0.25)))
-		_:
-			vis = false
-	# The reload moves the hands; the rifle comes off the shoulder for it
-	if _recoil > 0.0 and mode in ["aim", "prone_aim", "blind"]:
-		var r := _recoil * _recoil
-		var kick := 0.05 if type == "rifle" else (0.09 if type == "atr" else 0.025)
-		tgt.origin += tgt.basis * Vector3(0.0, 0.004 * r, kick * r)
-		tgt.basis = tgt.basis * Basis(Vector3.RIGHT, 0.12 * r * (0.5 if type in ["smg", "mg"] else 1.0))
-	# From one hold to another the weapon travels; within a hold it follows closely.
-	if mode != _gun_was:
-		_gun_was = mode
-		_gun_t = 0.0
-	_gun_t += dt
-	var k := 1.0 if first else 1.0 - exp(-dt * lerpf(6.0, 20.0, smoothstep(0.1, 0.55, _gun_t)))
-	if not _gun_vis:
-		vis = false
-	if vis and gun_mi.visible:
-		_gun_xf = _gun_xf.interpolate_with(tgt, k)
-	else:
-		_gun_xf = tgt
-	if vis and _lying_gun != null:
-		if is_instance_valid(_lying_gun):
-			_lying_gun.queue_free()
-		_lying_gun = null
-	if gun_mi != null:
-		gun_mi.visible = vis and _gun_vis
-		gun_mi.transform = _gun_xf
-	# Hand targets on the weapon
-	if vis and mode in ["aim", "carry", "low", "prone_aim", "prone_carry", "reload", "blind"]:
-		var lh: Vector3 = gun_def.get("lh", Vector3(0, -0.02, -0.32))
-		var rh := Vector3(0.0, -0.035, 0.03)
-		_hand_tgt = [_gun_xf * lh, _gun_xf * rh]
-		if _bolt >= 0.0 and mode in ["aim", "prone_aim", "low"]:
-			# Work the bolt: up, back, forward, down, and back to the grip
-			var bolt: Vector3 = gun_def.get("bolt", Vector3(0.04, 0.03, -0.02))
-			var b := _bolt
-			var reach := sin(clampf(b, 0.0, 1.0) * PI)
-			var travel := 0.0
-			if b > 0.25 and b < 0.75:
-				travel = sin((b - 0.25) / 0.5 * PI) * 0.09
-			var bolt_pos := _gun_xf * (bolt + Vector3(0.03, 0.0, travel))
-			_hand_tgt[1] = (_hand_tgt[1] as Vector3).lerp(bolt_pos, clampf(reach * 1.6, 0.0, 1.0))
-		if mode == "reload":
-			_reload_hands(float(p.get("reload_t", 0.0)), type)
-	if mode == "none" or not vis:
-		pass
-
-
-func _reload_hands(t: float, type: String) -> void:
-	var pouch := (_glob[PELVIS] as Transform3D) * Vector3(0.08, 0.06, -0.14)
-	var pouch_l := (_glob[PELVIS] as Transform3D) * Vector3(-0.08, 0.06, -0.14)
-	var mag: Vector3 = _gun_xf * (gun_def.get("mag", Vector3(0, -0.08, -0.15)) as Vector3)
-	var top: Vector3 = _gun_xf * Vector3(0.0, 0.07, -0.06)
-	match type:
-		"rifle", "atr":
-			# Stripper clip: right hand to the pouch, to the receiver, press the rounds down, close the bolt
-			var h: Vector3 = _hand_tgt[1]
-			if t < 0.25:
-				h = h.lerp(pouch, sin(t / 0.25 * PI * 0.5))
-			elif t < 0.4:
-				h = pouch.lerp(top, (t - 0.25) / 0.15)
-			elif t < 0.8:
-				h = top + Vector3(0.0, -0.025 * absf(sin((t - 0.4) * 40.0)), 0.0)
-			else:
-				h = top.lerp(_hand_tgt[1], (t - 0.8) / 0.2)
-			_hand_tgt[1] = h
-			_grip[1] = 1.0
-			if t > 0.4 and t < 0.42 and sound != null and lod < 2:
-				sound.foley("reload", global_position + Vector3(0, 1.3, 0), -12.0)
-		"smg", "pistol":
-			# Magazine out, a fresh one from the pouch, slap it home
-			var h2: Vector3 = _hand_tgt[0]
-			if t < 0.15:
-				h2 = h2.lerp(mag, t / 0.15)
-			elif t < 0.3:
-				h2 = mag + Vector3(0.0, -0.12 * (t - 0.15) / 0.15, 0.0)
-			elif t < 0.55:
-				h2 = (mag + Vector3(0, -0.12, 0)).lerp(pouch_l, (t - 0.3) / 0.25)
-			elif t < 0.8:
-				h2 = pouch_l.lerp(mag, (t - 0.55) / 0.25)
-			else:
-				h2 = mag.lerp(_hand_tgt[0], (t - 0.8) / 0.2)
-			_hand_tgt[0] = h2
-			if (t > 0.78 and t < 0.8) and sound != null and lod < 2:
-				sound.foley("reload", global_position + Vector3(0, 1.2, 0), -10.0)
-		"mg":
-			# Feed cover up, new belt or pan, cover down
-			var h3: Vector3 = _hand_tgt[0]
-			var lift := sin(clampf(t, 0.0, 1.0) * PI)
-			_hand_tgt[0] = h3.lerp(mag + Vector3(0, 0.06 * lift, 0), clampf(lift * 1.5, 0.0, 1.0))
-			_hand_tgt[1] = (_hand_tgt[1] as Vector3).lerp(top + Vector3(0, 0.05, 0), clampf(sin(clampf((t - 0.2) / 0.6, 0.0, 1.0) * PI) * 1.5, 0.0, 1.0))
-
-
-## Two-bone IK for the arms onto their hand targets.
+## The arms onto whatever the hands are doing: the weapon (weapon_hold.gd) or a place of their own.
 func _arm_ik() -> void:
-	for side in range(2):
-		if not _ik_arms[side]:
-			continue
-		var ua := UA_L if side == 0 else UA_R
-		var fa := ua + 1
-		var ha := ua + 2
-		var sx := -1.0 if side == 0 else 1.0
-		var sh := (_glob[ua] as Transform3D).origin
-		var ch := (_glob[CHEST] as Transform3D).basis
-		var pole := (ch * Vector3(sx * 0.7, -0.8, 0.35)).normalized()
-		if side == 1 and _throw_t >= 0.25:
-			pole = (ch * Vector3(1.0, -0.15, 0.25)).normalized()  # elbow out and up for the throw
-		var w: float = _ik_w[side]
-		if w < 0.02:
-			continue
-		var free := [_q[ua], _q[fa], _q[ha]]
-		var res := _two_bone(sh, _hand_tgt[side], UPPER_ARM, FOREARM, pole, false)
-		_set_ik(ua, fa, ha, res[0], res[1], false)
-		if w < 0.98:
-			for i in range(3):
-				_q[ua + i] = (free[i] as Quaternion).slerp(_q[ua + i], w)
-			_fk(ua, ua + 3)
+	hold.arms(_ik_w)
 
 
 # ---------------------------------------------------------------- feet
@@ -2158,23 +1988,8 @@ func _set_ik(b0: int, b1: int, b2: int, mid: Vector3, end: Vector3, leg: bool) -
 
 
 func _fingers(dt: float) -> void:
-	if lod != 0:
-		return
-	for side in range(2):
-		var base: int = BodyMesh.FINGER_BASE[side]
-		var sx := -1.0 if side == 0 else 1.0
-		var c: float = _grip[side]
-		for f in range(5):
-			var a := base + f * 2
-			var cf := c
-			if f == 1 and side == 1 and _gun_mode in ["aim", "prone_aim"]:
-				cf = c * 0.6  # trigger finger
-			if f == 0:
-				_q[a] = Quaternion.from_euler(Vector3(-0.5 * cf, 0.0, -sx * 0.35 * cf))
-				_q[a + 1] = Quaternion.from_euler(Vector3(0.0, 0.0, -sx * 0.5 * cf))
-			else:
-				_q[a] = Quaternion.from_euler(Vector3(0.0, 0.0, -sx * 0.9 * cf))
-				_q[a + 1] = Quaternion.from_euler(Vector3(0.0, 0.0, -sx * 1.0 * cf))
+	if lod == 0 or _fingers_stale:
+		hold.fingers(dt if lod == 0 else 1.0)  # farther off they keep the last grip
 
 
 # ---------------------------------------------------------------- ragdoll bridge

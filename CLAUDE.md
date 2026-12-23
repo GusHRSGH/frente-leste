@@ -50,7 +50,9 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 - **Mapas:** a lista e o que está liberado ficam em `scripts/data/map_catalog.gd`. Hoje só `eastern_sector_1941` está liberado no Single Player.
 - **Modo Dev:** itens 1 (editor) e 2 (ver os dois lados) prontos; faltam controle, teste de tiro, resultado por morte e props novos.
 - **Cover, ainda por fazer:** penetração por material, controle híbrido com fantasmas, cavar posição, memória do perigo, câmera a 6 m.
-- **Próximo, já decidido com o usuário:** como o soldado segura a arma. Decisões, medições e ordem em `docs/sistemas/PEGADA_ARMAS.md`; entrega única no fim.
+- **Como o soldado segura a arma (feito, 23/dez/2026, falta ele avaliar):** `scripts/units/weapon_hold.gd`; ver `docs/sistemas/PEGADA_ARMAS.md`. Metralhadora e fuzil anticarro só atiram apoiados.
+- **Armas:** todas do Blender (`tools/blender/small_arms.py` e `kar98k.py`), com `Bolt`, `Mag` e `Bipod` separados e pontos de pegada em `WeaponMesh.HOLD`.
+- **Corpos dos soldados:** `tools/blender/rig_trellis2_soldiers.py` refaz os 9 a partir do modelo cru do TRELLIS 2 (`soldier_shell.py` fecha a malha e assa a textura; `soldier_arms.py` mede o braço, troca a mão por uma com dedos e pesa os ossos).
 - **Animação, ainda por fazer:** freada com captura própria e giro de 180°.
 
 **Ideias mais antigas, anteriores aos modelos de IA (conferir se ainda valem):**
@@ -176,9 +178,7 @@ Como funciona:
 - **Convenção das armas:** a mesma de `weapon_mesh.gd` (+X direita, +Y cima, boca do cano em −Z, punho na origem). `lib.P()` converte pro Blender.
 - **No jogo:** `WeaponMesh.get_weapon` carrega `res://assets/models/weapons/<id>.glb` quando o detalhe é 2. O id vem de `hq_id()`. Se o arquivo não existir, usa o modelo em código. A arma do Blender usa os materiais do glb (sem os efeitos de molhado e escurecer do shader do corpo).
 - **Testes:** `--detail=N` força o nível. Galeria: `G --path . -s tools/anim_gallery.gd -- out.png kar 60 --detail=2`.
-- **Feito:** Kar98k e Kar98k ZF39.
-- **Próximos do rodízio:** capacete M35, Mosin, túnica alemã, rosto, MP40, gimnastyorka...
-  - Corpo e uniforme precisam do mesmo esqueleto de 39 ossos de `body_mesh.gd`, então ficam pra depois das primeiras armas.
+- **Feito:** todas as armas de mão (dez/2026).
 
 ### Soldado realista (MakeHuman CC0 + uniforme nosso, dez/2026, em andamento)
 

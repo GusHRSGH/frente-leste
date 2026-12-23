@@ -78,6 +78,10 @@ Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cober
 - **Atirar da cobertura:** atrás de cobertura baixa ele sobe com a arma baixa, leva ao ombro, atira, olha o resultado e desce. Na quina, dá um passo pro lado, atira e volta.
 - **Escondido não enxerga:** ele espia de tempos em tempos, e aí a cabeça pode ser atingida.
 - **Sinais:** o líder faz o gesto e o grupo (3 ou mais) obedece junto, logo depois.
+- **A arma nas mãos:** cada soldado segura do seu jeito parado (na diagonal, baixa ou no ombro) e muda com o ritmo: baixa andando, na diagonal no trote, numa mão só na corrida. Com inimigo por perto a arma sobe a meia altura; pra atirar ele encosta a bochecha e olha pela mira. Cansaço, medo, ferimento no braço e inexperiência fazem a mira balançar. De frente pra parede ou com colega na linha, ele recolhe o cano.
+- **Metralhadora e fuzil anticarro só atiram apoiados:** deitado no bipé ou em cima do muro, da janela ou dos sacos de areia. Em pé ele só carrega (no ombro longe do inimigo, pela alça no perigo). Qualquer arma apoiada na cobertura acerta mais.
+- **Submetralhadora:** no ombro de longe; a menos de 9 m, do quadril, mais rápido e menos preciso.
+- **Recarga por arma:** pente no fuzil, carregador, tambor, prato ou fita, com a peça na mão; no fuzil dá pra ver o ferrolho e a cápsula saindo.
 - **Morte:** o corpo perde a força e desaba no próprio peso, sem voar nem levantar os braços; a arma escapa da mão, cai e fica no chão. Só explosão empurra, e só bem de perto ela tira o homem do chão.
 - **Movimentos capturados:** recarga, ferimentos, resgate, medo na cobertura, rendição e tripulação saindo do tanque.
 

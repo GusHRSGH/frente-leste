@@ -1,0 +1,38 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://cdxn2e4ayuhhk"
+path.bptc="res://.godot/imported/su_rifleman_lod1_su_rifleman_col_512.jpg-22cfb2f1ff1a606e2b882b9857623095.bptc.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+generator_parameters={
+"md5": "16a3e1f0719aa8ac7eeaaf81fbd23561"
+}
+
+[deps]
+
+source_file="res://assets/models/soldiers/su_rifleman_lod1_su_rifleman_col_512.jpg"
+dest_files=["res://.godot/imported/su_rifleman_lod1_su_rifleman_col_512.jpg-22cfb2f1ff1a606e2b882b9857623095.bptc.ctex"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=true
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=1

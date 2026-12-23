@@ -1,0 +1,1039 @@
+extends RefCounted
+## How a man holds his weapon: where it is against his body, how each hand closes round it, how his
+## eye gets behind the sight, and the parts that move (bolt, magazine, bipod, the round in his hand).
+## Works on the pose of SoldierModel after the body has been posed and before the arms are solved.
+## Points on each weapon: WeaponMesh.HOLD. Decisions and measurements: docs/sistemas/PEGADA_ARMAS.md.
+
+const BodyMesh = preload("res://scripts/units/body_mesh.gd")
+const WeaponMesh = preload("res://scripts/units/weapon_mesh.gd")
+
+const HALF := 0.0165       # from the hand's bone line to the skin of the palm
+const MID := -0.078        # how far down the hand the middle of the grasp is
+const REACH := 0.527       # shoulder to wrist, arm nearly straight
+const EYE := Vector3(0.031, 0.070, -0.088)  # the right eye, from the head bone
+const TWO_HANDS := ["aim", "ready", "port", "lowready", "belly", "reload", "low", "prone_aim", "prone_carry", "blind", "rest_aim", "assault"]
+
+var m  # the SoldierModel
+var d: Dictionary
+var type := "rifle"
+var style := 0             # how this man stands about: 0 across the chest, 1 low, 2 slung
+var mode := ""             # the hold being shown
+var _was := ""
+var _since := 9.0
+var hands := [Transform3D(), Transform3D()]  # hand bones, model space
+var using := [false, false]
+var curl := [Vector2(0.25, 0.25), Vector2(0.25, 0.25)]  # first and second joint of the fingers
+var thumb := [Vector3.ZERO, Vector3.ZERO]
+var finger := 0.0          # the trigger finger: 0 along the guard, 1 on the trigger
+var _cheek := 0.0          # 1 = eye behind the sight
+var _shift := Vector3.ZERO
+var _pull := 0.0           # drawn back from a wall or a friend
+var _pace := 0
+var shot := 9.0            # seconds since the last shot
+var _bolt_open := 0.0
+var _bolt_up := 0.0
+var _mis := {}
+var _split := false
+var _load: MeshInstance3D  # clip or round between his fingers
+var _case: MeshInstance3D
+var _case_v := Vector3.ZERO
+var _case_t := 0.0
+var _shots := 0
+var _wrist := Vector3.ZERO  # where a weapon carried in one hand hangs from
+
+
+func setup(model, def: Dictionary) -> void:
+	m = model
+	d = def
+	type = String(d.get("type", "rifle"))
+	style = int(m._seed) % 3
+	for k in _mis:
+		_mis[k].queue_free()
+	_mis = {}
+	var parts: Dictionary = d.get("parts", {})
+	for k in ["Bolt", "Mag", "Bipod"]:
+		if parts.has(k):
+			var mi := MeshInstance3D.new()
+			mi.name = k
+			mi.mesh = parts[k][0]
+			mi.position = parts[k][1]
+			mi.visible = false
+			m.gun_mi.add_child(mi)
+			_mis[k] = mi
+
+
+# ---------------------------------------------------------------- grasps
+
+## The hand closed round something: its axis points from the thumb's side to the little finger's.
+func fist(side: int, centre: Vector3, axis: Vector3, fingers: Vector3, r: float) -> Transform3D:
+	var z := axis.normalized()
+	var y := -(fingers - z * fingers.dot(z)).normalized()
+	var b := Basis(y.cross(z), y, z)
+	var inn := 1.0 if side == 0 else -1.0
+	return Transform3D(b, centre - b * Vector3(inn * (HALF + r), MID, 0.003))
+
+
+## The open hand under or on something: the palm faces `normal` and touches `at`.
+func cup(side: int, at: Vector3, normal: Vector3, fingers: Vector3) -> Transform3D:
+	var inn := 1.0 if side == 0 else -1.0
+	var x := normal.normalized() * inn
+	var y := -(fingers - x * fingers.dot(x)).normalized()
+	var b := Basis(x, y, x.cross(y))
+	return Transform3D(b, at - b * Vector3(inn * HALF, MID + 0.012, 0.0))
+
+
+## Finger bend that goes round a thing this thick.
+func bend(r: float) -> Vector2:
+	var second := 2.0 * atan(0.040 / (2.0 * (r + 0.009)))
+	return Vector2(maxf(second - 0.22, 0.1), second)
+
+
+## Turns a hand about `axis` through `centre` so that the wrist follows the forearm.
+func _ease_wrist(side: int, h: Transform3D, centre: Vector3, axis: Vector3, most: float) -> Transform3D:
+	if m.lod > 0 or _rough:
+		return h  # not to be seen from there
+	var ua: int = m.UA_L if side == 0 else m.UA_R
+	var sh: Vector3 = (m._glob[ua] as Transform3D).origin
+	var res: Array = m._two_bone(sh, h.origin, m.UPPER_ARM, m.FOREARM, pole(side), false)
+	var along: Vector3 = (h.origin - (res[0] as Vector3)).normalized()
+	var n := axis.normalized()
+	var a := along - n * along.dot(n)
+	var f := -h.basis.y
+	f = f - n * f.dot(n)
+	if a.length() < 0.15 or f.length() < 0.15:
+		return h
+	var ang := clampf(f.signed_angle_to(a, n) * 0.75, -most, most)
+	var r := Basis(n, ang)
+	return Transform3D(r * h.basis, centre + r * (h.origin - centre))
+
+
+## Which way the elbow points.
+func pole(side: int) -> Vector3:
+	var sx := -1.0 if side == 0 else 1.0
+	if mode in ["prone_aim", "prone_carry"] or (mode == "reload" and m._last_pose in ["prone", "crawl"]):
+		return Vector3(sx * 0.75, -0.8, 0.25).normalized()
+	var ch: Basis = (m._glob[m.CHEST] as Transform3D).basis
+	if side == 1 and m._throw_t >= 0.25:
+		return (ch * Vector3(1.0, -0.15, 0.25)).normalized()  # elbow out and up for the throw
+	var out := 0.7
+	if mode in ["aim", "rest_aim"]:
+		# A recruit sticks his elbow out; an old hand keeps both under the weapon.
+		out = lerpf(1.25, 0.55, _skill) if side == 1 else lerpf(0.5, 0.15, _skill)
+	return (ch * Vector3(sx * out, -0.8, 0.35 if side == 1 else 0.05)).normalized()
+
+
+# ---------------------------------------------------------------- which hold
+
+var _skill := 0.5
+var _rough := false  # only finding out how far the hands reach
+var far := false     # too far away for the arms to be solved at all
+
+
+## From what the soldier wants (aim, carry, low, ...) to the hold itself.
+func choose(want: String, p: Dictionary) -> String:
+	var speed: float = m._speed_s
+	var pose: String = p.get("pose", "stand")
+	var heavy: bool = type in ["mg", "atr"]
+	if want == "aim":
+		if p.has("rest") and type != "pistol":
+			return "rest_aim"
+		if heavy:
+			return "hip"  # never fired from the arms; he only carries it
+		if bool(p.get("hip", false)) and type == "smg":
+			return "assault"
+		if not bool(p.get("cheek", true)) and type != "pistol":
+			return "ready"
+		return "aim"
+	if want == "low" and heavy:
+		return "hip"
+	if want != "carry":
+		return want
+	if pose in ["prone", "crawl"]:
+		return "prone_carry"
+	# pace, with a margin so that he does not change hands at every step
+	var up := [1.75, 3.35]
+	if _pace < 2 and speed > float(up[1]) + 0.12:
+		_pace = 2
+	elif _pace == 2 and speed < float(up[1]) - 0.12:
+		_pace = 1
+	if _pace < 1 and speed > float(up[0]) + 0.12:
+		_pace = 1
+	elif _pace == 1 and speed < float(up[0]) - 0.12:
+		_pace = 0
+	if speed < 0.1:
+		_pace = 0
+	var alert: bool = p.get("alert", false)
+	if type == "pistol":
+		return "pistol_low" if alert else "holster"
+	if heavy:
+		return "hip" if alert or pose == "crouch" else "shoulder"
+	if String(p.get("wound", "")) == "arm_l":
+		return "trail"
+	if _pace == 2:
+		return "trail"
+	if _pace == 1:
+		return "port"
+	if pose == "crouch" or pose == "kneel":
+		return "low"
+	if alert:
+		return "ready"
+	if speed > 0.1:
+		return "belly" if type == "smg" else "lowready"
+	if type == "smg":
+		return "belly"
+	return ["port", "lowready", "sling"][style]
+
+
+## Model-space place of the weapon for a hold.
+func target(p: Dictionary) -> Transform3D:
+	var ch: Transform3D = m._glob[m.CHEST]
+	var butt: float = d.get("butt", 0.35)
+	var butt_y: float = d.get("butt_y", -0.05)
+	var pitch: float = p.get("aim_pitch", 0.0)
+	var level := Basis(Vector3.RIGHT, pitch)
+	var sway: Vector2 = m._sway
+	var wob := Basis.from_euler(Vector3(sway.y, sway.x, 0.0))
+	var fear: float = clampf((float(p.get("suppression", 0.0)) - 25.0) / 60.0, 0.0, 1.0)
+	var tired: float = p.get("tired", 0.0)
+	match mode:
+		"aim", "ready":
+			if type == "pistol":
+				var sh: Vector3 = (m._glob[m.UA_R] as Transform3D).origin
+				return Transform3D(level * wob, sh + level * Vector3(-0.055, 0.075, -0.565))
+			var b := level * wob
+			if mode == "ready":
+				# Butt in the shoulder, muzzle dropped, looking over it.
+				b = Basis(Vector3.UP, 0.10) * Basis(Vector3.RIGHT, minf(pitch, 0.0) * 0.5 - 0.36 - 0.12 * tired) * wob
+			var pocket := ch * Vector3(0.105, 0.185, -0.085)
+			return Transform3D(b, pocket - b * Vector3(0.0, butt_y, butt))
+		"rest_aim":
+			var b2 := level * wob
+			var pocket2 := ch * Vector3(0.105, 0.185, -0.085)
+			var t2 := Transform3D(b2, pocket2 - b2 * Vector3(0.0, butt_y, butt))
+			# The fore-end, or the folded bipod, lies on the edge if it is within his reach.
+			var under := 0.052 if type in ["mg", "atr"] else 0.034
+			t2.origin.y += clampf(float(p["rest"]) / m._height_scale + under - t2.origin.y, -0.12, 0.10)
+			return t2
+		"assault":
+			# Surprised close by: stock clamped under the arm, muzzle on the man.
+			return Transform3D(level * wob, ch * Vector3(0.175, -0.130, -0.160))
+		"prone_aim":
+			var by: float = {"mg34": 0.270, "dp28": 0.273, "pzb39": 0.266, "ptrd41": 0.292}.get(String(d.get("id", "")), 0.255)
+			if type == "pistol":
+				by = 0.27
+			var sh2: Vector3 = (m._glob[m.UA_R] as Transform3D).origin
+			var b3 := level * wob
+			if type == "pistol":
+				return Transform3D(b3, Vector3(sh2.x - 0.07, by, sh2.z - 0.52))
+			return Transform3D(b3, Vector3(sh2.x - 0.085, by, sh2.z - 0.03) - level * Vector3(0.0, 0.0, butt))
+		"prone_carry":
+			var sh3: Vector3 = (m._glob[m.UA_R] as Transform3D).origin
+			if type == "pistol":
+				return Transform3D(Basis(Vector3.UP, 0.2), Vector3(0.16, 0.10, sh3.z - 0.36))
+			# Laid across the crooks of the arms while he crawls
+			return Transform3D(Basis.looking_at(Vector3(-0.62, 0.10, -0.8).normalized(), Vector3(0.2, 1.0, 0.0)), Vector3(0.20, 0.13, sh3.z - 0.20))
+		"port":
+			var close := 0.03 * fear
+			var dir := Vector3(-0.60, 0.70, -0.30).normalized()
+			if type == "smg":
+				dir = Vector3(-0.62, 0.42, -0.62).normalized()
+			return Transform3D(ch.basis * Basis.looking_at(dir, Vector3(0.45, 0.45, -0.75)), ch * Vector3(0.150, -0.095 + close, -0.185 + close))
+		"lowready":
+			var drop := 0.10 * tired
+			var dir2 := Vector3(-0.52, -0.46 - drop, -0.72).normalized()
+			return Transform3D(Basis.looking_at(ch.basis * dir2, Vector3(0.2, 1.0, -0.3)), ch * Vector3(0.185, -0.165 - drop * 0.4, -0.150))
+		"belly":
+			var dir3 := Vector3(-0.72, -0.30 - 0.15 * tired, -0.62).normalized()
+			return Transform3D(Basis.looking_at(ch.basis * dir3, Vector3(0.1, 1.0, -0.2)), ch * Vector3(0.165, -0.115, -0.185))
+		"low":
+			var dir4 := Vector3(-0.30, -0.12, -1.0).normalized()
+			if type == "pistol":
+				return Transform3D(Basis.looking_at(Vector3(-0.1, -0.35, -1.0).normalized(), Vector3.UP), ch * Vector3(0.13, -0.06, -0.24))
+			return Transform3D(Basis.looking_at(dir4, Vector3.UP), ch * Vector3(0.165, -0.115, -0.150))
+		"reload":
+			if m._last_pose in ["prone", "crawl"]:
+				var sh4: Vector3 = (m._glob[m.UA_R] as Transform3D).origin
+				var hgt: float = {"mg34": 0.270, "dp28": 0.273, "pzb39": 0.266, "ptrd41": 0.292}.get(String(d.get("id", "")), 0.17)
+				if type in ["mg", "atr"]:
+					return Transform3D(level, Vector3(sh4.x - 0.085, hgt, sh4.z - 0.03) - level * Vector3(0.0, 0.0, butt))
+				return Transform3D(Basis.looking_at(Vector3(-0.30, 0.12, -1.0).normalized(), Vector3(-0.35, 1.0, 0.0)), Vector3(0.10, hgt, sh4.z - 0.30))
+			if p.has("rest"):
+				var b5 := level
+				var t5 := Transform3D(b5, ch * Vector3(0.12, 0.17, -0.06) - b5 * Vector3(0.0, butt_y, butt))
+				t5.origin.y += clampf(float(p["rest"]) / m._height_scale + 0.05 - t5.origin.y, -0.12, 0.10)
+				return t5
+			if type == "pistol":
+				return Transform3D(Basis.looking_at(Vector3(-0.25, 0.45, -1.0).normalized(), Vector3(-0.3, 1.0, 0.0)), ch * Vector3(0.07, 0.02, -0.30))
+			var dir6 := Vector3(-0.34, 0.34, -1.0).normalized()
+			return Transform3D(Basis.looking_at(dir6, Vector3(-0.30, 1.0, 0.0)), ch * Vector3(0.125, -0.085, -0.205))
+		"slung", "sling":
+			if type in ["smg", "pistol"]:
+				return Transform3D(Basis.looking_at(Vector3(0.7, -0.7, 0.0).normalized(), Vector3(0, 0, -1)), ch * Vector3(-0.08, 0.02, -0.15))
+			# Muzzle up behind the right shoulder
+			return Transform3D(ch.basis * Basis.looking_at(Vector3(0.02, 1.0, 0.10).normalized(), Vector3(0.35, 0.0, 1.0)), ch * Vector3(0.175, -0.045, 0.135))
+		"shoulder":
+			# Lying on the right shoulder, muzzle forward, a hand on the barrel in front
+			var up := 0.0
+			var dir7 := Vector3(0.02, -0.24, -1.0).normalized()
+			var on := ch * Vector3(0.158, 0.225 + up, 0.0)
+			var b7 := ch.basis * Basis.looking_at(dir7, Vector3(0.25, 1.0, 0.0))
+			return Transform3D(b7, on - b7 * Vector3(0.0, -0.030, -0.13 if type == "mg" else -0.30))
+	return Transform3D()
+
+
+## Where the right hand takes the weapon when it hangs from it, and what it closes round.
+func _carry_point() -> Array:
+	match String(d.get("id", "")):
+		"mg34":
+			return [Vector3(0.020, 0.082, -0.345), 0.007]
+		"dp28":
+			return [Vector3(0.0, 0.016, -0.330), 0.027]
+		"pzb39":
+			return [Vector3(0.0, 0.076, -0.390), 0.007]
+		"ptrd41":
+			return [Vector3(0.0, 0.082, -0.580), 0.008]
+		"mp40":
+			return [Vector3(0.0, 0.0, -0.090), 0.022]
+		"ppsh41":
+			return [Vector3(0.0, -0.006, -0.045), 0.022]
+		"svt40":
+			return [Vector3(0.0, -0.012, -0.200), 0.022]
+	return [Vector3(0.0, -0.008, -0.155), 0.021]
+
+
+# ---------------------------------------------------------------- per frame
+
+func place(dt: float, p: Dictionary, first: bool) -> void:
+	_skill = p.get("skill", 0.5)
+	shot += dt
+	var want: String = m._gun_mode
+	if want == "slung" and type == "pistol":
+		want = "holster"
+	mode = choose(want, p)
+	var act_hands: bool = want in ["hands", "trail", "blind", "port", "bait"]
+	if want == "port":
+		mode = "act_port"
+	elif want == "trail":
+		mode = "trail"
+	if type == "pistol" and mode in ["act_port", "bait", "hands", "trail"]:
+		mode = "pistol_low"
+	var vis: bool = mode not in ["none", "holster"] and m._gun_vis
+	if mode != _was:
+		_was = mode
+		_since = 0.0
+	_since += dt
+	_kick_body(dt)
+	_wall(dt, p)
+	using = [false, false]
+	finger = 0.0
+	var tgt := Transform3D()
+	var follow := 1.0 - exp(-dt * lerpf(7.0, 24.0, smoothstep(0.05, 0.5, _since)))
+	var glued := false
+	if mode in ["trail", "hip", "pistol_low"]:
+		tgt = _from_hand()
+		glued = true
+	elif act_hands and mode != "trail":
+		tgt = _from_act(want, p)
+		glued = true
+	elif vis:
+		tgt = target(p)
+		if mode in ["aim", "ready", "rest_aim", "prone_aim", "assault"]:
+			tgt = _shot_kick(tgt)
+	if glued and _since > 0.45:
+		follow = 1.0
+	# The head goes to the sight, and the weapon comes a little to the head.
+	var looking: bool = mode in ["aim", "rest_aim", "prone_aim"] and type != "pistol" and d.has("eye")
+	var press := 1.0 if looking else 0.0
+	if looking and m._bolt > -0.1 and bool(d.get("bolt_action", false)):
+		press = 0.35  # he lifts his cheek to work the bolt
+	if looking and p.has("cheek") and not bool(p["cheek"]):
+		press = 0.0
+	_cheek = move_toward(_cheek, press, dt * 3.6) if not first else press
+	if looking and vis:
+		var miss := _sight(tgt, 1.0, false)
+		var rest: bool = mode != "aim"
+		var give := miss.limit_length(0.09)
+		if rest:
+			give.y = 0.0  # it stands on its bipod or on the wall
+		_shift = _shift.lerp(give, 1.0 if first else 1.0 - exp(-dt * 12.0))
+	else:
+		_shift = _shift.lerp(Vector3.ZERO, 1.0 - exp(-dt * 10.0))
+	tgt.origin += _shift
+	if _pull > 0.01 and vis and mode in ["aim", "ready", "low", "lowready", "port", "belly", "assault", "reload"]:
+		# Something in front of the muzzle: he draws the weapon in and tips it up.
+		tgt.basis = tgt.basis * Basis(Vector3.RIGHT, 0.95 * _pull)
+		tgt.origin += Vector3(0.03, -0.10, 0.10) * _pull
+	if vis and not far and TWO_HANDS.has(mode):
+		_rough = true
+		tgt.origin += _reach(tgt, p)
+		_rough = false
+	if vis and m.gun_mi.visible and not first:
+		m._gun_xf = (m._gun_xf as Transform3D).interpolate_with(tgt, follow)
+	else:
+		m._gun_xf = tgt
+	if looking and vis and _cheek > 0.01:
+		_sight(m._gun_xf, _cheek, true)
+	if vis and m._lying_gun != null:
+		if is_instance_valid(m._lying_gun):
+			m._lying_gun.queue_free()
+		m._lying_gun = null
+	m.gun_mi.visible = vis
+	m.gun_mi.transform = m._gun_xf
+	if vis and far:
+		pass
+	elif vis:
+		_hands_on(dt, p)
+	else:
+		m._ik_arms = [m._ik_arms[0] and want in ["slung"], m._ik_arms[1] and want in ["slung"]]
+	_parts(dt, p, vis)
+
+
+## Brings the right eye to the sight line by bending neck and head. Returns how far it stays off.
+func _sight(gun: Transform3D, w: float, write: bool) -> Vector3:
+	var eye: Vector3 = gun * (d["eye"] as Vector3)
+	var par: Transform3D = m._glob[m.CHEST]
+	var neck_o: Vector3 = par * (m._rest[m.NECK] as Vector3)
+	var hl: Vector3 = m._rest[m.HEAD]
+	# Face along the barrel, leaning over the stock.
+	var face := gun.basis.orthonormalized() * Basis.from_euler(Vector3(-0.06, 0.05, -0.30))
+	var need := eye - face * EYE
+	var dir := (need - neck_o).normalized()
+	var up := par.basis.orthonormalized().y
+	var off := up.angle_to(dir)
+	var most := 0.95
+	if off > most:
+		dir = up.slerp(dir, most / off)
+	var x := (face.x - dir * face.x.dot(dir)).normalized()
+	var neck := Basis(x, dir, x.cross(dir))
+	var head_o := neck_o + neck * hl
+	var miss := need - head_o
+	if write:
+		var pb := par.basis.orthonormalized()
+		var qn := Quaternion((pb.transposed() * neck).orthonormalized())
+		m._q[m.NECK] = (m._q[m.NECK] as Quaternion).slerp(qn, w)
+		m._fk(m.NECK, m.NECK + 1)
+		var nb := (m._glob[m.NECK] as Transform3D).basis.orthonormalized()
+		var qh := Quaternion((nb.transposed() * face).orthonormalized())
+		m._q[m.HEAD] = (m._q[m.HEAD] as Quaternion).slerp(qh, w)
+		m._fk(m.HEAD, m.HEAD + 2)
+	# The weapon has to move the other way for the eye to meet it.
+	return -miss
+
+
+## How far the weapon must come closer for the hands to get to it.
+func _reach(tgt: Transform3D, _p: Dictionary) -> Vector3:
+	var move := Vector3.ZERO
+	for k in range(2 if m.lod == 0 else 1):
+		for side in [1, 0]:
+			if side == 0 and (type == "pistol" or (mode == "reload")):
+				continue
+			var t := tgt
+			t.origin += move
+			var h := _grasp(side, t)
+			var sh: Vector3 = (m._glob[m.UA_L if side == 0 else m.UA_R] as Transform3D).origin
+			var v := h.origin - sh
+			if v.length_squared() > REACH * REACH:
+				var back := -v.normalized() * (v.length() - REACH)
+				if mode in ["prone_aim", "rest_aim"]:
+					back.y = 0.0
+				move += back * (1.0 if side == 1 else 0.6)
+	return move.limit_length(0.16)
+
+
+## Each hand where it belongs on the weapon (weapon placed at t).
+func _grasp(side: int, t: Transform3D) -> Transform3D:
+	var b := t.basis
+	if side == 1:
+		var c: Vector3 = t * (d.get("grip", Vector3(0.0, -0.035, 0.03)) as Vector3)
+		var rake: float = d.get("rake", 0.3)
+		var axis := b * Vector3(0.0, -cos(rake), sin(rake))
+		var h := fist(1, c, axis, b * Vector3(-0.30, 0.0, -1.0), 0.0165)
+		return _ease_wrist(1, h, c, axis, 0.55)
+	var lh: Vector3 = d.get("lh", Vector3(0.0, -0.02, -0.32))
+	var how: String = d.get("hold", "under")
+	if type == "pistol":
+		var cp: Vector3 = t * lh
+		return cup(0, cp, b * Vector3(1.0, 0.15, 0.0), b * Vector3(0.1, -0.25, -1.0))
+	if String(d.get("id", "")) == "ppsh41":
+		# the drum lies in the palm
+		var at0: Vector3 = t * Vector3(-0.010, -0.168, -0.132)
+		return _ease_wrist(0, cup(0, at0, b * Vector3(0.18, 1.0, 0.0), b * Vector3(1.0, 0.0, -0.4)), at0, b * Vector3.UP, 0.9)
+	if how == "post":
+		var cq: Vector3 = t * lh
+		var h1 := fist(0, cq, b * Vector3.DOWN, b * Vector3(0.35, 0.0, -1.0), 0.017)
+		return _ease_wrist(0, h1, cq, b * Vector3.DOWN, 0.6)
+	var slide := 0.0
+	if how == "under":
+		# The hand comes back along the fore-end when the arm is too short for it.
+		var sh: Vector3 = (m._glob[m.UA_L] as Transform3D).origin
+		var far := sh.distance_to(t * lh)
+		slide = clampf(far - 0.50, 0.0, 0.14) + clampf((0.34 - far) * 1.2, 0.0, 0.13)
+	var at: Vector3 = t * (lh + Vector3(0.0, 0.0, slide))
+	var n := b * Vector3(0.22, 1.0, 0.0)
+	return _ease_wrist(0, cup(0, at, n, b * Vector3(1.0, 0.0, -0.75)), at, n, 0.95)
+
+
+## The weapon hangs from the right hand, which goes on moving with the arm.
+func _from_hand() -> Transform3D:
+	var hand: Transform3D = m._glob[m.HA_R]
+	var cp := _carry_point()
+	var at: Vector3 = cp[0]
+	var r: float = cp[1]
+	if type == "pistol":
+		at = d["grip"]
+	var body: Basis = (m._glob[m.PELVIS] as Transform3D).basis.orthonormalized()
+	var pel: Transform3D = m._glob[m.PELVIS]
+	# Clear of the thigh; a heavy one hangs steady beside the hip.
+	var w := pel.affine_inverse() * hand.origin
+	if type in ["mg", "atr"]:
+		w = Vector3(0.315, -0.045, -0.06 + clampf(w.z, -0.12, 0.12) * 0.4)
+	else:
+		w.x = maxf(w.x, 0.285)
+		w.z = clampf(w.z, -0.30, 0.16)
+	_wrist = _within(1, Transform3D(Basis(), pel * w)).origin
+	var fwd: Vector3 = -(body.z)
+	var arm: Vector3 = (_wrist - (m._glob[m.FA_R] as Transform3D).origin).normalized()
+	# The muzzle keeps ahead, nodding with the swing of the arm.
+	var nod := clampf(-arm.dot(fwd) * 0.35, -0.3, 0.25)
+	var dir := (fwd + Vector3.UP * (nod - 0.10)).normalized()
+	if type == "pistol":
+		dir = (fwd - Vector3.UP * 0.9).normalized()
+	elif type in ["mg", "atr"]:
+		dir = (fwd + Vector3.UP * (nod * 0.4 - 0.04)).normalized()
+	var b := Basis.looking_at(dir, Vector3.UP)
+	if type == "pistol":
+		var tp := Transform3D(b, Vector3.ZERO)
+		return Transform3D(b, _wrist - _grasp_plain(tp).origin)
+	var hf := fist(1, Vector3.ZERO, b.z, Vector3.DOWN, r)
+	return Transform3D(b, _wrist - hf.origin - b * at)
+
+
+## The right hand on the pistol grip, without giving way to the forearm.
+func _grasp_plain(t: Transform3D) -> Transform3D:
+	var rake: float = d.get("rake", 0.3)
+	return fist(1, t * (d["grip"] as Vector3), t.basis * Vector3(0.0, -cos(rake), sin(rake)), t.basis * Vector3(-0.30, 0.0, -1.0), 0.0165)
+
+
+## Acts whose captured hands say where the weapon is.
+func _from_act(want: String, p: Dictionary) -> Transform3D:
+	var rp: Vector3 = (m._glob[m.HA_R] as Transform3D) * Vector3(0.0, MID, 0.0)
+	var lp: Vector3 = (m._glob[m.HA_L] as Transform3D) * Vector3(0.0, MID, 0.0)
+	var along := Vector3(-0.12, -0.12, -1.0)
+	if want == "hands" and rp.distance_to(lp) > 0.12:
+		along = lp - rp
+	elif want == "port":
+		along = Vector3(-0.35, 1.0, -0.12)  # upright against his chest
+	elif want == "bait":
+		along = Vector3(-0.1, 1.0, -0.45)
+		rp = rp.lerp(lp, 0.3)
+	along = along.normalized()
+	var grip: Vector3 = d.get("grip", Vector3(0.0, -0.035, 0.03))
+	if want in ["blind"]:
+		# Laid over the edge without looking.
+		var level := Basis(Vector3.RIGHT, float(p.get("aim_pitch", 0.0)))
+		var mid := (rp + lp) * 0.5
+		var t := Transform3D(level * Basis(Vector3.UP, sin(m._t * 5.0) * 0.05), Vector3(mid.x + 0.55 * float(p.get("side", 0.0)), float(p.get("edge", mid.y)) / m._height_scale + 0.09, minf(mid.z, -0.25)))
+		return _shot_kick(t)
+	if want == "bait":
+		grip = Vector3(0.0, -0.01, -0.16)
+	var b := Basis.looking_at(along, Vector3.UP if absf(along.y) < 0.95 else Vector3.BACK)
+	return Transform3D(b, rp - b * grip)
+
+
+# ---------------------------------------------------------------- hands
+
+func _hands_on(dt: float, p: Dictionary) -> void:
+	var gun: Transform3D = m._gun_xf
+	var wound: String = p.get("wound", "")
+	var free: Array = [not m._ik_arms[0], not m._ik_arms[1]]
+	if TWO_HANDS.has(mode):
+		using[1] = true
+		using[0] = type != "pistol" or mode in ["reload", "prone_aim", "prone_carry"]
+		if wound == "arm_l" and mode not in ["aim", "rest_aim", "prone_aim", "reload"]:
+			using[0] = false
+		hands[1] = _grasp(1, gun)
+		hands[0] = _grasp(0, gun)
+		curl[1] = bend(0.0165)
+		var thick := 0.026
+		if String(d.get("id", "")) == "ppsh41":
+			thick = 0.074
+		elif String(d.get("hold", "")) == "post":
+			thick = 0.018
+		curl[0] = bend(thick)
+		thumb[1] = Vector3(0.45, 0.0, 1.05)
+		thumb[0] = Vector3(0.55, 0.0, 0.5 if thick > 0.02 else 1.0)
+		finger = 1.0 if mode in ["aim", "rest_aim", "prone_aim", "blind", "assault"] and (shot < 0.25 or _cheek > 0.8 or mode == "assault") else 0.0
+		if type == "pistol" and mode == "aim":
+			finger = 1.0
+		_work_bolt(gun)
+		if mode == "reload":
+			_reload(clampf(float(p.get("reload_t", 0.0)), 0.0, 1.0), gun)
+		# Hands an act wants for something else stay free.
+		if m._act_w > 0.0 or not (m._act_whole as Dictionary).is_empty():
+			for side in range(2):
+				if free[side]:
+					using[side] = false
+	elif mode in ["trail", "hip", "pistol_low"]:
+		# The hand carries; it only turns to lie along what it holds.
+		var cp := _carry_point()
+		var c: Vector3 = gun * (cp[0] as Vector3)
+		var h: Transform3D
+		if type == "pistol":
+			h = _grasp_plain(gun)
+			curl[1] = bend(0.0165)
+		else:
+			h = fist(1, c, gun.basis.z, Vector3.DOWN, cp[1])
+			curl[1] = bend(cp[1])
+		hands[1] = h
+		using[1] = true
+		thumb[1] = Vector3(0.4, 0.0, 1.0)
+	elif mode == "sling" and m._act_w < 0.05:
+		# Thumb hooked in the sling before the shoulder
+		var ch: Transform3D = m._glob[m.CHEST]
+		hands[1] = fist(1, ch * Vector3(0.135, 0.055, -0.150), ch.basis * Vector3(0.1, -1.0, 0.1), ch.basis * Vector3(-0.8, 0.0, 0.6), 0.006)
+		curl[1] = bend(0.008)
+		thumb[1] = Vector3(0.5, 0.0, 0.9)
+		using[1] = true
+	elif mode == "shoulder":
+		var z := -0.42 if type == "mg" else -0.62
+		var c2: Vector3 = gun * Vector3(0.0, 0.018, z)
+		hands[1] = fist(1, c2, gun.basis.z, gun.basis * Vector3(-0.6, 0.8, 0.0), 0.024 if type == "mg" else 0.014)
+		hands[1] = _ease_wrist(1, hands[1], c2, gun.basis.z, 1.0)
+		curl[1] = bend(0.022)
+		thumb[1] = Vector3(0.4, 0.0, 0.9)
+		using[1] = true
+	elif String(m._gun_mode) in ["hands", "port", "bait"]:
+		hands[1] = _grasp(1, gun)
+		hands[0] = _grasp(0, gun)
+		using = [mode != "bait", mode != "bait"]
+		if String(m._gun_mode) == "bait":
+			using = [false, false]
+		curl = [bend(0.026), bend(0.0165)]
+		thumb = [Vector3(0.5, 0.0, 0.6), Vector3(0.45, 0.0, 1.0)]
+	if p.get("officer", false) and m._signal_t >= 0.0:
+		using[0] = false
+	if mode in ["trail", "hip", "sling", "shoulder", "pistol_low"]:
+		m._ik_arms = [false, using[1]]
+	else:
+		m._ik_arms = [using[0], using[1]]
+
+
+## Bolt-action: lift, back, forward, down. Moves the bolt itself and the hand on it.
+func _work_bolt(gun: Transform3D) -> void:
+	_bolt_up = 0.0
+	_bolt_open = 0.0
+	if not bool(d.get("bolt_action", false)):
+		_bolt_open = clampf(1.0 - shot / 0.09, 0.0, 1.0) if type != "pistol" else clampf(1.0 - shot / 0.13, 0.0, 1.0)
+		return
+	var b: float = m._bolt
+	if b < 0.0 or mode == "reload":
+		return
+	_bolt_up = smoothstep(0.20, 0.32, b) * (1.0 - smoothstep(0.70, 0.80, b))
+	_bolt_open = smoothstep(0.32, 0.48, b) * (1.0 - smoothstep(0.52, 0.70, b))
+	var on := smoothstep(0.02, 0.20, b) * (1.0 - smoothstep(0.80, 0.98, b))
+	hands[1] = (hands[1] as Transform3D).interpolate_with(_on_bolt(gun), on)
+	curl[1] = (curl[1] as Vector2).lerp(Vector2(0.75, 0.85), on)
+	if b > 0.46 and b < 0.60 and _case_t <= 0.0 and shot < 1.6:
+		_eject(gun, 1.0)
+
+
+func _handle() -> Vector3:
+	var h: Vector3 = d.get("bolt", Vector3(0.05, 0.0, 0.0))
+	var c := Vector3(0.0, 0.023, h.z)
+	return c + Basis(Vector3.BACK, 1.15 * _bolt_up) * (h - c) + Vector3(0.0, 0.0, float(d.get("pull", 0.09)) * _bolt_open)
+
+
+## The right hand on the bolt handle: it lies between thumb and curled fingers.
+func _on_bolt(gun: Transform3D) -> Transform3D:
+	var at := gun * _handle()
+	var b := gun.basis
+	var y := -(b * Vector3(-0.35, 0.10 + 0.25 * _bolt_up, -1.0)).normalized()
+	var x := (b * Vector3(0.65, 0.75, 0.0)).normalized()
+	x = (x - y * x.dot(y)).normalized()
+	var hb := Basis(x, y, x.cross(y))
+	return Transform3D(hb, at - hb * Vector3(-0.030, -0.112, -0.012))
+
+
+# ---------------------------------------------------------------- reloading
+
+## A hand cannot go farther than its arm is long.
+func _within(side: int, h: Transform3D) -> Transform3D:
+	var sh: Vector3 = (m._glob[m.UA_L if side == 0 else m.UA_R] as Transform3D).origin
+	h.origin = sh + (h.origin - sh).limit_length(REACH)
+	return h
+
+
+func _seg(t: float, a: float, b: float) -> float:
+	return smoothstep(a, b, t)
+
+
+func _pouch(side: int) -> Transform3D:
+	var pel: Transform3D = m._glob[m.PELVIS]
+	var sx := -1.0 if side == 0 else 1.0
+	if m._last_pose in ["prone", "crawl"]:
+		# lying down he keeps the ammunition beside him
+		var sh: Vector3 = (m._glob[m.UA_L if side == 0 else m.UA_R] as Transform3D).origin
+		return cup(side, Vector3(sh.x + sx * 0.10, 0.05, sh.z - 0.16), Vector3.DOWN, Vector3(0.0, 0.0, -1.0))
+	var at := pel * Vector3(sx * 0.105, 0.135, -0.165)
+	return cup(side, at, pel.basis * Vector3(0.0, 0.15, 1.0), pel.basis * Vector3(-sx * 0.55, -0.8, 0.0))
+
+
+## The left hand on the magazine in the weapon, as it takes it out.
+func _on_mag(gun: Transform3D) -> Transform3D:
+	var b := gun.basis
+	var at: Vector3 = gun * (d.get("mag", Vector3(0.0, -0.1, -0.1)) as Vector3)
+	match String(d.get("id", "")):
+		"ppsh41":
+			return cup(0, gun * Vector3(-0.010, -0.168, -0.132), b * Vector3(0.18, 1.0, 0.0), b * Vector3(1.0, 0.0, -0.4))
+		"dp28":
+			return cup(0, gun * Vector3(-0.095, 0.082, -0.125), b * Vector3(0.35, -1.0, 0.0), b * Vector3(1.0, 0.25, -0.2))
+		"mg34":
+			return cup(0, gun * Vector3(-0.138, 0.0, -0.105), b * Vector3(1.0, 0.2, 0.0), b * Vector3(0.0, 0.3, -1.0))
+		"p08", "tt33":
+			return cup(0, gun * Vector3(0.0, -0.100, 0.035), b * Vector3(0.0, 1.0, 0.0), b * Vector3(1.0, 0.0, -0.5))
+	return fist(0, at, b * Vector3.DOWN, b * Vector3(0.35, 0.0, -1.0), 0.015)
+
+
+func _reload(t: float, gun: Transform3D) -> void:
+	var b := gun.basis
+	if type == "rifle" and String(d.get("id", "")) != "svt40" or type == "atr":
+		# Bolt open, a clip from the pouch, pressed down with the thumb, bolt home.
+		var single: bool = type == "atr"
+		_bolt_up = _seg(t, 0.06, 0.10) * (1.0 - _seg(t, 0.86, 0.90))
+		_bolt_open = _seg(t, 0.10, 0.16) * (1.0 - _seg(t, 0.78, 0.86))
+		var grip: Transform3D = hands[1]
+		var bolt := _on_bolt(gun)
+		var pouch := _pouch(1)
+		var over: Vector3 = d.get("mag", Vector3(0.0, 0.045, -0.06))
+		var press := _seg(t, 0.58, 0.72)
+		var clip_at := gun * (over + Vector3(0.0, 0.030 * (1.0 - press) + 0.10 * (1.0 - _seg(t, 0.44, 0.55)), 0.0))
+		var top_b := Basis(b * Vector3(1.0, 0.0, 0.0), b * Vector3(0.0, 0.75, 0.66), b * Vector3(0.0, -0.66, 0.75)).orthonormalized()
+		var top := Transform3D(top_b, clip_at - top_b * Vector3(-0.030, -0.115, -0.022))
+		var h := grip
+		h = h.interpolate_with(bolt, _seg(t, 0.0, 0.06))
+		h = h.interpolate_with(pouch, _seg(t, 0.17, 0.28))
+		h = h.interpolate_with(top, _seg(t, 0.34, 0.48))
+		h = h.interpolate_with(bolt, _seg(t, 0.73, 0.79))
+		h = h.interpolate_with(grip, _seg(t, 0.91, 1.0))
+		hands[1] = h
+		var closed := _seg(t, 0.28, 0.33) * (1.0 - _seg(t, 0.72, 0.76))
+		curl[1] = Vector2(0.85, 0.95)
+		_show_load("round" if single else "clip", t > 0.29 and t < 0.74, h * Transform3D(Basis(), Vector3(-0.030, -0.115, -0.022)).origin, b, press, closed)
+		if t < 0.18:
+			_bolt_case(gun, t)
+		_foley(t, 0.58)
+		return
+	# A box, drum, pan or belt: the left hand takes the empty one out and brings a full one.
+	var mg: bool = type == "mg"
+	var a0 := 0.05
+	var seat := _on_mag(gun)
+	var out_way := b * (Vector3(-0.14, 0.10, 0.0) if mg else Vector3(-0.03, -0.17, 0.03))
+	if String(d.get("id", "")) == "dp28":
+		out_way = b * Vector3(-0.10, 0.12, 0.05)
+	var outm := Transform3D(seat.basis, seat.origin + out_way)
+	var pouch_l := _pouch(0)
+	var left: Transform3D = hands[0]
+	var hl := left
+	hl = hl.interpolate_with(seat, _seg(t, 0.0, 0.10))
+	hl = hl.interpolate_with(outm, _seg(t, 0.13, 0.22))
+	hl = hl.interpolate_with(pouch_l, _seg(t, 0.24, 0.40))
+	hl = hl.interpolate_with(outm, _seg(t, 0.46, 0.60))
+	hl = hl.interpolate_with(seat, _seg(t, 0.61, 0.70))
+	hl = hl.interpolate_with(left, _seg(t, 0.74, 0.84))
+	hl = _within(0, hl)
+	hands[0] = hl
+	curl[0] = bend(0.016) if type != "mg" and String(d.get("id", "")) != "ppsh41" else bend(0.06)
+	var held: bool = t > 0.12 and t < 0.71
+	if _mis.has("Mag"):
+		var mi: MeshInstance3D = _mis["Mag"]
+		var home := Transform3D(Basis(), d["parts"]["Mag"][1])
+		if held:
+			var rel := seat.affine_inverse() * (gun * home)
+			mi.transform = gun.affine_inverse() * (hl * rel)
+			mi.visible = t < 0.34 or t > 0.42  # away in the pouch, then the new one
+		else:
+			mi.transform = home
+			mi.visible = true
+	_foley(t, 0.70)
+	# and the right hand cocks it
+	var cock := _seg(t, 0.82, 0.87) * (1.0 - _seg(t, 0.95, 1.0))
+	if type != "pistol":
+		_bolt_open = _seg(t, 0.87, 0.90) * (1.0 - _seg(t, 0.92, 0.95))
+		if String(d.get("id", "")) != "mp40":
+			hands[1] = (hands[1] as Transform3D).interpolate_with(_on_bolt(gun), cock)
+		else:
+			# its handle is on the left, for the left hand
+			var at := gun * (_handle() + Vector3(-0.004, 0.0, 0.0))
+			var hold := fist(0, at, b * Vector3(-0.2, -1.0, 0.0), b * Vector3(0.5, 0.0, -0.9), 0.006)
+			hands[0] = (hands[0] as Transform3D).interpolate_with(hold, cock)
+	else:
+		_bolt_open = 1.0 - _seg(t, 0.84, 0.88)
+
+
+func _bolt_case(gun: Transform3D, t: float) -> void:
+	if t > 0.14 and _case_t <= 0.0:
+		_eject(gun, 1.0)
+
+
+var _foley_done := -1.0
+func _foley(t: float, at: float) -> void:
+	if t < 0.1:
+		_foley_done = -1.0
+	if t >= at and _foley_done < 0.0:
+		_foley_done = 1.0
+		if m.sound != null and m.lod < 2:
+			m.sound.foley("reload", m.global_position + Vector3(0, 1.2 * m._height_scale, 0), -11.0)
+
+
+static var _clip_mesh: ArrayMesh
+static var _round_mesh: ArrayMesh
+static var _case_mesh: ArrayMesh
+
+
+static func _ammo() -> void:
+	if _clip_mesh != null:
+		return
+	var brass := Color(0.72, 0.53, 0.22)
+	var lead := Color(0.55, 0.36, 0.24)
+	for kind in range(3):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n: int = [5, 1, 1][kind]
+		var k: float = [1.0, 1.7, 1.0][kind]
+		for i in range(n):
+			var y := -0.011 * i * k
+			_rod(st, Vector3(0.0, y, 0.026 * k), Vector3(0.0, y, -0.026 * k), 0.0056 * k, 0.0050 * k, brass)
+			if kind < 2:
+				_rod(st, Vector3(0.0, y, -0.026 * k), Vector3(0.0, y, -0.052 * k), 0.0040 * k, 0.0010, lead)
+		if kind == 0:
+			_rod(st, Vector3(0.0, 0.007, 0.028), Vector3(0.0, -0.051, 0.028), 0.0065, 0.0065, Color(0.3, 0.3, 0.31))
+		var mt := StandardMaterial3D.new()
+		mt.vertex_color_use_as_albedo = true
+		mt.vertex_color_is_srgb = true
+		mt.metallic = 0.6
+		mt.roughness = 0.35
+		mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+		st.set_material(mt)
+		var out := st.commit()
+		if kind == 0:
+			_clip_mesh = out
+		elif kind == 1:
+			_round_mesh = out
+		else:
+			_case_mesh = out
+
+
+static func _rod(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, c: Color) -> void:
+	var ax := (b - a).normalized()
+	var u := ax.cross(Vector3.RIGHT if absf(ax.x) < 0.9 else Vector3.UP).normalized()
+	var w := ax.cross(u)
+	for i in range(6):
+		var a0 := TAU * i / 6.0
+		var a1 := TAU * (i + 1) / 6.0
+		var d0 := u * cos(a0) + w * sin(a0)
+		var d1 := u * cos(a1) + w * sin(a1)
+		for v in [[a + d0 * r0, d0], [b + d0 * r1, d0], [b + d1 * r1, d1], [a + d0 * r0, d0], [b + d1 * r1, d1], [a + d1 * r0, d1]]:
+			st.set_color(c)
+			st.set_normal(v[1])
+			st.add_vertex(v[0])
+
+
+func _show_load(kind: String, on: bool, at: Vector3, b: Basis, press: float, _closed: float) -> void:
+	if m._headless or m.lod > 0:
+		on = false
+	if _load == null:
+		if not on:
+			return
+		_ammo()
+		_load = MeshInstance3D.new()
+		_load.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.add_child(_load)
+	_load.visible = on
+	if on:
+		_load.mesh = _clip_mesh if kind == "clip" else _round_mesh
+		_load.transform = Transform3D(b, at - b * Vector3(0.0, 0.045 * press, 0.0))
+
+
+## A spent case jumps out to the right and falls.
+func _eject(gun: Transform3D, k: float) -> void:
+	_case_t = 0.9
+	if m._headless or m.lod > 0 or not m.is_inside_tree():
+		return
+	_ammo()
+	if _case == null:
+		_case = MeshInstance3D.new()
+		_case.mesh = _case_mesh
+		_case.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_case.top_level = true
+		m.add_child(_case)
+	_case.visible = true
+	var w: Transform3D = m.global_transform * gun
+	_case.global_transform = Transform3D(w.basis, w * Vector3(0.020, 0.035, -0.05))
+	var bw := w.basis.orthonormalized()
+	_case_v = (bw * Vector3(1.5, 1.6, 0.35)) * k * m._height_scale
+
+
+# ---------------------------------------------------------------- the shot
+
+func on_fire() -> void:
+	shot = 0.0
+	_shots += 1
+	if type in ["smg", "mg", "pistol"] or String(d.get("id", "")) == "svt40":
+		if _case_t <= 0.45:
+			_eject(m._gun_xf, 1.2)
+
+
+## 0..1..0 over a shot: a hard start, then giving way.
+func _blow() -> float:
+	if shot > 0.75:
+		return 0.0
+	return smoothstep(0.0, 0.035, shot) * exp(-maxf(0.0, shot - 0.035) * 7.5)
+
+
+func _shot_kick(t: Transform3D) -> Transform3D:
+	var k := _blow()
+	if k <= 0.004 and shot > 1.0:
+		return t
+	var back := 0.050
+	var rise := 0.115
+	match type:
+		"atr":
+			back = 0.085
+			rise = 0.075
+		"mg":
+			back = 0.016
+			rise = 0.012
+		"smg":
+			back = 0.018
+			rise = 0.028
+		"pistol":
+			back = 0.040
+			rise = 0.30
+	rise *= lerpf(1.35, 0.85, _skill)
+	if mode in ["prone_aim", "rest_aim"]:
+		rise *= 0.5
+	if type in ["rifle"]:
+		# After the blow the muzzle sinks a little below the target before he takes aim again.
+		rise = rise * k - 0.030 * smoothstep(0.18, 0.40, shot) * (1.0 - smoothstep(0.55, 0.95, shot))
+	else:
+		rise *= k
+	t.origin += t.basis * Vector3(0.0, 0.006 * k, back * k)
+	t.basis = t.basis * Basis.from_euler(Vector3(rise, -0.012 * k * sin(_shots * 2.1), 0.02 * k))
+	if m._bolt > 0.0 and bool(d.get("bolt_action", false)) and mode == "aim":
+		var w := smoothstep(0.0, 0.2, m._bolt) * (1.0 - smoothstep(0.8, 1.0, m._bolt))
+		t.basis = t.basis * Basis.from_euler(Vector3(-0.07 * w, 0.02 * w, -0.10 * w))
+		t.origin += Vector3(0.01, -0.045 * w, 0.0)
+	return t
+
+
+## The shoulder takes the blow and the trunk gives with it.
+func _kick_body(_dt: float) -> void:
+	var k := _blow()
+	if k < 0.01 or not String(m._gun_mode) in ["aim", "prone_aim"]:
+		return
+	var much: float = {"rifle": 1.0, "atr": 1.7, "smg": 0.30, "mg": 0.25, "pistol": 0.35}.get(type, 0.5)
+	if m._gun_mode == "prone_aim":
+		much *= 0.45
+	m._q[m.CHEST] = (m._q[m.CHEST] as Quaternion) * Quaternion.from_euler(Vector3(0.050 * k * much, -0.075 * k * much, 0.0))
+	m._q[m.SPINE] = (m._q[m.SPINE] as Quaternion) * Quaternion.from_euler(Vector3(0.035 * k * much, -0.030 * k * much, 0.0))
+	m._fk(m.SPINE, m.NMAIN)
+
+
+## Something close in front of the muzzle, told by the soldier: he draws the weapon in.
+func _wall(dt: float, p: Dictionary) -> void:
+	_pull = lerpf(_pull, float(p.get("wall", 0.0)), 1.0 - exp(-dt * 8.0))
+
+
+# ---------------------------------------------------------------- moving parts
+
+func _parts(dt: float, _p: Dictionary, vis: bool) -> void:
+	if _case != null and _case.visible:
+		_case_t -= dt
+		_case_v.y -= 9.8 * m._height_scale * dt
+		_case.global_position += _case_v * dt
+		_case.rotate_object_local(Vector3.RIGHT, 14.0 * dt)
+		if _case_t <= 0.0:
+			_case.visible = false
+	elif _case_t > 0.0:
+		_case_t -= dt
+	if mode != "reload" and _load != null:
+		_load.visible = false
+	var cast := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.lod == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if m.gun_mi.cast_shadow != cast:
+		m.gun_mi.cast_shadow = cast
+	var parts: Dictionary = d.get("parts", {})
+	if parts.is_empty():
+		return
+	# Close up the parts are separate; from afar the weapon is one mesh.
+	var split: bool = vis and (m.lod == 0 or _mis.has("Bipod"))
+	if split != _split:
+		_split = split
+		m.gun_mi.mesh = parts["Body"] if split else parts["all"]
+	for k in _mis:
+		if not split:
+			_mis[k].visible = false
+	if not split:
+		return
+	if _mis.has("Bolt"):
+		var o: Vector3 = parts["Bolt"][1]
+		var up := 1.15 * _bolt_up
+		var piv := Vector3(0.0, 0.023, 0.0)
+		var r := Basis(Vector3.BACK, up)
+		_mis["Bolt"].transform = Transform3D(r, piv - r * piv + r * o + Vector3(0.0, 0.0, float(d.get("pull", 0.09)) * _bolt_open))
+		_mis["Bolt"].visible = true
+	if _mis.has("Mag") and mode != "reload":
+		_mis["Mag"].transform = Transform3D(Basis(), parts["Mag"][1])
+		_mis["Mag"].visible = true
+	if _mis.has("Bipod"):
+		var down: bool = mode == "prone_aim" or (mode == "reload" and m._last_pose == "prone")
+		_mis["Bipod"].transform = Transform3D(Basis(Vector3.RIGHT, 0.0 if down else -1.50), parts["Bipod"][1])
+		_mis["Bipod"].visible = true
+
+
+# ---------------------------------------------------------------- arms and fingers
+
+## Solves the arms onto the hands. w: how much of it, per side (an act may keep part of its own).
+func arms(w: Array) -> void:
+	for side in range(2):
+		if not m._ik_arms[side] or float(w[side]) < 0.02:
+			continue
+		var ua: int = m.UA_L if side == 0 else m.UA_R
+		var free := [m._q[ua], m._q[ua + 1], m._q[ua + 2]]
+		var own: bool = using[side]
+		var end: Vector3 = (hands[side] as Transform3D).origin if own else m._hand_tgt[side]
+		var sh: Vector3 = (m._glob[ua] as Transform3D).origin
+		var res: Array = m._two_bone(sh, end, m.UPPER_ARM, m.FOREARM, pole(side), false)
+		m._set_ik(ua, ua + 1, ua + 2, res[0], res[1], false)
+		if own:
+			var fb := (m._glob[ua + 1] as Transform3D).basis.orthonormalized()
+			m._q[ua + 2] = Quaternion((fb.transposed() * (hands[side] as Transform3D).basis).orthonormalized())
+			m._glob[ua + 2] = Transform3D((hands[side] as Transform3D).basis, res[1])
+		if float(w[side]) < 0.98:
+			for i in range(3):
+				m._q[ua + i] = (free[i] as Quaternion).slerp(m._q[ua + i], w[side])
+			m._fk(ua, ua + 3)
+
+
+func fingers(dt: float) -> void:
+	var k := 1.0 - exp(-dt * 16.0)
+	for side in range(2):
+		var sx := -1.0 if side == 0 else 1.0
+		var base: int = BodyMesh.FINGER_BASE[side]
+		var own: bool = using[side]
+		var g: float = m._grip[side]
+		for f in range(5):
+			var a := Vector3.ZERO
+			var b := Vector3.ZERO
+			if f == 0:
+				var t: Vector3 = thumb[side] if own else Vector3(0.15, 0.0, 0.45 * g)
+				a = Vector3(t.x, 0.0, -sx * t.z)
+				b = Vector3(0.0, 0.0, -sx * t.z * 0.6)
+			else:
+				var c: Vector2 = curl[side] if own else Vector2(0.75 * g, 0.85 * g) * (0.85 + 0.08 * f)
+				if own and f == 1 and side == 1 and mode not in ["trail", "hip", "sling", "shoulder"]:
+					c = Vector2(0.35, 0.30).lerp(Vector2(0.62, 1.05), finger)
+				a = Vector3((f - 2.5) * -0.03, 0.0, -sx * c.x)
+				b = Vector3(0.0, 0.0, -sx * c.y)
+			var i := base + f * 2
+			m._q[i] = (m._q[i] as Quaternion).slerp(Quaternion.from_euler(a), k)
+			m._q[i + 1] = (m._q[i + 1] as Quaternion).slerp(Quaternion.from_euler(b), k)

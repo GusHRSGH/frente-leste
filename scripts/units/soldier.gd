@@ -80,6 +80,8 @@ var _peek_t := 0.0         # since he started to come up or out
 var _peek_shots := 0
 var _lean_v := 0.0
 var _body_h_v := 0.0
+var _alert_until := -10.0  # weapon at the ready until then
+var _wall_pull := 0.0
 var _engaged_until := -10.0  # weapon ready at the corner until then
 var peek_rest := 0.0       # stays hidden this long before the next look
 var _body_h := 1.26        # how tall he is right now; follows the posture smoothly
@@ -962,6 +964,9 @@ func _physics_process(delta: float) -> void:
 		# Staggered AI time-slicing per soldier instance to prevent synchronized CPU spikes
 		think_timer = 0.42 + float(get_instance_id() % 7) * 0.025
 		_think(now)
+		if _nearest_dist(battle.threat_positions(team)) < 110.0:
+			_alert_until = now + 5.0
+		_wall_pull = _muzzle_blocked()
 	_move(delta)
 	_snap_to_ground()
 	_update_rescue(delta)
@@ -1688,6 +1693,7 @@ func _choose_target(threats: Array) -> void:
 				target = tk
 			_lean_choice = Vector3.ZERO
 			_stand_choice = false
+			_heavy_spot(tk.global_position, func(from: Vector3) -> bool: return _own_cover_clear(from, _atr_aim(tk)))
 			suppress_pos = null
 			return
 		# No tank: the big rifle takes the odd shot at men close by, but keeps half its
@@ -1727,8 +1733,8 @@ func _choose_target(threats: Array) -> void:
 		best = _tank_slit_target()
 	if best != target:
 		# Already up with the rifle on his shoulder, swinging to the next man is quicker.
-		aim_timer = maxf(aim_timer, 0.3) if peeking() else float(weapon.get("aim", 0.5)) * (1.2 - experience * 0.5)
 		target = best
+		aim_timer = maxf(aim_timer, 0.3) if peeking() else float(weapon.get("aim", 0.5)) * (1.2 - experience * 0.5) * (0.6 if _from_hip() else 1.0)
 	_lean_choice = best_lean
 	_stand_choice = best_stand
 	_peek_choice_h = best_h
@@ -1753,6 +1759,8 @@ func _choose_target(threats: Array) -> void:
 func _can_hit(e) -> bool:
 	_lean_choice = Vector3.ZERO
 	_stand_choice = false
+	if _needs_support() and not is_moving():
+		return _heavy_spot(e.global_position, func(from: Vector3) -> bool: return _sees_part(from, e))
 	# Judge from where the rifle rests between shots. While he is up peeking he sees over his
 	# cover, but he will be down again for the next shot and would fire into it.
 	var eye := _rest_muzzle()
@@ -1773,6 +1781,37 @@ func _can_hit(e) -> bool:
 	var perp := dir.normalized().cross(Vector3.UP)
 	for off in [perp * 0.6, -perp * 0.6, perp * 0.95, -perp * 0.95]:
 		if battle.grid.is_walkable_world(global_position + off) and _sees_part(eye + off, e):
+			_lean_choice = off
+			return true
+	return false
+
+
+## Machine guns and anti-tank rifles only fire resting on something.
+func _needs_support() -> bool:
+	return String(weapon.get("type", "")) in ["mg", "atr"]
+
+
+## Down on its bipod, or its bipod on the edge of what he hides behind.
+func _supported() -> bool:
+	return (posture == Posture.PRONE and _body_h < 0.55) or (peeking() and peek_stand and _cover_top > 0.0)
+
+
+## Where a heavy weapon can be laid with a line of fire: over his cover, lying down, or lying
+## beside the corner.
+func _heavy_spot(at: Vector3, clear: Callable) -> bool:
+	var low := _cover_top + 0.07 + MUZZLE_DROP
+	if _cover_top > 0.0 and low <= POSTURE_HEIGHT[Posture.STAND] and clear.call(_muzzle_h(low)):
+		_stand_choice = true
+		_peek_choice_h = low
+		return true
+	var from := _muzzle_h(POSTURE_HEIGHT[Posture.PRONE])
+	if clear.call(from):
+		return true
+	var dir := at - global_position
+	dir.y = 0.0
+	var perp := dir.normalized().cross(Vector3.UP)
+	for off in [perp * 0.6, -perp * 0.6, perp * 0.95, -perp * 0.95]:
+		if battle.grid.is_walkable_world(global_position + off) and clear.call(from + off):
 			_lean_choice = off
 			return true
 	return false
@@ -1805,6 +1844,8 @@ func _can_suppress(p: Vector3) -> bool:
 	_lean_choice = Vector3.ZERO
 	_stand_choice = false
 	var at := p + Vector3(0.0, 0.7, 0.0)
+	if _needs_support() and not is_moving():
+		return _heavy_spot(p, func(from: Vector3) -> bool: return _own_cover_clear(from, at))
 	var rest := _rest_muzzle()
 	if _own_cover_clear(rest, at):
 		return true
@@ -2100,14 +2141,14 @@ func _update_posture() -> void:
 		want = Posture.CROUCH if cp != null and suppression < 90.0 else Posture.PRONE
 	elif tank_hunt != null and hunt_crawl and is_moving():
 		want = Posture.PRONE
+	elif _needs_support() and not is_moving() and (target != null or suppress_pos != null) and not _stand_choice:
+		want = Posture.PRONE  # down behind the bipod
 	elif forced_posture >= 0:
 		want = forced_posture
 	elif battle.sim_time < halt_until and not is_moving():
 		want = Posture.CROUCH
 	elif is_moving():
 		want = Posture.CROUCH if (suppression > 30.0 or move_mode == "tactical") else Posture.STAND
-	elif is_atr() and target != null:
-		want = Posture.PRONE  # down behind the bipod
 	elif _feeds_mg() != null:
 		want = Posture.PRONE
 	elif current_cover() != null:
@@ -2177,6 +2218,9 @@ func _combat(delta: float, now: float) -> void:
 				_begin_blind(aim_at)
 			return
 		_begin_peek()
+		return
+	if _needs_support() and not _supported():
+		aim_timer = maxf(aim_timer, 0.45)  # getting it down on something first
 		return
 	if aim_timer > 0.0:
 		aim_timer -= delta
@@ -2450,17 +2494,57 @@ func _fire_atr(origin: Vector3, aim_at: Vector3, spread_deg: float) -> void:
 	battle.report_heard(1 - team, self)
 
 
+## Out of breath: 0 while he has half his wind left, 1 when he is spent.
+func _tired() -> float:
+	return clampf((0.5 - stamina) * 2.0, 0.0, 1.0)
+
+
+## A man with a submachine gun surprised close by does not take time to aim.
+func _from_hip() -> bool:
+	return String(weapon.get("type", "")) == "smg" and target != null and is_instance_valid(target) and not peeking() \
+		and posture != Posture.PRONE and not target.has_method("is_tank") and target.global_position.distance_to(global_position) < 9.0
+
+
+## Enemy about: seen lately, or shot at.
+func _alert() -> bool:
+	return battle.sim_time < _alert_until or suppression > 8.0
+
+
+## What is right before his muzzle: 1 = a wall at arm's length or a comrade in the line.
+func _muzzle_blocked() -> float:
+	if posture == Posture.PRONE or peeking() or not is_inside_tree():
+		return 0.0
+	var from := global_position + Vector3(0.0, maxf(_body_h * 0.72, 0.4), 0.0)
+	var out := 0.0
+	var q := PhysicsRayQueryParameters3D.create(from, from + facing * 0.85, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		out = clampf((0.85 - from.distance_to(hit["position"])) / 0.35, 0.0, 1.0)
+	if out < 0.8 and target == null:
+		for f in battle.squad_members(team, squad_id):
+			if f == self or f.posture == Posture.PRONE:
+				continue
+			var to: Vector3 = f.global_position - global_position
+			to.y = 0.0
+			if to.length() < 1.5 and to.length() > 0.05 and to.normalized().dot(facing) > 0.86:
+				return 0.8
+	return out
+
+
 func _spread() -> float:
 	var s := float(weapon["spread"])
 	s *= POSTURE_ACCURACY[posture]
 	if peeking() and peek_stand and _cover_top > 0.0:
-		s *= 0.75  # the weapon rests on the cover
+		s *= 0.65  # the weapon rests on the cover
 	s *= 1.0 + suppression / 35.0
 	s *= 1.35 - experience * 0.5
 	if is_moving():
 		s *= 2.5
 	if wounded:
 		s *= 1.5
+	s *= 1.0 + 0.5 * _tired()
+	if _from_hip():
+		s *= 1.35
 	if target != null and is_instance_valid(target) and target.is_moving():
 		s *= 1.4
 	return s
@@ -2704,6 +2788,17 @@ func _model_pose() -> Dictionary:
 		p["gun"] = "low"
 	if lean.length() > 0.05 and peeking():
 		p["corner"] = clampf(lean.length() / 0.5, 0.0, 1.0) * signf(lean.dot(facing.cross(Vector3.UP)))
+	p["skill"] = experience
+	p["tired"] = _tired()
+	p["alert"] = _alert()
+	if p["gun"] == "aim":
+		if peeking() and peek_stand and _cover_top > 0.0 and lean.length() < 0.1:
+			p["rest"] = _cover_top
+		# Butt in the shoulder and looking over it until he is about to shoot.
+		p["cheek"] = aim_timer < 0.55 or peeking() or posture == Posture.PRONE
+		p["hip"] = _from_hip()
+	if _wall_pull > 0.0:
+		p["wall"] = _wall_pull
 	if reload_timer > 0.0:
 		p["reload_t"] = clampf(1.0 - reload_timer / maxf(float(weapon["reload"]), 0.1), 0.0, 1.0)
 	if String(weapon.get("type", "")) in ["mg", "atr"] and posture == Posture.PRONE and not moving:

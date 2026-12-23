@@ -1,8 +1,8 @@
 # Como o soldado segura a arma
 
-Pedido (23/dez/2026): "melhorar a maneira como os personagens seguram as armas". Estado: decidido, ainda não construído.
+Pedido (23/dez/2026): "melhorar a maneira como os personagens seguram as armas". Estado: **construído** (dez/2026). Falta o usuário jogar e avaliar.
 
-## O que está errado hoje (fotografado e medido, 8 armas × 5 poses)
+## O que estava errado antes (fotografado e medido, 8 armas × 5 poses)
 
 - **A mão não fecha.** Nos 9 modelos de soldado (e nos LOD1) nenhum vértice está preso aos ossos dos dedos: `_fingers` gira os ossos e nada se mexe. Nos dois `su_crew` nem a mão tem vértice dominante no osso dela.
 - O punho, e não a palma, é levado ao ponto de pegada: a palma fica a 8 cm dele.
@@ -34,7 +34,37 @@ Pedido (23/dez/2026): "melhorar a maneira como os personagens seguram as armas".
 | Uniforme soviético | Arrumar a axila junto |
 | Entrega | Tudo de uma vez, no fim |
 
-## Ordem de construção
+## Como funciona
+
+- **`scripts/units/weapon_hold.gd`** (um por `SoldierModel`, em `model.hold`) decide tudo sobre a arma. Roda depois do corpo posado e antes de resolver os braços:
+  1. `choose()` transforma o pedido do soldado (`aim`, `carry`, `low`…) na pegada: `port` (diagonal), `lowready`, `belly`, `sling`, `trail` (uma mão), `ready` (alerta), `aim`, `rest_aim`, `assault` (quadril), `prone_aim`, `prone_carry`, `reload`, `shoulder` e `hip` (MG), `pistol_low`, `holster`.
+  2. `target()` põe a arma no corpo; `_sight()` dobra pescoço e cabeça até o olho direito cair em `eye`, e a arma cede até 9 cm para encontrá-lo.
+  3. `_grasp()` calcula a mão inteira (posição e giro): `fist` fecha em volta de um eixo, `cup` apoia a palma. O punho sai disso; a palma é que toca a arma.
+  4. `_reload()`, `_work_bolt()`, `_shot_kick()`, `_eject()`: recarga, ferrolho, coice e cápsula. As peças móveis são `Bolt`, `Mag` e `Bipod` do glb.
+- **Pontos de cada arma:** `WeaponMesh.HOLD`. Arma nova precisa de uma linha ali.
+- **O que o soldado manda** (`_model_pose`): `alert`, `cheek`, `rest` (altura da borda), `hip`, `wall` (0–1, cano recolhido), `tired`, `skill`.
+- **Regras de jogo** (`soldier.gd`): `_needs_support()` (MG e fuzil anticarro) só dispara com `_supported()`: deitado, ou espiando por cima de cobertura baixa. `_heavy_spot()` acha de onde dá. Apoiado na borda, a dispersão cai 35%. Submetralhadora a menos de 9 m atira do quadril: 40% mais rápido para mirar, 35% mais dispersão. Cansaço soma até 50% de dispersão.
+- **Desempenho:** 60 homens no `village300`: cerca de 48 fps, contra 51 antes (ruído de ±4).
+- **De longe (LOD 1 e 2)** a arma volta a ser uma malha só e os dedos guardam a última pegada; o pente e a cápsula só existem de perto.
+
+## Medido depois (10 armas, 7 poses)
+
+| | Antes | Depois |
+|---|---|---|
+| Palma direita ao punho | 8 cm | menos de 0,5 cm |
+| Mão esquerda ao ponto de apoio | 12–17 cm | menos de 0,5 cm |
+| Olho à linha de mira | 17 cm ao lado, 14 acima | menos de 1 cm (deitado com Mosin e MP40, até 2,3 cm) |
+
+## Fraco ou de fora
+
+- A mão no ferrolho passa em frente ao rosto quando ele não tira a arma do ombro.
+- Ferimento no braço direito aparece só na mira tremida; não troca a arma de mão.
+- IA contra IA no `village300` continua pendendo para os soviéticos (5×1 em 6 partidas decididas de 8; antes desta mudança, 5×0): quem decide são os tanques.
+- Cenário "flanqueado" do Modo Dev ficou mais duro: ~17% de sobreviventes (6 homens contra 9 com MG).
+- Metralhadora em janela usa a mesma regra da cobertura baixa; não há bipé no parapeito com pose própria.
+- Medição por folha de fotos e números; o jogo com mouse e teclado ainda não foi testado por pessoa.
+
+## Ordem em que foi construído
 
 1. Mãos novas com dedos presos aos ossos, nos 9 corpos; axila do uniforme soviético.
 2. Armas no Blender (ficha em `docs/modelos/` antes de cada uma), com pontos marcados: punho, mão de apoio, coronha, mira, ferrolho, carregador, bipé.
@@ -44,3 +74,16 @@ Pedido (23/dez/2026): "melhorar a maneira como os personagens seguram as armas".
 6. Tiro, ferrolho e recarga de cada arma.
 7. Estado do soldado na arma.
 8. Medir de novo (alvo: palma a até 2 cm, olho a até 2 cm da mira), notas de cover, batalhas, desempenho.
+
+## Notas de cover antes e depois (Modo Dev, nota de 0 a 100)
+
+| Cenário | Antes | Depois |
+|---|---|---|
+| Avanço sob fogo | 87 | 98 |
+| Quina | 67 | 66 |
+| Sacos de areia | 78 | 91 |
+| Trincheira | 63 | 88 |
+| Janela | 78 | 81 |
+| Flanqueado | 66 | 42 |
+
+Deitada, a metralhadora ficou mais precisa; a dispersão base subiu para compensar (MG 34 de 1,4 para 1,8; DP-28 de 1,5 para 1,9). Avanço, quina, sacos, trincheira e janela foram medidos antes dessa compensação.
