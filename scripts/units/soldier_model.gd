@@ -1557,6 +1557,9 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 func _clip_steps(loops: Array, smooth: bool, legs_only: bool) -> void:
 	var u := fposmod(_phase / TAU, 1.0)
 	var a := ClipLibrary.move(loops[0])
+	if not a["cyclic"]:
+		_clip_write(a, float(loops[3]) * (int(a["frames"]) - 1), false, 1.0, smooth, legs_only)  # a stop or an about-turn
+		return
 	var b := ClipLibrary.move(loops[1])
 	var w: float = loops[2]
 	if w < 0.98:

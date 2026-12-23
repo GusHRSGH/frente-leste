@@ -28,6 +28,9 @@ LOOPS = {
 }
 # Gaits from the CMU database, where the man really covers ground: file, frames to search, cycle limits (60 fps).
 TRAVEL = {"walk": ("35_01", 20, 160, 56, 76), "run": ("35_17", 12, 78, 34, 50), "sprint": ("09_01", 14, 66, 30, 46)}
+# Braking from a run to a stand, and turning right round on the spot: file, first and last frame (60 fps).
+# The game matches them to the distance and to the angle it needs (Soldier._brake, Soldier._about_turn).
+ONCE = {"stop": ("16_08", 14, 100, "way"), "turn": ("91_26", 478, 566, "yaw")}
 # Metres per cycle where the arms do the pulling, so that the legs do not tell.
 STRIDE = {"crawl": .65}
 # Standing or kneeling still: played back and forth. clip, first and last frame.
@@ -396,6 +399,53 @@ def travel_loop(name, first, last, pmin, pmax, fps=60.0):
     return fps, finish_loop(rot, y, step) + ("seam %.3f at %d+%d" % (e, a, n),)
 
 
+def once(name, first, last, kind, fps=60.0):
+    """A movement played through once that covers ground (adv, as in a gait) or an angle (yaw, 0..1)."""
+    fps, p = read_bvh(os.path.join(CMU, name + ".bvh"), fps)
+    p = {k: smooth(v, 1.5) for k, v in p.items()}
+    hip = (p["LHip"] + p["RHip"]) / 2
+    leg = np.median(sum(np.linalg.norm(p[a] - p[b], axis=1) for a, b in (("LHip", "LKnee"), ("LKnee", "LAnkle"))))
+    k = .84 / leg
+    rot = retarget(p)[0]
+    yaw = smooth(np.unwrap(yaw_of(mat(rot["pelvis"])))[:, None], 4)[:, 0]
+    path = smooth(hip, 4)
+    way = unit((path[last] - path[first]) * [1, 0, 1])
+    a = np.arctan2(way[0], -way[2])
+    gone = (hip @ way) * k
+    rot = turned(rot, yaw if kind == "yaw" else yaw[first:last + 1].mean())
+    feet = feet_of(rot)
+    y = hip[:, 1] * k
+    y = y - np.percentile(np.minimum(feet[0][:, 1], feet[1][:, 1]) + y, 8) + RADIUS["foot_l"]
+    con = np.zeros(len(y), int)
+    ground = np.minimum(p["LAnkle"][:, 1], p["RAnkle"][:, 1])
+    for bit, f in ((1, p["LAnkle"]), (2, p["RAnkle"])):
+        v = np.linalg.norm(np.gradient(f[:, [0, 2]], axis=0), axis=1) * k * fps
+        con += bit * ((v < .55) & ((f[:, 1] - ground) * k < .05))
+    s = slice(first, last + 1)
+    rot, y, con = {b: q[s] for b, q in rot.items()}, y[s], con[s]
+    step = np.maximum(np.diff(gone)[s], 0) if kind == "way" else np.zeros(len(y))
+    out = gait(rot, y, step, con, fps)
+    other = gait(mirrored(rot), y, step, (con & 1) * 2 + (con >> 1), fps)
+    if kind == "yaw":
+        part = np.maximum.accumulate((yaw[s] - yaw[first]) / (yaw[last] - yaw[first])).clip(0, 1)
+        for o in (out, other):
+            o["yaw"] = np.round(part * 10000).astype(int).tolist()
+    print("once %-10s %.2f m, %.0f deg in %.2f s, %.2f -> %.2f m/s, on the ground %s" % (name, step.sum(), np.degrees(yaw[last] - yaw[first]), len(y) / fps, step[:5].mean() * fps, step[-5:].mean() * fps, "".join(map(str, con[::4]))))
+    for o in (out, other):
+        o["cyclic"] = False
+    return out, other
+
+
+def fits_at(clip, loop):
+    """The phase of a gait that looks most like the first frame of a clip."""
+    n = len(loop["q"]) // loop["frames"]
+    a, b = np.array(clip["q"][:n]).reshape(-1, 4), np.array(loop["q"]).reshape(loop["frames"], -1, 4)
+    legs = [i for i, x in enumerate(BONES) if x[0].startswith(("thigh", "shin"))]
+    near = 1 - np.abs((a[None] * b).sum(2) / np.linalg.norm(a, axis=1) / np.linalg.norm(b, axis=2))
+    e = near[:, legs].sum(1)
+    return round(float(np.argmin(e)) / loop["frames"], 3), float(e.min())
+
+
 def finish_loop(rot, y, step=None):
     """Turns a cycle so that it begins with the left foot furthest ahead, and works out its ground contact.
     step: metres forward per frame, taken from the standing foot when the capture stayed in place."""
@@ -484,6 +534,11 @@ def main():
         moves[name] = gait(rot, y, step, bits, fps)
         print("travel %-9s %s, %.2f m in %.2f s = %.2f m/s, on the ground L %.0f%% R %.0f%%" % (name, note, step.sum(), len(y) / fps, step.sum() * fps / len(y),
               100 * np.mean(bits & 1 > 0), 100 * np.mean(bits & 2 > 0)))
+    for name, spec in ONCE.items():
+        moves[name], moves[name + "_m"] = once(*spec)
+        for n in (name, name + "_m") if name == "stop" else ():
+            moves[n]["from"], e = fits_at(moves[n], moves["run"])
+            print("   %s follows the run at %.2f (off by %.3f)" % (n, moves[n]["from"], e))
     for name, (cid, a, b, *secs) in list(HOLDS.items()) + list(SHOTS.items()):
         rot, y, fps = parts[cid]
         rot, y = {k: q[a:b + 1] for k, q in rot.items()}, y[a:b + 1]
@@ -515,4 +570,5 @@ def save(path, key, data):
     print(len(data), key + ",", os.path.getsize(path) // 1024, "KB")
 
 
-main()
+if __name__ == "__main__":
+    main()

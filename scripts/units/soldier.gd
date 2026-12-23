@@ -171,6 +171,12 @@ var _gait_phase := 0.0
 var _last_gait_time := -10.0
 var _pivoting := false     # turning on the spot before he sets off
 var _turn_v := 0.0         # rad/s
+var _once := ""            # a captured stop or about-turn under way: stop, stop_m, turn, turn_m
+var _once_u := 0.0         # how far through it he is, 0..1
+var _once_k := 1.0         # its steps, stretched so that the last one ends on the spot
+var _once_from := Vector3.ZERO  # where he faced before the turn
+var _once_ang := 0.0       # how far round he has to turn
+var _body_turn := 0.0      # the way round it is turning
 var _body_yaw := INF       # which way the drawn body points: follows facing at a human pace
 var _cur_vel_speed := 0.0
 var watch_dir := Vector3.ZERO
@@ -1971,6 +1977,8 @@ func _move(delta: float) -> void:
 			and (suppression > 12.0 or battle.sim_time - last_suppressed_time < 4.0):
 		# The last steps under fire: he throws himself in behind it.
 		do_act("dive_cover" if suppression > 40.0 else "slide_cover")
+	if _once != "" and _captured(delta, tgt, dist_to_wp, is_final, dir):
+		return
 	# He goes where he looks. A small change of direction is a curve; for a big one he brakes, turns
 	# on the spot and sets off again.
 	var off := absf(facing.signed_angle_to(dir, Vector3.UP))
@@ -1983,6 +1991,11 @@ func _move(delta: float) -> void:
 		_pivoting = off > 0.35
 	elif off > pivot_at and not free_move:
 		_pivoting = true
+	if _pivoting and off > 2.1 and _cur_vel_speed < 0.4 and _on_his_feet() and not free_move:
+		_about_turn(dir)
+		return
+	if is_final and off < 0.3 and not free_move and _brake(dist_to_wp):
+		return
 	var top := _speed()
 	var desired := 0.0 if _pivoting else top * lerpf(1.0, 0.5, clampf(off / pivot_at, 0.0, 1.0))
 	if is_final and not free_move:
@@ -2015,16 +2028,127 @@ func _move(delta: float) -> void:
 func _run_out(delta: float) -> void:
 	_pivoting = false
 	if _cur_vel_speed <= 0.0:
+		_once = ""
 		return
+	if _once.begins_with("turn"):
+		_once = ""
+	if _once == "" and not is_pinned():
+		_brake(-1.0)
+	if _once != "" and _on_his_feet() and not is_pinned():
+		var go := _once_step(delta * 1.2)
+		if battle.grid.is_walkable_world(global_position + facing * maxf(go, 0.2)):
+			global_position += facing * go
+		if _once_u >= 1.0:
+			_once = ""
+			_cur_vel_speed = 0.0
+		return
+	_once = ""
 	_cur_vel_speed = maxf(0.0, _cur_vel_speed - SoldierMoveConfig.DECELERATION * 1.5 * delta)
 	var step := _gait_step(_cur_vel_speed, get_physics_process_delta_time())
 	if state != State.DEAD and battle.grid.is_walkable_world(global_position + facing * maxf(step, 0.2)):
 		global_position += facing * step
 
 
+## Standing upright with sound legs and nothing else to do: only then the captured stop and turn fit.
+func _on_his_feet() -> bool:
+	return posture == Posture.STAND and act == "" and state != State.PANIC and state != State.DOWN and state != State.DEAD and rescue_phase == "" \
+		and not (wounded and _wound_region.begins_with("leg"))
+
+
+## Begins the captured stop when what it covers is what he has left to go, with the foot forward
+## that the capture begins with. left < 0: told to halt, wherever he comes to a stand.
+func _brake(left: float) -> bool:
+	if _cur_vel_speed < 1.45 or not _on_his_feet() or _last_gait_time < battle.sim_time - 0.1:
+		return false
+	var m := ClipLibrary.move("stop")
+	var k: float = left / (float(m["stride"]) * model.body_scale()) if left >= 0.0 else 1.0
+	if k > 1.15 or k < 0.8:
+		return false
+	var a := absf(wrapf(_gait_phase - float(m["from"]), -0.5, 0.5))
+	var b := absf(wrapf(_gait_phase - float(ClipLibrary.move("stop_m")["from"]), -0.5, 0.5))
+	if minf(a, b) > 0.07 and k > 0.9 and left >= 0.0:
+		return false  # another half step first
+	_once = "stop" if a <= b else "stop_m"
+	_once_u = 0.0
+	_once_k = k
+	return true
+
+
+func _about_turn(dir: Vector3) -> void:
+	_once_ang = facing.signed_angle_to(dir, Vector3.UP)
+	if absf(_once_ang) > 2.9 and absf(_turn_v) > 0.2:
+		_once_ang = absf(_once_ang) * signf(_turn_v)  # he goes on the way he has begun
+	_once = "turn" if _once_ang > 0.0 else "turn_m"
+	_once_u = 0.0
+	_once_from = facing
+	_cur_vel_speed = 0.0
+	_turn_v = 0.0
+
+
+## Plays on the captured movement and returns the metres it covers.
+func _once_step(delta: float) -> float:
+	var m := ClipLibrary.move(_once)
+	var size: float = model.body_scale() * _once_k
+	var was := _once_u
+	var pace := 1.0
+	if _once.begins_with("stop"):
+		# It begins at the speed he comes with and slows down as the capture does.
+		var own: float = (ClipLibrary.way(m, 0.05) / 0.05) / float(m["cycle"]) * size
+		pace = lerpf(clampf(_cur_vel_speed / own, 0.8, 1.45) if was == 0.0 else _once_pace, 1.1, smoothstep(0.0, 0.6, was))
+		if was == 0.0:
+			_once_pace = pace
+	else:
+		pace = SoldierMoveConfig.ABOUT_TURN_PACE
+	_once_u = minf(1.0, was + delta * pace / float(m["cycle"]))
+	var step := (ClipLibrary.way(m, _once_u) - ClipLibrary.way(m, was)) * size
+	_cur_vel_speed = step / maxf(delta, 0.001)
+	_gait = [_once, _once, 0.0, minf(_once_u, 0.999), 1.0]
+	return step
+
+var _once_pace := 1.0
+
+
+## One tick of a captured stop or turn. false: it no longer fits, he goes on as usual.
+func _captured(delta: float, tgt: Vector3, left: float, is_final: bool, dir: Vector3) -> bool:
+	if not _on_his_feet():
+		_once = ""
+		return false
+	if _once.begins_with("turn"):
+		if absf(wrapf(_once_from.signed_angle_to(dir, Vector3.UP) - _once_ang, -PI, PI)) > 0.6:
+			_once = ""  # sent somewhere else meanwhile
+			return false
+		_once_step(delta)
+		_cur_vel_speed = 0.0
+		facing = _once_from.rotated(Vector3.UP, _once_ang * ClipLibrary.turned(ClipLibrary.move(_once), _once_u)).normalized()
+		if _once_u >= 1.0:
+			_once = ""
+			_pivoting = false
+		return true
+	var m := ClipLibrary.move(_once)
+	var rest: float = (float(m["stride"]) - ClipLibrary.way(m, _once_u)) * model.body_scale() * _once_k
+	if not is_final or absf(rest - left) > 0.25:
+		_once = ""
+		return false
+	_turn_to(dir, SoldierMoveConfig.TURN_RUN, delta)
+	var step := _once_step(delta)
+	if _once_u >= 1.0 or left <= step:
+		global_position = Vector3(tgt.x, 0.0, tgt.z)
+		_once = ""
+		path_index += 1
+		_cur_vel_speed = 0.0
+		if watch_dir.length_squared() > 0.01 and target == null:
+			facing = watch_dir.normalized()
+		_arrived()
+		return true
+	global_position += dir * step
+	return true
+
+
 ## Turns towards dir: the turn builds up and eases off, never at once.
 func _turn_to(dir: Vector3, rate: float, delta: float) -> void:
 	var a := facing.signed_angle_to(dir, Vector3.UP)
+	if absf(a) > 2.7 and absf(_turn_v) > 0.2 and signf(a) != signf(_turn_v):
+		a -= signf(a) * TAU  # straight behind him either way will do: he keeps to the one he has begun
 	var want := clampf(a * 7.0, -rate, rate)
 	_turn_v = move_toward(_turn_v, want, SoldierMoveConfig.TURN_GAIN * delta)
 	var turn := _turn_v * delta
@@ -2781,7 +2905,10 @@ func _update_visuals() -> void:
 	if _body_yaw == INF:
 		_body_yaw = yaw
 	var left := wrapf(yaw - _body_yaw, -PI, PI)
-	var most := (5.0 if is_moving() else 4.0) * dt
+	if absf(left) > 2.7 and _body_turn != 0.0 and signf(left) != _body_turn:
+		left -= signf(left) * TAU
+	_body_turn = signf(left) if absf(left) > 0.3 else 0.0
+	var most := (12.0 if _once.begins_with("turn") else 5.0 if is_moving() else 4.0) * dt
 	_body_yaw = wrapf(_body_yaw + clampf(left * (1.0 if is_moving() else minf(1.0, dt * 9.0)), -most, most), -PI, PI)
 	pivot.rotation.y = _body_yaw
 	if seen or team == battle.player_team or model.is_ragdoll():

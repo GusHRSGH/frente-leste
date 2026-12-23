@@ -227,7 +227,7 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
 - Tanque não tem interior visível, e a torre arremessada é só a animação simples.
 - Qualquer soldado faz curativo de emergência; o padioleiro é só mais rápido. Ainda não tem maca. O ferido arrastado também não atira de pistola (no Defilade atira).
 - Nem tudo é captura: a mira deitado, por exemplo, ainda é calculada por código.
-- A freada ainda não usa uma captura própria de "correr e parar de repente", e na meia-volta o soldado às vezes gira por um caminho estranho.
+- A freada e a meia-volta capturadas só valem para quem está em pé; agachado, ele ainda para e gira do jeito antigo.
 - O ritmo novo dos soldados deixa as partidas mais longas. As durações citadas neste texto são de antes dessa mudança.
 - Um grupo pego pelo flanco sofre muito: nos testes de seis homens contra nove com metralhadora, só um em cada quatro sobrevive.
 - Atacar pelo flanco ainda custa caro: nos testes, perto de metade do grupo sobrevive.

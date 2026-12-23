@@ -243,8 +243,31 @@ static func _apply_faction_readability(mesh: ArrayMesh, id: String) -> void:
 			bm.albedo_color = bm.albedo_color * tint
 			bm.roughness = clampf(bm.roughness, 0.78, 0.95)
 			bm.metallic = minf(bm.metallic, 0.18)
-			bm.emission_enabled = false
+			_fill_material(bm)
 			mesh.surface_set_material(s, bm)
+
+
+static var _filled: Array[BaseMaterial3D] = []
+static var _fill := 0.5
+
+
+## A little of the cloth's own colour on every side, so that a man against the sun is no black
+## cut-out. Only the soldiers have it; it follows the hour, so that nobody glows at night.
+static func _fill_material(bm: BaseMaterial3D) -> void:
+	bm.emission_enabled = true
+	bm.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	bm.emission_texture = bm.albedo_texture
+	# The kit has its colour in the vertices, which emission cannot read: a dull leather brown.
+	var c := Color(0.055, 0.05, 0.045) if bm.vertex_color_use_as_albedo else bm.albedo_color
+	bm.emission = Color(c.r * 0.98, c.g, c.b * 1.03)
+	bm.emission_energy_multiplier = _fill
+	_filled.append(bm)
+
+
+static func set_shadow_fill(energy: float) -> void:
+	_fill = energy
+	for bm in _filled:
+		bm.emission_energy_multiplier = energy
 
 
 static func _merge_skinned(root: Node) -> ArrayMesh:

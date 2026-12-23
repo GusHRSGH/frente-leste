@@ -175,7 +175,12 @@ Pedido do usuário: "o personagem acompanhar a animação". Respostas: animaçã
 - Curva: até 70° faz a curva correndo; acima disso freia, gira pisando e arranca.
 - Cover baixo: sobe em ~0,55 s com a arma baixa, leva ao ombro, atira, olha o resultado e desce. Quina: passo pro lado e volta mais rápida (`LEAN_*`). Só 70% do deslocamento conta pro corpo que pode ser atingido (`LEAN_BODY`); o desenho sai um pouco mais pra arma não entrar na parede.
 - Notas em 23/dez/2026 (8 rodadas de 15 s; nota / vivos): quina 64 / 70%, janela 67 / 87%, trincheira 72 / 75%, sacos 66 / 64%. Flanco (medido um pouco antes do último ajuste): 48 / 41%.
-- Falta: freada com captura própria (CMU 16_57 e 16_08 já baixados), giro de 180° que às vezes vai por um caminho estranho, e medir a duração de partidas inteiras.
+- **Freada e meia-volta capturadas (23/dez/2026):** `ONCE` em `tools/retarget_clips.py` gera `stop` (CMU 16_08), `turn` (CMU 91_26) e os espelhos `_m`.
+  - Freada: `Soldier._brake` começa quando o que falta andar cabe no clipe (0,8 a 1,15 do tamanho) e o pé certo está na frente; o último passo cai no ponto. Só em pé, correndo, sem ferimento na perna.
+  - Meia-volta: `_about_turn`, para mais de 120° parado; leva 1,2 s e nunca volta atrás. Entre 70° e 120° continua o giro antigo, com passos.
+  - Medido com a câmera vendo todos: 30 freadas e 24 meias-voltas; a sola escorrega ~9 cm por freada e 2 cm por meia-volta. Fora da tela o modelo atualiza a cada 8 quadros, então medir sem câmera dá número falso.
+- **Soldado contra a luz (23/dez/2026):** `BodyMesh.set_shadow_fill` acende de leve a própria cor da farda; `environment_controller.gd` liga a força ao sol (0,65 de dia, quase nada à noite). Só nos soldados, não no cenário nem nas armas.
+- Falta: freada agachado e andando, e medir a duração de partidas inteiras.
 - A batalha roda a 30 passos por segundo; até 40 m da câmera o corpo é desenhado entre os dois últimos (`_keep_picture`/`_process`).
 
 ### Espiar e enxergar

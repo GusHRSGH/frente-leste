@@ -54,7 +54,7 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 - **Como o soldado segura a arma (feito, 23/dez/2026, falta ele avaliar):** `scripts/units/weapon_hold.gd`; ver `docs/sistemas/PEGADA_ARMAS.md`. Metralhadora e fuzil anticarro só atiram apoiados.
 - **Armas:** todas do Blender (`tools/blender/small_arms.py` e `kar98k.py`), com `Bolt`, `Mag` e `Bipod` separados e pontos de pegada em `WeaponMesh.HOLD`.
 - **Corpos dos soldados:** `tools/blender/rig_trellis2_soldiers.py` refaz os 9 a partir do modelo cru do TRELLIS 2 (`soldier_shell.py` fecha a malha e assa a textura; `soldier_arms.py` mede o braço, troca a mão por uma com dedos e pesa os ossos).
-- **Animação, ainda por fazer:** freada com captura própria e giro de 180°.
+- **Freada, meia-volta, ferrolho e soldado contra a luz (feito, 23/dez/2026, falta ele avaliar):** ver "Animações: como funciona" em `docs/sistemas/COVER_ANIMACAO.md`.
 
 **Ideias mais antigas, anteriores aos modelos de IA (conferir se ainda valem):**
 - Oficial (quepe, pistola, binóculo), médico (braçadeira), tanquista e patentes no corpo novo.

@@ -57,7 +57,8 @@ Pedido (23/dez/2026): "melhorar a maneira como os personagens seguram as armas".
 
 ## Fraco ou de fora
 
-- A mão no ferrolho passa em frente ao rosto quando ele não tira a arma do ombro.
+- Resolvido (23/dez/2026): a mão do ferrolho vem de baixo e pelo lado, a cabeça sai da coronha e o fuzil desce um pouco; ela passa a 22–30 cm do rosto (era 13–19).
+- Resolvido (23/dez/2026): ao deitar e levantar, a metralhadora fica na horizontal ao lado do corpo (antes tombava junto com o quadril e ficava em pé, cano no chão).
 - Ferimento no braço direito aparece só na mira tremida; não troca a arma de mão.
 - IA contra IA no `village300` continua pendendo para os soviéticos (5×1 em 6 partidas decididas de 8; antes desta mudança, 5×0): quem decide são os tanques.
 - Cenário "flanqueado" do Modo Dev ficou mais duro: ~16% de sobreviventes (6 homens contra 9 com MG); subiu para ~24% com as regras de `COVER_ANIMACAO.md`.

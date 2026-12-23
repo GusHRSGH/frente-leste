@@ -57,6 +57,12 @@ static func move(name: String) -> Dictionary:
 		_moves[name]["adv"] = adv
 		_moves[name]["con"] = PackedInt32Array(c["con"])
 		_moves[name]["cycle"] = frames.size() / float(c["fps"])
+		_moves[name]["from"] = float(c.get("from", 0.0))  # the phase of the run it follows on from
+		if c.has("yaw"):
+			var yaw := PackedFloat32Array(c["yaw"])
+			for i in range(yaw.size()):
+				yaw[i] *= 0.0001
+			_moves[name]["yaw"] = yaw
 	return _moves[name]
 
 
@@ -68,6 +74,14 @@ static func way(m: Dictionary, u: float) -> float:
 	var f := (u - whole) * n
 	var a := mini(int(f), n - 1)
 	return whole * adv[n] + lerpf(adv[a], adv[a + 1], f - a)
+
+
+## How much of the turn is done at u (0..1), as a share of the whole.
+static func turned(m: Dictionary, u: float) -> float:
+	var yaw: PackedFloat32Array = m["yaw"]
+	var f := clampf(u, 0.0, 1.0) * (yaw.size() - 1)
+	var a := mini(int(f), yaw.size() - 2)
+	return lerpf(yaw[a], yaw[a + 1], f - a)
 
 
 ## Does this foot (0 left, 1 right) stand on the ground at phase u?

@@ -10,6 +10,7 @@ const TURN_RUN := 2.6                 # rad/s he can swing round while running: 
 const TURN_WALK := 3.6                # rad/s at a walk or slower
 const TURN_SPOT := 4.0                # rad/s turning on the spot, stepping round
 const TURN_GAIN := 23.0               # rad/s² how fast a turn builds up
+const ABOUT_TURN_PACE := 1.25         # speed of the captured half turn, compared with the capture
 const PIVOT_ANGLE_DEG := 70.0         # beyond this he brakes, turns on the spot and sets off again
 const AIM_RAISE_TIME_S := 0.55        # mandatory raise-and-aim time after stopping before firing
 
