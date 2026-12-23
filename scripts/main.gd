@@ -1237,12 +1237,19 @@ func _update_visibility() -> void:
 							break
 		visible_to[team] = vis
 		visible_tanks[team] = tvis
+	refresh_seen()
+
+
+## Fog of war: whom the player gets to see. Dev Mode can look through either side's eyes, or see everything.
+func refresh_seen() -> void:
+	var eyes: int = player_team if dev == null else dev.eyes
+	var all: bool = autobattle if dev == null else dev.eyes < 0
 	for e in soldiers:
-		if e.team != player_team:
-			e.set_seen(autobattle or e.is_dead() or visible_to[player_team].has(e))
+		if e.team != player_team or dev != null:
+			e.set_seen(all or e.team == eyes or e.is_dead() or visible_to[eyes].has(e))
 	for t in tanks:
-		if t.team != player_team:
-			t.set_seen(autobattle or not t.is_active() or visible_tanks[player_team].has(t))
+		if t.team != player_team or dev != null:
+			t.set_seen(all or t.team == eyes or not t.is_active() or visible_tanks[eyes].has(t))
 
 
 ## Someone shot near a soldier of listener_team: they now roughly know where the shooter is.
@@ -1290,7 +1297,7 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 	if victim != null:
 		stats["hits"][shooter.team] += 1
 		# Hit location: head kills, torso may kill, limbs wound.
-		var head: bool = impact.y > victim.global_position.y + victim.body_height() - 0.3
+		var head: bool = impact.y > victim.global_position.y + victim.body_height() - 0.22
 		var dmg := float(w["damage"])
 		if not head:
 			dmg *= randf_range(0.2, 0.45) if randf() < 0.4 else randf_range(0.55, 1.0)

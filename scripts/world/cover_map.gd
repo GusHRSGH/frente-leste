@@ -163,7 +163,8 @@ func is_high_against(cp, threat: Vector3) -> bool:
 
 ## Best free cover point within radius of center against the given threats.
 ## If there are no known threats, fallback is used as the threat direction.
-func find_cover(soldier, center: Vector3, radius: float, threats: Array, fallback: Vector3, battle):
+## need_view: only spots he can shoot from; otherwise a view is a strong plus.
+func find_cover(soldier, center: Vector3, radius: float, threats: Array, fallback: Vector3, battle, need_view := false):
 	var ths: Array = threats
 	if ths.is_empty():
 		ths = [fallback]
@@ -195,18 +196,46 @@ func find_cover(soldier, center: Vector3, radius: float, threats: Array, fallbac
 					score -= 6.0
 			cands.append([score, cp, prot])
 	cands.sort_custom(func(a, b): return a[0] > b[0])
-	for i in range(mini(6, cands.size())):
+	var best := -1
+	var best_score := -INF
+	for i in range(mini(12 if need_view else 6, cands.size())):
+		if cands[i][0] + VIEW_BONUS <= best_score:
+			break  # not even a view would make this one better
 		var cp = cands[i][1]
 		var t := _nearest(ths, cp.pos)
 		# Verify with a real ray: a crouched soldier there must be hidden from the threat.
 		if battle.has_los_solid(t + Vector3(0.0, 1.5, 0.0), cp.pos + Vector3(0.0, 0.7, 0.0)):
 			continue
-		if battle.dev != null:
-			_explain(soldier, cands, i, battle)
-		return cp
+		var score: float = cands[i][0]
+		if not threats.is_empty():
+			if has_view(cp, t, battle):
+				score += VIEW_BONUS
+			elif need_view:
+				continue
+		if score > best_score:
+			best_score = score
+			best = i
 	if battle.dev != null:
-		_explain(soldier, cands, -1, battle)
-	return null
+		_explain(soldier, cands, best, battle)
+	return cands[best][1] if best >= 0 else null
+
+
+const VIEW_BONUS := 4.0
+
+
+## Can a man in this spot shoot at the threat, by standing up or leaning out?
+func has_view(cp, threat: Vector3, battle) -> bool:
+	var at := threat + Vector3(0.0, 0.8, 0.0)
+	var up: Vector3 = cp.pos + Vector3(0.0, 1.0, 0.0)
+	if battle.has_los_solid(up, at):
+		return true
+	var side: Vector3 = threat - cp.pos
+	side.y = 0.0
+	side = side.normalized().cross(Vector3.UP) * 0.9
+	for off in [side, -side]:
+		if grid.is_walkable_world(cp.pos + off) and battle.has_los_solid(cp.pos + off + Vector3(0.0, 0.6, 0.0), at):
+			return true
+	return false
 
 
 ## Dev Mode: keep the reasoning so it can be drawn over the soldier.

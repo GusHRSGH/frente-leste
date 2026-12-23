@@ -15,6 +15,9 @@ var scenarios: DevScenarios
 var xray: DevXray
 var build: DevBuild
 var invulnerable := false
+var eyes := -1  # whose fog of war is shown: -1 everything, or a team number
+var _side := 0
+var _eye_btns := {}
 var rate := 1.0
 var _panel: PanelContainer
 var _status: Label
@@ -101,6 +104,33 @@ func toggle_play() -> void:
 	get_tree().paused = not get_tree().paused
 
 
+## Shows everything (-1) or only what one team knows.
+func set_eyes(who: int) -> void:
+	eyes = who
+	if who >= 0:
+		xray.view_team = who
+		xray._cover_t = 0.0
+	battle.refresh_seen()
+	for k in _eye_btns:
+		build._frame(_eye_btns[k], k == who)
+
+
+## Jumps the camera behind the other side, looking at its enemy.
+func switch_side() -> void:
+	var mid := [Vector3.ZERO, Vector3.ZERO]
+	for t in range(2):
+		var who: Array = battle.active_soldiers(t) + battle.active_tanks(t)
+		if who.is_empty():
+			battle.hud.flash("Both sides need somebody on the field")
+			return
+		for u in who:
+			mid[t] += u.global_position / who.size()
+	var d: Vector3 = mid[1 - _side] - mid[_side]
+	battle.camera_rig.follow = null
+	battle.camera_rig.frame(mid[_side] + d.normalized() * 4.0, clampf(battle.camera_rig.distance, 12.0, 40.0), rad_to_deg(atan2(-d.x, -d.z)), 24.0)
+	_side = 1 - _side
+
+
 func step_once() -> void:
 	battle.get_tree().paused = false
 	await get_tree().physics_frame
@@ -134,6 +164,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match event.keycode:
 		KEY_SPACE:
 			toggle_play()
+		KEY_TAB:
+			switch_side()
 		KEY_F10:
 			toggle_panel()
 		KEY_BRACKETLEFT:
@@ -207,7 +239,15 @@ func _build_panel() -> void:
 	v.add_child(UiKit.label("SCENE", 10, UiKit.C_DIM, true))
 	build.build_panel(v)
 
-	v.add_child(UiKit.label("SEE", 10, UiKit.C_DIM, true))
+	v.add_child(UiKit.label("SEE   Tab other side", 10, UiKit.C_DIM, true))
+	var er := HBoxContainer.new()
+	v.add_child(er)
+	for o in [[-1, "ALL", 40], [battle.player_team, "BLUE KNOWS", 88], [1 - battle.player_team, "RED KNOWS", 84]]:
+		var b := _small(o[1], func(): set_eyes(o[0]), o[2])
+		er.add_child(b)
+		_eye_btns[o[0]] = b
+		build._frame(b, o[0] == eyes)
+	er.add_child(_small("OTHER SIDE", switch_side, 84))
 	var g := GridContainer.new()
 	g.columns = 2
 	v.add_child(g)

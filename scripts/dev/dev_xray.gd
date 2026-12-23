@@ -77,8 +77,8 @@ func _process(delta: float) -> void:
 			if _shots[i][3] > SHOT_LIFE:
 				_shots.remove_at(i)
 	_draw_lines()
-	_canvas.visible = show_minds
-	if show_minds:
+	_canvas.visible = show_minds or battle.dev.eyes >= 0
+	if _canvas.visible:
 		_canvas.queue_redraw()
 
 
@@ -172,7 +172,8 @@ func mind_lines(s, full: bool) -> Array:
 	if cp == null:
 		out.append("no cover")
 	else:
-		out.append("cover %d%%" % int(100.0 * battle.cover.protection(cp, threats)))
+		out.append("cover %d%%  %s" % [int(100.0 * battle.cover.protection(cp, threats)),
+			"UP TO SHOOT" if s.peeking() else ("hidden" if s.exposed_h() <= 0.05 else "%d cm showing" % int(s.exposed_h() * 100.0))])
 	if not full:
 		return out
 	out.append("seen by %d enemies" % battle.dev.scenarios.exposure(s))
@@ -200,9 +201,30 @@ func mind_lines(s, full: bool) -> Array:
 	return out
 
 
+## What a side remembers about enemies it cannot see right now.
+func _draw_memory(cam: Camera3D, font: Font) -> void:
+	var lk: Dictionary = battle.last_known[battle.dev.eyes]
+	for e in lk:
+		if not is_instance_valid(e) or not e.is_active() or battle.is_visible_to(battle.dev.eyes, e):
+			continue
+		var age: float = battle.sim_time - float(lk[e]["time"])
+		var p: Vector3 = lk[e]["pos"]
+		if age > 20.0 or cam.is_position_behind(p):
+			continue
+		var at := cam.unproject_position(p)
+		var c := Color(1.0, 0.75, 0.3, 1.0 - age / 25.0)
+		_canvas.draw_arc(at, 9.0, 0.0, TAU, 20, c, 2.0)
+		_canvas.draw_string(font, at + Vector2(-3, 4), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c)
+		_canvas.draw_string(font, at + Vector2(13, 4), "%ds ago" % int(age), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, c)
+
+
 func _draw_minds() -> void:
 	var cam: Camera3D = battle.camera_rig.cam
 	var font: Font = UiKit.mono()
+	if battle.dev.eyes >= 0:
+		_draw_memory(cam, font)
+	if not show_minds:
+		return
 	var man = focus_man()
 	for s in battle.soldiers:
 		if not is_instance_valid(s) or not s.is_alive() or cam.is_position_behind(s.global_position):

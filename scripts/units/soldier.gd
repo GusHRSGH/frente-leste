@@ -63,6 +63,20 @@ var think_timer := 0.0
 var lean := Vector3.ZERO
 var lean_timer := 0.0
 var peek_stand := false
+## Shooting from cover: hidden, up just as far as needed, one aimed shot or burst, down again.
+const PEEK_RISE_S := 0.3
+const PEEK_MAX_S := 2.2
+const PEEK_AFTER_S := 0.15
+const MUZZLE_DROP := 0.25  # the muzzle sits this far below the top of his head
+var peek_rest := 0.0       # stays hidden this long before the next look
+var _body_h := 1.26        # how tall he is right now; follows the posture smoothly
+var _lean_goal := Vector3.ZERO
+var _peek_h := 1.26
+var _peek_choice_h := 1.26
+var _cover_top := 0.0      # height of what he hides behind, towards the threat (0 = nothing)
+var _top_key := []
+var _aim_high := false     # only the target's head shows over his cover
+var _blind_since := 0.0    # in cover without a shot since then
 var _lean_choice := Vector3.ZERO
 var _stand_choice := false
 var facing := Vector3(0, 0, -1)
@@ -203,7 +217,53 @@ func is_pinned() -> bool:
 
 
 func body_height() -> float:
+	return _body_h
+
+
+## Up over or around his cover to shoot.
+func peeking() -> bool:
+	return lean_timer > 0.0
+
+
+## How much of him shows over what he hides behind, in metres.
+func exposed_h() -> float:
+	return maxf(0.0, _body_h - _cover_top)
+
+
+## How tall he makes himself: kneeling behind low cover he keeps his head under the edge.
+func _wanted_height() -> float:
+	if peeking() and peek_stand:
+		return _peek_h
+	if posture == Posture.CROUCH and _cover_top > 0.0 and not is_moving():
+		return clampf(_cover_top - 0.05, 0.5, POSTURE_HEIGHT[Posture.CROUCH])
 	return POSTURE_HEIGHT[posture]
+
+
+## Measures the cover between him and the threat, from the ground up to the first gap.
+func _measure_cover(threats: Array) -> void:
+	var at = null
+	if target != null and is_instance_valid(target):
+		at = target.global_position
+	else:
+		for p in threats:
+			if at == null or global_position.distance_to(p) < global_position.distance_to(at):
+				at = p
+	if at == null or is_moving() or current_cover() == null:
+		_cover_top = 0.0
+		_top_key = []
+		return
+	var dir: Vector3 = at - global_position
+	dir.y = 0.0
+	dir = dir.normalized()
+	var key := [battle.grid.world_to_cell(global_position), roundi(atan2(dir.x, dir.z) * 8.0)]
+	if key == _top_key:
+		return
+	_top_key = key
+	_cover_top = 0.0
+	var h := 0.42
+	while h < 1.5 and not battle.has_los_solid(global_position + Vector3(0.0, h, 0.0), global_position + dir * 1.7 + Vector3(0.0, h, 0.0)):
+		_cover_top = h
+		h += 0.07
 
 
 func eye_position() -> Vector3:
@@ -396,10 +456,12 @@ func take_hit(dmg: float, head: bool, shooter, region := "", dir := Vector3.ZERO
 func add_suppression(amount: float, from_pos: Vector3) -> void:
 	if not is_active():
 		return
-	var prot: float = battle.cover.protection(current_cover(), [from_pos])
+	var prot: float = battle.cover.protection(current_cover(), [from_pos]) if not peeking() else 0.0
 	amount *= (1.0 - 0.5 * prot) * (1.25 - experience * 0.5)
 	suppression = minf(100.0, suppression + amount)
 	last_suppressed_time = battle.sim_time
+	if peeking() and suppression > 40.0 + experience * 35.0:
+		_end_peek()  # that was close: down again
 
 
 func on_friend_died(dead) -> void:
@@ -740,13 +802,32 @@ func _physics_process(delta: float) -> void:
 	_update_posture()
 	if throw_windup <= 0.0 and dazed_timer <= 0.0 and rescue_phase != "drag" and rescue_phase != "treat":
 		_combat(delta, now)
+	peek_rest -= delta
 	if lean_timer > 0.0:
 		lean_timer -= delta
-		if lean_timer <= 0.0:
-			lean = Vector3.ZERO
-			peek_stand = false
+		if lean_timer <= 0.0 or is_moving():
+			_end_peek()
+	lean = lean.move_toward(_lean_goal, 3.0 * delta)
+	_body_h = move_toward(_body_h, _wanted_height(), 2.8 * delta)
 	_apply_shape()
 	_update_visuals()
+
+
+## Back behind the cover, and how long he stays there: fire keeps him down, experience gets him up.
+func _end_peek() -> void:
+	lean_timer = 0.0
+	peek_stand = false
+	_lean_goal = Vector3.ZERO
+	peek_rest = randf_range(0.5, 1.1) * (1.3 - experience * 0.6) * (1.0 + suppression / 40.0)
+
+
+func _begin_peek() -> void:
+	_lean_goal = _lean_choice
+	peek_stand = _stand_choice
+	_peek_h = _peek_choice_h
+	lean_timer = PEEK_MAX_S
+	aim_timer = PEEK_RISE_S + float(weapon.get("aim", 0.5)) * 0.5 * (1.2 - experience * 0.5)
+	burst_left = int(weapon["burst"])
 
 
 func _update_morale(delta: float, now: float) -> void:
@@ -762,6 +843,7 @@ func _update_morale(delta: float, now: float) -> void:
 
 func _think(now: float) -> void:
 	var threats: Array = battle.threat_positions(team)
+	_measure_cover(threats)
 	# Morale state machine.
 	if state != State.PANIC and morale < 10.0:
 		state = State.PANIC
@@ -838,7 +920,16 @@ func _think(now: float) -> void:
 			var cp = battle.cover.find_cover(self, global_position, 10.0, threats, Vector3.ZERO, battle)
 			if cp != null and cp.pos.distance_to(global_position) > 0.6:
 				move_to_cover(cp, false)
+		elif prot >= 0.45 and now - _blind_since > 7.0 and not is_pinned() and role != "medic":
+			# Safe but useless: nothing to shoot at from here. Look for a spot with a view.
+			auto_cover_cooldown = 6.0
+			_blind_since = now
+			var cp2 = battle.cover.find_cover(self, global_position, 3.0 if team == battle.player_team else 6.0, threats, Vector3.ZERO, battle, true)
+			if cp2 != null and cp2.pos.distance_to(global_position) > 0.6:
+				move_to_cover(cp2, false)
 	_choose_target(threats)
+	if target != null or suppress_pos != null or is_moving() or threats.is_empty():
+		_blind_since = now
 
 
 # ---------------------------------------------------------------- grenades
@@ -1316,6 +1407,8 @@ func _choose_target(threats: Array) -> void:
 	var rng := float(weapon["range"])
 	var best_lean := Vector3.ZERO
 	var best_stand := false
+	var best_h := POSTURE_HEIGHT[Posture.STAND] as float
+	var best_high := false
 	if is_mortar():
 		var mt = _mortar_target()
 		if mt != target:
@@ -1364,13 +1457,18 @@ func _choose_target(threats: Array) -> void:
 			best_score = score
 			best_lean = _lean_choice
 			best_stand = _stand_choice
+			best_h = _peek_choice_h
+			best_high = _aim_high
 	if best == null:
 		best = _tank_slit_target()
 	if best != target:
-		aim_timer = float(weapon.get("aim", 0.5)) * (1.2 - experience * 0.5)
+		# Already up with the rifle on his shoulder, swinging to the next man is quicker.
+		aim_timer = maxf(aim_timer, 0.3) if peeking() else float(weapon.get("aim", 0.5)) * (1.2 - experience * 0.5)
 		target = best
 	_lean_choice = best_lean
 	_stand_choice = best_stand
+	_peek_choice_h = best_h
+	_aim_high = best_high
 	suppress_pos = null
 	if target == null and not threats.is_empty():
 		var max_age := 6.0 if role == "mg" else 4.0
@@ -1393,28 +1491,48 @@ func _can_hit(e) -> bool:
 	_stand_choice = false
 	# Judge from where the rifle rests between shots. While he is up peeking he sees over his
 	# cover, but he will be down again for the next shot and would fire into it.
-	var eye := _muzzle_at(Posture.CROUCH if peek_stand else posture)
-	if battle.has_los(eye, e.aim_point()) or battle.has_los(eye, e.head_position()):
+	var eye := _rest_muzzle()
+	if _sees_part(eye, e):
 		return true
 	if (posture == Posture.PRONE and not peek_stand) or is_moving():
 		return false
-	var up := _muzzle_at(Posture.STAND)
-	if (posture != Posture.STAND or peek_stand) and (battle.has_los(up, e.aim_point()) or battle.has_los(up, e.head_position())):
+	if (posture != Posture.STAND or peek_stand) and _sees_part(_muzzle_h(POSTURE_HEIGHT[Posture.STAND]), e):
 		_stand_choice = true
+		_peek_choice_h = POSTURE_HEIGHT[Posture.STAND]
+		# No higher than the rifle needs to clear the edge.
+		var low := _cover_top + 0.07 + MUZZLE_DROP
+		if _cover_top > 0.0 and low < _peek_choice_h and _sees_part(_muzzle_h(low), e):
+			_peek_choice_h = low
 		return true
 	var dir: Vector3 = e.global_position - global_position
 	dir.y = 0.0
-	var perp := dir.normalized().cross(Vector3.UP) * 0.6
-	for off in [perp, -perp]:
-		if battle.grid.is_walkable_world(global_position + off) and battle.has_los(eye + off, e.aim_point()):
+	var perp := dir.normalized().cross(Vector3.UP)
+	for off in [perp * 0.6, -perp * 0.6, perp * 0.95, -perp * 0.95]:
+		if battle.grid.is_walkable_world(global_position + off) and _sees_part(eye + off, e):
 			_lean_choice = off
 			return true
 	return false
 
 
-## Where his shots leave from in a given posture, before any lean.
-func _muzzle_at(p: int) -> Vector3:
-	return global_position + Vector3(0.0, maxf(POSTURE_HEIGHT[p] - 0.15, 0.35) - 0.1, 0.0)
+## A line of fire to his chest, or at least to his head.
+func _sees_part(from: Vector3, e) -> bool:
+	_aim_high = false
+	if battle.has_los(from, e.aim_point()):
+		return true
+	_aim_high = battle.has_los(from, e.head_position())
+	return _aim_high
+
+
+## Where his shots leave from at a given height, before any lean.
+func _muzzle_h(h: float) -> Vector3:
+	return global_position + Vector3(0.0, maxf(h - 0.15, 0.35) - 0.1, 0.0)
+
+
+## Same, for how he waits between shots.
+func _rest_muzzle() -> Vector3:
+	if posture == Posture.CROUCH or peek_stand:
+		return _muzzle_h(POSTURE_HEIGHT[Posture.CROUCH] if _cover_top <= 0.0 else clampf(_cover_top - 0.05, 0.5, POSTURE_HEIGHT[Posture.CROUCH]))
+	return _muzzle_h(POSTURE_HEIGHT[posture])
 
 
 ## Suppressive fire at a remembered spot: the far end may be behind the enemy's cover, but the
@@ -1423,13 +1541,17 @@ func _can_suppress(p: Vector3) -> bool:
 	_lean_choice = Vector3.ZERO
 	_stand_choice = false
 	var at := p + Vector3(0.0, 0.7, 0.0)
-	var rest := _muzzle_at(Posture.CROUCH if peek_stand else posture)
+	var rest := _rest_muzzle()
 	if _own_cover_clear(rest, at):
 		return true
 	if (posture == Posture.PRONE and not peek_stand) or is_moving():
 		return false
-	if _own_cover_clear(_muzzle_at(Posture.STAND), at):
+	if _own_cover_clear(_muzzle_h(POSTURE_HEIGHT[Posture.STAND]), at):
 		_stand_choice = true
+		_peek_choice_h = POSTURE_HEIGHT[Posture.STAND]
+		var low := _cover_top + 0.07 + MUZZLE_DROP
+		if _cover_top > 0.0 and low < _peek_choice_h and _own_cover_clear(_muzzle_h(low), at):
+			_peek_choice_h = low
 		return true
 	var dir := at - global_position
 	dir.y = 0.0
@@ -1601,7 +1723,7 @@ func _update_posture() -> void:
 	elif state == State.PANIC:
 		want = Posture.STAND
 	elif lean_timer > 0.0 and peek_stand:
-		want = Posture.STAND
+		want = Posture.STAND if _peek_h > 1.15 else Posture.CROUCH
 	elif is_pinned():
 		var cp = current_cover()
 		want = Posture.CROUCH if cp != null and suppression < 90.0 else Posture.PRONE
@@ -1624,6 +1746,8 @@ func _update_posture() -> void:
 
 func _combat(delta: float, now: float) -> void:
 	fire_cooldown -= delta
+	if peeking() and reload_timer > 0.0 and lean_timer > PEEK_AFTER_S:
+		lean_timer = PEEK_AFTER_S  # nobody loads with his head up
 	if is_mortar():
 		_mortar_combat(delta)
 		return
@@ -1645,7 +1769,7 @@ func _combat(delta: float, now: float) -> void:
 		if target.has_method("is_tank"):
 			aim_at = _atr_aim(target) if is_atr() else target.vision_target(global_position)
 		else:
-			aim_at = target.aim_point()
+			aim_at = target.head_position() if _aim_high else target.aim_point()
 	elif suppress_pos != null:
 		aim_at = suppress_pos + Vector3(randf_range(-1.5, 1.5), randf_range(0.3, 1.2), randf_range(-1.5, 1.5))
 		suppressing = true
@@ -1666,6 +1790,15 @@ func _combat(delta: float, now: float) -> void:
 		if facing.dot(tdir) < 0.90:
 			aim_timer = maxf(aim_timer, SoldierMoveConfig.AIM_RAISE_TIME_S * 0.75)
 			return
+	var from_cover := _lean_choice != Vector3.ZERO or _stand_choice
+	if from_cover and not peeking():
+		if peek_rest > 0.0 or fire_cooldown > PEEK_RISE_S or ammo_mag <= 0:
+			return  # hidden: works the bolt, waits, listens
+		if is_pinned() and randf() < 0.75:
+			peek_rest = 0.8  # too scared to put his head up
+			return
+		_begin_peek()
+		return
 	if aim_timer > 0.0:
 		aim_timer -= delta
 		return
@@ -1675,16 +1808,16 @@ func _combat(delta: float, now: float) -> void:
 		if ammo_reserve > 0:
 			reload_timer = float(weapon["reload"])
 		return
-	if is_pinned() and randf() < 0.75:
+	if not from_cover and is_pinned() and randf() < 0.75:
 		fire_cooldown = 0.6  # too scared to return fire most of the time
 		return
-	if _lean_choice != Vector3.ZERO or _stand_choice:
-		lean = _lean_choice
-		peek_stand = _stand_choice
-		lean_timer = 1.6
-		_update_posture()
-		_apply_shape()
 	var origin := eye_position() - Vector3(0.0, 0.1, 0.0)
+	if current_cover() != null and not _own_cover_clear(origin, aim_at):
+		# The target moved and his own cover is in the way now: look again from somewhere else.
+		if peeking():
+			_end_peek()
+		fire_cooldown = 0.3
+		return
 	var spread := _spread()
 	if suppressing:
 		spread *= 1.5
@@ -1707,6 +1840,8 @@ func _combat(delta: float, now: float) -> void:
 	else:
 		burst_left = int(weapon["burst"])
 		fire_cooldown = float(weapon["interval"]) + float(weapon["burst_pause"]) * randf_range(0.7, 1.4)
+		if peeking():
+			lean_timer = minf(lean_timer, PEEK_AFTER_S)  # shot fired: down before they answer
 	if is_pinned():
 		fire_cooldown *= 2.0
 
@@ -1892,6 +2027,8 @@ func _fire_atr(origin: Vector3, aim_at: Vector3, spread_deg: float) -> void:
 func _spread() -> float:
 	var s := float(weapon["spread"])
 	s *= POSTURE_ACCURACY[posture]
+	if peeking() and peek_stand and _cover_top > 0.0:
+		s *= 0.75  # the weapon rests on the cover
 	s *= 1.0 + suppression / 35.0
 	s *= 1.35 - experience * 0.5
 	if is_moving():
@@ -2081,7 +2218,13 @@ func _model_pose() -> Dictionary:
 	if wounded:
 		p["wound"] = _wound_region
 	var engaging := (target != null or suppress_pos != null) and state != State.PANIC
-	if engaging and (not moving or posture == Posture.PRONE):
+	var hiding: bool = not peeking() and not moving and posture == Posture.CROUCH and (_stand_choice or _lean_choice != Vector3.ZERO)
+	if peeking() and peek_stand:
+		# The drawn man is shorter than his hit box: he rises until his rifle clears the edge.
+		p["rise"] = clampf((_peek_h - MUZZLE_DROP - 0.52) / 0.27, 0.0, 1.0)
+	elif posture == Posture.CROUCH and not moving and _cover_top > 0.0 and not peeking():
+		p["hidden"] = true
+	if engaging and not hiding and (not moving or posture == Posture.PRONE):
 		p["gun"] = "aim"
 		var aim_at = null
 		if target != null and is_instance_valid(target):

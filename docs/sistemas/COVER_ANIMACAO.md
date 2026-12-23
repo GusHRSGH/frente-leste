@@ -101,7 +101,7 @@ Tela: um painel só, texto em inglês. Mapas: plano e vila. Não precisa salvar 
    - Esquadrão: fantasma da formação com a direção, ficha (arma, alcance, munição, precisão, moral, experiência) e alcance de visão e tiro no chão.
    - Depois de colocar: arrastar, girar, apagar um só, duplicar, desfazer e refazer. Encaixe livre, com ímã na ponta do vizinho segurando uma tecla.
    - Monta pausado, PLAY começa, RESET devolve a cena de antes da luta.
-2. Ver os dois lados: sem névoa, tecla que troca a câmera de lado, e visão só do azul ou só do vermelho. Sem tela dividida.
+2. Ver os dois lados (PRONTO; Tab troca de lado, botões ALL / BLUE KNOWS / RED KNOWS): sem névoa, tecla que troca a câmera de lado, e visão só do azul ou só do vermelho. Sem tela dividida.
 3. Controle: dar ordem aos dois lados, forçar ação (ajoelhar, deitar, recarregar, granada, pânico), ligar e desligar a IA (lado ou homem), mudar vida, moral, medo, munição e experiência.
 4. Tiro: atirar onde clicar, ver o que atravessa, explosão com círculo de dano, mapa de perigo no chão.
 5. Resultado: como cada um morreu (quem, arma, de onde, se estava no cover) e comparação com a nota anterior. Sem replay e sem placar duplo.
@@ -118,3 +118,41 @@ Tela: um painel só, texto em inglês. Mapas: plano e vila. Não precisa salvar 
 - RESET não desfaz crateras, manchas no chão nem casas quebradas da vila.
 - Corrigido junto: tanque colocado com o jogo pausado criava cover fantasma no centro do mapa; carcaça removida deixava o chão bloqueado.
 - A caixa sólida do tanque tem o tamanho real, mas o desenho usa 78% dele: a bala pode parar um pouco antes da lataria. Ainda não corrigido.
+
+## Espiar e voltar (pronto)
+
+- `soldier.gd`: `_measure_cover` mede a altura da cobertura na direção da ameaça; o homem se abaixa até sumir atrás dela, `_begin_peek` sobe só até o cano passar da borda, atira uma vez (ou uma rajada) e `_end_peek` desce. Fogo por perto faz descer antes; supressão e pouca experiência alongam o tempo escondido.
+- Enquanto espia, `add_suppression` não desconta a cobertura.
+- `cover_map.gd`, `has_view`: entre pontos parecidos, ganha o que dá linha de tiro. Protegido e sem alvo por 7 s: procura outro ponto perto.
+- Medição (vivos no fim; antes = 3 rodadas de 25 s, depois = 4 de 15 s, então a comparação entre colunas é só aproximada):
+
+| Cenário | Antes | Depois |
+|---|---|---|
+| open | 44% | 58% |
+| sandbags | 44% | 79% |
+| crates | 50% | 79% |
+| wall_mg | 72% | 83% |
+| trench | 61% | 75% |
+| corner | 78% | 79% |
+| advance | 86% | 88% |
+| window | 83% | 75% |
+| flank | 6% | 50% |
+
+- Ainda fraco: na janela ninguém acerta quase nada (4% de baixas no inimigo).
+
+## Animações: decisões do usuário (22/dez/2026)
+
+Pedido: jogo muito rico em animação capturada, para vários cenários, o mais fluido possível. Entregar tudo junto, no fim.
+
+- Origem: biblioteca de mocap para o comum, Flow para o que é só nosso. O usuário não vai gravar a si mesmo. Os 51 vídeos saíram do Google Flow e viraram 3D no ComfyUI do PC dele; pode trocar por caminho melhor.
+- Estilo: realista pesado (cansado, com peso, demora um pouco para virar e levantar).
+- Sinais do líder: parar e abaixar, avançar e reunir, apontar inimigo, abrir e flanquear. O grupo inteiro obedece junto.
+- Espiar: só a cabeça por cima, só a cabeça de lado, espiada rápida sob fogo, capacete de isca. Espiar vale no jogo: escondido não enxerga, espiando enxerga com pequeno risco.
+- Recarga: fuzil, submetralhadora, metralhadora em dupla, versões deitado e atrás de cover.
+- Ferimentos: reação por parte do corpo, várias mortes capturadas que terminam em física, caído se arrastando, atordoado por explosão.
+- Duplas: socorro completo, arrastar e carregar, tapa no ombro, ajudar a pular.
+- Emoção: medo no cover, cansaço, veterano e novato, rendição e fuga.
+- Terreno: pular e escalar, trincheira, mergulhar no cover, portas e casas.
+- Armas: granadas, tiro às cegas, caçar tanque, tripulação.
+- Descanso: vigiar, cuidar das coisas, conversar, clima.
+- Tanques: hoje o comandante fora da escotilha faz parte do modelo. Rever todos: tirar do modelo e usar um tripulante animado.

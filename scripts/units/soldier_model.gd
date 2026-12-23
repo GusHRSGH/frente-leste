@@ -1190,6 +1190,7 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 # ---------------------------------------------------------------- captured movement
 
 const CLIP_FLAT := ["stand_prone", "run_prone", "kneel_prone", "prone_kneel", "prone_stand"]
+var _rise := 0.0
 const CLIP_IDLES := ["idle_a", "idle_b", "idle_c", "idle_d"]
 ## Fastest believable step rate of each loop, in cycles per second.
 const CLIP_MAX_HZ := {"walk": 1.65, "walk_heavy": 1.5, "run": 1.9, "sprint": 2.05, "crouch_walk": 1.7, "crawl": 1.1, "limp": 1.2, "panic": 2.0}
@@ -1228,6 +1229,7 @@ func _clip_cadence(pose: String, s: float, p: Dictionary) -> float:
 func _clip_layer(dt: float, p: Dictionary) -> void:
 	var pose: String = p.get("pose", "stand")
 	var going: bool = _speed_s > 0.3
+	_rise = move_toward(_rise, float(p.get("rise", 0.0)), dt * 3.6)
 	_clip_pick_shot(pose, going, p)
 	if _clip_shot != "":
 		_clip_shot_t += dt / float(ClipLibrary.move(_clip_shot)["secs"])
@@ -1249,12 +1251,14 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 		legs_only = _gun_mode in ["aim", "reload"]
 		var fear: float = p.get("suppression", 0.0) + maxf(0.0, 40.0 - float(p.get("morale", 80.0)))
 		_clip_nervous = fear > (25.0 if _clip_nervous else 40.0)
-		if pose == "stand":
+		if _rise > 0.02 and pose in ["crouch", "kneel"]:
+			hold = "kneel_stand"  # half up over his cover: that far into the rising movement
+		elif pose == "stand":
 			hold = "stance" if legs_only else ("nervous" if _clip_nervous else CLIP_IDLES[_seed % 4])
 		elif legs_only or pose == "kneel":
 			hold = "kneel"
 		else:
-			hold = "duck" if _clip_nervous else ("kneel" if _seed % 3 > 0 else "squat")
+			hold = "duck" if _clip_nervous or p.get("hidden", false) else ("kneel" if _seed % 3 > 0 else "squat")
 		src = hold + ("+" if legs_only else "")
 	if _clip_out.is_empty():
 		_clip_out = _q.slice(0, NMAIN)
@@ -1276,7 +1280,7 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 				_gun_mode = "low"  # the weapon stays in his hands until he is settled
 		elif hold != "":
 			var h := ClipLibrary.move(hold)
-			_clip_write(h, pingpong((_t + float(_seed % 13)) * float(h["fps"]), int(h["frames"]) - 1), false, 1.0, smooth, legs_only)
+			_clip_write(h, _rise * (int(h["frames"]) - 1) if hold == "kneel_stand" else pingpong((_t + float(_seed % 13)) * float(h["fps"]), int(h["frames"]) - 1), false, 1.0, smooth, legs_only)
 		else:
 			var u := fposmod(_phase / TAU, 1.0)
 			var a := ClipLibrary.move(loops[0])
