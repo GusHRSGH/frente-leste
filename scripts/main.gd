@@ -400,9 +400,11 @@ func _ready() -> void:
 		frontline.setup(self, terrain.HALF)
 		minimap = Minimap.new(self)
 		hud.add_child(minimap)
-		hud.cards = UnitCards.new(self)
-		hud.cards.visible = false
-		hud.add_child(hud.cards)
+		order_cursor = OrderCursor.new(self)
+		hud.add_child(order_cursor)
+		hud.move_child(order_cursor, 0)
+		hud.bar = CommandBar.new(self)
+		hud.add_child(hud.bar)
 		hud.tank_panel = TankPanel.new(self)
 		hud.add_child(hud.tank_panel)
 	driver = TankDriver.new()
@@ -489,6 +491,7 @@ func _ready() -> void:
 		var sp := SupportPanel.new(self)
 		hud.add_child(sp)
 		hud.support_panel = sp
+		hud.dim_to_front()
 	if ui_test != "":
 		_run_ui_test()
 	log_event("Cover points generated from map geometry: %d" % cover.points.size())
@@ -2050,7 +2053,7 @@ func _run_ui_test() -> void:
 			_select(squad_members(player_team, 0), false)
 			if hud.capture_ui != null:
 				capture.buy(player_team, capture.catalog(player_team)[2])
-				hud.capture_ui.toggle_panel()
+				hud.diorama_hud.toggle_build(0)
 			if OS.get_environment("UI_DRAG") != "":
 				rdrag_line = [clamp_to_map(camera_rig.position + Vector3(14, 0, -14)), clamp_to_map(camera_rig.position + Vector3(14, 0, 14))]
 		"fx":
@@ -2153,7 +2156,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
-			hud.toggle_pause_menu()
+			if armed_order != "":
+				armed_order = ""
+			else:
+				hud.toggle_pause_menu()
 			get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_F10 and is_sandbox and dev == null:
@@ -2177,42 +2183,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_follow()
 		if autobattle:
 			return
-		if event.is_action_pressed("stand"):
-			_set_posture(Soldier.Posture.STAND)
-		elif event.is_action_pressed("crouch"):
-			_set_posture(Soldier.Posture.CROUCH)
-		elif event.is_action_pressed("prone"):
-			_set_posture(Soldier.Posture.PRONE)
-		elif event.is_action_pressed("auto_posture"):
-			_set_posture(-1)
-		elif event.is_action_pressed("hold"):
-			var all_hold := true
-			for s in selected:
-				all_hold = all_hold and s.hold_position
-			for s in selected:
-				s.hold_position = not all_hold
-			if not all_hold:
-				# Halt: the arm goes up, everybody stops and gets down at once.
-				var men: Array = selected.filter(func(s): return not s.has_method("is_tank") and s.is_moving())
-				signal_group(men, "signal_halt")
-				after_signal(men, false, func(who): for s in who: s.halt())
-		elif event.is_action_pressed("dig"):
-			order_dig()
-		elif event.is_action_pressed("select_all"):
+		for o in CommandBar.ORDERS:
+			if event.is_action_pressed(o[2]):
+				give_order(o[0], true)
+				return
+		if event.is_action_pressed("select_all"):
 			_select(active_soldiers(player_team) + active_tanks(player_team), false)
 			sound.answer("select", selected)
-		elif event.is_action_pressed("grenade"):
-			_order_grenade(get_viewport().get_mouse_position())
-		elif event.is_action_pressed("reinforce") and hud.capture_ui != null:
-			if hud.support_panel != null and hud.support_panel.panel.visible:
-				hud.support_panel.toggle_panel()
-			hud.capture_ui.toggle_panel()
+		elif event.is_action_pressed("reinforce"):
+			hud.diorama_hud.toggle_build(0)
 		elif event.is_action_pressed("drive_tank"):
 			_take_tank()
-		elif event.is_action_pressed("support") and hud.support_panel != null:
-			if hud.capture_ui != null and hud.capture_ui.panel.visible:
-				hud.capture_ui.toggle_panel()
-			hud.support_panel.toggle_panel()
+		elif event.is_action_pressed("support"):
+			hud.diorama_hud.toggle_build(2)
 		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
 			var gidx: int = event.keycode - KEY_1
 			if event.ctrl_pressed:
@@ -2265,16 +2248,27 @@ func _unhandled_input(event: InputEvent) -> void:
 				_rdragging = false
 				get_viewport().set_input_as_handled()
 				return
+	if armed_order != "" and event is InputEventMouseButton and event.pressed:
+		# An order in hand: this click says where.
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_place_order(event.position, event.shift_pressed)
+			get_viewport().set_input_as_handled()
+			return
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			armed_order = ""
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				_dragging = true
 				_drag_start = event.position
-			else:
+				_drag_double = event.double_click
+			elif _dragging:
 				_dragging = false
 				hud.set_drag(Rect2(), false)
 				if _drag_start.distance_to(event.position) < 6.0:
-					_click_select(event.position, event.shift_pressed)
+					_click_select(event.position, event.shift_pressed, _drag_double)
 					sound.answer("select", selected)
 				else:
 					_box_select(Rect2(_drag_start, event.position - _drag_start).abs(), event.shift_pressed)
@@ -2294,9 +2288,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					var a = mouse_ground(_rdrag_start)
 					var b = mouse_ground(event.position)
 					if a != null and b != null:
-						command_world(clamp_to_map((a + b) * 0.5), event.shift_pressed, clamp_to_map(a), clamp_to_map(b))
-						if not selected.is_empty():
-							sound.answer("move", selected)
+						move_order(clamp_to_map((a + b) * 0.5), event.shift_pressed, clamp_to_map(a), clamp_to_map(b))
 	elif event is InputEventMouseMotion and _dragging:
 		hud.set_drag(Rect2(_drag_start, event.position - _drag_start).abs(), true)
 	elif event is InputEventMouseMotion and _rdragging and _rdrag_start.distance_to(event.position) >= 24.0:
@@ -2305,6 +2297,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		rdrag_line = [] if a2 == null or b2 == null else [clamp_to_map(a2), clamp_to_map(b2)]
 
 
+## An order picked from the bar or with its key, waiting for the click that says where.
+var armed_order := ""
+var order_cursor: OrderCursor = null
+var _order_kind := "move"
+var _posture_by_order := {}  # men whose posture came with an order: the next plain move frees them
+var _drag_double := false
 var _rdragging := false
 var _rdrag_start := Vector2.ZERO
 var _rmb_down_ms := 0
@@ -2337,89 +2335,151 @@ func _poll_radial_hold() -> void:
 				radial_menu.open_at(_rdrag_start, wpos, over_b, world_root)
 
 
-func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
+## [how they move, stay put on arrival, posture (-1: each his own), answer]
+const ORDER_HOW := {
+	"auto_cover": ["jog", false, -1, "move"],
+	"occupy": ["jog", false, -1, "move"],
+	"attack": ["assault", false, -1, "attack"],
+	"sprint": ["sprint", false, 0, "move"],
+	"tactical": ["tactical", false, 1, "move"],
+	"defend": ["tactical", true, 1, "hold"],
+	"dig": ["jog", false, -1, "dig"],
+	"retreat": ["sprint", false, -1, "retreat"],
+}
+
+
+func _set_order_mode(how: Array) -> void:
+	for u in selected:
+		if not is_instance_valid(u) or not u.has_method("set_tactical_mode"):
+			continue
+		u.set_tactical_mode(how[0], how[1])
+		if how[2] >= 0:
+			u.forced_posture = how[2]
+			_posture_by_order[u] = true
+		elif _posture_by_order.has(u):
+			u.forced_posture = -1
+			_posture_by_order.erase(u)
+
+
+func _execute_radial_order(order_id: String, world_pos: Vector3, queue := false) -> void:
+	if selected.is_empty() or not ORDER_HOW.has(order_id):
+		return
+	sound.play_ui("order_confirm", -5.0)
+	var how: Array = ORDER_HOW[order_id]
+	_set_order_mode(how)
+	_order_kind = order_id
+	command_world(world_pos, queue)
+	_order_kind = "move"
+	if order_id == "dig":
+		for u in selected:
+			if "dig_there" in u:
+				u.dig_there = true
+	sound.answer(how[3], selected)
+
+
+## The plain order to go somewhere (right button, minimap): back to the normal pace.
+func move_order(point: Vector3, queue := false, line_a = null, line_b = null) -> void:
 	if selected.is_empty():
 		return
-	if sound != null:
-		sound.play_ui("order_confirm", -5.0)
-	match order_id:
-		"auto_cover":
-			for u in selected:
-				if u.has_method("set_tactical_mode"):
-					u.set_tactical_mode("jog", false)
-			command_world(world_pos, false)
-			if sound != null:
-				sound.answer("move", selected)
-			hud.flash("Take cover")
-		"attack":
-			for u in selected:
-				if u.has_method("set_tactical_mode"):
-					u.set_tactical_mode("jog", false)
-				if "forced_posture" in u:
-					u.forced_posture = -1
-			command_world(world_pos, false)
-			if sound != null:
-				sound.answer("attack", selected)
-			hud.flash("Attack")
-		"sprint":
-			for u in selected:
-				if u.has_method("set_tactical_mode"):
-					u.set_tactical_mode("sprint", false)
-				if "forced_posture" in u:
-					u.forced_posture = 0  # STAND
-			command_world(world_pos, false)
-			if sound != null:
-				sound.answer("move", selected)
-			hud.flash("Run")
-		"tactical":
-			for u in selected:
-				if u.has_method("set_tactical_mode"):
-					u.set_tactical_mode("tactical", false)
-				if "forced_posture" in u:
-					u.forced_posture = 1  # CROUCH
-			command_world(world_pos, false)
-			if sound != null:
-				sound.answer("move", selected)
-			hud.flash("Move slowly")
-		"defend":
-			for u in selected:
-				if u.has_method("set_tactical_mode"):
-					u.set_tactical_mode("tactical", true)
-				if "forced_posture" in u:
-					u.forced_posture = 1  # CROUCH
-			command_world(world_pos, false)
-			if sound != null:
-				sound.answer("hold", selected)
-			hud.flash("Hold here")
-		"dig":
-			for u in selected:
-				if u.has_method("set_tactical_mode"):
-					u.set_tactical_mode("jog", false)
-			command_world(world_pos, false)
-			for u in selected:
-				if "dig_there" in u:
-					u.dig_there = true
-			if sound != null:
-				sound.answer("dig", selected)
-			hud.flash("Dig in")
-		"retreat":
-			for u in selected:
-				if u.has_method("set_tactical_mode"):
-					u.set_tactical_mode("sprint", false)
-				if "forced_posture" in u:
-					u.forced_posture = -1
-			command_world(world_pos, false)
-			if sound != null:
-				sound.answer("retreat", selected)
-			hud.flash("Fall back")
-		"occupy":
-			for u in selected:
-				if u.has_method("set_tactical_mode"):
-					u.set_tactical_mode("jog", false)
-			command_world(world_pos, false)
-			if sound != null:
-				sound.answer("move", selected)
-			hud.flash("Occupy the house")
+	if not queue:
+		_set_order_mode(ORDER_HOW["auto_cover"])
+	command_world(point, queue, line_a, line_b)
+	sound.answer("move", selected)
+
+
+## An order from the bar or from its key. Some work at once; the others wait for a click on the
+## ground (the same key again: right where the mouse is).
+func give_order(id: String, from_key := false) -> void:
+	if autobattle or spectator or game_over or selected.is_empty():
+		return
+	match id:
+		"hold":
+			_order_hold()
+		"dig_now":
+			order_dig()
+		"stand":
+			_set_posture(Soldier.Posture.STAND)
+		"crouch":
+			_set_posture(Soldier.Posture.CROUCH)
+		"prone":
+			_set_posture(Soldier.Posture.PRONE)
+		"auto_posture":
+			_set_posture(-1)
+		"drive":
+			_take_tank()
+		"follow":
+			_toggle_follow()
+		_:
+			if not selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank")):
+				return
+			if armed_order != id:
+				armed_order = id
+			elif from_key:
+				_place_order(get_viewport().get_mouse_position(), false)
+			else:
+				armed_order = ""
+
+
+func _place_order(pos: Vector2, keep: bool) -> void:
+	var id := armed_order
+	if not keep:
+		armed_order = ""
+	if id == "grenade":
+		_order_grenade(pos)
+		return
+	var enemy = enemy_at(pos)
+	if id == "attack" and enemy != null:
+		_order_fire_at(enemy)
+		return
+	var g = mouse_ground(pos)
+	if g != null:
+		_execute_radial_order(id, terrain.on_ground(clamp_to_map(g)), keep)
+
+
+func _order_hold() -> void:
+	var all_hold := true
+	for s in selected:
+		all_hold = all_hold and s.hold_position
+	for s in selected:
+		s.hold_position = not all_hold
+	if not all_hold:
+		# Halt: the arm goes up, everybody stops and gets down at once.
+		var men: Array = selected.filter(func(s): return not s.has_method("is_tank") and s.is_moving())
+		signal_group(men, "signal_halt")
+		after_signal(men, false, func(who): for s in who: s.halt())
+		sound.answer("hold", selected)
+
+
+## The enemy we can see under the mouse.
+func enemy_at(pos: Vector2):
+	var enemy = _tank_pick(pos, 1 - player_team, true)
+	return enemy if enemy != null else _screen_pick(pos, 1 - player_team, true)
+
+
+func _order_fire_at(enemy) -> void:
+	for s in selected:
+		s.focus_target = enemy
+	log_event("Focus fire on %s" % enemy.display_name)
+	sound.play_ui("order_confirm", -5.0)
+	sound.answer("attack", selected)
+	_show_order("attack", enemy.global_position)
+	signal_group(selected.filter(func(s): return not s.has_method("is_tank") and not s.is_moving()), "signal_point")
+
+
+func _show_order(kind: String, point: Vector3, places := {}) -> void:
+	if order_cursor != null:
+		order_cursor.ping(kind, point, places)
+
+
+func look_at_units(list: Array) -> void:
+	if list.is_empty():
+		return
+	var c := Vector3.ZERO
+	for u in list:
+		c += u.global_position
+	camera_rig.glide_to(c / list.size())
+
+
 ## While the right button is dragged: the line being drawn (the overlay previews the slots).
 var rdrag_line: Array = []
 var control_groups: Dictionary = {}  # key 0..8 -> Array of units (Ctrl+1..9)
@@ -2451,11 +2511,7 @@ func _select_by_number(i: int, add: bool) -> void:
 		if not grp.is_empty():
 			var now_g := Time.get_ticks_msec() / 1000.0
 			if _last_number == i and now_g - _last_number_time < 0.4:
-				var cg := Vector3.ZERO
-				for m in grp:
-					cg += m.global_position
-				cg /= grp.size()
-				camera_rig.position = Vector3(cg.x, 0.0, cg.z)
+				look_at_units(grp)
 			_last_number = i
 			_last_number_time = now_g
 			_select(grp, add)
@@ -2472,7 +2528,7 @@ func _select_by_number(i: int, add: bool) -> void:
 		if k < mine.size() and mine[k].is_active():
 			var now2 := Time.get_ticks_msec() / 1000.0
 			if _last_number == i and now2 - _last_number_time < 0.4:
-				camera_rig.position = Vector3(mine[k].global_position.x, 0.0, mine[k].global_position.z)
+				look_at_units([mine[k]])
 			_last_number = i
 			_last_number_time = now2
 			_select([mine[k]], add)
@@ -2483,11 +2539,7 @@ func _select_by_number(i: int, add: bool) -> void:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if _last_number == i and now - _last_number_time < 0.4:
-		var c := Vector3.ZERO
-		for m in men:
-			c += m.global_position
-		c /= men.size()
-		camera_rig.position = Vector3(c.x, 0.0, c.z)
+		look_at_units(men)
 	_last_number = i
 	_last_number_time = now
 	_select(men, add)
@@ -2544,9 +2596,11 @@ func _set_posture(p: int) -> void:
 	for s in selected:
 		if not s.has_method("is_tank"):
 			s.forced_posture = p
+			_posture_by_order.erase(s)
 
 
 func _select(list: Array, add: bool) -> void:
+	armed_order = ""
 	if not add:
 		for s in selected:
 			s.selected = false
@@ -2591,13 +2645,24 @@ func _tank_pick(pos: Vector2, team: int, only_seen: bool):
 	return best
 
 
-func _click_select(pos: Vector2, add: bool) -> void:
+## One click takes the whole squad, a double click only that man. The flag over a squad or a tank
+## can be clicked too. Shift adds, or takes away what was already selected.
+func _click_select(pos: Vector2, add: bool, one := false) -> void:
+	var list: Array = []
 	var tk = _tank_pick(pos, player_team, false)
-	if tk != null:
-		_select([tk], add)
-		return
 	var s = _screen_pick(pos, player_team, false)
-	_select([s] if s != null else [], add)
+	if tk != null:
+		list = [tk]
+	elif s != null:
+		list = [s] if one else squad_members(player_team, s.squad_id)
+	else:
+		list = hud.diorama_hud.badge_at(pos)
+	if add and not list.is_empty() and list.all(func(u): return selected.has(u)):
+		for u in list:
+			u.selected = false
+			selected.erase(u)
+		return
+	_select(list, add)
 
 
 func _box_select(rect: Rect2, add: bool) -> void:
@@ -2612,21 +2677,14 @@ func _box_select(rect: Rect2, add: bool) -> void:
 func _command(pos: Vector2) -> void:
 	if selected.is_empty():
 		return
-	var enemy = _tank_pick(pos, 1 - player_team, true)
-	if enemy == null:
-		enemy = _screen_pick(pos, 1 - player_team, true)
+	var enemy = enemy_at(pos)
 	if enemy != null:
-		for s in selected:
-			s.focus_target = enemy
-		log_event("Focus fire on %s" % enemy.display_name)
-		sound.answer("attack", selected)
-		signal_group(selected.filter(func(s): return not s.has_method("is_tank") and not s.is_moving()), "signal_point")
+		_order_fire_at(enemy)
 		return
 	var g = mouse_ground(pos)
-	if g == null:
-		return
-	command_world(clamp_to_map(g), Input.is_key_pressed(KEY_SHIFT))
-	sound.answer("move", selected)
+	if g != null:
+		sound.play_ui("order_confirm", -9.0)
+		move_order(clamp_to_map(g), Input.is_key_pressed(KEY_SHIFT))
 
 
 ## Move order for the selection. The men spread along a line across the direction of
@@ -2649,13 +2707,18 @@ func command_world(point: Vector3, queue := false, line_a = null, line_b = null)
 		else:
 			men.append(x)
 	if not queue and line_a == null and not men.is_empty() and _garrison(men, point):
+		var inside := {}
+		for u in men:
+			if u.is_moving():
+				inside[u] = u.path[u.path.size() - 1]
+		_show_order("occupy", point, inside)
 		men = []
 		if veh.is_empty():
 			return
 	var slots: Dictionary = formation(men, veh, point, queue, line_a, line_b)
-	fx.move_marker(terrain.on_ground(point))
 	if platoon != null and platoon.deploying and not queue:
 		slots = platoon.set_down(slots)
+	_show_order(_order_kind, point, slots)
 	var on_foot: Array = []
 	for u in slots.keys():
 		var goal: Vector3 = clamp_to_map(slots[u])
@@ -2785,7 +2848,6 @@ func _garrison(men: Array, point: Vector3) -> bool:
 			s.waypoints.clear()
 			s.order_move(b.doors[0][0], true, true)
 		men = men.slice(0, picked.size() + floor_cells.size())
-	fx.move_marker(terrain.on_ground(point))
 	for i in range(men.size()):
 		var s = men[i]
 		s.focus_target = null
@@ -3322,20 +3384,37 @@ func _order_grenade(pos: Vector2) -> void:
 			else:
 				log_event("%s: %s" % [m.display_name, why])
 		return
+	var why := grenade_problem(point)
+	if why == "" and not grenadier(point).start_throw(point, true):
+		why = "He has no clear throw from there"
+	if why != "":
+		hud.flash(L.t(why))
+		return
+	_show_order("grenade", point)
+
+
+## Who would throw a grenade there: the nearest of the selected who can reach it.
+func grenadier(point: Vector3):
 	var best = null
 	var best_d := INF
 	for s in selected:
-		if not s.has_method("can_throw_now") or not s.can_throw_now():
+		if not is_instance_valid(s) or not s.has_method("can_throw_now") or not s.can_throw_now() or s.is_mortar():
 			continue
 		var d: float = s.global_position.distance_to(point)
 		if d < best_d and d <= float(grenade_def_for(s).get("max_throw", 25.0)):
 			best = s
 			best_d = d
-	if best == null:
-		log_event("No one selected can throw a grenade there")
-		return
-	if not best.start_throw(point, true):
-		log_event("%s has no clear throw" % best.display_name)
+	return best
+
+
+## Why nobody can throw a grenade there; "" when somebody can.
+func grenade_problem(point: Vector3) -> String:
+	if selected.any(func(s): return is_instance_valid(s) and s.has_method("is_mortar") and s.is_mortar()) or grenadier(point) != null:
+		return ""
+	if selected.any(func(s): return is_instance_valid(s) and s.has_method("can_throw_now") and s.can_throw_now()):
+		return "Too far to throw"
+	return "No one selected can throw a grenade now"
+
 
 func _seed_scars_showcase() -> void:
 	if battle_scars == null:

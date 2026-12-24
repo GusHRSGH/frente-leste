@@ -29,28 +29,43 @@ These are the default bindings. Reassign keys in Options except for number keys,
 
 | Input | Action |
 | --- | --- |
-| Left-click or drag | Select one soldier or draw a selection box. Hold Shift to add units. |
-| 1–9 or unit card | Select a group or tank. Double-tap or double-click to centre the camera. |
-| Backtick | Select the entire squad. |
+| Left-click a soldier or a flag | Select the whole squad, or the tank. Click empty ground to deselect. |
+| Double-click a soldier | Select only that soldier. |
+| Left-drag / Shift | Draw a selection box. Shift adds units or removes those already selected. |
+| 1–9 or unit card | Select a squad, tank or group. Double-tap or double-click to move the camera there. |
+| Ctrl + 1–9 | Save the selection as a group. |
+| Backtick | Select everybody. |
 | Right-click terrain | Move and seek nearby cover on arrival. |
 | Right-click a visible enemy | Concentrate fire on the target. |
+| Right-click a house | Occupy its doors and windows. |
 | Right-drag | Draw a formation line. Soldiers keep their relative order. |
 | Shift + right-click | Queue waypoints. Soldiers seek cover at the final destination. |
 | Hold right mouse button | Open the order wheel and release over a command. |
+| U | Assault: half the squad fires while the other half runs. |
+| R / Y | Run without stopping, or sneak crouched. |
+| I / O | Defend a position, or fall back to one. |
+| G | Throw a grenade with the nearest selected soldier or order four mortar rounds. |
 | Z / X / C / V | Stand, crouch, go prone or choose stance automatically. |
 | H | Hold position without seeking cover. |
 | J | Start or stop digging at the current position. Use Dig In on the wheel to pick another site. |
-| G | Throw a grenade with the nearest selected soldier or order four mortar rounds. |
-| B / N | Open reinforcements in Capture Points or request fire support. |
+| B / N | Open the reinforcement cards or fire support. |
 | T | Take or release direct control of a selected tank. |
 | M | Toggle the minimap. Left-click it to move the camera or right-click to send units. |
-| WASD / arrows | Pan the camera. Edge scrolling is optional. |
-| Q / E / wheel | Rotate left, rotate right or zoom. |
+| WASD / arrows | Pan the camera, faster with Shift. Edge scrolling is optional. |
+| Q / E or middle-drag | Rotate the camera. |
+| Shift + middle-drag | Drag the ground. |
+| Wheel | Zoom on the place under the mouse. |
 | F | Follow the selected soldier. |
 | Space | Pause or resume. Orders remain available during a pause. |
 | Minus / equals | Decrease or increase speed through 0.5×, 1×, 2× and 4×. |
 | F1 / F3 | Hide help or toggle performance information. |
-| Esc / R | Open the pause menu or restart. |
+| Esc / F9 | Open the pause menu or restart. |
+
+The orders U, R, Y, I, O and G wait for a click that says where. Press the same key again to use the place under the mouse, hold Shift to keep the order in hand, or right-click to cancel. The same orders are buttons above the unit cards while something is selected.
+
+The pointer shows what a right-click will do: move, take cover, attack or occupy a house. After an order, a ring marks each soldier's destination. Red lines show who the selected soldiers are firing at.
+
+Symbols appear over a soldier only when something is wrong: wounded, in panic, falling back, out of ammunition, suppressed or reloading. Names appear under the mouse or from very close.
 
 Pausing preserves the selected speed. New contact after a lull or the appearance of a tank can return speed to 1×. Disable this behaviour in gameplay options.
 

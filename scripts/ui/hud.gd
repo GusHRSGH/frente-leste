@@ -6,7 +6,6 @@ var battle
 var mono: SystemFont
 var help_label: Label
 var pause_label: Label
-var info_label: Label
 var log_label: Label
 var end_label: Label
 var flash_label: Label
@@ -14,7 +13,7 @@ var drag_rect: ColorRect
 var drag_border: ReferenceRect
 
 var capture_ui: CaptureUi
-var cards: UnitCards
+var bar: CommandBar
 var tank_panel: TankPanel
 var support_panel: SupportPanel
 var diorama_hud: DioramaHud
@@ -26,6 +25,7 @@ var _report: Control
 var _pause_text := ""
 var _lang := ""
 var _was_driving := false
+var _help_before := false
 
 
 func _ready() -> void:
@@ -33,15 +33,15 @@ func _ready() -> void:
 	mono = UiKit.mono()
 	help_label = _label(14)
 	help_label.visible = false
+	var sheet := UiKit.glass_style(0.9, 10, 1)
+	help_label.add_theme_stylebox_override("normal", sheet)
 	pause_label = _label(22)
 	pause_label.visible = false
-	info_label = _label(14)
-	info_label.visible = false
 	log_label = _label(13)
 	log_label.visible = false
 	end_label = _label(30)
 	end_label.visible = false
-	flash_label = _label(26)
+	flash_label = _label(18)
 	flash_label.visible = false
 	drag_rect = ColorRect.new()
 	drag_rect.color = Color(1, 1, 1, 0.07)
@@ -106,21 +106,18 @@ func _build_help() -> void:
 		lines.append(L.tf("%s hide help    ESC menu", [_k("toggle_help")]))
 	else:
 		var n: int = battle.team_squads[battle.player_team] if battle != null else 3
-		lines.append(L.t("LMB select / drag box (click empty ground to deselect)    RMB move (they take cover at the destination)"))
-		lines.append(L.tf("RMB on a visible enemy: focus fire    %s throw grenade at cursor (they also throw on their own)", [_k("grenade")]))
-		lines.append(L.tf("%s dig in (right-click wheel: dig in over there)", [_k("dig")]))
-		lines.append(L.tf("%s stand  %s crouch  %s prone  %s auto posture    %s hold position (no auto cover)", [
-			_k("stand"), _k("crouch"), _k("prone"), _k("auto_posture"), _k("hold")]))
-		lines.append(L.tf("1-%d select squad, %d+ select tank (twice: centre camera)   %s select all", [n, n + 1, _k("select_all")]))
-		lines.append(L.tf("%s pause (orders work while paused)    %s pan  %s/%s rotate  wheel zoom", [
-			_k("pause"), pan, _k("cam_rot_left"), _k("cam_rot_right")]))
-		lines.append(L.tf("%s / %s slower / faster battle (1/2x, 1x, 2x, 4x)", [_k("speed_down"), _k("speed_up")]))
-		lines.append(L.tf("RMB drag: form a line    Shift+RMB: add a waypoint    %s minimap", [_k("toggle_minimap")]))
-		lines.append(L.tf("%s follow a soldier (zoom in close with the wheel)", [_k("follow")]))
-		if battle != null and battle.capture != null:
-			lines.append(L.tf("%s reinforcements (bought with command points; flags earn them)", [_k("reinforce")]))
-		lines.append(L.tf("%s drive the selected tank (WASD, mouse aims, RMB sight)", [_k("drive_tank")]))
-		lines.append(L.tf("%s artillery and smoke (an officer must see the target)", [_k("support")]))
+		lines.append(L.t("Click a man: his whole squad.  Double click: only him.  Drag: a box.  Shift adds"))
+		lines.append(L.t("Right click: go there and take cover.  On an enemy: fire at him.  In a house: occupy it"))
+		lines.append(L.t("Right drag: form a line.  Shift + right click: add a point.  Hold right: order wheel"))
+		lines.append(L.tf("%s assault  %s run  %s sneak  %s defend  %s fall back  %s grenade: then click where", [
+			_k("order_assault"), _k("order_run"), _k("order_sneak"), _k("order_defend"), _k("order_fall_back"), _k("grenade")]))
+		lines.append(L.tf("%s hold  %s dig in  %s stand  %s crouch  %s prone  %s each his own posture", [
+			_k("hold"), _k("dig"), _k("stand"), _k("crouch"), _k("prone"), _k("auto_posture")]))
+		lines.append(L.tf("1-9 squads and tanks (twice: go there)   Ctrl + 1-9 make a group   %s select all", [_k("select_all")]))
+		lines.append(L.tf("%s or the screen edge: move (Shift faster)   %s/%s or middle button: turn   wheel: zoom", [pan, _k("cam_rot_left"), _k("cam_rot_right")]))
+		lines.append(L.tf("%s reinforcements   %s artillery and smoke   %s drive the tank   %s follow   %s map", [
+			_k("reinforce"), _k("support"), _k("drive_tank"), _k("follow"), _k("toggle_minimap")]))
+		lines.append(L.tf("%s pause (orders work while paused)   %s / %s slower / faster", [_k("pause"), _k("speed_down"), _k("speed_up")]))
 		lines.append(L.tf("%s hide help    %s restart    ESC menu", [_k("toggle_help"), _k("restart")]))
 	help_label.text = "\n".join(PackedStringArray(lines))
 
@@ -159,6 +156,11 @@ func set_drag(rect: Rect2, on: bool) -> void:
 
 
 # ---------------------------------------------------------------- pause menu
+
+## The dark sheet behind the menus covers everything else.
+func dim_to_front() -> void:
+	_dim.move_to_front()
+
 
 func menu_open() -> bool:
 	return (_pause_menu != null and _pause_menu.visible) or (_options != null and _options.visible) \
@@ -359,64 +361,21 @@ func _process(delta: float) -> void:
 	var vs := get_viewport().get_visible_rect().size
 	# Driving a tank: its own panel replaces the order help, the unit lines and the cards.
 	var driving: bool = battle.driver != null and battle.driver.active()
-	info_label.visible = not driving
-	if cards != null:
-		cards.visible = not driving
-	if driving:
+	if driving and not _was_driving:
+		_help_before = help_label.visible
 		help_label.visible = false
-	elif _was_driving:
-		help_label.visible = bool(Settings.game["show_help"])
+	elif _was_driving and not driving:
+		help_label.visible = _help_before
 	_was_driving = driving
 	# The capture mode's flag bar sits at the top centre: the help goes below it.
-	help_label.position = Vector2(12, 96 if capture_ui != null and capture_ui.visible else 10)
-	pause_label.position = Vector2((vs.x - pause_label.size.x) * 0.5, info_label.position.y - pause_label.size.y - 18)
+	help_label.position = Vector2(12, 150)
 	end_label.position = Vector2((vs.x - end_label.size.x) * 0.5, vs.y * 0.4)
 	if _flash_left > 0.0:
 		_flash_left -= delta / maxf(0.01, Engine.time_scale)
 		flash_label.modulate.a = clampf(_flash_left / 0.5, 0.0, 1.0)
-		flash_label.position = Vector2((vs.x - flash_label.size.x) * 0.5, vs.y * 0.3)
+		flash_label.position = Vector2((vs.x - flash_label.size.x) * 0.5, vs.y - 190.0)
 		flash_label.visible = _flash_left > 0.0
 
-	var lines: Array[String] = []
-	var watch_team: int = battle.player_team
-	# Squads and tanks are on the unit cards; here: details of the selected men.
-	if not battle.selected.is_empty() and battle.selected.size() <= 10:
-		lines.append("")
-		for s in battle.selected:
-			if not is_instance_valid(s):
-				continue
-			if s.has_method("is_tank"):
-				lines.append(" %s - %s, %s" % [s.display_name, s.def["name"], s.def["gun"]["name"]])
-				for c in s.crew:
-					var st := L.t("KIA") if not c["alive"] else (L.t("bailed out") if c["out"] else "HP %d%s" % [int(c["health"]), L.t(" (changing seats)") if c["moving"] > 0.0 else ""])
-					lines.append("   %-28s %-17s %s %-9s %s" % [c["name"], L.w(str(c["title"]).to_lower()), L.t("at"), L.w(s._station_word(c["seat"])), st])
-				var mods: Array[String] = []
-				for m in s.modules:
-					if m["state"] > 0:
-						mods.append("%s %s" % [L.w(m["id"]), L.w("destroyed" if m["state"] == 2 else "damaged")])
-				for vk in s.vision_damage.keys():
-					if s.vision_damage[vk] > 0:
-						mods.append(L.w("%s vision %s" % [vk, "smashed" if s.vision_damage[vk] >= 2 else "cracked"]))
-				lines.append(L.tf("   Damage: %s   Nerve %d   %s", [", ".join(mods) if not mods.is_empty() else L.t("none"), int(s.nerve),
-					L.t("buttoned up") if s.buttoned else L.t("commander head-out")]))
-				continue
-			lines.append(L.tf(" %-27s %-9s HP %3d  %-7s %2d/%-3d G%d  Morale %3d  Supp %3d  %s", [
-				s.display_name, L.w(s.role), int(s.health), s.weapon["name"].left(7),
-				s.ammo_mag, s.ammo_reserve, s.grenades, int(s.morale), int(s.suppression), L.sentence(s.status_text())]))
-	elif battle.selected.size() > 10:
-		lines.append("")
-		lines.append(L.tf(" %d men selected", [battle.selected.size()]))
-	var own: Array = battle.active_soldiers(watch_team)
-	lines.append(L.tf("%s: %d in action    Enemy contacts: %d    Time %s", [
-		L.w(battle.team_name(watch_team)), own.size(), battle.visible_enemies(watch_team).size(),
-		battle.time_string()]) + ("    x%s" % str(battle.sim_speed) if battle.sim_speed != 1.0 else ""))
-	info_label.text = "\n".join(PackedStringArray(lines))
-	var cards_h: float = cards.rows_height + 8.0 if cards != null and cards.visible else 0.0
-	info_label.position = Vector2(12, vs.y - info_label.size.y - 12 - cards_h)
-
-	# The reinforcements panel takes the right side while it is open.
-	log_label.visible = bool(Settings.game["show_log"]) and not (capture_ui != null and capture_ui.panel.visible) \
-		and not (support_panel != null and support_panel.panel.visible)
 	if log_label.visible:
 		var ev: Array = battle.event_log
 		var start := maxi(0, ev.size() - 9)

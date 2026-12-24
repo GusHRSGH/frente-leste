@@ -68,7 +68,7 @@ func _process(_delta: float) -> void:
 	var cam_yaw := float(battle.camera_rig.yaw) if (battle != null and battle.camera_rig != null) else 45.0
 	rotation = deg_to_rad(cam_yaw)
 	scale = Vector2(0.95, 0.95)
-	position = Vector2(vs.x - SIZE - 62.0, 96.0)
+	position = Vector2(vs.x - SIZE - 36.0, 72.0)
 	queue_redraw()
 
 
@@ -83,13 +83,13 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 		# Right click on the map: send the selected units there.
-		battle.command_world(battle.clamp_to_map(_to_world(event.position)), event.shift_pressed)
+		battle.move_order(battle.clamp_to_map(_to_world(event.position)), event.shift_pressed)
 		accept_event()
 
 
 func _look_at(m: Vector2) -> void:
 	var w := _to_world(Vector2(clampf(m.x, 0.0, SIZE), clampf(m.y, 0.0, SIZE)))
-	battle.camera_rig.position = Vector3(w.x, battle.camera_rig.position.y, w.z)
+	battle.camera_rig.glide_to(w)
 
 
 func _draw() -> void:

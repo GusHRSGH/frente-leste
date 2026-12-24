@@ -1,5 +1,6 @@
 extends Node3D
-## Isometric-style camera: WASD/arrows pan, Q/E rotate, mouse wheel zoom (keys from Settings).
+## Isometric-style camera: WASD/arrows pan (Shift: faster), Q/E or the middle button rotate, the
+## wheel zooms on what is under the mouse, Shift + middle button drags the ground (keys from Settings).
 ## Zoomed right in (down to ~3 m) it flattens to eye level, and it can follow one man.
 ## Keeps working while the game is paused.
 
@@ -21,6 +22,10 @@ var free := false
 var free_pitch := 38.0
 var _mmb_dragging := false
 var _mmb_last := Vector2.ZERO
+var _vel := Vector2.ZERO  # how fast it is sliding over the ground, so it starts and stops softly
+var _yaw_vel := 0.0
+var _zoom_at = null  # the point of the screen that stays put while zooming
+var _glide = null  # where it is going by itself
 var _trauma := 0.0
 var _shake_t := 0.0
 
@@ -49,6 +54,21 @@ func frame(at: Vector3, dist: float, yaw_deg: float, pitch_deg: float) -> void:
 	_target_distance = dist
 	yaw = yaw_deg
 	free_pitch = pitch_deg
+
+
+## Slides over to a place instead of jumping there.
+func glide_to(p: Vector3) -> void:
+	follow = null
+	_glide = Vector2(p.x, p.z)
+
+
+## The ground (a flat sheet at the camera's own height) under a point of the screen.
+func _under(screen: Vector2) -> Variant:
+	var from := cam.project_ray_origin(screen)
+	var dir := cam.project_ray_normal(screen)
+	if dir.y > -0.02:
+		return null
+	return from + dir * ((global_position.y - from.y) / dir.y)
 
 
 func set_free(on: bool) -> void:
@@ -160,26 +180,46 @@ func _process(delta: float) -> void:
 	move = move.limit_length(1.0)
 	if move != Vector2.ZERO:
 		follow = null
+		_glide = null
 	if follow != null and (not is_instance_valid(follow) or not follow.visible):
 		follow = null
-	if Input.is_action_pressed("cam_rot_left"):
-		yaw += 70.0 * speed * delta
-	if Input.is_action_pressed("cam_rot_right"):
-		yaw -= 70.0 * speed * delta
+	var turn := Input.get_axis("cam_rot_right", "cam_rot_left")
+	_yaw_vel = lerpf(_yaw_vel, turn * 95.0 * speed, 1.0 - exp(-delta * (9.0 if turn != 0.0 else 12.0)))
+	yaw += _yaw_vel * delta
 	var y := deg_to_rad(yaw)
 	var fwd := Vector3(-sin(y), 0.0, -cos(y))
 	var right := Vector3(cos(y), 0.0, -sin(y))
-	position += (right * move.x - fwd * move.y) * maxf(distance, 8.0) * 0.9 * speed * delta
+	var pace := maxf(distance, 8.0) * 0.9 * speed * (2.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0)
+	_vel = _vel.lerp(move * pace, 1.0 - exp(-delta * (10.0 if move != Vector2.ZERO else 12.0)))
+	position += (right * _vel.x - fwd * _vel.y) * delta
+	if _glide != null:
+		var left: Vector2 = _glide - Vector2(position.x, position.z)
+		var step := left * (1.0 - exp(-delta * 7.0))
+		position += Vector3(step.x, 0.0, step.y)
+		if left.length() < 0.5:
+			_glide = null
 	if follow != null:
 		var fp: Vector3 = follow.global_position
 		position.x = lerpf(position.x, fp.x, minf(1.0, delta * 6.0))
 		position.z = lerpf(position.z, fp.z, minf(1.0, delta * 6.0))
+	if _mmb_dragging and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+		_mmb_dragging = false  # let go over a panel
+	var pinned = null
+	if _zoom_at != null and follow == null and _glide == null and absf(distance - _target_distance) > 0.05:
+		pinned = _under(_zoom_at)
+	else:
+		_zoom_at = null
+	distance = lerpf(distance, _target_distance, minf(1.0, delta * WorldMetrics.CAM_ZOOM_SMOOTH))
+	if pinned != null:
+		_update_cam()
+		var now = _under(_zoom_at)
+		if now != null:
+			position += (pinned - now) * Vector3(1.0, 0.0, 1.0)
 	var lim: float = terrain.HALF - 2.0 if terrain != null else 148.0
 	position.x = clampf(position.x, -lim, lim)
 	position.z = clampf(position.z, -lim, lim)
 	if terrain != null:
 		position.y = lerpf(position.y, terrain.height_at(position.x, position.z), minf(1.0, delta * 4.0))
-	distance = lerpf(distance, _target_distance, minf(1.0, delta * WorldMetrics.CAM_ZOOM_SMOOTH))
 	_update_cam()
 
 
@@ -193,23 +233,30 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.pressed:
 			var max_d := _max_zoom_distance()
+			if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				_zoom_at = event.position
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-				_target_distance = maxf(FREE_MIN_DIST if free else MIN_DIST, _target_distance * 0.88)
+				_target_distance = maxf(FREE_MIN_DIST if free else MIN_DIST, _target_distance * 0.85)
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				_target_distance = minf(max_d, _target_distance * 1.13)
+				_target_distance = minf(max_d, _target_distance * 1.17)
 	elif event is InputEventMouseMotion and _mmb_dragging:
 		var rel: Vector2 = event.position - _mmb_last
 		_mmb_last = event.position
-		if free and event.shift_pressed:
-			yaw -= rel.x * 0.25
-			free_pitch = clampf(free_pitch + rel.y * 0.2, 3.0, 89.0)
+		if free:
+			if event.shift_pressed:
+				yaw -= rel.x * 0.25
+				free_pitch = clampf(free_pitch + rel.y * 0.2, 3.0, 89.0)
+				return
+		elif not event.shift_pressed:
+			yaw -= rel.x * 0.28 * float(Settings.game.get("camera_speed", 1.0))
 			return
-		var y := deg_to_rad(yaw)
-		var fwd := Vector3(-sin(y), 0.0, -cos(y))
-		var right := Vector3(cos(y), 0.0, -sin(y))
-		var pan_k := distance * 0.0014
-		position += (-right * rel.x + fwd * rel.y) * pan_k
+		# Shift: the ground under the mouse comes along with it.
+		var a = _under(event.position - rel)
+		var b = _under(event.position)
+		if a != null and b != null:
+			position += (a - b) * Vector3(1.0, 0.0, 1.0)
 		follow = null
+		_glide = null
 
 
 func _max_zoom_distance() -> float:

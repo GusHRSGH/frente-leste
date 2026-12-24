@@ -1,13 +1,16 @@
 class_name SoldierHeadTags
 extends CanvasLayer
-## Minimalist fixed-pixel-size overhead soldier UI ("PVT. MULLER · RECARREGANDO").
-## Replaces oversized 3D billboard texts with a crisp frosted dark-glass pill above each helmet,
-## automatically fading out in strategic zoom-out so only squad icons remain visible.
+## Over the heads: only what matters. A small symbol while a man is wounded, in panic, falling
+## back, out of ammunition, pinned, suppressed or reloading; nothing over a man who is fine.
+## His name shows with the mouse on him, when he is the only one selected, or from very close.
+
+const NAME_DIST := 32.0
+const C_BAD := Color(0.94, 0.30, 0.25)
+const C_WARN := Color(0.95, 0.68, 0.26)
 
 var battle = null
 var _canvas: Control
 var _name_cache: Dictionary = {}
-var _draw_acc := 0.0
 
 
 func _ready() -> void:
@@ -20,19 +23,11 @@ func _ready() -> void:
 	add_child(_canvas)
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	if battle == null or not is_instance_valid(battle):
 		return
-	if battle.background:
-		visible = false
-		return
-	visible = true
-	if battle.camera_rig != null and float(battle.camera_rig.distance) > SoldierMoveConfig.HEAD_TAG_MAX_CAM_DIST:
-		visible = false  # or the last names drawn would stay on the screen
-		return
-	_draw_acc += delta
-	if _draw_acc >= 0.033:
-		_draw_acc = 0.0
+	visible = not battle.background and battle.camera_rig != null and float(battle.camera_rig.distance) <= SoldierMoveConfig.HEAD_TAG_MAX_CAM_DIST
+	if visible:
 		_canvas.queue_redraw()
 
 
@@ -44,49 +39,56 @@ func _short_name(s) -> String:
 	var res := StringsEN.TAG_SOLDIER_FALLBACK
 	if full != "":
 		var parts := full.split(" ", false)
-		res = ("%s %s" % [parts[0], parts[parts.size() - 1]]).to_upper() if parts.size() >= 2 else full.to_upper()
+		res = "%s %s" % [parts[0], parts[parts.size() - 1]] if parts.size() >= 2 else full
 	_name_cache[id] = res
 	return res
 
 
-func _action_info(s) -> Dictionary:
-	# Returns {"text": String, "color": Color, "important": bool}
-	if s.state == s.State.DEAD:
-		return {"text": StringsEN.TAG_DEAD, "color": Color(0.65, 0.25, 0.25), "important": false}
+## What is wrong with him: {id, color, minor}, or {} when nothing is.
+static func trouble(s) -> Dictionary:
 	if s.state == s.State.DOWN:
-		return {"text": StringsEN.TAG_WOUNDED, "color": Color(0.92, 0.32, 0.28), "important": true}
+		return {"id": "wounded", "color": C_BAD}
 	if s.state == s.State.PANIC:
-		return {"text": StringsEN.TAG_PANIC, "color": Color(0.95, 0.30, 0.25), "important": true}
+		return {"id": "panic", "color": C_BAD}
 	if s.state == s.State.RETREATING:
-		return {"text": StringsEN.TAG_RETREATING, "color": Color(0.92, 0.56, 0.26), "important": true}
-	if s.reload_timer > 0.0:
-		return {"text": StringsEN.TAG_RELOADING, "color": Color(0.92, 0.64, 0.24), "important": true}
+		return {"id": "retreat", "color": C_WARN}
+	if s.total_ammo() <= 0 and s.role != "medic":
+		return {"id": "ammo", "color": C_BAD}
 	if s.is_pinned():
-		return {"text": StringsEN.TAG_PINNED, "color": Color(0.94, 0.28, 0.24), "important": true}
+		return {"id": "pinned", "color": C_BAD}
 	if s.suppression > 35.0:
-		return {"text": StringsEN.TAG_SUPPRESSED, "color": Color(0.88, 0.42, 0.30), "important": true}
-	if s.is_moving():
-		var mode_str := StringsEN.TAG_ADVANCING
-		if "move_mode" in s:
-			if s.move_mode == "sprint":
-				mode_str = StringsEN.TAG_MOVING_FAST
-			elif s.move_mode == "tactical":
-				mode_str = StringsEN.TAG_MOVING_SLOW
-		return {"text": mode_str, "color": Color(0.86, 0.87, 0.89), "important": false}
-	if s.target != null:
-		var firing_now: bool = ("last_fired_time" in s and battle != null and float(battle.sim_time) - float(s.last_fired_time) < 0.85)
-		return {
-			"text": StringsEN.TAG_FIRING if firing_now else StringsEN.TAG_AIMING,
-			"color": Color(0.96, 0.48, 0.24) if firing_now else Color(0.94, 0.64, 0.28),
-			"important": true,
-		}
-	if s.digging:
-		return {"text": StringsEN.TAG_DIGGING, "color": Color(0.80, 0.62, 0.40), "important": false}
-	if "hold_position" in s and bool(s.hold_position):
-		return {"text": StringsEN.TAG_DEFENDING, "color": Color(0.42, 0.72, 0.96), "important": false}
-	if s.current_cover() != null:
-		return {"text": StringsEN.TAG_IN_COVER, "color": Color(0.36, 0.78, 0.45), "important": false}
-	return {"text": StringsEN.TAG_READY, "color": Color(0.64, 0.67, 0.72), "important": false}
+		return {"id": "pinned", "color": C_WARN}
+	if s.wounded:
+		return {"id": "wounded", "color": C_WARN, "minor": true}
+	if s.reload_timer > 0.0:
+		return {"id": "reload", "color": C_WARN, "minor": true}
+	return {}
+
+
+## The symbol, on a dark disc so that it reads over any ground.
+static func draw_mark(on: CanvasItem, c: Vector2, r: float, mark: Dictionary, a: float, disc := true) -> void:
+	var col: Color = Color(mark["color"], a)
+	if disc:
+		on.draw_circle(c, r * 1.6, Color(0.05, 0.055, 0.065, 0.78 * a))
+		on.draw_arc(c, r * 1.6, 0.0, TAU, 20, Color(col, 0.75 * a), 1.0, true)
+	var w := maxf(1.2, r * 0.3)
+	match str(mark["id"]):
+		"wounded":
+			on.draw_rect(Rect2(c.x - r * 0.28, c.y - r * 0.9, r * 0.56, r * 1.8), col)
+			on.draw_rect(Rect2(c.x - r * 0.9, c.y - r * 0.28, r * 1.8, r * 0.56), col)
+		"panic":
+			on.draw_line(c + Vector2(0, -r), c + Vector2(0, r * 0.25), col, w * 1.3)
+			on.draw_circle(c + Vector2(0, r * 0.8), w * 0.75, col)
+		"ammo":
+			# A cartridge, struck out.
+			on.draw_rect(Rect2(c.x - r * 0.3, c.y - r * 0.35, r * 0.6, r * 1.2), col)
+			on.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.3, -r * 0.4), c + Vector2(0, -r), c + Vector2(r * 0.3, -r * 0.4)]), col)
+			on.draw_line(c + Vector2(-r * 0.95, r * 0.8), c + Vector2(r * 0.95, -r * 0.8), Color(1, 1, 1, a), w)
+		"reload":
+			on.draw_arc(c, r * 0.72, -PI * 0.35, PI * 1.25, 14, col, w, true)
+			on.draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.0, -r * 0.95), c + Vector2(r * 0.85, -r * 0.8), c + Vector2(r * 0.35, -r * 0.1)]), col)
+		_:
+			OrderCursor.glyph(on, str(mark["id"]), c, r * 0.85, col)
 
 
 func _on_draw() -> void:
@@ -94,58 +96,47 @@ func _on_draw() -> void:
 		return
 	var cam: Camera3D = battle.camera_rig.cam
 	var cam_dist: float = float(battle.camera_rig.distance)
-	if cam_dist > SoldierMoveConfig.HEAD_TAG_MAX_CAM_DIST:
+	var a := 1.0 - smoothstep(SoldierMoveConfig.HEAD_TAG_FADE_START, SoldierMoveConfig.HEAD_TAG_MAX_CAM_DIST, cam_dist)
+	if a <= 0.02:
 		return
-	var zoom_alpha := 1.0 - smoothstep(SoldierMoveConfig.HEAD_TAG_FADE_START, SoldierMoveConfig.HEAD_TAG_MAX_CAM_DIST, cam_dist)
-	if zoom_alpha <= 0.02:
-		return
-
-	var font := ThemeDB.fallback_font
-	var fsize := SoldierMoveConfig.HEAD_TAG_FONT_SIZE
-	var vp_rect := _canvas.get_viewport_rect()
-
+	var font: Font = UiKit.sans()
+	var vp := _canvas.get_viewport_rect()
+	var mouse := _canvas.get_local_mouse_position()
+	var on_ui: bool = _canvas.get_viewport().gui_get_hovered_control() != null
+	var r := clampf(6.0 * 60.0 / cam_dist, 5.0, 8.0)
+	var hovered = null
+	var best := 24.0
+	var men: Array = []
 	for s in battle.soldiers:
-		if not is_instance_valid(s) or s.state == s.State.DEAD:
+		if not is_instance_valid(s) or s.team != battle.player_team or not (s.is_active() or s.is_down()):
 			continue
-		if s.team != battle.player_team:
+		var head: Vector3 = s.global_position + Vector3(0.0, SoldierMoveConfig.HEAD_TAG_HEIGHT_OFFSET, 0.0)
+		if cam.is_position_behind(head):
 			continue
-		var act := _action_info(s)
-		# Keep screen super clean: at medium zoom show selected or active-action soldiers
-		if not s.selected and not bool(act["important"]) and cam_dist > 54.0:
+		var p := cam.unproject_position(head)
+		if not vp.has_point(p):
 			continue
-		var head_world: Vector3 = s.global_position + Vector3(0.0, SoldierMoveConfig.HEAD_TAG_HEIGHT_OFFSET, 0.0)
-		if cam.is_position_behind(head_world):
+		men.append([s, p])
+		var d := p.distance_to(mouse)
+		if d < best and not on_ui:
+			best = d
+			hovered = s
+	var taken: Array = []
+	for m in men:
+		var s = m[0]
+		var top: Vector2 = m[1] - Vector2(0, 6)
+		var mark := trouble(s)
+		# Seen from higher up, only the serious things, or those of the men selected.
+		if not mark.is_empty() and (cam_dist < 60.0 or s.selected or not mark.has("minor")):
+			draw_mark(_canvas, top - Vector2(0, r * 1.6), r, mark, a)
+			top.y -= r * 3.4
+		if s != hovered and not (s.selected and battle.selected.size() == 1) and cam_dist > NAME_DIST:
 			continue
-		var sp := cam.unproject_position(head_world)
-		if not vp_rect.has_point(sp):
-			continue
-
 		var nm := _short_name(s)
-		var act_txt: String = str(act["text"])
-		var act_col: Color = act["color"]
-		var line := "%s · %s" % [nm, act_txt]
-		var sz := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
-		var pad_x := 6.0
-		var pad_y := 2.5
-		var dot_w := 7.0
-		var box_w := sz.x + pad_x * 2.0 + dot_w
-		var box_h := float(fsize) + pad_y * 2.0 + 2.0
-		var r := Rect2(sp.x - box_w * 0.5, sp.y - box_h - 4.0, box_w, box_h)
-
-		var a := zoom_alpha * (1.0 if s.selected else 0.86)
-		var bg := Color(0.059, 0.067, 0.078, 0.76 * a)
-		# Subtle faction-tinted left trim + selection border (Wehrmacht cool steel-blue vs Red Army warm khaki/crimson)
-		var fac_col := Color(0.45, 0.68, 0.94, 0.85 * a) if int(s.team) == 0 else Color(0.88, 0.42, 0.34, 0.85 * a)
-		var border := Color(0.92, 0.62, 0.24, 0.68 * a) if s.selected else Color(1.0, 1.0, 1.0, 0.18 * a)
-		_canvas.draw_rect(r, bg, true)
-		_canvas.draw_rect(Rect2(r.position.x, r.position.y, 2.5, r.size.y), fac_col, true)
-		_canvas.draw_rect(r, border, false, 1.0)
-		# Status dot
-		_canvas.draw_circle(Vector2(r.position.x + pad_x + 2.0, r.position.y + box_h * 0.5), 2.3, Color(act_col.r, act_col.g, act_col.b, a))
-		# Name (off-white) + separator + Action (state-tinted) on the same single crisp line
-		var nm_str := nm + " · "
-		var nm_w := font.get_string_size(nm_str, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
-		var tx := r.position.x + pad_x + dot_w
-		var ty := r.position.y + box_h - pad_y - 2.0
-		_canvas.draw_string(font, Vector2(tx, ty), nm_str, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.92, 0.91, 0.89, a))
-		_canvas.draw_string(font, Vector2(tx + nm_w, ty), act_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(act_col.r, act_col.g, act_col.b, a))
+		var w := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		var box := Rect2(top.x - w * 0.5 - 5, top.y - 16, w + 10, 16)
+		if s != hovered and taken.any(func(q): return (q as Rect2).intersects(box)):
+			continue
+		taken.append(box)
+		_canvas.draw_rect(box, Color(0.05, 0.055, 0.065, 0.74))
+		_canvas.draw_string(font, Vector2(box.position.x + 5, box.end.y - 4), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.94, 0.63, 0.25) if s.selected else Color(0.92, 0.91, 0.89))

@@ -22,6 +22,11 @@ const ACTIONS := {
 	"crouch": [KEY_X, "Crouch"],
 	"prone": [KEY_C, "Prone"],
 	"auto_posture": [KEY_V, "Auto posture"],
+	"order_assault": [KEY_U, "Order: assault"],
+	"order_run": [KEY_R, "Order: run"],
+	"order_sneak": [KEY_Y, "Order: sneak"],
+	"order_defend": [KEY_I, "Order: defend"],
+	"order_fall_back": [KEY_O, "Order: fall back"],
 	"hold": [KEY_H, "Hold position"],
 	"dig": [KEY_J, "Dig in"],
 	"grenade": [KEY_G, "Throw grenade"],
@@ -31,7 +36,7 @@ const ACTIONS := {
 	"support": [KEY_N, "Artillery and smoke"],
 	"toggle_minimap": [KEY_M, "Show / hide minimap"],
 	"toggle_help": [KEY_F1, "Show / hide help"],
-	"restart": [KEY_R, "Restart"],
+	"restart": [KEY_F9, "Restart"],
 	"speed_up": [KEY_EQUAL, "Faster battle"],
 	"speed_down": [KEY_MINUS, "Slower battle"],
 }
@@ -70,6 +75,8 @@ func load_settings() -> void:
 		game[k] = cf.get_value("game", k, game[k])
 	for k in keys.keys():
 		keys[k] = int(cf.get_value("keys", k, keys[k]))
+	if not cf.has_section_key("keys", "order_run") and keys["restart"] == KEY_R:
+		keys["restart"] = KEY_F9  # R used to restart the battle; now the men run
 	for k in records.keys():
 		records[k] = cf.get_value("records", k, records[k])
 	for k in battle.keys():

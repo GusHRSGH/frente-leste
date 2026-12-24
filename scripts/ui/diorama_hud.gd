@@ -1,15 +1,14 @@
 class_name DioramaHud
 extends Control
-## Complete frosted-glass tactical RTS In-Game HUD (Defilade-inspired diorama UI):
-## - Top-Left: MENU | TIPS | PING | RESUME [SPACE] + compact unit/squad quick-cards
-## - Top-Center: Geometric scoreboard (TICKETS | A B C diamonds | ENEMY) + timer/status + PAUSED banner
-## - Top-Right: SUPPLY (+rate/min) | MEN | ARMY | sector dots
-## - Mid-Right (below diamond minimap): 3-column Structures / Reinforcements build grid
-## - Bottom-Left: DIRECT CONTROL toggle bar + selected squad roster card + "+ CREATE SQUAD"
+## The battle screen, apart from the bottom bar (CommandBar) and the pointer (OrderCursor):
+## - top left: menu, help, pause and speed
+## - top centre: the score on one line, the time and the task
+## - top right: what there is to spend, men and tanks (the minimap hangs below)
+## - bottom right: the reinforcement cards, closed until they are asked for (B)
+## - flags over squads and tanks, the deployment zone and the names of the villages
 
 var battle
 var _top_pause_btn: Button
-var _quick_box: HFlowContainer
 var _tickets_ally: Label
 var _tickets_enemy: Label
 var _tickets_bar_ally: ColorRect
@@ -21,12 +20,6 @@ var _supply_val: Label
 var _supply_rate: Label
 var _men_val: Label
 var _army_val: Label
-var _sector_dots: HBoxContainer
-var _dc_toggle: CheckButton
-var _sq_title: Label
-var _sq_count: Label
-var _sq_status: Label
-var _sq_roster: VBoxContainer
 var _build_grid: GridContainer
 var _build_tab := 0
 var _cards: Array = []  # [button, item] of the open tab
@@ -37,17 +30,13 @@ var _ally_cap: Label
 var _enemy_cap: Label
 var _pause_title: Label
 var _pause_sub: Label
-var _sq_card: Control
 var _acc := 0.0
 var _top_right_panel: Control
 var _build_panel: Control
-var _squad_panel: Control
-var _cmd_pill: PanelContainer
-var _cmd_val: Label
-var _strategic_blend := 0.0
 var _last_flags_sig := ""
-var _last_quick_sig := ""
-var _last_roster_sig := ""
+var _was_deploying := false
+var _badges: Array = []  # [Rect2, team, squad number or tank] of the flags drawn
+var _tab_btns: Array = []
 
 
 func _ready() -> void:
@@ -61,27 +50,6 @@ func _ready() -> void:
 	_build_top_center()
 	_build_top_right()
 	_build_right_menu()
-	_build_bottom_left()
-	_build_strategic_cmd_pill()
-
-
-func _build_strategic_cmd_pill() -> void:
-	_cmd_pill = PanelContainer.new()
-	_cmd_pill.add_theme_stylebox_override("panel", UiKit.glass_style(0.76, 6, 1))
-	_cmd_pill.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_cmd_pill.offset_left = 14
-	_cmd_pill.offset_top = -42
-	_cmd_pill.offset_right = 154
-	_cmd_pill.offset_bottom = -14
-	_cmd_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_cmd_pill.visible = false
-	add_child(_cmd_pill)
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
-	_cmd_pill.add_child(hb)
-	hb.add_child(UiKit.label("▣ COMMAND", 10, UiKit.C_DIM, true))
-	_cmd_val = UiKit.label("0", 11, UiKit.C_TEXT, true)
-	hb.add_child(_cmd_val)
 
 
 func _mini_btn(txt: String, on_click: Callable) -> Button:
@@ -114,49 +82,24 @@ var _speed_btns: Array = []
 
 
 func _build_top_left() -> void:
-	var vb := VBoxContainer.new()
-	vb.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	vb.offset_left = 14
-	vb.offset_top = 12
-	vb.offset_right = 340
-	vb.offset_bottom = 170
-	vb.add_theme_constant_override("separation", 8)
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(vb)
-
 	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 5)
-	bar.add_child(_mini_btn("MENU", func():
-		if battle != null and battle.hud != null:
-			battle.hud.toggle_pause_menu()))
-	bar.add_child(_mini_btn("TIPS", func():
-		if battle != null and battle.hud != null:
-			battle.hud.toggle_help()))
-	bar.add_child(_mini_btn("◇ PING", func():
-		if battle != null:
-			battle.log_event("Tactical ping sent")))
-	_top_pause_btn = _mini_btn("PAUSE  SPACE", func():
-		if battle != null:
-			battle.set_game_paused(not battle._user_paused))
+	bar.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	bar.position = Vector2(10, 10)
+	bar.add_theme_constant_override("separation", 4)
+	add_child(bar)
+	bar.add_child(_mini_btn("MENU", func(): battle.hud.toggle_pause_menu()))
+	var help := _mini_btn("?", func(): battle.hud.toggle_help())
+	help.tooltip_text = "%s (%s)" % [L.t("Controls"), Settings.key_name("toggle_help")]
+	bar.add_child(help)
+	_top_pause_btn = _mini_btn("II", func(): battle.set_game_paused(not battle._user_paused))
+	_top_pause_btn.custom_minimum_size = Vector2(34, 0)
 	bar.add_child(_top_pause_btn)
-	vb.add_child(bar)
-
 	# How fast the battle runs (keys - and =).
-	var pace := HBoxContainer.new()
-	pace.add_theme_constant_override("separation", 5)
 	for v in battle.SPEEDS:
 		var sb := _mini_btn("½x" if v == 0.5 else "%dx" % int(v), func(): battle.set_speed(v))
-		sb.custom_minimum_size = Vector2(38, 0)
 		sb.tooltip_text = "Battle speed  (%s slower, %s faster)" % [Settings.key_name("speed_down").to_upper(), Settings.key_name("speed_up").to_upper()]
-		pace.add_child(sb)
+		bar.add_child(sb)
 		_speed_btns.append([sb, v])
-	vb.add_child(pace)
-
-	_quick_box = HFlowContainer.new()
-	_quick_box.add_theme_constant_override("h_separation", 6)
-	_quick_box.add_theme_constant_override("v_separation", 6)
-	_quick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(_quick_box)
 
 
 # ---------------------------------------------------------------- 2. Top-Center Scoreboard & Pause
@@ -165,7 +108,8 @@ func _build_top_center() -> void:
 	var center := VBoxContainer.new()
 	center.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	center.offset_left = -210
-	center.offset_top = 10
+	center.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	center.offset_top = 8
 	center.offset_right = 210
 	center.offset_bottom = 160
 	center.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -175,7 +119,8 @@ func _build_top_center() -> void:
 
 	# Geometric scoreboard strip: TICKETS | A B C | ENEMY
 	var board := PanelContainer.new()
-	board.add_theme_stylebox_override("panel", UiKit.glass_style(0.78, 8, 1))
+	board.add_theme_stylebox_override("panel", UiKit.glass_style(0.78, 5, 1))
+	board.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(board)
 
@@ -186,14 +131,15 @@ func _build_top_center() -> void:
 
 	# Ally tickets
 	var al := VBoxContainer.new()
-	al.custom_minimum_size = Vector2(92, 0)
-	_tickets_ally = UiKit.label("500", 20, UiKit.C_TEXT, false)
+	al.custom_minimum_size = Vector2(74, 0)
+	al.add_theme_constant_override("separation", 0)
+	_tickets_ally = UiKit.label("500", 17, UiKit.C_TEXT, false)
 	al.add_child(_tickets_ally)
-	_ally_cap = UiKit.label("TICKETS", 9, UiKit.C_DIM, true)
+	_ally_cap = UiKit.label("TICKETS", 10, UiKit.C_DIM, true)
 	al.add_child(_ally_cap)
 	_tickets_bar_ally = ColorRect.new()
 	_tickets_bar_ally.color = UiKit.C_GOOD
-	_tickets_bar_ally.custom_minimum_size = Vector2(88, 2)
+	_tickets_bar_ally.custom_minimum_size = Vector2(72, 2)
 	al.add_child(_tickets_bar_ally)
 	hb.add_child(al)
 
@@ -205,17 +151,18 @@ func _build_top_center() -> void:
 
 	# Enemy tickets
 	var en := VBoxContainer.new()
-	en.custom_minimum_size = Vector2(92, 0)
-	_tickets_enemy = UiKit.label("500", 20, UiKit.C_TEXT, false)
+	en.custom_minimum_size = Vector2(74, 0)
+	en.add_theme_constant_override("separation", 0)
+	_tickets_enemy = UiKit.label("500", 17, UiKit.C_TEXT, false)
 	_tickets_enemy.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	en.add_child(_tickets_enemy)
-	var el := UiKit.label("ENEMY", 9, UiKit.C_DIM, true)
+	var el := UiKit.label("ENEMY", 10, UiKit.C_DIM, true)
 	_enemy_cap = el
 	el.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	en.add_child(el)
 	_tickets_bar_enemy = ColorRect.new()
 	_tickets_bar_enemy.color = UiKit.C_BAD
-	_tickets_bar_enemy.custom_minimum_size = Vector2(88, 2)
+	_tickets_bar_enemy.custom_minimum_size = Vector2(72, 2)
 	en.add_child(_tickets_bar_enemy)
 	hb.add_child(en)
 
@@ -258,12 +205,13 @@ func _build_top_center() -> void:
 
 func _build_top_right() -> void:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UiKit.glass_style(0.78, 8, 1))
+	panel.add_theme_stylebox_override("panel", UiKit.glass_style(0.78, 5, 1))
 	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	panel.offset_left = -296
+	panel.offset_left = -14
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	panel.offset_top = 10
 	panel.offset_right = -14
-	panel.offset_bottom = 56
+	panel.offset_bottom = 44
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(panel)
 	_top_right_panel = panel
@@ -272,40 +220,26 @@ func _build_top_right() -> void:
 	hb.add_theme_constant_override("separation", 14)
 	panel.add_child(hb)
 
-	# SUPPLY + rate/min
-	var sbox := VBoxContainer.new()
-	var sr := HBoxContainer.new()
-	sr.add_theme_constant_override("separation", 4)
-	_supply_val = UiKit.label("200", 16, UiKit.C_TEXT, false)
-	_supply_rate = UiKit.label("+45/MIN", 10, UiKit.C_GOOD, true)
-	_supply_rate.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	sr.add_child(_supply_val)
-	sr.add_child(_supply_rate)
-	sbox.add_child(sr)
-	_supply_cap = UiKit.label("SUPPLY", 9, UiKit.C_DIM, true)
-	sbox.add_child(_supply_cap)
-	_supply_box = sbox
-	hb.add_child(sbox)
-
-	# MEN
-	var mbox := VBoxContainer.new()
-	_men_val = UiKit.label("30", 16, UiKit.C_TEXT, false)
-	mbox.add_child(_men_val)
-	mbox.add_child(UiKit.label("MEN", 9, UiKit.C_DIM, true))
-	hb.add_child(mbox)
-
-	# ARMY
-	var abox := VBoxContainer.new()
-	_army_val = UiKit.label("30/60", 16, UiKit.C_TEXT, false)
-	abox.add_child(_army_val)
-	abox.add_child(UiKit.label("TANKS", 9, UiKit.C_DIM, true))
-	hb.add_child(abox)
-
-	# Mini sector indicators
-	_sector_dots = HBoxContainer.new()
-	_sector_dots.add_theme_constant_override("separation", 5)
-	_sector_dots.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_child(_sector_dots)
+	# One line: a small word, its number.
+	var pair := func(word: String, col: Color) -> Array:
+		var b := HBoxContainer.new()
+		b.add_theme_constant_override("separation", 5)
+		var cap := UiKit.label(word, 11, UiKit.C_DIM, true)
+		cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		b.add_child(cap)
+		var val := UiKit.label("", 15, col, false)
+		b.add_child(val)
+		hb.add_child(b)
+		return [b, cap, val]
+	var a: Array = pair.call("SUPPLY", UiKit.C_ACCENT)
+	_supply_box = a[0]
+	_supply_cap = a[1]
+	_supply_val = a[2]
+	_supply_rate = UiKit.label("", 10, UiKit.C_GOOD, true)
+	_supply_rate.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_supply_box.add_child(_supply_rate)
+	_men_val = pair.call(L.t("MEN"), UiKit.C_TEXT)[2]
+	_army_val = pair.call(L.t("TANKS"), UiKit.C_TEXT)[2]
 
 
 # ---------------------------------------------------------------- 5. Mid/Bottom-Right 3-Column Build/Reinforce Grid
@@ -315,9 +249,11 @@ func _build_right_menu() -> void:
 	_build_panel = wrap
 	wrap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	wrap.offset_left = -284
-	wrap.offset_top = -310
-	wrap.offset_right = -14
-	wrap.offset_bottom = -16
+	wrap.offset_top = -100
+	wrap.offset_right = -10
+	wrap.offset_bottom = -96
+	wrap.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	wrap.visible = false
 	wrap.add_theme_constant_override("separation", 6)
 	add_child(wrap)
 
@@ -329,7 +265,9 @@ func _build_right_menu() -> void:
 		var idx := i
 		var tb := _mini_btn(tnames[i], func():
 			_build_tab = idx
-			_rebuild_build_grid())
+			_rebuild_build_grid()
+			_refresh())
+		_tab_btns.append(tb)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tabs.add_child(tb)
 	wrap.add_child(tabs)
@@ -409,6 +347,27 @@ func _buy_card(it: Dictionary, team: int) -> Button:
 	return card
 
 
+func build_open() -> bool:
+	return _build_panel.visible
+
+
+## Opens the cards on a tab (0 infantry, 1 armour, 2 support); asked for again, closes them.
+func toggle_build(tab := 0) -> void:
+	if battle.spectator or battle.autobattle or battle.game_over:
+		return
+	if tab != 2 and battle.army() == null:
+		tab = 2
+	var same := (_build_tab == 2) == (tab == 2)
+	if build_open() and same:
+		_build_panel.visible = false
+		return
+	if not same or _cards.is_empty():
+		_build_tab = tab
+		_rebuild_build_grid()
+	_build_panel.visible = true
+	_refresh()
+
+
 func _use_card(it: Dictionary, tab: int) -> void:
 	if battle.autobattle or battle.game_over:
 		return
@@ -418,6 +377,7 @@ func _use_card(it: Dictionary, tab: int) -> void:
 		why = battle.support.cannot_call(team, it)
 		if why == "":
 			battle.support.pending = it
+			_build_panel.visible = false
 			battle.hud.flash(L.tf("%s: click the target (right click cancels)", [L.w(str(it["name"]))]))
 	elif battle.platoon != null:
 		why = battle.platoon.pick(it)
@@ -433,96 +393,6 @@ func _use_card(it: Dictionary, tab: int) -> void:
 	_refresh()
 
 
-# ---------------------------------------------------------------- 6. Bottom-Left Direct Control & Squad Card
-
-func _build_bottom_left() -> void:
-	var vb := VBoxContainer.new()
-	_squad_panel = vb
-	vb.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	vb.offset_left = 14
-	vb.offset_top = -245
-	vb.offset_right = 278
-	vb.offset_bottom = -14
-	vb.alignment = BoxContainer.ALIGNMENT_END
-	vb.add_theme_constant_override("separation", 6)
-	add_child(vb)
-
-	# DIRECT CONTROL toggle bar
-	var dc_p := PanelContainer.new()
-	dc_p.add_theme_stylebox_override("panel", UiKit.glass_style(0.78, 6, 1))
-	var dch := HBoxContainer.new()
-	var dcl := UiKit.label("⌖ DIRECT CONTROL", 11, UiKit.C_TEXT, true)
-	dcl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dcl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	dch.add_child(dcl)
-	_dc_toggle = CheckButton.new()
-	_dc_toggle.toggled.connect(func(on: bool):
-		if battle == null:
-			return
-		if on:
-			var picked_tank = null
-			for tk in battle.selected + battle.tanks:
-				if not tk.has_method("is_tank"):
-					continue
-				if tk != null and is_instance_valid(tk) and tk.is_alive() and int(tk.team) == int(battle.player_team):
-					picked_tank = tk
-					break
-			if picked_tank != null:
-				battle.driver.start(picked_tank)
-			elif not battle.selected.is_empty():
-				battle.camera_rig.follow = battle.selected[0]
-				battle.camera_rig.distance = 12.0
-		else:
-			if battle.driver != null and battle.driver.active():
-				battle.driver.stop()
-			battle.camera_rig.follow = null)
-	dch.add_child(_dc_toggle)
-	dc_p.add_child(dch)
-	vb.add_child(dc_p)
-
-	# Selected Squad Card
-	var sq_p := PanelContainer.new()
-	sq_p.add_theme_stylebox_override("panel", UiKit.glass_style(0.80, 10, 1))
-	var sqv := VBoxContainer.new()
-	sqv.add_theme_constant_override("separation", 5)
-	sq_p.add_child(sqv)
-
-	var sh := HBoxContainer.new()
-	sh.add_theme_constant_override("separation", 8)
-	_sq_title = UiKit.label("SECTION 1", 12, UiKit.C_TEXT, true)
-	_sq_count = UiKit.label("10 MEN", 11, UiKit.C_DIM, true)
-	_sq_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_sq_status = UiKit.label("● READY", 10, UiKit.C_GOOD, true)
-	sh.add_child(_sq_title)
-	sh.add_child(_sq_count)
-	sh.add_child(_sq_status)
-	sqv.add_child(sh)
-
-	var div := ColorRect.new()
-	div.color = UiKit.C_BORDER
-	div.custom_minimum_size = Vector2(0, 1)
-	sqv.add_child(div)
-
-	_sq_card = sq_p
-	_sq_roster = VBoxContainer.new()
-	_sq_roster.add_theme_constant_override("separation", 2)
-	sqv.add_child(_sq_roster)
-	vb.add_child(sq_p)
-
-	# + CREATE SQUAD button
-	var create_b := _mini_btn("+ GROUP", func():
-		if battle == null or battle.selected.is_empty():
-			return
-		for gi in range(9):
-			if not battle.control_groups.has(gi) or (battle.control_groups[gi] as Array).is_empty():
-				battle._save_control_group(gi)
-				battle.hud.flash("Group %d" % (gi + 1))
-				return)
-	create_b.tooltip_text = "Keeps the selected units as a group (also CTRL + 1 to 9)"
-	create_b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	vb.add_child(create_b)
-
-
 # ---------------------------------------------------------------- Live Refresh
 
 func _process(delta: float) -> void:
@@ -532,32 +402,20 @@ func _process(delta: float) -> void:
 		size = vp
 	if battle == null:
 		return
-	if battle.hud != null:
-		if battle.hud.info_label != null:
-			battle.hud.info_label.visible = false
-		if battle.hud.log_label != null:
-			battle.hud.log_label.visible = false
-		if battle.hud.cards != null:
-			battle.hud.cards.visible = false
+	if battle.hud != null and battle.hud.log_label != null:
+		battle.hud.log_label.visible = false
 	var paused := get_tree().paused
 	_pause_pill.visible = paused
-	_top_pause_btn.text = "RESUME  SPACE" if paused else "PAUSE  SPACE"
-
-	# Smooth Zoom-Based Strategic HUD transition (Defilade-style macro overview)
-	var cam_dist := float(battle.camera_rig.distance) if battle.camera_rig != null else 80.0
-	var want_strat := 1.0 if cam_dist >= StrategicConfig.STRATEGIC_HUD_ZOOM_DIST else 0.0
-	_strategic_blend = lerpf(_strategic_blend, want_strat, minf(1.0, delta * 8.0))
-	var tac_a := 1.0 - _strategic_blend
-	for p in [_quick_box, _top_right_panel, _build_panel, _squad_panel]:
-		if p != null:
-			p.modulate.a = tac_a
-			p.visible = tac_a > 0.03
-	if battle.minimap != null:
-		battle.minimap.modulate.a = tac_a
-		battle.minimap.visible = tac_a > 0.03
-	if _cmd_pill != null:
-		_cmd_pill.visible = _strategic_blend > 0.05
-		_cmd_pill.modulate.a = _strategic_blend
+	_top_pause_btn.text = "▶" if paused else "II"
+	_top_pause_btn.tooltip_text = "%s (%s)" % [L.t("Continue") if paused else L.t("Pause"), Settings.key_name("pause")]
+	# Laying out the army: the cards are open; the battle starts with them closed.
+	var laying: bool = battle.platoon != null and battle.platoon.deploying
+	if laying != _was_deploying:
+		_was_deploying = laying
+		_build_panel.visible = laying and not battle.spectator and not battle.autobattle
+	var driving: bool = battle.driver != null and battle.driver.active()
+	if driving:
+		_build_panel.visible = false
 
 	queue_redraw()
 
@@ -592,7 +450,7 @@ func _refresh() -> void:
 	_enemy_cap.text = board[3]
 	for e in [[_tickets_bar_ally, board[4]], [_tickets_bar_enemy, board[5]]]:
 		e[0].modulate.a = 1.0 if e[1] >= 0.0 else 0.0  # stays in place, so the row does not jump
-		e[0].custom_minimum_size.x = clampf(e[1] * 88.0, 4.0, 88.0)
+		e[0].custom_minimum_size.x = clampf(e[1] * 72.0, 4.0, 72.0)
 	for e in _speed_btns:
 		e[0].add_theme_color_override("font_color", UiKit.C_ACCENT if is_equal_approx(e[1], battle.sim_speed) else UiKit.C_DIM)
 
@@ -614,8 +472,9 @@ func _refresh() -> void:
 		var bad: String = battle.support.cannot_call(team, ci[1]) if _build_tab == 2 else army.cannot_buy(team, ci[1])
 		(ci[0] as Button).modulate.a = 1.0 if bad == "" else 0.42
 
-	if _cmd_val != null:
-		_cmd_val.text = _supply_val.text
+	for i in range(_tab_btns.size()):
+		_tab_btns[i].visible = i == 2 or army != null
+		_tab_btns[i].add_theme_color_override("font_color", UiKit.C_ACCENT if i == _build_tab else UiKit.C_DIM)
 	_men_val.text = str(alive_ally)
 	_army_val.text = str(battle.active_tanks(team).size())
 
@@ -652,8 +511,6 @@ func _refresh() -> void:
 		_last_flags_sig = flags_sig
 		for c in _flag_row.get_children():
 			c.queue_free()
-		for c in _sector_dots.get_children():
-			c.queue_free()
 		if flags_list.is_empty():
 			pass  # no flags in this battle
 		else:
@@ -662,157 +519,14 @@ func _refresh() -> void:
 				var glyph := "◆" if int(f.owner) >= 0 else "◇"
 				var dv := VBoxContainer.new()
 				dv.alignment = BoxContainer.ALIGNMENT_CENTER
-				var sym := UiKit.label(glyph, 13, col, true)
+				dv.add_theme_constant_override("separation", -3)
+				var sym := UiKit.label(glyph, 14, col, true)
 				sym.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				var lb := UiKit.label(str(f.letter), 9, UiKit.C_DIM, true)
+				var lb := UiKit.label(str(f.letter), 10, UiKit.C_DIM, true)
 				lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				dv.add_child(sym)
 				dv.add_child(lb)
 				_flag_row.add_child(dv)
-				_sector_dots.add_child(UiKit.label(str(f.letter), 9, col, true))
-
-	# Top-left quick cards: dirty-checked so buttons are only rebuilt on squad/group count changes
-	var cg_dict: Dictionary = battle.control_groups if "control_groups" in battle else {}
-	var cg_keys := cg_dict.keys()
-	cg_keys.sort()
-	var sq_groups := {}
-	for u in battle.soldiers:
-		if u != null and is_instance_valid(u) and u.is_alive() and int(u.team) == team:
-			var sid := int(u.squad_id)
-			if not sq_groups.has(sid):
-				sq_groups[sid] = []
-			(sq_groups[sid] as Array).append(u)
-	var keys := sq_groups.keys()
-	keys.sort()
-
-	var quick_sig := ""
-	for gi in cg_keys:
-		var glist: Array = cg_dict[gi]
-		var alive_cnt := 0
-		for u in glist:
-			if is_instance_valid(u) and u.is_active():
-				alive_cnt += 1
-		if alive_cnt > 0:
-			quick_sig += "G%d:%d;" % [int(gi), alive_cnt]
-	for sid in keys:
-		quick_sig += "S%d:%d;" % [int(sid), (sq_groups[sid] as Array).size()]
-
-	for tk in battle.active_tanks(team):
-		quick_sig += "T%d:%d;" % [tk.number, tk.crew_alive()]
-
-	if quick_sig != _last_quick_sig:
-		_last_quick_sig = quick_sig
-		for c in _quick_box.get_children():
-			c.queue_free()
-		for gi in cg_keys:
-			var glist: Array = cg_dict[gi]
-			var alive_cnt := 0
-			for u in glist:
-				if is_instance_valid(u) and u.is_active():
-					alive_cnt += 1
-			if alive_cnt == 0:
-				continue
-			var gb := Button.new()
-			gb.custom_minimum_size = Vector2(46, 40)
-			var gst := UiKit.glass_style(0.86, 4, 1)
-			gst.border_color = Color(0.878, 0.569, 0.220, 0.85)
-			gb.add_theme_stylebox_override("normal", gst)
-			gb.text = "G%d\n%d" % [int(gi) + 1, alive_cnt]
-			gb.add_theme_font_override("font", UiKit.mono())
-			gb.add_theme_font_size_override("font_size", 10)
-			gb.add_theme_color_override("font_color", Color("#E09138"))
-			gb.mouse_filter = Control.MOUSE_FILTER_STOP
-			var cap_g: int = int(gi)
-			gb.pressed.connect(func(): battle._select_by_number(cap_g, Input.is_key_pressed(KEY_SHIFT)))
-			_quick_box.add_child(gb)
-		var idx := 1
-		for sid in keys:
-			var members: Array = sq_groups[sid]
-			var qb := Button.new()
-			qb.custom_minimum_size = Vector2(46, 40)
-			qb.add_theme_stylebox_override("normal", UiKit.glass_style(0.82, 4, 1))
-			var hov := UiKit.glass_style(0.95, 4, 1)
-			hov.border_color = UiKit.C_ACCENT
-			qb.add_theme_stylebox_override("hover", hov)
-			qb.text = "%d\n%d" % [idx, members.size()]
-			qb.add_theme_font_override("font", UiKit.mono())
-			qb.add_theme_font_size_override("font_size", 10)
-			qb.add_theme_color_override("font_color", UiKit.C_TEXT)
-			var captured_members := members
-			qb.tooltip_text = battle.squad_name(team, int(sid))
-			qb.pressed.connect(func():
-				battle._select(captured_members.filter(func(u): return is_instance_valid(u) and u.is_active()), Input.is_key_pressed(KEY_SHIFT)))
-			_quick_box.add_child(qb)
-			idx += 1
-		for tk in battle.active_tanks(team):
-			var tb := Button.new()
-			tb.custom_minimum_size = Vector2(58, 40)
-			tb.add_theme_stylebox_override("normal", UiKit.glass_style(0.82, 4, 1))
-			var thov := UiKit.glass_style(0.95, 4, 1)
-			thov.border_color = UiKit.C_ACCENT
-			tb.add_theme_stylebox_override("hover", thov)
-			tb.text = "%s\n▭ %d" % [str(tk.short_name).substr(0, 8).to_upper(), tk.crew_alive()]
-			tb.tooltip_text = tk.display_name
-			tb.add_theme_font_override("font", UiKit.mono())
-			tb.add_theme_font_size_override("font_size", 10)
-			tb.add_theme_color_override("font_color", UiKit.C_TEXT)
-			tb.pressed.connect(func():
-				if is_instance_valid(tk) and tk.is_active():
-					battle._select([tk], Input.is_key_pressed(KEY_SHIFT)))
-			_quick_box.add_child(tb)
-
-	# Bottom-left selected squad roster — dirty-checked by unit IDs + quantized HP
-	var show_units: Array = battle.selected.filter(func(u): return is_instance_valid(u))
-	_sq_card.visible = not show_units.is_empty()
-	if not show_units.is_empty() and "squad_id" in show_units[0]:
-		var one: bool = show_units.all(func(u): return "squad_id" in u and u.squad_id == show_units[0].squad_id)
-		_sq_title.text = battle.squad_name(team, int(show_units[0].squad_id)).to_upper() if one else "SEVERAL SQUADS"
-	elif not show_units.is_empty() and "display_name" in show_units[0]:
-		_sq_title.text = str(show_units[0].display_name).to_upper()
-	else:
-		_sq_title.text = "SECTION 1"
-	_sq_count.text = "%d MEN" % show_units.size()
-	if show_units.size() == 1 and show_units[0].has_method("is_tank"):
-		_sq_count.text = "%d CREW" % show_units[0].crew_alive()
-	var moving := false
-	for u in show_units:
-		if u != null and is_instance_valid(u) and u.is_alive():
-			if "velocity" in u and u.velocity.length() > 0.3:
-				moving = true
-				break
-			elif "speed" in u and absf(float(u.speed)) > 0.3:
-				moving = true
-				break
-	_sq_status.text = "● TO COVER" if moving else "● READY"
-	_sq_status.add_theme_color_override("font_color", UiKit.C_GOOD if moving else UiKit.C_ACCENT)
-
-	var roster_sig := ""
-	for i in range(mini(show_units.size(), 6)):
-		var u = show_units[i]
-		if u == null or not is_instance_valid(u):
-			continue
-		var hq := int(float(u.health) / 10.0) if "health" in u else 10
-		roster_sig += "%d:%d:%d;" % [u.get_instance_id(), 1 if u.is_alive() else 0, hq]
-	if roster_sig != _last_roster_sig:
-		_last_roster_sig = roster_sig
-		for c in _sq_roster.get_children():
-			c.queue_free()
-		for i in range(mini(show_units.size(), 6)):
-			var u = show_units[i]
-			if u == null or not is_instance_valid(u):
-				continue
-			var r := HBoxContainer.new()
-			var nm_str: String = str(u.display_name) if "display_name" in u and str(u.display_name) != "" else ("PVT SOLDIER %d" % (i + 1))
-			var nl := UiKit.label(nm_str.to_upper(), 11, UiKit.C_TEXT if u.is_alive() else UiKit.C_BAD, true)
-			nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			r.add_child(nl)
-			var hp_f := clampf(float(u.health) / 100.0, 0.0, 1.0) if "health" in u else 1.0
-			var bar := ColorRect.new()
-			bar.color = UiKit.C_GOOD if hp_f > 0.5 else (UiKit.C_ACCENT if hp_f > 0.25 else UiKit.C_BAD)
-			bar.custom_minimum_size = Vector2(maxf(4.0, 26.0 * hp_f), 6)
-			bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			r.add_child(bar)
-			_sq_roster.add_child(r)
 
 
 # ---------------------------------------------------------------- World-Space Tactical Badges
@@ -825,6 +539,9 @@ func _draw() -> void:
 	var pteam: int = int(battle.player_team)
 	var font: Font = UiKit.mono()
 
+	_badges.clear()
+	# Close to the men their own shapes are enough: the flag fades away.
+	var near := smoothstep(34.0, 48.0, float(battle.camera_rig.distance))
 	# 1. Group alive & visible soldiers by (team, squad_id)
 	var groups := {}
 	for u in battle.soldiers:
@@ -855,11 +572,15 @@ func _draw() -> void:
 		var is_ally := int(g["team"]) == pteam
 		var is_sel := bool(g["sel"])
 		var hp_avg := clampf(float(g["hp"]) / float(n), 0.0, 1.0)
+		if near < 0.05:
+			continue
+		sp = _free_spot(sp, Vector2(56, 30))
 		_draw_squad_badge(sp, font, int(g["sq"]) + 1, n, hp_avg, is_ally, is_sel)
+		_badges.append([Rect2(sp - Vector2(28, 36), Vector2(56, 32)), int(g["team"]), int(g["sq"])])
 
 	# 2. Active & visible tanks
 	for tk in battle.tanks:
-		if tk == null or not is_instance_valid(tk) or tk.state != "active":
+		if tk == null or not is_instance_valid(tk) or tk.state != "active" or (battle.driver != null and battle.driver.tank == tk):
 			continue
 		if int(tk.team) != pteam and not tk.seen:
 			continue
@@ -871,25 +592,37 @@ func _draw() -> void:
 			continue
 		var is_ally := int(tk.team) == pteam
 		var crew_f := float(tk.crew_alive()) / maxf(1.0, float(tk.crew.size()))
+		sp = _free_spot(sp, Vector2(60, 24))
 		_draw_tank_badge(sp, font, str(tk.short_name), crew_f, is_ally, bool(tk.selected))
+		_badges.append([Rect2(sp - Vector2(30, 28), Vector2(60, 24)), int(tk.team), tk])
 
 	if battle.platoon != null and battle.platoon.deploying:
 		_draw_zone(cam, vp, font)
-	elif battle.structures != null and battle.selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank")) and battle.camera_rig.distance < 200.0:
-		# Over a house that can be entered: say so.
-		var m := get_local_mouse_position()
-		var g = battle.mouse_ground(m)
-		var house: Building = battle.structures.house_at(g) if g != null else null
-		if house != null and house.has_interior and not house.burning:
-			var note := "OCCUPY THE HOUSE  (%d windows)" % house.stations.size() if not house.stations.is_empty() else "OCCUPY THE HOUSE"
-			draw_string_outline(font, m + Vector2(18, 4), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.7))
-			draw_string(font, m + Vector2(18, 4), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.95, 0.66, 0.30))
 
 	if battle.capture is Operation and battle.capture.kind == "encircled":
 		_draw_exit(cam, font)
 
 	# 3. Clean World-Space Settlement Labels ("TOWN" / name + dynamic "TAKING · XX S" sub-line)
 	_draw_settlement_labels(cam, vp, font)
+
+
+## Two flags on the same place: the second goes above the first.
+func _free_spot(p: Vector2, box: Vector2) -> Vector2:
+	for _try in range(4):
+		var r := Rect2(p - Vector2(box.x * 0.5, box.y + 5.0), box)
+		var hit := _badges.filter(func(b): return (b[0] as Rect2).intersects(r))
+		if hit.is_empty():
+			break
+		p.y = (hit[0][0] as Rect2).position.y - 1.0
+	return p
+
+
+## Our units whose flag is under the mouse.
+func badge_at(p: Vector2) -> Array:
+	for b in _badges:
+		if b[1] == battle.player_team and (b[0] as Rect2).has_point(p):
+			return [b[2]] if b[2] is Object else battle.squad_members(battle.player_team, b[2])
+	return []
 
 
 ## Deployment: where our zone ends, and what is about to be put down under the mouse.
@@ -1003,7 +736,7 @@ func _draw_settlement_labels(cam: Camera3D, vp: Rect2, font: Font) -> void:
 
 
 func _draw_squad_badge(p: Vector2, font: Font, sq_num: int, count: int, hp_f: float, is_ally: bool, is_sel: bool) -> void:
-	var w := 38.0
+	var w := 46.0
 	var h := 25.0
 	var r := Rect2(p.x - w * 0.5, p.y - h - 6.0, w, h)
 	var bg := Color(0.07, 0.08, 0.09, 0.86) if is_ally else Color(0.24, 0.25, 0.27, 0.78)
@@ -1013,30 +746,31 @@ func _draw_squad_badge(p: Vector2, font: Font, sq_num: int, count: int, hp_f: fl
 	draw_rect(r, bg, true)
 	draw_rect(r, border, false, 1.2)
 	# Crossed rifles vector icon
-	var cx := r.position.x + w * 0.54
+	var cx := r.position.x + w * 0.70
 	var cy := r.position.y + 10.5
 	var ic := Color(0.94, 0.93, 0.90, 0.95)
-	draw_line(Vector2(cx - 8.0, cy + 4.5), Vector2(cx + 8.0, cy - 4.5), ic, 1.5, true)
-	draw_line(Vector2(cx - 8.0, cy - 4.5), Vector2(cx + 8.0, cy + 4.5), ic, 1.5, true)
+	draw_line(Vector2(cx - 7.0, cy + 4.0), Vector2(cx + 7.0, cy - 4.0), ic, 1.5, true)
+	draw_line(Vector2(cx - 7.0, cy - 4.0), Vector2(cx + 7.0, cy + 4.0), ic, 1.5, true)
 	# Squad index pill (top-left) for player squads
 	if is_ally:
-		var tag := Rect2(r.position.x - 7.0, r.position.y - 3.0, 12.0, 12.0)
+		var tag := Rect2(r.position.x - 9.0, r.position.y - 5.0, 13.0, 13.0)
 		draw_rect(tag, Color(0.10, 0.11, 0.13, 0.95), true)
 		draw_rect(tag, border, false, 1.0)
-		draw_string(font, tag.position + Vector2(3.0, 9.5), str(sq_num), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ic)
-	# Alive count (bottom-left)
-	draw_string(font, Vector2(r.position.x + 3.0, r.end.y - 4.0), str(count), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ic)
+		draw_string(font, tag.position + Vector2(3.5, 10.0), str(sq_num), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ic)
+	# How many are left
+	var ns := str(count)
+	draw_string(font, Vector2(r.position.x + 13.0 - font.get_string_size(ns, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x * 0.5, r.position.y + 16.0), ns, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ic)
 	# Thin health/morale bar along bottom
-	var bx := r.position.x + 14.0
-	var bw := w - 17.0
+	var bx := r.position.x + 4.0
+	var bw := w - 8.0
 	var by := r.end.y - 5.5
 	draw_rect(Rect2(bx, by, bw, 2.5), Color(1, 1, 1, 0.16), true)
-	var bcol := Color(0.84, 0.34, 0.30, 0.95) if is_ally else Color(0.88, 0.88, 0.86, 0.85)
+	var bcol := (Color(0.40, 0.76, 0.47, 0.95) if hp_f > 0.6 else Color(0.95, 0.66, 0.28, 0.95)) if is_ally else Color(0.88, 0.42, 0.36, 0.9)
 	draw_rect(Rect2(bx, by, bw * hp_f, 2.5), bcol, true)
 
 
 func _draw_tank_badge(p: Vector2, font: Font, label_txt: String, crew_f: float, is_ally: bool, is_sel: bool) -> void:
-	var w := 25.0 + font.get_string_size(label_txt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+	var w := 25.0 + font.get_string_size(label_txt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 	var h := 22.0
 	var r := Rect2(p.x - w * 0.5, p.y - h - 6.0, w, h)
 	var bg := Color(0.07, 0.08, 0.09, 0.86) if is_ally else Color(0.24, 0.25, 0.27, 0.78)
@@ -1047,7 +781,7 @@ func _draw_tank_badge(p: Vector2, font: Font, label_txt: String, crew_f: float, 
 	var ic := Color(0.94, 0.93, 0.90, 0.95)
 	# Compact NATO armor oval + short label
 	draw_rect(Rect2(r.position.x + 4.0, r.position.y + 4.0, 12.0, 7.0), ic, false, 1.2)
-	draw_string(font, Vector2(r.position.x + 19.0, r.position.y + 11.0), label_txt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, ic)
+	draw_string(font, Vector2(r.position.x + 19.0, r.position.y + 12.0), label_txt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ic)
 	var bx := r.position.x + 4.0
 	var bw := w - 8.0
 	var by := r.end.y - 5.0

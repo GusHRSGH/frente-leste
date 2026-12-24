@@ -289,6 +289,8 @@ func _update_paths() -> void:
 	var up := Vector3(0.0, 0.11, 0.0)
 
 	# 1. Curved world-space tactical chevron trails following real pathfinding
+	# (one per squad: ten of them side by side only cover the ground)
+	var trailed := {}
 	for s in battle.selected:
 		if not is_instance_valid(s):
 			continue
@@ -315,7 +317,10 @@ func _update_paths() -> void:
 
 		var accum := 0.0
 		var chev_step := 2.4
-		for k in range(pts.size() - 1):
+		var trail: bool = not ("squad_id" in s) or not trailed.has(s.squad_id)
+		if trail and "squad_id" in s:
+			trailed[s.squad_id] = true
+		for k in range(pts.size() - 1 if trail else 0):
 			var a: Vector3 = pts[k]
 			var b: Vector3 = pts[k + 1]
 			var seg := b - a
@@ -334,9 +339,6 @@ func _update_paths() -> void:
 				_add_chevron(verts, cols, p, dir, 0.62, c)
 				d += chev_step
 			accum += slen
-		# Destination ring marker
-		var end_p: Vector3 = pts[pts.size() - 1]
-		_add_ring_slot(verts, cols, end_p, 0.42, Color(base_col.r, base_col.g, base_col.b, 0.82), 10)
 
 	# 2. RMB Drag Ghost Formation Preview + Facing Arrow + Green Cover Shield Detection
 	if battle.rdrag_line.size() == 2:

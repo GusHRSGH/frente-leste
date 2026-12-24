@@ -191,7 +191,8 @@ var _cur_vel_speed := 0.0
 var watch_dir := Vector3.ZERO
 var _reaction_delay := 0.0
 var _speed_jitter := 1.0
-var move_mode := "jog"   # "tactical" | "jog" | "sprint"
+var move_mode := "jog"   # "tactical" | "jog" | "sprint" | "assault"
+var _bounding := false   # assault: his turn to stop and fire while the others run
 var throw_windup_total := 1.0
 var _drag_dir := Vector3.ZERO
 var _drag_prev := Vector3.ZERO
@@ -2099,6 +2100,10 @@ func _move(delta: float) -> void:
 	if is_pinned() and not diving and state != State.DOWN and not climbing:
 		_run_out(delta * 1.6)
 		return  # hit the dirt; the order resumes when suppression drops
+	_bounding = _my_bound()
+	if _bounding:
+		_run_out(delta * 1.6)
+		return
 	var tgt: Vector3 = path[path_index]
 	var to := tgt - global_position
 	to.y = 0.0
@@ -2358,6 +2363,14 @@ func _snap_to_ground() -> void:
 				battle.sound.play("door", global_position, 2.0)
 
 
+## Assault: with an enemy in sight the two halves of the squad take turns, one fires while the
+## other runs. The last few metres are run by all.
+func _my_bound() -> bool:
+	if move_mode != "assault" or state == State.DOWN or state == State.PANIC or diving or rescue_phase != "" or target == null or not is_instance_valid(target):
+		return false
+	return global_position.distance_to(target.global_position) > 12.0 and fmod(battle.sim_time + (3.5 if squad_index % 2 == 1 else 0.0), 7.0) < 3.5
+
+
 func _speed() -> float:
 	if battle.grid.is_vault(battle.grid.world_to_cell(global_position)):
 		return 1.2  # climbing over a low wall
@@ -2473,6 +2486,8 @@ func _update_posture() -> void:
 	elif forced_posture >= 0:
 		want = forced_posture
 	elif battle.sim_time < halt_until and not is_moving():
+		want = Posture.CROUCH
+	elif is_moving() and _bounding:
 		want = Posture.CROUCH
 	elif is_moving():
 		want = Posture.CROUCH if (suppression > 30.0 or move_mode == "tactical") else Posture.STAND
@@ -2871,7 +2886,7 @@ func _spread() -> float:
 		s *= 0.65  # the weapon rests on the cover
 	s *= 1.0 + suppression / 35.0
 	s *= 1.35 - experience * 0.5
-	if is_moving():
+	if is_moving() and not _bounding:
 		s *= 2.5
 	if wounded:
 		s *= 1.5

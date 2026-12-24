@@ -2,6 +2,20 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Battle interface and controls
+
+- The battlefield is clear: a thin strip of unit cards sits at the bottom, and details and orders open only with a selection.
+- Reinforcements and fire support stay closed behind B and N. They open by themselves during deployment.
+- Every order has a button with its key on it. The pointer changes with the target.
+- One click selects the whole squad and a double click selects one soldier. The flags over units can be clicked too.
+- Orders show each soldier's destination, and red lines show who the selection is firing at.
+- Symbols over the heads appear only for trouble, instead of a name tag on everybody.
+- Assault is now fire and movement: half the squad fires while the other half runs.
+- The camera starts and stops softly, zooms on the place under the mouse and turns with the middle button.
+- A plain move order returns soldiers to their normal pace and stance after a run, sneak or defend order.
+- Restart moved from R to F9, so it can no longer be pressed by accident during a battle.
+- M hides the minimap again.
+
 ## Documentation
 
 The [field manual](docs/MANUAL.md), [project index](docs/README.md) and [credits](docs/CREDITS.md) are now in English. This update leaves in-game language settings unchanged.
