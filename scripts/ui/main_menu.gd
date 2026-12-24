@@ -232,7 +232,7 @@ func _build_home_layout() -> void:
 
 const SAYS := {
 	"": "Click a paper, or arrow keys and ENTER.  ESC steps back from the table.",
-	"play": "Straight into battle with your last choices.",
+	"play": "Grand campaign, custom battle or quick battle.",
 	"custom": "Pick the map, side, weather, difficulty and forces.",
 	"sandbox": "Build two armies by hand and let them meet.",
 	"watch": "The computer plays both sides. You only look on.",
@@ -298,13 +298,8 @@ func _photographed(file: String, caption: String) -> Control:
 func _lay_papers() -> void:
 	var red := UiKit.C_ACCENT
 	var dim := UiKit.C_DIM
-	var e := MapCatalog.get_by_id(str(_form["map"]))
-	var side: String = ["Wehrmacht", "Red Army"][int(_form.get("side", 0))]
-	var mode: String = BattleModes.get_mode(str(_form["mode"])).get("name", "")
-	var hard: String = ["Easy", "Normal", "Hard"][clampi(int(_form.get("difficulty", 1)), 0, 2)]
 	_diorama.table.lay({
-		"play": _written([["ORDER OF THE DAY", 21, dim], ["-"], ["PLAY", 92, red, true], [str(e.get("display_name", "")).capitalize(), 27],
-			[mode, 25], ["%s, %s" % [side, hard.to_lower()], 25]], 40),
+		"play": _written([["ORDER OF THE DAY", 21, dim], ["-"], ["PLAY", 92, red, true], ["Grand Campaign", 28], ["Custom battle", 25], ["Quick battle", 25]], 40),
 		"custom": _written([["FORM 12", 17, dim], ["-"], ["CUSTOMIZE", 43, null, true], ["map  [x]", 25], ["side  [x]", 25], ["weather  [x]", 25], ["forces  [x]", 25]], 30),
 		"sandbox": _photographed("photo_kneel", "SANDBOX"),
 		"watch": _photographed("photo_run", "WATCH BATTLE"),
@@ -322,9 +317,8 @@ func _on_paper(id: String) -> void:
 		return
 	match id:
 		"play":
-			_diorama.table.stamp("play", "APPROVED")
-			_sound.stamp()
-			_go(_form)
+			_sound.paper()
+			_open_page("play")
 		"quit":
 			_leaving = true
 			_sound.fade_out(0.5)
@@ -614,7 +608,12 @@ func _build_modal_container() -> void:
 	panel.add_child(_modal_body)
 
 
+var _operation: Control
+
 func _open_page(name: String) -> void:
+	if is_instance_valid(_operation):
+		_operation.queue_free()
+		_operation = null
 	_page = name
 	for c in _modal_body.get_children():
 		c.queue_free()
@@ -671,8 +670,25 @@ func _open_page(name: String) -> void:
 		_root.add_child(_mapgen_modal)
 		return
 
+	if name == "campaign":
+		_operation = preload("res://scripts/ui/operation.gd").new()
+		_root.add_child(_operation)
+		_operation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_operation.connect("leave", func(): _open_page("play"))
+		return
 	_modal_wrap.visible = true
 	match name:
+		"play":
+			_modal_body.add_child(UiKit.title("PLAY", 30))
+			for entry in [["GRAND CAMPAIGN    /    River Line", "campaign"], ["CUSTOM BATTLE", "new"], ["QUICK BATTLE    /    Last settings", "quick"], ["BACK", "home"]]:
+				var option := UiKit.button(entry[0], 17, 460)
+				var target := str(entry[1])
+				option.pressed.connect(func():
+					if target == "quick":
+						_go(_form)
+					else:
+						_open_page(target))
+				_modal_body.add_child(option)
 		"new":
 			_page_battle(false)
 		"watch":
