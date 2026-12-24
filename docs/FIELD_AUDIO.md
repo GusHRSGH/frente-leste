@@ -31,7 +31,7 @@ The same source manifest linked above supplies the additional rifle reports, Max
 
 ## Soldier voices
 
-Most lines are synthetic voices generated with [ElevenLabs](https://elevenlabs.io) (Eleven v3) from the script in `tools/voice_lines.py`, which also cuts the takes and lists the voice of each man. They are 160 clips in `voices/de/a`, `voices/de/c`, `voices/ru/a`, `voices/ru/b` and `voices/ru/c`.
+Most lines are synthetic voices generated with [ElevenLabs](https://elevenlabs.io) (Eleven v4) from the script in `tools/voice_lines.py`, which also cuts the takes and lists the voice of each man. They are 193 clips in `voices/de/a`, `voices/de/b`, `voices/de/c`, `voices/ru/a`, `voices/ru/b` and `voices/ru/c`.
 
 **They were made on the ElevenLabs free plan: attribution is required and commercial use is not allowed.** Before the game is sold, generate them again on a paid plan or replace them.
 

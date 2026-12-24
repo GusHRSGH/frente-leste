@@ -11,7 +11,7 @@ The [field manual](docs/MANUAL.md), [project index](docs/README.md) and [credits
 - Soldiers answer when they are selected and when they receive an order, even while the battle is paused.
 - Close to a fight, men shout on their own: contacts, fear, reloading, wounds, orders. Comrades with a different voice answer them.
 - Only one man speaks at a time. Guns and ambience step back while he does, and Options / Audio has a volume for voices.
-- 160 new voice clips in German and Russian, spread over several men on each side.
+- 193 new voice clips in German and Russian, spread over several men on each side.
 - Idle men chat in speech bubbles when it is quiet, with 3,951 possible conversations on 127 subjects. They depend on the hour, the rain and what has just happened. Options / Game turns them off.
 
 ## Grand campaign table
