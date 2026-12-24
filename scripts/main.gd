@@ -137,9 +137,9 @@ var _roster = null
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	randomize()
-	if OS.get_cmdline_user_args().is_empty() or Settings.background or OS.get_cmdline_user_args().has("--menu") or OS.get_cmdline_user_args().has("--qa-smoke") or OS.get_cmdline_user_args().has("--qa-world") or OS.get_cmdline_user_args().has("--qa-river"):
+	if get_tree().has_meta("front_battle") or OS.get_cmdline_user_args().is_empty() or Settings.background or OS.get_cmdline_user_args().has("--menu") or OS.get_cmdline_user_args().has("--qa-smoke") or OS.get_cmdline_user_args().has("--qa-world") or OS.get_cmdline_user_args().has("--qa-river"):
 		# Started from the menu: take the battle it set up.
-		var b: Dictionary = Settings.battle
+		var b: Dictionary = get_tree().get_meta("front_battle", Settings.battle)
 		background = Settings.background
 		spectator = bool(b.get("spectator", false)) and not background
 		player_team = int(b.get("side", 0))
@@ -742,6 +742,8 @@ func squad_members(team: int, sq: int) -> Array:
 func _spawn_tanks(team: int) -> void:
 	var f: Dictionary = factions[FACTION_IDS[team]]
 	var kinds: Array = f.get("tanks", []).duplicate()
+	if get_tree().has_meta("front_battle"):
+		kinds = kinds.slice(0, int(get_tree().get_meta("front_battle").armour[team]))
 	# Test flag: --tanks=GERMAN,IDS|SOVIET,IDS overrides the starting tanks.
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--tanks="):
@@ -1714,18 +1716,35 @@ func _ease_off(why: String) -> void:
 
 
 func restart() -> void:
+	if get_tree().has_meta("front_battle"):
+		get_tree().get_meta("front_battle").erase("outcome")
 	_normal_time()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 
 func go_to_menu() -> void:
+	if get_tree().has_meta("front_battle"):
+		var handoff: Dictionary = get_tree().get_meta("front_battle")
+		get_tree().remove_meta("front_battle")
+		get_tree().set_meta("front_return", handoff)
 	_normal_time()
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
 
 func _on_game_over() -> void:
+	if get_tree().has_meta("front_battle"):
+		var handoff: Dictionary = get_tree().get_meta("front_battle")
+		var dead := [0, 0]
+		var lost := [0, 0]
+		for s in soldiers:
+			if s.is_dead():
+				dead[s.team] += 1
+		for tank in tanks:
+			if tank.state == "knocked_out":
+				lost[tank.team] += 1
+		handoff["outcome"] = [winner, dead, lost]
 	if headless_test:
 		return
 	if background:

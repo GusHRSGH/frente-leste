@@ -193,7 +193,7 @@ func _open_pause_menu() -> void:
 		[L.t("Continue"), func(): _close_pause_menu()],
 		[L.t("Options"), func(): _open_options()],
 		[L.t("Restart battle"), func(): battle.restart()],
-		[L.t("Back to main menu"), func(): battle.go_to_menu()],
+		["Return to campaign" if get_tree().has_meta("front_battle") else L.t("Back to main menu"), func(): battle.go_to_menu()],
 		[L.t("Quit game"), func(): get_tree().quit()],
 	]
 	for it in items:
@@ -318,7 +318,7 @@ func show_report(r: Dictionary) -> void:
 	row.add_theme_constant_override("separation", 12)
 	var again := UiKit.button(L.t("Rematch"), 19, 200.0)
 	again.pressed.connect(func(): battle.restart())
-	var menu := UiKit.button(L.t("Main menu"), 19, 200.0)
+	var menu := UiKit.button("Return to campaign" if get_tree().has_meta("front_battle") else L.t("Main menu"), 19, 200.0)
 	menu.pressed.connect(func(): battle.go_to_menu())
 	var look := UiKit.button(L.t("Look at the field (ESC)"), 19, 260.0)
 	look.pressed.connect(func():

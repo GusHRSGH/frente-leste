@@ -132,6 +132,8 @@ func _ready() -> void:
 	_ui.add_child(_curtain)
 	create_tween().tween_property(_curtain, "modulate:a", 0.0, 1.2)
 
+	if get_tree().has_meta("front_return"):
+		_page = "campaign"
 	if _been_here or _page != "home" or args.has("--menu-table"):
 		_diorama.descend(true, true)
 		_diorama.table.active = true
@@ -675,12 +677,17 @@ func _open_page(name: String) -> void:
 		_root.add_child(_operation)
 		_operation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_operation.connect("leave", func(): _open_page("play"))
+		_operation.connect("battle", func(config):
+			_leaving = true
+			_sound.fade_out(0.5)
+			get_tree().set_meta("front_battle", config)
+			_curtain_then(0.5, func(): get_tree().change_scene_to_file(BATTLE_SCENE)))
 		return
 	_modal_wrap.visible = true
 	match name:
 		"play":
 			_modal_body.add_child(UiKit.title("PLAY", 30))
-			for entry in [["GRAND CAMPAIGN    /    River Line", "campaign"], ["CUSTOM BATTLE", "new"], ["QUICK BATTLE    /    Last settings", "quick"], ["BACK", "home"]]:
+			for entry in [["GRAND CAMPAIGN    /    Eastern Front", "campaign"], ["CUSTOM BATTLE", "new"], ["QUICK BATTLE    /    Last settings", "quick"], ["BACK", "home"]]:
 				var option := UiKit.button(entry[0], 17, 460)
 				var target := str(entry[1])
 				option.pressed.connect(func():
@@ -998,7 +1005,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_diorama.descend(false)
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_ESCAPE:
-			if _page == "map_gen":
+			if _page == "campaign":
+				_operation.back()
+			elif _page == "map_gen":
 				_open_page(_mapgen_return_page)
 			elif _page == "choose_map":
 				_open_page("new")
