@@ -7,4 +7,6 @@ Combat audio prioritises edited [field recordings](../../docs/FIELD_AUDIO.md) in
 
 `SoundBank` groups numbered variations such as `name_01.ogg` and `name_02.ogg` and avoids immediate repeats. The `LIFE` table in `scripts/audio/ambience_controller.gd` controls when ambient sounds play. See `scripts/fx/sound.gd` for weapon and soldier sounds.
 
-Voice lines are pending. The game checks `voices/de/` and `voices/ru/` for numbered files covering select, move, attack, under_fire, reload, grenade, casualty, capture, retreat and victory.
+See [Soldier voices](../../docs/FIELD_AUDIO.md#soldier-voices) for actor credits. The game uses numbered recordings under `voices/de/` and `voices/ru/`. Current banks cover movement, combat calls, German bailout and Soviet victory. Command responses are centred. Nearby soldiers shout from their position.
+
+Rifles and machine guns use shuffled sets without replacement. Armour impacts have three outcomes. Vehicle losses and ammunition detonations use separate players so a rifle volley cannot interrupt the blast.

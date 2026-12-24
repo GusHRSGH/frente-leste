@@ -1805,8 +1805,8 @@ func _cook_off(by) -> void:
 	var p: Vector3 = global_transform * (_turret_pivot_local() + Vector3(0, 0.4, 0))
 	battle.fx.explosion(p)
 	battle.fx.explosion(p + Vector3(0.0, 0.8, 0.0))
-	battle.sound.explosion(p, true, 10.0)
-	battle.blast(p, {"damage": 120.0, "radius": 8.0, "suppress_radius": 25.0}, team, null, self)
+	battle.sound.tank_destroyed(p, true)
+	battle.blast(p, {"damage": 120.0, "radius": 8.0, "suppress_radius": 25.0, "own_audio": true}, team, null, self)
 	if turret_shape != null:
 		turret_shape.disabled = true
 	battle.fx.throw_turret(model, self)
@@ -1987,6 +1987,8 @@ func _bail_out(reason: String, by) -> void:
 		return
 	state = "abandoned"
 	fate = reason
+	if team == 0 and (team == battle.player_team or seen):
+		battle.sound.voice("de", "bail", global_position, get_instance_id())
 	target = null
 	stop()
 	battle.log_event("%s: crew bails out (%s)" % [display_name, reason])
@@ -2029,6 +2031,8 @@ func _knock_out(reason: String, by) -> void:
 	var was_active := state == "active"
 	state = "knocked_out"
 	fate = reason
+	if reason != "ammunition explosion":
+		battle.sound.tank_destroyed(global_position + Vector3.UP, false)
 	target = null
 	stop()
 	battle.log_event("%s KNOCKED OUT (%s)" % [display_name, reason])
