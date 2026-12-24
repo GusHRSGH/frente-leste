@@ -1,6 +1,6 @@
 # Panzer II Ausf. C/F (verão de 1941): ficha de referência
 
-Leve alemão de reconhecimento, com canhão automático de 2 cm. Ainda eram ~750 na frente leste em junho de 1941.
+Leve alemão de reconhecimento, com canhão automático de 2 cm. Ainda eram ~750 na Frente Oriental em junho de 1941.
 
 ## Variantes no jogo
 

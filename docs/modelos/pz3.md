@@ -1,6 +1,6 @@
 # Panzer III (verão de 1941): ficha de referência
 
-Médio alemão, o tanque principal das divisões Panzer em 1941. Em junho de 1941 havia cerca de 960 na frente leste, a maioria já com o canhão de 5 cm.
+Médio alemão, o tanque principal das divisões Panzer em 1941. Em junho de 1941 havia cerca de 960 na Frente Oriental, a maioria já com o canhão de 5 cm.
 
 ## Variantes no jogo
 

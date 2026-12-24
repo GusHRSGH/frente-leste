@@ -1,6 +1,6 @@
 # Pz.Kpfw. 38(t) (verão de 1941): ficha de referência
 
-Leve tcheco (ČKD/BMM), usado pelas 7ª, 8ª, 12ª, 19ª e 20ª Panzer. ~625 na frente leste em junho de 1941. **Todo rebitado**: é a marca dele.
+Leve tcheco (ČKD/BMM), usado pelas 7ª, 8ª, 12ª, 19ª e 20ª Panzer. ~625 na Frente Oriental em junho de 1941. **Todo rebitado**: é a marca dele.
 
 ## Variantes no jogo
 

@@ -1,4 +1,4 @@
-# Roteiro de mocap: Frente Leste 1941
+# Roteiro de mocap: Ostfront
 
 Este roteiro lista todas as animações que o soldado do jogo faz hoje no código, mais as que estão no questionário mas ainda não existem.
 

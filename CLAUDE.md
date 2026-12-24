@@ -1,4 +1,4 @@
-# Frente Leste 1941: notas para o Claude
+# Ostfront: notas para o Claude
 
 Jogo de estratégia tática em tempo real (RTS) da Segunda Guerra, Frente Oriental, Alemanha × URSS no verão de 1941. Feito em **Godot 4.3**, GDScript. Começou low-poly e todo em código; hoje é uma maquete realista, com soldados de IA (TRELLIS 2) e animação capturada.
 

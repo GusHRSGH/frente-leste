@@ -1,6 +1,6 @@
 # Panzer IV Ausf. E/F (verão de 1941): ficha de referência
 
-Tanque de apoio alemão, com o canhão curto de 7,5 cm (L/24), feito pra atirar explosivo em casamata e canhão anticarro. Cerca de 440 na frente leste em junho de 1941.
+Tanque de apoio alemão, com o canhão curto de 7,5 cm (L/24), feito pra atirar explosivo em casamata e canhão anticarro. Cerca de 440 na Frente Oriental em junho de 1941.
 
 ## Variantes no jogo
 

@@ -1,4 +1,4 @@
-# Créditos e Licenças de Modelos 3D — Frente Leste 1941
+# Créditos e Licenças de Modelos 3D — Ostfront
 
 ## Vegetação & Árvores (Poly Haven — Licença CC0 / Domínio Público)
 Baixados via API pública `https://api.polyhaven.com` em resolução `1k` e empacotados em `.glb` otimizados para RTS:

@@ -1,4 +1,4 @@
-# Áudio do Frente Leste 1941
+# Áudio do Ostfront
 
 Tudo é sintetizado por scripts nossos; nada é gravação. Edite o script, não o arquivo:
 

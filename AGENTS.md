@@ -1,8 +1,8 @@
 ---
-description: Regras obrigatórias de entrega, validação visual, assets 3D e GitHub para o projeto Frente Leste 1941.
+description: Regras obrigatórias de entrega, validação visual, assets 3D e GitHub para o projeto Ostfront.
 ---
 
-# Regras do Projeto — Frente Leste 1941
+# Regras do Projeto — Ostfront
 
 1. **Idioma e estilo:** Responder sempre em **PT-BR**, de forma direta e prática. O usuário não programa; o agente executa, valida e entrega pronto.
 2. **Validação visual obrigatória (Godot 4.3):** Após qualquer alteração visual, de modelo 3D, textura ou mapa, rodar o Godot 4.3 no renderizador GPU real, verificar ausência de erros de script/shader e **incluir prints no chat** para o usuário validar.
