@@ -927,6 +927,7 @@ func _page_patch_notes() -> void:
 		"- Nine new battles: Hold the Line, Last Stand, Breakthrough, Defence in Depth, The Crossing, Meeting Engagement, Encircled, Raid and Armour Clash.",
 		"- Battle speed: half, normal, 2x and 4x, with the buttons at the top left or the keys - and =. It drops back to normal when the enemy shows up.",
 		"- Armies bought with points and laid out by hand, houses men can fight from, a new soundscape.",
+		"- Flags: pick one or two men and right-click the pole (or K). They haul it up by hand; two are faster.",
 		"- Dig in: J, or DIG IN on the order wheel. The hole grows spadeful by spadeful and protects whoever is in it.",
 		"- Death is all physics: men fall the way they were hit, stumble, and drop what they carry.",
 		"- Captured movement everywhere: walking, stopping, turning, signals, reloading, first aid.",

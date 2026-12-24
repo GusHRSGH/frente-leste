@@ -57,6 +57,8 @@ const T := {
 	"drag_backward": {"part": "all", "gun": "slung"},
 	"carry_sack": {"part": "all", "gun": "slung"},
 	"boost": {"part": "all", "gun": "slung"},
+	# at the flagpole: standing, the rope leads the arms (SoldierModel.haul_hand)
+	"haul": {"part": "all", "gun": "slung", "legs": "idle_a"},
 	# terrain
 	"dig": {"part": "all", "gun": "slung", "prop": ["spade", 3, 1.0]},
 	"climb_high": {"part": "all", "gun": "slung"},

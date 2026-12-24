@@ -180,7 +180,7 @@ func _end(rest: float) -> void:
 
 func _idle(s) -> bool:
 	return s != null and is_instance_valid(s) and s.is_active() and s.state != s.State.PANIC and s.state != s.State.RETREATING \
-		and not s.is_moving() and s.target == null and not s.digging and s.suppression < 5.0 and s.rescuing == null \
+		and not s.is_moving() and s.target == null and not s.digging and s.flag_job == null and s.suppression < 5.0 and s.rescuing == null \
 		and battle.sim_time - float(s.last_hit_time) > QUIET and battle.sim_time - float(s.last_suppressed_time) > QUIET
 
 

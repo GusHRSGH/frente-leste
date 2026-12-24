@@ -33,6 +33,7 @@ const ORDERS := [
 	["crouch", "CROUCH", "crouch", false, "Everybody crouched"],
 	["prone", "PRONE", "prone", false, "Everybody flat on the ground"],
 	["auto_posture", "AUTO", "auto_posture", false, "Each man chooses his own posture"],
+	["flag_up", "FLAG", "raise_flag", false, "One or two men lower the enemy flag at the nearest pole and raise ours; again to stop"],
 ]
 const TANK_ORDERS := [
 	["hold", "HOLD", "hold", false, "Stop and stay put"],
@@ -310,7 +311,7 @@ func _men_dots(r: Rect2, men: Array) -> void:
 
 ## [word, symbol, colour]: what most of the squad is doing.
 func _squad_state(men: Array) -> Array:
-	var n := {"pinned": 0, "moving": 0, "fighting": 0, "cover": 0, "digging": 0}
+	var n := {"pinned": 0, "moving": 0, "fighting": 0, "cover": 0, "digging": 0, "flag": 0}
 	for s in men:
 		if s.is_pinned():
 			n["pinned"] += 1
@@ -320,9 +321,13 @@ func _squad_state(men: Array) -> Array:
 			n["fighting"] += 1
 		if s.digging:
 			n["digging"] += 1
+		if s.flag_job != null:
+			n["flag"] += 1
 		if s.current_cover() != null:
 			n["cover"] += 1
 	var all := men.size()
+	if n["flag"] > 0 and n["pinned"] * 2 < all:
+		return ["at the flag", "flag", C_GOOD]
 	if n["pinned"] * 2 >= all and all > 0:
 		return ["pinned", "pinned", C_WARN]
 	if n["moving"] * 2 >= all and all > 0:
@@ -401,7 +406,9 @@ func _selection(sel: Array, vs: Vector2) -> void:
 	var men: Array = sel.filter(func(u): return not u.has_method("is_tank"))
 	var veh: Array = sel.filter(func(u): return u.has_method("is_tank"))
 	var orders: Array = ORDERS if not men.is_empty() else TANK_ORDERS
-	var cols := 6 if not men.is_empty() else 3
+	if not men.is_empty() and (battle.capture == null or not battle.capture.flags.any(func(f): return not f.locked)):
+		orders = ORDERS.filter(func(o): return o[0] != "flag_up")  # no flag to raise in this battle
+	var cols := ceili(orders.size() / 2.0) if not men.is_empty() else 3
 	var rows := ceili(float(orders.size()) / cols)
 	var h := 2 * BTN.y + GAP
 	var y := top - h - GAP * 2.0
@@ -419,6 +426,7 @@ func _on(id: String, men: Array, veh: Array) -> bool:
 	match id:
 		"hold": return all.all(func(u): return u.hold_position)
 		"dig_now": return men.all(func(u): return u.digging)
+		"flag_up": return men.any(func(u): return u.flag_job != null)
 		"stand": return men.all(func(u): return u.forced_posture == 0)
 		"crouch": return men.all(func(u): return u.forced_posture == 1)
 		"prone": return men.all(func(u): return u.forced_posture == 2)

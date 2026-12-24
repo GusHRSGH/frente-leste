@@ -37,6 +37,7 @@ These are the default bindings. Reassign keys in Options except for number keys,
 | Backtick | Select everybody. |
 | Right-click terrain | Move and seek nearby cover on arrival. |
 | Right-click a visible enemy | Concentrate fire on the target. |
+| Right-click a flagpole | Send up to two soldiers to raise the flag. The others cover them. |
 | Right-click a house | Occupy its doors and windows. |
 | Right-drag | Draw a formation line. Soldiers keep their relative order. |
 | Shift + right-click | Queue waypoints. Soldiers seek cover at the final destination. |
@@ -48,6 +49,7 @@ These are the default bindings. Reassign keys in Options except for number keys,
 | Z / X / C / V | Stand, crouch, go prone or choose stance automatically. |
 | H | Hold position without seeking cover. |
 | J | Start or stop digging at the current position. Use Dig In on the wheel to pick another site. |
+| K | Send one or two of the selected soldiers to raise the nearest flag, or stop them. |
 | B / N | Open the reinforcement cards or fire support. |
 | T | Take or release direct control of a selected tank. |
 | M | Toggle the minimap. Left-click it to move the camera or right-click to send units. |
@@ -82,12 +84,19 @@ Pausing preserves the selected speed. New contact after a lull or the appearance
 | The Crossing | Accumulate four minutes of control over the central objective. |
 | Meeting Engagement | Contest three flags as both armies arrive in three waves. |
 | Encircled | Get half your men across the exit line while under attack from both directions. |
-| Raid | Plant charges inside three depot circles. Leave within ten seconds. The first explosion alerts the enemy. |
+| Raid | Send one or two men to the pole of each of three depots to set the charges, then leave within ten seconds. The first explosion alerts the enemy. |
 | Armour Clash | Spend up to 2,600 points on a force of up to seven tanks per side. |
 
 ## Objectives
 
-Germany starts with the flags nearest its map edge, the Soviet side with those nearest its own. The middle is neutral. Keep troops inside a flag circle without opposition. More troops capture faster and a crewed tank counts as two soldiers. A yellow circle means both sides are present and progress has stopped. Neutralise an enemy flag before raising your own.
+Germany starts with the flags nearest its map edge, the Soviet side with those nearest its own. The middle is neutral. Standing in the circle takes nothing. Select one or two soldiers and right-click the flagpole, or press K for the nearest one: they go to the rope and haul. An enemy flag has to come down before yours goes up.
+
+| Men at the rope | Lower the enemy flag | Raise your own |
+| --- | --- | --- |
+| One | 18 s | 28 s |
+| Two | 10 s | 16 s |
+
+There is room for two. If you send a whole squad, the others take cover around the pole. A soldier at the rope cannot shoot. Under heavy fire, or with an enemy closer than 25 m, he lets go and the flag stays where it is. He goes on when it is quiet. Tanks and their crews cannot raise a flag. A yellow circle means both sides are present.
 
 Each side starts with 500 victory points. Holding fewer flags drains your total. A wider gap accelerates the loss, and casualties cost points too. Reach zero and you lose. After 40 minutes, the higher score wins.
 

@@ -29,6 +29,7 @@ const ACTIONS := {
 	"order_fall_back": [KEY_O, "Order: fall back"],
 	"hold": [KEY_H, "Hold position"],
 	"dig": [KEY_J, "Dig in"],
+	"raise_flag": [KEY_K, "Raise the flag"],
 	"grenade": [KEY_G, "Throw grenade"],
 	"select_all": [KEY_QUOTELEFT, "Select all"],
 	"reinforce": [KEY_B, "Reinforcements"],

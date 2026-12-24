@@ -11,6 +11,62 @@ var cloth: FlagClothPhysics
 var _current_faction := "NEUTRAL"
 var _desired_faction := "NEUTRAL"
 var _target_hoist_y := 4.15
+const ROPE_OUT := 0.13  # how far from the mast the strand is that the men haul on
+var _strand: StandardMaterial3D
+var _bare := false  # nobody's flag: an empty mast
+
+
+## The other strand of the rope, on the windward side, for men to haul on.
+func haul_rope() -> void:
+	_bare = true
+	for c in get_children():  # out here the mast is a trimmed spruce, grey from the weather
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh is CylinderMesh and ((c as MeshInstance3D).mesh as CylinderMesh).height >= config.pole_height:
+			var wood := StandardMaterial3D.new()
+			wood.albedo_color = Color(0.46, 0.41, 0.34)
+			wood.roughness = 0.95
+			(c as MeshInstance3D).material_override = wood
+	var out := -Vector3(config.wind_base_dir.x, 0.0, config.wind_base_dir.z).normalized() * ROPE_OUT
+	var img := Image.create(4, 16, false, Image.FORMAT_RGB8)  # twisted hemp
+	for y in range(16):
+		for x in range(4):
+			img.set_pixel(x, y, Color(0.66, 0.58, 0.43) if (x * 4 + y) % 16 < 10 else Color(0.36, 0.30, 0.21))
+	_strand = StandardMaterial3D.new()
+	_strand.albedo_texture = ImageTexture.create_from_image(img)
+	_strand.roughness = 0.96
+	var long := config.hoist_max_y - 0.45
+	_strand.uv1_scale = Vector3(1.0, long / 0.09, 1.0)
+	var m := CylinderMesh.new()
+	m.top_radius = 0.011
+	m.bottom_radius = 0.011
+	m.height = long
+	m.radial_segments = 6
+	m.rings = 1
+	m.cap_top = false
+	m.cap_bottom = false
+	var rope := MeshInstance3D.new()
+	rope.mesh = m
+	rope.material_override = _strand
+	rope.position = out + Vector3(0.0, 0.45 + long * 0.5, 0.0)
+	add_child(rope)
+	# What is left over lies in rings at the foot of the mast.
+	for i in range(3):
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.085 + 0.012 * i
+		tm.outer_radius = tm.inner_radius + 0.022
+		tm.rings = 14
+		tm.ring_segments = 5
+		ring.mesh = tm
+		ring.material_override = _strand
+		ring.position = out * 1.5 + Vector3(0.015 * i, 0.02 + 0.017 * i, -0.012 * i)
+		add_child(ring)
+	cloth.visible = _current_faction != "NEUTRAL"
+
+
+## So many metres of rope have run through their hands: the twist of the strand goes along.
+func pull(metres: float) -> void:
+	if _strand != null:
+		_strand.uv1_offset.y = -fposmod(metres / 0.09, 1.0)
 
 
 func setup(cfg: FlagConfig, initial_faction: String, initial_progress := 1.0, build_pole := true, full_lod := false) -> void:
@@ -93,6 +149,8 @@ func _process(delta: float) -> void:
 		if absf(cloth.hoist_top_y - config.hoist_min_y) < 0.08:
 			_current_faction = _desired_faction
 			cloth.set_faction(_current_faction)
+			if _bare:
+				cloth.visible = _current_faction != "NEUTRAL"
 	var diff := target_y - cloth.hoist_top_y
 	var max_step := config.hoist_speed * minf(delta, 0.05)
 	cloth.hoist_top_y += clampf(diff, -max_step, max_step)

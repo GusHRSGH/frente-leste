@@ -84,7 +84,7 @@ static func judge(m: Dictionary) -> Dictionary:
 	var east := 0.0
 	for fl in m["flags"]:
 		var p: Vector2 = fl[1]
-		if str(fl[0]) != "C" and hydro.is_water(p, 4.0):
+		if hydro.is_water(p, 4.0):
 			errors.append("flag %s in the water" % fl[0])
 		west += p.distance_to(Vector2(-spawn_x, 0.0))
 		east += p.distance_to(Vector2(spawn_x, 0.0))

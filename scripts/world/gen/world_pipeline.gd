@@ -119,6 +119,8 @@ func _generate(seed_v: int, style: String) -> Dictionary:
 		["D", east["center"]],
 		["E", settlements[3]["center"]],
 	]
+	for fl in flags:  # the mast stands beside the road, not in it, and on dry ground
+		fl[1] = _mast(fl[1], hydro, rnet, set_gen, 15.0 if fl[0] == "C" else 5.0)  # clear of the bridge ramps
 
 	# 6. Woods, then the fields in what is left
 	var woods := _woods(field, hydro, rnet, set_gen, ws.sub("forests"))
@@ -171,6 +173,34 @@ func _generate(seed_v: int, style: String) -> Dictionary:
 		"river_half_width": hydro.river_half_width,
 		"river_crossings": hydro.crossings,
 	}
+
+
+## The nearest place beside the road where a flagpole and the men at it have room.
+static func _mast(at: Vector2, hydro: HydrologyGen, rnet: RoadNetwork, set_gen: SettlementGen, dry: float) -> Vector2:
+	var best := at
+	var best_score := INF
+	for ring in range(1, 60):
+		var r := ring * 0.8
+		if r > best_score:
+			break
+		for k in range(24):
+			var p := at + Vector2.from_angle(TAU * k / 24.0) * r
+			var road := rnet.distance_to_road(p)
+			if road < 1.3 or hydro.is_water(p, dry):
+				continue
+			var score := r + road
+			for q in set_gen.plots:
+				var poly: PackedVector2Array = q["poly"]
+				var inside := Geometry2D.is_point_in_polygon(p, poly)
+				if inside:
+					score += 14.0  # somebody's yard: only if there is nothing else
+				for i in range(poly.size()):
+					if Geometry2D.get_closest_point_to_segment(p, poly[i], poly[(i + 1) % poly.size()]).distance_to(p) < 1.8:
+						score += 40.0  # in the fence
+			if score < best_score:
+				best_score = score
+				best = p
+	return best
 
 
 ## The straight stretch from the bank up to the middle of the crossing, in the order west to east.

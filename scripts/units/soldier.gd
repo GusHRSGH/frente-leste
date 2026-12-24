@@ -145,6 +145,11 @@ var dig_there := false     # dig when he gets where he was sent
 var dig_tired := -1.0      # until then the squad leader does not ask him again
 var dig_watch := 0.0       # how long he has kept watch while the others dug
 var _pit = null            # the foxhole he is in, dug by whom it may
+# At the flagpole (see Capture)
+var flag_job = null        # Capture.Flag he was sent to raise (or lower)
+var flag_slot := 0         # which side of the rope
+var hauling := false       # it is in his hands
+var _flag_wait := 0.0
 var _spading := false      # the spade is in his hands
 var _dig_t := 0.0
 var act_t := 0.0
@@ -520,6 +525,8 @@ func status_text() -> String:
 		s = "Suppressed"
 	elif reload_timer > 0.0:
 		s = "Reloading"
+	elif hauling:
+		s = "Setting the charges" if battle.capture.charges() else "Hauling the flag"
 	elif digging:
 		s = "Digging in"
 	elif is_moving():
@@ -552,6 +559,8 @@ func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
 		act = ""
 	if from_player and state == State.PANIC:
 		return false
+	if flag_job != null and from_player:
+		leave_flag()
 	if digging and Vector2(hole.pos.x - goal.x, hole.pos.z - goal.z).length() > 0.6:
 		stop_digging()
 	if from_player and rescuing != null:
@@ -680,6 +689,84 @@ func _update_dig(delta: float) -> void:
 		h.by = null
 		_top_key = []
 		_set_cover(battle.cover.point_near(global_position))
+
+
+func can_haul() -> bool:
+	return is_active() and role != "crew" and state != State.PANIC and state != State.RETREATING and rescuing == null
+
+
+## He goes to the pole and hauls until our flag flies.
+func take_flag(f, slot: int, from_player: bool) -> bool:
+	if not can_haul():
+		return false
+	flag_slot = slot
+	if digging:
+		stop_digging()
+	if _flag_off(f) > 0.6 and not order_move(battle.capture.rope_spot(f, slot, model.scale.z), false, from_player):
+		return false
+	waypoints.clear()
+	flag_job = f
+	_flag_wait = 0.0
+	return true
+
+
+func leave_flag() -> void:
+	flag_job = null
+	hauling = false
+	if act == "haul" or act == "place_charge":
+		act = ""
+
+
+func _flag_off(f) -> float:
+	var p: Vector3 = battle.capture.rope_spot(f, flag_slot, model.scale.z)
+	return Vector2(p.x - global_position.x, p.z - global_position.z).length()
+
+
+## Both hands on the rope, rifle on his back. Under fire he lets go; when it is quiet he goes on.
+func _update_flag(delta: float) -> void:
+	hauling = false
+	if flag_job == null:
+		return
+	if not can_haul() or battle.capture == null or not battle.capture.open_for(flag_job, team):
+		leave_flag()
+		return
+	if is_moving():
+		return
+	var charge: bool = battle.capture.charges()
+	var work := "place_charge" if charge else "haul"
+	var spot: Vector3 = battle.capture.rope_spot(flag_job, flag_slot, model.scale.z)
+	var off := _flag_off(flag_job)
+	if off > 0.9:  # something drove him away: back to it
+		_flag_wait -= delta
+		if _flag_wait <= 0.0 and not is_pinned():
+			_flag_wait = 1.5
+			if not order_move(spot, false, false):
+				leave_flag()
+		return
+	var now: float = battle.sim_time
+	var close: bool = target != null and is_instance_valid(target) and global_position.distance_to(target.global_position) < 25.0
+	if close or suppression > 35.0 or now - last_hit_time < 3.0 or reload_timer > 0.0 or throw_windup > 0.0 or dazed_timer > 0.0 or diving or peeking() \
+			or _cur_vel_speed > 0.05 or (act != "" and act != work and busy()):
+		if act == work:
+			act = ""
+		return
+	if off > 0.01:  # the last half step, sideways to his place at the rope
+		var to := Vector3(spot.x - global_position.x, 0.0, spot.z - global_position.z)
+		global_position += to.limit_length(0.5 * delta)
+	var at: Vector3 = battle.capture.rope_at(flag_job)
+	var way := Vector3(at.x - global_position.x, 0.0, at.z - global_position.z)
+	_turn_to(way.normalized(), 3.0, delta)
+	if off > 0.05 or facing.angle_to(way) > 0.25:
+		return
+	if act != work:
+		do_act(work, -1.0 if charge else 0.0)
+	hauling = true
+	watch_dir = Vector3.ZERO
+	if not charge:
+		_flag_wait -= delta
+		if _flag_wait <= 0.0:
+			_flag_wait = randf_range(0.7, 1.1)
+			battle.sound.foley("strap" if randf() < 0.4 else "cloth", global_position + Vector3.UP, -5.0)
 
 
 const DIG_STROKE := 2.5  # seconds per spadeful
@@ -825,6 +912,7 @@ func _go_down(by) -> void:
 	throw_windup = 0.0
 	_end_rescue()
 	stop_digging()
+	leave_flag()
 	state = State.DOWN
 	act = ""
 	look_t = 0.0
@@ -1111,8 +1199,9 @@ func _physics_process(delta: float) -> void:
 	_snap_to_ground()
 	_update_rescue(delta)
 	_update_dig(delta)
+	_update_flag(delta)
 	_update_posture()
-	if not _spading and throw_windup <= 0.0 and dazed_timer <= 0.0 and rescue_phase != "drag" and rescue_phase != "treat" and not busy():
+	if not _spading and not hauling and throw_windup <= 0.0 and dazed_timer <= 0.0 and rescue_phase != "drag" and rescue_phase != "treat" and not busy():
 		_combat(delta, now)
 	_update_look(delta)
 	peek_rest -= delta
@@ -1249,7 +1338,7 @@ func _think(now: float) -> void:
 				break
 	_open = [] if is_moving() or threats.is_empty() else _open_to(threats)
 	# Smart soldiers: under fire in a bad spot, they find cover on their own.
-	if not is_moving() and not hold_position and not digging and auto_cover_cooldown <= 0.0 and not threats.is_empty():
+	if not is_moving() and not hold_position and not digging and flag_job == null and auto_cover_cooldown <= 0.0 and not threats.is_empty():
 		var prot := protection_against(threats)
 		var under_fire := now - last_suppressed_time < 3.0
 		# A wall in front is worth nothing to a man being shot at from the side: what counts are
@@ -2475,6 +2564,8 @@ func _update_posture() -> void:
 		want = Posture.STAND
 	elif _spading:
 		want = Posture.CROUCH
+	elif hauling:
+		want = Posture.STAND
 	elif lean_timer > 0.0 and peek_stand:
 		want = Posture.STAND if _peek_h > 1.15 else Posture.CROUCH
 	elif is_pinned():
@@ -2905,6 +2996,7 @@ func _die(killer) -> void:
 	throw_windup = 0.0
 	_end_rescue()
 	stop_digging()
+	leave_flag()
 	var was_down := state == State.DOWN
 	state = State.DEAD
 	health = 0.0
@@ -3207,6 +3299,9 @@ func _act_pose(p: Dictionary, moving: bool) -> void:
 		p["act"] = act
 		if act == "dig":
 			p["dig_u"] = fposmod(_dig_t / DIG_STROKE, 1.0)
+		elif act == "haul" and flag_job != null:
+			# Their hands go with the rope, his mate's in between his own.
+			p["haul_u"] = fposmod(flag_job.rope / Capture.PULL + 0.25 * flag_slot, 1.0)
 		p["act_t"] = act_t / act_secs if act_secs > 0.0 and act not in RESTING and not act.begins_with("blind") else -1.0
 		if act.begins_with("blind"):
 			p["act_t"] = -1.0

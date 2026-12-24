@@ -1574,6 +1574,14 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 				_q[SPINE] = Quaternion(Vector3.RIGHT, -bent * 0.55)
 				_q[CHEST] = Quaternion(Vector3.RIGHT, -bent * 0.5)
 				_q[HEAD] = Quaternion(Vector3.RIGHT, -0.12)
+			_haul_u = float(p.get("haul_u", -1.0)) if act == "haul" else -1.0
+			if _haul_u >= 0.0:
+				# Every pull goes through his back: up on the reach, down and back with the weight.
+				var give := sin(_haul_u * 2.0 * TAU)
+				_q[SPINE] = Quaternion.from_euler(Vector3(0.03 + 0.06 * give, 0.10 * cos(_haul_u * TAU), 0.0))
+				_q[CHEST] = Quaternion.from_euler(Vector3(0.02 + 0.05 * give, 0.12 * cos(_haul_u * TAU), 0.0))
+				_q[HEAD] = Quaternion.from_euler(Vector3(0.38, -0.12 * cos(_haul_u * TAU), 0.0))
+				_pelvis_cur.y -= 0.02 + 0.018 * give
 			if act == "carry_sack" and not gait.is_empty():
 				_clip_steps(gait, smooth, true)  # his load on his back, his own steps under it
 			_act_gun(_act_whole, 1.0)
@@ -1708,6 +1716,23 @@ func _show_prop(info: Dictionary, t: float) -> void:
 			_prop.visible = kind != ""
 			if kind != "":
 				_prop.mesh = _prop_mesh(kind)
+
+
+# At the flagpole the rope hangs straight down before him (metres of a full-size man).
+var _haul_u := -1.0
+
+
+## Where a hand is on the rope, and how firmly it holds it: one pulls down from over his head to his
+## chest, the other one lets go and reaches up again.
+func haul_hand(side: int) -> Array:
+	var u := fposmod(_haul_u + 0.5 * side, 1.0)
+	var hi := 1.70
+	var lo := hi - Capture.PULL / _height_scale * 0.5
+	if u < 0.5:
+		return [Vector3(0.0, lerpf(hi, lo, u * 2.0), -Capture.ROPE_Z), 1.0]
+	var k := (u - 0.5) * 2.0
+	var free := sin(k * PI)
+	return [Vector3((-0.07 if side == 0 else 0.07) * free, lerpf(lo, hi, smoothstep(0.0, 1.0, k)), -Capture.ROPE_Z + 0.06 * free), 1.0 - free]
 
 
 var _spade_u := -1.0

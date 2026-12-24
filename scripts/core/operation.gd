@@ -188,7 +188,7 @@ func _put_side(team: int, at: Vector3, r: float) -> void:
 func _add_flag(letter: String, at: Vector3, radius: float, owner: int) -> void:
 	var f := Flag.new()
 	f.letter = letter
-	f.pos = battle.terrain.on_ground(at)
+	f.pos = mast_ground(at)
 	f.radius = radius
 	f.owner = owner
 	f.progress = 0.0 if owner < 0 else (1.0 if owner == 0 else -1.0)
@@ -328,6 +328,9 @@ func _physics_process(delta: float) -> void:
 	if battle == null or not battle.ready_done or battle.game_over:
 		return
 	super._physics_process(delta)
+	haul(delta)
+	if battle.game_over:
+		return
 	_rule -= delta
 	if _rule <= 0.0:
 		_rule += 0.5
@@ -541,6 +544,10 @@ func _blow(f: Flag, me: int, foe: int) -> void:
 		_say("Dump %s is gone. The enemy is awake: more men are coming" % f.letter)
 
 
+func charges() -> bool:
+	return kind == "raid"
+
+
 func _flag_changed(f: Flag, before: int) -> void:
 	match kind:
 		"raid":
@@ -714,7 +721,7 @@ func task(team: int) -> String:
 		"raid":
 			for e in _fuses:
 				return "FUSE BURNING AT DUMP %s: %d S" % [e["flag"].letter, ceili(e["left"])]
-			return "BRING MEN TO A DUMP TO SET THE CHARGES"
+			return "SEND TWO MEN TO A DUMP TO SET THE CHARGES"
 		"armour":
 			return "DESTROY THE ENEMY TANKS"
 	return "HOLD MORE FLAGS THAN THE ENEMY"

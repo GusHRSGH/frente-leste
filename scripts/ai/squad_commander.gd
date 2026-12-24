@@ -86,6 +86,8 @@ func update(delta: float) -> void:
 		battle.log_event("%s: %s" % [battle.team_name(team) + " " + battle.squad_name(team, squad), verb])
 		battle.signal_group(men, {"engage": "signal_point", "retreat": "signal_rally"}.get(mode, ""))
 	for s in men:
+		if s.flag_job != null and mode == "retreat":
+			s.leave_flag()
 		if s.digging and (mode == "retreat" or (flag_goal != null and s.global_position.distance_to(flag_goal) > flag_radius * 1.2)):
 			s.stop_digging()  # the squad moves on
 	match mode:
@@ -98,7 +100,7 @@ func update(delta: float) -> void:
 
 
 func _controllable(s) -> bool:
-	return s.state != s.State.PANIC and s.state != s.State.RETREATING and not s.is_pinned() and not s.hold_position and s.rescuing == null and s.throw_windup <= 0.0 and s.role != "sniper" and not s.digging
+	return s.state != s.State.PANIC and s.state != s.State.RETREATING and not s.is_pinned() and not s.hold_position and s.rescuing == null and s.throw_windup <= 0.0 and s.role != "sniper" and not s.digging and s.flag_job == null
 
 
 ## The machine gun is down and has something to shoot at: it stays and covers the others.
@@ -108,7 +110,7 @@ func _covering(s) -> bool:
 
 func _advance(men: Array) -> void:
 	for s in men:
-		if s.is_moving() and s.role != "sniper" and s.rescuing == null:
+		if s.is_moving() and s.role != "sniper" and s.rescuing == null and s.flag_job == null:
 			return  # wait until the bounding group is in position
 	bound_group = 1 - bound_group
 	# Head for the last place the enemy was seen; otherwise sweep down our lane.

@@ -11,7 +11,7 @@ const RED := Color(0.95, 0.30, 0.22)
 const GREEN := Color(0.40, 0.80, 0.50)
 const BLUE := Color(0.45, 0.72, 0.98)
 const COLOURS := {"move": AMBER, "attack": RED, "aim": RED, "sprint": AMBER, "tactical": INK, "defend": BLUE, "retreat": Color(0.78, 0.62, 0.92),
-	"grenade": RED, "dig": Color(0.84, 0.67, 0.44), "occupy": GREEN, "cover": GREEN, "auto_cover": AMBER, "no": Color(0.70, 0.70, 0.70)}
+	"grenade": RED, "dig": Color(0.84, 0.67, 0.44), "occupy": GREEN, "flag": GREEN, "cover": GREEN, "auto_cover": AMBER, "no": Color(0.70, 0.70, 0.70)}
 const NOTE := {"attack": "ASSAULT", "sprint": "RUN", "tactical": "SNEAK", "defend": "DEFEND", "retreat": "FALL BACK", "grenade": "GRENADE"}
 const PING_TIME := 1.6
 
@@ -47,6 +47,11 @@ func intent(pos: Vector2) -> Dictionary:
 		return {"kind": "grenade", "note": "GRENADE"}
 	if enemy != null and (armed == "" or armed == "attack"):
 		return {"kind": "aim", "target": enemy, "note": "ATTACK"}
+	var fl = battle.flag_under(pos) if armed == "" else null
+	if fl != null:
+		if battle.capture.charges():
+			return {"kind": "flag", "note": L.t("SET THE CHARGES  (up to 2 men)")}
+		return {"kind": "flag", "note": L.tf("RAISE FLAG %s  (up to 2 men)", [fl.letter])}
 	var g = battle.mouse_ground(pos)
 	if g == null:
 		return {"kind": "no"}
@@ -133,6 +138,7 @@ static func pointer(kind: String) -> ImageTexture:
 		"grenade": "<ellipse cx='18' cy='25' rx='8' ry='10'/><path d='M18 15V9h6M24 9l7 5'/>",
 		"dig": "<path d='M31 9L19 21M14 18l8 8-7 8c-4 1-7-2-6-6z'/>",
 		"occupy": "<path d='M6 19L20 7l14 12M10 17v16h20V17M17 33v-9h6v9'/>",
+		"flag": "<path d='M11 36V5M11 7c7-4 12 4 21 0v13c-9 4-14-4-21 0'/>",
 		"no": "<circle cx='20' cy='20' r='11'/><path d='M12 12l16 16'/>",
 	}
 	var col: Color = COLOURS.get(kind, AMBER)
@@ -173,6 +179,9 @@ static func glyph(on: CanvasItem, kind: String, c: Vector2, r: float, col: Color
 			on.draw_line(c + Vector2(-r * 0.1, -r * 0.85), c + Vector2(r * 0.7, -r * 0.35), col, w, true)
 		"hold":
 			on.draw_rect(Rect2(c - Vector2(r, r) * 0.65, Vector2(r, r) * 1.3), col, true)
+		"flag_up", "flag":
+			on.draw_line(c + Vector2(-r * 0.7, -r), c + Vector2(-r * 0.7, r), col, w, true)
+			on.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.7, -r), c + Vector2(r * 0.9, -r * 0.8), c + Vector2(r * 0.9, r * 0.15), c + Vector2(-r * 0.7, 0)]), col)
 		"dig_now", "dig":
 			on.draw_line(c + Vector2(r * 0.9, -r * 0.9), c + Vector2(-r * 0.1, r * 0.1), col, w, true)
 			on.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.5, -r * 0.3), c + Vector2(r * 0.3, r * 0.5), c + Vector2(-r * 0.4, r), c + Vector2(-r, r * 0.4)]), col)

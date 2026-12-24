@@ -2409,6 +2409,8 @@ func give_order(id: String, from_key := false) -> void:
 			_order_hold()
 		"dig_now":
 			order_dig()
+		"flag_up":
+			order_flag()
 		"stand":
 			_set_posture(Soldier.Posture.STAND)
 		"crouch":
@@ -2577,6 +2579,70 @@ func _take_tank() -> void:
 	driver.take(pick)
 
 
+## The flag under the mouse our men could go and turn: its mast, or the ground at its foot.
+func flag_under(pos: Vector2):
+	if capture == null or not selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank")):
+		return null
+	var cam: Camera3D = camera_rig.cam
+	var g = mouse_ground(pos)
+	for f in capture.flags:
+		if not capture.open_for(f, player_team):
+			continue
+		if g != null and Vector2(g.x - f.pos.x, g.z - f.pos.z).length() < 2.0:
+			return f
+		var top: Vector3 = f.pos + Vector3.UP * 10.0
+		if cam.is_position_behind(f.pos) or cam.is_position_behind(top):
+			continue
+		var a := cam.unproject_position(f.pos)
+		var b := cam.unproject_position(top)
+		if Geometry2D.get_closest_point_to_segment(pos, a, b).distance_to(pos) < 13.0:
+			return f
+	return null
+
+
+## Up to two of the selected men go to the rope of that flag (the nearest one, if none is named);
+## the others cover the place. Given again to the men already at it: they stop.
+func order_flag(f = null) -> void:
+	if capture == null:
+		return
+	var men: Array = selected.filter(func(s): return is_instance_valid(s) and not s.has_method("is_tank") and s.is_active())
+	if men.is_empty():
+		return
+	if f == null:
+		var busy: Array = men.filter(func(s): return s.flag_job != null)
+		if not busy.is_empty():
+			for s in busy:
+				s.leave_flag()
+				s.stop()
+			return
+		var c := Vector3.ZERO
+		for s in men:
+			c += s.global_position / men.size()
+		for x in capture.flags:
+			if capture.open_for(x, player_team) and (f == null or c.distance_to(x.pos) < c.distance_to(f.pos)):
+				f = x
+	if f == null:
+		hud.flash(L.t("Every flag here is already ours"))
+		return
+	var crew: Array = capture.send(f, player_team, men, true)
+	if crew.is_empty():
+		hud.flash(L.t("Nobody can get to the flag"))
+		return
+	sound.play_ui("order_confirm", -5.0)
+	var rest: Array = men.filter(func(s): return not crew.has(s) and Vector2(s.global_position.x - f.pos.x, s.global_position.z - f.pos.z).length() > f.radius * 0.8)
+	if not rest.is_empty():
+		var all := selected
+		selected = rest
+		command_world(f.pos)
+		selected = all
+	var places := {}
+	for s in crew:
+		places[s] = capture.rope_spot(f, s.flag_slot)
+	_show_order("flag", f.pos, places)
+	log_event("%d men to flag %s" % [crew.size(), f.letter])
+	sound.answer("move", crew)
+
+
 ## The selected men dig in where they are, facing the enemy; again to stop.
 func order_dig() -> void:
 	var men: Array = selected.filter(func(s): return is_instance_valid(s) and not s.has_method("is_tank") and s.is_active())
@@ -2692,6 +2758,10 @@ func _command(pos: Vector2) -> void:
 	var enemy = enemy_at(pos)
 	if enemy != null:
 		_order_fire_at(enemy)
+		return
+	var fl = flag_under(pos)
+	if fl != null:
+		order_flag(fl)
 		return
 	var g = mouse_ground(pos)
 	if g != null:

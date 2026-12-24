@@ -2,9 +2,10 @@ class_name Capture
 extends Node
 ## Capture-point battle (the long five-flag mode).
 ##
-## - A flag turns toward whichever side has men (or a crewed tank) inside its circle and the
-##   other side has none. With both sides inside it is contested and does not move.
-##   Taking an enemy flag means first pulling it down to neutral, then raising your own.
+## - A flag only moves when somebody pulls the rope: one or two men stand at the pole and haul
+##   (Soldier.flag_job). Two are faster. An enemy flag comes down first, then your own goes up.
+##   Whoever hauls does not shoot; under fire he lets go, and the flag stays where it was.
+##   Standing in the circle takes nothing; it only tells who is there.
 ## - Each side starts with victory points. While the enemy holds more flags, yours bleed away;
 ##   every man and tank lost costs a little too. At zero the side has lost the battle.
 ## - Command points come in all the time, faster for every flag held, and buy reinforcements
@@ -15,7 +16,14 @@ const START_VP := 500.0
 const START_CP := 200.0
 const TIME_LIMIT := 40.0 * 60.0
 const BLEED_PER_FLAG := 0.1  # victory points per second for each flag the enemy holds more
-const CAP_RATE := 0.035  # one man takes a neutral flag in ~28 s; six men in ~15 s
+const HOIST := 28.0  # seconds one man needs to raise a flag to the top
+const TWO_MEN := 1.75  # how much faster two are
+const LOWER := 1.6  # how much faster it comes down than it goes up
+const HANDS := 2  # room at the rope
+const PULL := 0.54  # metres of rope for one round of both hands
+const ROPE_Z := 0.36  # from the man to the rope, metres of a full-size man
+const POLE_LOW := 2.4
+const POLE_TOP := 7.6
 const MAX_MEN := 60
 const MAX_TANKS := 4
 const LOSS_MAN := 1.0
@@ -43,6 +51,11 @@ class Flag:
 	var owner := -1
 	var progress := 0.0  # +1 fully German, -1 fully Soviet
 	var present := [0, 0]
+	var crew := [[], []]  # the men sent to the rope, both sides
+	var pulling := -1  # whose men have it in their hands right now
+	var pace := 0.0  # progress per second while it moves
+	var rope := 0.0  # metres of rope that have gone through their hands
+	var hinted := false
 	var locked := false  # out of the game for now: nobody can turn it
 	var node: Node3D
 	var pole_rig: FlagPoleRig
@@ -53,6 +66,18 @@ class Flag:
 	func contested() -> bool:
 		return present[0] > 0 and present[1] > 0
 
+	## Flies at the top for this side: nothing left to do.
+	func flies(team: int) -> bool:
+		return owner == team and absf(progress) >= 1.0
+
+	## Seconds until the men at the rope are done with it.
+	func left(team: int) -> float:
+		var way := progress if team == 0 else -progress
+		var rate := pace if pulling == team and pace > 0.0 else 1.0 / HOIST
+		if way < 0.0:
+			return -way / rate + LOWER / rate if pulling == team else (-way / LOWER + 1.0) / rate
+		return (1.0 - way) / rate
+
 
 func setup(b) -> void:
 	battle = b
@@ -60,8 +85,8 @@ func setup(b) -> void:
 		var fl := Flag.new()
 		fl.letter = f[0]
 		var p: Vector2 = f[1]
-		fl.pos = battle.terrain.on_ground(Vector3(p.x, 0.0, p.y))
-		fl.radius = 26.0 if p.length() < 1.0 else 18.0
+		fl.pos = mast_ground(Vector3(p.x, 0.0, p.y))
+		fl.radius = 26.0 if flags.size() == battle.map_def["flags"].size() / 2 else 18.0
 		flags.append(fl)
 	# A and B start German, D and E Soviet; the middle one is open.
 	var n := flags.size()
@@ -150,6 +175,7 @@ func on_loss(team: int, is_tank: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if battle == null or not battle.ready_done or battle.game_over:
 		return
+	haul(delta)
 	_tick -= delta
 	if _tick <= 0.0:
 		_tick = 0.5
@@ -187,18 +213,113 @@ func _update_flags(dt: float) -> void:
 			var d2: Vector3 = t.global_position - f.pos
 			if d2.x * d2.x + d2.z * d2.z < f.radius * f.radius:
 				f.present[t.team] += 2
+	for team in battle.commander_teams():
+		_man_ropes(team)
+	if not battle.autobattle and not battle.spectator:
+		_hint()
 	for f in flags:
+		_paint(f)
+
+
+# ---------------------------------------------------------------- at the rope
+
+## The nearest place to p where a mast can stand and both men can get to the rope.
+func mast_ground(p: Vector3) -> Vector3:
+	var g = battle.grid
+	for ring in range(0, 40):
+		for k in range(1 if ring == 0 else 20):
+			var q := p + Vector3(cos(TAU * k / 20.0), 0.0, sin(TAU * k / 20.0)) * ring * 0.5
+			if [Vector3.ZERO, Vector3(0.9, 0, 0), Vector3(-0.9, 0, 0), Vector3(0, 0, 0.9), Vector3(0, 0, -0.9)].all(func(o): return g.is_walkable_world(q + o)):
+				return battle.terrain.on_ground(q)
+	return battle.terrain.on_ground(p)
+
+## Where the man of that place stands: on the windward side, clear of the cloth.
+func rope_spot(f: Flag, slot: int, size := 0.7) -> Vector3:
+	var out: Vector3 = -FlagConfig.default_config().wind_base_dir
+	out.y = 0.0
+	out = out.normalized()
+	var side := out.rotated(Vector3.UP, deg_to_rad(-72.0 if slot == 0 else 72.0))
+	return f.pos + out * FlagPoleRig.ROPE_OUT + side * ROPE_Z * size
+
+
+func rope_at(f: Flag) -> Vector3:
+	var out: Vector3 = -FlagConfig.default_config().wind_base_dir
+	out.y = 0.0
+	return f.pos + out.normalized() * FlagPoleRig.ROPE_OUT
+
+
+## Is there anything to do for this side at that flag?
+func open_for(f: Flag, team: int) -> bool:
+	if f.locked or not flags.has(f) or f.flies(team):
+		return false
+	return not (charges() and f.owner != 1 - team)
+
+
+## At the dumps of a raid they set charges instead.
+func charges() -> bool:
+	return false
+
+
+## Sends up to two of these men to the flag, those best fit for it. Returns who has the job.
+func send(f: Flag, team: int, men: Array, from_player: bool) -> Array:
+	if not open_for(f, team):
+		return []
+	_tidy(f)
+	var crew: Array = f.crew[team]
+	var fit: Array = men.filter(func(s): return is_instance_valid(s) and not s.has_method("is_tank") and s.can_haul() and not crew.has(s))
+	if from_player:  # those picked now take the place of others he sent before
+		var room := HANDS - crew.size()
+		for s in crew.duplicate():
+			if room < fit.size() and room < HANDS and not men.has(s):
+				s.leave_flag()
+				room += 1
+	fit.sort_custom(func(a, b): return _unfit(a, f) < _unfit(b, f))
+	for s in fit:
+		if crew.size() >= HANDS:
+			break
+		var slot := 0 if crew.is_empty() or crew[0].flag_slot == 1 else 1
+		if s.take_flag(f, slot, from_player):
+			crew.append(s)
+	return crew.duplicate()
+
+
+func _unfit(s, f: Flag) -> float:
+	var d: float = s.global_position.distance_to(f.pos)
+	if s.role in ["mg", "sniper", "medic", "atr", "mortar", "leader"] or s._heavy_weapon():
+		d += 25.0
+	return d + s.suppression * 0.3 + (15.0 if s.wounded else 0.0)
+
+
+func _tidy(f: Flag) -> void:
+	for team in range(2):
+		f.crew[team] = f.crew[team].filter(func(s): return is_instance_valid(s) and s.is_active() and s.flag_job == f)
+
+
+## Every frame: whoever has the rope in his hands moves the flag.
+func haul(dt: float) -> void:
+	for f in flags.duplicate():
 		if f.locked:
+			f.pulling = -1
 			continue
+		var hands := [0, 0]
+		for team in range(2):
+			for s in f.crew[team]:
+				if is_instance_valid(s) and s.is_active() and s.flag_job == f and s.hauling:
+					hands[team] += 1
+		f.pulling = -1
+		if (hands[0] > 0) == (hands[1] > 0):
+			continue  # nobody, or both sides at the same rope
+		var team := 0 if hands[0] > 0 else 1
+		var dir := 1.0 if team == 0 else -1.0
+		var was: float = f.progress
+		f.pulling = team
+		f.pace = (TWO_MEN if hands[team] > 1 else 1.0) / HOIST * (LOWER if was * dir < 0.0 else 1.0)
+		var now := clampf(was + dir * f.pace * dt, -1.0, 1.0)
+		if was * now < 0.0:
+			now = 0.0  # it is down: off the rope, the other one on
+		f.progress = now
+		f.rope += absf(now - was) * (POLE_TOP - POLE_LOW)
 		var before_owner: int = f.owner
-		if f.present[0] > 0 and f.present[1] == 0:
-			f.progress = minf(1.0, f.progress + _rate(f.present[0]) * dt)
-		elif f.present[1] > 0 and f.present[0] == 0:
-			f.progress = maxf(-1.0, f.progress - _rate(f.present[1]) * dt)
-		elif f.present[0] == 0 and f.present[1] == 0:
-			# Left alone, a half-taken flag slowly returns to whoever held it.
-			var rest := 0.0 if f.owner < 0 else (1.0 if f.owner == 0 else -1.0)
-			f.progress = move_toward(f.progress, rest, 0.01 * dt)
 		if f.owner == 0 and f.progress <= 0.0:
 			f.owner = -1
 		elif f.owner == 1 and f.progress >= 0.0:
@@ -207,11 +328,45 @@ func _update_flags(dt: float) -> void:
 			f.owner = 0
 		elif f.owner != 1 and f.progress <= -1.0:
 			f.owner = 1
+		if f.pole_rig != null:
+			f.pole_rig.set_capture_state(_colours(f), absf(f.progress))
+			f.pole_rig.pull(f.rope)
 		if f.owner != before_owner:
 			_flag_changed(f, before_owner)
 			if battle.game_over:
 				return
-		_paint(f)
+
+
+## The squad leaders of the computer: two men to the rope, once the place is ours for the moment.
+func _man_ropes(team: int) -> void:
+	for f in flags:
+		_tidy(f)
+		if not open_for(f, team) or f.crew[team].size() >= HANDS or f.present[team] == 0:
+			continue
+		if f.present[1 - team] > 0 and f.present[team] < f.present[1 - team] * 2:
+			continue  # first the enemy in the circle, then the flag
+		var near: Array = []
+		for s in battle.active_soldiers(team):
+			var d := Vector2(s.global_position.x - f.pos.x, s.global_position.z - f.pos.z).length()
+			if d < f.radius and s.can_haul() and s.flag_job == null and s.suppression < 20.0 and not s.is_mortar():
+				near.append(s)
+		if near.size() < 4 and not f.crew[team].is_empty():
+			continue  # somebody has to keep watch
+		if near.is_empty():
+			continue
+		near.sort_custom(func(a, b): return _unfit(a, f) < _unfit(b, f))
+		send(f, team, near.slice(0, HANDS if near.size() >= 4 else 1), false)
+
+
+## Our men stand under a flag that nobody is hauling: once per flag, say what to do.
+func _hint() -> void:
+	var me: int = battle.player_team
+	for f in flags:
+		if f.hinted or f.present[me] == 0 or not open_for(f, me) or not f.crew[me].is_empty():
+			continue
+		f.hinted = true
+		battle.hud.flash(L.t("Pick one or two men and right-click the dump to set the charges") if charges() \
+			else L.tf("Pick one or two men and right-click flag %s to raise ours", [f.letter]))
 
 
 func _flag_changed(f: Flag, before: int) -> void:
@@ -223,10 +378,6 @@ func _flag_changed(f: Flag, before: int) -> void:
 			battle.hud.flash(L.tf("Flag %s captured", [f.letter]))
 	if before == battle.player_team and not battle.spectator:
 		battle.hud.flash(L.tf("Flag %s lost", [f.letter]))
-
-
-func _rate(n: int) -> float:
-	return CAP_RATE * minf(1.0 + 0.2 * (n - 1), 2.0)
 
 
 func _economy(dt: float) -> void:
@@ -459,14 +610,15 @@ func _build_flag(f: Flag) -> void:
 	# Physical Verlet cloth flagpole rig connected to capture progress (0.0 -> 1.0)
 	var fcfg := FlagConfig.default_config()
 	fcfg.pole_height = 8.0
-	fcfg.hoist_min_y = 2.0
-	fcfg.hoist_max_y = 7.6
+	fcfg.hoist_min_y = POLE_LOW
+	fcfg.hoist_max_y = POLE_TOP
 	fcfg.flag_height = 1.48
-	fcfg.pole_radius = 0.08
+	fcfg.pole_radius = 0.055
 	var init_fac := "GERMAN" if f.owner == 0 else ("SOVIET" if f.owner == 1 else "NEUTRAL")
 	f.pole_rig = FlagPoleRig.new()
 	n.add_child(f.pole_rig)
 	f.pole_rig.setup(fcfg, init_fac, absf(f.progress), true, false)
+	f.pole_rig.haul_rope()
 	f.cloth = f.pole_rig.cloth
 	# The capture circle on the ground.
 	f.ring = MeshInstance3D.new()
@@ -509,15 +661,17 @@ func _paint(f: Flag) -> void:
 	var c := side_color(f.owner)
 	var held := absf(f.progress)
 	var lead := 0 if f.progress > 0.0 else 1
-	var fac := "NEUTRAL"
-	if f.owner == 0 or (f.owner < 0 and f.progress > 0.05):
-		fac = "GERMAN"
-	elif f.owner == 1 or (f.owner < 0 and f.progress < -0.05):
-		fac = "SOVIET"
-	f.pole_rig.set_capture_state(fac, held)
+	f.pole_rig.set_capture_state(_colours(f), held)
 	var ring_c := side_color(f.owner if f.owner >= 0 else (lead if held > 0.02 else -1))
 	ring_c.a = 0.55 if f.contested() else 0.35
 	if f.contested():
 		ring_c = Color(1.0, 0.8, 0.2, 0.6)
 	(f.ring.material_override as StandardMaterial3D).albedo_color = ring_c
 	f.label.modulate = c
+
+
+## Whose colours are on the rope.
+func _colours(f: Flag) -> String:
+	if is_zero_approx(f.progress):
+		return "NEUTRAL"
+	return "GERMAN" if f.progress > 0.0 else "SOVIET"

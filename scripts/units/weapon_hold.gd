@@ -616,6 +616,17 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 			using = [false, false]
 		curl = [bend(0.026), bend(0.0165)]
 		thumb = [Vector3(0.5, 0.0, 0.6), Vector3(0.45, 0.0, 1.0)]
+	if m._haul_u >= 0.0 and String(p.get("act", "")) == "haul":
+		for side in range(2):
+			var on: Array = m.haul_hand(side)
+			var inward := 1.0 if side == 0 else -1.0
+			var c: Vector3 = on[0]
+			hands[side] = _ease_wrist(side, fist(side, c, Vector3.UP, Vector3(inward * 0.5, 0.0, -0.85), 0.012), c, Vector3.UP, 0.8)
+			curl[side] = bend(0.012).lerp(Vector2(0.8, 0.95), 1.0 - float(on[1]))
+			thumb[side] = Vector3(0.5, 0.0, 0.9)
+		using = [true, true]
+		m._ik_arms = [true, true]
+		return
 	if m._spade_u >= 0.0 and String(p.get("act", "")) == "dig":
 		# Left hand low on the shaft, right hand on the grip at its end.
 		var sp: Transform3D = m.spade_xf()

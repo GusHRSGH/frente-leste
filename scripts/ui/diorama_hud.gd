@@ -696,9 +696,12 @@ func _draw_settlement_labels(cam: Camera3D, vp: Rect2, font: Font) -> void:
 		for f in battle.capture.flags:
 			var sub_s := ""
 			var prog := 0.0
-			if "progress" in f and absf(float(f.progress)) > 0.05 and absf(float(f.progress)) < 0.98:
-				var rem := int(ceil((1.0 - absf(float(f.progress))) * 25.0))
-				sub_s = "TAKING · %d S" % maxi(1, rem)
+			if f.pulling >= 0:
+				var word := "CHARGES" if battle.capture.charges() else ("RAISING" if f.progress * (1.0 if f.pulling == 0 else -1.0) >= 0.0 else "LOWERING")
+				sub_s = "%s%s · %d S" % ["" if f.pulling == int(battle.player_team) else "ENEMY ", word, maxi(1, ceili(f.left(f.pulling)))]
+				prog = absf(float(f.progress))
+			elif absf(f.progress) > 0.02 and absf(f.progress) < 0.98:
+				sub_s = "HALF WAY · NOBODY AT THE ROPE"
 				prog = absf(float(f.progress))
 			# Attach taking status to nearest settlement or add standalone
 			var attached := false

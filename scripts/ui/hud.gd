@@ -111,8 +111,8 @@ func _build_help() -> void:
 		lines.append(L.t("Right drag: form a line.  Shift + right click: add a point.  Hold right: order wheel"))
 		lines.append(L.tf("%s assault  %s run  %s sneak  %s defend  %s fall back  %s grenade: then click where", [
 			_k("order_assault"), _k("order_run"), _k("order_sneak"), _k("order_defend"), _k("order_fall_back"), _k("grenade")]))
-		lines.append(L.tf("%s hold  %s dig in  %s stand  %s crouch  %s prone  %s each his own posture", [
-			_k("hold"), _k("dig"), _k("stand"), _k("crouch"), _k("prone"), _k("auto_posture")]))
+		lines.append(L.tf("%s hold  %s dig in  %s flag  %s stand  %s crouch  %s prone  %s each his own posture", [
+			_k("hold"), _k("dig"), _k("raise_flag"), _k("stand"), _k("crouch"), _k("prone"), _k("auto_posture")]))
 		lines.append(L.tf("1-9 squads and tanks (twice: go there)   Ctrl + 1-9 make a group   %s select all", [_k("select_all")]))
 		lines.append(L.tf("%s or the screen edge: move (Shift faster)   %s/%s or middle button: turn   wheel: zoom", [pan, _k("cam_rot_left"), _k("cam_rot_right")]))
 		lines.append(L.tf("%s reinforcements   %s artillery and smoke   %s drive the tank   %s follow   %s map", [

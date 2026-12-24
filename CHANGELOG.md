@@ -2,6 +2,15 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Somebody has to raise the flag
+
+- Standing in the circle no longer captures anything. One or two soldiers have to go to the pole and haul the flag, hand over hand. An enemy flag comes down first, then yours goes up.
+- One man needs about 28 seconds to raise a flag and 18 to lower one. Two men need 16 and 10.
+- Pick your men and right-click the flagpole, or press K for the nearest one. With a whole squad selected, two men go to the rope and the others cover them. Press K again to stop.
+- Whoever hauls has his rifle on his back. Under fire he lets go, and the flag stays where it was until somebody takes the rope again.
+- The computer follows the same rule on both sides. In a raid, the same two men set the charges.
+- Flagpoles stand beside the road, clear of fences and of the bridge.
+
 ## A countryside instead of a test field
 
 - Eastern Sector 1941 is laid out by new rules. A town, a village and two hamlets stand along their streets, each house on a fenced plot with a yard, a shed and long garden beds that reach the fields. A church, a square with a well and a collective farm have their own places.
