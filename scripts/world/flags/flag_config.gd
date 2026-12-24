@@ -3,8 +3,7 @@ extends Resource
 ## Centralized configuration for Verlet cloth flags (Menu Principal trench mast & In-Game Capture Points).
 
 # --- 1. Dimensions & Mesh Resolution ---
-@export var flag_width := 1.65         # ~5:3 military campaign proportion
-@export var flag_height := 1.02
+@export var flag_height := 1.02        # the width follows from the nation's own proportions
 @export var grid_cols := 18            # horizontal vertices along fly
 @export var grid_rows := 11            # vertical vertices along hoist
 
@@ -25,21 +24,11 @@ extends Resource
 @export var hoist_max_y := 4.15        # full top height when held
 @export var hoist_speed := 2.6         # smooth raising/lowering speed (m/s)
 
-# --- 4. Faction & Historical Variants (ZERO swastika / prohibited symbols) ---
+# --- 4. Who flies it (the flags themselves: FlagTextureProvider, tools/flags.py) ---
 ## Menu mast faction: "LAST_PLAYED" (syncs with trench soldiers), "SOVIET", "GERMAN", or "NEUTRAL"
 @export var menu_faction := "LAST_PLAYED"
-## German emblem variant: "IRON_CROSS" (Eisernes Kreuz) or "BALKENKREUZ"
-@export var german_variant := "IRON_CROSS"
-@export var german_waffenfarbe_stripe := true
 
-# --- 5. External Texture Paths (auto-loaded if present; procedural canvas fallback otherwise) ---
-const EXTERNAL_TEXTURES := {
-	"GERMAN":  "res://assets/flags/flag_german.png",
-	"SOVIET":  "res://assets/flags/flag_soviet.png",
-	"NEUTRAL": "res://assets/flags/flag_neutral.png",
-}
-
-# --- 6. Performance LOD ---
+# --- 5. Performance LOD ---
 @export var lod_full_dist := 95.0      # 60 Hz Verlet inside 95 m (and always in Main Menu)
 @export var lod_mid_dist := 220.0      # 20 Hz Verlet at mid-range
 

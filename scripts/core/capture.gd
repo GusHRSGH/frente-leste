@@ -461,7 +461,6 @@ func _build_flag(f: Flag) -> void:
 	fcfg.pole_height = 8.0
 	fcfg.hoist_min_y = 2.0
 	fcfg.hoist_max_y = 7.6
-	fcfg.flag_width = 2.4
 	fcfg.flag_height = 1.48
 	fcfg.pole_radius = 0.08
 	var init_fac := "GERMAN" if f.owner == 0 else ("SOVIET" if f.owner == 1 else "NEUTRAL")

@@ -529,12 +529,13 @@ func _build_sandbags_and_mast() -> void:
 	fcfg.pole_height = 4.8
 	fcfg.hoist_max_y = 4.45
 	fcfg.hoist_min_y = 2.15
-	fcfg.flag_width = 1.55
 	fcfg.flag_height = 0.96
 	fcfg.pole_radius = 0.062
-	fcfg.wind_base_dir = Vector3(0.92, 0.08, 0.38)
-	fcfg.wind_strength = 12.0
-	fcfg.gust_strength = 5.5
+	# Across the view and strong enough to hold the cloth open, so that the emblem can be read
+	fcfg.wind_base_dir = Vector3(0.98, 0.10, 0.12)
+	fcfg.wind_strength = 21.0
+	fcfg.gust_strength = 6.0
+	fcfg.gravity = -6.0
 	var menu_fac := "GERMAN" if _is_german_side() else "SOVIET"
 	if fcfg.menu_faction != "LAST_PLAYED" and fcfg.menu_faction != "":
 		menu_fac = fcfg.menu_faction

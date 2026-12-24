@@ -63,6 +63,8 @@ ui = {
 "Video": "Vídeo", "Audio": "Áudio", "Game": "Jogo", "Keys": "Teclas",
 "Display": "Tela", "Window": "Janela", "Fullscreen": "Tela cheia", "Window size": "Tamanho da janela",
 "Shadows": "Sombras", "Off": "Desligadas", "Low": "Baixas", "High": "Altas",
+"German flag": "Bandeira alemã", "Historical, 1935-45": "Histórica, 1935-45",
+"The historical flag carries the swastika, shown only as part of the period. Some countries restrict it.": "A bandeira histórica traz a suástica, mostrada só como parte da época. Alguns países a restringem.",
 "Soldier detail": "Detalhe dos soldados", "Basic": "Básico", "Detailed": "Detalhado",
 "Detailed uses the models made in Blender (weapons, uniforms). Basic swaps to simpler bodies sooner, for slow PCs. Takes effect in the next battle.": "Detalhado usa os modelos feitos no Blender (armas, uniformes). Básico troca pra corpos mais simples mais cedo, pra PC fraco. Vale a partir da próxima batalha.",
 "Interface scale": "Escala da interface", "FPS limit": "Limite de FPS", "No limit": "Sem limite",

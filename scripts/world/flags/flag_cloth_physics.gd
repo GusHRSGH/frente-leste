@@ -12,13 +12,13 @@ const CLOTH_SHADER := """
 shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque;
 
-uniform sampler2D flag_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D flag_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D back_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float sss_strength = 0.42;
 
 void fragment() {
-	// Flip U on back face so emblem reads naturally without distortion
-	vec2 uv = FRONT_FACING ? UV : vec2(UV.x, UV.y);
-	vec3 col = texture(flag_tex, uv).rgb;
+	// The back has its own print: the hoist stays on the pole and the emblem reads the right way
+	vec3 col = FRONT_FACING ? texture(flag_tex, UV).rgb : texture(back_tex, UV).rgb;
 	ALBEDO = col;
 	ROUGHNESS = 0.90;
 	SPECULAR = 0.08;
@@ -45,6 +45,8 @@ var _noise := FastNoiseLite.new()
 var _t := 0.0
 var _acc := 0.0
 var _phase := 0.0
+var _faction := "NEUTRAL"
+var _wide := 1.65
 
 
 func setup(cfg: FlagConfig, faction: String, start_hoist_y: float, full_lod := false) -> void:
@@ -58,6 +60,8 @@ func setup(cfg: FlagConfig, faction: String, start_hoist_y: float, full_lod := f
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_noise.frequency = 0.75
 
+	_faction = faction
+	_wide = config.flag_height * FlagTextureProvider.ratio(faction)
 	_init_grid()
 	_build_constraints()
 	_mesh = ArrayMesh.new()
@@ -75,11 +79,20 @@ func setup(cfg: FlagConfig, faction: String, start_hoist_y: float, full_lod := f
 	for _i in range(18):
 		_step_verlet(config.fixed_dt)
 	_rebuild_mesh()
+	var s := FlagTextureProvider.settings()
+	if s != null:
+		s.changed.connect(func(): set_faction(_faction))
 
 
 func set_faction(faction: String) -> void:
-	if _mat != null:
-		_mat.set_shader_parameter("flag_tex", FlagTextureProvider.get_texture(faction, config))
+	_faction = faction
+	_mat.set_shader_parameter("flag_tex", FlagTextureProvider.get_texture(faction))
+	_mat.set_shader_parameter("back_tex", FlagTextureProvider.get_texture(faction, true))
+	var wide := config.flag_height * FlagTextureProvider.ratio(faction)
+	if not is_equal_approx(wide, _wide):  # another nation's flag has other proportions
+		_wide = wide
+		_init_grid()
+		_build_constraints()
 
 
 func _init_grid() -> void:
@@ -88,7 +101,7 @@ func _init_grid() -> void:
 	_prev.resize(n)
 	_norms.resize(n)
 	_uvs.resize(n)
-	var dx := config.flag_width / float(_cols - 1)
+	var dx := _wide / float(_cols - 1)
 	var dy := config.flag_height / float(_rows - 1)
 	var wind_dir := config.wind_base_dir.normalized()
 	var pole_off := config.pole_radius + 0.02
@@ -120,7 +133,7 @@ func _init_grid() -> void:
 
 func _build_constraints() -> void:
 	_constraints.clear()
-	var dx := config.flag_width / float(_cols - 1)
+	var dx := _wide / float(_cols - 1)
 	var dy := config.flag_height / float(_rows - 1)
 	var diag := sqrt(dx * dx + dy * dy)
 

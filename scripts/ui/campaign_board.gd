@@ -338,10 +338,17 @@ func _make(i: int) -> Dictionary:
 	pin.bottom_radius = 0.0007
 	pin.height = 0.044
 	_part(node, pin, Vector3(-0.034 * way, 0.030, -0.0185), _mat(Color(0.62, 0.62, 0.60), 0.3))
-	var cloth: Array = [Color(0.08, 0.08, 0.08), Color(0.90, 0.87, 0.78), Color(0.62, 0.10, 0.08)] if u.team == 0 else [Color(0.55, 0.05, 0.04)]
-	for k in cloth.size():
-		var tall := 0.0165 / cloth.size()
-		_part(node, _box(Vector3(0.026, tall, 0.0007)), Vector3((-0.034 + 0.0135) * way, 0.0515 - tall * (k + 0.5), -0.0185), _mat(cloth[k], 0.9))
+	var nation := "GERMAN" if u.team == 0 else "SOVIET"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.024 * FlagTextureProvider.ratio(nation), 0.024)
+	var bunting := _mat(Color(0.62, 0.46, 0.46), 0.95)  # the lamp is strong and warm
+	bunting.albedo_texture = FlagTextureProvider.get_texture(nation, way < 0.0)
+	bunting.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	bunting.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bunting.uv1_scale.x = way  # the hoist stays on the pin
+	bunting.uv1_offset.x = 0.0 if way > 0.0 else 1.0
+	var flag := _part(node, quad, Vector3((-0.034 + quad.size.x * 0.5) * way, 0.0440, -0.0255), bunting)
+	flag.rotation.x = -0.75  # leaning back, to be read from above
 	return {"node": node, "arm": u.arm, "card": card, "number": number, "men": men, "alarm": alarm, "studs": studs, "gone": false}
 
 

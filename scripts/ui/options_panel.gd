@@ -130,6 +130,12 @@ func _game() -> void:
 		func(on): Settings.set_value("game", "slow_on_contact", on)))
 	_body.add_child(UiKit.check(L.t("Move the camera with the mouse at the screen edge"), bool(g.get("edge_pan", true)),
 		func(on): Settings.set_value("game", "edge_pan", on)))
+	_body.add_child(UiKit.field(L.t("German flag"), UiKit.choice_row([L.t("Historical, 1935-45"), "Balkenkreuz"], int(g["german_flag"]),
+		func(i): Settings.set_value("game", "german_flag", i))))
+	var flag_note := UiKit.label(L.t("The historical flag carries the swastika, shown only as part of the period. Some countries restrict it."), 13, UiKit.C_DIM)
+	flag_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	flag_note.custom_minimum_size = Vector2(520, 0)
+	_body.add_child(flag_note)
 
 
 func _keys() -> void:

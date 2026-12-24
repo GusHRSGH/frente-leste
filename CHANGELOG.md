@@ -9,6 +9,7 @@ The [field manual](docs/MANUAL.md), [project index](docs/README.md) and [credits
 ## Grand campaign table
 
 - The campaign moved onto the command post's table, with a printed staff map, crayon front line and wooden blocks.
+- The flags are now the real ones of the period, in the menu, the battle and the campaign. Options / Game swaps the German one for the Balkenkreuz.
 - Formations march freely instead of from city to city, over ground that costs time and fuel.
 - The front line follows the troops, with pockets and encirclements, and every march is previewed before it is confirmed.
 - Battles start only in contact, and their losses now weigh on the whole formation.
