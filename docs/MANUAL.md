@@ -87,7 +87,7 @@ Pausing preserves the selected speed. New contact after a lull or the appearance
 
 ## Objectives
 
-In River Valley, Germany starts with A and B, the Soviet side with D and E. The village at C is neutral. Keep troops inside a flag circle without opposition. More troops capture faster and a crewed tank counts as two soldiers. A yellow circle means both sides are present and progress has stopped. Neutralise an enemy flag before raising your own.
+Germany starts with the flags nearest its map edge, the Soviet side with those nearest its own. The middle is neutral. Keep troops inside a flag circle without opposition. More troops capture faster and a crewed tank counts as two soldiers. A yellow circle means both sides are present and progress has stopped. Neutralise an enemy flag before raising your own.
 
 Each side starts with 500 victory points. Holding fewer flags drains your total. A wider gap accelerates the loss, and casualties cost points too. Reach zero and you lose. After 40 minutes, the higher score wins.
 
@@ -95,14 +95,9 @@ Command points accumulate faster for each flag held. Press B to order riflemen, 
 
 ## Terrain and visibility
 
-Map availability varies by mode. Check Customize for selectable maps and Sandbox for experimental layouts.
+Battles are fought on Eastern Sector 1941, a 1,200 m field crossed by a river. Sandbox also offers an empty field. A winter map is planned.
 
 - **Open country.** Ridges, ravines and crater rims can block sight and bullets. Wheat hides prone troops but does not stop fire. Tree trunks provide physical protection.
-- **Ukrainian Village (400 m).** Right-click inside a house to cover doors and windows. Soldiers can vault windowsills. Explosions can open walls and leave craters. Sunflowers conceal troops more effectively than wheat.
-- **Belarusian Forest (320 m).** Dense woodland favours short engagements. Send tanks along roads and through clearings. The canopy fades near the camera, but trunks still obstruct fire.
-- **River Valley (500 m).** The central village controls the neutral flag. Watch the approaches from both banks.
-- **River Crossing (800 × 600 m).** Check each bridge before committing armour. One is intact, one damaged and one destroyed.
-- **Small Town (600 × 600 m).** The central street grid contains an industrial area, a railway station and defensive positions.
 
 Choose late afternoon, misty morning, rain or random weather. Morning fog initially reduces sight distance to about 55% of normal and lifts over roughly five minutes. Local sounds change with weather, location and nearby activity.
 
@@ -157,7 +152,7 @@ Pass game options after `--`. Scenario tests such as `--test-grenade` also need 
 | Forces | `--play-soviet`, `--no-tanks`, `--swap-squads`, `--squads=1\|2\|3` |
 | Session | `--difficulty=0\|1\|2`, `--spectator`, `--lang=pt\|en` |
 | Operation | `--mode=hold\|last_stand\|breakthrough\|defence\|crossing\|meeting\|encircled\|raid\|armour` |
-| Generated terrain | `--map=ukr_village\|by_forest`, `--map-seed=N`, `--test-structures` |
+| Terrain | `--map=eastern_sector_1941\|sandbox_flat\|blueprint`, `--map-seed=N` |
 | Infantry | `--test-orders`, `--test-grenade`, `--test-rescue`, `--test-vault` |
 | Tanks | `--test-armor`, `--test-at`, `--test-drive`, `--test-drive=sight` |
 | Support | `--test-buy=atr,mortar`, `--test-support` |

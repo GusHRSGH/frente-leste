@@ -364,7 +364,7 @@ func configure(map: Dictionary) -> void:
 
 func generate(rng_seed: int) -> void:
 	if layout.is_empty():
-		configure(MapDefs.get_map("village300"))
+		configure(MapDefs.get_map("eastern_sector_1941"))
 	var cx: Vector2 = layout["crater_x"]
 	_noise.seed = rng_seed
 	_noise.frequency = 0.012

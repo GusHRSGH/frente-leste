@@ -567,7 +567,7 @@ func _activate_choose_index(idx: int) -> void:
 	if bool(entry.get("is_generator", false)):
 		_open_page("map_gen")
 	else:
-		_pick_preset_map(str(entry.get("id", "ukr_village")))
+		_pick_preset_map(str(entry.get("id", "eastern_sector_1941")))
 
 
 func _move_choose_selection(step: int) -> void:
@@ -714,7 +714,7 @@ func _open_page(name: String) -> void:
 
 
 func _page_battle(watch: bool) -> void:
-	var map_id := str(_form.get("map", "ukr_village"))
+	var map_id := str(_form.get("map", "eastern_sector_1941"))
 	var summary := MapCatalog.get_summary(map_id, _form)
 	var is_gen := bool(summary.get("is_generated", false))
 
@@ -910,7 +910,7 @@ func _page_dev() -> void:
 	_modal_body.add_child(back)
 
 
-const DEV_MAPS := [["OPEN FIELD", "sandbox_flat"], ["VILLAGE", "village300"]]
+const DEV_MAPS := [["OPEN FIELD", "sandbox_flat"], ["EASTERN SECTOR 1941", "eastern_sector_1941"]]
 var _dev_map := 0
 
 

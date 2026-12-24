@@ -26,7 +26,7 @@ var _form := {}
 var _battle_stats := {
     "total_minutes": 0,
     "battles_won": 0,
-    "favorite_map": "village300",
+    "favorite_map": "eastern_sector_1941",
     "last_played": ""
 }
 
@@ -52,7 +52,7 @@ func _ready() -> void:
     _form["spectator"] = false
     if args.has("--menu-capture"):
         _form["mode"] = "capture"
-        _form["map"] = "valley500"
+        _form["map"] = "eastern_sector_1941"
     _setup_background()
     _build()
     Settings.changed.connect(_on_settings)
@@ -143,7 +143,7 @@ func _add_quick_presets() -> void:
     var preset1 := UiKit.button(">> Platoon vs Platoon (Quick)", 18, 200.0)
     preset1.pressed.connect(func():
         _form["mode"] = "platoon"
-        _form["map"] = "village300"
+        _form["map"] = "eastern_sector_1941"
         _form["difficulty"] = 1
         _form["tanks"] = false
         _form["squads"] = 2
@@ -152,7 +152,7 @@ func _add_quick_presets() -> void:
     var preset2 := UiKit.button(">> Capture Points (Medium)", 18, 200.0)
     preset2.pressed.connect(func():
         _form["mode"] = "capture"
-        _form["map"] = "valley500"
+        _form["map"] = "eastern_sector_1941"
         _form["difficulty"] = 1
         _form["tanks"] = true
         _form["squads"] = 2
@@ -199,9 +199,8 @@ func _page_main() -> void:
 func _page_battle(watch: bool) -> void:
     _body.add_child(UiKit.label(L.t("Watch AI against AI") if watch else L.t("New battle"), 26, UiKit.C_TEXT))
 
-    # Include new maps (river_crossing, small_town)
-    var map_i := maxi(0, MapDefs.IDS.find(str(_form.get("map", "village300"))))
-    var map_row := UiKit.choice_row(MapDefs.IDS.map(func(s): return s if s in ["village300", "valley500"] else "(%s)" % s), map_i,
+    var map_i := maxi(0, MapDefs.IDS.find(str(_form.get("map", "eastern_sector_1941"))))
+    var map_row := UiKit.choice_row(MapDefs.IDS.map(func(s): return s if s in ["eastern_sector_1941"] else "(%s)" % s), map_i,
         func(i): _form["map"] = MapDefs.IDS[i])
 
     var mode_i := 1 if str(_form.get("mode", "platoon")) == "capture" else 0
@@ -209,15 +208,15 @@ func _page_battle(watch: bool) -> void:
     mode_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     mode_desc.custom_minimum_size = Vector2(600, 0)
     var set_mode_desc := func(i: int):
-        mode_desc.text = L.t(["Quick platoon engagement on a 300m ridge.",
-            "Five-flag capture battle on 500m valley. Hold more flags than enemy for victory."][i])
+        mode_desc.text = L.t(["Quick platoon engagement in the Eastern Sector.",
+            "Five-flag capture battle in the Eastern Sector. Hold more flags than enemy for victory."][i])
 
     var modes := UiKit.choice_row([L.t("Platoon"), L.t("Capture Points")], mode_i,
         func(i):
             _form["mode"] = ["platoon", "capture"][i]
             set_mode_desc.call(i)
-            if i == 1 and str(_form.get("map", "")) == "village300":
-                _form["map"] = "valley500"
+            if i == 1 and str(_form.get("map", "")) == "eastern_sector_1941":
+                _form["map"] = "eastern_sector_1941"
                 (map_row.get_child(1) as Button).button_pressed = true)
     set_mode_desc.call(mode_i)
     _body.add_child(UiKit.field(L.t("Game Mode"), modes))
@@ -278,7 +277,7 @@ func _page_stats() -> void:
     stats.add_child(progress)
 
     # Map counter
-    stats.add_child(UiKit.label("Maps Available: Village (300m), Valley (500m), Ukrainian Village, Belarusian Forest, River Crossing (800m), Small Town (600m)", 16, UiKit.C_DIM))
+    stats.add_child(UiKit.label("Maps Available: Eastern Sector 1941", 16, UiKit.C_DIM))
     stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
     # Features list

@@ -30,7 +30,7 @@ func _run_river_showcase() -> void:
 	Engine.max_fps = 0
 	Settings.battle = {
 		"mode": "capture",
-		"map": "river_crossing",
+		"map": "eastern_sector_1941",
 		"seed": 1941,
 		"side": 0,
 		"difficulty": 1,
@@ -83,7 +83,7 @@ func _run_river_showcase() -> void:
 			w_min = minf(w_min, float(nd["width"]))
 			w_max = maxf(w_max, float(nd["width"]))
 	var stats := {
-		"map": "river_crossing",
+		"map": "eastern_sector_1941",
 		"seed": 1941,
 		"river_nodes": hydro.river_nodes.size() if hydro != null else 0,
 		"width_min_m": roundf(w_min * 10.0) / 10.0,
@@ -228,7 +228,7 @@ func _run() -> void:
 	# 4. In-Game Squad Movement & Combat Close-Up
 	Settings.battle = {
 		"mode": "capture",
-		"map": "ukr_village",
+		"map": "eastern_sector_1941",
 		"seed": 1941,
 		"side": 0,
 		"difficulty": 1,

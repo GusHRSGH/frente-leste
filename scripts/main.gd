@@ -1,5 +1,5 @@
 extends Node3D
-## Battle controller for Milestone 1: squad vs squad in a village.
+## Battle controller.
 ## Owns the map, cover map, soldiers, visibility (fog of war), shooting and player input.
 ##
 ## Command-line (after "--"):
@@ -51,7 +51,7 @@ var background := false
 var sun: DirectionalLight3D
 signal battle_finished
 var MAP_HALF := 150.0
-var map_id := "village300"
+var map_id := "eastern_sector_1941"
 var map_seed := -1  # generated maps: which village (--map-seed=N, else random)
 var structures: Structures
 var foxholes: Foxholes
@@ -115,9 +115,6 @@ var _drag_start := Vector2.ZERO
 var _space: PhysicsDirectSpaceState3D
 var test_orders := false
 var test_grenade := false
-var test_structures := false
-var _st_step := 0
-var _st_house: Building = null
 var test_rescue := false
 var test_vault := false
 var test_waypoints := false
@@ -148,7 +145,7 @@ func _ready() -> void:
 		squad_count = clampi(int(b.get("squads", 3)), 1, 3)
 		difficulty = clampi(int(b.get("difficulty", 1)), 0, 2)
 		weather_choice = int(b.get("weather", 0))
-		map_id = str(b.get("map", "village300"))
+		map_id = str(b.get("map", "eastern_sector_1941"))
 		map_seed = int(b.get("seed", -1))
 		mode = str(b.get("mode", "skirmish"))
 		if mode == "platoon" or BattleModes.is_operation(mode):
@@ -158,8 +155,8 @@ func _ready() -> void:
 		is_sandbox = (bool(b.get("sandbox", false)) or mode == "sandbox") and not background
 		_want_dev = bool(b.get("dev", false)) and is_sandbox
 		if background:
-			# Behind the menu: always the small, quick battle.
-			map_id = "village300"
+			# Behind the menu: always the same quick battle.
+			map_id = "eastern_sector_1941"
 			mode = "skirmish"
 			_roster = null
 		if spectator or background:
@@ -214,8 +211,6 @@ func _ready() -> void:
 			test_grenade = true
 		elif a == "--test-rescue":
 			test_rescue = true
-		elif a == "--test-structures":
-			test_structures = true
 		elif a == "--test-vault":
 			test_vault = true
 		elif a == "--test-waypoints":
@@ -332,12 +327,7 @@ func _ready() -> void:
 			det_holder.name = "WorldDetails"
 			world_root.add_child(det_holder)
 			ModularBuildingKit.spawn_detail_props(det_holder, map_def["detail_props"], terrain)
-		if map_def.get("forest", false):
-			var fb := ForestBuild.new()
-			fb.build(structures, terrain, grid, map_def, map_seed)
-			log_event("Map: forest %dm, seed %d (%d trees) [F3 perf]" % [int(MAP_HALF * 2.0), int(map_def.get("seed", map_seed)), fb.trees_made])
-		else:
-			log_event("Map: sector %dm, seed %d (%d buildings) [F3 perf]" % [int(MAP_HALF * 2.0), int(map_def.get("seed", map_seed)), structures.buildings.size() + modular_plan.size()])
+		log_event("Map: sector %dm, seed %d (%d buildings) [F3 perf]" % [int(MAP_HALF * 2.0), int(map_def.get("seed", map_seed)), structures.buildings.size() + modular_plan.size()])
 		if map_def.has("validation"):
 			var val: Dictionary = map_def["validation"]
 			print("[MapValidator] id=%s seed=%d size=%dm ok=%s attempts=%d fixes=%d stats=%s" % [
@@ -1208,8 +1198,6 @@ func _physics_process(delta: float) -> void:
 		_command(camera_rig.cam.unproject_position(Vector3(-15.0, 0.0, 2.0)))
 		Input.warp_mouse(camera_rig.cam.unproject_position(Vector3(-19.0, 0.0, 6.0)))
 		print("[test] ordered %d soldiers; moving: %d" % [selected.size(), selected.filter(func(x): return x.is_moving()).size()])
-	if test_structures:
-		_structures_test()
 	if test_grenade and not _orders_sent and sim_time > 0.5:
 		_orders_sent = true
 		var s0 = active_soldiers(player_team)[3]
@@ -1218,8 +1206,9 @@ func _physics_process(delta: float) -> void:
 	if test_vault and not _orders_sent and sim_time > 0.5:
 		_orders_sent = true
 		var v = active_soldiers(player_team)[0]
-		v.global_position = Vector3(-20.5, 0.0, 1.5)
-		v.order_move(Vector3(-20.5, 0.0, 6.5), false, true)
+		var ends := _low_wall()
+		v.global_position = ends[0]
+		v.order_move(ends[1], false, true)
 		v.say("grenade_incoming", false)
 		print("[test] vault path: %s" % v.path)
 	if test_waypoints and not _orders_sent and sim_time > 0.5:
@@ -2090,17 +2079,30 @@ func _run_ui_test() -> void:
 	get_tree().quit()
 
 
+## Two places on open ground with something low to climb between them, for the tests.
+func _low_wall() -> Array:
+	for x in range(-250, 251):
+		for z in range(-250, 251):
+			var c: Vector2i = grid.world_to_cell(Vector3(x + 0.5, 0.0, z + 0.5))
+			if not range(-2, 3).all(func(i): return grid.is_vault(c + Vector2i(i, 0))):
+				continue
+			var a := c - Vector2i(0, 3)
+			var b := c + Vector2i(0, 3)
+			if grid.is_walkable(a) and grid.is_walkable(b) and not grid.is_vault(a) and not grid.is_vault(b):
+				return [terrain.on_ground(grid.cell_to_world(a)), terrain.on_ground(grid.cell_to_world(b))]
+	return [Vector3.ZERO, Vector3(0.0, 0.0, 6.0)]
+
+
 func _self_test() -> void:
-	var p: PackedVector3Array = grid.find_path(Vector3(-34, 0, 0), Vector3(34, 0, 0))
+	var p: PackedVector3Array = grid.find_path(Vector3(-SPAWN_X, 0, 0), Vector3(SPAWN_X, 0, 0))
 	print("[test] path west->east: %d waypoints" % p.size())
-	var inside: PackedVector3Array = grid.find_path(Vector3(-34, 0, 0), Vector3(-12.5, 0, -10.5))
-	var over: PackedVector3Array = grid.find_path(Vector3(-20.5, 0, 1.5), Vector3(-20.5, 0, 5.5))
+	var ends := _low_wall()
+	var over: PackedVector3Array = grid.find_path(ends[0], ends[1])
 	var climbs := 0
 	for q in over:
 		if grid.is_vault(grid.world_to_cell(q)):
 			climbs += 1
 	print("[test] path over low wall: %d waypoints, %d on the wall" % [over.size(), climbs])
-	print("[test] path into house A: %d waypoints" % inside.size())
 	var high := 0
 	for cp in cover.points:
 		if cp.high.has(true):
@@ -2741,63 +2743,6 @@ func command_world(point: Vector3, queue := false, line_a = null, line_b = null)
 	after_signal(on_foot, given, func(who):
 		for u in who:
 			u.order_move(clamp_to_map(slots[u]), true, true))
-
-
-## --test-structures: shell a house, set one on fire, dig a crater, run over a fence and
-## put a squad into a house; prints what happened.
-func _structures_test() -> void:
-	var houses: Array = structures.buildings.filter(func(b): return b.has_interior and b.kind == "khata")
-	houses.sort_custom(func(a, b): return a.centre().distance_to(Vector3(-40, 0, 0)) < b.centre().distance_to(Vector3(-40, 0, 0)))
-	if houses.size() < 3:
-		return
-	if _st_step == 0 and sim_time > 1.0:
-		_st_step = 1
-		var h0: Building = houses[0]
-		var wall := h0.centre() + Vector3(0.0, 1.2, h0.footprint.size.y * 0.5 * signf(-h0.centre().z if h0.centre().z != 0.0 else 1.0))
-		var he := {"damage": 300.0, "radius": 6.0, "suppress_radius": 14.0, "struct_power": 76.0 * 13.0, "struct_radius": 2.2 + 76.0 / 30.0, "fire": 0.0}
-		var before := structures.destroyed_pieces
-		blast(wall, he, 1, null)
-		print("[test] shell on house at %s: %d pieces destroyed" % [str(h0.centre()), structures.destroyed_pieces - before])
-		var h1: Building = houses[1]
-		structures.ignite(h1)
-		print("[test] house at %s burning: %s" % [str(h1.centre()), h1.burning])
-		var open := Vector3(-30.0, 0.0, -150.0)
-		open.y = terrain.h(open)
-		var y0: float = terrain.h(open)
-		blast(open + Vector3(0, 0.1, 0), he, 1, null)
-		print("[test] crater: ground %.2f -> %.2f, craters %d" % [y0, terrain.h(open), structures.craters_dug])
-		if structures.has_trees:
-			# A shell next to a pine: it should come down and leave a log to hide behind.
-			var near: Array = structures.pieces_near(Vector3(-80, terrain.h(Vector3(-80, 0, -40)) + 1.0, -40), 12.0).filter(func(e): return e[0].pieces[e[1]].has("tree"))
-			if not near.is_empty():
-				var tb: Building = near[0][0]
-				var ti: int = near[0][1]
-				var tc: Vector3 = tb.pieces[ti]["c"]
-				var logs_before: int = tb.pieces.filter(func(p): return p["kind"] == "deadwood" and p["alive"]).size()
-				blast(tc + Vector3(1.5, -1.0, 0.0), he, 1, null)
-				var logs_after: int = tb.pieces.filter(func(p): return p["kind"] == "deadwood" and p["alive"]).size()
-				print("[test] shell by a tree at %s: tree down %s, logs %d -> %d, walkable over log %s" % [str(tc), not tb.pieces[ti]["alive"], logs_before, logs_after, grid.is_vault(grid.world_to_cell(tb.pieces[tb.pieces.size() - 1]["c"]))])
-		# A fence crushed by a tank driving along x.
-		var fences: Array = structures.buildings.filter(func(b): return b.kind == "fence")
-		var f0: Building = fences[0]
-		var alive := f0.pieces.filter(func(p): return p["alive"]).size()
-		var fc: Vector3 = f0.pieces[0]["c"]
-		structures.crush(Transform3D(Basis(), fc), 3.0, 1.5)
-		print("[test] fence crushed: %d -> %d pieces" % [alive, f0.pieces.filter(func(p): return p["alive"]).size()])
-		# Garrison the house nearest the first squad.
-		var men: Array = active_soldiers(player_team).filter(func(s): return s.squad_id == active_soldiers(player_team)[0].squad_id)
-		var target: Building = null
-		for b in structures.buildings:
-			if b.has_interior and b.kind == "khata" and b != h1 and (target == null or b.centre().distance_to(men[0].global_position) < target.centre().distance_to(men[0].global_position)):
-				target = b
-		_st_house = target
-		for s in men:
-			s.hold_position = true  # in autobattle the squad AI would move them on
-		print("[test] garrison %d men into house at %s: %s" % [men.size(), str(target.centre()), _garrison(men, target.centre())])
-	if _st_step == 1 and sim_time > 75.0:
-		_st_step = 2
-		var inside := soldiers.filter(func(s): return s.is_active() and _st_house.contains(s.global_position)).size()
-		print("[test] after 75 s: %d men inside the house; burning %d; pieces destroyed %d" % [inside, structures._burning.size(), structures.destroyed_pieces])
 
 
 ## An order to a point inside a house: the men spread to its windows and doors.

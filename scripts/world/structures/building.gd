@@ -53,7 +53,6 @@ func set_open(on: bool) -> void:
 var _mi_detail: MeshInstance3D
 var _mi_low: MeshInstance3D
 var _mi_roof: MeshInstance3D
-var _mi_canopy: MeshInstance3D = null
 
 
 func setup(mgr, k: String, centre: Vector3) -> void:
@@ -69,15 +68,6 @@ func setup(mgr, k: String, centre: Vector3) -> void:
 	_mi_low.visibility_range_begin_margin = 6.0
 	_mi_low.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_mi_roof = _make_mi()
-
-
-## Tree crowns: their own mesh, with the material that opens a hole round the camera.
-func _canopy_mi() -> MeshInstance3D:
-	if _mi_canopy == null:
-		_mi_canopy = MeshInstance3D.new()
-		_mi_canopy.material_override = structures.canopy_material
-		add_child(_mi_canopy)
-	return _mi_canopy
 
 
 func _make_mi() -> MeshInstance3D:
@@ -157,16 +147,12 @@ func rebuild() -> void:
 	var gd: Geo = Geo.new()
 	var gl: Geo = Geo.new()
 	var gr: Geo = Geo.new()
-	var gc: Geo = Geo.new()
-	for g in [gd, gl, gr, gc]:
+	for g in [gd, gl, gr]:
 		g.offset = position
 		var t := 1.0 - soot * 0.6
 		g.tint = Color(t, t * 0.97, t * 0.94)
 	for op in ops:
 		if not _op_alive(op):
-			continue
-		if op["layer"] == "canopy":
-			op["fn"].call(gc)
 			continue
 		if op["layer"] == "roof":
 			if roof_gone:
@@ -181,8 +167,6 @@ func rebuild() -> void:
 	_mi_detail.mesh = gd.to_mesh()
 	_mi_low.mesh = gl.to_mesh()
 	_mi_roof.mesh = gr.to_mesh()
-	if gc.verts.size() > 0 or _mi_canopy != null:
-		_canopy_mi().mesh = gc.to_mesh()
 	_mi_roof.visible = not roof_gone and not roof_hidden
 
 

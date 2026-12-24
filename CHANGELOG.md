@@ -2,6 +2,11 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## One battlefield
+
+- Eastern Sector 1941 is now the only battle map. The hill village, river valley, Ukrainian village, Belarusian forest, river crossing, small town, operational region and Soviet city entries are gone, with the code only they used.
+- The empty Sandbox field and the map generator stay. A winter map is planned.
+
 ## Fields and vegetation
 
 - Wheat stands closed and in rows, with ripe, pale and greenish parts, stretches laid down by the wind and ragged borders. It now grows on every map with fields.

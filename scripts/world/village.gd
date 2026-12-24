@@ -1,6 +1,5 @@
 extends RefCounted
-## Builds the hand-made test village for Milestone 1: ruined houses with doors and
-## windows, low stone walls, hedges, crates, wrecks and burnt tree trunks.
+## Ruined farmsteads, trees and haystacks outside the villages.
 ## Every solid piece is an axis-aligned box so the nav grid and cover map stay exact.
 
 const MASK_WORLD := 1
@@ -33,28 +32,8 @@ func build(parent: Node3D, nav_grid, ground) -> void:
 	terrain = ground
 	_rng.seed = 1941
 	base_y = 0.0
-	if str(terrain.layout.get("kind", "")) == "generated":
-		# The generated maps bring their own buildings (Structures); here we add 3D road ribbons,
-		# woods, hedgerows, fields and ambient war smoke.
-		_rng.seed = int(terrain.layout.get("seed", 1941))
-		var rr := RoadRibbon.new()
-		rr.build(root, terrain)
-		_outskirts()
-		_sunflowers()
-		_war_atmosphere_smoke()
-		return
 	if bool(terrain.layout.get("flat_sandbox", false)):
 		return  # the empty field really is empty: the player builds it
-	if terrain.layout.has("parcels") or terrain.blueprint != null:
-		_outskirts()  # drawn maps have villages of their own: these four houses would land on top of them
-		return
-	# Coherent rural village houses (bright weathered plaster, terracotta/slate roofs, chimneys,
-	# wooden door/window trim & fenced yards — ZERO orphan walls, stray brick cubes or dark poles!)
-	_house(-12, -10, 9, 7, "south", ["west", "east", "north"], 3.0, Color(0.84, 0.80, 0.72), true)
-	_house(10, 9, 7, 7, "north", ["south", "east", "west"], 3.0, Color(0.80, 0.75, 0.65), true)
-	_house(2, -15, 7, 5, "west", ["south", "north"], 2.8, Color(0.76, 0.68, 0.56), true)
-	_house(-5, 14, 7, 5, "north", ["east", "west", "south"], 3.0, Color(0.86, 0.82, 0.74), true)
-
 	_outskirts()
 
 
@@ -432,85 +411,3 @@ func _near_any_flat(x: float, z: float) -> bool:
 
 
 ## Sunflowers: realistic Alpha Cutout stalks, broad leaves & sun-facing heads (or external sunflower_*.glb).
-func _sunflowers() -> void:
-	if terrain.TALL.is_empty():
-		return
-	var sf_asset := VegetationAssetLoader.get_sunflower_asset(false, false)
-	var xforms: Array[Transform3D] = []
-	var cols: Array[Color] = []
-	for r in terrain.TALL:
-		var x1: float = r.position.x
-		while x1 < r.end.x:
-			var z1: float = r.position.y
-			while z1 < r.end.y:
-				var x := x1 + _rng.randf_range(-0.3, 0.3)
-				var z := z1 + _rng.randf_range(-0.3, 0.3)
-				if terrain.zone_at(x, z) == "tall" and not _near_any_flat(x, z):
-					var hh := _rng.randf_range(1.45, 2.05) * WorldMetrics.TREE_SCALE * 1.25
-					var b := Basis(Vector3.UP, _rng.randf_range(-0.28, 0.28)).scaled(Vector3(hh, hh, hh))
-					xforms.append(Transform3D(b, Vector3(x, terrain.height_at(x, z) - 0.04, z)))
-					cols.append(Color(0.96, 0.94, 0.88).darkened(_rng.randf() * 0.14))
-				z1 += 0.90
-			x1 += 0.90
-	if xforms.is_empty():
-		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = sf_asset["mesh"]
-	mm.instance_count = xforms.size()
-	for i in range(xforms.size()):
-		mm.set_instance_transform(i, xforms[i])
-		mm.set_instance_color(i, cols[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	if sf_asset["material"] != null:
-		mmi.material_override = sf_asset["material"]
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = 250.0
-	root.add_child(mmi)
-
-
-## Rising battlefield smoke columns near river crossings & damaged outskirts (cinematic war atmosphere).
-func _war_atmosphere_smoke() -> void:
-	var smoke_pts: Array = []
-	if terrain.layout.has("river_crossings"):
-		for cr in terrain.layout["river_crossings"]:
-			var cp: Vector2 = cr["pos"]
-			smoke_pts.append(cp + Vector2(18.0, -14.0))
-	if terrain.layout.has("settlements"):
-		var s_arr: Array = terrain.layout["settlements"]
-		for si in range(mini(2, s_arr.size())):
-			var sc: Vector2 = s_arr[si]["center"]
-			smoke_pts.append(sc + Vector2(-22.0, 16.0))
-	if smoke_pts.is_empty():
-		return
-	for sp2 in smoke_pts:
-		var gy: float = terrain.height_at(sp2.x, sp2.y)
-		var p := CPUParticles3D.new()
-		p.position = Vector3(sp2.x, gy + 0.4, sp2.y)
-		p.amount = 26
-		p.lifetime = 6.5
-		p.preprocess = 4.5
-		p.explosiveness = 0.0
-		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-		p.emission_sphere_radius = 1.2
-		p.direction = Vector3(0.45, 1.0, 0.25).normalized()
-		p.spread = 16.0
-		p.gravity = Vector3(0.6, 0.35, 0.25)
-		p.initial_velocity_min = 1.8
-		p.initial_velocity_max = 3.2
-		p.scale_amount_min = 1.8
-		p.scale_amount_max = 5.4
-		var qm := QuadMesh.new()
-		qm.size = Vector2(1.4, 1.4)
-		var sm := StandardMaterial3D.new()
-		sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		sm.albedo_color = Color(0.14, 0.13, 0.12, 0.36)
-		if ResourceLoader.exists("res://assets/textures/vfx/smoke_puff.png"):
-			sm.albedo_texture = load("res://assets/textures/vfx/smoke_puff.png")
-		qm.material = sm
-		p.mesh = qm
-		root.add_child(p)

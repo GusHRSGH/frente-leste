@@ -28,7 +28,6 @@ const VEHICLE_CARDS := [
 const MAP_OPTIONS := [
 	{"id": "eastern_sector_1941", "label": "EASTERN SECTOR 1941 (1200M)"},
 	{"id": "sandbox_flat", "label": "EMPTY OPEN FIELD (600M)"},
-	{"id": "village300", "label": "SMALL VILLAGE (300M)"},
 ]
 
 var _blue_faction := 0 # 0=Wehrmacht, 1=Red Army
