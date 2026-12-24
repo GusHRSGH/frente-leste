@@ -2,7 +2,7 @@
 
 <p align="center"><strong>Real-time tactics on the Eastern Front</strong><br>Godot 4.3 · In development</p>
 
-[Português (Brasil)](docs/README.pt-BR.md) · [Field manual (PT-BR)](docs/MANUAL.md) · [Roadmap](docs/ROADMAP.md) · [Updates](CHANGELOG.md) · [Credits](docs/CREDITS.md)
+[Field manual](docs/MANUAL.md) · [Roadmap](docs/ROADMAP.md) · [Updates](CHANGELOG.md) · [Credits](docs/CREDITS.md)
 
 A road cuts through the village. Your infantry can cross in seconds, but the tank covering them has no view past the orchard. Do you split the squad, move the tank or call for smoke?
 
@@ -24,7 +24,7 @@ In **Ostfront**, you command German or Soviet forces in World War II. Plan order
 
 ## Explore the project
 
-The [field manual](docs/MANUAL.md#controles) covers key bindings, maps, weapons and test scenarios in Portuguese. The [documentation index](docs/README.md) also links to the vehicle references and motion capture notes.
+The [field manual](docs/MANUAL.md#controls) covers key bindings, maps, weapons and test scenarios. The [documentation index](docs/README.md) also covers the development roadmap and asset credits.
 
 ---
 

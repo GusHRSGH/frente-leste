@@ -1,17 +1,17 @@
-# Ostfront | Documentação
+# Ostfront | Documentation
 
-[English](../README.md) · [Português](README.pt-BR.md)
+[Project overview](../README.md) · [Credits](CREDITS.md)
 
-## Para jogar
+## Play
 
-- [Manual de campo](MANUAL.md) com instalação, controles, mapas e simulação de combate.
-- [Controles](MANUAL.md#controles) para seleção, formação, reforços e direção de blindados.
-- [Modificações](MANUAL.md#mods) para consultar os dados de armas, esquadrões e veículos.
+- [Field manual](MANUAL.md) · Set up a match and choose a scenario.
+- [Controls](MANUAL.md#controls) · Select troops, queue orders and call for support.
+- [Armour](MANUAL.md#armour) · Drive a tank and read the gun sight.
+- [Objectives](MANUAL.md#objectives) · Capture flags and manage victory points.
 
-## Para acompanhar o desenvolvimento
+## Development
 
-- [Histórico de mudanças](../CHANGELOG.md) e [roadmap](ROADMAP.md).
-- [Estudo da campanha por turnos](sistemas/CAMPANHA.md).
-- [Cobertura e animação](sistemas/COVER_ANIMACAO.md) e [roteiro de captura de movimento](mocap/ROTEIRO.md).
-- Fichas históricas de referência do [Panzer II](modelos/pz2.md), [Panzer III](modelos/pz3.md), [Panzer IV](modelos/pz4.md) e [Pz. 38(t)](modelos/pz38t.md). A lista inclui veículos em estudo.
-- [Créditos e fontes](CREDITS.md) e [identidade visual](BRAND.md).
+- [Roadmap](ROADMAP.md) · Current features, planned work and proposals.
+- [Changelog](../CHANGELOG.md) · Updates to gameplay and documentation.
+- [Modding and testing](MANUAL.md#modding-and-testing) · Data files, simulation options and test commands.
+- [Visual identity](BRAND.md) · Artwork, project description and repository topics.

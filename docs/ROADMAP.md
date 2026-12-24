@@ -1,13 +1,15 @@
 # Ostfront | Roadmap
 
-[English overview](../README.md) · [Visão geral em português](README.pt-BR.md)
+[Project overview](../README.md) · [Changelog](../CHANGELOG.md)
 
-| Status | English | Português |
-| --- | --- | --- |
-| Available · Disponível | Pausable battles, direct tank control, spectator mode and nine operation scenarios. | Batalhas com pausa, controle direto de tanques, modo espectador e nove cenários de operação. |
-| Planned · Planejado | Full infantry inventory and recovery of enemy weapons. | Inventário completo da infantaria e coleta de armas inimigas. |
-| Under study · Em estudo | A turn-based campaign connecting individual real-time battles. | Uma campanha por turnos que conecta as batalhas em tempo real. |
+## In the game
 
-The [campaign study](sistemas/CAMPANHA.md) describes the proposal. No release date has been announced here.
+Pause a battle to issue orders, take direct control of a tank or watch two computer-controlled forces fight. The [operations update](../CHANGELOG.md#operations) added nine battle modes.
 
-O [manual](MANUAL.md#limitações-conhecidas) detalha as limitações da versão atual. A campanha ainda não é jogável.
+## Planned
+
+A full infantry inventory would let soldiers recover weapons from fallen enemies.
+
+## Under study
+
+A turn-based campaign could connect individual real-time battles. Players would move forces on a strategic map, then command or observe each engagement. This proposal has no release date and is not playable yet.

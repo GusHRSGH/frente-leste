@@ -1,17 +1,19 @@
 # Ostfront | Changelog
 
-[English](README.md) · [Português](docs/README.pt-BR.md) · [Roadmap](docs/ROADMAP.md)
+[Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
-## Project identity · Identidade do projeto
+## Documentation
 
-Ostfront now has a bilingual introduction, a separate field manual and a documentation index. This update changes documentation and presentation only.
+The [field manual](docs/MANUAL.md), [project index](docs/README.md) and [credits](docs/CREDITS.md) are now in English. This update leaves in-game language settings unchanged.
 
-A apresentação do Ostfront agora está em dois idiomas. O [manual de campo](docs/MANUAL.md) e o [índice](docs/README.md) reúnem as referências do projeto. A atualização preserva o funcionamento do jogo.
+## Project identity
 
-## Operations · Operações
+The project adopted the Ostfront name, a new banner and a dedicated social preview.
 
-[Gameplay changes / Alterações no jogo](https://github.com/GusHRSGH/frente-leste/commit/48e20c6d3b6ecb9c789f4066041c2e278cee7c77)
+## Operations
 
-- Nine battle modes / Nove modos de batalha · Hold the Line, Last Stand, Breakthrough, Defence in Depth, The Crossing, Meeting Engagement, Encircled, Raid, Armour Clash.
-- Battle speed ranges from 0.5× to 4× and returns to normal on contact. A velocidade varia de 0,5× a 4× e volta ao normal ao entrar em contato com o inimigo.
-- Space pauses the battle even after clicking HUD buttons. A tecla Espaço pausa a batalha mesmo após clicar nos botões da interface.
+[Gameplay changes](https://github.com/GusHRSGH/frente-leste/commit/48e20c6d3b6ecb9c789f4066041c2e278cee7c77)
+
+- Added nine battle modes including Hold the Line, Last Stand, Breakthrough, Defence in Depth, The Crossing, Meeting Engagement, Encircled, Raid and Armour Clash.
+- Battle speed ranges from 0.5× to 4× and returns to normal on contact.
+- Space pauses the battle even after clicking HUD buttons.
