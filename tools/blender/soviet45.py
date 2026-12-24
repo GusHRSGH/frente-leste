@@ -17,7 +17,8 @@ def turrets(m, tp, cyl_r, con_r, h, gun_len, tag_cyl, tag_con, bustle=0.45):
 
     # --- cylindrical, riveted-and-welded, with the rear radio bustle
     c = lib.Part("Turret_" + tag_cyl)
-    lib.lathe_y(c, [(0.0, 0.0), (cyl_r, 0.0), (cyl_r, h), (cyl_r - 0.03, h + 0.02), (0.0, h + 0.02)], T(0, 0, 0), m.paint, seg=28)
+    lib.lathe_y(c, [(0.0, 0.0), (cyl_r, 0.0), (cyl_r, h), (cyl_r - 0.03, h + 0.02), (0.0, h + 0.02)], T(0, 0, 0), m.paint, seg=48)
+    lib.lathe_y(c, [(0.0, -0.01), (cyl_r + 0.03, -0.01), (cyl_r + 0.03, 0.04), (0.0, 0.04)], T(0, 0, 0), m.cast, seg=48)
     lib.hull(c, [T(sx * cyl_r * 0.72, y, z) for sx in (-1, 1) for y in (0.08, h - 0.04) for z in (cyl_r * 0.5, cyl_r + bustle)]
              + [T(sx * cyl_r * 0.6, h - 0.08, cyl_r + bustle + 0.03) for sx in (-1, 1)], m.paint)
     for s in (-1, 1):
@@ -29,6 +30,7 @@ def turrets(m, tp, cyl_r, con_r, h, gun_len, tag_cyl, tag_con, bustle=0.45):
         a = math.tau * k / 18
         tl.rivets(c, m, T(math.cos(a) * cyl_r, h - 0.05, math.sin(a) * cyl_r), T(math.cos(a) * cyl_r, h - 0.05, math.sin(a) * cyl_r),
                   1, 0.012, (math.cos(a), 0, math.sin(a)))
+    lib.tube(c, T(-0.25, h, -0.13), T(-0.25, h + 0.04, -0.13), 0.085, m.cast, 0.075, seg=18)
     lib.box(c, T(-0.25, h + 0.06, -0.15), (0.1, 0.12, 0.14), m.paint)        # PT-1 periscope
     lib.box(c, T(-0.25, h + 0.09, -0.225), (0.08, 0.04, 0.01), m.glass)
     lib.box(c, T(0.12, h + 0.025, 0.12), (0.52, 0.01, 0.5), m.black)
@@ -41,7 +43,11 @@ def turrets(m, tp, cyl_r, con_r, h, gun_len, tag_cyl, tag_con, bustle=0.45):
     # --- conical, welded, sloped 18 degrees, with a sloped bustle
     top = con_r - h * math.tan(math.radians(18))
     k = lib.Part("Turret_" + tag_con)
-    lib.lathe_y(k, [(0.0, 0.0), (con_r, 0.0), (top, h), (0.0, h)], T(0, 0, 0), m.paint, seg=28)
+    lib.lathe_y(k, [(0.0, 0.0), (con_r, 0.0), (top, h), (0.0, h)], T(0, 0, 0), m.paint, seg=48)
+    lib.lathe_y(k, [(0.0, -0.01), (con_r + 0.03, -0.01), (con_r + 0.03, 0.04), (0.0, 0.04)], T(0, 0, 0), m.cast, seg=48)
+    for s in (-1, 1):
+        tl.seam(k, m, T(s * con_r * 0.70, 0.08, con_r * 0.72), T(s * top * 0.7, h - 0.02, top * 0.7), 0.011)
+        lib.path_tube(k, [T(s * 0.42, h, -0.1), T(s * 0.42, h + 0.05, -0.08), T(s * 0.42, h + 0.05, 0.0), T(s * 0.42, h, 0.02)], 0.012, m.steel, seg=8)
     lib.hull(k, [T(sx * con_r * 0.7, 0.06, con_r * 0.45) for sx in (-1, 1)] + [T(sx * con_r * 0.62, 0.1, con_r + bustle) for sx in (-1, 1)]
              + [T(sx * top * 0.7, h, top * 0.4) for sx in (-1, 1)] + [T(sx * top * 0.6, h - 0.05, top + bustle * 0.8) for sx in (-1, 1)],
              m.paint)
@@ -50,6 +56,7 @@ def turrets(m, tp, cyl_r, con_r, h, gun_len, tag_cyl, tag_con, bustle=0.45):
         r = (con_r + top) / 2
         p = T(math.sin(a) * r, h * 0.5, -math.cos(a) * r)
         lib.box(k, add(p, (math.sin(a) * 0.02, 0, -math.cos(a) * 0.02)), (0.12, 0.08, 0.12), m.paint)
+    lib.tube(k, T(-0.25, h, -0.13), T(-0.25, h + 0.04, -0.13), 0.085, m.cast, 0.075, seg=18)
     lib.box(k, T(-0.25, h + 0.06, -0.12), (0.1, 0.12, 0.14), m.paint)
     lib.box(k, T(-0.25, h + 0.09, -0.195), (0.08, 0.04, 0.01), m.glass)
     lib.tube(k, T(0.25, h, -0.18), T(0.25, h + 0.06, -0.18), 0.07, m.paint, 0.05, seg=12)
@@ -68,9 +75,9 @@ def turrets(m, tp, cyl_r, con_r, h, gun_len, tag_cyl, tag_con, bustle=0.45):
         return (gp[0] + x, gp[1] + y, gp[2] + z)
 
     g = lib.Part("Gun_20k")
-    lib.lathe(g, [(0.0, -0.28), (0.2, -0.28), (0.22, -0.25), (0.22, 0.25), (0.2, 0.28), (0.0, 0.28)], gp, m.paint, seg=16)
-    lib.hull(g, [gl(sx * 0.3, sy * 0.17, z) for sx in (-1, 1) for sy in (-1, 1) for z in (-0.1, -0.2)], m.paint)
-    lib.tube(g, gl(0, 0, -0.2), gl(0, 0, -0.5), 0.06, m.paint, 0.055, seg=14)
+    lib.lathe(g, [(0.0, -0.28), (0.2, -0.28), (0.22, -0.25), (0.22, 0.25), (0.2, 0.28), (0.0, 0.28)], gp, m.cast, seg=16)
+    lib.loft(g, [(gp[2] + z, lib.section(gp[0], gp[1] + b, gp[1] - b, w, n=24, sq=0.7)) for z, b, w in ((-0.08, 0.185, 0.31), (-0.18, 0.18, 0.3), (-0.215, 0.14, 0.25))], m.cast)
+    lib.tube(g, gl(0, 0, -0.2), gl(0, 0, -0.5), 0.075, m.cast, 0.06, seg=20)
     lib.tube(g, gl(0, 0, -0.5), gl(0, 0, -gun_len), 0.036, m.paint, 0.032, seg=12, caps=False)
     lib.tube(g, gl(0, 0, -gun_len + 0.01), gl(0, 0, -gun_len - 0.005), 0.022, m.black, seg=10)
     lib.tube(g, gl(0.17, 0, -0.2), gl(0.17, 0, -0.33), 0.03, m.steel, seg=8)

@@ -55,6 +55,7 @@ var _pitch := 0.0
 var _pitch_v := 0.0
 var _paint_mats: Array = []
 var _frame := 0
+var _kind := ""
 static var _paint_shader: Shader
 
 
@@ -364,7 +365,8 @@ func _markings(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 		l.text = str(number)
 		l.font_size = 64
 		l.pixel_size = 0.0045
-		l.modulate = Color(0.9, 0.9, 0.85)
+		l.modulate = Color(0.92, 0.86, 0.66)  # warm, because the shaded side only gets blue sky light
+		l.shaded = true
 		l.outline_size = 0
 		l.double_sided = false
 		var half: float = s[0] * 0.5 + 0.02 if kind == "pz38t" else 0.75
@@ -419,18 +421,22 @@ func _tick_commander(delta: float) -> void:
 
 # ---------------------------------------------------------------- detailed model
 
+## The finish is baked per tank (tools/blender/tank_finish.py): colour, normals and shade/roughness/metal.
+## Here only what changes in play: dust and mud, burnt paint, light bounced into the shaded side.
 const PAINT_SHADER := """
 shader_type spatial;
-uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D col : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D nrm : hint_normal, filter_linear_mipmap_anisotropic;
+uniform sampler2D orm : hint_default_white, filter_linear_mipmap_anisotropic;
 uniform vec3 tint = vec3(1.0);
-uniform float dust = 0.5;
+uniform float dust = 0.3;
 uniform float scorch = 0.0;
 uniform float fill = 0.0;  // light bounced into the shaded side, as on the soldiers
+uniform float gain = 1.0;
 instance uniform float base_y = 0.0;
 varying float vy;
 varying float up;
 varying vec3 lp;
-varying vec3 ln;
 float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.1377)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float n3(vec3 p) {
 	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -439,50 +445,38 @@ float n3(vec3 p) {
 }
 void vertex() {
 	lp = VERTEX;
-	ln = NORMAL;
 	vy = VERTEX.y + base_y;
 	up = (MODEL_MATRIX * vec4(NORMAL, 0.0)).y;
 }
 void fragment() {
-	// Lighter than the paint chip: seen from up here a dark tank would be a black blot with no shape.
-	vec3 c = texture(tex, UV).rgb * tint * 1.75 + 0.012;
-	// R: shade baked in Blender; G: chamfered plate edges, where the paint wears off first.
-	float ao = smoothstep(0.0, 0.62, COLOR.r);  // only real corners, not every triangle beside a bolt
+	vec3 o = texture(orm, UV).rgb;
+	vec3 c = texture(col, UV).rgb * tint * gain;
 	float big = n3(lp * 2.3 + 7.0);
-	float fine = n3(lp * 13.0);
-	float grit = n3(lp * 41.0);
-	c *= mix(0.6, 1.0, ao) * (0.84 + 0.32 * big);
-	// Rain streaks down the upright plates.
-	float side = 1.0 - smoothstep(0.35, 0.75, abs(ln.y));
-	float streak = smoothstep(0.62, 0.9, n3(vec3(lp.x * 17.0, lp.y * 1.6, lp.z * 17.0)));
-	c = mix(c, c * vec3(0.62, 0.55, 0.48), streak * side * 0.55);
-	float worn = COLOR.g * smoothstep(0.38, 0.66, fine * 0.65 + grit * 0.45);
-	c = mix(c, c * 1.55 + 0.012, COLOR.g * 0.55);
-	c = mix(c, vec3(0.15, 0.14, 0.13), worn * 0.7);
-	// Scratches and rust spots on open plates.
-	float chip = smoothstep(0.78, 0.86, n3(lp * 23.0) * 0.5 + n3(lp * 67.0) * 0.52) * (1.0 - COLOR.g);
-	c = mix(c, vec3(0.085, 0.06, 0.04), chip * 0.6);
-	vec3 dcol = vec3(0.30, 0.255, 0.18);
-	// Dust thickest low on the hull and on flat tops; a little everywhere.
-	float d = dust * (0.05 + 0.34 * smoothstep(1.2, 0.3, vy) + 0.25 * clamp(up, 0.0, 1.0) + 0.22 * (1.0 - ao)) * (0.55 + 0.9 * big);
-	d += smoothstep(0.62, 0.2, vy + (big - 0.5) * 0.35) * 0.08;
-	c = mix(c, dcol, clamp(d, 0.0, 0.8));
+	float grit = n3(lp * 19.0);
+	// Dust settles on flat tops and in the corners; mud dries dark low on the hull and the wheels.
+	float d = dust * (0.08 + 0.5 * smoothstep(0.55, 0.98, up) * (0.35 + 0.65 * grit) + 0.35 * (1.0 - o.r)) * (0.45 + big);
+	c = mix(c, vec3(0.27, 0.225, 0.155), clamp(d, 0.0, 0.6));
+	float mud = smoothstep(0.95, 0.25, vy + (big - 0.5) * 0.5 + (grit - 0.5) * 0.25) * (0.2 + dust * 0.6);
+	c = mix(c, vec3(0.135, 0.105, 0.07), clamp(mud, 0.0, 0.7));
 	float lum = dot(c, vec3(0.33));
-	vec3 burnt = mix(vec3(0.07, 0.06, 0.055), vec3(0.24, 0.12, 0.06), clamp(lum * 2.2, 0.0, 1.0));
+	vec3 burnt = mix(vec3(0.05, 0.045, 0.042), vec3(0.24, 0.12, 0.06), clamp(lum * 1.6 * smoothstep(0.35, 0.7, big * 0.6 + grit * 0.4), 0.0, 1.0));
 	c = mix(c, burnt, scorch);
-	ALBEDO = c;
-	EMISSION = c * fill * mix(0.35, 1.0, ao);
-	METALLIC = worn * 0.55 * (1.0 - scorch);
-	ROUGHNESS = mix(0.74, 0.46, worn) + clamp(d, 0.0, 0.8) * 0.2 + scorch * 0.12;
-	SPECULAR = 0.4;
-	AO = mix(0.5, 1.0, ao);
-	AO_LIGHT_AFFECT = 0.2;
+	ALBEDO = c * mix(0.72, 1.0, o.r);
+	EMISSION = c * fill * mix(0.25, 1.0, o.r);
+	NORMAL_MAP = texture(nrm, UV).rgb;
+	NORMAL_MAP_DEPTH = 1.0;
+	METALLIC = o.b * (1.0 - scorch) * (1.0 - clamp(d + mud, 0.0, 1.0));
+	ROUGHNESS = clamp(o.g + (d + mud) * 0.25 + scorch * 0.15, 0.05, 1.0);
+	SPECULAR = 0.45;
+	AO = o.r;
+	AO_LIGHT_AFFECT = 0.25;
 }
 """
 
 
 func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) -> void:
 	hq = true
+	_kind = kind
 	_gear = def["gear"]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = number * 7919 + kind.hash()
@@ -554,7 +548,7 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 			mm.instance_count = n / 2
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
-			mmi.material_override = _hq_mat(src.mesh.surface_get_material(0), cache, dust, tint)
+			mmi.material_override = _hq_mat(kind, cache, dust, tint)
 			mmi.position = Vector3(side * tx, 0.0, 0.0)
 			tn.add_child(mmi)
 			_links[si][li] = mmi
@@ -574,7 +568,7 @@ func _crosses(_faction: Dictionary) -> void:
 	if not _gear.has("cross"):
 		return
 	var cp: Array = _gear["cross"]
-	var white := _mat(Color(0.86, 0.86, 0.83))
+	var white := _mat(Color(0.72, 0.71, 0.66))
 	var black := _mat(Color(0.04, 0.04, 0.04))
 	var s: float = float(cp[3]) if cp.size() > 3 else 0.34
 	for side in [-1.0, 1.0]:
@@ -600,38 +594,29 @@ func _part(parent: Node3D, parts: Dictionary, pname: String, at: Vector3, cache:
 	mi.mesh = src.mesh
 	mi.position = at if at != Vector3.ZERO or pname.begins_with("Turret") or pname.begins_with("Gun_") or pname.begins_with("Hatch") else src.position
 	for i in src.mesh.get_surface_count():
-		mi.set_surface_override_material(i, _hq_mat(src.mesh.surface_get_material(i), cache, dust, tint))
+		mi.set_surface_override_material(i, _hq_mat(_kind, cache, dust, tint))
 	parent.add_child(mi)
 	if base_y != 0.0 or pname.begins_with("Hull"):
 		mi.set_instance_shader_parameter("base_y", base_y)
 	return mi
 
 
-func _hq_mat(m: Material, cache: Dictionary, dust: float, tint: Color) -> Material:
-	if m == null:
-		return null
-	if cache.has(m):
-		return cache[m]
-	var out: Material
-	if m.resource_name.begins_with("Paint") and m is BaseMaterial3D:
-		if _paint_shader == null:
-			_paint_shader = Shader.new()
-			_paint_shader.code = PAINT_SHADER
-		var sm := ShaderMaterial.new()
-		sm.shader = _paint_shader
-		sm.set_shader_parameter("tex", (m as BaseMaterial3D).albedo_texture)
-		sm.set_shader_parameter("dust", dust)
-		sm.set_shader_parameter("fill", BodyMesh.shadow_fill() * 0.8)
-		sm.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
-		_paint_mats.append(sm)
-		out = sm
-	else:
-		var d: BaseMaterial3D = m.duplicate()
-		d.set_meta("base", d.albedo_color)
-		mats.append(d)
-		out = d
-	cache[m] = out
-	return out
+func _hq_mat(kind: String, cache: Dictionary, dust: float, tint: Color) -> Material:
+	if cache.has(kind):
+		return cache[kind]
+	if _paint_shader == null:
+		_paint_shader = Shader.new()
+		_paint_shader.code = PAINT_SHADER
+	var sm := ShaderMaterial.new()
+	sm.shader = _paint_shader
+	for p: String in ["col", "nrm", "orm"]:
+		sm.set_shader_parameter(p, load("%s%s_%s.webp" % [HQ_DIR, kind, p]))
+	sm.set_shader_parameter("dust", dust)
+	sm.set_shader_parameter("fill", BodyMesh.shadow_fill() * 0.8)
+	sm.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+	_paint_mats.append(sm)
+	cache[kind] = sm
+	return sm
 
 
 ## Called every frame by the tank: track travel, wheel spin, suspension, hull pitch.
@@ -761,6 +746,11 @@ func _lay_links(si: int, circles: Array) -> void:
 		var t := clampf((s - seg_start) / maxf(lens[seg], 1e-5), 0.0, 1.0)
 		var p := a.lerp(b, t)
 		var tan2 := (b - a).normalized()
+		if p.y > centre.y and lens[seg] > 0.35:
+			# The upper run hangs a little between its supports.
+			var sag := minf(0.045 * lens[seg] * lens[seg], 0.055)
+			p.y -= sag * 4.0 * t * (1.0 - t)
+			tan2 = (b - a - Vector2(0.0, sag * 4.0 * (1.0 - 2.0 * t))).normalized()
 		var nrm := Vector2(-tan2.y, tan2.x)
 		if nrm.dot(centre - p) < 0.0:
 			nrm = -nrm
@@ -834,7 +824,7 @@ func scorch(amount: float) -> void:
 		var base: Color = m.get_meta("base")
 		m.albedo_color = base.lerp(Color(0.13, 0.1, 0.08), amount)
 	for l in number_labels:
-		l.modulate = Color(0.9, 0.9, 0.85).lerp(Color(0.2, 0.2, 0.2), amount)
+		l.modulate = Color(0.92, 0.86, 0.66)  # warm, because the shaded side only gets blue sky light.lerp(Color(0.2, 0.2, 0.2), amount)
 
 
 # ---------------------------------------------------------------- helpers

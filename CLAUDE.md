@@ -46,7 +46,8 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 
 Último marco: a morte refeita só com física (ver "A morte" em `docs/sistemas/COVER_ANIMACAO.md`). Antes dele, `a7f336d`: o passo capturado move o soldado; o usuário jogou e gostou. Falta ele jogar e avaliar a morte, a letalidade maior e o tamanho dos soldados de perto (era 1,0 por bug, voltou a 0,56).
 
-- **Mapa vivo e tanques (feito, 23/dez/2026, falta ele avaliar):** ver `docs/modelos/INVENTARIO_MAPA.md`. Props em `scripts/world/props/`, capim e trigo em `scripts/world/grass_field.gd`, acabamento dos tanques em `tank_lib.weather()` + `PAINT_SHADER`. Referências de tanque do Google Flow e modelos do Modddif dependem de o usuário mandar os arquivos (os termos do site proíbem automação). Confira o tanque **no mapa**, não só na galeria: a luz da batalha é bem mais escura.
+- **Mapa vivo e tanques (feito, 23/dez/2026, falta ele avaliar):** ver `docs/modelos/INVENTARIO_MAPA.md`. Props em `scripts/world/props/`, capim e trigo em `scripts/world/grass_field.gd`, acabamento dos tanques em `tools/blender/tank_finish.py` + `PAINT_SHADER`. Referências de tanque do Google Flow e modelos do Modddif dependem de o usuário mandar os arquivos (os termos do site proíbem automação). Confira o tanque **no mapa**, não só na galeria: a luz da batalha é bem mais escura.
+- **Tanques lapidados (feito, 24/dez/2026, falta ele avaliar):** os 10 modelos refeitos: torres arredondadas, para-lamas acima da esteira, rodas próprias de cada tanque e textura assada. `tank_lib.run()` monta e chama `tank_finish.finish()`, que assa `<id>_col/_nrm/_orm.webp` ao lado do `.glb`; os quatro arquivos vão juntos para `assets/models/vehicles/`. `TANK_DRAFT=1` assa um rascunho em ~25 s, só para ver a forma.
 - **Soldados:** os 9 modelos ativos são de IA (TRELLIS 2, `5f40a77`), nos dois lados. As seções sobre MakeHuman abaixo são histórico; não reativar (regra do `AGENTS.md`).
 - **Exposto, flanco e equilíbrio (feito, 23/dez/2026, falta ele avaliar):** ver a seção de mesmo nome em `docs/sistemas/COVER_ANIMACAO.md`. Meça equilíbrio no `ukr_village` (espelhado) ou no mapa liberado, não no `village300`, que favorece o oeste.
 - **Mapas:** a lista e o que está liberado ficam em `scripts/data/map_catalog.gd`. Hoje só `eastern_sector_1941` está liberado no Single Player.
@@ -232,7 +233,7 @@ O usuário pediu "bem preciso". Decisões:
 **Feito: T-34** (obr. 1940 com L-11, `t34_40`, e obr. 1941 com F-34, `t34`; sorteio por `"variants"` no `vehicles.json`, resolvido em `main.spawn_tank`). Nos reforços soviéticos por 420.
 - `tools/blender/t34.py` gera `assets/models/vehicles/t34.glb` com peças separadas: Hull, Turret, Gun_f34/Gun_l11, Hatch, Wheel, Sprocket, Idler, LinkA/LinkB, Opt_* (carga sorteada). Lê rodas e esteira de `"gear"` no `vehicles.json`.
 - `tank_model.gd` `_build_hq`: monta as peças; `tick(delta, speed)` (chamado por `tank._update_visuals`) roda a esteira (72 elos em MultiMesh pelo contorno convexo das rodas), cada roda segue o chão via `height_fn`, e o `body` inclina ao frear/arrancar. Esteira mais lenta do lado de dentro na curva. Atualiza menos de longe e para acima de 140 m.
-- Pintura: shader `PAINT_SHADER` (textura gasta do Blender + poeira por altura e em cima + `scorch`).
+- Pintura: shader `PAINT_SHADER` (texturas assadas por `tank_finish.py` + poeira por altura e em cima + `scorch`).
 - Galeria: `G --path . -s tools/tank_gallery.gd -- out.png t34,t34_40 three_q|side|front|rear|top|close|track [velocidade] --detail=2`.
 - Teste: `--tanks=pz38t,pz38t|t34,t26` escolhe os tanques iniciais (alemães|soviéticos).
 - Corrigido junto: tanque que cortava caminho a 3,5 m do ponto da rota e ficava travado de frente pra um declive (ex.: a vaga soviética z −24 no village300).

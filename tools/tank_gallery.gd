@@ -91,7 +91,13 @@ func _initialize() -> void:
 		var fac: Dictionary = f["soviet"] if k.begins_with("t") or k.begins_with("bt") or k.begins_with("kv") else f["germany"]
 		m.build(vd[k], fac, 210 + i)
 		m.set_hatch_open("--hatch" in args)
-		m.set_aim(0.25 if i % 2 == 0 else -0.2, 0.03)
+		var yaw := 0.25 if i % 2 == 0 else -0.2
+		for a in args:
+			if a.begins_with("--aim="):  # turret turned by this much, radians
+				yaw = float(a.get_slice("=", 1))
+		m.set_aim(yaw, 0.03)
+		if "--burnt" in args:
+			m.scorch(0.85)
 		_tanks.append([m, holder])
 	_cam = Camera3D.new()
 	scene.add_child(_cam)
@@ -120,6 +126,9 @@ func _initialize() -> void:
 		_:
 			_cam.fov = 32
 			_cam.transform = Transform3D(Basis(), Vector3(-span * 0.55 - 6.0, 4.5, -span * 0.5 - 7.0)).looking_at(Vector3(0, 1.0, 0))
+	for a: String in args:
+		if a.begins_with("--fov="):
+			_cam.fov = float(a.substr(6))
 
 
 func _process(delta: float) -> bool:

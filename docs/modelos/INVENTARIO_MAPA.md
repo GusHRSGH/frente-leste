@@ -32,8 +32,9 @@ A tabela completa fica em `KINDS`, no `scripts/world/props/prop_field.gd` (taman
 ## Tanques
 
 - Modelos por peças: casco, torre, canhão, escotilha, rodas, motriz, tensora e elos separados, cada um com o seu pivô.
-- `tank_lib.weather()` faz o mesmo acabamento em todos: quina chanfrada, sombra assada e desgaste nas bordas. O `PAINT_SHADER` (em `tank_model.gd`) lê isso na cor dos vértices (R = sombra, G = borda gasta).
-- Cascos do T-26 e do BT-7 refeitos nesta rodada.
+- Refeitos em 24/dez/2026: torre com cantos arredondados, para-lamas acima da esteira, visores, soldas, rebites, molas e rodas próprias de cada tanque. De 14 a 23 mil triângulos por modelo, com todas as variantes dentro.
+- `tools/blender/tank_finish.py` faz o acabamento de todos: tira faces escondidas, abre a malha numa textura só e assa cor, relevo e brilho (`<id>_col/_nrm/_orm.webp`). O `PAINT_SHADER` (em `tank_model.gd`) põe por cima poeira, lama e queimado.
+- `TANK_DRAFT=1` assa um rascunho rápido, só para conferir a forma.
 
 ## Testes desta rodada
 
