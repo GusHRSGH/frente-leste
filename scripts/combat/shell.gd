@@ -159,7 +159,7 @@ func _physics_process(delta: float) -> void:
 		_he_burst(p, null)
 	else:
 		battle.fx.shell_dirt(p)
-		battle.sound.play("impact", p, 4.0)
+		battle.sound.impact("dirt", p, 4.0)
 		battle.shell_near_miss(p, team)
 	_finish("ground", p)
 

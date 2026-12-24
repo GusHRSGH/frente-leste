@@ -94,7 +94,7 @@ func _video() -> void:
 
 func _audio() -> void:
 	var a: Dictionary = Settings.audio
-	for pair in [["master", "Master volume"], ["sfx", "Effects (shots, explosions, engines)"], ["ambient", "Ambience (wind)"], ["music", "Music"]]:
+	for pair in [["master", "Master volume"], ["sfx", "Effects (shots, explosions, engines)"], ["ambient", "Ambience (wind, birds, rain)"], ["music", "Music"]]:
 		var key: String = pair[0]
 		var val := UiKit.label("%d%%" % int(float(a[key]) * 100.0), 16, UiKit.C_TEXT, true)
 		var row := HBoxContainer.new()

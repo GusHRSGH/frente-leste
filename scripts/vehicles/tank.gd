@@ -119,6 +119,8 @@ var status_label: Label3D
 var ring: MeshInstance3D
 var ring_mat: StandardMaterial3D
 var engine_sound: AudioStreamPlayer3D
+var track_sound: AudioStreamPlayer3D
+var _rev_speed := 0.0
 var fire_fx: Node3D
 var smoke_fx: Node3D
 var _track_dist := 0.0
@@ -1798,7 +1800,7 @@ func _cook_off(by) -> void:
 	var p: Vector3 = global_transform * (_turret_pivot_local() + Vector3(0, 0.4, 0))
 	battle.fx.explosion(p)
 	battle.fx.explosion(p + Vector3(0.0, 0.8, 0.0))
-	battle.sound.play("explosion", p, 10.0)
+	battle.sound.explosion(p, true, 10.0)
 	battle.blast(p, {"damage": 120.0, "radius": 8.0, "suppress_radius": 25.0}, team, null, self)
 	if turret_shape != null:
 		turret_shape.disabled = true
@@ -2099,12 +2101,31 @@ func _build() -> void:
 	add_child(status_label)
 	engine_sound = AudioStreamPlayer3D.new()
 	engine_sound.bus = "SFX"
-	engine_sound.stream = battle.sound.engine_stream()
-	engine_sound.unit_size = 10.0
-	engine_sound.max_distance = 220.0
-	engine_sound.volume_db = -6.0
+	engine_sound.stream = battle.sound.engine_stream(_engine_kind())
+	engine_sound.unit_size = 14.0
+	engine_sound.max_distance = 420.0
+	engine_sound.volume_db = -8.0
 	add_child(engine_sound)
-	engine_sound.play()
+	engine_sound.play(randf() * 3.5)
+	track_sound = AudioStreamPlayer3D.new()
+	track_sound.bus = "SFX"
+	track_sound.stream = battle.sound.engine_stream("tracks")
+	track_sound.unit_size = 14.0
+	track_sound.max_distance = 420.0
+	track_sound.volume_db = -60.0
+	add_child(track_sound)
+	track_sound.play(randf() * 4.5)
+
+
+## The T-34 and KV ran on diesel; the small tanks had small engines.
+func _engine_kind() -> String:
+	var n := display_name.to_upper()
+	if n.contains("T-34") or n.contains("KV"):
+		return "diesel"
+	for s in ["T-26", "T-40", "T-60", "38(T)", "PZ II ", "PANZER II "]:
+		if (n + " ").contains(s):
+			return "light"
+	return "petrol"
 
 
 func _sync_turret_shape() -> void:
@@ -2137,10 +2158,17 @@ func _update_visuals(_delta: float) -> void:
 	ring.visible = selected and state == "active" and not manual
 	if engine_sound != null:
 		if state == "active" and module_state("engine") < 2:
-			engine_sound.pitch_scale = 0.75 + absf(speed) * 0.05
-			engine_sound.volume_db = -8.0 + minf(6.0, absf(speed))
+			var v := absf(speed)
+			# Under load when picking up speed: the engine climbs before the tank does.
+			var pull := clampf((v - _rev_speed) * 2.0, 0.0, 0.25)
+			_rev_speed = lerpf(_rev_speed, v, 1.0 - exp(-_delta * 1.2))
+			engine_sound.pitch_scale = lerpf(engine_sound.pitch_scale, 0.78 + v * 0.05 + pull, 1.0 - exp(-_delta * 4.0))
+			engine_sound.volume_db = -9.0 + minf(6.0, v + pull * 8.0)
+			track_sound.pitch_scale = clampf(0.45 + v * 0.13, 0.45, 1.6)
+			track_sound.volume_db = linear_to_db(clampf(v / 4.0, 0.001, 1.0)) - 6.0
 		elif engine_sound.playing:
 			engine_sound.stop()
+			track_sound.stop()
 	# Tactical world-space badge rendered by DioramaHud
 	status_label.visible = false
 	var col := Color(0.6, 0.9, 1.0) if team == battle.player_team else Color(1.0, 0.55, 0.45)

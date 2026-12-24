@@ -208,7 +208,7 @@ func _land(p: Vector3, item: Dictionary, team: int) -> void:
 		var rad := float(sm.get("r", 9.0))
 		battle.fx.smoke_screen(p, life, rad)
 		battle.fx.dust_puff(p, 1.5)
-		battle.sound.play("impact", p, 2.0)
+		battle.sound.impact("dirt", p, 2.0)
 		battle.smokes.append({"pos": p + Vector3(0.0, 2.0, 0.0), "r": rad, "until": battle.sim_time + life})
 		return
 	var he: Dictionary = (item["he"] as Dictionary).duplicate()
@@ -217,7 +217,7 @@ func _land(p: Vector3, item: Dictionary, team: int) -> void:
 	he["fire"] = 0.25
 	battle.blast(p + Vector3(0.0, 0.1, 0.0), he, team, null)
 	if float(item.get("caliber", 80.0)) >= 100.0:
-		battle.sound.play("artillery", p, 6.0)
+		battle.sound.explosion(p, true, 8.0)
 		battle.fx.explosion(p)
 
 

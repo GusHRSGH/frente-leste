@@ -15,6 +15,7 @@ var env_ctrl: EnvironmentController = null
 ## Multiplies every spotting range (mist and rain hide men).
 var visibility := 1.0
 var raining := false
+var time_key := "DAY"  # DAWN, DAY, DUSK or NIGHT, as the light is
 var rain: CPUParticles3D
 var _t := 0.0
 var _lift_logged := false
@@ -49,7 +50,7 @@ func setup(parent: Node, choice: int) -> void:
 	env_ctrl.bind(env, sky_mat, sun)
 
 	# Resolve Time-of-Day & Biome from generated MapBlueprint if present, else map classic preset
-	var time_key := "DAY"
+	time_key = "DAY"
 	var biome_key := "SUMMER"  # June to August 1941
 	var is_rain := false
 	if battle != null and "terrain" in battle and battle.terrain != null and battle.terrain.blueprint != null:
@@ -73,8 +74,9 @@ func setup(parent: Node, choice: int) -> void:
 
 
 ## Public helper to switch time/biome presets at runtime (e.g. from Map Generator or debug)
-func apply_preset(time_key: String, biome_key: String = "AUTUMN", is_rain: bool = false) -> void:
+func apply_preset(hour_key: String, biome_key: String = "AUTUMN", is_rain: bool = false) -> void:
 	if env_ctrl != null:
+		time_key = hour_key
 		raining = is_rain
 		visibility = 0.82 if is_rain else 1.0
 		env_ctrl.apply_in_game(time_key, biome_key, is_rain)

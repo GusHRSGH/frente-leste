@@ -740,7 +740,7 @@ func _reload(t: float, gun: Transform3D) -> void:
 		_show_load("round" if single else "clip", t > 0.29 and t < 0.74, h * Transform3D(Basis(), Vector3(-0.030, -0.115, -0.022)).origin, b, press, closed)
 		if t < 0.18:
 			_bolt_case(gun, t)
-		_foley(t, 0.58)
+		_foley(t, 0.40, "clip")
 		return
 	# A box, drum, pan or belt: the left hand takes the empty one out and brings a full one.
 	var mg: bool = type == "mg"
@@ -773,7 +773,7 @@ func _reload(t: float, gun: Transform3D) -> void:
 		else:
 			mi.transform = home
 			mi.visible = true
-	_foley(t, 0.70)
+	_foley(t, 0.55, "belt" if str(m.gun_def.get("type", "")) == "mg" and m._german else "mag")
 	# and the right hand cocks it
 	var cock := _seg(t, 0.82, 0.87) * (1.0 - _seg(t, 0.95, 1.0))
 	if type != "pistol":
@@ -795,13 +795,13 @@ func _bolt_case(gun: Transform3D, t: float) -> void:
 
 
 var _foley_done := -1.0
-func _foley(t: float, at: float) -> void:
+func _foley(t: float, at: float, kind: String) -> void:
 	if t < 0.1:
 		_foley_done = -1.0
 	if t >= at and _foley_done < 0.0:
 		_foley_done = 1.0
 		if m.sound != null and m.lod < 2:
-			m.sound.foley("reload", m.global_position + Vector3(0, 1.2 * m._height_scale, 0), -11.0)
+			m.sound.foley(kind, m.global_position + Vector3(0, 1.2 * m._height_scale, 0), -9.0)
 
 
 static var _clip_mesh: ArrayMesh

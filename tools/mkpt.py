@@ -67,7 +67,7 @@ ui = {
 "Detailed uses the models made in Blender (weapons, uniforms). Basic swaps to simpler bodies sooner, for slow PCs. Takes effect in the next battle.": "Detalhado usa os modelos feitos no Blender (armas, uniformes). Básico troca pra corpos mais simples mais cedo, pra PC fraco. Vale a partir da próxima batalha.",
 "Interface scale": "Escala da interface", "FPS limit": "Limite de FPS", "No limit": "Sem limite",
 "Master volume": "Volume geral", "Effects (shots, explosions, engines)": "Efeitos (tiros, explosões, motores)",
-"Ambience (wind)": "Ambiente (vento)",
+"Ambience (wind, birds, rain)": "Ambiente (vento, pássaros, chuva)",
 "Music": "Música",
 "Menu music": "Música do menu",
 "Elegy": "Elegia",

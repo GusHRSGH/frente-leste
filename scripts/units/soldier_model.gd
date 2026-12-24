@@ -114,6 +114,8 @@ var _signal_t := -1.0
 var _signal_cool := 6.0
 var _sway := Vector2.ZERO
 var _last_pose := "stand"
+var _gun_heard := "carry"
+var _german := true
 var _transition := 0.0
 var _throw_t := -1.0
 var _dust_cool := 0.0
@@ -181,6 +183,7 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	_rng.seed = _seed
 	var rank: String = extra.get("rank", "private")
 	look = BodyMesh.look_for(faction, role, weapon_type, rank, _rng)
+	_german = str(faction.get("id", "germany")) == "germany"
 	var table := BodyMesh.bone_table()
 	if _skin == null:
 		_skin = BodyMesh.make_skin()
@@ -745,6 +748,9 @@ func _pose(p: Dictionary, dt: float) -> void:
 		_transition = 0.0
 		if (pose == "prone" or pose == "crawl") and _last_pose in ["stand", "crouch"] and fx != null and lod < 2:
 			_dust_cool = 0.6  # throwing himself down raises dust
+			if sound != null:
+				sound.foley("bodyfall", global_position, -10.0)
+		_rustle(-8.0)
 		_last_pose = pose
 	_transition += dt
 	if _dust_cool > 0.0:
@@ -753,6 +759,11 @@ func _pose(p: Dictionary, dt: float) -> void:
 			fx.dust_puff(global_transform * Vector3(0, 0.1, -0.5), 0.8)
 			add_dust(0.08)
 	_pelvis_tgt = Vector3(0.0, STAND_HIP, 0.0)
+	if g != _gun_heard:
+		if g == "aim" and sound != null and lod < 2:  # the rifle comes up
+			sound.foley("handle", global_position + Vector3(0, 1.2, 0), -13.0)
+			sound.foley("cloth", global_position + Vector3(0, 1.2, 0), -11.0)
+		_gun_heard = g
 	_gun_mode = g
 	_ik_arms = [false, false]
 	_grip = [0.25, 0.25]
@@ -1174,11 +1185,26 @@ func _footstep(s: float) -> void:
 	if sound == null or lod == 2:
 		return
 	_step_side = 1 - _step_side
-	var vol := -12.0 + clampf(s, 0.5, 5.0) * 1.6
-	var kind := "step_mud" if _wet > 0.4 or _mud > 0.5 else "step"
-	sound.foley(kind, global_position, vol)
-	if _rng.randf() < 0.3 + 0.1 * s:
-		sound.foley("gear", global_position + Vector3(0, 1.0, 0), vol - 6.0)
+	if _last_pose in ["prone", "crawl", "down"]:
+		sound.foley("crawl", global_position, -9.0)
+		if _rng.randf() < 0.3:
+			sound.foley(_kit_sound(), global_position, -17.0)
+		return
+	sound.footstep(global_position, s, _german, _wet > 0.4)
+
+
+func _kit_sound() -> String:
+	return "kit_de" if _german else "kit_su"
+
+
+## Getting up, kneeling, going down: wool, leather and whatever hangs on the belt.
+func _rustle(db: float) -> void:
+	if sound == null or lod == 2:
+		return
+	var at := global_position + Vector3(0.0, 0.8, 0.0)
+	sound.foley("cloth", at, db)
+	sound.foley("strap", at, db - 4.0)
+	sound.foley(_kit_sound(), at, db - 3.0)
 
 
 func _down_pose(p: Dictionary, wound: String) -> void:
@@ -1260,7 +1286,9 @@ func _weapon_pose(pose: String, g: String, p: Dictionary, dt: float, reload_t: f
 		if _bolt >= 1.0:
 			_bolt = -1.0
 			if sound != null and lod < 2:
-				sound.foley("bolt", global_position + Vector3(0, 1.4, 0), -10.0)
+				sound.foley("bolt", global_position + Vector3(0, 1.4, 0), -8.0)
+				if _rng.randf() < 0.5:
+					sound.foley("casing", global_position, -18.0)
 
 
 func _throw_pose(t: float, prone: bool) -> void:

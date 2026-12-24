@@ -6,7 +6,7 @@ Regra de origem dos assets (dez/2026):
 - Modelos saem de **scripts nossos no Blender** (`tools/blender/`) ou de código GDScript.
 - Exceções combinadas: soldados e alguns props vêm de IA de imagem→3D (**TRELLIS 2**), no lugar do antigo corpo MakeHuman CC0. Terreno e vegetação podem usar assets licenciados (CC0 ou de uso livre), sempre com a licença conferida.
 - Nada de Men of War, Gates of Hell ou Defilade, nem convertido nem "inspirado de perto". Imagem de entrada para IA de 3D também não pode vir desses jogos.
-- Áudio continua procedural.
+- Áudio é procedural por padrão; som de fora só com licença livre conferida.
 
 Inspirações: **Defilade**, **Call to Arms: Gates of Hell** e **Men of War**.
 - Pode copiar mecânicas e sensação.
@@ -46,6 +46,7 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 
 Último marco: a morte refeita só com física (ver "A morte" em `docs/sistemas/COVER_ANIMACAO.md`). Antes dele, `a7f336d`: o passo capturado move o soldado; o usuário jogou e gostou. Falta ele jogar e avaliar a morte, a letalidade maior e o tamanho dos soldados de perto (era 1,0 por bug, voltou a 0,56).
 
+- **Som refeito (24/dez/2026, falta ele avaliar):** 429 sons por `tools/compose_battle_audio.py`; ver `assets/audio/README.md`. Ele achou o grilo de dia sem sentido: grilo não volta. Todo som ambiente precisa de lugar, hora e clima (`LIFE` em `ambience_controller.gd`). Ele liberou pesquisar sons na internet (licença conferida, e pedir antes de baixar).
 - **Pelotão, casas e props (feito, 24/dez/2026, falta ele avaliar):**
   - `scripts/core/platoon.gd` (pontos, posicionamento, reserva, compras da IA), `scripts/ui/army_picker.gd` (escolha no menu). `battle.army()` devolve captura ou pelotão. Teste: `--roster=rifle:2,pz3:1`.
   - `scripts/world/structures/house_room.gd`: porta, janelas e sala das casas do TRELLIS (medidas em `PLAN`). `NavGrid.rooms` faz o caminho passar pela porta; a sala fica fora da grade, com `CoverPoint.room` em cada janela. O modelo é cortado na altura do peito enquanto há gente dentro.
@@ -143,7 +144,7 @@ O usuário pediu: "animações para os bonecos, mais estilo Defilade". As 30 res
     - uniforme próprio: alemão de preto com boina; soviético com capacete acolchoado de couro
     - tanquista saindo em chamas
 22. Moral visível no corpo. Alta: firme. Baixa: curvado, olhando pros lados, mira tremendo.
-23. Som sincronizado com a animação: passos por terreno, tilintar de equipamento, ferrolho e recarga, queda do corpo e da arma. O som é procedural, em `scripts/fx/sound.gd`.
+23. Som sincronizado com a animação: passos por terreno, tilintar de equipamento, ferrolho e recarga, queda do corpo e da arma. O som é gerado por `tools/compose_battle_audio.py` e tocado por `scripts/fx/sound.gd`.
 24. Câmera: **zoom até ~3 m** (inclinando para mais horizontal de perto) **e** tecla de seguir soldado.
 25. Ritmo: **peso realista**, com inércia e antecipação. A recarga leva o tempo real.
 26. IK nos pés só de perto, desligado de longe.

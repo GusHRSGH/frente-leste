@@ -667,7 +667,7 @@ func _update_dig(delta: float) -> void:
 	_dig_t += delta * (0.85 + 0.3 * experience) * (0.75 if wounded else 1.0)
 	var u := fposmod(_dig_t / DIG_STROKE, 1.0)
 	if before < 0.18 and u >= 0.18:
-		battle.sound.foley("step", global_position, -4.0)
+		battle.sound.foley("dig", global_position, -4.0)
 	if before < 0.74 and u >= 0.74:
 		battle.foxholes.dig(hole, DIG_STROKE / Foxholes.SECS)  # one spadeful
 		if seen or team == battle.player_team:
@@ -2342,7 +2342,7 @@ func _snap_to_ground() -> void:
 			if b != null and b.has_interior and rescue_phase == "" and not b.has_meta("entered"):
 				b.set_meta("entered", true)  # the first man in does it with his boot
 				do_act("kick_door")
-				battle.sound.foley("bodyfall", global_position, 2.0)
+				battle.sound.play("door", global_position, 2.0)
 
 
 func _speed() -> float:
@@ -2769,7 +2769,7 @@ func _fire_mortar(aim: Vector3) -> bool:
 	if OS.get_cmdline_user_args().has("--debug-shots"):
 		var aim0 := aim
 		s.on_result = func(r): print("[mortar] %s d=%.0f miss=%.1f m => %s" % [display_name, d, Vector2(s.global_position.x - aim0.x, s.global_position.z - aim0.z).length(), r.get("result", "?")])
-	battle.sound.play("mortar", from, 2.0)
+	battle.sound.shot({"type": "mortar"}, from, 2.0)
 	return true
 
 
@@ -2806,7 +2806,7 @@ func _fire_atr(origin: Vector3, aim_at: Vector3, spread_deg: float) -> void:
 		var tn: String = target.display_name
 		var dd := origin.distance_to(aim_at)
 		s.on_result = func(r): print("[atr] %s -> %s d=%.0f => %s" % [display_name, tn, dd, r.get("result", "?")])
-	battle.sound.play("rifle", origin, 8.0)
+	battle.sound.shot({"type": "atr"}, origin, 7.0)
 	battle.fx.muzzle_blast(origin + dir * 1.2, dir)
 	# The muzzle blast raises dust and gives the team away.
 	battle.report_heard(1 - team, self)

@@ -331,7 +331,7 @@ func destroy_piece(b: Building, idx: int, from: Vector3, crushed := false) -> vo
 		if battle.fx != null and pc["nav"] != "none":
 			battle.fx.dust_puff(Vector3(c.x, c.y - s.y * 0.3, c.z), clampf(maxf(s.x, s.z) * 0.7, 0.6, 2.5))
 		if battle.sound != null and not crushed and pc["kind"] in ["clay", "log", "brick", "stone", "plank"]:
-			battle.sound.play("impact", c, 0.0)
+			battle.sound.impact("wood" if pc["kind"] in ["log", "plank"] else "hard", c, 1.0)
 
 
 func _add_rubble(b: Building, pc: Dictionary, how: String, from: Vector3) -> void:

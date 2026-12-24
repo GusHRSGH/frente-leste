@@ -358,7 +358,7 @@ func _ready() -> void:
 	camera_rig._target_distance = WorldMetrics.CAM_DEFAULT_DIST
 	camera_rig.terrain = terrain
 	weather.dress(camera_rig, terrain.material)
-	sound.setup(camera_rig, weather.preset)
+	sound.setup(self, camera_rig, weather.time_key, weather.raining)
 	if cam_override != "":
 		var c := cam_override.split(",")
 		camera_rig.position = Vector3(float(c[0]), 0.0, float(c[1]))
@@ -1471,8 +1471,10 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 	elif not hit.is_empty() and not hit["collider"].has_method("bullet_hit"):
 		fx.impact(impact)
 		if randf() < 0.4:
-			sound.play("impact", impact, -10.0)
-	sound.shot(w.get("type", "rifle"), origin)
+			sound.impact("dirt", impact, -9.0)
+	elif not hit.is_empty() and hit["collider"].has_method("bullet_hit") and randf() < 0.7:
+		sound.impact("hard" if hit["collider"].has_method("is_tank") else "wood", impact, -7.0)
+	sound.shot(w, origin)
 	# The flash and the tracer start strictly at the weapon's MuzzleSocket when the body is drawn.
 	var flash_at := origin + dir * 0.55
 	if shooter.model != null and shooter.model.has_method("muzzle_world") and (shooter.seen or shooter.team == player_team):
@@ -2872,7 +2874,7 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 	var thrower = source if source != null and is_instance_valid(source) else null
 	var out := [0, 0]
 	fx.explosion(p)
-	sound.play("explosion", p, 6.0)
+	sound.explosion(p, radius >= 12.0)
 	# Walls, fences and roofs; a crater in open ground.
 	var spow := float(gd.get("struct_power", float(gd.get("damage", 180.0)) * 0.9))
 	structures.blast(p, spow, float(gd.get("struct_radius", radius * 0.4)), float(gd.get("fire", 0.04)))
@@ -2918,7 +2920,7 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 func on_tank_fired(t, muzzle: Vector3, dir: Vector3) -> void:
 	stats["tank_shots"][t.team] += 1
 	fx.muzzle_blast(muzzle, dir)
-	sound.play("cannon", muzzle, 8.0)
+	sound.cannon(float(t.def.get("gun", {}).get("caliber", 45.0)), muzzle)
 	# The flash and the bang give the tank away to everyone nearby.
 	for s in active_soldiers(1 - t.team):
 		if s.global_position.distance_to(muzzle) < 300.0:
@@ -3073,7 +3075,7 @@ func spawn_at_item(s, item: String, to: Vector3, flight_time: float) -> void:
 func molotov_burst(g, collider, p: Vector3) -> void:
 	var gd: Dictionary = g.def
 	var life := float(gd.get("burn_time", 10.0))
-	sound.play("impact", p, 2.0)
+	sound.impact("hard", p, 2.0)  # the bottle breaks
 	var thrower = g.thrower if is_instance_valid(g.thrower) else null
 	var hit_tank = collider if collider != null and collider.has_method("molotov_hit") else null
 	if hit_tank == null:

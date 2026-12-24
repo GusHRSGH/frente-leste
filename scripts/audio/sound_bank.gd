@@ -9,6 +9,7 @@ const VALID_EXTS := ["ogg", "wav", "mp3"]
 
 var _index: Dictionary = {}   # key ("sfx/rifle", "voices/de/move", "ambience/wind") -> Array[String] paths
 var _cache: Dictionary = {}   # path -> AudioStream
+var _last: Dictionary = {}   # key -> index played last
 var _rng := RandomNumberGenerator.new()
 
 
@@ -34,6 +35,10 @@ func _scan_dir(abs_dir: String, rel_prefix: String) -> void:
 			if d.current_is_dir():
 				_scan_dir(full + "/", rel_prefix + fn + "/")
 			else:
+				# In the exported game only "name.ogg.import" is listed; load() still takes the plain name.
+				if fn.ends_with(".import"):
+					fn = fn.trim_suffix(".import")
+					full = abs_dir + fn
 				var ext := fn.get_extension().to_lower()
 				if ext in VALID_EXTS:
 					var base := fn.get_basename().to_lower()
@@ -42,7 +47,8 @@ func _scan_dir(abs_dir: String, rel_prefix: String) -> void:
 					var key := (rel_prefix + logical).to_lower()
 					if not _index.has(key):
 						_index[key] = []
-					(_index[key] as Array).append(full)
+					if not full in _index[key]:
+						(_index[key] as Array).append(full)
 		fn = d.get_next()
 	d.list_dir_end()
 
@@ -66,7 +72,12 @@ func pick_stream(key: String) -> AudioStream:
 	var arr: Array = _index[k]
 	if arr.is_empty():
 		return null
-	var path: String = str(arr[_rng.randi() % arr.size()])
+	# Never the same take twice running.
+	var pick := _rng.randi() % arr.size()
+	if arr.size() > 1 and pick == int(_last.get(k, -1)):
+		pick = (pick + 1 + _rng.randi() % (arr.size() - 1)) % arr.size()
+	_last[k] = pick
+	var path: String = str(arr[pick])
 	if _cache.has(path):
 		return _cache[path]
 	if ResourceLoader.exists(path):
@@ -75,6 +86,15 @@ func pick_stream(key: String) -> AudioStream:
 			_cache[path] = st
 			return st
 	return null
+
+
+## Bring everything under these folders into memory now.
+func load_all(prefixes: Array) -> void:
+	for k in _index:
+		if prefixes.any(func(x): return str(k).begins_with(x)):
+			for path in _index[k]:
+				if not _cache.has(path) and ResourceLoader.exists(path):
+					_cache[path] = load(path)
 
 
 func stats() -> Dictionary:
