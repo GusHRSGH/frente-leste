@@ -825,8 +825,6 @@ func scorch(amount: float) -> void:
 	for m in mats:
 		var base: Color = m.get_meta("base")
 		m.albedo_color = base.lerp(Color(0.13, 0.1, 0.08), amount)
-	for l in number_labels:
-		l.modulate = Color(0.92, 0.86, 0.66)  # warm, because the shaded side only gets blue sky light.lerp(Color(0.2, 0.2, 0.2), amount)
 
 
 # ---------------------------------------------------------------- helpers
