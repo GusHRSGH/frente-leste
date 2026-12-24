@@ -29,6 +29,8 @@ var heard := {}  # how many of each kind were played, for the tests
 
 var _near: Array = []
 var _far: Array = []
+var _heavy: Array = []
+var _rumble: Array = []
 var _echo: Array = []
 var _foley: Array = []
 var _turn := {}
@@ -42,7 +44,11 @@ func _ready() -> void:
 	add_child(manager)
 	bank = manager.bank
 	ambience = manager.ambience
-	_near = _pool(28, 12.0, 420.0, 9000.0)
+	# The overhead camera sits 78 m from the centre even at normal zoom.
+	_near = _pool(28, 49.0, 550.0, 9000.0)
+	# Rifle volleys must not steal the attack or decay of an artillery hit.
+	_heavy = _pool(12, 56.0, 1550.0, 9000.0)
+	_rumble = _pool(5, 55.0, 720.0, 3200.0)
 	_far = _pool(18, 55.0, 1500.0, 4500.0)
 	_echo = _pool(6, 40.0, 700.0, 4000.0)
 	_foley = _pool(26, 10.0, 260.0, 8000.0)
@@ -53,6 +59,7 @@ func _pool(n: int, unit: float, reach: float, cutoff: float) -> Array:
 	for i in range(n):
 		var p := AudioStreamPlayer3D.new()
 		p.unit_size = unit
+		p.max_db = 0.0
 		p.max_distance = reach
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		p.attenuation_filter_cutoff_hz = cutoff
@@ -139,9 +146,21 @@ func _bang(key: String, pos: Vector3, db: float, d: float, spread := 0.05) -> vo
 		return
 	heard[key] = int(heard.get(key, 0)) + 1
 	var pool := _near if d < NEAR else _far
+	if key.begins_with("tank_") or key.begins_with("burst_"):
+		pool = _heavy
 	var pitch := randf_range(1.0 - spread, 1.0 + spread)
 	db += randf_range(-1.3, 0.5)
 	_propagate(pool, st, pos, db, pitch, d)
+
+
+# A distant recording under the direct report gives large weapons a low, rolling tail.
+func _tail(key: String, pos: Vector3, d: float) -> void:
+	if d >= MID or _gaps.get(key, 0.0) > 0.0:
+		return
+	var st := bank.pick_stream("field/" + key)
+	if st != null:
+		_gaps[key] = 0.32
+		_propagate(_rumble, st, pos, -8.0 - d * 0.025, randf_range(0.91, 0.99), d, 0.105)
 
 
 func _answer(pos: Vector3, d: float, db: float) -> void:
@@ -164,8 +183,8 @@ func _stir(d: float, how_much: float) -> void:
 func shot(w: Dictionary, pos: Vector3, db := 0.0) -> void:
 	var g: String = SETS.get(str(w.get("name", "")), TYPES.get(str(w.get("type", "rifle")), "kar98k"))
 	var d := _dist(pos)
-	var loud := db - (4.0 if g in ["mg34", "dp28", "mp40", "ppsh41"] else 1.0)
-	_bang("%s_%s" % [g, "near" if d < NEAR else ("mid" if d < MID else "far")], pos, loud - (0.0 if d < NEAR else 5.0), d)
+	var loud := db - (3.5 if g in ["mg34", "dp28", "mp40", "ppsh41"] else 0.0)
+	_bang("%s_%s" % [g, "near" if d < NEAR else ("mid" if d < MID else "far")], pos, loud - (0.0 if d < NEAR else 1.8), d, 0.028)
 	if g != "mortar":
 		_answer(pos, d, loud - 11.0)
 	_stir(d, 0.12)
@@ -175,14 +194,18 @@ func shot(w: Dictionary, pos: Vector3, db := 0.0) -> void:
 func cannon(caliber: float, pos: Vector3) -> void:
 	var d := _dist(pos)
 	var g := "auto" if caliber <= 20.0 else ("mid" if caliber < 60.0 else "big")
-	_bang("tank_%s_%s" % [g, "near" if d < NEAR else "far"], pos, -1.0 if g == "auto" else 2.0, d)
+	_bang("tank_%s_%s" % [g, "near" if d < MID else "far"], pos, -2.0 if g == "auto" else 2.0, d, 0.035)
+	if g == "big":
+		_tail("tank_far", pos, d)
 	_answer(pos, d, -6.0)
 	_stir(d, 1.2)
 
 
 func explosion(pos: Vector3, big: bool, db := 6.0) -> void:
 	var d := _dist(pos)
-	_bang("burst_%s_%s" % ["big" if big else "small", "near" if d < NEAR else "far"], pos, db - 5.0, d, 0.045)
+	_bang("burst_%s_%s" % ["big" if big else "small", "near" if d < MID else "far"], pos, db - (5.0 if big else 8.0), d, 0.045)
+	if big:
+		_tail("burst_far", pos, d)
 	_answer(pos, d, -7.0)
 	_stir(d, 1.2)
 

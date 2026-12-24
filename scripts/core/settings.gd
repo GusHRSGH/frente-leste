@@ -142,7 +142,7 @@ func _ensure_buses() -> void:
 				rv.predelay_msec = 70.0
 				rv.hipass = 0.15
 				rv.dry = 1.0
-				rv.wet = 0.12
+				rv.wet = 0.055
 				AudioServer.add_bus_effect(i, rv)
 
 
@@ -159,7 +159,9 @@ func _set_bus(bus: String, v: float) -> void:
 	if i == -1:
 		return
 	AudioServer.set_bus_mute(i, v <= 0.001)
-	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.001)))
+	# Apply the ambience trim after the player slider, including existing saves.
+	var trim_db := -10.0 if bus == "Ambient" else 0.0
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.001)) + trim_db)
 
 
 func _apply_keys() -> void:

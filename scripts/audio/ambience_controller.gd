@@ -38,7 +38,9 @@ const LIFE := {
 	"far_burst": {"place": "any", "hours": [], "calm": 0.0, "rest": [20.0, 70.0], "db": -23.0, "up": 5.0, "wet": true, "flat": true},
 }
 
-const LIFT := 5.0  # dB over all of it: measured against the guns, which sit about 15 dB higher
+# Leave space for short transients without changing the player's ambience slider.
+const DUCK_DB := 6.0
+var _duck_db := 0.0
 
 var bank: SoundBank
 var battle
@@ -52,6 +54,7 @@ var quiet := 30.0  # seconds since the last shot near the view
 var heard := {}  # how many times each sound was played, for the tests
 
 var _beds := {}
+var _weather_db := {}
 var _spots: Array = []
 var _flat: Array = []
 var _spots_of := {"field": [], "tree": [], "town": [], "water": []}  # points of each kind in view
@@ -167,6 +170,8 @@ func _process(delta: float) -> void:
 		return
 	_clock += delta
 	quiet += delta
+	var firing := quiet < 0.65
+	_duck_db = lerpf(_duck_db, DUCK_DB if firing else 0.0, 1.0 - exp(-delta * (18.0 if firing else 1.5)))
 	_look -= delta
 	if _look <= 0.0:
 		_look = 0.6
@@ -190,7 +195,7 @@ func _process(delta: float) -> void:
 	for k in _rest:
 		_rest[k] -= delta
 	_next -= delta
-	if _next <= 0.0:
+	if _next <= 0.0 and quiet > 1.2:
 		# Dawn is crowded, midday drowsy, night nearly empty.
 		_next = randf_range(0.7, 2.6) * {"DAWN": 0.7, "DAY": 1.0, "DUSK": 1.3, "NIGHT": 2.2}[hour]
 		var kinds := fitting()
@@ -224,7 +229,7 @@ func _sing(kind: String, e: Dictionary) -> void:
 		return
 	if e.has("rest"):
 		_rest[kind] = randf_range(e["rest"][0], e["rest"][1]) + st.get_length()
-	var db: float = float(e["db"]) + randf_range(-4.0, 2.0) + LIFT
+	var db: float = float(e["db"]) + randf_range(-4.0, 2.0) - _duck_db
 	if e.get("flat", false):
 		for p in _flat:
 			if not p.playing:
@@ -272,15 +277,19 @@ func _tend_fire() -> void:
 		_fire.stop()
 		return
 	_fire.global_position = at
+	_fire.volume_db = -6.0 - _duck_db
 	_fire.unit_size = clampf(focus.distance * 0.5, 14.0, 120.0)
-	if not _fire.playing:
-		_fire.play(randf() * 10.0)
+	if _fire.stream != null and not _fire.playing:
+		_fire.play(randf() * _fire.stream.get_length())
 
 
 func _mix(bed: String, db: float, share: float, delta: float) -> void:
 	var p: AudioStreamPlayer = _beds.get(bed)
 	if p != null:
-		p.volume_db = lerpf(p.volume_db, db + LIFT + linear_to_db(clampf(share, 0.002, 1.0)), 1.0 - exp(-delta * 1.6))
+		# Smooth weather independently so the combat envelope takes effect immediately.
+		var target := db + linear_to_db(clampf(share, 0.002, 1.0))
+		_weather_db[bed] = lerpf(_weather_db.get(bed, -60.0), target, 1.0 - exp(-delta * 1.6))
+		p.volume_db = _weather_db[bed] - _duck_db
 
 
 func level(bed: String) -> float:
