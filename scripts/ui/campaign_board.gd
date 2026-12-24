@@ -14,7 +14,7 @@ const PITCH := 1.03  # how steeply the camera looks down
 const FOV := 34.0
 const NEAR := 0.62
 const FAR := 2.05
-const MARCH := 0.55  # seconds from one city to the next
+const SCALE := 0.70  # of the blocks, so that they can stand side by side
 const BLUE := Color(0.13, 0.25, 0.40)
 const RED := Color(0.46, 0.055, 0.045)
 const CREAM := Color(0.93, 0.87, 0.72)
@@ -46,6 +46,8 @@ var dist := 1.12
 var roads := {}
 var pieces := {}
 var marching := false
+var ghost: Node3D  # where the block would stand if the march is confirmed
+var _ghost_of := -1
 var _vp: SubViewport
 var _look := Vector2(520.0, 520.0)
 var _dist := 1.5
@@ -92,18 +94,22 @@ func spot(p: Vector2, y := 0.0045) -> Vector3:
 	return Vector3((p.x - MID.x) * S, y, (p.y - MID.y) * S)
 
 
+## The roads that leave city n.
+func rails(n: int) -> Array:
+	var out: Array = []
+	for key in roads:
+		if key / 64 == n:
+			out.append(roads[key])
+		elif key % 64 == n:
+			var line: PackedVector2Array = roads[key].duplicate()
+			line.reverse()
+			out.append(line)
+	return out
+
+
 func redraw() -> void:
 	ink.queue_redraw()
 	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-
-
-## The road from a to b, in that direction.
-func road(a: int, b: int) -> PackedVector2Array:
-	var line: PackedVector2Array = roads.get(mini(a, b) * 64 + maxi(a, b), PackedVector2Array([m.points[mini(a, b)], m.points[maxi(a, b)]]))
-	if a > b:
-		line = line.duplicate()
-		line.reverse()
-	return line
 
 
 static func along(line: PackedVector2Array, t: float) -> Vector2:
@@ -137,10 +143,25 @@ func under(screen: Vector2) -> Vector2:
 	return Vector2(q.x, q.z) / S + MID
 
 
+## The block under a point of the screen, or -1.
+func unit_at(screen: Vector2) -> int:
+	var p := under(screen)
+	var best := -1
+	var near := INF
+	for i in m.units.size():
+		if m.units[i].men <= 0 or not shown(i):
+			continue
+		var d: Vector2 = (p - m.units[i].p - Vector2(0.0, -9.0)).abs()
+		if d.x < 30.0 and d.y < 20.0 and d.length() < near:
+			near = d.length()
+			best = i
+	return best
+
+
 func city_at(screen: Vector2) -> int:
 	var p := under(screen)
 	var best := -1
-	var near := 44.0
+	var near := 26.0
 	for n in m.points.size():
 		var d := minf(m.points[n].distance_to(p), (m.points[n] + Vector2(0.0, -18.0)).distance_to(p))
 		if d < near:
@@ -149,8 +170,8 @@ func city_at(screen: Vector2) -> int:
 	return best
 
 
-func on_screen(n: int) -> Vector2:
-	return get_viewport().get_camera_3d().unproject_position(global_transform * spot(m.points[n], 0.01))
+func on_screen(p: Vector2) -> Vector2:
+	return get_viewport().get_camera_3d().unproject_position(global_transform * spot(p, 0.01))
 
 
 func drag(from: Vector2, to: Vector2) -> void:
@@ -177,8 +198,8 @@ func show_all() -> void:
 	dist = FAR
 
 
-func go_to(n: int, close := false) -> void:
-	centre = m.points[n]
+func go_to(p: Vector2, close := false) -> void:
+	centre = p
 	if close:
 		dist = minf(dist, 1.0)
 	_hold()
@@ -281,6 +302,7 @@ func _make(i: int) -> Dictionary:
 	var col: Color = BLUE if u.team == 0 else RED
 	var way := 1.0 if u.team == 0 else -1.0
 	var node := Node3D.new()
+	node.scale = Vector3.ONE * SCALE
 	add_child(node)
 	_part(node, _block(u.arm, way), Vector3.ZERO, _mat(col))
 	var card := _mat(CREAM, 0.95)
@@ -320,16 +342,17 @@ func _make(i: int) -> Dictionary:
 	for k in cloth.size():
 		var tall := 0.0165 / cloth.size()
 		_part(node, _box(Vector3(0.026, tall, 0.0007)), Vector3((-0.034 + 0.0135) * way, 0.0515 - tall * (k + 0.5), -0.0185), _mat(cloth[k], 0.9))
-	return {"node": node, "arm": u.arm, "card": card, "number": number, "men": men, "alarm": alarm, "studs": studs, "n": u.n, "up": 0.0}
+	return {"node": node, "arm": u.arm, "card": card, "number": number, "men": men, "alarm": alarm, "studs": studs, "gone": false}
 
 
-## Where a block stands: just above its city, so that the printed name stays free.
+## Where a block stands: a little above its place, so that a city's printed name stays free.
 func _seat(p: Vector2) -> Vector3:
-	return spot(p + Vector2(0.0, -11.0))
+	return spot(p + Vector2(0.0, -9.0))
 
 
-## Brings every block up to date. chosen is lifted off the map. hops: [[unit, from, to], ...] walk there first.
-func refresh(chosen: int, net: Array, hops: Array = []) -> void:
+## Brings every block up to date. chosen is lifted off the map. hops: [[unit, its way], ...] march there first.
+func refresh(chosen: int, hops: Array = []) -> void:
+	var net: PackedByteArray = m.network(m.side)
 	for i in m.units.size():
 		var u = m.units[i]
 		if pieces.has(i) and pieces[i]["arm"] != u.arm:
@@ -339,64 +362,90 @@ func refresh(chosen: int, net: Array, hops: Array = []) -> void:
 			pieces[i] = _make(i)
 		var pc: Dictionary = pieces[i]
 		var mine: bool = u.team == m.side
-		var ready: bool = mine and u.ap > 0 and m.result == ""
+		var ready: bool = mine and m.result == "" and m.idle(i)
+		var bad: bool = mine and (mini(mini(u.fuel, u.ammo), u.food) < 30 or not m.supplied(u, net))
 		pc["number"].text = "%02d" % u.id
 		pc["men"].text = str(u.men)
 		pc["card"].albedo_color = CREAM if ready or not mine else CREAM.darkened(0.30)
-		pc["alarm"].visible = mine and not ready and (u.n not in net or mini(mini(u.fuel, u.ammo), u.food) < 30)
-		if ready and (u.n not in net or mini(mini(u.fuel, u.ammo), u.food) < 30):
-			pc["men"].modulate = Color(0.78, 0.08, 0.05)
-		else:
-			pc["men"].modulate = Color(0.12, 0.09, 0.07)
+		pc["alarm"].visible = bad and not ready
+		pc["men"].modulate = Color(0.78, 0.08, 0.05) if bad and ready else Color(0.12, 0.09, 0.07)
 		for k in 2:
-			pc["studs"][k].visible = ready and k < u.ap
+			pc["studs"][k].visible = ready and (k == 0 or u.mp > 0.6)
 	var walks := {}
 	for h in hops:
 		if not walks.has(h[0]):
-			walks[h[0]] = []
-		walks[h[0]].append(h)
+			walks[h[0]] = PackedVector2Array()
+		walks[h[0]].append_array(h[1])
 	for i in pieces:
 		var u = m.units[i]
-		var node: Node3D = pieces[i]["node"]
+		var pc: Dictionary = pieces[i]
+		var node: Node3D = pc["node"]
 		var seen: bool = u.men > 0 and shown(i)
-		var end := _seat(m.points[u.n]) + Vector3(0.0, 0.016 if i == chosen else 0.0, 0.0)
+		var end := _seat(u.p) + Vector3(0.0, 0.014 if i == chosen else 0.0, 0.0)
 		if walks.has(i) and (seen or node.visible):
 			node.visible = true
-			_walk(node, walks[i], end, seen)
-		elif not seen and node.visible and u.men <= 0 and pieces[i]["n"] >= 0:
-			pieces[i]["n"] = -1  # wiped out: the block is knocked over and taken off the map
-			var tw := create_tween()
-			tw.tween_property(node, "rotation:z", 1.5, 0.25).set_ease(Tween.EASE_IN)
-			tw.tween_interval(0.35)
-			tw.tween_callback(func(): node.visible = false)
-		elif pieces[i]["n"] >= 0:
+			_walk(pc, walks[i], end, seen, u.men <= 0)
+		elif u.men <= 0:
+			if node.visible and not pc["gone"]:
+				_topple(pc)
+		else:
 			node.visible = seen
-			if node.position.distance_to(end) > 0.0005:
-				if node.position == Vector3.ZERO:
-					node.position = end
-				else:
-					create_tween().tween_property(node, "position", end, 0.12)
-		if pieces[i]["n"] >= 0:
-			pieces[i]["n"] = u.n
+			if node.position == Vector3.ZERO:
+				node.position = end
+			elif node.position.distance_to(end) > 0.0005 and not marching:
+				create_tween().tween_property(node, "position", end, 0.12)
 	redraw()
 
 
-func _walk(node: Node3D, hops: Array, end: Vector3, seen: bool) -> void:
-	marching = true
+## Wiped out: the block is knocked over and taken off the map.
+func _topple(pc: Dictionary) -> void:
+	pc["gone"] = true
+	var node: Node3D = pc["node"]
 	var tw := create_tween()
-	for h in hops:
-		var line := road(h[1], h[2])
-		tw.tween_method(func(t: float):
-			var s := smoothstep(0.0, 1.0, t)
-			node.position = _seat(along(line, s)) + Vector3.UP * 0.020 * sin(PI * t), 0.0, 1.0, MARCH)
+	tw.tween_property(node, "rotation:z", 1.5, 0.25).set_ease(Tween.EASE_IN)
+	tw.tween_interval(0.35)
+	tw.tween_callback(func(): node.visible = false)
+
+
+func _walk(pc: Dictionary, line: PackedVector2Array, end: Vector3, seen: bool, dead: bool) -> void:
+	marching = true
+	var node: Node3D = pc["node"]
+	var far := 0.0
+	for k in range(1, line.size()):
+		far += line[k].distance_to(line[k - 1])
+	var tw := create_tween()
+	tw.tween_method(func(t: float):
+		node.position = _seat(along(line, smoothstep(0.0, 1.0, t))) + Vector3.UP * 0.018 * sin(PI * t), 0.0, 1.0, clampf(far / 150.0, 0.3, 1.3))
 	tw.tween_callback(func():
 		node.position = end
-		node.visible = seen
-		marching = false)
+		node.visible = seen or dead
+		marching = false
+		if dead:
+			_topple(pc))
+
+
+## Sets a pale copy of block i down at p: the march as it would end. i = -1 takes it away.
+func show_ghost(i: int, p := Vector2.ZERO) -> void:
+	if ghost != null and _ghost_of != i:
+		ghost.queue_free()
+		ghost = null
+	_ghost_of = i
+	if i < 0:
+		return
+	if ghost == null:
+		ghost = Node3D.new()
+		ghost.scale = Vector3.ONE * SCALE
+		add_child(ghost)
+		var glass := _mat((BLUE if m.units[i].team == 0 else RED).lightened(0.45))
+		_part(ghost, _block(m.units[i].arm, 1.0 if m.units[i].team == 0 else -1.0), Vector3.ZERO, glass)
+		var card := _mat(CREAM.darkened(0.12), 0.95)
+		_part(ghost, _box(Vector3(0.066, 0.0008, 0.036)), Vector3(0.0, 0.0133, 0.0), card)
+		_text(ghost, Vector3(0.0, 0.0142, 0.0), 0.024, Color(0.12, 0.09, 0.07), UiKit.stencil()).text = "%02d" % m.units[i].id
+	ghost.position = _seat(p) + Vector3.UP * 0.003
 
 
 func shown(i: int) -> bool:
-	return m.units[i].team == m.side or m.known(m.units[i].n, m.side)
+	return m.known(i, m.side)
 
 
 func clear() -> void:
@@ -407,14 +456,115 @@ func clear() -> void:
 
 # ---------------------------------------------------------------- the crayon
 
-## Everything the staff has drawn on the map: whose land it is, the front, the objectives, the orders.
+## Everything the staff has drawn on the map: whose land it is, the front, the objectives, the
+## marches. The land is a shader over the campaign's squares, the rest is drawn on top of it.
 class Ink extends Control:
+	const LAND := """
+shader_type canvas_item;
+uniform sampler2D land : filter_linear, repeat_disable;
+uniform sampler2D next : filter_linear, repeat_disable;
+uniform sampler2D reach : filter_linear, repeat_disable;
+uniform sampler2D sea : filter_linear, repeat_disable;
+uniform bool planned = false;
+uniform bool showing = false;
+uniform vec3 blue;
+uniform vec3 red;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+float soft(sampler2D t, vec2 uv, int r, float apart, float wide) {
+	float sum = 0.0, all = 0.0;
+	for (int y = -r; y <= r; y++) for (int x = -r; x <= r; x++) {
+		vec2 o = vec2(float(x), float(y)) * apart;
+		float w = exp(-dot(o, o) / (2.0 * wide * wide));
+		sum += texture(t, uv + o / 121.0).r * w;
+		all += w;
+	}
+	return sum / all;
+}
+vec4 over(vec4 a, vec3 c, float k) { return vec4(mix(a.rgb * a.a, c, k) / max(k + a.a * (1.0 - k), 0.001), k + a.a * (1.0 - k)); }
+float away(float f) { return (f - 0.5) / (length(vec2(dFdx(f), dFdy(f))) + 0.00002); }  // pixels from the line
+void fragment() {
+	vec2 at = UV * 1210.0;
+	vec2 uv = UV + (vec2(n(at * 0.045), n(at * 0.045 + 40.0)) - 0.5) * 0.007;  // the hand shakes
+	float dry = 1.0 - smoothstep(0.35, 0.65, texture(sea, UV).r);
+	float now = soft(land, uv, 3, 0.75, 1.25);
+	float broad = soft(land, uv, 4, 1.15, 2.9);
+	vec4 c = vec4(0.0);
+	c = over(c, now < 0.5 ? blue : red, 0.22 * dry);
+	float stroke = smoothstep(0.30, 0.16, abs(fract((at.y * 0.92 - at.x * 0.42) / 7.0) - 0.5));
+	float edge = 0.30 + 0.13 * n(vec2(at.y * 0.16, at.x * 0.10));
+	c = over(c, broad < 0.5 ? blue : red, stroke * step(abs(broad - 0.5), edge) * 0.62 * dry * (planned ? 0.55 : 1.0));
+	float d = away(now);
+	float faint = planned ? 0.5 : 0.96;
+	c = over(c, blue, smoothstep(-12.5, -10.5, d) * smoothstep(-0.5, -2.5, d) * faint * dry);
+	c = over(c, red, smoothstep(12.5, 10.5, d) * smoothstep(0.5, 2.5, d) * faint * dry);
+	if (showing) {
+		float r = soft(reach, uv, 2, 0.8, 0.9);
+		c = over(c, vec3(0.20, 0.42, 0.14), smoothstep(0.4, 0.6, r) * 0.24 * dry);
+		float e = abs(away(r));
+		c = over(c, vec3(0.10, 0.27, 0.08), smoothstep(4.2, 2.6, e) * 0.9 * dry);
+	}
+	if (planned) {
+		float then = soft(next, uv, 3, 0.75, 1.25);
+		float won = smoothstep(0.25, 0.5, abs(then - now));
+		vec3 col = then < now ? blue : red;
+		c = over(c, col, won * 0.32 * dry);
+		float cross_ = smoothstep(0.34, 0.2, abs(fract((at.y * 0.8 + at.x * 0.6) / 6.0) - 0.5));
+		c = over(c, col, won * cross_ * 0.75 * dry);
+		float k = abs(away(then));
+		c = over(c, vec3(0.05, 0.05, 0.07), smoothstep(6.5, 4.5, k) * smoothstep(0.02, 0.06, abs(soft(next, uv, 4, 1.15, 2.9) - broad)) * dry);
+	}
+	COLOR = c;
+}
+"""
 	var board
 	var chosen := -1
-	var hover := -1
 	var focus := -1
 	var mode := ""
+	var way := {}  # the march being looked at
 	var k := 2.0  # pixels for one unit of the campaign
+	var _mat: ShaderMaterial
+
+	func _ready() -> void:
+		var under := ColorRect.new()
+		under.size = size
+		under.show_behind_parent = true
+		var sh := Shader.new()
+		sh.code = LAND
+		_mat = ShaderMaterial.new()
+		_mat.shader = sh
+		_mat.set_shader_parameter("blue", Vector3(CampaignBoard.PENCIL_BLUE.r, CampaignBoard.PENCIL_BLUE.g, CampaignBoard.PENCIL_BLUE.b))
+		_mat.set_shader_parameter("red", Vector3(CampaignBoard.PENCIL_RED.r, CampaignBoard.PENCIL_RED.g, CampaignBoard.PENCIL_RED.b))
+		var wet := PackedByteArray()
+		for c in board.m.ground:
+			wet.append(255 if c == 115 else 0)
+		_mat.set_shader_parameter("sea", _sheet(wet))
+		under.material = _mat
+		add_child(under)
+
+	static func _sheet(b: PackedByteArray) -> ImageTexture:
+		return ImageTexture.create_from_image(Image.create_from_data(121, 121, false, Image.FORMAT_R8, b))
+
+	static func _sides(grid: PackedByteArray) -> ImageTexture:
+		var b := grid.duplicate()
+		for i in b.size():
+			b[i] = 255 if b[i] == 1 else 0
+		return _sheet(b)
+
+	## Colours the map again. reach: the squares the chosen formation can get to.
+	func colour(reach: Dictionary) -> void:
+		_mat.set_shader_parameter("land", _sides(board.m.land))
+		_mat.set_shader_parameter("planned", not way.is_empty())
+		if not way.is_empty():
+			_mat.set_shader_parameter("next", _sides(way["land"]))
+		_mat.set_shader_parameter("showing", not reach.is_empty())
+		if not reach.is_empty():
+			var b := PackedByteArray()
+			b.resize(121 * 121)
+			for c in reach["cost"]:
+				b[c] = 255
+			_mat.set_shader_parameter("reach", _sheet(b))
 
 	func at(p: Vector2) -> Vector2:
 		return (p + Vector2(20.0, 20.0)) * k
@@ -425,52 +575,9 @@ class Ink extends Control:
 			q.append(at(p))
 		draw_polyline(q, col, w * k, true)
 
-	func front() -> PackedVector2Array:
-		var m = board.m
-		var out := PackedVector2Array()
-		for row in 8:
-			var col := 0
-			for x in 8:
-				if m.owner[row * 8 + x] == 0:
-					col = x + 1
-			var q: Vector2 = m.points[row * 8 + maxi(0, col - 1)].lerp(m.points[row * 8 + mini(7, col)], 0.5)
-			if col == 0:
-				q.x = -12.0
-			if col == 8:
-				q.x = 1182.0
-			if row == 0:
-				out.append(q + Vector2(-26.0, -110.0))
-			var a := out[-1]
-			for j in 10:
-				var t := (j + 1) / 10.0
-				out.append(a.lerp(q, smoothstep(0.0, 1.0, t) * 0.5 + t * 0.5) + Vector2(sin(t * PI) * 13.0 * cos(row * 7 + j * 1.55), 0.0))
-		out.append(Vector2(out[-1].x + 8.0, 1200.0))
-		return out
-
-	## Slanted strokes beside the front, on one side of it.
-	func _hatch(line: PackedVector2Array, way: float, col: Color) -> void:
-		var total := 0.0
-		for i in range(1, line.size()):
-			var a := line[i - 1]
-			var b := line[i]
-			var d := a.distance_to(b)
-			while total < d:
-				var p := a.lerp(b, total / d)
-				var r := 34.0 + 16.0 * sin(p.y * 0.13) + 9.0 * sin(p.y * 0.41)
-				_line(PackedVector2Array([p + Vector2(way * 7.0, 3.0), p + Vector2(way * r, 3.0 + r * 0.45)]), col, 1.9)
-				total += 7.0
-			total -= d
-
-	func _arrow(a: int, b: int, col: Color, w: float) -> void:
-		var line: PackedVector2Array = board.road(a, b)
-		var q := PackedVector2Array()
-		for i in 15:
-			q.append(CampaignBoard.along(line, lerpf(0.27, 0.70, i / 14.0)))
-		_line(q, col, w)
-		var tip := q[-1]
-		var d := (tip - q[-3]).normalized()
+	func _head(tip: Vector2, d: Vector2, col: Color, w: float) -> void:
 		for s in [2.55, -2.55]:
-			_line(PackedVector2Array([tip + d * w * 0.4, tip + d.rotated(s) * (13.0 + w)]), col, w)
+			_line(PackedVector2Array([tip + d * w * 0.4, tip + d.rotated(s) * (12.0 + w)]), col, w)
 
 	## A ring drawn twice round, never quite closed.
 	func _ring(p: Vector2, r: float, col: Color, w: float) -> void:
@@ -482,50 +589,45 @@ class Ink extends Control:
 
 	func _draw() -> void:
 		var m = board.m
-		if m == null or m.owner.is_empty():
+		if m == null or m.land.is_empty():
 			return
-		var line := front()
-		for team in 2:
-			var land := PackedVector2Array()
-			for p in line:
-				land.append(at(p))
-			var x := -40.0 if team == 0 else 1230.0
-			land.append(at(Vector2(x, 1220.0)))
-			land.append(at(Vector2(x, -140.0)))
-			var wash: Color = CampaignBoard.PENCIL_BLUE if team == 0 else CampaignBoard.PENCIL_RED
-			draw_colored_polygon(land, Color(wash, 0.15))
-		_hatch(line, -1.0, Color(CampaignBoard.PENCIL_BLUE, 0.72))
-		_hatch(line, 1.0, Color(CampaignBoard.PENCIL_RED, 0.72))
-		var left := PackedVector2Array()
-		var right := PackedVector2Array()
-		for p in line:
-			left.append(p + Vector2(-3.4, 0.0))
-			right.append(p + Vector2(3.4, 0.0))
-		_line(left, Color(CampaignBoard.PENCIL_BLUE, 0.95), 5.0)
-		_line(right, Color(CampaignBoard.PENCIL_RED, 0.95), 5.0)
 		for n in 64:
 			if 1 in m.sites[n]:  # sleepers across the rails that serve it
-				for t in m.adj[n]:
-					var r: PackedVector2Array = board.road(n, t)
+				for r in board.rails(n):
 					for j in range(2, 9):
 						var p := CampaignBoard.along(r, j / 16.0)
 						var d := (CampaignBoard.along(r, j / 16.0 + 0.02) - p).orthogonal().normalized() * 3.2
 						_line(PackedVector2Array([p - d, p + d]), Color(0.20, 0.13, 0.09, 0.75), 1.1)
 		for n in m.objectives:
-			_ring(m.points[n], 47.0, Color(0.70, 0.07, 0.05, 0.95) if m.owner[n] != m.side else Color(0.08, 0.35, 0.14, 0.95), 3.6)
+			_ring(m.points[n], 47.0, Color(0.70, 0.07, 0.05, 0.95) if m.held(n) != m.side else Color(0.08, 0.35, 0.14, 0.95), 3.6)
 		if focus >= 0 and chosen < 0:
-			_ring(m.points[focus], 34.0, Color(0.08, 0.07, 0.06, 0.9), 2.4)
-		if chosen >= 0 and chosen < m.units.size() and m.units[chosen].men > 0:
-			var u = m.units[chosen]
-			for n in m.adj[u.n]:
-				var ours: bool = m.at(n) >= 0 and m.units[m.at(n)].team == m.side
-				var good: bool = m.can(chosen, n)
-				if mode == "split":
-					good = m.owner[n] == m.side and m.at(n) < 0 and u.ap > 0
-				elif mode == "merge":
-					good = ours and u.ap > 0
-				if not good:
-					continue
-				var foe: bool = m.at(n) >= 0 and not ours
-				_arrow(u.n, n, Color(0.80, 0.05, 0.03, 1.0) if foe else Color(0.05, 0.05, 0.06, 1.0), (7.5 if n == hover else 4.6))
-				_ring(m.points[n] + Vector2(0.0, -6.0), 44.0 if foe else 24.0, Color(0.80, 0.05, 0.03, 0.95) if foe else Color(0.05, 0.05, 0.06, 0.95), 4.2 if n == hover else 2.4)
+			_ring(m.points[focus], 30.0, Color(0.08, 0.07, 0.06, 0.9), 2.4)
+		var black := Color(0.05, 0.05, 0.06, 1.0)
+		var fire := Color(0.80, 0.05, 0.03, 1.0)
+		if mode == "merge" and chosen >= 0:
+			for i in m.units.size():
+				if m.can_merge(chosen, i):
+					_ring(m.units[i].p + Vector2(0.0, -8.0), 38.0, black, 3.0)
+		elif chosen >= 0 and way.is_empty():
+			for j in m.foes(m.side):
+				if m.can_attack(chosen, j):
+					_ring(m.units[j].p + Vector2(0.0, -8.0), 40.0, fire, 3.6)
+		if way.is_empty():
+			return
+		var path: PackedVector2Array = way["path"]
+		var far := 0.0
+		for i in range(1, path.size()):  # dashes along the way
+			var d := path[i].distance_to(path[i - 1])
+			if fmod(far, 17.0) < 11.0:
+				_line(PackedVector2Array([path[i - 1], path[i]]), black, 4.2)
+			far += d
+		if path.size() > 2:
+			_head(path[-1], (path[-1] - path[maxi(0, path.size() - 4)]).normalized(), black, 4.2)
+		if way["contact"] >= 0:
+			var foe: Vector2 = m.units[way["contact"]].p
+			var d: Vector2 = (foe - path[-1]).normalized()
+			_line(PackedVector2Array([path[-1] + d * 8.0, foe - d * 14.0]), fire, 7.0)
+			_head(foe - d * 12.0, d, fire, 7.0)
+			_ring(foe + Vector2(0.0, -8.0), 40.0, fire, 4.0)
+		for j in way["cut"]:
+			_ring(m.units[j].p + Vector2(0.0, -8.0), 46.0, Color(0.45, 0.10, 0.50, 1.0), 4.4)

@@ -9,6 +9,10 @@ The [field manual](docs/MANUAL.md), [project index](docs/README.md) and [credits
 ## Grand campaign table
 
 - The campaign moved onto the command post's table, with a printed staff map, crayon front line and wooden blocks.
+- Formations march freely instead of from city to city, over ground that costs time and fuel.
+- The front line follows the troops, with pockets and encirclements, and every march is previewed before it is confirmed.
+- Battles start only in contact, and their losses now weigh on the whole formation.
+- Bagration lasts longer, and its battles no longer use the light tanks of 1941.
 - Order sheets explain where a formation can go, the strength of both sides and the reports of the last turn.
 - Campaign battles use the Eastern Sector map, and both sides field the troops of their formation.
 - The older maps lost their white and black border.

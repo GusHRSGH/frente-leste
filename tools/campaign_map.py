@@ -1,11 +1,12 @@
 """Prints the staff map of the grand campaign: coast, rivers, woods, roads and the 64 cities.
 
-    python tools/campaign_map.py [--draft]
+    python tools/campaign_map.py [--draft | --ground]
 
 The cities keep the places front_model.gd gives them (COORD). Coast and rivers are typed in here as
 rough longitudes and latitudes and bent smoothly so that they meet those cities, so nothing is
 downloaded. Writes assets/ui/menu/map_campaign.jpg and data/campaign_roads.json (the curves of the
-roads, which the game draws arrows and marching pieces along).
+roads) and data/campaign_ground.json, the same country in squares of 10 for the rules of movement.
+--ground writes only the two data files.
 Needs numpy, scipy and Pillow (the Python that comes with ComfyUI has them).
 """
 import json, math, os, re, sys
@@ -138,11 +139,14 @@ g = ImageDraw.Draw(ink)
 dry = lambda x, y: 0 <= int((x - LO) * K) < PX and 0 <= int((y - LO) * K) < PX and land.getpixel((int((x - LO) * K), int((y - LO) * K))) > 128
 clear = lambda x, y, r: np.min(np.hypot(COORD[:, 0] - x, COORD[:, 1] - y + 8)) > r
 
+trees, bogs, ridges, streams = [], [], [], []  # what the ground of the rules is made from
+
 # Woods, marsh and hills, kept off the cities and their names.
 for lon, lat, a, b, n in WOODS:
     q = bend(flat(np.column_stack([rng.normal(lon, a * .55, n), rng.normal(lat, b * .55, n)])))
     for x, y in q[np.argsort(q[:, 1])]:
         if not dry(x, y) or not clear(x, y, 34): continue
+        trees.append((x, y))
         r = rng.uniform(3.0, 4.6)
         X, Y = P([(x, y)])[0]
         g.ellipse([X - r * u, Y - r * u, X + r * u, Y + r * u * .8], fill=(104, 126, 78, 190), outline=(56, 74, 44, 220), width=W_(.55))
@@ -150,6 +154,7 @@ for lon, lat, a, b, n in WOODS:
 for lon, lat, a, b, n in MARSH:
     for x, y in bend(flat(np.column_stack([rng.normal(lon, a * .6, n), rng.normal(lat, b * .6, n)]))):
         if not dry(x, y) or not clear(x, y, 32): continue
+        bogs.append((x, y))
         X, Y = P([(x, y)])[0]
         for k, w in ((0, 6), (2.4, 4)):
             g.line([(X - w * u, Y + k * u), (X + w * u, Y + k * u)], fill=(66, 104, 116, 190), width=W_(.7))
@@ -157,6 +162,7 @@ for lon, lat, a, b, n in MARSH:
             g.line([(X + k * u * .6, Y), (X + k * u, Y - 4 * u)], fill=(74, 92, 56, 200), width=W_(.6))
 for ridge in HILLS:
     r = on_map(ridge, 3.0)
+    ridges.extend(r)
     for i in range(1, len(r) - 1):
         t = (r[i + 1] - r[i - 1]) / (np.linalg.norm(r[i + 1] - r[i - 1]) + 1e-6)
         for sgn in (-1, 1):
@@ -168,6 +174,7 @@ for ridge in HILLS:
 
 for name, (w, ll) in RIVERS.items():
     r = on_map(ll, 2.0)
+    streams.append(r)
     n = len(r)
     for i in range(n - 1):  # wider towards the mouth
         wd = w * (.45 + .75 * i / n)
@@ -188,6 +195,38 @@ for a, b in ROADS:
 for wd, col in ((3.6, (84, 56, 38, 255)), (1.9, (232, 210, 164, 255))):
     for s in shapes: g.line(P(s["p"]), fill=col, width=W_(wd), joint="curve")
 json.dump(shapes, open(os.path.join(ROOT, "data/campaign_roads.json"), "w"), separators=(",", ":"))
+
+# The ground of the rules: . open, w wood, m marsh, h hills, s water, r river, + road.
+N = 121
+CELL = (HI - LO) / N
+idx = lambda q: (int((q[0] - LO) // CELL), int((q[1] - LO) // CELL))
+inside = lambda c: 0 <= c[0] < N and 0 <= c[1] < N
+def dense(points, spread, least):
+    a = np.zeros((N, N))
+    for q in points:
+        if inside(idx(q)): a[idx(q)[1], idx(q)[0]] += 1
+    return gaussian_filter(a, spread) > least
+cells = np.full((N, N), ".")
+cells[dense(trees, 1.0, .09)] = "w"
+cells[dense(bogs, 1.2, .07)] = "m"
+cells[dense(ridges, 1.3, .12)] = "h"
+def trace(q, ch):
+    q = np.asarray(q, float)
+    for a, b in zip(q[:-1], q[1:]):
+        last = None
+        for t in np.linspace(0, 1, max(2, int(np.linalg.norm(b - a) / 2) + 1)):
+            c = idx(a + (b - a) * t)
+            if inside(c):
+                cells[c[1], c[0]] = ch
+                if last and c[0] != last[0] and c[1] != last[1]: cells[c[1], last[0]] = ch  # no diagonal gaps
+                last = c
+for q in streams: trace(q, "r")
+wet = np.asarray(Image.fromarray((sea * 255).astype(np.uint8)).resize((N, N), Image.BOX)) > 128
+cells[wet] = "s"
+for q in shapes: trace(q["p"], "+")
+for q in COORD: cells[idx(q)[1], idx(q)[0]] = "+"
+json.dump({"n": N, "cells": "".join("".join(row) for row in cells)}, open(os.path.join(ROOT, "data/campaign_ground.json"), "w"))
+if "--ground" in sys.argv: sys.exit(print({c: int((cells == c).sum()) for c in ".wmhsr+"}))
 
 # Grid.
 f = font("cour.ttf", W_(9))

@@ -790,6 +790,9 @@ func spawn_tank(team: int, kind: String, z: float):
 		return null
 	# Real variants in their June 1941 proportions (e.g. T-34 with the F-34 or the L-11 gun).
 	var vars: Array = vehicle_defs[kind].get("variants", [])
+	if get_tree().get_meta("front_battle", {}).get("year", 1941) >= 1944:  # the newest build of each
+		kind = {"pz4": "pz4_f", "t34": "t34", "pz3": "pz3", "kv1": "kv1e"}.get(kind, kind)
+		vars = []
 	if not vars.is_empty():
 		var r := randf()
 		for v in vars:
@@ -1738,13 +1741,17 @@ func _on_game_over() -> void:
 		var handoff: Dictionary = get_tree().get_meta("front_battle")
 		var dead := [0, 0]
 		var lost := [0, 0]
+		var men := [0, 0]
+		var armour := [0, 0]
 		for s in soldiers:
+			men[s.team] += 1
 			if s.is_dead():
 				dead[s.team] += 1
 		for tank in tanks:
+			armour[tank.team] += 1
 			if tank.state == "knocked_out":
 				lost[tank.team] += 1
-		handoff["outcome"] = [winner, dead, lost]
+		handoff["outcome"] = [winner, dead, lost, men, armour]
 	if headless_test:
 		return
 	if background:
