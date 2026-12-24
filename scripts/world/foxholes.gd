@@ -132,6 +132,15 @@ func dig(h: Hole, share: float) -> void:
 		_harden(h)
 
 
+## Holes that were here before the battle: drawn at once, the queue stands still until it starts.
+func finish_all() -> void:
+	while not _todo.is_empty():
+		_draw(_todo.pop_front())
+	if battle.terrain.material != null:
+		_dirty = false
+		_open_ground()
+
+
 func leave(h: Hole) -> void:
 	h.by = null
 	if h.done < 0.05:

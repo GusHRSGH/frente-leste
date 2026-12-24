@@ -2,29 +2,26 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b27l87fqv2lwh"
-path="res://.godot/imported/kolkhoz_barn_01_kolkhoz_barn_01_col.jpg-69ea29750372129eacc20735db322345.ctex"
+uid="uid://b2eh5uuj60r2y"
+path="res://.godot/imported/card_cabbage.png-32b3119cf77dbf556940caeb9e233207.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "c098d3bfa0b5b08b7b39319537c4b941"
 }
 
 [deps]
 
-source_file="res://assets/models/buildings/kolkhoz_barn_01_kolkhoz_barn_01_col.jpg"
-dest_files=["res://.godot/imported/kolkhoz_barn_01_kolkhoz_barn_01_col.jpg-69ea29750372129eacc20735db322345.ctex"]
+source_file="res://assets/textures/foliage/card_cabbage.png"
+dest_files=["res://.godot/imported/card_cabbage.png-32b3119cf77dbf556940caeb9e233207.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

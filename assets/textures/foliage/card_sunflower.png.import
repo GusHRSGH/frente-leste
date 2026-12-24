@@ -2,29 +2,26 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bqifxbqbbvktm"
-path="res://.godot/imported/kolkhoz_barn_01_kolkhoz_barn_01_nrm.jpg-c8813c20995b46e30612525f76da7115.ctex"
+uid="uid://bjneaben0mjgs"
+path="res://.godot/imported/card_sunflower.png-3aa4902815146027fac52af28c4943ff.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "8dbf97291f8c51c8d5c9ae9776116b6c"
 }
 
 [deps]
 
-source_file="res://assets/models/buildings/kolkhoz_barn_01_kolkhoz_barn_01_nrm.jpg"
-dest_files=["res://.godot/imported/kolkhoz_barn_01_kolkhoz_barn_01_nrm.jpg-c8813c20995b46e30612525f76da7115.ctex"]
+source_file="res://assets/textures/foliage/card_sunflower.png"
+dest_files=["res://.godot/imported/card_sunflower.png-3aa4902815146027fac52af28c4943ff.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

@@ -15,6 +15,8 @@ static func material() -> ShaderMaterial:
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://assets/shaders/prop.gdshader")
 	_mat.set_shader_parameter("earth_tex", load(TEX + "peat_bog_01.jpg"))
+	_mat.set_shader_parameter("grain_tex", load(TEX + "wood_grain.png"))
+	_mat.set_shader_parameter("straw_tex", load(TEX + "thatch_roof_02.jpg"))
 	var n := FastNoiseLite.new()
 	n.frequency = 0.02
 	n.fractal_octaves = 4

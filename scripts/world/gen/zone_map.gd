@@ -153,6 +153,21 @@ func paint_segment(a: Vector2, b: Vector2, width: float, z: int, label: String =
 					cells[idx] = z
 
 
+## Fills a polygon, where nothing more important is marked.
+func paint_poly(poly: PackedVector2Array, z: int) -> void:
+	var r := Rect2(poly[0], Vector2.ZERO)
+	for p in poly:
+		r = r.expand(p)
+	var c0 := _to_cell(r.position)
+	var c1 := _to_cell(r.end)
+	var prio: int = PRIORITY.get(z, 0)
+	for gz in range(c0.y, c1.y + 1):
+		for gx in range(c0.x, c1.x + 1):
+			var i := gz * dim + gx
+			if prio >= int(PRIORITY.get(cells[i], 0)) and Geometry2D.is_point_in_polygon(Vector2(gx + 0.5, gz + 0.5) * CELL - Vector2(half, half), poly):
+				cells[i] = z
+
+
 func zone_at(x: float, z: float) -> int:
 	var c := _to_cell(Vector2(x, z))
 	return cells[c.y * dim + c.x]

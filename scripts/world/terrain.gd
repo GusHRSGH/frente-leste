@@ -95,6 +95,8 @@ uniform sampler2D pit_map : filter_nearest, repeat_disable;  // foxholes: the mi
 uniform bool has_pits = false;
 varying vec3 wnorm;
 uniform bool has_fields = false;
+uniform sampler2D plan_map : filter_linear_mipmap, repeat_disable;  // see GroundPlan
+uniform bool has_plan = false;
 
 float h21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -176,14 +178,32 @@ void fragment() {
 	// Narrow, crisp rural twin-track dirt roads (eliminates giant blurry mud smears!)
 	float edge_noise = fbm3(wpos.xz * 0.38);
 	float road_raw = clamp(UV.x, 0.0, 1.0);
+	vec4 lay = has_plan ? texture(plan_map, (wpos.xz + vec2(map_half)) / (map_half * 2.0)) : vec4(0.0);
+	float ragged = (vnoise(wpos.xz * 1.3) - 0.5) * 0.6 + (vnoise(wpos.xz * 4.1) - 0.5) * 0.4;
+	float verge_k = 0.0;
 	float road_mask = smoothstep(0.46, 0.88, road_raw + (edge_noise - 0.5) * 0.16 * step(0.05, road_raw));
 	// Two darker compacted wheel ruts with a lighter dusty/grassy ridge down the middle
 	float track_center = smoothstep(0.76, 0.96, road_raw);
 	float wheel_rut = smoothstep(0.52, 0.72, road_raw) * (1.0 - track_center * 0.65);
 	vec3 r = mix(r_base * vec3(1.12, 1.04, 0.90), vec3(0.32, 0.26, 0.18), wheel_rut * 0.48);
 	r = mix(r, g * 0.92, track_center * 0.35 * (0.5 + 0.5 * edge_noise));
+	if (has_plan) {
+		// A dirt road drawn from its real distance: worn earth, two ruts, grass left between them, trampled verges.
+		float rd = lay.r + ragged * 0.2;
+		road_mask = smoothstep(0.47, 0.6, rd);
+		verge_k = smoothstep(0.12, 0.5, rd) * (1.0 - road_mask);
+		float inner = (lay.r - 0.5) * 4.0;               // metres in from the edge
+		float ruts = smoothstep(0.35, 0.75, inner) * (1.0 - smoothstep(1.15, 1.6, inner));
+		float crown = smoothstep(1.55, 1.9, inner) * smoothstep(0.35, 0.65, edge_noise);
+		float rl = dot(r_base, vec3(0.3, 0.5, 0.2));
+		r = vec3(0.43, 0.375, 0.29) * mix(0.6, 1.3, smoothstep(0.1, 0.45, rl)) * (0.86 + 0.28 * fbm3(rot37 * wpos.xz * 0.4));
+		r = mix(r, r * vec3(0.6, 0.56, 0.52), ruts * (0.55 + 0.4 * edge_noise));
+		r = mix(r, g * 0.8, crown * 0.6);
+	}
 
 	vec3 tex = mix(g, r, road_mask);
+	float yard_k = smoothstep(0.24, 0.62, lay.g + ragged * 0.42);
+	float bed_k = smoothstep(0.3, 0.6, lay.b + ragged * 0.12);
 	tex = mix(tex, m, clamp(UV.y * 0.75, 0.0, 0.85));
 	tex = mix(tex, b, clamp(UV2.x, 0.0, 1.0));
 
@@ -216,6 +236,22 @@ void fragment() {
 	col *= mix(vec3(1.0), mix(vec3(0.74, 0.84, 0.66), vec3(1.24, 1.13, 0.86), smoothstep(0.3, 0.7, patch_b)), open_k * 0.75);
 	col *= mix(1.0, 0.88 + 0.24 * smoothstep(0.3, 0.7, fbm3(rot37 * wpos.xz * 0.31) * 0.5 + fbm3(wpos.xz * 0.9 + 4.0) * 0.2 + patch_a * 0.3), open_k * far_k);
 
+	if (has_plan) {
+		col = mix(col, mix(g_dry * vec3(0.8, 0.72, 0.52), r_base * 0.75, 0.45), verge_k * 0.55 * open_k);
+		// Farmyards: trodden earth and chaff, a little grass where nobody walks.
+		float el = dot(mix(r_base, m, 0.4), vec3(0.3, 0.5, 0.2));
+		vec3 earth = vec3(0.3, 0.255, 0.195) * mix(0.55, 1.35, smoothstep(0.08, 0.42, el)) * (0.84 + 0.32 * fbm3(rot37 * wpos.xz * 0.5));
+		earth = mix(earth, vec3(0.36, 0.31, 0.2), smoothstep(0.35, 0.85, fbm3(rot37 * wpos.xz * 1.1 + 5.0)) * 0.3);
+		col = mix(col, earth, yard_k * (1.0 - road_mask) * 0.92);
+		// Garden beds: ridges of dark soil.
+		if (bed_k > 0.01) {
+			float ba = lay.a * 3.14159265;
+			float ridge = 0.5 + 0.5 * sin(dot(wpos.xz, vec2(-sin(ba), cos(ba))) * 8.976);
+			vec3 soil = vec3(0.135, 0.1, 0.066) * (0.6 + 0.75 * mix(ridge, 0.5, smoothstep(40.0, 110.0, cam_dist))) * (0.8 + 0.4 * vnoise(wpos.xz * 6.0));
+			col = mix(col, soil, bed_k * 0.95);
+		}
+		open_k *= (1.0 - yard_k) * (1.0 - bed_k);
+	}
 	float trail = trod(wpos.xz);
 	if (has_fields) {
 		vec4 f = crop_at(wpos.xz);
@@ -276,7 +312,8 @@ void fragment() {
 	//   - Winter biome: dirty churned snow + frozen dark earth + soot rim
 	if (crater_mask > 0.01) {
 		vec3 earth_tex = mix(texture(tex_crater_earth, uv1 * 1.8).rgb, texture(tex_crater_earth, uv2 * 2.6).rgb, 0.42);
-		vec3 crater_col = earth_tex * (0.82 + 0.36 * fbm3(wpos.xz * 1.1));
+		// The photograph is of red sand; here it is black earth over clay.
+		vec3 crater_col = vec3(0.235, 0.19, 0.14) * (0.45 + 1.5 * dot(earth_tex, vec3(0.3, 0.5, 0.2))) * (0.82 + 0.36 * fbm3(wpos.xz * 1.1));
 		// Road / paved surface context
 		if (road_mask > 0.15) {
 			vec3 asp_tex = texture(tex_asphalt_cracked, uv1 * 2.1).rgb;
@@ -383,11 +420,13 @@ func generate(rng_seed: int) -> void:
 		craters.append([Vector2(-c.x, c.y), r, d])
 	# On the generated maps the shelling fell where there was something to hit.
 	var targets: Array = []
+	if layout.has("war"):
+		craters = (layout["war"]["craters"] as Array).duplicate()
 	for t in layout.get("trenches", []):
 		targets.append((t[0] + t[1]) * 0.5)
 	for t in layout.get("river_crossings", []):
 		targets.append(t["pos"])
-	if layout.has("parcels"):
+	if layout.has("parcels") and not layout.has("war"):
 		for t in targets:
 			for i in range(9):
 				var c: Vector2 = t + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(9.0, 42.0)
@@ -397,6 +436,7 @@ func generate(rng_seed: int) -> void:
 				craters.append([c, rng.randf_range(1.5, 3.4), rng.randf_range(0.5, 1.0)])
 	_index_craters()
 	_index_flats()
+	_index_parcels()
 	_index_orchards()
 	heights.resize(N * N)
 	for iz in range(N):
@@ -455,6 +495,9 @@ var _trench_zone := Rect2()  # |x|, z box round all trenches (they are mirrored)
 ## Flat yards bucketed in 32 m cells, so each height sample checks only its neighbours.
 func _index_flats() -> void:
 	_flat_cells.clear()
+	if layout.has("plots"):
+		for f in FLATS:
+			f.append((layout["terrain_field"] as WorldTerrainField).height_at(f[0].x, f[0].y))
 	for f in FLATS:
 		var c: Vector2 = f[0]
 		var reach := float(f[1]) + 16.0
@@ -464,6 +507,32 @@ func _index_flats() -> void:
 				if not _flat_cells.has(k):
 					_flat_cells[k] = []
 				_flat_cells[k].append(f)
+
+
+var _parcel := PackedInt32Array()  # on the generated maps: which field each point of the ground lies in, from 1
+
+
+func _index_parcels() -> void:
+	_parcel = PackedInt32Array()
+	if not layout.has("plots"):
+		return
+	_parcel.resize(N * N)
+	var list: Array = layout["parcels"]
+	for k in range(list.size()):
+		var poly: PackedVector2Array = list[k]["poly"]
+		var r: Rect2 = list[k]["rect"]
+		for iz in range(maxi(0, ceili((r.position.y + HALF) / STEP)), mini(N - 1, floori((r.end.y + HALF) / STEP)) + 1):
+			for ix in range(maxi(0, ceili((r.position.x + HALF) / STEP)), mini(N - 1, floori((r.end.x + HALF) / STEP)) + 1):
+				if _parcel[iz * N + ix] == 0 and Geometry2D.is_point_in_polygon(Vector2(ix * STEP - HALF, iz * STEP - HALF), poly):
+					_parcel[iz * N + ix] = k + 1
+
+
+## The field this place lies in, or an empty one.
+func parcel_at(x: float, z: float) -> Dictionary:
+	if _parcel.is_empty():
+		return {}
+	var k := _parcel[clampi(roundi((z + HALF) / STEP), 0, N - 1) * N + clampi(roundi((x + HALF) / STEP), 0, N - 1)]
+	return layout["parcels"][k - 1] if k > 0 else {}
 
 
 var _orch_cells := {}
@@ -499,6 +568,17 @@ func _raw(x: float, z: float) -> float:
 			flat_w = w
 			var cx: Vector2 = f[0]
 			flat_h = 0.0 if r > 40.0 else _noise_base(cx.x, cx.y)
+	if layout.has("plots"):
+		# Houses stand on the lie of the land; only the ground right under them is evened out.
+		var sum := 0.0
+		flat_w = 0.0
+		flat_h = 0.0
+		for f in _flats_near(x, z):
+			var w: float = 1.0 - smoothstep(float(f[1]), float(f[1]) + 7.0, Vector2(x, z).distance_to(f[0]))
+			flat_w = maxf(flat_w, w)
+			sum += w * w
+			flat_h += w * w * float(f[2])
+		flat_h /= maxf(sum, 0.0001)
 	h = lerpf(h, flat_h, flat_w)
 	var rd := _ravine_dist(x, z)
 	if rd < RAVINE_HALF_W:
@@ -656,6 +736,14 @@ func _in_trench(x: float, z: float) -> bool:
 
 func zone_at(x: float, z: float) -> String:
 	var p2 := Vector2(x, z)
+	if not _parcel.is_empty():
+		var pc := parcel_at(x, z)
+		if not pc.is_empty():
+			return {"wheat": "field", "orchard": "orchard"}.get(pc["kind"], "")
+		for r: Rect2 in WOODS:
+			if r.has_point(p2) and not zone_map.zone_at(x, z) in [ZoneMap.Zone.VILLAGE_CORE, ZoneMap.Zone.FARMSTEAD]:
+				return "wood"
+		return ""
 	for r in _orch_cells.get(Vector2i(floori(x / 32.0), floori(z / 32.0)), []):
 		if r.has_point(p2):
 			return "orchard"
@@ -724,6 +812,7 @@ var colors := PackedColorArray()
 var _blend_uv := PackedVector2Array()
 var _blend_uv2 := PackedVector2Array()
 var _chunks := {}
+var plan_map: GroundPlan = null
 var _body: StaticBody3D
 var _hm: HeightMapShape3D
 
@@ -741,6 +830,12 @@ func build(parent: Node3D) -> void:
 			_blend_uv[idx_i] = _zone_uv(wx, wz)
 			_blend_uv2[idx_i] = _zone_uv2(wx, wz)
 	material = _make_material()
+	if layout.has("plots"):
+		plan_map = GroundPlan.new()
+		plan_map.build(layout, HALF)
+		material.set_shader_parameter("plan_map", plan_map.tex)
+		material.set_shader_parameter("has_plan", true)
+		material.set_shader_parameter("map_half", HALF)
 	_body = StaticBody3D.new()
 	_body.name = "Terrain"
 	_body.collision_layer = MASK_WORLD
@@ -1141,7 +1236,9 @@ func _color(x: float, z: float) -> Color:
 		c = Color(0.21, 0.23, 0.1).lerp(Color(0.1, 0.12, 0.07), wet * (0.6 + 0.4 * n))
 	if zone_map != null:
 		var zn := zone_map.zone_at(x, z)
-		if zn == ZoneMap.Zone.VILLAGE_CORE or zn == ZoneMap.Zone.FARMSTEAD:
+		if layout.has("plots"):
+			pass  # drawn finer, see GroundPlan
+		elif zn == ZoneMap.Zone.VILLAGE_CORE or zn == ZoneMap.Zone.FARMSTEAD:
 			c = c.lerp(C_MUD, 0.45)
 		elif zn == ZoneMap.Zone.MILITARY or zn == ZoneMap.Zone.TRENCH:
 			c = c.lerp(Color(0.24, 0.2, 0.14), 0.55)
@@ -1174,14 +1271,8 @@ func _color(x: float, z: float) -> Color:
 		var jx := _noise.get_noise_2d(x * 0.45 + 17.3, z * 0.45) * 3.8
 		var jz := _noise.get_noise_2d(x * 0.45, z * 0.45 + 41.7) * 3.8
 		var qp := Vector2(x + jx, z + jz)
-		var parcels_arr: Array = layout["parcels"]
-		for pc in parcels_arr:
-			var prect: Rect2 = pc["rect"]
-			if not prect.has_point(qp):
-				continue
-			var poly: PackedVector2Array = pc["poly"]
-			if not Geometry2D.is_point_in_polygon(qp, poly):
-				continue
+		var here := parcel_at(lerpf(x, qp.x, 0.4), lerpf(z, qp.y, 0.4))
+		for pc in ([] if here.is_empty() else [here]):
 			var pkind: String = str(pc["kind"])
 			var pang: float = float(pc["angle"])
 			var ca_p := cos(-pang)
@@ -1202,7 +1293,7 @@ func _color(x: float, z: float) -> Color:
 				"sunflower":
 					c = Color(0.38, 0.35, 0.14) * (0.92 + furrow_p)
 			break
-	if road_net != null:
+	if road_net != null and not layout.has("plots"):
 		var rw := road_net.road_weight(x, z)
 		if rw > 0.02:
 			c = c.lerp(C_ROAD.lerp(C_MUD, 0.28 + 0.22 * n), rw)
@@ -1257,7 +1348,7 @@ func _zone_uv(x: float, z: float) -> Vector2:
 			road_w = 1.0
 			break
 	if road_net != null:
-		road_w = maxf(road_w, road_net.road_weight(x, z))
+		road_w = 0.0 if layout.has("plots") else maxf(road_w, road_net.road_weight(x, z))
 	if blueprint != null:
 		var g := blueprint.world_to_grid(x, z)
 		if (blueprint.exclusion_mask[blueprint.idx(int(round(g.x)), int(round(g.y)))] & 1) != 0:
@@ -1267,7 +1358,7 @@ func _zone_uv(x: float, z: float) -> Vector2:
 		mud_w = clampf(0.45 + swamp_depth(x, z) * 0.55, 0.0, 1.0)
 	elif _in_trench(x, z) or _ravine_dist(x, z) < RAVINE_HALF_W - 2.0:
 		mud_w = 1.0 if _in_trench(x, z) else 0.7
-	elif zone_map != null:
+	elif zone_map != null and not layout.has("plots"):
 		var zn := zone_map.zone_at(x, z)
 		if zn == ZoneMap.Zone.VILLAGE_CORE:
 			mud_w = 0.45

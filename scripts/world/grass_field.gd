@@ -18,6 +18,8 @@ uniform float half_map;
 uniform float cells;
 uniform float square;
 uniform vec2 centre;
+uniform sampler2D plan_map : filter_linear, repeat_disable;  // see GroundPlan
+uniform bool has_plan = false;
 uniform float fade = 1.0;
 uniform float wind = 0.05;
 uniform bool wheat = false;
@@ -49,6 +51,10 @@ void vertex() {
 	float rnd = h21(at * 0.731);
 	float patch_n = fbm3(at * 0.055);
 	float stand = wheat ? crop_edge(at, crop.r) * step(0.02, crop.r) : g.a * (0.6 + patch_n * 0.8);
+	if (has_plan && !wheat) {
+		vec4 lay = texture(plan_map, (at + half_map) / (half_map * 2.0));
+		stand *= (1.0 - smoothstep(0.3, 0.5, lay.r)) * (1.0 - smoothstep(0.1, 0.5, lay.g)) * (1.0 - smoothstep(0.1, 0.4, lay.b));
+	}
 	float keep = step(rnd * 0.92 + 0.04, stand) * step(max(max(sc.r, sc.g), sc.b), 0.25);
 	vec2 e = abs(at - centre) / (square * 0.5);
 	float edge = (1.0 - smoothstep(0.72, 1.0, max(e.x, e.y))) * step(max(abs(at.x), abs(at.y)), half_map - 1.0);
@@ -132,7 +138,7 @@ func build(terrain, quality: int, windy: bool, wheat := false) -> void:
 				if terrain.zone_at((i % n) * _step - _half, floorf(float(i) / n) * _step - _half) in ["wood", "thicket", "swamp"]:
 					gd[i * 4 + 3] = 0
 	for pc in terrain.layout.get("parcels", []):
-		if str(pc["kind"]) in ["fallow_mud", "vegetable"]:
+		if str(pc["kind"]) in ["fallow_mud"]:
 			var poly: PackedVector2Array = pc["poly"]
 			_stamp(gd, pc["rect"], func(p): return 0.1 if Geometry2D.is_point_in_polygon(p, poly) else 1.0)
 	for e in terrain.layout.get("plan", []):
@@ -175,6 +181,9 @@ func build(terrain, quality: int, windy: bool, wheat := false) -> void:
 	_mat.set_shader_parameter("heights", ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RF, terrain.heights.to_byte_array())))
 	_mat.set_shader_parameter("scars", terrain.material.get_shader_parameter("tex_scars"))
 	_mat.set_shader_parameter("wheat", wheat)
+	if terrain.plan_map != null:
+		_mat.set_shader_parameter("plan_map", terrain.plan_map.tex)
+		_mat.set_shader_parameter("has_plan", true)
 	_mat.set_shader_parameter("half_map", _half)
 	_mat.set_shader_parameter("cells", float(n))
 	_mat.set_shader_parameter("square", SIZE)

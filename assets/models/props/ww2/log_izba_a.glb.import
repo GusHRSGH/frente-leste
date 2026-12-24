@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bs4sc0ji67rqy"
-path="res://.godot/imported/log_cabin_01.glb-c08653262d29898e5166956e6986cb4b.scn"
+uid="uid://bwom0cw36gsqq"
+path="res://.godot/imported/log_izba_a.glb-f3e436dbda918fbab206aa954e3da454.scn"
 
 [deps]
 
-source_file="res://assets/models/buildings/log_cabin_01.glb"
-dest_files=["res://.godot/imported/log_cabin_01.glb-c08653262d29898e5166956e6986cb4b.scn"]
+source_file="res://assets/models/props/ww2/log_izba_a.glb"
+dest_files=["res://.godot/imported/log_izba_a.glb-f3e436dbda918fbab206aa954e3da454.scn"]
 
 [params]
 

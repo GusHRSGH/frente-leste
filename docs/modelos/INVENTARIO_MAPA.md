@@ -1,4 +1,4 @@
-# Inventário do mapa e dos tanques (23/dez/2026)
+# Inventário do mapa e dos tanques (24/dez/2026)
 
 Mapa jogável: `eastern_sector_1941` (1,2 km). Tudo aqui é de época; nada vem de Gates of Hell, Call to Arms, Men of War ou Defilade.
 
@@ -7,7 +7,7 @@ Mapa jogável: `eastern_sector_1941` (1,2 km). Tudo aqui é de época; nada vem 
 | Origem | O que é | Licença |
 |---|---|---|
 | **Scripts nossos no Blender** (`tools/blender/`) | Tanques, armas, `assets/models/props/ww2/` | Nossa |
-| **Imagem → 3D** (TRELLIS 2 no PC, `tools/comfy_batch_world.py` + `prep_world_props.py`) | Casas, igreja, celeiro, poço, trator, `assets/models/props/world/` | Imagens de entrada geradas pelo usuário no Google Flow; TRELLIS 2 é MIT |
+| **Imagem → 3D** (TRELLIS 2 no PC, `tools/comfy_batch_world.py` + `prep_world_props.py`) | Casas brancas (khata), igreja, poço, trator, `assets/models/props/world/` | Imagens de entrada geradas pelo usuário no Google Flow; TRELLIS 2 é MIT |
 | **Desenho em Python** (`tools/foliage_cards.py`) | Folhas, capim, junco e trigo (`assets/textures/foliage/card_*.png`) | Nossa |
 | **Poly Haven / ambientCG** | Texturas de chão | CC0 (ver os `CREDITS.md` em `assets/textures/`) |
 
@@ -19,11 +19,22 @@ A tabela completa fica em `KINDS`, no `scripts/world/props/prop_field.gd` (taman
 |---|---|---|
 | Militar | caixas de munição alemãs e soviéticas, caixa aberta, pilhas, tambores, galões, ouriço, barraca, arame, revestimento de trincheira, estrado, escada | Blender |
 | Militar | sacos de areia (reto e curvo), bunker de toras | IA |
+| Casas | 3 izbás de toras (`log_izba_a/b/c`), celeiro do kolkhoz, galpão de toras e de barro | Blender |
+| Quintal | portão, cerca de ripas, poço com telhadinho, esterco, cepo de lenha, rebolo, quadro de avisos, grade de arado | Blender |
 | Quintal | cerca de tábua, de vime e de varas, muro de pedra, barris, banco, cocho, colmeias, casinha, adega, lenha | Blender |
 | Quintal | carroças, palheiro, pilha de toras, poço, trator | IA |
 | Estrada | postes inteiros e quebrados, com fio | Blender |
 | Destruição | caminhão, T-26, BT-7 e Pz 38(t) destruídos, casa queimada, vigas, entulho | Blender |
 | Destruição | ruínas de tijolo, parede solta, fábrica | IA |
+
+## Como o mapa é gerado
+
+`world_pipeline.gd` chama, nesta ordem: rio (`hydrology_gen`), vilas e ruas (`settlement_gen`), estradas (`road_network`), lotes, campos e cercas vivas (`parcel_gen`), mata e marcas da guerra (`war_traces`). O `map_validator.gd` dá nota de 0 a 100; abaixo de 88 tenta outra vez (até 7) e fica com a melhor.
+
+- Cada lote (`layout["plots"]`) guarda casa, portão, galpão, canteiros e árvores. O `set_dresser.gd` só põe coisas a partir dele: nada é espalhado por sorteio.
+- `ground_plan.gd` pinta o chão fino (estrada, quintal batido, canteiro) numa textura de 2048 px.
+- `tools/map_audit.gd` (`FROM`, `COUNT`, `OUT` no ambiente) dá a nota de várias sementes e desenha a planta de cada uma. Em 24/dez/2026: 36 sementes, nenhuma com erro, média 94,7; duas sem kolkhoz.
+- Madeira dos props: `tools/wood_grain.py` + UV no sentido do veio, feita no `ww2_props.py`.
 
 ## Vegetação
 

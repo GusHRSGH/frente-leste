@@ -321,6 +321,12 @@ func _ready() -> void:
 			world_root.add_child(field)
 			field.setup(structures, terrain, grid)
 			SetDresser.new().build(field, terrain, battle_scars, modular_plan, map_seed)
+			# Rifle pits from before the battle, finished and empty: whoever gets there first has them.
+			for pit in (map_def.get("war", {}) as Dictionary).get("pits", []):
+				var at: Vector3 = terrain.on_ground(Vector3(pit[0].x, 0.0, pit[0].y))
+				if foxholes._free(grid.world_to_cell(at), at, null):
+					foxholes.dig(foxholes.begin(at, Vector3(pit[1].x, 0.0, pit[1].y), null), 1.0)
+			foxholes.finish_all()
 			print("[props] ", field.count)
 		elif map_def.has("detail_props"):
 			var det_holder := Node3D.new()

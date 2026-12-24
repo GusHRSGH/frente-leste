@@ -2,9 +2,11 @@ shader_type spatial;
 render_mode cull_disabled;
 // One material for every prop made by tools/blender/props/ww2_props.py. The vertex colour is
 // the base colour with its shade baked in; the vertex alpha says what it is made of
-// (1 wood, 0.75 rust, 0.5 paint, 0.25 cloth, 0 earth). Fine grain comes from shared textures.
+// (1 wood, 0.75 rust, 0.5 paint, 0.25 cloth, 0.17 thatch, 0 earth). Fine grain comes from shared textures.
 uniform sampler2D earth_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grain_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D straw_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float wet : hint_range(0.0, 1.0) = 0.0;
 varying vec3 lpos;
 varying vec3 lnor;
@@ -31,7 +33,10 @@ void fragment() {
 	float r = 0.9;
 	float m = 0.0;
 	if (cls > 0.87) {
-		c *= mix(0.66, 1.08, smoothstep(0.25, 0.75, n * 0.45 + fine * 0.55));
+		// Along the grain: UV.x runs down the board, in metres.
+		vec3 g = texture(grain_tex, vec2(UV.x * 0.42, UV.y * 1.9)).rgb;
+		c *= mix(0.42, 1.5, g.r) * mix(0.82, 1.1, n) * (1.0 - g.g * 0.55);
+		c = mix(c, vec3(dot(c, vec3(0.333))) * vec3(1.12, 1.03, 0.92), 0.3 * smoothstep(0.35, 0.7, g.r));
 	} else if (cls > 0.62) {
 		c = mix(c * 0.55, c * vec3(1.15, 1.0, 0.95), smoothstep(0.3, 0.7, n)) * mix(0.75, 1.25, fine);
 		r = 0.82;
@@ -40,9 +45,14 @@ void fragment() {
 		float worn = smoothstep(0.66, 0.74, n * 0.6 + fine * 0.4);
 		c = mix(c * mix(0.82, 1.15, n), vec3(0.1, 0.05, 0.028), worn);
 		r = mix(0.6, 0.85, worn);
-	} else if (cls > 0.12) {
+	} else if (cls > 0.21) {
 		c *= mix(0.7, 1.25, fine);
 		r = 0.97;
+	} else if (cls > 0.1) {
+		vec3 s = texture(straw_tex, vec2(UV.y * 0.55, -UV.x * 0.62)).rgb;
+		c *= clamp(pow(dot(s, vec3(0.3, 0.6, 0.1)), 1.6) * 4.0, 0.22, 1.7) * mix(0.8, 1.15, n);
+		c = mix(c, c * vec3(0.72, 1.0, 0.55), smoothstep(0.02, 0.12, s.g - s.r) * 0.6);
+		r = 0.98;
 	} else {
 		float g = pow(dot(tri(earth_tex, lpos * 0.7, w), vec3(0.33)), 2.2);
 		c *= mix(0.55, 1.6, smoothstep(0.05, 0.4, g));

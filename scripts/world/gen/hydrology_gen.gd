@@ -23,7 +23,7 @@ func generate(field: WorldTerrainField, rng: RandomNumberGenerator) -> void:
 
 	var H := field.half_size
 	var steps := 36
-	var cur_x := rng.randf_range(-H * 0.18, H * 0.22)
+	var cur_x := rng.randf_range(-H * 0.14, H * 0.14)
 	river_half_width = rng.randf_range(7.2, 10.5)
 
 	# 1. Trace main river from north (-H) to south (+H) steering gently toward lowest valley floor
@@ -33,7 +33,7 @@ func generate(field: WorldTerrainField, rng: RandomNumberGenerator) -> void:
 		var best_x := cur_x
 		var best_score := 1e9
 		for dx in [-44.0, -28.0, -14.0, 0.0, 14.0, 28.0, 44.0]:
-			var tx := clampf(cur_x + dx, -H * 0.45, H * 0.45)
+			var tx := clampf(cur_x + dx, -H * 0.2, H * 0.2)
 			var sc := field.height_at(tx, z) + absf(dx) * 0.035
 			if sc < best_score:
 				best_score = sc

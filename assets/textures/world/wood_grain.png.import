@@ -2,29 +2,26 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cmjf15p4eb12j"
-path="res://.godot/imported/log_cabin_01_log_cabin_01_nrm.jpg-eb2fbce85d22566e683c5c59e2a04b0d.ctex"
+uid="uid://b8fagexihi7ip"
+path="res://.godot/imported/wood_grain.png-d2501b95022154f636c731dd66af7668.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "3c9b6bd0d3de03e0edf8ed91054dac7f"
 }
 
 [deps]
 
-source_file="res://assets/models/buildings/log_cabin_01_log_cabin_01_nrm.jpg"
-dest_files=["res://.godot/imported/log_cabin_01_log_cabin_01_nrm.jpg-eb2fbce85d22566e683c5c59e2a04b0d.ctex"]
+source_file="res://assets/textures/world/wood_grain.png"
+dest_files=["res://.godot/imported/wood_grain.png-d2501b95022154f636c731dd66af7668.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

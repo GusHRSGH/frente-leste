@@ -6,8 +6,8 @@ extends RefCounted
 ## Level 3 (STREET):    Internal village streets, loops & spurs serving housing clusters.
 ## Level 4 (PATH):      Narrow rural footpaths connecting yards->fields, roads->woods & military works.
 ##
-## Features Catmull-Rom spline smoothing, natural width variation, 32m spatial hash for O(1)
-## terrain painting / clearance queries, lot generation along segments, and BFS connectivity check.
+## Smooth curves, a 32 m spatial hash for painting and clearance queries, and a check that
+## everything hangs together.
 
 enum Level {
 	MAIN = 1,
@@ -19,7 +19,7 @@ enum Level {
 const WIDTHS := {
 	Level.MAIN: 4.0,
 	Level.SECONDARY: 3.0,
-	Level.STREET: 2.3,
+	Level.STREET: 3.0,
 	Level.PATH: 1.5,
 }
 
@@ -27,6 +27,7 @@ const BUCKET := 32.0
 
 var nodes: Array = []          # [{id: int, pos: Vector2, kind: String}]
 var segments: Array = []       # [{a: Vector2, b: Vector2, na: int, nb: int, w: float, level: int, tag: String}]
+var lines: Array = []          # [{pts, w, level, tag}] whole roads
 var intersections: Array = []  # Array[Vector2]
 var _grid: Dictionary = {}     # Vector2i -> Array[int] (segment indices)
 var _adj: Dictionary = {}      # node_id -> Array[int] (connected node_ids)
@@ -38,47 +39,94 @@ func _init(seed_v: int = 1941) -> void:
 	_noise.frequency = 0.085
 
 
-func add_node(pos: Vector2, kind: String = "junction") -> int:
-	# Snap to existing node within 6.5m to guarantee clean topological junctions
-	var nearest_id := -1
-	var nearest_d := 1e9
+## A road along a smooth curve through these points. Its ends join the roads they touch.
+## Returns the points it really runs through.
+func add_road(ctrl: Array, level: int, tag: String = "", width := -1.0) -> PackedVector2Array:
+	var w: float = width if width > 0.0 else float(WIDTHS[level])
+	var pts := _smooth(ctrl)
+	var prev := _join(pts[0])
+	for i in range(1, pts.size()):
+		var id: int
+		if i == pts.size() - 1:
+			id = _join(pts[i])
+		else:
+			id = nodes.size()
+			nodes.append({"id": id, "pos": pts[i], "kind": "waypoint"})
+			_adj[id] = []
+		if id != prev:
+			_add_segment(prev, id, w, level, tag)
+		prev = id
+	lines.append({"pts": pts, "w": w, "level": level, "tag": tag})
+	return pts
+
+
+## The node for the end of a road: one that is there already, or a new one tied to the road it touches.
+func _join(p: Vector2) -> int:
+	var near := -1
+	var best := INF
 	for n in nodes:
-		var d := (n["pos"] as Vector2).distance_to(pos)
-		if d < nearest_d:
-			nearest_d = d
-			nearest_id = int(n["id"])
-	if nearest_id >= 0 and nearest_d < 6.5:
-		intersections.append(nodes[nearest_id]["pos"])
-		return nearest_id
+		var d: float = (n["pos"] as Vector2).distance_to(p)
+		if d < best:
+			best = d
+			near = int(n["id"])
+	if best < 2.5:
+		return near
 	var id := nodes.size()
-	nodes.append({"id": id, "pos": pos, "kind": kind})
+	nodes.append({"id": id, "pos": p, "kind": "endpoint"})
 	_adj[id] = []
-	# If starting/ending a branch on an existing road segment, link topologically to nearest road node
-	if kind == "endpoint" and nearest_id >= 0 and nearest_d < 36.0 and distance_to_road(pos, Level.PATH) < 12.0:
-		(_adj[id] as Array).append(nearest_id)
-		(_adj[nearest_id] as Array).append(id)
-		intersections.append(pos)
+	if near >= 0 and best < 12.0:
+		(_adj[id] as Array).append(near)
+		(_adj[near] as Array).append(id)
+		intersections.append(p)
 	return id
 
 
-## Adds a smooth curved polyline through `ctrl_pts` using Catmull-Rom subdivision.
-## Returns array of created segment indices.
-func add_curved_road(ctrl_pts: Array, level: int, tag: String = "", subdiv: int = 4, width_override: float = -1.0) -> Array:
-	if ctrl_pts.size() < 2:
-		return []
-	var w: float = width_override if width_override > 0.0 else float(WIDTHS[level])
-	var sampled: Array = _catmull_rom(ctrl_pts, subdiv)
-	var created: Array = []
-	var prev_id := add_node(sampled[0], "endpoint")
-	for i in range(1, sampled.size()):
-		var cur_pos: Vector2 = sampled[i]
-		var cur_id := add_node(cur_pos, "endpoint" if i == sampled.size() - 1 else "waypoint")
-		if cur_id == prev_id:
+## A smooth curve through points at any spacing, sampled every 6 m or so.
+static func _smooth(p: Array) -> PackedVector2Array:
+	var n := p.size()
+	var v: Array = []
+	for i in range(n):
+		var a: Vector2 = p[maxi(i - 1, 0)]
+		var b: Vector2 = p[i]
+		var c: Vector2 = p[mini(i + 1, n - 1)]
+		var h0 := maxf(a.distance_to(b), 0.01)
+		var h1 := maxf(b.distance_to(c), 0.01)
+		if i == 0:
+			v.append((c - b) / h1)
+		elif i == n - 1:
+			v.append((b - a) / h0)
+		else:
+			v.append(((b - a) / h0 * h1 + (c - b) / h1 * h0) / (h0 + h1))
+	var out := PackedVector2Array([p[0]])
+	for i in range(n - 1):
+		var a: Vector2 = p[i]
+		var b: Vector2 = p[i + 1]
+		var L := a.distance_to(b)
+		var k := maxi(1, roundi(L / 6.0))
+		for s in range(1, k + 1):
+			var t := float(s) / k
+			var t2 := t * t
+			var t3 := t2 * t
+			out.append(a * (2.0 * t3 - 3.0 * t2 + 1.0) + v[i] * L * (t3 - 2.0 * t2 + t) + b * (3.0 * t2 - 2.0 * t3) + v[i + 1] * L * (t3 - t2))
+	return out
+
+
+## The nearest point on any road up to this level, however far away.
+func closest_point(p: Vector2, max_level: int = Level.PATH) -> Vector2:
+	var best := INF
+	var out := p
+	for seg in segments:
+		if int(seg["level"]) > max_level:
 			continue
-		var seg_idx := _add_segment(prev_id, cur_id, w, level, tag)
-		created.append(seg_idx)
-		prev_id = cur_id
-	return created
+		var q := Geometry2D.get_closest_point_to_segment(p, seg["a"], seg["b"])
+		if q.distance_squared_to(p) < best:
+			best = q.distance_squared_to(p)
+			out = q
+	return out
+
+
+func distance_to_road_far(p: Vector2, max_level: int = Level.PATH) -> float:
+	return p.distance_to(closest_point(p, max_level))
 
 
 func _add_segment(na: int, nb: int, w: float, level: int, tag: String) -> int:
@@ -191,57 +239,6 @@ func rect_hits_road(r: Rect2, margin: float = 1.2, max_level: int = Level.STREET
 	return false
 
 
-## Samples candidate building lots along roads of `target_levels` on the western half (x < x_max).
-## Each lot: {center: Vector2, front_pos: Vector2, door: String, normal: Vector2, tangent: Vector2,
-##            width: float, depth: float, level: int, setback: float}
-func sample_lots(rng: RandomNumberGenerator, target_levels: Array, x_min: float, x_max: float, z_limit: float) -> Array:
-	var lots: Array = []
-	for seg in segments:
-		var lvl: int = int(seg["level"])
-		if not target_levels.has(lvl):
-			continue
-		var a: Vector2 = seg["a"]
-		var b: Vector2 = seg["b"]
-		var mid := (a + b) * 0.5
-		if mid.x < x_min or mid.x > x_max or absf(mid.y) > z_limit:
-			continue
-		var seg_vec := b - a
-		var seg_len := seg_vec.length()
-		if seg_len < 10.0:
-			continue
-		var tang := seg_vec / seg_len
-		var norm := Vector2(-tang.y, tang.x)
-		var step := 22.0 if lvl == Level.MAIN else (26.0 if lvl == Level.SECONDARY else 28.0)
-		var t := rng.randf_range(0.15, 0.35)
-		while t * seg_len < seg_len - 6.0:
-			var road_pt := a + seg_vec * t
-			if road_pt.x > x_min and road_pt.x < x_max and absf(road_pt.y) < z_limit:
-				for side: float in [-1.0, 1.0]:
-					var n := norm * side
-					var setback := float(seg["w"]) * 0.5 + rng.randf_range(7.0, 12.5)
-					var house_pos := road_pt + n * setback
-					# Pick closest cardinal door facing back toward the road
-					var to_road := -n
-					var door := "s"
-					if absf(to_road.x) > absf(to_road.y):
-						door = "e" if to_road.x > 0.0 else "w"
-					else:
-						door = "s" if to_road.y > 0.0 else "n"
-					lots.append({
-						"center": Vector2(floorf(house_pos.x), floorf(house_pos.y)),
-						"road_pt": road_pt,
-						"door": door,
-						"normal": n,
-						"tangent": tang,
-						"width": rng.randf_range(18.0, 27.0),
-						"depth": rng.randf_range(26.0, 38.0),
-						"level": lvl,
-						"setback": setback,
-					})
-			t += (step + rng.randf_range(-3.0, 5.0)) / seg_len
-	return lots
-
-
 ## Validates topological connectivity via BFS (returns {ok, components, nodes, segments, intersections}).
 func validate_connectivity() -> Dictionary:
 	if nodes.is_empty():
@@ -277,28 +274,3 @@ static func _dist_to_seg(p: Vector2, a: Vector2, b: Vector2) -> float:
 		return p.distance_to(a)
 	var t := clampf((p - a).dot(ab) / l2, 0.0, 1.0)
 	return p.distance_to(a + ab * t)
-
-
-static func _catmull_rom(pts: Array, subdiv: int) -> Array:
-	if pts.size() <= 2 or subdiv <= 1:
-		return pts.duplicate()
-	var out: Array = []
-	var n := pts.size()
-	for i in range(n - 1):
-		var p0: Vector2 = pts[maxi(0, i - 1)]
-		var p1: Vector2 = pts[i]
-		var p2: Vector2 = pts[i + 1]
-		var p3: Vector2 = pts[mini(n - 1, i + 2)]
-		for s in range(subdiv):
-			var t := float(s) / float(subdiv)
-			var t2 := t * t
-			var t3 := t2 * t
-			var q := 0.5 * (
-				(2.0 * p1) +
-				(-p0 + p2) * t +
-				(2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 +
-				(-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
-			)
-			out.append(q)
-	out.append(pts[n - 1])
-	return out

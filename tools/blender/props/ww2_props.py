@@ -3,7 +3,8 @@ trench works, farmyard things, wrecks. Each .glb is one mesh with one surface.
 
 Colour lives in the vertices (base colour x baked shade) and the vertex alpha says what it is
 made of, so one material in the game (assets/shaders/prop.gdshader) draws them all:
-  alpha 1.0 wood, 0.75 bare or rusted metal, 0.5 painted metal, 0.25 cloth or straw, 0.0 earth or stone.
+  alpha 1.0 wood, 0.75 bare or rusted metal, 0.5 painted metal, 0.25 cloth, 0.17 thatch and straw, 0.0 earth or stone.
+The UVs run along the grain in metres (u) and across it (v), a new bit of plank for every piece.
 
 blender -b --factory-startup -P tools/blender/props/ww2_props.py -- OUT_DIR [name ...]
 Units are metres at full size (the game scales them down with the buildings). Z up, front = -Y.
@@ -17,7 +18,7 @@ import bmesh
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-WOOD, RUST, PAINT, CLOTH, EARTH = 1.0, 0.75, 0.5, 0.25, 0.0
+WOOD, RUST, PAINT, CLOTH, THATCH, EARTH = 1.0, 0.75, 0.5, 0.25, 0.17, 0.0
 PINE = (0.30, 0.205, 0.115)
 OLD = (0.185, 0.16, 0.13)
 DARK = (0.075, 0.055, 0.04)
@@ -37,21 +38,36 @@ class Prop:
     def __init__(self, seed=1):
         self.bm = bmesh.new()
         self.col = self.bm.loops.layers.float_color.new("Col")
+        self.uv = self.bm.loops.layers.uv.new("UVMap")
         self.r = random.Random(seed)
 
-    def _add(self, bm, m, col, cls, vary, smooth):
+    def _add(self, bm, m, col, cls, vary, smooth, grain=None):
+        """grain: 0, 1, 2 for a board along x, y, z; "r" for something turned about z; None for none."""
         k = 1.0 + self.r.uniform(-vary, vary)
         warm = self.r.uniform(-vary, vary) * 0.35
         c = (col[0] * k * (1 + warm), col[1] * k, col[2] * k * (1 - warm), cls)
         vm = {v: self.bm.verts.new(m @ v.co) for v in bm.verts}
+        u0, v0 = self.r.uniform(0, 9), self.r.uniform(0, 9)
         for f in bm.faces:
             try:
                 nf = self.bm.faces.new([vm[v] for v in f.verts])
             except ValueError:
                 continue
             nf.smooth = smooth
-            for lp in nf.loops:
+            cs = [v.co for v in f.verts]
+            mid = sum(cs, Vector()) / len(cs)
+            for lp, co in zip(nf.loops, cs):
                 lp[self.col] = c
+                if grain is None:
+                    uv = (0.0, 0.0)
+                elif grain == "r":
+                    a = math.atan2(mid.y, mid.x)
+                    d = (math.atan2(co.y, co.x) - a + math.pi) % math.tau - math.pi
+                    uv = (co.z, (a + d) * max(mid.xy.length, 0.02))
+                else:
+                    o = [i for i in range(3) if i != grain]
+                    uv = (co[grain], co[o[0]] + co[o[1]])
+                lp[self.uv].uv = (uv[0] + u0, uv[1] + v0)
         bm.free()
 
     def box(self, c, s, col=PINE, cls=WOOD, rot=(0, 0, 0), bev=0.006, vary=0.14, wob=0.0):
@@ -63,7 +79,7 @@ class Prop:
                 v.co += Vector([self.r.uniform(-wob, wob) for _ in range(3)])
         if bev:
             bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(bev, min(s) * 0.3), segments=1, affect="EDGES")
-        self._add(bm, Matrix.Translation(c) @ Euler(rot).to_matrix().to_4x4(), col, cls, vary, False)
+        self._add(bm, Matrix.Translation(c) @ Euler(rot).to_matrix().to_4x4(), col, cls, vary, False, max(range(3), key=lambda i: s[i]))
 
     def beam(self, a, b, w, h, col=PINE, cls=WOOD, roll=0.0, bev=0.006, vary=0.14):
         a, b = Vector(a), Vector(b)
@@ -75,7 +91,7 @@ class Prop:
             v.co = Vector((v.co.x * d.length, v.co.y * w, v.co.z * h))
         if bev:
             bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(bev, min(w, h) * 0.3), segments=1, affect="EDGES")
-        self._add(bm, Matrix.Translation((a + b) / 2) @ q @ Matrix.Rotation(roll, 4, "X"), col, cls, vary, False)
+        self._add(bm, Matrix.Translation((a + b) / 2) @ q @ Matrix.Rotation(roll, 4, "X"), col, cls, vary, False, 0)
 
     def lathe(self, prof, m, col, cls, seg=20, vary=0.08, smooth=True):
         """prof: [(radius, height), ...] about the local Z of matrix m."""
@@ -97,7 +113,7 @@ class Prop:
                     bm.faces.new([r0[k], r0[n], r1[0]])
                 else:
                     bm.faces.new([r0[k], r0[n], r1[n], r1[k]])
-        self._add(bm, m, col, cls, vary, smooth)
+        self._add(bm, m, col, cls, vary, smooth, "r")
 
     def rod(self, a, b, r, col=IRON, cls=RUST, r1=None, seg=8, vary=0.1, caps=True):
         a, b = Vector(a), Vector(b)
@@ -448,6 +464,490 @@ def crosses():
     return p
 
 
+def barrel_one():
+    p = Prop(73)
+    barrel(p, (0, 0, 0), 1.0, True)
+    return p
+
+
+def thatch(p, L, W, eave, ridge, over=0.42, hip=0.75, col=(0.2, 0.165, 0.105)):
+    """A thatched roof over walls L x W: four thick shaggy slopes, combed downwards, with the ridge
+    held by crossed poles."""
+    hx, hy = L / 2 + over, W / 2 + over
+    rx = L / 2 - hip
+    low = eave - over * 0.55
+    A, B = Vector((-hx, -hy, low)), Vector((hx, -hy, low))
+    C, D = Vector((hx, hy, low)), Vector((-hx, hy, low))
+    R, S = Vector((-rx, 0, ridge)), Vector((rx, 0, ridge))
+    for a, b, c, d in ((A, B, S, R), (C, D, R, S), (B, C, S, S), (D, A, R, R)):
+        n = (b - a).cross(d - a).normalized()
+        nu = max(6, int((b - a).length / 0.16))
+        nv = 14
+        for skin in (0, 1):
+            bm = bmesh.new()
+            rows = []
+            for j in range(nv + 1):
+                t = j / nv
+                row = []
+                for i in range(nu + 1):
+                    u = i / nu
+                    q = a.lerp(b, u).lerp(d.lerp(c, u), t)
+                    # Four courses, each lying on the one below, with a ragged lower edge.
+                    step = 0.05 * (1.0 - (t * 4.0) % 1.0)
+                    q = q + n * ((0.06 + step + p.r.uniform(-0.022, 0.022)) if not skin else -0.09)
+                    if j == 0:
+                        q = q + Vector((0, 0, p.r.uniform(-0.07, 0.05)))
+                    row.append(bm.verts.new(q))
+                rows.append(row)
+            uvs = {}
+            for j in range(nv):
+                for i in range(nu):
+                    vs = [rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]]
+                    if (vs[2].co - vs[3].co).length < 1e-4:
+                        vs = vs[:3]
+                    if skin:
+                        vs.reverse()
+                    bm.faces.new(vs)
+            along = (b - a).normalized()
+            up = n.cross(along)
+            M = Matrix((along, up, n)).transposed().to_4x4()
+            bmesh.ops.transform(bm, matrix=M.inverted(), verts=bm.verts[:])
+            k = col if not skin else tuple(v * 0.35 for v in col)
+            p._add(bm, M, k, THATCH, 0.05, True, 1)
+        # The cut edge at the eaves.
+        for i in range(nu):
+            q0, q1 = a.lerp(b, i / nu), a.lerp(b, (i + 1) / nu)
+            p.beam(q0 - n * 0.015, q1 - n * 0.015, 0.15, 0.13, tuple(v * p.r.uniform(0.7, 1.0) for v in col), THATCH, bev=0)
+    p.beam(R + Vector((-0.1, 0, 0.06)), S + Vector((0.1, 0, 0.06)), 0.34, 0.16, col, THATCH, bev=0.04)
+    k = int(2 * rx / 0.55)
+    for i in range(k + 1):
+        x = -rx + 2 * rx * i / max(1, k)
+        for s in (-1, 1):
+            p.log((x + s * 0.03, s * 0.55, ridge - 0.42), (x - s * 0.03, -s * 0.16, ridge + 0.3), 0.032, seg=6)
+
+
+def door(p, x, y, w, h, ajar=0.0, col=OLD):
+    """A boarded door in the wall that faces -Y."""
+    c, s = math.cos(ajar), math.sin(ajar)
+    n = max(3, int(w / 0.17))
+    for i in range(n):
+        t = (i + 0.5) * w / n
+        p.box((x - w / 2 + t * c, y - t * s - 0.02, h / 2 + 0.05), (w / n - 0.012, 0.03, h - 0.06), col, rot=(0, 0, -ajar), vary=0.22)
+    for z in (h * 0.22, h * 0.8):
+        p.box((x - w / 2 + w / 2 * c, y - w / 2 * s - 0.05, z), (w * 0.94, 0.03, 0.1), DARK, rot=(0, 0, -ajar))
+    for sx in (-1, 1):
+        p.box((x + sx * (w / 2 + 0.06), y - 0.03, h / 2 + 0.03), (0.1, 0.1, h + 0.06), DARK)
+    p.box((x, y - 0.03, h + 0.08), (w + 0.24, 0.1, 0.1), DARK)
+    if ajar:
+        p.box((x, y + 0.01, h / 2), (w, 0.02, h), (0.008, 0.007, 0.006), EARTH)
+
+
+def shed():
+    """Khliv: the log byre at the back of the farmyard."""
+    p = Prop(211)
+    L, W, H, r = 4.6, 3.0, 1.95, 0.095
+    n = int(H / (r * 1.86))
+    grey = (0.14, 0.115, 0.09)
+    for j in range(n):
+        z = 0.1 + j * r * 1.86
+        for s in (-1, 1):
+            e = 0.24 + p.r.uniform(-0.05, 0.05)
+            if s < 0 and z < 1.75:
+                p.log((-L / 2 - e, -W / 2, z), (-0.05, -W / 2, z), r, grey, seg=9)
+                p.log((1.05, -W / 2, z), (L / 2 + e, -W / 2, z), r, grey, seg=9)
+            else:
+                p.log((-L / 2 - e, s * W / 2, z), (L / 2 + e, s * W / 2, z), r, grey, seg=9)
+            p.log((s * L / 2, -W / 2 - e, z + r * 0.93), (s * L / 2, W / 2 + e, z + r * 0.93), r, grey, seg=9)
+    door(p, 0.5, -W / 2 - 0.08, 1.0, 1.7, 0.5)
+    p.box((-1.35, -W / 2 - 0.1, 1.3), (0.42, 0.06, 0.3), (0.01, 0.009, 0.008), EARTH)
+    for o in ((-1.35, 1.47, 0.52, 0.05), (-1.35, 1.13, 0.52, 0.05)):
+        p.box((o[0], -W / 2 - 0.12, o[1]), (o[2], 0.05, o[3]), DARK)
+    thatch(p, L, W, H, H + 1.55)
+    # Tools and poles leant against the end wall.
+    for i in range(3):
+        p.log((L / 2 + 0.55 + i * 0.07, -0.7 + i * 0.35, 0), (L / 2 + 0.2, -0.5 + i * 0.3, 1.9), 0.022, seg=6)
+    return p
+
+
+def shed_wattle():
+    """The clay-daubed kind: whitewash gone grey, the clay fallen off at the foot and the wattle showing."""
+    p = Prop(223)
+    L, W, H = 4.4, 2.9, 1.9
+    for s, a, b in ((0, (-L / 2, -W / 2), (L / 2, -W / 2)), (1, (L / 2, -W / 2), (L / 2, W / 2)), (2, (L / 2, W / 2), (-L / 2, W / 2)), (3, (-L / 2, W / 2), (-L / 2, -W / 2))):
+        a, b = Vector((*a, 0)), Vector((*b, 0))
+        u = (b - a).normalized()
+        n = Vector((u.y, -u.x, 0))
+        nu, nv = int((b - a).length / 0.13), 15
+        bm = bmesh.new()
+        g = [[bm.verts.new(a.lerp(b, i / nu) + Vector((0, 0, H * j / nv)) + n * (0.07 + p.r.uniform(-0.012, 0.012))) for i in range(nu + 1)] for j in range(nv + 1)]
+        for j in range(nv):
+            for i in range(nu):
+                hole = j < 5 and math.sin(i * 0.8 + s * 2.1) * 1.7 + p.r.uniform(-0.6, 0.6) > j * 0.7 + 0.5
+                if not hole:
+                    bm.faces.new([g[j][i], g[j][i + 1], g[j + 1][i + 1], g[j + 1][i]])
+        p._add(bm, Matrix(), (0.36, 0.335, 0.285), EARTH, 0.05, True)
+        for i in range(int((b - a).length / 0.42) + 1):
+            q = a + u * i * 0.42
+            p.log(q, q + Vector((0, 0, H)), 0.03, seg=6)
+        for j in range(20):
+            p.log(a + Vector((0, 0, 0.04 + j * 0.055)) + n * 0.025 * (-1) ** j, b + Vector((0, 0, 0.04 + j * 0.055)) + n * 0.025 * (-1) ** j, 0.02, seg=5)
+        for q in (a, b):
+            p.log(q + n * 0.04, q + n * 0.04 + Vector((0, 0, H)), 0.08, seg=8)
+    door(p, 0.7, -W / 2 - 0.1, 0.95, 1.6, 0.0)
+    thatch(p, L, W, H, H + 1.5, col=(0.165, 0.14, 0.1))
+    return p
+
+
+IZBA_OPEN = {"f": [(0.77, 1.1, 0), (-1.02, 0.72, 1)], "r": [(1.94, 0.72, 1), (-1.9, 0.72, 1)],
+             "b": [(-1.04, 0.72, 1)], "l": [(-1.87, 0.72, 1), (1.9, 0.72, 1)]}  # HouseRoom.PLAN knows the same openings
+BRICK = (0.2, 0.075, 0.048)
+
+
+def izba(seed, bark, trim, roof):
+    """A log house, its gable to the street. Openings are at the places the game's rooms expect."""
+    p = Prop(seed)
+    X, Y, H, r = 2.1, 3.0, 2.42, 0.105
+    SILL, HEAD, DOOR = 0.95, 1.78, 1.92
+    n = int((H - 0.1) / (r * 1.8))
+    P = {"f": lambda a, z, o=0.0: Vector((a, -Y - o, z)), "b": lambda a, z, o=0.0: Vector((a, Y + o, z)),
+         "r": lambda a, z, o=0.0: Vector((X + o, -a, z)), "l": lambda a, z, o=0.0: Vector((-X - o, -a, z))}
+    for side, ops in IZBA_OPEN.items():
+        L = X if side in "fb" else Y
+        q = P[side]
+        for j in range(n):
+            z = 0.22 + j * r * 1.8 + (r * 0.9 if side in "rl" else 0.0)
+            at = -L - 0.26 + p.r.uniform(-0.04, 0.04)
+            for a, w, win in sorted(ops):
+                lo, hi = (SILL, HEAD) if win else (0.0, DOOR)
+                if lo - 0.04 < z < hi + 0.04:
+                    p.log(q(at, z), q(a - w / 2, z), r, bark, seg=8)
+                    at = a + w / 2
+            p.log(q(at, z), q(L + 0.26 + p.r.uniform(-0.04, 0.04), z), r, bark, seg=8)
+        for a, w, win in ops:
+            lo, hi = (SILL, HEAD) if win else (0.12, DOOR)
+            flat = side in "fb"
+
+            def part(da, z, wa, hz, o, col, cls=WOOD, th=0.05, vary=0.1):
+                c = q(a + da, z, o)
+                p.box(c, (wa, th, hz) if flat else (th, wa, hz), col, cls, vary=vary)
+            m = (lo + hi) / 2
+            if win:
+                part(0, m, w, hi - lo, 0.0, (0.012, 0.014, 0.017), EARTH)
+                part(0, m, 0.035, hi - lo, 0.05, trim)
+                part(0, hi - (hi - lo) * 0.36, w, 0.035, 0.05, trim)
+                for s in (-1, 1):
+                    part(s * (w / 2 + 0.05), m, 0.12, hi - lo + 0.12, 0.13, trim)
+                    part(s * (w / 2 + 0.29), m, 0.33, hi - lo + 0.04, 0.125, tuple(v * 0.8 for v in trim), th=0.03)
+                    for z in (lo + 0.12, hi - 0.12):
+                        part(s * (w / 2 + 0.29), z, 0.33, 0.05, 0.15, trim, th=0.03)
+                part(0, lo - 0.07, w + 0.34, 0.08, 0.16, trim, th=0.1)
+                part(0, hi + 0.09, w + 0.36, 0.13, 0.15, trim, th=0.08)
+                part(0, hi + 0.18, w + 0.12, 0.08, 0.15, trim, th=0.06)
+                part(0, hi + 0.24, w * 0.45, 0.07, 0.15, trim, th=0.05)
+            else:
+                part(0, m, w, hi - lo, 0.01, DARK)
+                for i in range(6):
+                    part(-w / 2 + (i + 0.5) * w / 6, m, w / 6 - 0.012, hi - lo - 0.04, 0.05, (0.15, 0.1, 0.06), th=0.03, vary=0.22)
+                for z in (lo + 0.35, hi - 0.35):
+                    part(0, z, w * 0.94, 0.09, 0.08, DARK, th=0.03)
+                for s in (-1, 1):
+                    part(s * (w / 2 + 0.06), m, 0.13, hi - lo + 0.1, 0.11, OLD)
+                part(0, hi + 0.07, w + 0.3, 0.13, 0.12, OLD)
+    # The bank of earth behind boards that keeps the floor warm, not across the door.
+    for side in "frbl":
+        L = X if side in "fb" else Y
+        a0, a1 = (-L - 0.2, 0.1) if side == "f" else (-L - 0.2, L + 0.2)
+        c = P[side]((a0 + a1) / 2, 0.17, 0.24)
+        s = (a1 - a0, 0.3, 0.3)
+        p.box(c, s if side in "fb" else (s[1], s[0], s[2]), (0.11, 0.085, 0.06), EARTH, bev=0.03)
+        for z in (0.1, 0.27):
+            c = P[side]((a0 + a1) / 2, z, 0.41)
+            p.box(c, (a1 - a0, 0.03, 0.15) if side in "fb" else (0.03, a1 - a0, 0.15), OLD)
+    # Two plank steps and a small roof on posts over the door.
+    p.box((0.77, -Y - 0.55, 0.1), (1.35, 0.95, 0.1), OLD)
+    p.box((0.77, -Y - 1.15, 0.03), (1.2, 0.32, 0.08), OLD)
+    for s in (-1, 1):
+        p.log((0.77 + s * 0.6, -Y - 0.92, 0.0), (0.77 + s * 0.6, -Y - 0.92, 2.08), 0.045, bark, seg=7)
+    for i in range(7):
+        p.beam((0.77 - 0.78 + i * 0.26, -Y - 0.02, 2.4), (0.77 - 0.78 + i * 0.26, -Y - 1.2, 2.04), 0.25, 0.025, OLD, vary=0.22)
+    ridge = H + 1.85
+    if roof == "thatch":
+        k = len(p.bm.verts)
+        thatch(p, 2 * Y, 2 * X, H + 0.12, ridge + 0.1, over=0.5, hip=1.0)
+        p.bm.verts.ensure_lookup_table()
+        bmesh.ops.rotate(p.bm, verts=p.bm.verts[k:], cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi / 2, 3, "Z"))
+    else:
+        # Boards from ridge to eave, two layers with the joints broken, moss and all.
+        N = 34
+        for s in (-1, 1):
+            for lay in range(2):
+                for i in range(N):
+                    y = -Y - 0.55 + (i + 0.5 + lay * 0.5) * (2 * Y + 1.1) / (N + 0.5)
+                    e = p.r.uniform(-0.05, 0.05)
+                    dz = 0.028 * lay + p.r.uniform(0, 0.012)
+                    p.beam((s * 0.0, y, ridge + dz), (s * (X + 0.52 + e), y, H - 0.42 + dz - e), 0.2, 0.026, (0.15, 0.128, 0.105), vary=0.26, bev=0)
+        for s in (-1, 1):
+            p.beam((s * 0.09, -Y - 0.6, ridge + 0.05), (s * 0.09, Y + 0.6, ridge + 0.05), 0.2, 0.035, DARK, roll=s * 0.7)
+            for e in (-1, 1):
+                p.beam((0, e * (Y + 0.6), ridge + 0.02), (s * (X + 0.56), e * (Y + 0.6), H - 0.43), 0.03, 0.17, trim)
+        # Boarded gables, with the little loft window.
+        for e in (-1, 1):
+            for i in range(20):
+                x = -X - 0.1 + (i + 0.5) * (2 * X + 0.2) / 20
+                h = (ridge - H + 0.1) * (1 - abs(x) / (X + 0.5)) + 0.12
+                p.box((x, e * (Y + 0.06), H - 0.16 + h / 2), (0.205, 0.03, h), OLD, vary=0.24)
+            p.box((0, e * (Y + 0.1), H + 0.72), (0.34, 0.03, 0.42), (0.012, 0.014, 0.017), EARTH)
+            for sx in (-1, 1):
+                p.box((sx * 0.21, e * (Y + 0.12), H + 0.72), (0.09, 0.04, 0.56), trim)
+            for z in (0.49, 0.96):
+                p.box((0, e * (Y + 0.12), H + z), (0.52, 0.04, 0.08), trim)
+    for j in range(9):
+        z = ridge - 0.5 + j * 0.125
+        for a in range(4):
+            o = Matrix.Rotation(a * math.pi / 2, 3, "Z") @ Vector((0.12 if j % 2 else -0.12, -0.2, 0))
+            p.box((0.75 + o.x, 0.7 + o.y, z), (0.26, 0.13, 0.11) if a % 2 == 0 else (0.13, 0.26, 0.11), BRICK, EARTH, vary=0.25, bev=0.008)
+    p.box((0.75, 0.7, ridge + 0.62), (0.6, 0.6, 0.07), (0.15, 0.07, 0.05), EARTH)
+    p.box((0.75, 0.7, ridge + 0.66), (0.24, 0.24, 0.03), (0.01, 0.01, 0.01), EARTH)
+    return p
+
+
+def log_izba_a():
+    return izba(271, (0.15, 0.115, 0.08), (0.42, 0.43, 0.4), "planks")
+
+
+def log_izba_b():
+    return izba(277, (0.115, 0.094, 0.074), (0.12, 0.22, 0.3), "thatch")
+
+
+def log_izba_c():
+    return izba(281, (0.17, 0.115, 0.07), (0.16, 0.25, 0.17), "planks")
+
+
+def kolkhoz_barn():
+    """The collective farm's cattle barn: brick piers, log walls between them, a long shingled roof."""
+    p = Prop(283)
+    X, Y, H, r = 8.3, 4.3, 2.9, 0.11
+    bays = 4
+    white = (0.4, 0.375, 0.33)
+
+    def pier(x, y):
+        for j in range(22):
+            k = 0.52 + (0.03 if j % 2 else 0.0)
+            chip = p.r.random() < 0.07 or j < 4
+            p.box((x, y, 0.07 + j * 0.134), (k, k, 0.128), BRICK if chip else white, EARTH, vary=0.12, bev=0.01)
+    xs = [-X + i * 2 * X / bays for i in range(bays + 1)]
+    for x in xs:
+        for s in (-1, 1):
+            pier(x, s * Y)
+    for s in (-1, 1):
+        pier(s * X, 0)
+    grey = (0.135, 0.11, 0.085)
+    for j in range(14):
+        z = 0.14 + j * r * 1.86
+        for s in (-1, 1):
+            for i in range(bays):
+                a, b = xs[i] + 0.2, xs[i + 1] - 0.2
+                mid = (a + b) / 2
+                gate = s < 0 and i == 1 and z < 2.4
+                win = not gate and 1.7 < z < 2.35 and not (s < 0 and i == 1)
+                if gate:
+                    continue
+                if win:
+                    p.log((a, s * Y, z), (mid - 0.4, s * Y, z), r, grey, seg=8)
+                    p.log((mid + 0.4, s * Y, z), (b, s * Y, z), r, grey, seg=8)
+                else:
+                    p.log((a, s * Y, z), (b, s * Y, z), r, grey, seg=8)
+            for a, b, g in ((-Y + 0.2, -0.2, 0), (0.2, Y - 0.2, 0)):
+                p.log((s * X, a, z), (s * X, b, z), r, grey, seg=8)
+    for s in (-1, 1):
+        for i in range(bays):
+            mid = (xs[i] + xs[i + 1]) / 2
+            if s < 0 and i == 1:
+                for d in (-1, 1):
+                    for k in range(8):
+                        p.box((mid + d * (0.12 + k * 0.23), -Y - 0.1, 1.24), (0.215, 0.035, 2.4), OLD, vary=0.24)
+                    for z in (0.45, 2.05):
+                        p.box((mid + d * 0.93, -Y - 0.14, z), (1.8, 0.035, 0.13), DARK)
+                    p.beam((mid + d * 0.1, -Y - 0.145, 0.45), (mid + d * 1.75, -Y - 0.145, 2.05), 0.035, 0.12, DARK)
+                p.box((mid, -Y - 0.05, 2.55), (4.0, 0.2, 0.16), DARK)
+                continue
+            p.box((mid, s * Y, 2.03), (0.8, 0.05, 0.62), (0.012, 0.014, 0.016), EARTH)
+            for sx in (-1, 0, 1):
+                p.box((mid + sx * 0.42, s * (Y + 0.09), 2.03), (0.07, 0.05, 0.72), OLD)
+            for z in (1.68, 2.38):
+                p.box((mid, s * (Y + 0.09), z), (0.96, 0.06, 0.08), OLD)
+    ridge = H + 2.7
+    rows = 13
+    for s in (-1, 1):
+        a = Vector((0, 0, ridge))
+        b = Vector((0, s * (Y + 0.75), H - 0.38))
+        p.beam((0, b.y / 2, (a.z + b.z) / 2 - 0.12), (0.001, b.y / 2, (a.z + b.z) / 2 - 0.12), 0.01, 0.01, DARK)
+        q = (b - a).normalized()
+        p.box(((0, b.y / 2, (a.z + b.z) / 2 - 0.09)), (2 * X + 1.1, (b - a).length - 0.1, 0.02), DARK, rot=(math.atan2(q.z, q.y), 0, 0), bev=0)
+        for j in range(rows):
+            t0, t1 = j / rows, min(1.02, (j + 1.35) / rows)
+            m = 44
+            for i in range(m):
+                x = -X - 0.65 + (i + 0.5 + (j % 2) * 0.4) * (2 * X + 1.3) / (m + 0.4)
+                q0, q1 = a.lerp(b, t0), a.lerp(b, t1 + p.r.uniform(-0.012, 0.012))
+                p.beam((x, q0.y, q0.z - 0.02), (x, q1.y, q1.z + 0.05), 0.385, 0.022, (0.14, 0.122, 0.102), vary=0.12, bev=0)
+    p.beam((-X - 0.7, 0, ridge + 0.05), (X + 0.7, 0, ridge + 0.05), 0.4, 0.06, DARK)
+    for e in (-1, 1):
+        for i in range(30):
+            y = -Y - 0.15 + (i + 0.5) * (2 * Y + 0.3) / 30
+            h = (ridge - H) * (1 - abs(y) / (Y + 0.35)) + 0.1
+            p.box((e * (X + 0.05), y, H + h / 2 - 0.05), (0.035, 0.27, h), OLD, vary=0.24)
+        p.box((e * (X + 0.09), 0, H + 0.95), (0.04, 1.1, 1.3), DARK)
+    for x in (-4.2, 0.0, 4.2):
+        p.box((x, 0, ridge + 0.3), (0.55, 0.55, 0.6), OLD)
+        p.box((x, 0, ridge + 0.68), (0.85, 0.85, 0.06), DARK)
+    return p
+
+
+def fence_picket():
+    """The fence of the street front: pickets on two rails, no two cut alike."""
+    p = Prop(227)
+    for x in (-1.5, 0.0):
+        p.log((x, 0.06, -0.3), (x + p.r.uniform(-0.02, 0.02), 0.06, 1.16), 0.055, seg=8)
+    for z in (0.32, 0.86):
+        p.beam((-1.5, 0.0, z), (1.5, 0.0, z + p.r.uniform(-0.02, 0.02)), 0.04, 0.075, OLD)
+    n = 19
+    for i in range(n):
+        h = 1.1 + p.r.uniform(-0.05, 0.05)
+        x = -1.5 + (i + 0.5) * 3.0 / n
+        w = p.r.uniform(0.068, 0.088)
+        lean = p.r.uniform(-0.03, 0.03)
+        bm = bmesh.new()
+        pr = [(-w / 2, 0.05), (w / 2, 0.05), (w / 2, h - 0.08), (0, h), (-w / 2, h - 0.08)]
+        f = [bm.verts.new((q[0] + lean * q[1], -0.032, q[1])) for q in pr]
+        k = [bm.verts.new((q[0] + lean * q[1], -0.01, q[1])) for q in pr]
+        bm.faces.new(f)
+        bm.faces.new(k[::-1])
+        for j in range(5):
+            bm.faces.new([f[j], k[j], k[(j + 1) % 5], f[(j + 1) % 5]])
+        p._add(bm, Matrix.Translation((x, 0, 0)), OLD, WOOD, 0.24, False, 2)
+    return p
+
+
+def gate():
+    """One leaf of a yard gate: boards on a frame with a brace, hung on its post at -X."""
+    p = Prop(229)
+    p.log((-1.17, 0, -0.3), (-1.17, 0, 1.75), 0.085, seg=10)
+    for z in (0.28, 1.12):
+        p.beam((-1.1, 0.03, z), (1.12, 0.03, z), 0.045, 0.09, DARK)
+    p.beam((-1.05, 0.035, 0.3), (1.05, 0.035, 1.1), 0.04, 0.085, DARK)
+    n = 13
+    for i in range(n):
+        h = 1.22 + 0.16 * math.sin(math.pi * (i + 0.5) / n) + p.r.uniform(-0.02, 0.02)
+        p.box((-1.08 + (i + 0.5) * 2.2 / n, -0.01, 0.1 + h / 2), (2.2 / n - 0.02, 0.026, h), OLD, vary=0.22)
+    for z in (0.28, 1.12):
+        p.box((-1.0, 0.055, z), (0.36, 0.012, 0.05), IRON, RUST)
+    return p
+
+
+def dung():
+    """The heap behind the byre, with the fork left in it."""
+    p = Prop(233)
+    p.lump((0, 0, 0), (1.25, 1.0, 0.75), (0.095, 0.075, 0.045), THATCH, 3, 0.09)
+    p.lump((0.75, 0.3, 0), (0.8, 0.7, 0.42), (0.12, 0.095, 0.055), THATCH, 3, 0.1)
+    for i in range(46):
+        a, d = p.r.uniform(0, math.tau), p.r.uniform(0.2, 1.15)
+        x, y = math.cos(a) * d * 1.1, math.sin(a) * d * 0.9
+        z = 0.75 * math.sqrt(max(0.0, 1 - (d / 1.2) ** 2))
+        q = p.r.uniform(0, math.pi)
+        p.rod((x, y, z), (x + math.cos(q) * 0.3, y + math.sin(q) * 0.3, max(0.02, z - 0.05 + p.r.uniform(-0.05, 0.06))), 0.009, STRAW, THATCH, seg=4, caps=False)
+    p.rod((0.2, -0.2, 0.55), (0.55, -0.85, 1.75), 0.019, OLD, WOOD, seg=7)
+    return p
+
+
+def yard_well():
+    """Log crib, windlass and a little boarded roof."""
+    p = Prop(239)
+    k = 0.52
+    for j in range(5):
+        z = 0.09 + j * 0.165
+        for s in (-1, 1):
+            p.log((-k - 0.17, s * k, z), (k + 0.17, s * k, z), 0.088, (0.13, 0.105, 0.08), seg=9)
+            p.log((s * k, -k - 0.17, z + 0.082), (s * k, k + 0.17, z + 0.082), 0.088, (0.13, 0.105, 0.08), seg=9)
+    p.box((0, 0, 0.45), (0.96, 0.96, 0.02), (0.006, 0.006, 0.007), EARTH)
+    for s in (-1, 1):
+        p.log((s * 0.72, 0, 0), (s * 0.72, 0, 1.95), 0.06, seg=9)
+    p.log((-0.85, 0, 1.3), (0.8, 0, 1.3), 0.085, seg=12)
+    for i in range(6):
+        p.rod((-0.16 + i * 0.03, 0, 1.205), (-0.145 + i * 0.03, 0, 1.395), 0.1, (0.05, 0.045, 0.04), RUST, seg=10, caps=False)
+    p.rod((0.8, 0, 1.3), (0.95, 0, 1.3), 0.014, IRON, RUST)
+    p.rod((0.95, 0, 1.3), (0.95, 0.05, 1.02), 0.014, IRON, RUST)
+    p.rod((0.95, 0.05, 1.02), (1.15, 0.05, 1.02), 0.018, OLD, WOOD)
+    p.rod((-0.05, -0.09, 1.3), (-0.05, -0.09, 1.02), 0.006, IRON, RUST)
+    p.lathe([(0.0, 0.0), (0.1, 0.0), (0.135, 0.24), (0.125, 0.24), (0.09, 0.02)], Matrix.Translation((-0.05, -0.09, 0.74)), (0.11, 0.11, 0.11), RUST, 14)
+    for s in (-1, 1):
+        for i in range(8):
+            x = -0.95 + (i + 0.5) * 1.9 / 8
+            p.beam((x, 0, 2.18 + p.r.uniform(0, 0.015)), (x, s * 0.72, 1.74), 0.225, 0.022, OLD, vary=0.22)
+    p.beam((-0.95, 0, 2.2), (0.95, 0, 2.2), 0.12, 0.035, DARK)
+    return p
+
+
+def chopping_block():
+    p = Prop(241)
+    p.log((0, 0, -0.02), (0, 0, 0.5), 0.27, seg=16)
+    p.rod((0.02, 0.0, 0.62), (-0.5, -0.12, 0.98), 0.018, (0.24, 0.17, 0.1), WOOD, seg=8)
+    p.box((0.05, 0.01, 0.55), (0.05, 0.035, 0.17), IRON, RUST, rot=(0, 0.6, 0.2))
+    for i in range(17):
+        a, d = p.r.uniform(0, math.tau), p.r.uniform(0.42, 1.05)
+        x, y, q = math.cos(a) * d, math.sin(a) * d, p.r.uniform(0, math.pi)
+        z = 0.06 + (0.1 if i % 5 == 0 else 0)
+        p.beam((x - math.cos(q) * 0.2, y - math.sin(q) * 0.2, z), (x + math.cos(q) * 0.2, y + math.sin(q) * 0.2, z + p.r.uniform(-0.02, 0.03)), 0.1, 0.085, PINE if i % 3 else (0.13, 0.09, 0.06), roll=p.r.uniform(0, 1.5), bev=0.012)
+    return p
+
+
+def grindstone():
+    p = Prop(251)
+    for s in (-1, 1):
+        p.beam((-0.55, s * 0.17, 0.72), (0.55, s * 0.17, 0.72), 0.07, 0.09, OLD)
+        for x in (-0.45, 0.45):
+            p.beam((x, s * 0.17, 0.72), (x * 1.25, s * 0.27, 0), 0.07, 0.07, OLD)
+    p.lathe([(0.0, -0.06), (0.36, -0.06), (0.37, 0.0), (0.36, 0.06), (0.0, 0.06)], Matrix.Translation((0, 0, 0.8)) @ Matrix.Rotation(math.pi / 2, 4, "X"), (0.24, 0.225, 0.2), EARTH, 26)
+    p.rod((0, -0.36, 0.8), (0, 0.3, 0.8), 0.016, IRON, RUST)
+    p.rod((0, -0.36, 0.8), (0.1, -0.36, 1.0), 0.014, IRON, RUST)
+    p.rod((0.1, -0.36, 1.0), (0.1, -0.5, 1.0), 0.02, OLD, WOOD)
+    return p
+
+
+def notice_board():
+    """The board of the village soviet, still papered with the orders of June."""
+    p = Prop(257)
+    for s in (-1, 1):
+        p.log((s * 0.78, 0, -0.2), (s * 0.78, 0, 2.0), 0.055, seg=9)
+    for i in range(6):
+        p.box((0, -0.05, 0.92 + i * 0.165), (1.72, 0.03, 0.158), OLD, vary=0.18)
+    p.box((0, -0.12, 2.0), (1.95, 0.34, 0.03), DARK, rot=(0.25, 0, 0))
+    for x, z, w, h, a in ((-0.5, 1.45, 0.36, 0.5, 0.03), (-0.05, 1.5, 0.42, 0.56, -0.04), (0.47, 1.38, 0.34, 0.44, 0.06), (0.5, 1.72, 0.3, 0.2, -0.02), (-0.45, 1.08, 0.26, 0.2, 0.1)):
+        p.box((x, -0.071, z), (w, 0.004, h), (0.44, 0.4, 0.31) if w < 0.4 else (0.36, 0.1, 0.07), CLOTH, rot=(0, a, 0), bev=0, vary=0.08)
+        for k in range(5):
+            if w < 0.4 and h > 0.3:
+                p.box((x, -0.0745, z + h * (0.3 - k * 0.14)), (w * 0.7, 0.002, 0.018), (0.1, 0.09, 0.08), CLOTH, rot=(0, a, 0), bev=0)
+    return p
+
+
+def harrow():
+    """Spike harrow, as pulled behind a horse or the tractor."""
+    p = Prop(263)
+    for i in range(5):
+        x = -0.7 + i * 0.35
+        pts = [(x + (0.09 if j % 2 else -0.09), -0.75 + j * 0.3, 0.2) for j in range(6)]
+        for a, b in zip(pts, pts[1:]):
+            p.beam(a, b, 0.04, 0.022, RUSTY, RUST, bev=0.003)
+        for q in pts:
+            p.rod((q[0], q[1], 0.24), (q[0], q[1], 0.0), 0.014, IRON, RUST, 0.004, seg=5)
+    for y in (-0.6, 0.0, 0.6):
+        p.beam((-0.84, y, 0.225), (0.84, y, 0.225), 0.05, 0.02, RUSTY, RUST, bev=0.003)
+    p.beam((-0.85, -0.95, 0.2), (0.85, -0.95, 0.2), 0.07, 0.07, OLD)
+    for s in (-1, 1):
+        p.rod((s * 0.6, -0.95, 0.2), (s * 0.55, -0.72, 0.2), 0.01, IRON, RUST, seg=5)
+    return p
+
+
 # ------------------------------------------------------------------ road and rail side
 
 def pole(p, h=6.6, lean=0.0, broken=False):
@@ -766,7 +1266,7 @@ def fence_wattle():
                 for q in range(4):
                     bm.faces.new([ring0[q], ring0[(q + 1) % 4], ring[(q + 1) % 4], ring[q]])
             ring0 = ring
-        p._add(bm, Matrix(), [(0.15, 0.105, 0.065), (0.19, 0.145, 0.1), (0.11, 0.08, 0.055)][j % 3], WOOD, 0.2, True)
+        p._add(bm, Matrix(), [(0.15, 0.105, 0.065), (0.19, 0.145, 0.1), (0.11, 0.08, 0.055)][j % 3], WOOD, 0.2, True, 0)
     return p
 
 
@@ -871,7 +1371,7 @@ def burnt_house():
     return p
 
 
-ALL = [burnt_house, fence_plank_a, fence_plank_b, fence_wattle, fence_pole, stone_wall, wire, wreck_t26, wreck_bt7, wreck_pz38t, ammo_crates_su, ammo_crates_de, ammo_open, crate_single, crate_stack, drums, jerrycans, hedgehog, revetment,
+ALL = [log_izba_a, log_izba_b, log_izba_c, kolkhoz_barn, barrel_one, shed, shed_wattle, fence_picket, gate, dung, yard_well, chopping_block, grindstone, notice_board, harrow, burnt_house, fence_plank_a, fence_plank_b, fence_wattle, fence_pole, stone_wall, wire, wreck_t26, wreck_bt7, wreck_pz38t, ammo_crates_su, ammo_crates_de, ammo_open, crate_single, crate_stack, drums, jerrycans, hedgehog, revetment,
        duckboard, trench_ladder, firewood, yard_barrels, trough, bench, beehives, outhouse, cellar, crosses,
        telegraph_pole, telegraph_broken, brick_rubble, burnt_beams, fallen_log, tent, truck_wreck]
 
@@ -889,6 +1389,7 @@ def finish(p, name, out):
     # Shade baked into the vertices: what is tucked away or near the ground is darker.
     me.color_attributes.new("AO", "FLOAT_COLOR", "CORNER")
     me.color_attributes.active_color = me.color_attributes["AO"]
+    me.uv_layers.active = me.uv_layers["UVMap"]
     pl = bpy.data.meshes.new("ground")
     s = 8.0
     pl.from_pydata([(-s, -s, -0.01), (s, -s, -0.01), (s, s, -0.01), (-s, s, -0.01)], [], [(0, 1, 2, 3)])
@@ -926,11 +1427,13 @@ def finish(p, name, out):
     n.layer_name = "Col"
     nt.links.new(n.outputs["Color"], nt.nodes["Principled BSDF"].inputs["Base Color"])
     me.calc_loop_triangles()
-    if len(me.loop_triangles) > 15000:
+    most = 7500 if name.startswith("shed") else 11000 if name.startswith("log_") else 22000 if name == "kolkhoz_barn" else 15000  # there is one of the first two in every farmyard
+    if len(me.loop_triangles) > most:
         md = ob.modifiers.new("d", "DECIMATE")
-        md.ratio = 15000 / len(me.loop_triangles)
+        md.ratio = most / len(me.loop_triangles)
+        md.delimit = {"UV"}
     bpy.ops.export_scene.gltf(filepath=os.path.join(out, name + ".glb"), export_format="GLB", use_selection=True,
-                              export_apply=True, export_yup=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False)
+                              export_apply=True, export_yup=True, export_texcoords=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False)
     d = ob.dimensions
     print("PROP %s %d tris  %.2f x %.2f x %.2f" % (name, len(me.loop_triangles), d.x, d.y, d.z))
 

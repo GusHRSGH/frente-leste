@@ -2,6 +2,14 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## A countryside instead of a test field
+
+- Eastern Sector 1941 is laid out by new rules. A town, a village and two hamlets stand along their streets, each house on a fenced plot with a yard, a shed and long garden beds that reach the fields. A church, a square with a well and a collective farm have their own places.
+- Roads lead from place to place and meet the bridge straight. Fields, pasture and hedges fit between roads, river and villages. Every battle is still a new place; each layout is scored and weak ones are thrown away.
+- The trenches are gone. The front of 1941 went through in days, so it left rifle pits at the crossings, sandbag nests, a barricade where the street begins, bomb craters round the bridge and shot-up columns on the open road. The rifle pits can be used from the start.
+- New log houses (three kinds), cattle barn, sheds, picket fences, gates, wells, dung heaps, chopping blocks, grindstones, notice boards and harrows. All wooden props have real grain now. Potatoes, cabbages and sunflowers grow in the gardens.
+- Houses have boarded floors and walls inside. Craters and tracks on the ground are twice as sharp.
+
 ## One battlefield
 
 - Eastern Sector 1941 is now the only battle map. The hill village, river valley, Ukrainian village, Belarusian forest, river crossing, small town, operational region and Soviet city entries are gone, with the code only they used.

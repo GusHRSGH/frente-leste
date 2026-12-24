@@ -72,6 +72,7 @@ func build(parent: Node3D, terrain, weather_preset: int, fx, structures = null) 
 	else:
 		_grass(root, terrain, windy, wet, weather_preset)
 	_verges(root, terrain)
+	_gardens(root, terrain)
 	_stones(root, terrain)
 	_shrubs(root, terrain, windy, wet)
 	_pbr_flora(root, terrain)
@@ -314,9 +315,8 @@ func _verges(root: Node3D, terrain) -> void:
 	if terrain.road_net != null:
 		for sg in terrain.road_net.segments:
 			lines.append([sg["a"], sg["b"], float(sg["w"]) * 0.5 + 0.9])
-	for pc in terrain.layout.get("parcels", []):
-		for f in pc.get("fences", []):
-			lines.append([f[0], f[1], 0.8])
+	for f in terrain.layout.get("hedges", []):
+		lines.append([f[0], f[1], 0.8])
 	if not terrain.layout.has("parcels") and not terrain.layout.get("flat_sandbox", false):
 		for r: Rect2 in terrain.FIELDS:
 			var q := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
@@ -345,6 +345,8 @@ func _verges(root: Node3D, terrain) -> void:
 					continue
 				if terrain.on_deck(p.x, p.y) or (hyd != null and hyd.is_water(p, 0.5)):
 					continue
+				if terrain.plan_map != null and terrain.plan_map.worn_at(p.x, p.y) > 0.3:
+					continue
 				var k := 0 if noise.get_noise_2d(p.x * 0.7 + 90.0, p.y * 0.7) > 0.0 else 1
 				var s := _rng.randf_range(0.65, 1.1) * (0.85 + maxf(v, 0.0) * 0.8)
 				xf[k].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, terrain.height_at(p.x, p.y) - 0.04, p.y)))
@@ -368,6 +370,57 @@ func _verges(root: Node3D, terrain) -> void:
 		m.roughness = 0.95
 		m.metallic_specular = 0.1
 		_multimesh_chunked(root, mesh, m, xf[k], cols[k], false, 130.0, 64.0)
+
+
+## What grows in the beds behind the houses: rows of potatoes, cabbages, a strip of sunflowers.
+func _gardens(root: Node3D, terrain) -> void:
+	var quality := clampi(int(Settings.video.get("quality", 1)), 0, 2)
+	var kinds := {"potato": [0.62, 0.7, 0.52, 0.5], "cabbage": [0.62, 0.7, 0.46, 0.3], "sunflower": [0.8, 0.8, 0.62, 1.32]}  # step, row, half width, height
+	var xf := {"potato": [], "cabbage": [], "sunflower": []}
+	var cols := {"potato": [], "cabbage": [], "sunflower": []}
+	for q in terrain.layout.get("plots", []):
+		if not q.has("beds"):
+			continue
+		var path: float = float(q["gate"]) * 0.25
+		for b in q["beds"]:
+			var kind: String = {"tall": "sunflower", "bare": ""}.get(b["crop"], b["crop"])
+			if kind == "":
+				continue
+			var k: Array = kinds[kind]
+			var step: float = k[0] * [1.7, 1.15, 1.0][quality]
+			var y: float = b["y0"] + 0.45
+			while y < float(b["y1"]) - 0.3:
+				var x: float = b["x0"] + 0.4
+				while x < float(b["x1"]) - 0.3:
+					var at := x + _rng.randf_range(-0.09, 0.09)
+					x += step
+					if absf(at - path) < 0.85 or _rng.randf() < 0.05:
+						continue
+					var p := SettlementGen.on(q, at, y + _rng.randf_range(-0.06, 0.06))
+					var s := _rng.randf_range(0.75, 1.15)
+					xf[kind].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, terrain.height_at(p.x, p.y) - 0.03, p.y)))
+					cols[kind].append(Color(1, 1, 1) * _rng.randf_range(0.78, 1.1))
+				y += k[1]
+	for kind in kinds:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for j in range(2 if kind == "sunflower" else 3):
+			var a := j * PI / (2.0 if kind == "sunflower" else 3.0)
+			var d := Vector3(cos(a), 0, sin(a)) * float(kinds[kind][2])
+			var lean := Vector3(-d.z, 0, d.x) * (0.0 if kind == "sunflower" else (0.5 if j % 2 == 0 else -0.5))
+			# Both faces, both lit from above.
+			for v in [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1], [1, 1], [1, 0], [-1, 0], [-1, 1], [1, 1], [-1, 0]]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(v[0] * 0.5 + 0.5, 1.0 - v[1]))
+				st.add_vertex(d * v[0] + lean * v[1] + Vector3(0, float(kinds[kind][3]) * v[1], 0))
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load("res://assets/textures/foliage/card_%s.png" % kind)
+		m.vertex_color_use_as_albedo = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.35
+		m.roughness = 0.95
+		m.metallic_specular = 0.1
+		_multimesh_chunked(root, st.commit(), m, xf[kind], cols[kind], false, 150.0, 48.0)
 
 
 func _stones(root: Node3D, terrain) -> void:

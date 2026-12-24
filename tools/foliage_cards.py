@@ -123,7 +123,7 @@ def reeds(name, seed, head):
 
 
 def finish(im, name):
-    if name not in ("card_reeds", "card_grass", "card_wheat", "card_hay", "card_weeds_white", "card_weeds_mixed"):
+    if name not in ("card_reeds", "card_grass", "card_wheat", "card_hay", "card_weeds_white", "card_weeds_mixed", "card_sunflower", "card_potato", "card_cabbage"):
         im = im.crop(im.getchannel("A").getbbox()).resize((N * SS - 24, N * SS - 24), Image.LANCZOS)
         full = Image.new("RGBA", (N * SS, N * SS), (150, 150, 135, 0))
         full.paste(im, (12, 12))
@@ -259,6 +259,52 @@ def weeds(name, seed, flowers):
     finish(im, name)
 
 
+
+def bed_plant(name, seed, kind):
+    """One plant of a kitchen garden, in its own colours: potato, cabbage or sunflower."""
+    r = random.Random(seed)
+    S = N * SS
+    im = Image.new("RGBA", (S, S), (70, 88, 40, 0))
+    d = ImageDraw.Draw(im)
+    if kind == "sunflower":
+        for i in range(3):
+            x = S * (0.26 + i * 0.24) + r.uniform(-40, 40)
+            top = S * r.uniform(0.12, 0.26)
+            d.line([(x, S), (x + 18, top)], fill=(92, 104, 48, 255), width=24)
+            for k in range(7):
+                y = S - (S - top) * (0.16 + k * 0.11)
+                a = -0.25 + r.uniform(-0.3, 0.2)
+                leaf(d, x, y, a if k % 2 else math.pi - a, 300 * (1.1 - k * 0.07), 92, r.uniform(84, 122), (0.76, 1.0, 0.42))
+            for q in range(26):
+                leaf(d, x + 20, top, q / 26 * math.tau, 128, 24, r.uniform(200, 232), (1.0, 0.76, 0.12))
+            d.ellipse([x - 42, top - 62, x + 82, top + 62], fill=(66, 42, 24, 255))
+    else:
+        big = kind == "cabbage"
+        for layer in range(4):
+            for i in range(12 if big else 26):
+                a = -math.pi / 2 + r.uniform(-1.45, 1.45)
+                L = S * r.uniform(0.3, 0.47) * (1.0 - layer * (0.17 if big else 0.08))
+                x, y = S * 0.5 + r.uniform(-60, 60), S * 0.97
+                g = r.uniform(74, 100) + layer * 17
+                if big:
+                    for w, k in ((230, 0.8), (190, 1.0)):
+                        leaf(d, x, y, a, L * (1.0 if w == 230 else 0.94), w, g * k, (0.78, 1.0, 0.66))
+                    d.line([(x, y), (x + math.cos(a) * L * 0.8, y + math.sin(a) * L * 0.8)], fill=(150, 168, 118, 255), width=12)
+                else:
+                    ex, ey = x + math.cos(a) * L, y + math.sin(a) * L * 1.35
+                    d.line([(x, y), (ex, ey)], fill=(84, 100, 46, 255), width=13)
+                    for k in range(7):
+                        t = 0.35 + k * 0.1
+                        leaf(d, x + (ex - x) * t, y + (ey - y) * t, a + (1.0 if k % 2 else -1.0) * 0.95, 185, 62, g + r.uniform(-10, 14), (0.72, 1.0, 0.44))
+                    leaf(d, ex, ey, a, 170, 60, g + 14, (0.72, 1.0, 0.44))
+            if kind == "potato" and layer == 3:
+                for i in range(7):
+                    x, y = S * r.uniform(0.25, 0.75), S * r.uniform(0.2, 0.45)
+                    for q in range(5):
+                        leaf(d, x, y, q / 5 * math.tau, 38, 18, 225, (1.0, 0.96, 1.0))
+    finish(im, name)
+
+
 wheat("card_wheat", 7)
 hay("card_hay", 8)
 weeds("card_weeds_white", 9, [((226, 226, 206), 7, 62, True)])
@@ -270,3 +316,6 @@ card("card_willow", 3, 40, 4, 9, 60, droop=0.9)
 needles("card_needles", 4)
 pine("card_pine", 11)
 reeds("card_reeds", 5, True)
+bed_plant("card_potato", 12, "potato")
+bed_plant("card_cabbage", 13, "cabbage")
+bed_plant("card_sunflower", 14, "sunflower")

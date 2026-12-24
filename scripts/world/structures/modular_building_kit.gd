@@ -19,8 +19,10 @@ const PROP_GLBS := {
 const TRELLIS_BUILDINGS := {
 	"khata_01": "res://assets/models/buildings/khata_01.glb",
 	"khata_02": "res://assets/models/buildings/khata_02.glb",
-	"log_cabin_01": "res://assets/models/buildings/log_cabin_01.glb",
-	"kolkhoz_barn_01": "res://assets/models/buildings/kolkhoz_barn_01.glb",
+	"log_izba_a": PropField.WW2 + "log_izba_a.glb",
+	"log_izba_b": PropField.WW2 + "log_izba_b.glb",
+	"log_izba_c": PropField.WW2 + "log_izba_c.glb",
+	"kolkhoz_barn": PropField.WW2 + "kolkhoz_barn.glb",
 	"church_01": "res://assets/models/buildings/church_01.glb",
 }
 
@@ -65,14 +67,14 @@ static func build_entry(parent: Node3D, entry: Dictionary, terrain, rng: RandomN
 		root.queue_free()
 		return
 
-	# The realistic models made with TRELLIS 2, when the file is there.
+	# The models: khatas and church made with TRELLIS 2, log houses and barn in Blender (ww2_props.py).
 	var t_key := ""
-	if btype == "church" or btype == "modular_civic":
+	if btype in ["modular_church", "modular_civic"]:
 		t_key = "church_01"
 	elif btype == "modular_barn" or btype == "modular_shed":
-		t_key = "kolkhoz_barn_01"
+		t_key = "kolkhoz_barn"
 	elif style == "log" or style == "timber":
-		t_key = "log_cabin_01"
+		t_key = ["log_izba_a", "log_izba_b", "log_izba_c"][rng.randi() % 3]
 	else:
 		t_key = "khata_01" if rng.randf() < 0.55 else "khata_02"
 	var t_ps := _load_trellis_building(t_key)
@@ -253,6 +255,9 @@ static func _place_model(root: Node3D, ps: PackedScene, key: String, btype: Stri
 	# The outline of the model takes in the eaves and the ground at its feet.
 	var hx := size.x * 0.44
 	var hz := size.z * 0.42
+	if key == "kolkhoz_barn":
+		hx = size.x * 0.5 - 0.6
+		hz = size.z * 0.5 - 0.7
 	entry["half"] = Vector2(hx, hz) * root.scale.x
 	var body := StaticBody3D.new()
 	body.collision_layer = 1

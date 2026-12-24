@@ -2,29 +2,26 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dt3w7141aa3sl"
-path="res://.godot/imported/log_cabin_01_log_cabin_01_col.jpg-d93a3260b461cfe2d29060bb03811b56.ctex"
+uid="uid://bov1ua4foxlkh"
+path="res://.godot/imported/card_potato.png-b7658c1a5adb63180869ee2c093c454f.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "14b01a23473a6a5a48778d0aa26daa27"
 }
 
 [deps]
 
-source_file="res://assets/models/buildings/log_cabin_01_log_cabin_01_col.jpg"
-dest_files=["res://.godot/imported/log_cabin_01_log_cabin_01_col.jpg-d93a3260b461cfe2d29060bb03811b56.ctex"]
+source_file="res://assets/textures/foliage/card_potato.png"
+dest_files=["res://.godot/imported/card_potato.png-b7658c1a5adb63180869ee2c093c454f.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

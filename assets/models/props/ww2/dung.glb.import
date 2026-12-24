@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b0da0iu1of2tk"
-path="res://.godot/imported/kolkhoz_barn_01.glb-7f522bd011bf6a72f3e0fd8709c0a56d.scn"
+uid="uid://bu4bnn7r2pp2w"
+path="res://.godot/imported/dung.glb-005f0be20e219cc475470ad094c91939.scn"
 
 [deps]
 
-source_file="res://assets/models/buildings/kolkhoz_barn_01.glb"
-dest_files=["res://.godot/imported/kolkhoz_barn_01.glb-7f522bd011bf6a72f3e0fd8709c0a56d.scn"]
+source_file="res://assets/models/props/ww2/dung.glb"
+dest_files=["res://.godot/imported/dung.glb-005f0be20e219cc475470ad094c91939.scn"]
 
 [params]
 

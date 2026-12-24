@@ -14,7 +14,13 @@ const PLAN := {
 	"khata_02": {"walls": Vector2(3.15, 1.85), "stove": 0.45,
 		"doors": [["f", 0.48, 0.85]],
 		"windows": [["f", -2.17], ["f", -1.08], ["r", 0.86], ["r", -1.0], ["b", 2.0], ["b", -1.05], ["l", -1.02], ["l", 0.75]]},
-	"log_cabin_01": {"walls": Vector2(2.1, 3.0), "stove": 0.95,
+	"log_izba_a": {"walls": Vector2(2.1, 3.0), "stove": 0.95,
+		"doors": [["f", 0.77, 1.1]],
+		"windows": [["f", -1.02], ["r", 1.94], ["r", -1.9], ["b", -1.04], ["l", -1.87], ["l", 1.9]]},
+	"log_izba_b": {"walls": Vector2(2.1, 3.0), "stove": 0.95,
+		"doors": [["f", 0.77, 1.1]],
+		"windows": [["f", -1.02], ["r", 1.94], ["r", -1.9], ["b", -1.04], ["l", -1.87], ["l", 1.9]]},
+	"log_izba_c": {"walls": Vector2(2.1, 3.0), "stove": 0.95,
 		"doors": [["f", 0.77, 1.1]],
 		"windows": [["f", -1.02], ["r", 1.94], ["r", -1.9], ["b", -1.04], ["l", -1.87], ["l", 1.9]]},
 }
@@ -25,6 +31,8 @@ const TOP := 1.9
 const THICK := 0.2
 const GAP := 0.85   # width of a window for bullets and eyes
 const CUT := 1.0    # where the model is cut off while men are inside
+
+const PLANKS := "res://assets/textures/architecture/wood_planks_hq_albedo.jpg"
 
 const CUT_SHADER := """
 shader_type spatial;
@@ -42,6 +50,7 @@ void fragment() {
 }
 """
 static var _shader: Shader = null
+static var _prop_shader: Shader = null
 
 
 ## Outward direction of a side, and where a point on it lies, in the house's own axes.
@@ -83,6 +92,11 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_color = Color(0.33, 0.25, 0.17) if log_house else Color(0.62, 0.59, 0.52)
 	wall_mat.roughness = 0.95
+	if log_house and ResourceLoader.exists(PLANKS):
+		wall_mat.albedo_texture = load(PLANKS)
+		wall_mat.albedo_color = Color(1.5, 1.3, 1.08)
+		wall_mat.uv1_triplanar = true
+		wall_mat.uv1_scale = Vector3(0.8, 0.8, 0.8)
 
 	for side in ["f", "b", "r", "l"]:
 		var o := _out(side)
@@ -167,10 +181,18 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 	if _shader == null:
 		_shader = Shader.new()
 		_shader.code = CUT_SHADER
-	var src := mi.mesh.surface_get_material(0) as BaseMaterial3D
+	var own := mi.mesh.surface_get_material(0)
+	var src := own as BaseMaterial3D
 	b.cut_mat = ShaderMaterial.new()
 	b.cut_mat.shader = _shader
-	if src != null:
+	if own is ShaderMaterial:
+		# The houses that share the props' material: the same shader with the cut added to it.
+		b.cut_mat = own.duplicate()
+		if _prop_shader == null:
+			_prop_shader = Shader.new()
+			_prop_shader.code = (own as ShaderMaterial).shader.code.replace("void fragment() {", "uniform float cut_y = 0.0;\nvoid fragment() {\n	if ((MODEL_MATRIX * vec4(lpos, 1.0)).y > cut_y) { discard; }")
+		b.cut_mat.shader = _prop_shader
+	elif src != null:
 		b.cut_mat.set_shader_parameter("tex", src.albedo_texture)
 		b.cut_mat.set_shader_parameter("tint", src.albedo_color)
 	b.cut_mat.set_shader_parameter("cut_y", gy + CUT)
@@ -182,6 +204,7 @@ static func _wall(body: Node3D, inner: Node3D, mat: Material, o: Vector2, along:
 	_box(body, null, mat, Vector3(s.x, y1 - y0, s.y), Vector3(m.x, (y0 + y1) * 0.5, m.y))
 	if inner != null:
 		var top := minf(y1, CUT - 0.01)
+		m -= o * 0.12  # behind the outer face of the model
 		_box(null, inner, mat, Vector3(s.x, top - y0, s.y), Vector3(m.x, (y0 + top) * 0.5, m.y))
 
 
@@ -203,7 +226,7 @@ static func _box(body: Node3D, inner: Node3D, mat: Material, size: Vector3, pos:
 		inner.add_child(mi)
 
 
-## Trodden clay or boards, laid over the ground as it is.
+## Floor boards, laid over the ground as it is.
 static func _floor(b: Building, terrain, half: Vector2, th: float, c: Vector2, boards: bool) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -225,9 +248,8 @@ static func _floor(b: Building, terrain, half: Vector2, th: float, c: Vector2, b
 	m.albedo_color = Color(0.42, 0.33, 0.24) if boards else Color(0.45, 0.36, 0.27)
 	m.roughness = 0.97
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var tp := "res://assets/textures/world/peat_bog_01.jpg"
-	if not boards and ResourceLoader.exists(tp):
-		m.albedo_texture = load(tp)
-		m.albedo_color = Color(0.9, 0.8, 0.68)
+	if ResourceLoader.exists(PLANKS):
+		m.albedo_texture = load(PLANKS)
+		m.albedo_color = Color(1.25, 1.12, 0.95) if boards else Color(1.5, 1.4, 1.25)
 	mi.material_override = m
 	b.add_child(mi)

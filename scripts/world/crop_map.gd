@@ -109,6 +109,8 @@ func _paint_fields(terrain) -> void:
 			for ix in range(x0, x1 + 1):
 				var i := iz * n + ix
 				var on: bool = terrain.zone_at(ix * step - _half, iz * step - _half) == "field"
+				if on and terrain.layout.has("plots") and terrain.parcel_at(ix * step - _half, iz * step - _half)["rect"] != r:
+					continue  # a neighbour's corn, sown in his direction
 				if px[i * 4] > 0:
 					continue
 				px[i * 4] = 255 if on and (terrain._blend_uv[i] as Vector2).x < 0.2 and (terrain._blend_uv[i] as Vector2).y < 0.3 else 0

@@ -1,185 +1,178 @@
 class_name ParcelGen
 extends RefCounted
-## Irregular Eastern European agricultural parcel generator (ZERO global square grid!).
-## Uses rotated recursive BSP with organic vertex jitter to build trapezoidal/polygonal
-## fields aligned to local terrain & regional axes, then classifies crops, pastures,
-## orchards, vegetable plots and muddy fallow plots based on distance to settlements,
-## roads, hydrology and soil wetness.
+## The open land: the big fields of the collective farm. The country is cut into blocks along bent
+## lines, and whatever is already there is cut out of them, so a field ends at the verge of the road,
+## at the back fences of the village, at the edge of the wood and at the meadows by the river, as it
+## does in the country, and nothing lies across anything else.
 
-var parcels: Array = []   # [{poly: PackedVector2Array, rect: Rect2, center: Vector2, angle: float, kind: String, soil: String, fences: Array}]
+var parcels: Array = []   # {poly, rect, center, angle, kind, area}
+var hedges: Array = []    # [[a, b, kind], ...] rows between the fields: "bush", "poplar", "birch"
+
+var _r: RandomNumberGenerator
+var _bend := FastNoiseLite.new()
+var _turn := 0.0
+var _lines: Array = []
 
 
-func generate(
-	field: WorldTerrainField,
-	hydro: HydrologyGen,
-	rnet: RoadNetwork,
-	settlements: Array,
-	zmap: ZoneMap,
-	rng: RandomNumberGenerator
-) -> void:
+func generate(field: WorldTerrainField, hydro: HydrologyGen, rnet: RoadNetwork, set_gen: SettlementGen, woods: Array, rng: RandomNumberGenerator) -> void:
+	_r = rng
 	parcels.clear()
-	var H := field.half_size
+	hedges.clear()
+	_lines.clear()
+	_bend.seed = rng.randi()
+	_bend.frequency = 0.0032
+	_turn = rng.randf_range(-0.22, 0.22)
+	var S := field.half_size - 12.0
+	var blocks: Array = []
+	_split(Rect2(-S * 1.25, -S * 1.25, S * 2.5, S * 2.5), 0, blocks)
 
-	# 100% CONTIGUOUS Defilade full-board agricultural partition (ZERO bare dry empty gaps!)
-	# Divides the entire playable board into 4 tightly abutted regional blocks with subtle organic axis.
-	var span := H - 24.0
-	var base_ang := rng.randf_range(-0.16, 0.16)
-	var zone_seeds := [
-		{"center": Vector2(-span * 0.5, -span * 0.5), "size": Vector2(span, span), "angle": base_ang},
-		{"center": Vector2(span * 0.5, -span * 0.5), "size": Vector2(span, span), "angle": base_ang + rng.randf_range(-0.08, 0.08)},
-		{"center": Vector2(-span * 0.5, span * 0.5), "size": Vector2(span, span), "angle": base_ang + rng.randf_range(-0.08, 0.08)},
-		{"center": Vector2(span * 0.5, span * 0.5), "size": Vector2(span, span), "angle": base_ang},
-	]
+	# What the fields have to make room for.
+	var cut: Array = []
+	for rd in rnet.lines:
+		cut.append_array(Geometry2D.offset_polyline(rd["pts"], float(rd["w"]) * 0.5 + (3.6 if int(rd["level"]) < RoadNetwork.Level.PATH else 1.6), Geometry2D.JOIN_ROUND, Geometry2D.END_ROUND))
+	cut.append_array(Geometry2D.offset_polyline(PackedVector2Array(hydro.river_spline), hydro.river_half_width + 9.0, Geometry2D.JOIN_ROUND, Geometry2D.END_ROUND))
+	for pond in hydro.ponds:
+		cut.append(_disc(pond["pos"], float(pond["radius"]) + 7.0))
+	for q in set_gen.plots:
+		cut.append_array(Geometry2D.offset_polygon(q["poly"], 2.4))
+	for w in woods:
+		cut.append(_oval(w))
+	for i in range(cut.size()):
+		if Geometry2D.is_polygon_clockwise(cut[i]):
+			cut[i].reverse()
+	var boxes: Array = cut.map(func(c): return _box(c))
+	var land := PackedVector2Array([Vector2(-S, -S), Vector2(S, -S), Vector2(S, S), Vector2(-S, S)])
 
-	for zs in zone_seeds:
-		var local_rects: Array = []
-		var root_r := Rect2(-(zs["size"] as Vector2) * 0.5, zs["size"] as Vector2)
-		_split_bsp(root_r, 0, rng, local_rects)
-		var ang: float = float(zs["angle"])
-		var origin: Vector2 = zs["center"]
-		var ca := cos(ang)
-		var sa := sin(ang)
-
-		for lr in local_rects:
-			var r: Rect2 = lr
-			# Shrink slightly for hedgerow/track borders and jitter corners for natural irregularity
-			var pad := rng.randf_range(2.2, 4.5)
-			var corners_local := [
-				Vector2(r.position.x + pad, r.position.y + pad),
-				Vector2(r.end.x - pad, r.position.y + pad),
-				Vector2(r.end.x - pad, r.end.y - pad),
-				Vector2(r.position.x + pad, r.end.y - pad),
-			]
-			var poly := PackedVector2Array()
-			var csum := Vector2.ZERO
-			var min_p := Vector2(1e9, 1e9)
-			var max_p := Vector2(-1e9, -1e9)
-			for cl in corners_local:
-				var clv: Vector2 = cl
-				var jx: float = clv.x + rng.randf_range(-4.5, 4.5)
-				var jy: float = clv.y + rng.randf_range(-4.5, 4.5)
-				var wp := origin + Vector2(jx * ca - jy * sa, jx * sa + jy * ca)
-				poly.append(wp)
-				csum += wp
-				min_p = Vector2(minf(min_p.x, wp.x), minf(min_p.y, wp.y))
-				max_p = Vector2(maxf(max_p.x, wp.x), maxf(max_p.y, wp.y))
-			var center := csum / 4.0
-			if absf(center.x) > H - 28.0 or absf(center.y) > H - 28.0:
+	for b: Rect2 in blocks:
+		var poly := _outline(b.grow(-1.3))
+		var pieces: Array = Geometry2D.intersect_polygons(poly, land)
+		var bb := _box(poly)
+		for i in range(cut.size()):
+			if not bb.intersects(boxes[i]):
 				continue
-			if hydro.is_water(center, 10.0):
-				continue
-			if field.slope_at(center.x, center.y) > 0.24:
-				continue
-			var zn := zmap.zone_at(center.x, center.y)
-			if zn == ZoneMap.Zone.VILLAGE_CORE:
-				continue
+			var next: Array = []
+			for pc in pieces:
+				for part in Geometry2D.clip_polygons(pc, cut[i]):
+					if not Geometry2D.is_polygon_clockwise(part) and SettlementGen._area(part) > 260.0:
+						next.append(part)
+			pieces = next
+		for pc: PackedVector2Array in pieces:
+			_add(pc, b, field, hydro, set_gen)
 
-			# Context-driven crop & soil classification
-			var dist_set := _nearest_settlement_dist(center, settlements)
-			var wet := field.wetness_at(center.x, center.y)
-			var area := r.size.x * r.size.y
-			var kind := "wheat"
-			var soil := "dry"
-			if wet > 0.66:
-				kind = "pasture" if rng.randf() < 0.65 else "fallow_mud"
-				soil = "muddy" if wet > 0.74 else "wet"
-			elif dist_set < 95.0:
-				if area < 2600.0:
-					kind = "vegetable" if rng.randf() < 0.55 else "orchard"
-				else:
-					kind = "orchard" if rng.randf() < 0.45 else "pasture"
-				soil = "wet" if wet > 0.50 else "dry"
-			else:
-				var roll := rng.randf()
-				if roll < 0.44:
-					kind = "wheat"
-				elif roll < 0.62:
-					kind = "sunflower"
-				elif roll < 0.80:
-					kind = "pasture"
-				elif roll < 0.91:
-					kind = "fallow_mud"
-					soil = "muddy"
-				else:
-					kind = "woodlot"
-
-			# Lush hedgerow/fence borders with mandatory tactical access gaps (Defilade bocage)
-			var fences: Array = []
-			if kind in ["pasture", "orchard", "vegetable", "wheat", "fallow_mud"] and rng.randf() < 0.80:
-				for ei in range(4):
-					if rng.randf() < 0.28:
-						continue  # tactical gap / open edge
-					var a := poly[ei]
-					var b := poly[(ei + 1) % 4]
-					if rnet.distance_to_road((a + b) * 0.5, RoadNetwork.Level.PATH) < 5.5:
-						continue
-					fences.append([a, b])
-
-			var bbox := Rect2(min_p, max_p - min_p)
-			parcels.append({
-				"poly": poly,
-				"rect": bbox,
-				"center": center,
-				"angle": ang,
-				"kind": kind,
-				"soil": soil,
-				"fences": fences,
-			})
-
-			# Paint parcel into ZoneMap so forests/buildings respect agricultural land
-			var zone_enum := ZoneMap.Zone.FIELD if kind in ["wheat", "sunflower", "vegetable"] else (ZoneMap.Zone.GROVE if kind in ["orchard", "woodlot"] else ZoneMap.Zone.OPEN)
-			zmap.paint_rect(bbox, zone_enum, kind)
-
-			# Occasional rural farm track connecting large field edge to nearest road
-			if area > 4500.0 and rng.randf() < 0.35:
-				var edge_pt := poly[rng.randi() % 4]
-				var road_pt := _nearest_road_node(edge_pt, rnet)
-				if road_pt != Vector2.INF and edge_pt.distance_to(road_pt) < 110.0 and edge_pt.distance_to(road_pt) > 18.0:
-					var mid := edge_pt.lerp(road_pt, 0.5) + Vector2(rng.randf_range(-8.0, 8.0), rng.randf_range(-8.0, 8.0))
-					rnet.add_curved_road([edge_pt, mid, road_pt], RoadNetwork.Level.PATH, "farm_track", 2)
+	for ln in _lines:
+		if _r.randf() > 0.42:
+			continue
+		var roll := _r.randf()
+		var kind := "poplar" if roll < 0.2 else ("birch" if roll < 0.34 else "bush")
+		var n := maxi(1, int(ln[0].distance_to(ln[1]) / 26.0))
+		for i in range(n):
+			if _r.randf() < 0.14:
+				continue  # a way through
+			hedges.append([_warp(ln[0].lerp(ln[1], float(i) / n)), _warp(ln[0].lerp(ln[1], float(i + 1) / n)), kind])
 
 
-func _split_bsp(r: Rect2, depth: int, rng: RandomNumberGenerator, out: Array) -> void:
-	var min_side := 34.0
-	if depth >= 4 or (r.size.x < min_side * 1.9 and r.size.y < min_side * 1.9):
-		if r.size.x >= min_side and r.size.y >= min_side:
-			out.append(r)
+func _add(poly: PackedVector2Array, b: Rect2, field: WorldTerrainField, hydro: HydrologyGen, set_gen: SettlementGen) -> void:
+	var area := SettlementGen._area(poly)
+	var c := _inside(poly)
+	if c == Vector2.INF:
 		return
-	if depth >= 2 and rng.randf() < 0.24:
+	var home := INF
+	for q in set_gen.plots:
+		home = minf(home, c.distance_to(SettlementGen.on(q, 0.0, float(q["d"]))))
+	var wet := field.wetness_at(c.x, c.y)
+	var kind := "wheat"
+	var roll := _r.randf()
+	if hydro.distance_to_river(c) < hydro.river_half_width + 34.0 or wet > 0.72 or field.slope_at(c.x, c.y) > 0.2:
+		kind = "pasture"       # hay meadow by the water
+	elif area < 1500.0:
+		kind = "pasture" if roll < 0.75 else "fallow_mud"
+	elif home < 46.0:
+		# Close to the houses: the common where the cows go, a few orchards, and the nearest corn.
+		kind = "pasture" if roll < 0.42 else ("orchard" if roll < 0.56 and area < 9000.0 else ("fallow_mud" if roll < 0.68 else "wheat"))
+	elif roll > 0.84:
+		kind = "fallow_mud"
+	elif roll > 0.66:
+		kind = "pasture"
+	parcels.append({"poly": poly, "rect": _box(poly), "center": c, "area": area, "kind": kind,
+		"angle": _turn + (0.0 if b.size.x > b.size.y else PI * 0.5) + _swing(c)})
+
+
+func _split(r: Rect2, depth: int, out: Array) -> void:
+	var long := maxf(r.size.x, r.size.y)
+	if long < 120.0 or (long < 210.0 and _r.randf() < 0.42):
 		out.append(r)
 		return
-	var split_x := r.size.x > r.size.y * 1.15
-	if absf(r.size.x - r.size.y) <= r.size.y * 0.25:
-		split_x = rng.randf() < 0.5
-	var frac := rng.randf_range(0.32, 0.68)
-	if split_x and r.size.x > min_side * 2.0:
-		var sx := r.size.x * frac
-		_split_bsp(Rect2(r.position, Vector2(sx, r.size.y)), depth + 1, rng, out)
-		_split_bsp(Rect2(Vector2(r.position.x + sx, r.position.y), Vector2(r.size.x - sx, r.size.y)), depth + 1, rng, out)
-	elif r.size.y > min_side * 2.0:
-		var sy := r.size.y * frac
-		_split_bsp(Rect2(r.position, Vector2(r.size.x, sy)), depth + 1, rng, out)
-		_split_bsp(Rect2(Vector2(r.position.x, r.position.y + sy), Vector2(r.size.x, r.size.y - sy)), depth + 1, rng, out)
+	var k := _r.randf_range(0.36, 0.64)
+	if r.size.x > r.size.y:
+		var x := r.size.x * k
+		_lines.append([r.position + Vector2(x, 0.0), Vector2(r.position.x + x, r.end.y)])
+		_split(Rect2(r.position, Vector2(x, r.size.y)), depth + 1, out)
+		_split(Rect2(r.position + Vector2(x, 0.0), Vector2(r.size.x - x, r.size.y)), depth + 1, out)
 	else:
-		out.append(r)
+		var y := r.size.y * k
+		_lines.append([r.position + Vector2(0.0, y), Vector2(r.end.x, r.position.y + y)])
+		_split(Rect2(r.position, Vector2(r.size.x, y)), depth + 1, out)
+		_split(Rect2(r.position + Vector2(0.0, y), Vector2(r.size.x, r.size.y - y)), depth + 1, out)
 
 
-func _nearest_settlement_dist(p: Vector2, settlements: Array) -> float:
-	var best := 1e9
-	for s in settlements:
-		var d := p.distance_to(s["center"] as Vector2)
-		if d < best:
-			best = d
-	return best
+## The bend that keeps the fields from lying in a chequerboard.
+func _warp(p: Vector2) -> Vector2:
+	return (p + Vector2(_bend.get_noise_2d(p.x, p.y), _bend.get_noise_2d(p.x + 700.0, p.y - 300.0)) * 62.0).rotated(_turn)
 
 
-func _nearest_road_node(p: Vector2, rnet: RoadNetwork) -> Vector2:
-	var best := 1e9
-	var out := Vector2.INF
-	for n in rnet.nodes:
-		var np: Vector2 = n["pos"]
-		var d := p.distance_to(np)
-		if d < best:
-			best = d
-			out = np
+## How much the bend turns things round this place.
+func _swing(c: Vector2) -> float:
+	var p := c.rotated(-_turn)
+	return (_warp(p + Vector2(20.0, 0.0)) - _warp(p - Vector2(20.0, 0.0))).angle() - _turn
+
+
+func _outline(b: Rect2) -> PackedVector2Array:
+	var q := [b.position, Vector2(b.end.x, b.position.y), b.end, Vector2(b.position.x, b.end.y)]
+	var out := PackedVector2Array()
+	for i in range(4):
+		var a: Vector2 = q[i]
+		var e: Vector2 = q[(i + 1) % 4]
+		var n := maxi(1, int(a.distance_to(e) / 22.0))
+		for k in range(n):
+			out.append(_warp(a.lerp(e, float(k) / n)))
 	return out
+
+
+static func _box(poly: PackedVector2Array) -> Rect2:
+	var r := Rect2(poly[0], Vector2.ZERO)
+	for p in poly:
+		r = r.expand(p)
+	return r
+
+
+static func _disc(c: Vector2, rad: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in range(20):
+		out.append(c + Vector2.from_angle(TAU * i / 20.0) * rad)
+	return out
+
+
+## The outline trees are planted in (see Village._plant_trees): a rounded box.
+static func _oval(r: Rect2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in range(28):
+		var a := TAU * i / 28.0
+		var d := Vector2(cos(a), sin(a))
+		var k := pow(pow(absf(d.x), 3.0) + pow(absf(d.y), 3.0), -1.0 / 3.0)
+		out.append(r.get_center() + d * k * (r.size * 0.5 + Vector2(1.5, 1.5)))
+	return out
+
+
+## Some point well inside; the middle of a bent field may lie outside it.
+func _inside(poly: PackedVector2Array) -> Vector2:
+	var c := Vector2.ZERO
+	for p in poly:
+		c += p / poly.size()
+	if Geometry2D.is_point_in_polygon(c, poly):
+		return c
+	var b := _box(poly)
+	for i in range(30):
+		var p := b.position + b.size * Vector2(_r.randf(), _r.randf())
+		if Geometry2D.is_point_in_polygon(p, poly):
+			return p
+	return Vector2.INF

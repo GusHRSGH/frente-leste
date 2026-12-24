@@ -256,13 +256,30 @@ func _clear_for_tree(p: Vector2, gap: float) -> bool:
 		return false
 	if terrain.road_net != null and terrain.road_net.distance_to_road(p) < gap:
 		return false
-	for pb in terrain.layout.get("plan", []):
-		if p.distance_squared_to(pb["c"]) < 46.0:
+	for q in terrain.layout.get("plots", []):
+		if p.distance_squared_to(q["p"]) < 5000.0 and Geometry2D.is_point_in_polygon(p, q["poly"]):
 			return false
+	if _by_war(p):
+		return false
 	for t in terrain.layout.get("trenches", []):
 		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, t[0], t[1])) < 5.0:
 			return false
 	return true
+
+
+## Men digging in or blocking a road cleared the spot first.
+func _by_war(p: Vector2) -> bool:
+	var war: Dictionary = terrain.layout.get("war", {})
+	for w in war.get("props", []):
+		if p.distance_squared_to(w[1]) < 34.0:
+			return true
+	for w in war.get("pits", []):
+		if p.distance_squared_to(w[0]) < 9.0:
+			return true
+	for w in war.get("walls", []):
+		if p.distance_squared_to((w[0] + w[1]) * 0.5) < 36.0:
+			return true
+	return false
 
 
 func _plant_trees() -> void:
@@ -291,8 +308,20 @@ func _plant_trees() -> void:
 				z0 += spacing
 				# Ragged edge instead of a square plot.
 				var q: Vector2 = ((Vector2(x, z) - rc) / (r.size * 0.5)).abs()
-				if pow(q.x, 3.0) + pow(q.y, 3.0) > 1.0 + _noise_at(x, z) * 0.6:
+				if pow(q.x, 3.0) + pow(q.y, 3.0) > 1.0 + _noise_at(x, z) * (0.6 if not terrain.layout.has("plots") else 0.3):
 					continue
+				if terrain.layout.has("plots"):
+					# Where two parts of a wood overlap only the first one plants, and nothing grows on a farm or a road.
+					var taken := false
+					for r2 in terrain.WOODS:
+						if r2 == r:
+							break
+						var q2: Vector2 = ((Vector2(x, z) - r2.get_center()) / (r2.size * 0.5)).abs()
+						if pow(q2.x, 3.0) + pow(q2.y, 3.0) < 1.0:
+							taken = true
+							break
+					if taken or not _clear_for_tree(Vector2(x, z), 1.6):
+						continue
 				if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.15:
 					continue
 				if terrain.slope_at(x, z) >= 0.65 or (hyd != null and hyd.is_water(Vector2(x, z), 1.0)):
@@ -306,28 +335,27 @@ func _plant_trees() -> void:
 		OrganicTrees.populate(root, _trees, "summer")
 		return
 	# Field borders: bushes with a tree here and there; some are rows of poplars or birches.
+	for fseg in terrain.layout.get("hedges", []):
+		var fa: Vector2 = fseg[0]
+		var fb: Vector2 = fseg[1]
+		var tall := "" if str(fseg[2]) == "bush" else str(fseg[2])
+		var step := 5.0 if tall != "" else 2.3
+		var cnt := maxi(2, int(roundf(fa.distance_to(fb) / step)))
+		var since := 0
+		for hi in range(cnt):
+			var off := 0.25 if tall != "" else 0.8
+			var hp := fa.lerp(fb, (hi + 0.5) / cnt) + Vector2(_rng.randf_range(-off, off), _rng.randf_range(-off, off))
+			if not _clear_for_tree(hp, 1.6) or (hyd != null and hyd.is_water(hp, 1.0)):
+				continue
+			since += 1
+			if tall != "":
+				_tree(tall, hp.x, hp.y, 1.25, 1.6)
+			elif since >= 5 and _rng.randf() < 0.4:
+				since = 0
+				_tree(_pick({"broadleaf_slim": 0.4, "broadleaf_wide": 0.35, "birch": 0.15, "apple": 0.1}), hp.x, hp.y, 1.1, 1.7)
+			elif _rng.randf() < 0.82:
+				_tree("bush", hp.x, hp.y, 0.85, 1.6)
 	for pc in terrain.layout["parcels"]:
-		for fseg in pc.get("fences", []):
-			var fa: Vector2 = fseg[0]
-			var fb: Vector2 = fseg[1]
-			var row := _rng.randf()
-			var tall := "poplar" if row < 0.2 else ("birch" if row < 0.38 else "")
-			var step := 5.0 if tall != "" else 2.3
-			var cnt := maxi(2, int(roundf(fa.distance_to(fb) / step)))
-			var since := 0
-			for hi in range(cnt):
-				var off := 0.25 if tall != "" else 0.8
-				var hp := fa.lerp(fb, (hi + 0.5) / cnt) + Vector2(_rng.randf_range(-off, off), _rng.randf_range(-off, off))
-				if not _clear_for_tree(hp, 1.6) or (hyd != null and hyd.is_water(hp, 1.0)):
-					continue
-				since += 1
-				if tall != "":
-					_tree(tall, hp.x, hp.y, 1.25, 1.6)
-				elif since >= 5 and _rng.randf() < 0.4:
-					since = 0
-					_tree(_pick({"broadleaf_slim": 0.4, "broadleaf_wide": 0.35, "birch": 0.15, "apple": 0.1}), hp.x, hp.y, 1.1, 1.7)
-				elif _rng.randf() < 0.82:
-					_tree("bush", hp.x, hp.y, 0.85, 1.6)
 		if str(pc["kind"]) == "orchard":
 			# Apple trees in straight rows.
 			var c: Vector2 = pc["center"]
@@ -347,19 +375,12 @@ func _plant_trees() -> void:
 			var q: Vector2 = p + Vector2(_rng.randfn(0.0, 3.6), _rng.randfn(0.0, 3.6))
 			if _clear_for_tree(q, 3.0):
 				_tree(sp if k < trees else "bush", q.x, q.y, 1.2 if k < trees else 0.8, 1.8 if k < trees else 1.5)
-	# Yards and greens.
-	for st in terrain.layout.get("settlements", []):
-		var c: Vector2 = st["center"]
-		var rad: float = st["radius"]
-		var n := 34 if str(st["tier"]) == "town" else (26 if str(st["tier"]) == "village" else 12)
-		for i in range(n * 2):
-			var p := c + Vector2.from_angle(_rng.randf() * TAU) * rad * sqrt(_rng.randf())
-			if not _clear_for_tree(p, 2.4):
-				continue
-			if i % 2 == 0:
-				_tree(_pick({"apple": 0.42, "broadleaf_slim": 0.22, "birch": 0.14, "broadleaf_wide": 0.14, "poplar": 0.08}), p.x, p.y, 1.2, 1.7)
-			else:
-				_tree("bush", p.x, p.y, 0.7, 1.2)
+	# Yards, gardens and greens: each tree has its place on the plot.
+	for q in terrain.layout.get("plots", []):
+		for tr in q["trees"]:
+			var p: Vector2 = tr[1]
+			if terrain.road_net.distance_to_road(p) > 0.8 and not _by_war(p):
+				_tree(tr[0], p.x, p.y, tr[2], tr[3])
 	if hyd != null:
 		# Willows and thickets along the river and the ponds.
 		var banks: Array = []
