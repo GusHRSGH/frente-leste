@@ -757,7 +757,7 @@ func _write_wire() -> void:
 
 func _setup_sheet() -> void:
 	_body.add_child(_head("Grand campaign", 30))
-	_body.add_child(_t("Move your divisions city by city. Fight the battles yourself, watch them, or leave them to the staff.", 15, UiKit.C_DIM, true))
+	_body.add_child(_t("Move your divisions freely and bend the front. Fight the battles yourself, watch them, or leave them to the staff.", 15, UiKit.C_DIM, true))
 	_body.add_child(_gap(4))
 	_body.add_child(_t("OPERATION", 14, UiKit.C_DIM))
 	for k in 2:
