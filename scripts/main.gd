@@ -1493,6 +1493,9 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 	elif not hit.is_empty() and hit["collider"].has_method("bullet_hit") and randf() < 0.7:
 		sound.impact("hard" if hit["collider"].has_method("is_tank") else "wood", impact, -7.0)
 	sound.shot(w, origin)
+	# Do not give away unseen squads or let off-screen units reserve the voice channel.
+	if shooter is Soldier and not background and (shooter.team == player_team or shooter.seen) and sound._dist(origin) < 95.0:
+		sound.voice("de" if shooter.team == 0 else "ru", "attack", origin, shooter.team * 10000 + shooter.squad_id)
 	# The flash and the tracer start strictly at the weapon's MuzzleSocket when the body is drawn.
 	var flash_at := origin + dir * 0.55
 	if shooter.model != null and shooter.model.has_method("muzzle_world") and (shooter.seen or shooter.team == player_team):
@@ -1726,6 +1729,8 @@ func go_to_menu() -> void:
 
 
 func _on_game_over() -> void:
+	if winner == 1 and player_team == 1 and sound != null and not background:
+		sound.voice("ru", "victory", Vector3.ZERO, -1, true)
 	if headless_test:
 		return
 	if background:
@@ -2261,6 +2266,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					var b = mouse_ground(event.position)
 					if a != null and b != null:
 						command_world(clamp_to_map((a + b) * 0.5), event.shift_pressed, clamp_to_map(a), clamp_to_map(b))
+						if not selected.is_empty():
+							sound.voice("de" if player_team == 0 else "ru", "move", a, -1, true)
 	elif event is InputEventMouseMotion and _dragging:
 		hud.set_drag(Rect2(_drag_start, event.position - _drag_start).abs(), true)
 	elif event is InputEventMouseMotion and _rdragging and _rdrag_start.distance_to(event.position) >= 24.0:
@@ -2579,12 +2586,14 @@ func _command(pos: Vector2) -> void:
 		for s in selected:
 			s.focus_target = enemy
 		log_event("Focus fire on %s" % enemy.display_name)
+		sound.voice("de" if player_team == 0 else "ru", "attack", enemy.global_position, -1, true)
 		signal_group(selected.filter(func(s): return not s.has_method("is_tank") and not s.is_moving()), "signal_point")
 		return
 	var g = mouse_ground(pos)
 	if g == null:
 		return
 	command_world(clamp_to_map(g), Input.is_key_pressed(KEY_SHIFT))
+	sound.voice("de" if player_team == 0 else "ru", "move", g, -1, true)
 
 
 ## Move order for the selection. The men spread along a line across the direction of
@@ -2914,7 +2923,8 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 	var thrower = source if source != null and is_instance_valid(source) else null
 	var out := [0, 0]
 	fx.explosion(p)
-	sound.explosion(p, radius >= 12.0)
+	if not gd.get("own_audio", false):
+		sound.explosion(p, radius >= 12.0)
 	# Walls, fences and roofs; a crater in open ground.
 	var spow := float(gd.get("struct_power", float(gd.get("damage", 180.0)) * 0.9))
 	structures.blast(p, spow, float(gd.get("struct_radius", radius * 0.4)), float(gd.get("fire", 0.04)))

@@ -9,6 +9,7 @@ const VALID_EXTS := ["ogg", "wav", "mp3"]
 
 var _index: Dictionary = {}   # key ("sfx/rifle", "voices/de/move", "ambience/wind") -> Array[String] paths
 var _cache: Dictionary = {}   # path -> AudioStream
+var _bags := {}
 var _last: Dictionary = {}   # key -> index played last
 var _rng := RandomNumberGenerator.new()
 
@@ -20,6 +21,8 @@ func _init() -> void:
 
 func scan_external_audio() -> void:
 	_index.clear()
+	_bags.clear()
+	_last.clear()
 	_scan_dir(AUDIO_ROOT, "")
 
 
@@ -72,10 +75,23 @@ func pick_stream(key: String) -> AudioStream:
 	var arr: Array = _index[k]
 	if arr.is_empty():
 		return null
-	# Never the same take twice running.
-	var pick := _rng.randi() % arr.size()
-	if arr.size() > 1 and pick == int(_last.get(k, -1)):
-		pick = (pick + 1 + _rng.randi() % (arr.size() - 1)) % arr.size()
+	# Exhaust a shuffled set of takes before reusing any one of them.
+	# Keep audio randomisation isolated from the simulation RNG.
+	var bag: Array = _bags.get(k, [])
+	if bag.is_empty():
+		bag = range(arr.size())
+		for i in range(bag.size() - 1, 0, -1):
+			var j := _rng.randi_range(0, i)
+			var swap: int = bag[j]
+			bag[j] = bag[i]
+			bag[i] = swap
+		if bag.size() > 1 and bag.back() == _last.get(k, -1):
+			var other := _rng.randi_range(0, bag.size() - 2)
+			var last: int = bag.back()
+			bag[-1] = bag[other]
+			bag[other] = last
+		_bags[k] = bag
+	var pick: int = bag.pop_back()
 	_last[k] = pick
 	var path: String = str(arr[pick])
 	if _cache.has(path):

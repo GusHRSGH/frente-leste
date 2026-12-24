@@ -1,6 +1,6 @@
 # Ostfront | Field recordings
 
-The 71 mono Ogg Vorbis files in `assets/audio/field/` are edits of the recordings below. Credit follows the recordings when redistributed. The code licence does not replace the audio licences.
+The 106 mono Ogg Vorbis files in `assets/audio/field/` are edits of the recordings below. Credit follows the recordings when redistributed. The code licence does not replace the audio licences.
 
 We used [bghryct's edited excerpts and source manifest](https://github.com/bghryct/TacticalCommand/tree/21b87cbb364aacb2295f8828b0173ff52b183f2a/assets/audio) at revision `21b87cbb364aacb2295f8828b0173ff52b183f2a`. The excerpts were already trimmed, mixed to mono, levelled and encoded. Ostfront applied additional filtering, gain changes, fades, speed adjustments on selected sounds, layered explosions and track noise, crossfaded loops and re-encoding at 44.1 kHz. No endorsement is implied.
 
@@ -24,3 +24,14 @@ We used [bghryct's edited excerpts and source manifest](https://github.com/bghry
 Rifles use Kar98k and Mosin recordings, with separate bolt sounds by faction. The PPSh-41 has its own takes. Shots in a burst follow the weapon simulation. The SFX limiter leaves 2 dB of headroom on that bus.
 
 Some recordings stand in for other weapons. MP 38 covers MP 40, P 38 covers pistols, Garand covers SVT-40, Maxim covers DP-28 and DT, and archive machine-gun shots cover MG 34 and MG 37(t). Anti-tank rifles use shortened artillery transients. Light cannon use modified anti-tank gun shots. Heavy guns use 76 mm recordings, with distant ZiS-3 reports. Shell impacts combine recordings including the 155 mm gun. The motor loops use a Sherman for petrol, a light vehicle for light tanks and a slower half-track for the diesel profile. Track clatter is mixed independently. These are sound design choices, not model-specific historical documentation.
+
+## Additional combat edits
+
+The same source manifest linked above supplies the additional rifle reports, Maxim and machine-gun takes, and the following layers. Kar98k, Mosin and SVT variants use alternate field and archive rifle transients. The two machine-gun banks use additional separate shots. Armour stops, penetrations and ricochets use different mixes of the USC breech, steel track, gun and explosion cuts with the Yle shell impacts and ricochets. Wrecks and ammunition detonations use separate edits of the USC explosions, Yle shell and artillery recordings and sidohzen's debris recording. These composites are sound design, not recordings of individual vehicle types. The sources containing CC BY material retain their attribution under CC BY 4.0.
+
+## Soldier voices
+
+Eight human performances edited for the game. The source takes were excerpted, converted to mono, filtered, trimmed, faded, levelled and re-encoded as Ogg Vorbis. The original delivery and pitch are retained.
+
+- German / boomerangquest, [German Orders](https://freesound.org/people/boomerangquest/packs/14543/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Movement and advance use [Los, los, los](https://freesound.org/s/237290/), [Los](https://freesound.org/s/237291/) and [Schnell, schnell](https://freesound.org/s/237294/). Crews leaving a vehicle use [Raus, raus](https://freesound.org/s/237293/).
+- Russian / qubodup, [Russian Cheeky Soldier Voice](https://freesound.org/people/qubodup/sounds/212429/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Four cuts cover a move order, two fire commands and victory.

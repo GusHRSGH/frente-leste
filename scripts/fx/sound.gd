@@ -30,6 +30,7 @@ var heard := {}  # how many of each kind were played, for the tests
 var _near: Array = []
 var _far: Array = []
 var _heavy: Array = []
+var _wrecks: Array = []
 var _rumble: Array = []
 var _echo: Array = []
 var _foley: Array = []
@@ -48,6 +49,7 @@ func _ready() -> void:
 	_near = _pool(28, 49.0, 550.0, 9000.0)
 	# Rifle volleys must not steal the attack or decay of an artillery hit.
 	_heavy = _pool(12, 56.0, 1550.0, 9000.0)
+	_wrecks = _pool(6, 68.0, 1700.0, 9500.0)
 	_rumble = _pool(5, 55.0, 720.0, 3200.0)
 	_far = _pool(18, 55.0, 1500.0, 4500.0)
 	_echo = _pool(6, 40.0, 700.0, 4000.0)
@@ -73,7 +75,7 @@ func _pool(n: int, unit: float, reach: float, cutoff: float) -> Array:
 func setup(b, focus_node: Node3D, hour: String, raining: bool) -> void:
 	battle = b
 	focus = focus_node
-	bank.load_all(["foley/", "field/", "guns/", "engine/"])  # no hitch at the first shot
+	bank.load_all(["voices/", "foley/", "field/", "guns/", "engine/"])  # no hitch at the first shot
 	ambience.start(b, focus_node, hour, raining)
 
 
@@ -134,7 +136,7 @@ func _propagate(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: fl
 	var delay := (minf(1.3, d / 343.0) if d > 130.0 else 0.0) + extra
 	if delay <= 0.0:
 		_start(pool, st, pos, db, pitch, d)
-	elif _late.size() < 96:
+	elif _late.size() < 96 or pool == _wrecks:
 		_late.append([delay, pool, st, pos, db, pitch, d])
 
 
@@ -146,7 +148,9 @@ func _bang(key: String, pos: Vector3, db: float, d: float, spread := 0.05) -> vo
 		return
 	heard[key] = int(heard.get(key, 0)) + 1
 	var pool := _near if d < NEAR else _far
-	if key.begins_with("tank_") or key.begins_with("burst_"):
+	if key in ["wreck", "cookoff"]:
+		pool = _wrecks
+	elif key.begins_with("tank_") or key.begins_with("burst_") or key.begins_with("armor_"):
 		pool = _heavy
 	var pitch := randf_range(1.0 - spread, 1.0 + spread)
 	db += randf_range(-1.3, 0.5)
@@ -210,6 +214,20 @@ func explosion(pos: Vector3, big: bool, db := 6.0) -> void:
 	_stir(d, 1.2)
 
 
+func armor_hit(pos: Vector3, result: String, caliber: float) -> void:
+	var key: String = {"pen": "armor_pierce", "ricochet": "armor_skip"}.get(result, "armor_stop")
+	var d := _dist(pos)
+	_bang(key, pos, clampf((caliber - 60.0) / 15.0, -4.0, 1.0), d, 0.04)
+	_stir(d, 0.35)
+
+
+func tank_destroyed(pos: Vector3, ammunition: bool) -> void:
+	var d := _dist(pos)
+	_bang("cookoff" if ammunition else "wreck", pos, 2.5 if ammunition else 0.0, d, 0.03)
+	_answer(pos, d, -8.0)
+	_stir(d, 1.6)
+
+
 ## A bullet or a stone strikes: "dirt", "wood" or "hard".
 func impact(on: String, pos: Vector3, db := -8.0) -> void:
 	var d := _dist(pos)
@@ -221,7 +239,7 @@ func impact(on: String, pos: Vector3, db := -8.0) -> void:
 		_bang("ricochet", pos, db - 3.0, 0.0, 0.15)
 
 
-## Single sounds with no far voice: "whistle", "clang", "ricochet", or a door kicked in.
+## Single sounds with no far voice: "whistle", "ricochet", or a door kicked in.
 func play(kind: String, pos: Vector3, volume_db := 0.0) -> void:
 	if kind == "door":
 		foley("bodyfall", pos, volume_db)

@@ -127,7 +127,7 @@ func _physics_process(delta: float) -> void:
 				battle.vfx.armor_ricochet(p, n, velocity)
 			else:
 				battle.fx.sparks(p, n)
-			battle.sound.play("clang", p, 4.0)
+			battle.sound.armor_hit(p, res["result"], caliber)
 			_orient()
 			return
 		if round_kind == "HE":
@@ -137,10 +137,10 @@ func _physics_process(delta: float) -> void:
 				battle.vfx.armor_penetration(p, hit["normal"], dir)
 			else:
 				battle.fx.penetration(p, -dir)
-			battle.sound.play("clang", p, 2.0)
+			battle.sound.armor_hit(p, res["result"], caliber)
 		else:
 			battle.fx.sparks(p, hit["normal"])
-			battle.sound.play("clang", p, 6.0)
+			battle.sound.armor_hit(p, res["result"], caliber)
 		queue_free()
 		return
 	if c != null and c.has_method("take_hit") and c.is_alive():
