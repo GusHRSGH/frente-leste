@@ -46,6 +46,12 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 
 Último marco: a morte refeita só com física (ver "A morte" em `docs/sistemas/COVER_ANIMACAO.md`). Antes dele, `a7f336d`: o passo capturado move o soldado; o usuário jogou e gostou. Falta ele jogar e avaliar a morte, a letalidade maior e o tamanho dos soldados de perto (era 1,0 por bug, voltou a 0,56).
 
+- **Pelotão, casas e props (feito, 24/dez/2026, falta ele avaliar):**
+  - `scripts/core/platoon.gd` (pontos, posicionamento, reserva, compras da IA), `scripts/ui/army_picker.gd` (escolha no menu). `battle.army()` devolve captura ou pelotão. Teste: `--roster=rifle:2,pz3:1`.
+  - `scripts/world/structures/house_room.gd`: porta, janelas e sala das casas do TRELLIS (medidas em `PLAN`). `NavGrid.rooms` faz o caminho passar pela porta; a sala fica fora da grade, com `CoverPoint.room` em cada janela. O modelo é cortado na altura do peito enquanto há gente dentro.
+  - `set_dresser.gd`: cada prop tem um motivo para estar ali. Fora do mapa por parecerem fracos: tanques destruídos, ruínas soltas, bunker, barraca e porão. As casas continuam sem destruição por peça.
+  - `frontline_overlay.gd` e `fow_overlay.gd` pintam pela profundidade da tela, então morro não fura. A linha do front só aparece perto do zoom máximo.
+  - Fotos dos cartões: `tools/unit_thumbs.gd`. No menu, tanque é símbolo, não foto.
 - **Mapa vivo e tanques (feito, 23/dez/2026, falta ele avaliar):** ver `docs/modelos/INVENTARIO_MAPA.md`. Props em `scripts/world/props/`, capim e trigo em `scripts/world/grass_field.gd`, acabamento dos tanques em `tools/blender/tank_finish.py` + `PAINT_SHADER`. Referências de tanque do Google Flow e modelos do Modddif dependem de o usuário mandar os arquivos (os termos do site proíbem automação). Confira o tanque **no mapa**, não só na galeria: a luz da batalha é bem mais escura.
 - **Tanques lapidados (feito, 24/dez/2026, falta ele avaliar):** os 10 modelos refeitos: torres arredondadas, para-lamas acima da esteira, rodas próprias de cada tanque e textura assada. `tank_lib.run()` monta e chama `tank_finish.finish()`, que assa `<id>_col/_nrm/_orm.webp` ao lado do `.glb`; os quatro arquivos vão juntos para `assets/models/vehicles/`. `TANK_DRAFT=1` assa um rascunho em ~25 s, só para ver a forma.
 - **Soldados:** os 9 modelos ativos são de IA (TRELLIS 2, `5f40a77`), nos dois lados. As seções sobre MakeHuman abaixo são histórico; não reativar (regra do `AGENTS.md`).

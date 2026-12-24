@@ -951,27 +951,44 @@ func _build_diorama_frame(parent: Node3D) -> void:
 	# Pale, desaturated outer terrain skirt contrasting softly with the active biome palette
 	var bk := str(blueprint.params.get("biome", "AUTUMN")) if blueprint != null else "AUTUMN"
 	var skirt_mat := StandardMaterial3D.new()
-	skirt_mat.albedo_color = AtmosphereConfig.backdrop_color(bk)
+	skirt_mat.albedo_color = AtmosphereConfig.backdrop_color(bk) * Color(0.8, 1.12, 1.35)
 	skirt_mat.roughness = 0.98
 	if ResourceLoader.exists(TEX_DIR + "steppe_meadow_01.jpg"):
 		skirt_mat.albedo_texture = load(TEX_DIR + "steppe_meadow_01.jpg")
-		skirt_mat.uv1_scale = Vector3(22, 22, 1)
-	var skirt_w := HALF * 2.2
-	var total := span + skirt_w * 2.0
-	for strip in [
-		[Vector3(0, -1.6, -(HALF + skirt_w * 0.5)), Vector2(total, skirt_w)],
-		[Vector3(0, -1.6, HALF + skirt_w * 0.5), Vector2(total, skirt_w)],
-		[Vector3(-(HALF + skirt_w * 0.5), -1.6, 0), Vector2(skirt_w, span)],
-		[Vector3(HALF + skirt_w * 0.5, -1.6, 0), Vector2(skirt_w, span)],
-	]:
-		var pm := PlaneMesh.new()
-		pm.size = strip[1]
-		var mi := MeshInstance3D.new()
-		mi.mesh = pm
-		mi.material_override = skirt_mat
-		mi.position = strip[0]
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		holder.add_child(mi)
+		skirt_mat.uv1_triplanar = true
+		skirt_mat.uv1_world_triplanar = true
+		skirt_mat.uv1_scale = Vector3.ONE * 0.05
+	# The country goes on past the edge of the map: it starts at the height of the border and levels out.
+	var level := 0.0
+	for k in range(16):
+		var t := -HALF + (k + 0.5) * HALF / 8.0
+		level += (height_at(t, -HALF) + height_at(t, HALF) + height_at(-HALF, t) + height_at(HALF, t)) / 64.0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var out := [0.0, 14.0, 45.0, 110.0, HALF * 2.2]
+	var n := 48
+	for side in range(4):
+		for r in range(out.size()):
+			for k in range(n + 1):
+				var t := (float(k) / n * 2.0 - 1.0)
+				var e := Vector2(t * HALF, -HALF).rotated(side * PI * 0.5)
+				var o: Vector2 = (Vector2(t, -1.0) * (HALF + out[r])).rotated(side * PI * 0.5)
+				var lim := HALF - 0.5
+				var y: float = lerpf(height_at(clampf(e.x, -lim, lim), clampf(e.y, -lim, lim)) - 0.02, level, smoothstep(0.0, 110.0, out[r]))
+				st.set_normal(Vector3.UP)
+				st.add_vertex(Vector3(o.x, y, o.y))
+	for side in range(4):
+		for r in range(out.size() - 1):
+			for k in range(n):
+				var i := side * out.size() * (n + 1) + r * (n + 1) + k
+				for q in [i, i + n + 2, i + 1, i, i + n + 1, i + n + 2]:
+					st.add_index(q)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	skirt_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = skirt_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(mi)
 
 
 func _build_chunk(k: Vector2i) -> void:

@@ -36,6 +36,9 @@ func build(field: PropField, ground, battle_scars, plan: Array, seed_v: int) -> 
 		houses.append({"c": e["c"], "th": e["th"], "hx": hs.x, "hz": hs.y, "e": e})
 	for p in layout.get("tree_spots", []):
 		_take(p, 0.9)
+	for room in f.grid.rooms:
+		for o in room.openings:
+			_take(o[0], o[1])  # nothing in front of a door or a window
 	_military()
 	_road_sides()
 	_yards()
@@ -65,7 +68,7 @@ func _in_house(p: Vector2, grow: float) -> bool:
 	return false
 
 
-func _free(p: Vector2, rad: float, road_gap := 0.6) -> bool:
+func _free(p: Vector2, rad: float, road_gap := 0.6, wall := -1.0) -> bool:
 	if absf(p.x) > H - 14.0 or absf(p.y) > H - 14.0:
 		return false
 	if hydro != null and hydro.is_water(p, rad + 1.5):
@@ -77,7 +80,7 @@ func _free(p: Vector2, rad: float, road_gap := 0.6) -> bool:
 	for fl in layout.get("flags", []):
 		if p.distance_to(fl[1]) < rad + 3.0:
 			return false
-	if _in_house(p, rad * 0.8):
+	if _in_house(p, rad if wall < 0.0 else wall):
 		return false
 	var k := Vector2i(floori(p.x / 8.0), floori(p.y / 8.0))
 	for dx in range(-1, 2):
@@ -89,12 +92,13 @@ func _free(p: Vector2, rad: float, road_gap := 0.6) -> bool:
 
 
 ## Puts it there if there is room. Returns whether it did.
-func _put(kind: String, p: Vector2, ang: float, road_gap := 0.6) -> bool:
+## at_wall: it leans on the house, so only its short side needs to clear the wall.
+func _put(kind: String, p: Vector2, ang: float, road_gap := 0.6, at_wall := false) -> bool:
 	if not PropField.known(kind):
 		return false
 	var hs := PropField.half_size(kind)
-	var rad := maxf(hs.x, hs.y) * 0.8
-	if not _free(p, rad, road_gap):
+	var rad := maxf(hs.x, hs.y) * 0.9
+	if not _free(p, rad, road_gap, minf(hs.x, hs.y) * 0.7 if at_wall else -1.0):
 		return false
 	f.put(kind, p, ang)
 	_take(p, rad)
@@ -171,8 +175,6 @@ func _military() -> void:
 		for i in range(int(L / 1.5)):
 			if _r.randf() < 0.75:
 				f.put("duckboard", a + u * (0.75 + i * 1.5), u.angle() + _r.randf_range(-0.05, 0.05))
-		for s in [0.2, 0.78]:
-			f.put("ladder", a + u * L * s - foe * 0.9, foe.angle() + PI * 0.5)
 		# Gun pit at each end: a half ring of sandbags.
 		for e in [[a, -1.0], [b, 1.0]]:
 			var c: Vector2 = e[0] + u * float(e[1]) * 4.6 + foe * 1.2
@@ -187,13 +189,10 @@ func _military() -> void:
 			_take(c, 3.0)
 			f.put("ammo_open", c - foe * 1.0 + u * 0.9, _r.randf() * TAU)
 		# Stores a few steps behind.
-		for i in range(6):
-			var kind: String = [ammo, "crate_stack", ammo, "drums", "crate", "jerrycans"][i]
-			_put(kind, mid - foe * _r.randf_range(5.0, 9.5) + u * _r.randf_range(-12.0, 12.0), u.angle() + _r.randf_range(-0.25, 0.25))
-		for i in range(2):
-			_put("tent", mid - foe * _r.randf_range(11.0, 16.0) + u * _r.randf_range(-12.0, 12.0), _r.randf() * TAU)
-		if _r.randf() < 0.6:
-			_put("bunker", mid - foe * 13.0 + u * _r.randf_range(-6.0, 6.0), foe.angle() - PI * 0.5)
+		# One dump, stacked in a row the way a supply party leaves it.
+		var dump := mid - foe * 6.5 + u * _r.randf_range(-7.0, 7.0)
+		for i in range(5):
+			_put(["crate_stack", ammo, ammo, "crate", "jerrycans"][i], dump + u * (i - 2) * 1.9, u.angle() + _r.randf_range(-0.08, 0.08))
 		# Wire well in front, with a lane left open.
 		var wa := mid + foe * 13.0
 		_run(["wire"], wa - u * 15.0, wa - u * 3.0, 0.06)
@@ -206,9 +205,8 @@ func _military() -> void:
 		for s in [-1.0, 1.0]:
 			var base: Vector2 = cp + dir * s * 24.0
 			for i in range(7):
-				var q: Vector2 = base + n * (i - 3) * 3.6 + _off(0.9)
+				var q: Vector2 = base + n * (i - 3) * 3.6 + _off(0.4)
 				_put("hedgehog", q, _r.randf() * TAU, 0.9)
-			_put(_pick(["wreck_t26", "wreck_bt7", "wreck_pz38t", "truck"]), base + dir * s * 9.0 + n * _pick_side() * _r.randf_range(5.0, 9.0), _r.randf() * TAU, 0.6)
 			for q in [base + n * 6.0 + dir * s * 5.0, base - n * 6.0 + dir * s * 5.0]:
 				var w: Vector2 = n * f.module_length("sandbags")
 				_wall(q - w, q + w, -dir * s, 0.0, 0.5)
@@ -262,13 +260,15 @@ func _road_sides() -> void:
 			var mid := (a + b) * 0.5
 			var side := _pick_side()
 			var c := mid + n * side * (float(seg["w"]) * 0.5 + _r.randf_range(3.2, 5.5))
-			var kind := _pick(["truck", "truck", "wreck_t26", "wreck_bt7", "wreck_pz38t", "cart"])
-			if _put(kind, c, u.angle() + PI * 0.5 + _r.randf_range(-0.7, 0.7)):
+			# Pushed off the road, still pointing the way it was going, its load beside the tailboard.
+			var ang := u.angle() + PI * 0.5 + _r.randf_range(-0.35, 0.35)
+			if _put("truck", c, ang):
 				since_wreck = 0.0
-				for i in range(5):
-					_put(_pick(["crate", "ammo_su", "drums", "jerrycans", "ammo_open", "crate"]), c + _off(6.5), _r.randf() * TAU)
+				var back := c - u * 3.2
+				for i in range(4):
+					_put(["crate", "ammo_su", "drums", "crate"][i], back - u * (i / 2) * 1.5 + n * side * ((i % 2) * 1.6 - 0.8), u.angle() + _r.randf_range(-0.5, 0.5))
 				if _r.randf() < 0.6:
-					_put(_pick(["cart", "cart_b"]), mid - n * side * _r.randf_range(4.5, 7.0), _r.randf() * TAU)
+					_put(_pick(["cart", "cart_b"]), c - u * 9.0, ang)
 				_ruts(c, mid + u * 14.0)
 	_wires(wires)
 	# Farm tracks and lanes worn by carts.
@@ -307,6 +307,10 @@ func _wires(list: Array) -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = Color(0.05, 0.05, 0.05, 0.55)
 	mi.material_override = m
+	# One mesh for the whole line, so its size counts: from high up a wire would be a black stroke on the map.
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 260.0
+	m.distance_fade_max_distance = 150.0
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	f.add_child(mi)
 
@@ -357,18 +361,23 @@ func _yard(h: Dictionary) -> void:
 	var front := hz + 0.5
 	# Leaning on the walls first, then the things out in the yard, the fence last.
 	var side := _pick_side()
-	_put("firewood", _w(h, side * (hx + 0.75), _r.randf_range(-hz * 0.5, 0.0)), th + PI * 0.5)
-	_put("bench", _w(h, -side * hx * 0.45, hz + 0.4), th, 0.0)
-	_put("barrels", _w(h, side * hx * 0.75, hz + 0.55), th + _r.randf_range(-0.3, 0.3), 0.0)
-	_put("outhouse", _w(h, side * (hx + 0.8), back + 1.2), th)
-	if _r.randf() < 0.3:
-		_put("cellar", _w(h, -side * (hx * 0.6), back + 1.9), th)
-	for i in range(3):
-		var k := _pick(["cart", "haystack_b", "trough", "beehives", "logs", "haystack", "cart_b", "crate", "barrels"])
-		_put(k, _w(h, _r.randf_range(x0 + 1.2, x1 - 1.2), _r.randf_range(back + 1.3, -hz - 1.2)), th + _r.randf_range(-0.4, 0.4))
+	if not _put("firewood", _w(h, side * (hx + 0.8), -hz * 0.3), th + PI * 0.5, 0.6, true):
+		_put("firewood", _w(h, 0.0, -hz - 0.8), th, 0.6, true)
+	if not _put("bench", _w(h, -side * hx * 0.5, hz + 0.45), th, 0.0, true):
+		_put("bench", _w(h, side * hx * 0.5, hz + 0.45), th, 0.0, true)
+	_put("barrels", _w(h, side * (hx - 0.35), hz + 0.6), th, 0.0, true)
+	_put("outhouse", _w(h, side * (hx + 0.6), back + 1.3), th)
+	# Behind the house: hay or hives against the back fence; the cart stands at the side, shafts to the lane.
+	if _r.randf() < 0.55:
+		_put("haystack_b", _w(h, -side * hx * 0.6, back + 2.0), th)
+	else:
+		for i in range(2):
+			_put("beehives", _w(h, -side * (hx * 0.75 - i * 1.7), back + 1.2), th)
+	if _r.randf() < 0.4:
+		_put(_pick(["cart", "cart_b"]), _w(h, -side * (hx + 1.7), _r.randf_range(-0.6, 0.6)), th + PI * 0.5 + _r.randf_range(-0.12, 0.12))
 	_run(fence, _w(h, x0, back), _w(h, x1, back))
-	_run(fence, _w(h, x0, front), _w(h, x0, back), 0.1)
-	_run(fence, _w(h, x1, front), _w(h, x1, back), 0.22)
+	_run(fence, _w(h, x0, front), _w(h, x0, back), 0.05)
+	_run(fence, _w(h, x1, front), _w(h, x1, back), 0.08)
 	_run(fence, _w(h, x0, front), _w(h, -hx, front), 0.0)
 	layout["gardens"] = layout.get("gardens", [])
 	layout["gardens"].append({"c": _w(h, 0.0, (back - hz) * 0.5), "th": th, "hx": (x1 - x0) * 0.32, "hz": (-hz - back) * 0.32})
@@ -385,8 +394,8 @@ func _yard(h: Dictionary) -> void:
 func _burnt_yard(h: Dictionary) -> void:
 	var c: Vector2 = h["c"]
 	f.put("burnt_house", c, h["th"])
-	for i in range(3):
-		_put(_pick(["rubble", "burnt_beams"]), c + Vector2.from_angle(_r.randf() * TAU) * 4.5, _r.randf() * TAU, 0.2)
+	for i in range(2):
+		_put("rubble", _w(h, [-4.2, 4.0][i], _r.randf_range(-1.5, 1.5)), _r.randf() * TAU, 0.2)
 	_run(["fence_plank_b", "fence_wattle"], _w(h, -5.5, -6.5), _w(h, 5.5, -6.5), 0.45)
 	_run(["fence_plank_b", "fence_wattle"], _w(h, -5.5, 2.5), _w(h, -5.5, -6.5), 0.45)
 
@@ -395,69 +404,60 @@ func _barnyard(h: Dictionary) -> void:
 	var hx: float = h["hx"]
 	var hz: float = h["hz"]
 	var th: float = h["th"]
-	for i in range(5):
-		var k := _pick(["cart", "haystack", "logs", "trough", "drums", "cart_b", "haystack_b", "barrels", "crate_stack"])
-		var s := _pick_side()
-		var p := _w(h, s * (hx + _r.randf_range(1.6, 4.0)), _r.randf_range(-hz, hz)) if _r.randf() < 0.55 else _w(h, _r.randf_range(-hx, hx), -hz - _r.randf_range(1.5, 4.5))
-		_put(k, p, th + _r.randf_range(-0.5, 0.5))
-	if _r.randf() < 0.45:
-		_put("tractor", _w(h, _r.randf_range(-hx, hx), hz + 2.0), th + _r.randf_range(-0.6, 0.6), 0.3)
-	_run(["fence_pole"], _w(h, -hx - 5.0, -hz - 6.0), _w(h, hx + 5.0, -hz - 6.0), 0.15)
-	_run(["fence_pole"], _w(h, -hx - 5.0, -hz - 6.0), _w(h, -hx - 5.0, hz), 0.15)
+	var side := _pick_side()
+	# Hay along the back wall, timber at one end, the wagons drawn up at the other.
+	for i in range(2 if hx > 4.0 else 1):
+		_put("haystack", _w(h, side * (hx * 0.5 - i * 3.6), -hz - 2.2), th)
+	_put("logs", _w(h, side * (hx + 1.9), -hz * 0.3), th + PI * 0.5)
+	if hx > 4.0:
+		for i in range(2):
+			_put(["cart", "cart_b"][i], _w(h, -side * (hx + 2.2 + i * 2.6), 0.4), th + PI * 0.5 + _r.randf_range(-0.1, 0.1))
+		if _r.randf() < 0.45 and _put("tractor", _w(h, side * hx * 0.5, hz + 2.2), th + _r.randf_range(-0.2, 0.2), 0.3):
+			_put("drums", _w(h, side * (hx * 0.5 + 3.0), hz + 0.9), th, 0.2)
+	_put("trough", _w(h, -side * hx * 0.5, -hz - 1.6), th)
+	_run(["fence_pole"], _w(h, -hx - 6.5, -hz - 6.0), _w(h, hx + 6.5, -hz - 6.0), 0.1)
+	_run(["fence_pole"], _w(h, -hx - 6.5, -hz - 6.0), _w(h, -hx - 6.5, hz), 0.1)
 
 
 func _churchyard(h: Dictionary) -> void:
 	var hx: float = float(h["hx"]) + 6.0
 	var hz: float = float(h["hz"]) + 7.0
-	for i in range(7):
-		_put("crosses", _w(h, _r.randf_range(-hx + 2.0, hx - 2.0), -hz + 2.0 + (i % 2) * 2.4), h["th"])
+	for i in range(10):
+		_put("crosses", _w(h, -hx + 2.6 + (i / 2) * (hx * 2.0 - 5.2) / 4.0, -hz + 1.9 + (i % 2) * 2.4), h["th"])
 	var c := [_w(h, -hx, hz), _w(h, -hx, -hz), _w(h, hx, -hz), _w(h, hx, hz)]
 	for i in range(3):
 		_run(["stone_wall"], c[i], c[i + 1], 0.07)
 
 
-## Between the houses: the well, ruins, rubble, things left on the green.
+## Between the houses: the well on the green, and the lots that burnt down, on the street like the others.
 func _villages() -> void:
 	for s in layout.get("settlements", []):
 		var c: Vector2 = s["center"]
 		var rad: float = s["radius"]
 		var tier := str(s["tier"])
-		var big := tier in ["town", "village"]
-		for i in range(14 if big else 6):
-			if _put("well", c + _off(rad * 0.4), _r.randf() * TAU, 0.8) and i % 7 == 6:
+		for i in range(12):
+			if _put("well", c + _off(rad * 0.35), _r.randf() * TAU, 0.8):
 				break
-			if i >= 2:
-				break
-		if tier == "farm":
+		var want := 4 if tier == "town" else (2 if tier == "village" else 0)
+		if roads == null or want == 0:
 			continue
-		var want := 6 if tier == "town" else (3 if tier == "village" else 1)
-		for i in range(want * 9):
-			if want <= 0:
+		var segs: Array = roads.segments.filter(func(g): return ((g["a"] + g["b"]) * 0.5 as Vector2).distance_to(c) < rad * 0.9)
+		for i in range(want * 12):
+			if want <= 0 or segs.is_empty():
 				break
-			var k := _pick(["ruin_wall", "ruin_wall", "ruin_b", "ruin_a"] if big else ["ruin_wall"])
-			if tier == "town" and i == 0:
-				k = "factory_ruin"
-			var p := c + Vector2.from_angle(_r.randf() * TAU) * rad * _r.randf_range(0.3, 0.95)
-			var ang := _road_angle(p)
-			if _put(k, p, ang + (PI if _r.randf() < 0.5 else 0.0), 0.5):
+			var g: Dictionary = segs[_r.randi() % segs.size()]
+			var u: Vector2 = (g["b"] - g["a"]).normalized()
+			var side := _pick_side()
+			var n := u.orthogonal() * side
+			var p: Vector2 = (g["a"] + g["b"]) * 0.5 + n * (float(g["w"]) * 0.5 + 6.0)
+			if not _free(p, 5.0, 1.0):
+				continue
+			# Its front looks at the street.
+			var ang := u.angle() if side < 0.0 else u.angle() + PI
+			if _put("burnt_house", p, ang, 0.5):
 				want -= 1
-				for j in range(3):
-					_put(_pick(["rubble", "burnt_beams", "rubble"]), p + _off(6.0), _r.randf() * TAU, 0.3)
-		for i in range(22 if big else 9):
-			_put(_pick(["cart", "logs", "crate", "drums", "rubble", "trough", "crate_stack", "ammo_su", "haystack_b", "firewood", "barrels"]),
-				c + _off(rad * 0.85), _r.randf() * TAU, 0.4)
-
-
-func _road_angle(p: Vector2) -> float:
-	var best := INF
-	var ang := 0.0
-	if roads != null:
-		for seg in roads.segments:
-			var q := Geometry2D.get_closest_point_to_segment(p, seg["a"], seg["b"])
-			if q.distance_squared_to(p) < best:
-				best = q.distance_squared_to(p)
-				ang = ((seg["b"] as Vector2) - (seg["a"] as Vector2)).angle()
-	return ang
+				_put("rubble", p + u * 4.4, _r.randf() * TAU, 0.3)
+				_run(["fence_plank_b", "fence_wattle"], p + n * 5.0 - u * 5.0, p + n * 5.0 + u * 5.0, 0.4)
 
 
 # ---------------------------------------------------------------- countryside
@@ -472,27 +472,29 @@ func _fields() -> void:
 		if kind in ["pasture", "wheat"] and poly.size() == 4:
 			# Haycocks in rows on the mown part, as they were left when the war came.
 			var rows := 2 if kind == "pasture" else 1
+			var hay := 0
 			for i in range(rows):
 				for j in range(_r.randi_range(2, 4)):
 					var p := c + Vector2((j - 1.5) * 11.0, (i - 0.5) * 12.0).rotated(ang) + _off(1.6)
 					if Geometry2D.is_point_in_polygon(p, poly) and _r.randf() < 0.8:
-						_put(_pick(["haystack", "haystack_b"]), p, _r.randf() * TAU)
+						hay += 1 if _put(_pick(["haystack", "haystack_b"]), p, _r.randf() * TAU) else 0
+			if hay > 1 and _r.randf() < 0.4:
+				# The hay cart left standing between the rows.
+				_put(_pick(["cart", "cart_b"]), c + Vector2(_r.randf_range(-8.0, 8.0), 0.0).rotated(ang), ang + PI * 0.5)
 		if kind == "pasture":
 			var fenced := _r.randf() < 0.3  # the rest is open common
 			for i in range(4):
 				if fenced and _r.randf() < 0.65:
 					_run(["fence_pole"], poly[i], poly[(i + 1) % 4], 0.1)
-			_put("trough", c + _off(8.0), _r.randf() * TAU)
+			if fenced:
+				_put("trough", poly[0].lerp(c, 0.18), ang)
 		elif kind == "orchard":
-			_put("beehives", c + _off(9.0), ang)
-			_put("beehives", c + _off(12.0), ang)
+			for i in range(3):
+				_put("beehives", c + Vector2((i - 1) * 2.4, 0.0).rotated(ang), ang)
 		elif kind == "vegetable":
 			for i in range(4):
 				if _r.randf() < 0.7:
 					_run(["fence_wattle"], poly[i], poly[(i + 1) % 4], 0.1)
-			_put("barrels", c + _off(8.0), 0.0)
-		if kind != "woodlot" and _r.randf() < 0.3:
-			_put(_pick(["cart", "cart_b", "logs"]), poly[_r.randi() % 4].lerp(c, 0.12), _r.randf() * TAU)
 
 
 func _woods() -> void:
@@ -501,11 +503,4 @@ func _woods() -> void:
 		var area: float = r.size.x * r.size.y
 		for i in range(clampi(int(area / 260.0), 3, 22)):
 			var p := Vector2(_r.randf_range(r.position.x, r.end.x), _r.randf_range(r.position.y, r.end.y))
-			_put(_pick(["fallen_log", "fallen_log", "fallen_log", "logs"]), p, _r.randf() * TAU)
-		if _r.randf() < 0.35:
-			# A bivouac at the edge of the trees.
-			var c := Vector2(r.get_center().x, r.end.y + 3.0)
-			for i in range(3):
-				_put("tent", c + Vector2(i * 3.2 - 3.2, _r.randf_range(-0.6, 0.6)), PI * 0.5 + _r.randf_range(-0.2, 0.2))
-			_put("crate_stack", c + Vector2(6.0, 0.5), 0.3)
-			_put("jerrycans", c + Vector2(5.0, -1.6), 0.0)
+			_put("fallen_log", p, _r.randf() * TAU)

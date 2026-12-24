@@ -1,3 +1,4 @@
+class_name CoverMap
 extends RefCounted
 ## Cover generated from the real geometry of the map (the Defilade idea):
 ## for every walkable cell next to an obstacle, rays are cast in 8 directions at
@@ -16,10 +17,12 @@ class CoverPoint:
 	var dirs: Array[Vector3] = []
 	var high: Array[bool] = []
 	var reserved_by = null
+	var room = null  # the house whose window it is
 
 
 var points: Array = []
 var by_cell := {}
+var indoors := {}  # cell -> the windows in it; more than one may share a wide cell
 var grid
 
 
@@ -44,6 +47,22 @@ func build(space: PhysicsDirectSpaceState3D, nav_grid, terrain = null) -> void:
 			if not cp.dirs.is_empty():
 				points.append(cp)
 				by_cell[c] = cp
+
+
+func add_rooms(rooms: Array) -> void:
+	for r in rooms:
+		for cp in r.stations + r.floor_spots:
+			points.append(cp)
+			if not indoors.has(cp.cell):
+				indoors[cp.cell] = []
+			indoors[cp.cell].append(cp)
+
+
+func _at(c: Vector2i) -> Array:
+	var out: Array = indoors.get(c, []).duplicate()
+	if by_cell.has(c):
+		out.append(by_cell[c])
+	return out
 
 
 ## Something new appeared (a knocked-out tank): redo the cover points around it.
@@ -139,6 +158,9 @@ func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3) -> bool
 
 func point_near(pos: Vector3):
 	var c: Vector2i = grid.world_to_cell(pos)
+	for cp in indoors.get(c, []):
+		if cp.pos.distance_to(pos) < 0.5:
+			return cp
 	if by_cell.has(c) and by_cell[c].pos.distance_to(pos) < 0.8:
 		return by_cell[c]
 	return null
@@ -191,32 +213,35 @@ func find_cover(soldier, center: Vector3, radius: float, threats: Array, fallbac
 	if ths.is_empty():
 		ths = [fallback]
 	var cands: Array = []
+	var mine = grid.room_at(soldier.global_position)
 	var cc: Vector2i = grid.world_to_cell(center)
 	var r := ceili(radius)
 	for dx in range(-r, r + 1):
 		for dy in range(-r, r + 1):
 			var c := cc + Vector2i(dx, dy)
-			if not by_cell.has(c):
-				continue
-			var cp = by_cell[c]
-			var dc: float = cp.pos.distance_to(center)
-			if dc > radius:
-				continue
-			var owner = cp.reserved_by
-			if owner != null and owner != soldier and is_instance_valid(owner) and owner.is_active():
-				continue
-			if battle.friend_near(soldier, cp.pos, 1.2):
-				continue
-			if battle.structures != null and battle.structures.is_hazard(cp.pos):
-				continue
-			var prot := protection(cp, ths)
-			if prot <= 0.0:
-				continue
-			var score: float = prot * 10.0 - dc * 0.35 - cp.pos.distance_to(soldier.global_position) * 0.12
-			for t in ths:
-				if cp.pos.distance_to(t) < 6.0:
-					score -= 6.0
-			cands.append([score, cp, prot])
+			for cp in _at(c):
+				var dc: float = cp.pos.distance_to(center)
+				if dc > radius:
+					continue
+				var owner = cp.reserved_by
+				if owner != null and owner != soldier and is_instance_valid(owner) and owner.is_active():
+					continue
+				if battle.friend_near(soldier, cp.pos, 1.2):
+					continue
+				if battle.structures != null and battle.structures.is_hazard(cp.pos):
+					continue
+				var prot := protection(cp, ths)
+				if prot <= 0.0:
+					continue
+				var score: float = prot * 10.0 - dc * 0.35 - cp.pos.distance_to(soldier.global_position) * 0.12
+				for t in ths:
+					if cp.pos.distance_to(t) < 6.0:
+						score -= 6.0
+				if cp.room != mine:
+					if mine != null and soldier.state != soldier.State.RETREATING:
+						continue  # who holds a house holds it
+					score -= 3.0  # round by the door, not through the wall
+				cands.append([score, cp, prot])
 	cands.sort_custom(func(a, b): return a[0] > b[0])
 	var best := -1
 	var best_score := -INF

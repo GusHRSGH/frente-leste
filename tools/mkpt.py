@@ -1,5 +1,10 @@
 import json
 ui = {
+"Pick at least one infantry unit": "Escolha pelo menos uma unidade de infantaria", "Not enough points left": "Não há pontos suficientes",
+"DEPLOYMENT ZONE": "ZONA DE DESDOBRAMENTO", "OUTSIDE YOUR ZONE": "FORA DA SUA ZONA", "SPACE starts the battle": "ESPAÇO começa a batalha",
+"OCCUPY THE HOUSE": "OCUPAR A CASA", "OUR MEN": "NOSSOS HOMENS", "ENEMY LOSSES": "BAIXAS INIMIGAS", "RESERVE": "RESERVA", "FIRE SUPPORT": "APOIO DE FOGO",
+"Take cover": "Buscar cobertura", "Run": "Correr", "Move slowly": "Mover devagar", "Hold here": "Defender aqui", "Dig in": "Cavar posição",
+"Fall back": "Recuar", "Occupy the house": "Ocupar a casa", "Attack": "Atacar",
 # menu
 "Eastern Front": "Frente Leste",
 "Summer 1941 - Operation Barbarossa": "Verão de 1941 - Operação Barbarossa",

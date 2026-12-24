@@ -401,8 +401,10 @@ func _measure_cover(threats: Array) -> void:
 		return
 	_top_key = key
 	_cover_top = 0.0
+	var here = current_cover()
+	var reach := 1.7 if here == null or here.room == null else 7.0  # indoors: the wall across the room
 	var h := 0.42
-	while h < 1.5 and not battle.has_los_solid(global_position + Vector3(0.0, h, 0.0), global_position + dir * 1.7 + Vector3(0.0, h, 0.0)):
+	while h < 1.5 and not battle.has_los_solid(global_position + Vector3(0.0, h, 0.0), global_position + dir * reach + Vector3(0.0, h, 0.0)):
 		_cover_top = h
 		h += 0.07
 	_look_side = Vector3.ZERO
@@ -572,6 +574,21 @@ func move_to_cover(cp, from_player: bool) -> bool:
 		cp.reserved_by = self
 		return true
 	return false
+
+
+## Laid out before the battle: he simply stands there now (Platoon).
+func set_down_at(p: Vector3) -> void:
+	stop()
+	waypoints.clear()
+	_release(pending_cover)
+	pending_cover = null
+	_set_cover(null)
+	facing = watch_dir if watch_dir != Vector3.ZERO else facing
+	global_position = p
+	home_x = p.x
+	_last_pos = p
+	if model != null:
+		model.snap_home()
 
 
 func stop() -> void:

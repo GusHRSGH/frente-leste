@@ -219,6 +219,17 @@ func building_at(p: Vector3) -> Building:
 	return null
 
 
+## The same for a click: the eaves count too.
+func house_at(p: Vector3) -> Building:
+	var b := building_at(p)
+	if b != null:
+		return b
+	for h in grid.rooms:
+		if h.contains(p, 0.6):
+			return h
+	return null
+
+
 # ---------------------------------------------------------------- damage
 
 ## An explosion. power: damage at the centre; radius: how far it reaches walls;
@@ -569,6 +580,15 @@ func _process(delta: float) -> void:
 	var look: Vector3 = rig.position
 	var reach: float = rig.distance * 0.9 + 18.0
 	for b in buildings:
+		if b.shell != null:
+			var open := false
+			if rig.distance < 170.0 and Vector2(b.position.x - look.x, b.position.z - look.z).length() < reach * 1.5:
+				for s in battle.soldiers:
+					if is_instance_valid(s) and (s.team == battle.player_team or s.seen) and b.contains(s.global_position):
+						open = true
+						break
+			b.set_open(open)
+			continue
 		if b.roof == "":
 			continue
 		var hide := false

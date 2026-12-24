@@ -29,6 +29,15 @@ var _sq_status: Label
 var _sq_roster: VBoxContainer
 var _build_grid: GridContainer
 var _build_tab := 0
+var _cards: Array = []  # [button, item] of the open tab
+var _cards_for = null
+var _supply_box: Control
+var _supply_cap: Label
+var _ally_cap: Label
+var _enemy_cap: Label
+var _pause_title: Label
+var _pause_sub: Label
+var _sq_card: Control
 var _acc := 0.0
 var _top_right_panel: Control
 var _build_panel: Control
@@ -69,7 +78,7 @@ func _build_strategic_cmd_pill() -> void:
 	hb.add_theme_constant_override("separation", 8)
 	_cmd_pill.add_child(hb)
 	hb.add_child(UiKit.label("▣ COMMAND", 10, UiKit.C_DIM, true))
-	_cmd_val = UiKit.label("840", 11, UiKit.C_TEXT, true)
+	_cmd_val = UiKit.label("0", 11, UiKit.C_TEXT, true)
 	hb.add_child(_cmd_val)
 
 
@@ -163,7 +172,8 @@ func _build_top_center() -> void:
 	al.custom_minimum_size = Vector2(92, 0)
 	_tickets_ally = UiKit.label("500", 20, UiKit.C_TEXT, false)
 	al.add_child(_tickets_ally)
-	al.add_child(UiKit.label("TICKETS", 9, UiKit.C_DIM, true))
+	_ally_cap = UiKit.label("TICKETS", 9, UiKit.C_DIM, true)
+	al.add_child(_ally_cap)
 	_tickets_bar_ally = ColorRect.new()
 	_tickets_bar_ally.color = UiKit.C_GOOD
 	_tickets_bar_ally.custom_minimum_size = Vector2(88, 2)
@@ -183,6 +193,7 @@ func _build_top_center() -> void:
 	_tickets_enemy.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	en.add_child(_tickets_enemy)
 	var el := UiKit.label("ENEMY", 9, UiKit.C_DIM, true)
+	_enemy_cap = el
 	el.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	en.add_child(el)
 	_tickets_bar_enemy = ColorRect.new()
@@ -199,7 +210,7 @@ func _build_top_center() -> void:
 	sub_p.add_theme_stylebox_override("panel", sb_sub)
 	sub_p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	sub_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_sub_status = UiKit.label("00:00  |  ⚑ VILLAGE UNHELD  +30%", 11, UiKit.C_TEXT, true)
+	_sub_status = UiKit.label("00:00", 11, UiKit.C_TEXT, true)
 	sub_p.add_child(_sub_status)
 	center.add_child(sub_p)
 
@@ -218,6 +229,8 @@ func _build_top_center() -> void:
 	pt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var ps := UiKit.label(StringsEN.PAUSE_SUB, 11, UiKit.C_DIM, true)
 	ps.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_title = pt
+	_pause_sub = ps
 	pv.add_child(pt)
 	pv.add_child(ps)
 	_pause_pill.add_child(pv)
@@ -252,7 +265,9 @@ func _build_top_right() -> void:
 	sr.add_child(_supply_val)
 	sr.add_child(_supply_rate)
 	sbox.add_child(sr)
-	sbox.add_child(UiKit.label("SUPPLY", 9, UiKit.C_DIM, true))
+	_supply_cap = UiKit.label("SUPPLY", 9, UiKit.C_DIM, true)
+	sbox.add_child(_supply_cap)
+	_supply_box = sbox
 	hb.add_child(sbox)
 
 	# MEN
@@ -266,7 +281,7 @@ func _build_top_right() -> void:
 	var abox := VBoxContainer.new()
 	_army_val = UiKit.label("30/60", 16, UiKit.C_TEXT, false)
 	abox.add_child(_army_val)
-	abox.add_child(UiKit.label("ARMY", 9, UiKit.C_DIM, true))
+	abox.add_child(UiKit.label("TANKS", 9, UiKit.C_DIM, true))
 	hb.add_child(abox)
 
 	# Mini sector indicators
@@ -314,90 +329,91 @@ func _build_right_menu() -> void:
 	_rebuild_build_grid()
 
 
+## The cards are what this side can really call for: factions.json, through Capture or Platoon.
 func _rebuild_build_grid() -> void:
 	for c in _build_grid.get_children():
 		c.queue_free()
-	var catalog := [
-		# Tab 0: Infantry Reinforcements (real 3D unit studio portraits)
-		[
-			["RIFLE SQ", 80, "", "rifle"],
-			["SMG SQ", 95, "", "smg"],
-			["AT TEAM", 70, "", "at"],
-			["MORTAR", 110, "", "mortar"],
-			["SNIPER", 85, "", "sniper"],
-			["MEDIC", 50, "", "medic_unit"],
-		],
-		# Tab 1: Armor Reinforcements (real 3D tank studio portraits)
-		[
-			["LIGHT TANK", 180, "", "light_tank"],
-			["MED TANK", 260, "", "med_tank"],
-			["HEAVY TANK", 380, "", "heavy_tank"],
-		],
-		# Tab 2: Off-map Tactical Support
-		[
-			["SMOKE", 40, "", "smoke"],
-			["MORTAR BARR", 80, "", "mortar_barrage"],
-			["ARTILLERY", 140, "", "artillery"],
-		],
-	]
-	var items: Array = catalog[clampi(_build_tab, 0, catalog.size() - 1)]
+	_cards.clear()
+	if battle == null or battle.support == null:
+		return
+	var team: int = battle.player_team
+	var items: Array = []
+	if _build_tab == 2:
+		items = battle.support.catalog(team)
+	elif battle.army() != null:
+		items = battle.army().catalog(team).filter(func(it): return it.has("tank") == (_build_tab == 1))
 	for it in items:
-		var card := Button.new()
-		card.custom_minimum_size = Vector2(82, 86)
-		var st := UiKit.glass_style(0.86, 4, 1)
-		st.bg_color = Color(0.11, 0.12, 0.13, 0.92)
-		var hov := st.duplicate() as StyleBoxFlat
-		hov.border_color = UiKit.C_ACCENT
-		card.add_theme_stylebox_override("normal", st)
-		card.add_theme_stylebox_override("hover", hov)
-		card.add_theme_stylebox_override("pressed", hov)
-		card.add_theme_stylebox_override("focus", st)
+		_build_grid.add_child(_buy_card(it, team))
 
-		var cv := VBoxContainer.new()
-		cv.set_anchors_preset(Control.PRESET_FULL_RECT)
-		cv.add_theme_constant_override("separation", 2)
-		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(cv)
 
-		var top := HBoxContainer.new()
-		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var cost_l := UiKit.label(str(it[1]), 10, UiKit.C_ACCENT, true)
-		cost_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top.add_child(cost_l)
-		if String(it[2]) != "":
-			top.add_child(UiKit.label(String(it[2]), 9, UiKit.C_DIM, true))
-		cv.add_child(top)
+func _buy_card(it: Dictionary, team: int) -> Button:
+	var card := Button.new()
+	card.custom_minimum_size = Vector2(82, 86)
+	card.focus_mode = Control.FOCUS_NONE
+	var st := UiKit.glass_style(0.86, 4, 1)
+	st.bg_color = Color(0.11, 0.12, 0.13, 0.92)
+	var hov := st.duplicate() as StyleBoxFlat
+	hov.border_color = UiKit.C_ACCENT
+	card.add_theme_stylebox_override("normal", st)
+	card.add_theme_stylebox_override("hover", hov)
+	card.add_theme_stylebox_override("pressed", hov)
+	var pic := ArmyPicker.thumb(team, it["id"]) if _build_tab != 2 else null
+	if pic != null:
+		var tr := TextureRect.new()
+		tr.texture = pic
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.offset_top = 4
+		tr.offset_bottom = -15
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(tr)
+	else:
+		var mid := TacticalCardIcon.new()
+		mid.icon_id = "smoke" if it.has("smoke") else ("mortar_barrage" if str(it["id"]).contains("mortar") else "artillery")
+		mid.set_anchors_preset(Control.PRESET_FULL_RECT)
+		mid.offset_top = 14
+		mid.offset_bottom = -16
+		card.add_child(mid)
+	var cost_l := UiKit.label(str(int(it["cost"])), 11, UiKit.C_ACCENT, true)
+	cost_l.position = Vector2(5, 2)
+	card.add_child(cost_l)
+	var nm := UiKit.label(str(it["name"]).to_upper(), 9, UiKit.C_TEXT, true)
+	nm.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	nm.offset_left = 4
+	nm.offset_top = -15
+	nm.offset_bottom = -2
+	nm.clip_text = true
+	card.add_child(nm)
+	card.tooltip_text = str(it["name"]) if _build_tab == 2 else ArmyPicker.describe(team, it)
+	var tab := _build_tab
+	card.pressed.connect(func(): _use_card(it, tab))
+	_cards.append([card, it])
+	return card
 
-		var key_id: String = String(it[3])
-		var thumb_path := "res://assets/ui/unit_thumbs/%s.png" % key_id
-		if ResourceLoader.exists(thumb_path):
-			var tr := TextureRect.new()
-			tr.texture = load(thumb_path) as Texture2D
-			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-			tr.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			cv.add_child(tr)
-		else:
-			var mid := TacticalCardIcon.new()
-			mid.icon_id = key_id
-			cv.add_child(mid)
 
-		var nm := UiKit.label(String(it[0]), 9, UiKit.C_TEXT, true)
-		nm.clip_text = true
-		cv.add_child(nm)
-
-		var label_txt: String = String(it[0])
-		card.pressed.connect(func():
-			if battle != null:
-				if _build_tab == 2 and battle.hud != null and battle.hud.support_panel != null:
-					battle.hud.support_panel.visible = not battle.hud.support_panel.visible
-				elif battle.capture != null and battle.hud != null and battle.hud.capture_ui != null:
-					battle.log_event("Reinforcement queued: %s (%s)" % [label_txt, key_id])
-				else:
-					battle.log_event("Tactical request: %s" % label_txt))
-		_build_grid.add_child(card)
+func _use_card(it: Dictionary, tab: int) -> void:
+	if battle.autobattle or battle.game_over:
+		return
+	var team: int = battle.player_team
+	var why := ""
+	if tab == 2:
+		why = battle.support.cannot_call(team, it)
+		if why == "":
+			battle.support.pending = it
+			battle.hud.flash(L.tf("%s: click the target (right click cancels)", [L.w(str(it["name"]))]))
+	elif battle.platoon != null:
+		why = battle.platoon.pick(it)
+		if why == "" and not battle.platoon.deploying:
+			battle.hud.flash("%s: %d s" % [L.w(str(it["name"])), int(it.get("arrive", 30))])
+	else:
+		why = battle.capture.cannot_buy(team, it)
+		if why == "":
+			battle.capture.buy(team, it)
+			battle.hud.flash("%s: %d s" % [L.w(str(it["name"])), int(it.get("arrive", 30))])
+	if why != "":
+		battle.hud.flash(L.t(why).capitalize())
+	_refresh()
 
 
 # ---------------------------------------------------------------- 6. Bottom-Left Direct Control & Squad Card
@@ -428,7 +444,9 @@ func _build_bottom_left() -> void:
 			return
 		if on:
 			var picked_tank = null
-			for tk in battle.tanks:
+			for tk in battle.selected + battle.tanks:
+				if not tk.has_method("is_tank"):
+					continue
 				if tk != null and is_instance_valid(tk) and tk.is_alive() and int(tk.team) == int(battle.player_team):
 					picked_tank = tk
 					break
@@ -468,15 +486,22 @@ func _build_bottom_left() -> void:
 	div.custom_minimum_size = Vector2(0, 1)
 	sqv.add_child(div)
 
+	_sq_card = sq_p
 	_sq_roster = VBoxContainer.new()
 	_sq_roster.add_theme_constant_override("separation", 2)
 	sqv.add_child(_sq_roster)
 	vb.add_child(sq_p)
 
 	# + CREATE SQUAD button
-	var create_b := _mini_btn("+ CREATE SQUAD", func():
-		if battle != null:
-			battle.log_event("Select units and press 1-3 to group"))
+	var create_b := _mini_btn("+ GROUP", func():
+		if battle == null or battle.selected.is_empty():
+			return
+		for gi in range(9):
+			if not battle.control_groups.has(gi) or (battle.control_groups[gi] as Array).is_empty():
+				battle._save_control_group(gi)
+				battle.hud.flash("Group %d" % (gi + 1))
+				return)
+	create_b.tooltip_text = "Keeps the selected units as a group (also CTRL + 1 to 9)"
 	create_b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	vb.add_child(create_b)
 
@@ -530,12 +555,15 @@ func _refresh() -> void:
 	var team: int = int(battle.player_team)
 	var alive_ally := 0
 	var alive_enemy := 0
+	var lost_enemy := 0
 	for u in battle.soldiers:
 		if u != null and is_instance_valid(u) and u.is_alive():
 			if int(u.team) == team:
 				alive_ally += 1
 			else:
 				alive_enemy += 1
+		elif u != null and is_instance_valid(u) and int(u.team) != team and u.role != "crew":
+			lost_enemy += 1
 
 	# Tickets & flags
 	if battle.capture != null:
@@ -545,22 +573,53 @@ func _refresh() -> void:
 		_tickets_enemy.text = str(e_vp)
 		_tickets_bar_ally.custom_minimum_size.x = clampf(float(a_vp) / 500.0 * 88.0, 4.0, 88.0)
 		_tickets_bar_enemy.custom_minimum_size.x = clampf(float(e_vp) / 500.0 * 88.0, 4.0, 88.0)
-		_supply_val.text = str(int(battle.capture.cp[team]))
-		_supply_rate.text = "+%d/MIN" % int(battle.capture.cp_rate(team) * 60.0) if battle.capture.has_method("cp_rate") else "+45/MIN"
 	else:
-		_tickets_ally.text = str(alive_ally * 5)
-		_tickets_enemy.text = str(alive_enemy * 5)
-		_supply_val.text = "840"
-		_supply_rate.text = "+111/MIN"
+		_tickets_ally.text = str(alive_ally)
+		_tickets_enemy.text = str(lost_enemy)
+	_ally_cap.text = "TICKETS" if battle.capture != null else "OUR MEN"
+	_enemy_cap.text = "ENEMY" if battle.capture != null else "ENEMY LOSSES"
+	_tickets_bar_ally.visible = battle.capture != null
+	_tickets_bar_enemy.visible = battle.capture != null
+
+	# What there is to spend: only where something can be bought.
+	var army = battle.army()
+	if _build_tab == 2 and battle.support != null:
+		_supply_val.text = str(int(battle.support.points(team)))
+		_supply_cap.text = "FIRE SUPPORT"
+		_supply_rate.text = "" if battle.capture != null else "+%d/MIN" % int(Support.INCOME * 60.0)
+	elif army != null:
+		_supply_val.text = str(int(army.cp[team]))
+		_supply_cap.text = "SUPPLY" if battle.capture != null else "RESERVE"
+		_supply_rate.text = "+%d/MIN" % int((1.0 + 0.25 * army.owned(team)) * 60.0) if battle.capture != null else ""
+	_supply_box.visible = army != null or _build_tab == 2
+	if _cards_for != army or (_cards.is_empty() and battle.support != null and (army != null or _build_tab == 2)):
+		_cards_for = army
+		_rebuild_build_grid()
+	for ci in _cards:
+		var bad: String = battle.support.cannot_call(team, ci[1]) if _build_tab == 2 else army.cannot_buy(team, ci[1])
+		(ci[0] as Button).modulate.a = 1.0 if bad == "" else 0.42
 
 	if _cmd_val != null:
 		_cmd_val.text = _supply_val.text
 	_men_val.text = str(alive_ally)
-	_army_val.text = "%d/%d" % [alive_ally, maxi(alive_ally, 60)]
+	_army_val.text = str(battle.active_tanks(team).size())
 
 	var sec := int(battle.sim_time) if "sim_time" in battle else 0
-	var time_s := "%02d:%02d" % [sec / 60, sec % 60]
-	_sub_status.text = "%s  |  ⚑ VILLAGE UNHELD  +30%%" % time_s
+	var line := "%02d:%02d" % [sec / 60, sec % 60]
+	var laying_out: bool = battle.platoon != null and battle.platoon.deploying
+	if laying_out:
+		line = "Pick a card, then click inside your zone. Orders inside the zone move your men at once."
+		if battle.platoon.placing != null:
+			line = "%s: click where it goes   (SHIFT keeps the card, right click puts it back)" % str(battle.platoon.placing["name"]).to_upper()
+	elif battle.capture != null:
+		line += "  |  ⚑ %d OF %d FLAGS HELD" % [battle.capture.owned(team), battle.capture.flags.size()]
+	if army != null:
+		for q in army.queue:
+			if q["team"] == team:
+				line += "  |  %s IN %d S" % [str(q["item"]["name"]).to_upper(), ceili(q["eta"])]
+	_sub_status.text = line
+	_pause_title.text = "D E P L O Y M E N T" if laying_out else "P A U S E D"
+	_pause_sub.text = "SPACE starts the battle" if laying_out else StringsEN.PAUSE_SUB
 
 	# Flag diamonds (5 sectors A..E) — dirty-checked to avoid per-tick queue_free() churn
 	var flags_list: Array = battle.capture.flags if battle.capture != null else []
@@ -577,17 +636,7 @@ func _refresh() -> void:
 		for c in _sector_dots.get_children():
 			c.queue_free()
 		if flags_list.is_empty():
-			for lt in ["A", "B", "C", "D", "E"]:
-				var dv := VBoxContainer.new()
-				dv.alignment = BoxContainer.ALIGNMENT_CENTER
-				var sym := UiKit.label("◇", 13, UiKit.C_ACCENT, true)
-				sym.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				var lb := UiKit.label(lt, 9, UiKit.C_DIM, true)
-				lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				dv.add_child(sym)
-				dv.add_child(lb)
-				_flag_row.add_child(dv)
-				_sector_dots.add_child(UiKit.label(lt, 9, UiKit.C_DIM, true))
+			pass  # no flags in this battle
 		else:
 			for f in flags_list:
 				var col := StrategicConfig.FRONTLINE_BLUE_COLOR if int(f.owner) == team else (StrategicConfig.FRONTLINE_RED_COLOR if int(f.owner) == 1 - team else UiKit.C_ACCENT)
@@ -629,6 +678,9 @@ func _refresh() -> void:
 	for sid in keys:
 		quick_sig += "S%d:%d;" % [int(sid), (sq_groups[sid] as Array).size()]
 
+	for tk in battle.active_tanks(team):
+		quick_sig += "T%d:%d;" % [tk.number, tk.crew_alive()]
+
 	if quick_sig != _last_quick_sig:
 		_last_quick_sig = quick_sig
 		for c in _quick_box.get_children():
@@ -668,20 +720,41 @@ func _refresh() -> void:
 			qb.add_theme_font_size_override("font_size", 10)
 			qb.add_theme_color_override("font_color", UiKit.C_TEXT)
 			var captured_members := members
+			qb.tooltip_text = battle.squad_name(team, int(sid))
 			qb.pressed.connect(func():
-				battle.selected = captured_members.duplicate())
+				battle._select(captured_members.filter(func(u): return is_instance_valid(u) and u.is_active()), Input.is_key_pressed(KEY_SHIFT)))
 			_quick_box.add_child(qb)
 			idx += 1
+		for tk in battle.active_tanks(team):
+			var tb := Button.new()
+			tb.custom_minimum_size = Vector2(58, 40)
+			tb.add_theme_stylebox_override("normal", UiKit.glass_style(0.82, 4, 1))
+			var thov := UiKit.glass_style(0.95, 4, 1)
+			thov.border_color = UiKit.C_ACCENT
+			tb.add_theme_stylebox_override("hover", thov)
+			tb.text = "%s\n▭ %d" % [str(tk.short_name).substr(0, 8).to_upper(), tk.crew_alive()]
+			tb.tooltip_text = tk.display_name
+			tb.add_theme_font_override("font", UiKit.mono())
+			tb.add_theme_font_size_override("font_size", 10)
+			tb.add_theme_color_override("font_color", UiKit.C_TEXT)
+			tb.pressed.connect(func():
+				if is_instance_valid(tk) and tk.is_active():
+					battle._select([tk], Input.is_key_pressed(KEY_SHIFT)))
+			_quick_box.add_child(tb)
 
 	# Bottom-left selected squad roster — dirty-checked by unit IDs + quantized HP
-	var show_units: Array = battle.selected if not battle.selected.is_empty() else (sq_groups[keys[0]] if not keys.is_empty() else [])
+	var show_units: Array = battle.selected.filter(func(u): return is_instance_valid(u))
+	_sq_card.visible = not show_units.is_empty()
 	if not show_units.is_empty() and "squad_id" in show_units[0]:
-		_sq_title.text = "SECTION %d" % (int(show_units[0].squad_id) + 1)
+		var one: bool = show_units.all(func(u): return "squad_id" in u and u.squad_id == show_units[0].squad_id)
+		_sq_title.text = battle.squad_name(team, int(show_units[0].squad_id)).to_upper() if one else "SEVERAL SQUADS"
 	elif not show_units.is_empty() and "display_name" in show_units[0]:
 		_sq_title.text = str(show_units[0].display_name).to_upper()
 	else:
 		_sq_title.text = "SECTION 1"
 	_sq_count.text = "%d MEN" % show_units.size()
+	if show_units.size() == 1 and show_units[0].has_method("is_tank"):
+		_sq_count.text = "%d CREW" % show_units[0].crew_alive()
 	var moving := false
 	for u in show_units:
 		if u != null and is_instance_valid(u) and u.is_alive():
@@ -779,11 +852,60 @@ func _draw() -> void:
 			continue
 		var is_ally := int(tk.team) == pteam
 		var crew_f := float(tk.crew_alive()) / maxf(1.0, float(tk.crew.size()))
-		if _strategic_blend < 0.75:
-			_draw_tank_badge(sp, font, str(tk.short_name), crew_f, is_ally, bool(tk.selected))
+		_draw_tank_badge(sp, font, str(tk.short_name), crew_f, is_ally, bool(tk.selected))
+
+	if battle.platoon != null and battle.platoon.deploying:
+		_draw_zone(cam, vp, font)
+	elif battle.structures != null and battle.selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank")) and battle.camera_rig.distance < 200.0:
+		# Over a house that can be entered: say so.
+		var m := get_local_mouse_position()
+		var g = battle.mouse_ground(m)
+		var house: Building = battle.structures.house_at(g) if g != null else null
+		if house != null and house.has_interior and not house.burning:
+			var note := "OCCUPY THE HOUSE  (%d windows)" % house.stations.size() if not house.stations.is_empty() else "OCCUPY THE HOUSE"
+			draw_string_outline(font, m + Vector2(18, 4), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.7))
+			draw_string(font, m + Vector2(18, 4), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.95, 0.66, 0.30))
 
 	# 3. Clean World-Space Settlement Labels ("TOWN" / name + dynamic "TAKING · XX S" sub-line)
 	_draw_settlement_labels(cam, vp, font)
+
+
+## Deployment: where our zone ends, and what is about to be put down under the mouse.
+func _draw_zone(cam: Camera3D, vp: Rect2, font: Font) -> void:
+	var pl: Platoon = battle.platoon
+	var x: float = -pl.zone_edge() if battle.player_team == 0 else pl.zone_edge()
+	var col := Color(0.95, 0.66, 0.30, 0.9)
+	var half: float = battle.MAP_HALF
+	var last = null
+	var tagged := false
+	for k in range(int(half * 2.0 / 6.0) + 1):
+		var z := -half + k * 6.0
+		var w := Vector3(x, battle.terrain.height_at(x, z) + 0.3, z)
+		var p = null if cam.is_position_behind(w) else cam.unproject_position(w)
+		if p != null and last != null and k % 2 == 0 and (vp.has_point(p) or vp.has_point(last)):
+			draw_line(last, p, col, 2.0, true)
+			if not tagged and vp.grow(-120.0).has_point(p):
+				tagged = true
+				draw_string(font, p + Vector2(10, -8), "DEPLOYMENT ZONE", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+		last = p
+	if pl.placing == null:
+		return
+	var m := get_local_mouse_position()
+	var g = battle.mouse_ground(m)
+	if g == null:
+		return
+	var ok := pl.in_zone(g)
+	var c := Color(0.45, 0.85, 0.5, 0.95) if ok else Color(0.9, 0.3, 0.25, 0.95)
+	var r := 5.0 if pl.placing.has("tank") else 3.0 + Platoon.item_men(pl.placing) * 0.6
+	var ring := PackedVector2Array()
+	for k in range(33):
+		var q: Vector3 = g + Vector3(cos(TAU * k / 32.0), 0.0, sin(TAU * k / 32.0)) * r
+		q.y = battle.terrain.height_at(q.x, q.z) + 0.2
+		if cam.is_position_behind(q):
+			return
+		ring.append(cam.unproject_position(q))
+	draw_polyline(ring, c, 2.0, true)
+	draw_string(font, m + Vector2(18, 4), str(pl.placing["name"]).to_upper() if ok else "OUTSIDE YOUR ZONE", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, c)
 
 
 func _draw_settlement_labels(cam: Camera3D, vp: Rect2, font: Font) -> void:
@@ -872,7 +994,7 @@ func _draw_squad_badge(p: Vector2, font: Font, sq_num: int, count: int, hp_f: fl
 
 
 func _draw_tank_badge(p: Vector2, font: Font, label_txt: String, crew_f: float, is_ally: bool, is_sel: bool) -> void:
-	var w := 46.0
+	var w := 25.0 + font.get_string_size(label_txt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
 	var h := 22.0
 	var r := Rect2(p.x - w * 0.5, p.y - h - 6.0, w, h)
 	var bg := Color(0.07, 0.08, 0.09, 0.86) if is_ally else Color(0.24, 0.25, 0.27, 0.78)
@@ -883,7 +1005,7 @@ func _draw_tank_badge(p: Vector2, font: Font, label_txt: String, crew_f: float, 
 	var ic := Color(0.94, 0.93, 0.90, 0.95)
 	# Compact NATO armor oval + short label
 	draw_rect(Rect2(r.position.x + 4.0, r.position.y + 4.0, 12.0, 7.0), ic, false, 1.2)
-	draw_string(font, Vector2(r.position.x + 19.0, r.position.y + 11.0), label_txt.substr(0, 5).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, ic)
+	draw_string(font, Vector2(r.position.x + 19.0, r.position.y + 11.0), label_txt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, ic)
 	var bx := r.position.x + 4.0
 	var bw := w - 8.0
 	var by := r.end.y - 5.0

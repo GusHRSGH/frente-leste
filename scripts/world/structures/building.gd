@@ -30,6 +30,24 @@ var dirty := true
 var soot := 0.0
 var fire_nodes: Array = []
 var roof_hidden := false
+# A house with a room (HouseRoom): its walls may stand at any angle.
+var room_half := Vector2.ZERO
+var room_th := 0.0
+var doors: Array = []        # [outside, inside] of each door
+var stations: Array = []     # a CoverPoint at every window
+var floor_spots: Array = []  # CoverPoints in the middle of the room
+var openings: Array = []     # [place on the map, radius] to keep clear in front of doors and windows
+var shell: MeshInstance3D = null
+var inner: Node3D = null
+var cut_mat: ShaderMaterial = null
+
+
+## Take the roof off while there is somebody to see.
+func set_open(on: bool) -> void:
+	if shell == null or inner.visible == on:
+		return
+	inner.visible = on
+	shell.material_override = cut_mat if on else null
 
 var _mi_detail: MeshInstance3D
 var _mi_low: MeshInstance3D
@@ -173,7 +191,13 @@ func set_roof_hidden(h: bool) -> void:
 
 
 ## Is this point inside the building (on the floor, within the walls)?
-func contains(p: Vector3) -> bool:
+func contains(p: Vector3, grow := 0.0) -> bool:
+	if room_half != Vector2.ZERO:
+		var q := Vector2(p.x - position.x, p.z - position.z)
+		if q.length_squared() > 40.0:
+			return false
+		q = q.rotated(-room_th)
+		return absf(q.x) < room_half.x + grow and absf(q.y) < room_half.y + grow
 	return has_interior and footprint.has_point(Vector2(p.x, p.z))
 
 

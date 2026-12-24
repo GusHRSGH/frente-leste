@@ -68,6 +68,12 @@ As teclas abaixo são as padrão; todas (menos números, Esc e mouse) podem ser 
 | R | Reinicia |
 | - / = | Mais lento / mais rápido (só no modo espectador) |
 
+**Pelotão contra pelotão, montado por ti:** no menu, cada lado tem 1500 pontos. Clique num cartão põe uma unidade, botão direito tira; *Auto* sorteia, *Clear* limpa. O que sobrar vira reserva para usar na batalha. O inimigo monta um exército de valor parecido (80%, 100% ou 120% do teu, conforme a dificuldade).
+
+Na fase de posicionamento, clica num cartão e depois dentro da tua zona (linha tracejada) para pôr a unidade no chão; Shift continua com o mesmo cartão, botão direito desiste. Ordens dentro da zona movem os homens na hora. Depois que a batalha começa, a unidade comprada chega pela borda do mapa.
+
+**Casas:** no *Setor Leste* as khatas e casas de toras têm porta, janelas e chão de verdade. Botão direito em cima da casa manda o grupo entrar; a casa abre enquanto houver gente dentro. Parede para bala, janela não. Igreja, celeiro e galpão continuam fechados.
+
 A partida **começa pausada** (fase de posicionamento): dá as ordens iniciais e aperta Espaço.
 
 Os teus soldados só andam quando tu manda, mas resolvem sozinhos o resto: cobertura, granada, resgate, curativo. Os grupos inimigos avançam cada um pela sua faixa do mapa e vão ajudar onde o pelotão deles fizer contato. Os tanques acompanham a infantaria sozinhos (ficam um pouco atrás, de vigia), caçam os tanques inimigos e só recebem ordem se tu quiser dar. Com os tanques na mesa, uma partida dura em média uns 3 a 5 minutos de jogo.

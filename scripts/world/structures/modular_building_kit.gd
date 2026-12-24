@@ -265,6 +265,10 @@ static func _place_model(root: Node3D, ps: PackedScene, key: String, btype: Stri
 		cs.position = Vector3(0.0, part[1], 0.0)
 		body.add_child(cs)
 	root.add_child(body)
+	entry["model_key"] = key
+	entry["mul"] = mul
+	entry["model"] = inst
+	entry["body"] = body
 
 
 ## Shuts the ground under a house that stands at any angle.

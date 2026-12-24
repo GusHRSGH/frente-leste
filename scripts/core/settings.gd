@@ -41,7 +41,8 @@ var audio := {"master": 0.8, "sfx": 1.0, "ambient": 0.8, "music": 0.7, "menu_tun
 var game := {"camera_speed": 1.0, "show_help": true, "show_log": true, "language": "en", "autopause_down": false, "autopause_tank": true, "edge_pan": true}
 var keys := {}
 ## The battle the menu sets up: read by main.gd when it starts.
-var battle := {"mode": "platoon", "map": "village300", "side": 0, "difficulty": 1, "tanks": true, "squads": 3, "weather": 0, "spectator": false}
+var battle := {"mode": "platoon", "map": "village300", "side": 0, "difficulty": 1, "tanks": true, "squads": 3, "weather": 0, "spectator": false,
+	"roster": {}}  # {side: {unit id: how many}}, the army picked for a platoon battle
 ## True while the main menu runs a battle in the background.
 var background := false
 

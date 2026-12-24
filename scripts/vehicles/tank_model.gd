@@ -10,6 +10,7 @@ var muzzle_socket: Node3D
 const SoldierModel = preload("res://scripts/units/soldier_model.gd")
 var commander_fig: Node3D
 var commander: SoldierModel
+var _cmd_stand: Node3D
 var number_seed := 0
 var _cmd_belt := 0.9
 var _cmd_up := 0.0
@@ -390,11 +391,14 @@ func _commander(faction: Dictionary, def: Dictionary) -> void:
 	turret.add_child(commander_fig)
 	var p: Vector3 = hatch.position
 	commander_fig.position = Vector3(p.x + 0.27 if def.get("model", "") == "pz38t" else 0.35, p.y + 0.12, 0.25 if def.get("model", "") == "pz38t" else 0.0)
+	# The model puts itself back at its own place every frame, so it is this stand that goes up and down.
+	_cmd_stand = Node3D.new()
+	_cmd_stand.scale = Vector3.ONE / WorldMetrics.VEHICLE_SCALE
+	commander_fig.add_child(_cmd_stand)
 	commander = SoldierModel.new()
-	commander_fig.add_child(commander)
+	_cmd_stand.add_child(commander)
 	commander.build(faction, "pistol", "crew", {"rank": "nco", "seed": number_seed})
-	commander.scale /= WorldMetrics.VEHICLE_SCALE
-	_cmd_belt = 1.0 * commander.scale.y  # his belt, over his boots
+	_cmd_belt = 1.12 * commander.scale.y / WorldMetrics.VEHICLE_SCALE  # just over his belt, from his boots
 	commander_fig.visible = false
 
 
@@ -407,11 +411,11 @@ func _tick_commander(delta: float) -> void:
 	if _cmd_up <= 0.02 or not is_visible_in_tree():
 		return
 	var e := _cmd_up * _cmd_up * (3.0 - 2.0 * _cmd_up)
-	commander.position.y = -_cmd_belt - 0.1 - (1.0 - e) * 0.85
+	_cmd_stand.position.y = -_cmd_belt - 0.1 - (1.0 - e) * 0.85
 	_cmd_time += delta
 	# Glasses up for a while, then a look round with his own eyes.
 	var scan := fposmod(_cmd_time + number_seed % 17, 17.0)
-	commander.rotation.y = sin(_cmd_time * 0.23 + number_seed) * 0.7 * e
+	_cmd_stand.rotation.y = sin(_cmd_time * 0.23 + number_seed) * 0.7 * e
 	var p := {"pose": "stand", "gun": "slung", "moving": false, "morale": 80.0}
 	if scan < 10.0 and _cmd_up > 0.9:
 		p["act"] = "binoculars"

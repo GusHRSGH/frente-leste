@@ -1,0 +1,220 @@
+class_name ArmyPicker
+extends VBoxContainer
+## The troops for a platoon battle, picked with points: click a card to add one, right-click to take
+## one away. What is not spent goes into the battle as a reserve (see Platoon).
+
+signal changed
+
+const COLS := 7
+
+var team := 0
+var roster := {}  # {item id: how many}, the caller's own dictionary
+var tanks := true
+var _cat: Array = []
+var _cards := {}
+var _sum: Label
+var _bar: ColorRect
+var _note: Label
+
+
+func setup(p_team: int, p_roster: Dictionary, with_tanks: bool) -> void:
+	team = p_team
+	roster = p_roster
+	tanks = with_tanks
+	var f: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/factions.json"))
+	_cat = f[["germany", "soviet"][team]]["reinforcements"]
+	add_theme_constant_override("separation", 6)
+	var head := HBoxContainer.new()
+	add_child(head)
+	_sum = UiKit.label("", 14, UiKit.C_TEXT, true)
+	_sum.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_sum)
+	for b in [["AUTO", _auto], ["CLEAR", _clear]]:
+		var btn := UiKit.button(b[0], 11, 70.0)
+		btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.pressed.connect(b[1])
+		head.add_child(btn)
+	var rail := ColorRect.new()
+	rail.color = Color(UiKit.C_DIM, 0.35)
+	rail.custom_minimum_size = Vector2(0, 4)
+	add_child(rail)
+	_bar = ColorRect.new()
+	_bar.color = UiKit.C_ACCENT
+	_bar.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	rail.add_child(_bar)
+	var grid := GridContainer.new()
+	grid.columns = COLS
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	add_child(grid)
+	for item in _cat:
+		if item.has("tank") and not tanks:
+			continue
+		grid.add_child(_card(item))
+	_note = UiKit.label("", 11, UiKit.C_DIM, true)
+	add_child(_note)
+	_refresh()
+
+
+func _card(item: Dictionary) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(88, 98)
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var st := StyleBoxFlat.new()
+	st.bg_color = UiKit.C_CARD
+	st.border_color = UiKit.C_BORDER
+	st.set_border_width_all(1)
+	var hi := st.duplicate() as StyleBoxFlat
+	hi.bg_color = UiKit.C_CARD_HI
+	hi.border_color = UiKit.C_ACCENT
+	for s in [["normal", st], ["hover", hi], ["pressed", hi]]:
+		b.add_theme_stylebox_override(s[0], s[1])
+	b.tooltip_text = describe(team, item)
+	if item.has("tank"):
+		var ic := TacticalCardIcon.new()
+		ic.icon_id = "med_tank"
+		ic.tint = UiKit.C_TEXT
+		ic.accent = UiKit.C_ACCENT
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		ic.offset_top = 14
+		ic.offset_bottom = -30
+		b.add_child(ic)
+	else:
+		var tr := TextureRect.new()
+		tr.texture = thumb(team, item["id"])
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.offset_top = 3
+		tr.offset_bottom = -29
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tr)
+	var nm := UiKit.label(L.w(str(item["name"])).to_upper(), 10, UiKit.C_TEXT, false)
+	nm.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	nm.offset_top = -29
+	nm.offset_bottom = -15
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.clip_text = true
+	b.add_child(nm)
+	var cost := UiKit.label("%d PTS" % int(item["cost"]), 10, UiKit.C_DIM, true)
+	cost.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	cost.offset_top = -16
+	cost.offset_bottom = -2
+	cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.add_child(cost)
+	var badge := UiKit.label("", 20, UiKit.C_ACCENT, false)
+	badge.position = Vector2(6, 0)
+	b.add_child(badge)
+	_cards[item["id"]] = {"badge": badge, "card": b, "item": item}
+	b.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed:
+			if ev.button_index == MOUSE_BUTTON_LEFT:
+				_add(item)
+			elif ev.button_index == MOUSE_BUTTON_RIGHT:
+				_take(item)
+			else:
+				return
+			b.accept_event())
+	return b
+
+
+static func thumb(for_team: int, id: String) -> Texture2D:
+	var p := "res://assets/ui/unit_thumbs/%s_%s.png" % [["de", "su"][for_team], id]
+	return load(p) as Texture2D if ResourceLoader.exists(p) else null
+
+
+## What comes with a card, for its tooltip: "Assault squad: 6 men, 4x MP 40, 2x Kar98k".
+static func describe(for_team: int, item: Dictionary) -> String:
+	if item.has("tank"):
+		return "%s: 1 tank" % item["name"]
+	var f: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/factions.json"))
+	var w: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/weapons.json"))
+	var slots: Array = f[["germany", "soviet"][for_team]]["squad"] if item["slots"] is String else item["slots"]
+	var n := {}
+	for s in slots:
+		var nm := str(w[s["weapon"]]["name"])
+		n[nm] = int(n.get(nm, 0)) + 1
+	var parts: PackedStringArray = []
+	for k in n:
+		parts.append("%dx %s" % [n[k], k])
+	return "%s: %d men, %s" % [item["name"], slots.size(), ", ".join(parts)]
+
+
+func men() -> int:
+	var n := 0
+	for item in _cat:
+		n += Platoon.item_men(item) * int(roster.get(item["id"], 0))
+	return n
+
+
+func tank_count() -> int:
+	var n := 0
+	for item in _cat:
+		if item.has("tank"):
+			n += int(roster.get(item["id"], 0))
+	return n
+
+
+func _why_not(item: Dictionary) -> String:
+	if Platoon.cost_of(_cat, roster) + int(item["cost"]) > Platoon.BUDGET:
+		return "Not enough points left"
+	if item.has("tank") and tank_count() >= Capture.MAX_TANKS:
+		return "No more than %d tanks" % Capture.MAX_TANKS
+	if men() + Platoon.item_men(item) > Capture.MAX_MEN:
+		return "No more than %d men" % Capture.MAX_MEN
+	return ""
+
+
+func _add(item: Dictionary) -> void:
+	var why := _why_not(item)
+	if why == "":
+		roster[item["id"]] = int(roster.get(item["id"], 0)) + 1
+	_refresh(why)
+
+
+func _take(item: Dictionary) -> void:
+	var n := int(roster.get(item["id"], 0)) - 1
+	if n > 0:
+		roster[item["id"]] = n
+	else:
+		roster.erase(item["id"])
+	_refresh()
+
+
+func _auto() -> void:
+	roster.clear()
+	roster.merge(Platoon.random_roster(_cat, Platoon.BUDGET - 200, tanks))
+	_refresh()
+
+
+func _clear() -> void:
+	roster.clear()
+	_refresh()
+
+
+## Can a battle start with this? Tanks alone cannot hold the ground.
+func ready_to_fight() -> bool:
+	return men() > 0
+
+
+func _refresh(warn := "") -> void:
+	if not tanks:
+		for item in _cat:
+			if item.has("tank"):
+				roster.erase(item["id"])
+	var spent := Platoon.cost_of(_cat, roster)
+	_sum.text = "%d / %d POINTS     %d MEN     %d TANKS" % [spent, Platoon.BUDGET, men(), tank_count()]
+	_bar.anchor_right = clampf(float(spent) / Platoon.BUDGET, 0.0, 1.0)
+	for id in _cards:
+		var n := int(roster.get(id, 0))
+		(_cards[id]["badge"] as Label).text = str(n) if n > 0 else ""
+		(_cards[id]["card"] as Button).modulate.a = 1.0 if n > 0 or _why_not(_cards[id]["item"]) == "" else 0.45
+	if warn != "":
+		_note.text = warn
+	elif not ready_to_fight():
+		_note.text = "Pick at least one infantry unit"
+	else:
+		_note.text = "Click adds one, right-click takes one away. %d points stay in reserve for the battle." % (Platoon.BUDGET - spent)
+	_note.add_theme_color_override("font_color", UiKit.C_BAD if warn != "" or not ready_to_fight() else UiKit.C_DIM)
+	changed.emit()

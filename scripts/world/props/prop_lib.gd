@@ -57,7 +57,7 @@ static func calm(m: Mesh) -> void:
 			continue
 		mat.set_meta("calm", true)
 		var straw := mat.resource_name.begins_with("haystack")
-		mat.albedo_color = Color(0.7, 0.82, 0.62) if straw else Color(0.84, 0.82, 0.78)
+		mat.albedo_color = Color(0.57, 0.67, 0.56) if straw else Color(0.84, 0.82, 0.78)
 		mat.metallic = 0.0
 		if straw:
 			mat.cull_mode = BaseMaterial3D.CULL_DISABLED

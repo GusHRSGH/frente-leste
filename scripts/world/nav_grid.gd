@@ -234,6 +234,50 @@ func nearest_walkable(c: Vector2i) -> Vector2i:
 
 
 func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
+	var ra = room_at(from)
+	var rb = room_at(to)
+	if ra == null and rb == null:
+		return _open_path(from, to)
+	if ra == rb:
+		return PackedVector3Array([to])
+	# In and out by the door.
+	var head := PackedVector3Array()
+	var tail := PackedVector3Array()
+	if ra != null:
+		var d := _door(ra, to)
+		head = PackedVector3Array([d[1], d[0]])
+		from = d[0]
+	if rb != null:
+		var d := _door(rb, from)
+		tail = PackedVector3Array([d[0], d[1], to])
+		to = d[0]
+	var mid := _open_path(from, to)
+	if mid.is_empty():
+		return mid
+	head.append_array(mid)
+	head.append_array(tail)
+	return head
+
+
+var rooms: Array = []  # houses that can be entered (HouseRoom)
+
+
+func room_at(p: Vector3):
+	for r in rooms:
+		if r.contains(p):
+			return r
+	return null
+
+
+func _door(room, other: Vector3) -> Array:
+	var best: Array = room.doors[0]
+	for d in room.doors:
+		if d[0].distance_to(other) < best[0].distance_to(other):
+			best = d
+	return best
+
+
+func _open_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	var a := nearest_walkable(world_to_cell(from))
 	var b := nearest_walkable(world_to_cell(to))

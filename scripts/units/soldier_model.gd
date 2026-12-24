@@ -571,6 +571,14 @@ func _keep_picture() -> void:
 	_pic_gun = [_pic_gun[1], gun_now]
 
 
+## The man was put somewhere else: forget where he was drawn last.
+func snap_home() -> void:
+	if top_level:
+		return
+	_between = false
+	transform = _home
+
+
 func _process(_delta: float) -> void:
 	if not _between:
 		return

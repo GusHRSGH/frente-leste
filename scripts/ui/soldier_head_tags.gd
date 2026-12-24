@@ -28,6 +28,7 @@ func _process(delta: float) -> void:
 		return
 	visible = true
 	if battle.camera_rig != null and float(battle.camera_rig.distance) > SoldierMoveConfig.HEAD_TAG_MAX_CAM_DIST:
+		visible = false  # or the last names drawn would stay on the screen
 		return
 	_draw_acc += delta
 	if _draw_acc >= 0.033:

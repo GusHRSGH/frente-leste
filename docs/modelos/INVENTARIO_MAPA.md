@@ -47,7 +47,8 @@ A tabela completa fica em `KINDS`, no `scripts/world/props/prop_field.gd` (taman
 ## Lacunas
 
 - Dois tanques de frente na mesma rua desviam cada um para a sua direita, mas uma fila de tanques na vila ainda engarrafa.
-- A borda do mapa continua com a moldura de maquete.
+- A borda do mapa continua com a moldura de maquete; o terreno em volta agora segue a altura da borda.
+- Saíram do mapa em 24/dez/2026, por parecerem fracos de perto: tanques destruídos (`wreck_*`), `ruin_wall`, `ruin_a/b`, `factory_ruin`, `bunker`, `tent`, `cellar` e `burnt_beams`. Voltam se forem refeitos.
 
 - **Referências de tanque do Google Flow:** não estão neste PC. Sem elas, não há base do Modddif.
 - **Modddif:** os termos proíbem robô ou script usando a conta, então quem gera é o usuário. No plano grátis, imagens enviadas e projetos ficam públicos sob CC BY e podem treinar IA; licença própria só no plano pago. Conferir de novo antes de publicar: https://app.modddif.com/legal/terms

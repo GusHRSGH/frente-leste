@@ -719,8 +719,10 @@ func _page_battle(watch: bool) -> void:
 
 	var mode_i := 1 if str(_form.get("mode", "platoon")) == "capture" else 0
 	var modes := UiKit.choice_row(["Platoon vs Platoon", "Capture Points"], mode_i, func(i):
-		_form["mode"] = ["platoon", "capture"][i])
+		_form["mode"] = ["platoon", "capture"][i]
+		_open_page.call_deferred("watch" if watch else "new"))  # the troops only show in a platoon battle
 	_modal_body.add_child(UiKit.field("Mode", modes))
+	var platoon := mode_i == 0 and not watch
 
 	if is_gen and str(summary["code"]) != "":
 		var code_row := HBoxContainer.new()
@@ -762,16 +764,30 @@ func _page_battle(watch: bool) -> void:
 
 	if not watch:
 		_modal_body.add_child(UiKit.field("Side", UiKit.choice_row(["Wehrmacht", "Red Army"], int(_form.get("side", 0)),
-			func(i): _form["side"] = i, 140.0)))
+			func(i):
+				_form["side"] = i
+				if platoon:
+					_open_page.call_deferred("new"), 140.0)))
 		_modal_body.add_child(UiKit.field("Difficulty", UiKit.choice_row(["Easy", "Normal", "Hard"], int(_form.get("difficulty", 1)),
 			func(i): _form["difficulty"] = i, 96.0)))
 	_modal_body.add_child(UiKit.field("Weather", UiKit.choice_row(["Random", "Golden Hour", "Misty", "Rain"], int(_form.get("weather", 1)),
 		func(i): _form["weather"] = i)))
-	# Uniform equal-width buttons for SQUADS (1, 2, 3)
-	_modal_body.add_child(UiKit.field("Squads", UiKit.choice_row(["1", "2", "3"], clampi(int(_form.get("squads", 3)) - 1, 0, 2),
-		func(i): _form["squads"] = i + 1, 96.0)))
 	_modal_body.add_child(UiKit.field("Tanks", UiKit.choice_row(["Yes", "No"], 0 if bool(_form.get("tanks", true)) else 1,
-		func(i): _form["tanks"] = i == 0, 96.0)))
+		func(i):
+			_form["tanks"] = i == 0
+			if platoon:
+				_open_page.call_deferred("new"), 96.0)))
+	_form["squads"] = 3
+	var picker: ArmyPicker = null
+	if platoon:
+		var side := int(_form.get("side", 0))
+		if not _form.has("roster"):
+			_form["roster"] = {}
+		if (_form["roster"] as Dictionary).get(side, {}).is_empty():
+			_form["roster"][side] = Platoon.default_roster(side)
+		picker = ArmyPicker.new()
+		picker.setup(side, _form["roster"][side], bool(_form.get("tanks", true)))
+		_modal_body.add_child(picker)
 
 	var sp_act := Control.new()
 	sp_act.custom_minimum_size = Vector2(0, 6)
@@ -781,6 +797,8 @@ func _page_battle(watch: bool) -> void:
 	row.add_theme_constant_override("separation", 12)
 	var start := UiKit.accent_button("WATCH BATTLE" if watch else "DEPLOY", 16, 220.0)
 	start.custom_minimum_size = Vector2(220, 40)
+	if picker != null:
+		picker.changed.connect(func(): start.disabled = not picker.ready_to_fight())
 	start.pressed.connect(func():
 		_form["spectator"] = watch
 		_sound.stamp()

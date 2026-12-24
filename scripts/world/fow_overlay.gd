@@ -16,7 +16,11 @@ const MAX_CIRCLES := 48
 
 const FOW_SHADER := """
 shader_type spatial;
-render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled;
+render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, fog_disabled;
+
+// One sheet over the screen; the depth says which ground each pixel shows, so the circles lie
+// right on hills and in valleys too.
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 
 uniform int circle_count = 0;
 uniform vec4 circles[48];
@@ -24,13 +28,17 @@ uniform float feather = 18.0;
 uniform float darkness = 0.54;
 uniform float board_half = 300.0;
 
-varying vec3 world_pos;
-
 void vertex() {
-	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	POSITION = vec4(VERTEX.xy * 2.0, 1.0, 1.0);
 }
 
 void fragment() {
+	float depth = texture(depth_tex, SCREEN_UV).r;
+	if (depth <= 0.0) {
+		discard;
+	}
+	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
+	vec3 world_pos = (INV_VIEW_MATRIX * vec4(view.xyz / view.w, 1.0)).xyz;
 	if (abs(world_pos.x) > board_half || abs(world_pos.z) > board_half) {
 		discard;
 	}
@@ -57,10 +65,7 @@ var _acc := 0.0
 func setup(b) -> void:
 	battle = b
 	var half: float = float(battle.MAP_HALF)
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(half * 2.0, half * 2.0)
-	pm.subdivide_width = 1
-	pm.subdivide_depth = 1
+	process_mode = Node.PROCESS_MODE_ALWAYS  # troops are moved about while paused too
 	var sh := Shader.new()
 	sh.code = FOW_SHADER
 	_mat = ShaderMaterial.new()
@@ -69,9 +74,9 @@ func setup(b) -> void:
 	_mat.set_shader_parameter("feather", feather)
 	_mat.set_shader_parameter("darkness", darkness)
 	_mi = MeshInstance3D.new()
-	_mi.mesh = pm
+	_mi.mesh = QuadMesh.new()
+	_mi.extra_cull_margin = 16384.0
 	_mi.material_override = _mat
-	_mi.position = Vector3(0.0, 2.2, 0.0)
 	_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mi.sorting_offset = 10.0
 	add_child(_mi)

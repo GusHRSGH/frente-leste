@@ -13,7 +13,6 @@ extends Node3D
 ##   --follow-cam=D    the camera follows one of the player's men at D metres (for shots)
 
 const NavGrid = preload("res://scripts/world/nav_grid.gd")
-const CoverMap = preload("res://scripts/world/cover_map.gd")
 const Village = preload("res://scripts/world/village.gd")
 const Terrain = preload("res://scripts/world/terrain.gd")
 const Soldier = preload("res://scripts/units/soldier.gd")
@@ -130,6 +129,9 @@ var cam_override := ""
 var follow_cam := 0.0
 ## Screenshot of a piece of interface (pause, options, report), for checking the UI.
 var ui_test := ""
+## Platoon against platoon with armies bought with points (Platoon); null in the other modes.
+var platoon: Platoon = null
+var _roster = null
 
 
 func _ready() -> void:
@@ -148,12 +150,17 @@ func _ready() -> void:
 		map_id = str(b.get("map", "village300"))
 		map_seed = int(b.get("seed", -1))
 		mode = str(b.get("mode", "skirmish"))
+		if mode == "platoon":
+			_roster = b.get("roster", {}).get(player_team, null) if not spectator else null
+			if _roster == null or (_roster as Dictionary).is_empty():
+				_roster = Platoon.default_roster(player_team)
 		is_sandbox = (bool(b.get("sandbox", false)) or mode == "sandbox") and not background
 		_want_dev = bool(b.get("dev", false)) and is_sandbox
 		if background:
 			# Behind the menu: always the small, quick battle.
 			map_id = "village300"
 			mode = "skirmish"
+			_roster = null
 		if spectator or background:
 			autobattle = true
 			difficulty = 1
@@ -163,6 +170,11 @@ func _ready() -> void:
 		if a == "--autobattle":
 			autobattle = true
 			headless_test = true
+		elif a.begins_with("--roster="):
+			# --roster=rifle:2,pz3:1  a platoon battle with this army (tests)
+			_roster = {}
+			for part in a.get_slice("=", 1).split(",", false):
+				_roster[part.get_slice(":", 0)] = int(part.get_slice(":", 1))
 		elif a == "--sandbox":
 			is_sandbox = true
 			mode = "sandbox"
@@ -302,6 +314,7 @@ func _ready() -> void:
 			for me in modular_plan:
 				ModularBuildingKit.build_entry(mod_holder, me, terrain, mod_rng)
 				ModularBuildingKit.block_ground(grid, me)
+				HouseRoom.open_up(structures, grid, terrain, me)
 		if map_def.has("parcels"):
 			var field := PropField.new()
 			world_root.add_child(field)
@@ -402,6 +415,7 @@ func _ready() -> void:
 	cover = CoverMap.new()
 	cover.live_vehicles = func() -> Array: return (active_tanks(0) + active_tanks(1)).map(func(t): return t.get_rid())
 	cover.build(_space, grid, terrain)
+	cover.add_rooms(grid.rooms)
 	if test_armor:
 		ready_done = true
 		_armor_test()
@@ -412,6 +426,18 @@ func _ready() -> void:
 		sandbox_ctrl = SandboxController.new()
 		add_child(sandbox_ctrl)
 		sandbox_ctrl.setup(self)
+	elif _roster != null and mode != "capture":
+		team_squads = [0, 0]
+		platoon = Platoon.new()
+		platoon.name = "Platoon"
+		world_root.add_child(platoon)
+		platoon.setup(self)
+		platoon.deploy(_roster)
+		for c in commanders:
+			var men := squad_members(c.team, c.squad)
+			c.lane_z = clampf(men[0].global_position.z, -60.0, 60.0) if not men.is_empty() else 0.0
+			if not autobattle:
+				c.timer = 10.0 + c.squad * 2.0  # the enemy waits a little before moving out
 	else:
 		_spawn_team(0)
 		_spawn_team(1)
@@ -428,7 +454,8 @@ func _ready() -> void:
 		if autobattle:
 			for sq in range(team_squads[player_team]):
 				commanders.append(Commander.new(self, player_team, sq))
-	_apply_difficulty()
+	if platoon == null:  # its units are toughened as they appear
+		_apply_difficulty()
 	if mode == "capture":
 		capture = Capture.new()
 		capture.name = "Capture"
@@ -458,6 +485,8 @@ func _ready() -> void:
 	else:
 		_intro_message()
 	ready_done = true
+	if cam_override == "" and not background and not is_sandbox:
+		_look_at_own_men()
 	_apply_settings()
 	if _want_dev and is_sandbox:
 		open_dev_mode()
@@ -466,7 +495,31 @@ func _ready() -> void:
 		_self_test()
 	elif not test_orders and shot_times.is_empty() and not autobattle:
 		# Deployment phase: the battle starts paused so the player can place the squad.
+		if platoon != null:
+			platoon.deploying = true
 		set_game_paused(true, "DEPLOYMENT - give orders, then press %s to start" % Settings.key_name("pause").to_upper())
+
+
+## Who buys troops here: Capture or Platoon, null where nothing is bought.
+func army() -> Capture:
+	return capture if capture != null else platoon
+
+
+## The battle opens looking at our own troops, not at an empty field.
+func _look_at_own_men() -> void:
+	var own: Array = active_soldiers(player_team)
+	if own.is_empty():
+		return
+	var c := Vector3.ZERO
+	for s in own:
+		c += s.global_position
+	c /= own.size()
+	var best: Vector3 = own[0].global_position
+	for s in own:
+		if s.global_position.distance_to(c) < best.distance_to(c):
+			best = s.global_position
+	# A little towards the enemy: the ground ahead matters, the edge of the map does not.
+	camera_rig.position = best + Vector3(8.0 if player_team == 0 else -8.0, 0.0, 0.0)
 
 
 func open_dev_mode() -> void:
@@ -1597,6 +1650,8 @@ var _user_paused := false
 ## Space bar pause (orders still work). The deployment phase is this same pause.
 func set_game_paused(p: bool, text := "PAUSED - orders still work") -> void:
 	_user_paused = p
+	if platoon != null and not p:
+		platoon.begin()
 	get_tree().paused = p or hud.menu_open()
 	hud.set_paused(p, text)
 
@@ -1741,6 +1796,8 @@ func _check_end() -> void:
 		# Bailed-out tank crews do not count: they cannot hold ground.
 		var mine := _infantry_count(team)
 		var theirs := _infantry_count(1 - team)
+		if platoon != null and platoon.reserve_coming(team):
+			continue  # more men are on their way
 		if mine <= 3 and mine > 0 and theirs >= 5 and theirs >= mine * 3:
 			game_over = true
 			winner = 1 - team
@@ -2102,6 +2159,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.flash(L.t("Fire mission cancelled"))
 		get_viewport().set_input_as_handled()
 		return
+	if platoon != null and platoon.placing != null and event is InputEventMouseButton and event.pressed \
+			and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		# Laying out the army: the card in hand goes down here.
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			var pp = mouse_ground(event.position)
+			if pp != null:
+				platoon.place(clamp_to_map(pp), event.shift_pressed)
+		else:
+			platoon.placing = null
+		get_viewport().set_input_as_handled()
+		return
 	if radial_menu != null and radial_menu.is_open:
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 			radial_menu.close_cancel()
@@ -2184,7 +2252,7 @@ func _poll_radial_hold() -> void:
 				var over_b := false
 				if structures != null:
 					for bld in structures.buildings:
-						if bld.has_interior and bld.footprint.grow(1.5).has_point(Vector2(wpos.x, wpos.z)):
+						if bld == structures.house_at(wpos):
 							over_b = true
 							break
 				radial_menu.open_at(_rdrag_start, wpos, over_b, world_root)
@@ -2204,7 +2272,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 			command_world(world_pos, false)
 			if sound != null:
 				sound.voice(lang, "move", world_pos, -1, true)
-			hud.flash("ORDEM: AUTO COVER")
+			hud.flash("Take cover")
 		"attack":
 			for u in selected:
 				if u.has_method("set_tactical_mode"):
@@ -2214,7 +2282,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 			command_world(world_pos, false)
 			if sound != null:
 				sound.voice(lang, "attack", world_pos, -1, true)
-			hud.flash("ORDEM: ATACAR / ASSALTO")
+			hud.flash("Attack")
 		"sprint":
 			for u in selected:
 				if u.has_method("set_tactical_mode"):
@@ -2224,7 +2292,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 			command_world(world_pos, false)
 			if sound != null:
 				sound.voice(lang, "move", world_pos, -1, true)
-			hud.flash("ORDEM: MOVER RÁPIDO (SPRINT)")
+			hud.flash("Run")
 		"tactical":
 			for u in selected:
 				if u.has_method("set_tactical_mode"):
@@ -2234,7 +2302,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 			command_world(world_pos, false)
 			if sound != null:
 				sound.voice(lang, "move", world_pos, -1, true)
-			hud.flash("ORDEM: MOVER LENTO (TÁTICO)")
+			hud.flash("Move slowly")
 		"defend":
 			for u in selected:
 				if u.has_method("set_tactical_mode"):
@@ -2244,7 +2312,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 			command_world(world_pos, false)
 			if sound != null:
 				sound.voice(lang, "select", world_pos, -1, true)
-			hud.flash("ORDEM: DEFENDER / MANTER POSIÇÃO")
+			hud.flash("Hold here")
 		"dig":
 			for u in selected:
 				if u.has_method("set_tactical_mode"):
@@ -2255,7 +2323,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 					u.dig_there = true
 			if sound != null:
 				sound.voice(lang, "select", world_pos, -1, true)
-			hud.flash("ORDEM: CAVAR POSIÇÃO")
+			hud.flash("Dig in")
 		"retreat":
 			for u in selected:
 				if u.has_method("set_tactical_mode"):
@@ -2265,7 +2333,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 			command_world(world_pos, false)
 			if sound != null:
 				sound.voice(lang, "retreat", world_pos, -1, true)
-			hud.flash("ORDEM: RECUAR / FLANQUEAR")
+			hud.flash("Fall back")
 		"occupy":
 			for u in selected:
 				if u.has_method("set_tactical_mode"):
@@ -2273,7 +2341,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 			command_world(world_pos, false)
 			if sound != null:
 				sound.voice(lang, "move", world_pos, -1, true)
-			hud.flash("ORDEM: OCUPAR PRÉDIO")
+			hud.flash("Occupy the house")
 ## While the right button is dragged: the line being drawn (the overlay previews the slots).
 var rdrag_line: Array = []
 var control_groups: Dictionary = {}  # key 0..8 -> Array of units (Ctrl+1..9)
@@ -2502,6 +2570,8 @@ func command_world(point: Vector3, queue := false, line_a = null, line_b = null)
 			return
 	var slots: Dictionary = formation(men, veh, point, queue, line_a, line_b)
 	fx.move_marker(terrain.on_ground(point))
+	if platoon != null and platoon.deploying and not queue:
+		slots = platoon.set_down(slots)
 	var on_foot: Array = []
 	for u in slots.keys():
 		var goal: Vector3 = clamp_to_map(slots[u])
@@ -2582,13 +2652,13 @@ func _structures_test() -> void:
 ## An order to a point inside a house: the men spread to its windows and doors.
 ## Returns false when the point is not in a house with room inside.
 func _garrison(men: Array, point: Vector3) -> bool:
-	var b: Building = structures.building_at(point) if structures != null else null
+	var b: Building = structures.house_at(point) if structures != null else null
 	if b == null or not b.has_interior or b.burning or cover == null:
 		return false
 	var spots: Array = []
-	for cp in cover.by_cell.values():
+	for cp in (b.stations if not b.stations.is_empty() else cover.by_cell.values()):
 		var cc: Vector2i = grid.world_to_cell(cp.pos)
-		if b.contains(cp.pos) and grid.is_walkable(cc) and not grid.is_vault(cc):
+		if cp.room != null or (b.contains(cp.pos) and grid.is_walkable(cc) and not grid.is_vault(cc)):
 			var owner = cp.reserved_by
 			if owner != null and is_instance_valid(owner) and owner.is_active() and not men.has(owner):
 				continue
@@ -2622,7 +2692,15 @@ func _garrison(men: Array, point: Vector3) -> bool:
 				var wp: Vector3 = grid.cell_to_world(c)
 				if b.contains(wp) and not picked.any(func(q): return q.pos.distance_to(wp) < 1.0):
 					floor_cells.append(wp)
+	for cp in b.floor_spots:
+		floor_cells.append(cp.pos)
 	floor_cells.sort_custom(func(a, c): return a.distance_to(b.centre()) < c.distance_to(b.centre()))
+	if b.shell != null and men.size() > picked.size() + floor_cells.size():
+		# No room for all: the rest take cover outside, round the door.
+		for s in men.slice(picked.size() + floor_cells.size()):
+			s.waypoints.clear()
+			s.order_move(b.doors[0][0], true, true)
+		men = men.slice(0, picked.size() + floor_cells.size())
 	fx.move_marker(terrain.on_ground(point))
 	for i in range(men.size()):
 		var s = men[i]
@@ -2632,7 +2710,7 @@ func _garrison(men: Array, point: Vector3) -> bool:
 		if i < picked.size():
 			ok = s.move_to_cover(picked[i], true)
 		if not ok and not floor_cells.is_empty():
-			var k: int = (i * 3) % floor_cells.size()
+			var k: int = (i - picked.size()) % floor_cells.size() if b.shell != null else (i * 3) % floor_cells.size()
 			ok = s.order_move(terrain.on_ground(floor_cells[k]), false, true)
 		if not ok:
 			s.order_move(picked[i % picked.size()].pos, false, true)
