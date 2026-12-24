@@ -163,7 +163,7 @@ func _wordmark(width: float) -> TextureRect:
 	mark.texture = preload("res://assets/branding/wordmark.png")
 	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	mark.custom_minimum_size = Vector2(width, width * 0.33333)
+	mark.custom_minimum_size = Vector2(width, width * 0.16835)
 	mark.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return mark
@@ -191,7 +191,7 @@ func _build_home_layout() -> void:
 	_title_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_box.add_theme_constant_override("separation", 2)
 	_root.add_child(_title_box)
-	_title_box.add_child(_wordmark(460.0))
+	_title_box.add_child(_wordmark(510.0))
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 46)
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -199,7 +199,7 @@ func _build_home_layout() -> void:
 	var press := _pale("PRESS ANY KEY", 20)
 	_title_box.add_child(press)
 	var tw := press.create_tween().set_loops()
-	tw.tween_property(press, "modulate:a", 0.35, 1.1).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(press, "modulate:a", 0.76, 1.1).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(press, "modulate:a", 1.0, 1.1).set_trans(Tween.TRANS_SINE)
 
 	# At the table: a small heading and one line on the paper under the hand.
@@ -212,7 +212,7 @@ func _build_home_layout() -> void:
 	head.position = Vector2(36, 24)
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_theme_constant_override("separation", 12)
-	head.add_child(_wordmark(186.0))
+	head.add_child(_wordmark(216.0))
 	_home_box.add_child(head)
 	_hint = _pale("", 16)
 	_hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)

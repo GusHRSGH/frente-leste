@@ -4,10 +4,13 @@ Use **Ostfront** in running text and **OSTFRONT** in artwork. Keep the title fre
 
 [Wide banner](../.github/ostfront.png) · [Social preview](../.github/social-preview.jpg)
 
-The dark olive background evokes a topographic map. Use ivory for the title and red for directional markings. Leave space around the lettering when cropping.
+The cut corners of the first O frame a red compass needle pointing east. The icon uses the same outline on a dark field. Keep the lettering in ivory and allow at least half a letter height of clear space.
+
+The banner, header capsule and wallpaper use in-engine views of the command post captured in Godot at 3840 × 2160. The wallpaper uses the full frame. The smaller crops keep the map table clear of the lettering.
 
 ## Artwork
 
+- [Editable vector wordmark](../.github/branding/wordmark.svg)
 - [Transparent wordmark](../assets/branding/wordmark.png)
 - [Vector icon](../assets/branding/ostfront.svg) and [Windows icon](../assets/branding/ostfront.ico)
 - [Steam header capsule, 920 × 430](../.github/branding/steam-header.png)

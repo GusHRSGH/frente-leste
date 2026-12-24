@@ -1,6 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-<rect width="512" height="512" rx="92" fill="#20271e"/>
-<rect x="22" y="22" width="468" height="468" rx="74" fill="none" stroke="#606247" stroke-width="6"/>
-<path fill="#f3e5c5" fill-rule="evenodd" d="M225 62H287Q378 62 378 155V357Q378 450 287 450H225Q134 450 134 357V155Q134 62 225 62ZM254 138Q230 138 230 166V346Q230 374 254 374H258Q282 374 282 346V166Q282 138 258 138Z"/>
-<path fill="#e64a2f" stroke="#20271e" stroke-width="12" d="M48 231H360L330 172L486 256L330 340L360 281H48Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+<rect width="128" height="128" rx="20" fill="#18201f"/>
+<g transform="translate(26 14)"><path fill="#f3eedb" fill-rule="evenodd" d="M0 15L15 0H53L68 15V85L53 100H15L0 85ZM21 22V78L25 82H43L47 78V22L43 18H25Z"/><path fill="#d34830" d="M28 60L87 29L68 58L54 52Z"/></g>
 </svg>
