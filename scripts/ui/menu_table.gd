@@ -38,6 +38,9 @@ var _items := {}
 var _over := ""
 var _keys := false  # the last choice was made with the keyboard: the mouse waits until it moves
 var _stamp: MeshInstance3D
+var _into: Node3D = self  # what _box and _cyl add to
+var _things := {}  # the loose things on the table, by name
+var _sector: MeshInstance3D
 
 
 func _ready() -> void:
@@ -54,7 +57,7 @@ func _box(size: Vector3, at: Vector3, mat: Material, turn := 0.0) -> MeshInstanc
 	mi.material_override = mat
 	mi.position = at
 	mi.rotation.y = turn
-	add_child(mi)
+	_into.add_child(mi)
 	return mi
 
 
@@ -69,7 +72,7 @@ func _cyl(r0: float, r1: float, h: float, at: Vector3, mat: Material, rot := Vec
 	mi.material_override = mat
 	mi.position = at
 	mi.rotation = rot
-	add_child(mi)
+	_into.add_child(mi)
 	return mi
 
 
@@ -100,10 +103,29 @@ func _build_table() -> void:
 	mi.material_override = _paper_material(load("res://assets/ui/menu/map_sector.jpg"))
 	mi.position = Vector3(0.0, 0.002, 0.0)
 	add_child(mi)
+	_sector = mi
+
+
+func _thing(id: String) -> void:
+	_into = Node3D.new()
+	add_child(_into)
+	_things[id] = _into
+
+
+## Clears the table for the grand campaign: the papers go, the loose things move to its left edge.
+func set_campaign(on: bool) -> void:
+	_sector.visible = not on
+	for id in _items:
+		_items[id]["mi"].visible = not on
+	var away := {"radio": Vector3(0.76, 0.0, 0.0), "mug": Vector3(-0.42, 0.0, 0.42), "pencils": Vector3(-1.18, 0.0, 0.34), "compass": Vector3(-0.36, 0.0, 0.62)}
+	for id in _things:
+		_things[id].position = away.get(id, Vector3.ZERO) if on else Vector3.ZERO
+		_things[id].visible = not on or away.has(id)
 
 
 ## The set, a mug, two pencils, a compass, cartridges holding the map down.
 func _build_things() -> void:
+	_thing("radio")
 	_box(Vector3(0.34, 0.24, 0.20), Vector3(0.16, 0.12, -0.47), olive, 0.10)
 	_box(Vector3(0.30, 0.20, 0.01), Vector3(0.17, 0.12, -0.367), _plain(Color(0.10, 0.11, 0.10)), 0.10)
 	for i in range(3):
@@ -114,7 +136,7 @@ func _build_things() -> void:
 	dial.emission_energy_multiplier = 1.5
 	_cyl(0.034, 0.034, 0.012, Vector3(0.17, 0.155, -0.362), dial, Vector3(PI * 0.5, 0.10, 0.0))
 	_cyl(0.003, 0.005, 1.1, Vector3(0.30, 0.78, -0.52), metal, Vector3(0.0, 0.0, -0.06))
-	# Enamel mug
+	_thing("mug")
 	var enamel := _plain(Color(0.42, 0.47, 0.44), 0.35)
 	_cyl(0.043, 0.040, 0.082, Vector3(-0.33, 0.041, -0.40), enamel)
 	_cyl(0.037, 0.037, 0.002, Vector3(-0.33, 0.0825, -0.40), _plain(Color(0.10, 0.055, 0.03), 0.2))
@@ -126,22 +148,24 @@ func _build_things() -> void:
 	ring.material_override = enamel
 	ring.position = Vector3(-0.277, 0.042, -0.39)
 	ring.rotation = Vector3(PI * 0.5, 0.2, 0.0)
-	add_child(ring)
-	# Pencils: one side's colour each
+	_into.add_child(ring)
+	_thing("pencils")  # one side's colour each
 	for p in [[Vector3(0.36, 0.008, -0.06), 0.7, Color(0.55, 0.09, 0.07)], [Vector3(0.41, 0.008, -0.03), 0.45, Color(0.10, 0.18, 0.42)]]:
 		var dir := Vector3(cos(p[1]), 0.0, -sin(p[1]))
 		var rot := Basis(Quaternion(Vector3.UP, dir)).get_euler()
 		_cyl(0.0045, 0.0045, 0.15, p[0], _plain(p[2], 0.45), rot)
 		_cyl(0.0008, 0.0045, 0.018, p[0] + dir * 0.084, _plain(Color(0.72, 0.56, 0.38)), rot)
-	# Compass
+	_thing("compass")
 	_cyl(0.040, 0.042, 0.018, Vector3(-0.42, 0.011, -0.16), _plain(Color(0.42, 0.34, 0.18), 0.4, 0.7))
 	_cyl(0.034, 0.034, 0.002, Vector3(-0.42, 0.0205, -0.16), _plain(Color(0.86, 0.83, 0.74), 0.3))
 	_box(Vector3(0.004, 0.002, 0.052), Vector3(-0.42, 0.0225, -0.16), _plain(Color(0.45, 0.06, 0.05), 0.4), 0.5)
+	_thing("rounds")
 	var brass := _plain(Color(0.66, 0.50, 0.24), 0.35, 0.85)
 	for c in [Vector3(-0.90, 0.007, -0.545), Vector3(0.90, 0.007, -0.545), Vector3(-0.955, 0.007, 0.06), Vector3(0.955, 0.007, 0.03)]:
 		var turn: float = c.x * 2.0
 		_cyl(0.0062, 0.0062, 0.056, c, brass, Vector3(PI * 0.5, turn, 0.0))
 		_cyl(0.0015, 0.0042, 0.026, c + Vector3(sin(turn), 0.0, cos(turn)) * 0.041, _plain(Color(0.55, 0.36, 0.24), 0.4, 0.8), Vector3(PI * 0.5, turn, 0.0))
+	_into = self
 
 
 # ---------------------------------------------------------------- papers

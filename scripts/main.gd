@@ -151,7 +151,7 @@ func _ready() -> void:
 		map_seed = int(b.get("seed", -1))
 		mode = str(b.get("mode", "skirmish"))
 		if mode == "platoon" or BattleModes.is_operation(mode):
-			_roster = b.get("tank_roster" if mode == "armour" else "roster", {}).get(player_team, null) if not spectator else null
+			_roster = b.get("tank_roster" if mode == "armour" else "roster", {}).get(player_team, null) if not spectator or get_tree().has_meta("front_battle") else null
 			if _roster == null or (_roster as Dictionary).is_empty():
 				_roster = Platoon.default_roster(player_team, mode)
 		is_sandbox = (bool(b.get("sandbox", false)) or mode == "sandbox") and not background

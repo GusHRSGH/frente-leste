@@ -56,6 +56,25 @@ var _throttle_acc := 0.0
 
 signal arrived  # the camera is at the table
 
+var board: CampaignBoard  # the grand campaign, while it lies on the table
+var _board_u := 0.0  # 0 the camera sits at the table, 1 it leans over the campaign map
+var _lantern_prop: Node3D
+var _reading: SpotLight3D
+
+
+## Lays the grand campaign out on the table, or clears it away (null).
+func show_board(b: CampaignBoard) -> void:
+	if board != null:
+		board.queue_free()
+	board = b
+	table.set_campaign(b != null)
+	var aside := Vector3(-0.30, 0.0, 0.0) if b != null else Vector3.ZERO
+	_lantern_prop.position = MenuTable.AT + Vector3(-0.56, 0.0, -0.44) + aside
+	_lantern.position = MenuTable.AT + Vector3(-0.56, 0.36, -0.30) + aside
+	_reading.visible = b != null
+	if b != null:
+		table.add_child(b)
+
 
 func set_modal_throttled(on: bool) -> void:
 	_modal_throttled = on
@@ -146,6 +165,19 @@ func _setup_env_and_lights() -> void:
 	_lamp.position = MenuTable.AT + Vector3(-0.75, 1.75, -0.55)
 	add_child(_lamp)
 	_lamp.look_at_from_position(_lamp.position, MenuTable.AT + Vector3(0.12, 0.0, 0.08), Vector3.UP)
+
+	# Over the campaign map: a hooded lamp, so that every block can be read at any hour.
+	_reading = SpotLight3D.new()
+	_reading.light_color = Color(1.0, 0.86, 0.66)
+	_reading.light_energy = 1.45
+	_reading.spot_range = 5.0
+	_reading.spot_angle = 40.0
+	_reading.spot_angle_attenuation = 0.7
+	_reading.spot_attenuation = 0.6
+	_reading.shadow_enabled = true
+	_reading.visible = false
+	add_child(_reading)
+	_reading.look_at_from_position(MenuTable.AT + Vector3(-0.55, 2.3, -0.55), MenuTable.AT + Vector3(0.10, 0.0, 0.05), Vector3.UP)
 
 	# Soft cool twilight sky-fill inside dugout & comm trench so shadowed left walls stay rich & readable (never crushed #000000!)
 	var cool_fill := OmniLight3D.new()
@@ -584,6 +616,7 @@ func _build_lantern_prop(pos: Vector3) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	add_child(root)
+	_lantern_prop = root
 
 	var iron_mat := StandardMaterial3D.new()
 	iron_mat.albedo_color = Color(0.11, 0.11, 0.12)
@@ -1022,6 +1055,13 @@ func _place_camera() -> void:
 	_attr.dof_blur_near_distance = maxf(0.2, focus - lerpf(5.0, 1.4, u))
 	_attr.dof_blur_near_transition = lerpf(6.0, 0.4, u)
 	_attr.dof_blur_amount = lerpf(0.14, 0.05, u)
+	if _board_u > 0.0 and board != null and board.is_inside_tree():
+		var b := smoothstep(0.0, 1.0, _board_u)
+		var e := board.eye()
+		_cam.fov = lerpf(_cam.fov, CampaignBoard.FOV, b)
+		_cam.look_at_from_position((pos + sway + par).lerp(e[0], b), (HIGH_AT.lerp(MenuTable.LOOK, u) + par * 0.4).lerp(e[1], b), Vector3.UP)
+	_attr.dof_blur_far_enabled = _board_u <= 0.0
+	_attr.dof_blur_near_enabled = _board_u <= 0.0
 
 
 func _process(delta: float) -> void:
@@ -1041,6 +1081,7 @@ func _process(delta: float) -> void:
 		_down = move_toward(_down, _down_to, delta / DESCENT)
 		if _down == 1.0:
 			arrived.emit()
+	_board_u = move_toward(_board_u, 1.0 if board != null else 0.0, delta / 0.9)
 	_place_camera()
 	_lantern.light_energy = float(HOURS[hour]["lantern"]) * (1.0 + sin(_t * 7.3) * 0.06 + cos(_t * 13.1) * 0.035)
 	_flash_life = maxf(0.0, _flash_life - delta)

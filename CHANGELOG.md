@@ -6,6 +6,13 @@
 
 The [field manual](docs/MANUAL.md), [project index](docs/README.md) and [credits](docs/CREDITS.md) are now in English. This update leaves in-game language settings unchanged.
 
+## Grand campaign table
+
+- The campaign moved onto the command post's table, with a printed staff map, crayon front line and wooden blocks.
+- Order sheets explain where a formation can go, the strength of both sides and the reports of the last turn.
+- Campaign battles use the Eastern Sector map, and both sides field the troops of their formation.
+- The older maps lost their white and black border.
+
 ## Project identity
 
 The project adopted the Ostfront name, a new banner and a dedicated social preview.

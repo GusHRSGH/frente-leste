@@ -31,6 +31,7 @@ var owner=[]
 var sites=[]
 var stock=[]
 var moves=[]
+var log=[]  # the engagements since it was last cleared, for the reports
 var objectives=[]
 var turn=0
 var scenario=0
@@ -166,6 +167,7 @@ func engage(i,j,winner=-2,dead=[],lost=[]):
 			var ratio=0.075 if winner==u.team else 0.19
 			dead[u.team]=ceili(u.men*ratio)
 			lost[u.team]=ceili(u.tanks*ratio)
+	log.append({"n":n,"attacker":a.team,"winner":winner,"dead":[dead[0],dead[1]],"lost":[lost[0],lost[1]]})
 	for u in [a,b]:
 		u.men=maxi(0,u.men-int(dead[u.team]))
 		u.tanks=maxi(0,u.tanks-int(lost[u.team]))

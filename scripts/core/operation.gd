@@ -231,7 +231,7 @@ func _open_field() -> void:
 func _army(team: int, points: int) -> Dictionary:
 	if kind == "armour":
 		return random_tanks(catalog(team), points, max_tanks - 1)
-	return random_roster(catalog(team), points, not battle.no_tanks)
+	return _sent(team, random_roster(catalog(team), points, not battle.no_tanks))
 
 
 ## Deals an army into parts of about these shares of its worth, riflemen first.

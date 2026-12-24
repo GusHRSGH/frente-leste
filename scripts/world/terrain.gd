@@ -915,15 +915,14 @@ func _build_diorama_frame(parent: Node3D) -> void:
 	var dark_mat := StandardMaterial3D.new()
 	dark_mat.albedo_color = Color(0.055, 0.062, 0.072)
 	dark_mat.roughness = 0.95
-	dark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dark_mat.albedo_color = Color(0.17, 0.14, 0.10)
 
 	var light_mat := StandardMaterial3D.new()
-	light_mat.albedo_color = Color(0.91, 0.90, 0.87)
+	light_mat.albedo_color = Color(0.36, 0.31, 0.22)
 	light_mat.roughness = 0.95
-	light_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
-	var outer_w := maxf(2.2, HALF * 0.008)
-	var inner_w := maxf(0.85, HALF * 0.003)
+	var outer_w := 0.9
+	var inner_w := 0.35
 	var span := HALF * 2.0
 	for spec in [
 		[dark_mat, outer_w, HALF + outer_w * 0.5, y_top + 0.05],

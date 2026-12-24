@@ -12,4 +12,4 @@ A full infantry inventory would let soldiers recover weapons from fallen enemies
 
 ## Under study
 
-A turn-based campaign could connect individual real-time battles. Players would move forces on a strategic map, then command or observe each engagement. This proposal has no release date and is not playable yet.
+A turn-based campaign could connect individual real-time battles. Players would move forces on a strategic map, then command or observe each engagement. A [playtest](EASTERN_FRONT.md) with two operations is available. Its balance is still open.

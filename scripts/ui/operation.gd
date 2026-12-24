@@ -1,572 +1,839 @@
 extends Control
+## The grand campaign: the staff's paperwork round the map on the command post's table. The map and
+## its blocks are CampaignBoard, the rules are front_model.gd. Every sheet is written again whenever
+## something changes (refresh).
+
 signal leave
 signal battle(config)
-const Model=preload("res://scripts/core/front_model.gd")
-const PAPER=Color("f4ead0")
-const GOLD=Color("e6bc72")
-const INK=Color("1b2727")
-const MUTED=Color("acbbb3")
-const MAP=Rect2(0,80,1210,744)
-const SIDE=[Color("255471"),Color("962f29")]
-const POL=[Color("91acb3"),Color("d59c87")]
-const COUNTRY=["GERMANY","SOVIET UNION"]
-const SCALE=Vector2(1600,900)
-var m=Model.new()
-var screen="setup"
-var selected=-1
-var target=-1
-var focus_city=-1
-var mode=""
-var hover=-1
-var scale_xy=Vector2.ONE
-var zoom=1.01
-var centre=Vector2(579,500)
-var buttons=[]
-var mouse=Vector2.ZERO
-var age=1.0
-var anim=[]
-var save_available=false
-var preview_s=0
-var preview_side=0
-var old_game
-var overwrite=false
-var phase=0
-var scores=[0,0]
-var timer=0.0
-var faces=[]
-var woods=[]
-var route_shapes=[]
-var front=PackedVector2Array()
-var net=[]
-var locked=false
-const SLOT="user://ostfront_atlas_v2.cfg"
 
-func _ready():
-	mouse_filter=MOUSE_FILTER_STOP
-	for family in [["Segoe UI","Arial"],["Georgia","Cambria"],["Consolas","Courier New"]]:
-		var f=SystemFont.new()
-		f.font_names=PackedStringArray(family)
-		faces.append(f)
-	_build_atlas()
-	var cf=ConfigFile.new()
-	if cf.load(SLOT)==OK:
-		old_game=cf.get_value("atlas","state",{})
-		save_available=m.restore(old_game)
+const Model := preload("res://scripts/core/front_model.gd")
+const COUNTRY := ["Germany", "Soviet Union"]
+const STORES := ["Steel", "Oil", "Food", "Men", "Industry"]
+const WHAT_FOR := ["Quicker supply, more oil and food", "Quicker supply along the rails", "Quicker supply by road", "Steel and industry; delivers tanks", "Recruits; delivers men",
+	"+6 strength from this city", "Morale recovers faster", "+15 strength in defence", "Moving from here costs less fuel", "Armour keeps moving in winter"]
+const MONTH := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const PLAIN := {"ă": "a", "â": "a", "ș": "s", "ț": "t", "ś": "s", "ł": "l", "ó": "o", "ö": "o", "ž": "z", "ż": "z", "ć": "c", "ń": "n", "š": "s", "ū": "u", "ė": "e", "ü": "u"}
+const SLOT := "user://ostfront_atlas_v2.cfg"
+
+var diorama: MenuDiorama  # set before it enters the tree
+var board: CampaignBoard
+var m = Model.new()
+var screen := "setup"
+var selected := -1
+var target := -1
+var focus_city := -1
+var mode := ""
+var hover := -1
+var save_available := false
+var preview_s := 0
+var preview_side := 0
+var old_game
+var overwrite := false
+var phase := 0
+var scores := [0, 0]
+var net: Array = []
+var locked := false
+var busy := false  # the enemy is giving his orders
+var news: Array = []  # lines of the telegram
+
+var _k := 1.0  # screen height against 900
+var _sheet: PanelContainer
+var _body: VBoxContainer
+var _date: PanelContainer
+var _wire: PanelContainer
+var _tip: PanelContainer
+var _hint: Label
+var _drag := false
+var _pressed_at := Vector2.ZERO
+
+
+func _ready() -> void:
+	mouse_filter = MOUSE_FILTER_STOP
+	board = CampaignBoard.new()
+	board.m = m
+	board.table = diorama.table
+	diorama.show_board(board)
+	tree_exiting.connect(func():
+		if is_instance_valid(diorama):
+			diorama.show_board(null))
+	var cf := ConfigFile.new()
+	if cf.load(SLOT) == OK:
+		old_game = cf.get_value("atlas", "state", {})
+		save_available = m.restore(old_game)
 	if get_tree().has_meta("front_return"):
-		var data=get_tree().get_meta("front_return")
+		var data = get_tree().get_meta("front_return")
 		get_tree().remove_meta("front_return")
 		if m.restore(data.snapshot):
-			selected=data.attacker
-			target=data.defender
-			scores=data.scores
-			phase=data.phase
-			screen="battle"
+			selected = data.attacker
+			target = data.defender
+			scores = data.scores
+			phase = data.phase
+			screen = "battle"
+			board.go_to(m.units[target].n, true)
 			if data.has("outcome"):
 				resolve_sector(data.outcome)
-			else: m.note="Engagement suspended. No casualties recorded."
-	if screen=="setup": m.new_game(0,0)
-	refresh()
-	resized.connect(queue_redraw)
+			else:
+				m.note = "Engagement broken off. No losses recorded."
+	if screen == "setup":
+		m.new_game(0, 0)
+	_measure()
+	resized.connect(_measure)
 
-func _build_atlas():
-	var rand=RandomNumberGenerator.new()
-	rand.seed=112
-	for e in m.roads:
-		var a=m.points[e[0]]
-		var b=m.points[e[1]]
-		var line=PackedVector2Array()
-		var offset=rand.randf_range(-12,12)
-		for j in 13:
-			var t=j/12.0
-			line.append(a.lerp(b,t)+(b-a).normalized().orthogonal()*offset*sin(PI*t))
-		route_shapes.append(line)
-	for i in 68:
-		var c=Vector2(rand.randf_range(15,1140),rand.randf_range(0,1150))
-		for j in 24:
-			woods.append(c+Vector2(rand.randfn(0,20),rand.randfn(0,14)))
 
-func refresh():
-	net=m.connected(m.side)
-	front=PackedVector2Array()
-	for row in 8:
-		var col=0
-		for x in 8:
-			if m.owner[row*8+x]==0: col=x+1
-		var left=m.points[row*8+maxi(0,col-1)]
-		var right=m.points[row*8+mini(7,col)]
-		var q=left.lerp(right,0.5)
-		if col==0: q.x=-15
-		if col==8: q.x=1185
-		if row==0: front.append(Vector2(q.x,-60))
-		var a=front[-1]
-		for j in 1 if row==0 else 9:
-			var t=(j+1)/float(1 if row==0 else 9)
-			front.append(a.lerp(q,t)+Vector2(sin(t*PI)*12*cos(row*7+j*1.55),0))
-	front.append(Vector2(front[-1].x,1210))
-	queue_redraw()
-
-func persist():
-	old_game=m.snapshot().duplicate(true)
-	if screen=="battle" and phase>0:
-		old_game["pending"]=[selected,target,phase,scores.duplicate()]
-	save_available=true
-	var cf=ConfigFile.new()
-	cf.set_value("atlas","state",old_game)
-	if cf.save(SLOT)!=OK: m.note="Save failed. Keep the campaign open."
+func _measure() -> void:
+	_k = clampf(size.y / 900.0, 0.7, 3.0)
+	for old in [_sheet, _date, _wire, _tip, _hint]:
+		if old != null:
+			old.queue_free()
+	_hint = Label.new()
+	_hint.add_theme_font_override("font", UiKit.typed())
+	_hint.add_theme_font_size_override("font_size", _px(15))
+	_hint.add_theme_color_override("font_color", Color(0.93, 0.90, 0.82))
+	_hint.add_theme_color_override("font_outline_color", Color(0.05, 0.04, 0.03, 0.9))
+	_hint.add_theme_constant_override("outline_size", _px(6))
+	_hint.mouse_filter = MOUSE_FILTER_IGNORE
+	var strip := StyleBoxFlat.new()
+	strip.bg_color = Color(0.07, 0.05, 0.04, 0.72)
+	strip.set_content_margin_all(_px(5))
+	strip.content_margin_left = _px(12)
+	strip.content_margin_right = _px(12)
+	_hint.add_theme_stylebox_override("normal", strip)
+	add_child(_hint)
+	_date = _paper("card", 18)
+	_wire = _paper("telegram", 20)
+	_sheet = _paper("sheet", 26)
+	_sheet.mouse_filter = MOUSE_FILTER_STOP
+	_body = VBoxContainer.new()
+	_body.add_theme_constant_override("separation", _px(7))
+	_sheet.add_child(_body)
+	_tip = _paper("card", 14)
+	_tip.visible = false
 	refresh()
 
-func begin(resume=false):
+
+func _px(v: float) -> int:
+	return maxi(1, roundi(v * _k))
+
+
+func _paper(kind: String, pad: int) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UiKit.sheet_style(kind, _px(pad)))
+	p.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(p)
+	return p
+
+
+# ---------------------------------------------------------------- the campaign
+
+func refresh(hops: Array = []) -> void:
+	net = m.connected(m.side)
+	if board.is_node_ready():
+		board.refresh(selected if screen != "setup" else -1, net, hops)
+	_mark()
+	_write()
+
+
+## What the crayon has to know.
+func _mark() -> void:
+	board.ink.chosen = selected if screen == "map" else -1
+	board.ink.hover = hover
+	board.ink.focus = focus_city if screen in ["map", "industry"] else -1
+	board.ink.mode = mode
+	board.redraw()
+
+
+func persist() -> void:
+	old_game = m.snapshot().duplicate(true)
+	if screen == "battle" and phase > 0:
+		old_game["pending"] = [selected, target, phase, scores.duplicate()]
+	save_available = true
+	var cf := ConfigFile.new()
+	cf.set_value("atlas", "state", old_game)
+	if cf.save(SLOT) != OK:
+		m.note = "Save failed. Keep the campaign open."
+
+
+func begin(resume := false) -> void:
 	if resume:
-		if not m.restore(old_game.duplicate(true)): return
+		if not m.restore(old_game.duplicate(true)):
+			return
 	else:
-		m.new_game(preview_s,preview_side)
-	screen="map"
-	mode=""
-	selected=-1
-	focus_city=-1
-	overwrite=false
-	anim=[]
-	centre=Vector2(579,500)
-	zoom=1.01
+		m.new_game(preview_s, preview_side)
+	screen = "map"
+	mode = ""
+	selected = -1
+	focus_city = -1
+	overwrite = false
+	news = []
+	board.clear()
 	if resume and old_game.has("pending"):
-		var contact=old_game.pending
-		selected=contact[0]
-		target=contact[1]
-		phase=contact[2]
-		scores=contact[3]
-		screen="battle"
+		var contact = old_game.pending
+		selected = contact[0]
+		target = contact[1]
+		phase = contact[2]
+		scores = contact[3]
+		screen = "battle"
+	board.dist = 1.12
+	board.centre = _front_middle()
+	if m.turn == 0:
+		m.note = "Click one of your blocks, then right click a city next to it."
 	persist()
+	refresh()
 
-func back():
-	if locked or timer>0: return
-	if screen=="battle" and phase>0:
-		m.note="Finish the engagement to return to the front."
-	elif screen in ["battle","industry"]:
-		screen="map"
-		mode=""
-	elif screen=="map":
-		screen="setup"
-		preview_s=m.scenario
-		preview_side=m.side
-		m.new_game(preview_s,preview_side)
-		selected=-1
-		anim=[]
-	else: leave.emit()
-	queue_redraw()
 
-func _process(delta):
-	if age<0.56:
-		age+=delta
-		queue_redraw()
-	if timer>0:
-		timer-=delta
-		if timer<=0:
-			m.enemy_turn()
-			selected=-1
-			focus_city=-1
-			commit_moves()
+## The middle of our own formations: where the player wants to look first.
+func _front_middle() -> Vector2:
+	var sum := Vector2.ZERO
+	var n := 0
+	for u in m.units:
+		if u.team == m.side and u.men > 0:
+			sum += m.points[u.n]
+			n += 1
+	return sum / maxi(1, n) + Vector2(70.0 if m.side == 0 else -70.0, 0.0)
 
-func commit_moves():
-	age=0.0
-	anim=m.moves.duplicate(true)
-	m.moves.clear()
-	mode=""
-	persist()
 
-func start_contact(j):
-	target=j
-	scores=[0,0]
-	phase=0
-	screen="battle"
-	mode=""
-	queue_redraw()
-
-func sectors():
-	return 2 if m.units[selected].men+m.units[target].men>=11000 else 1
-
-func resolve_sector(outcome):
-	var w=outcome[0]
-	if w in [0,1]: scores[w]+=1
-	phase+=1
-	var count=sectors()
-	if phase>=count:
-		var win=-1
-		if scores[0]!=scores[1]: win=0 if scores[0]>scores[1] else 1
-		m.engage(selected,target,win,outcome[1],outcome[2])
-		screen="map"
-		phase=0
-		commit_moves()
+func back() -> void:
+	if locked or busy:
+		return
+	if screen == "battle" and phase > 0:
+		m.note = "Finish the engagement first."
+	elif screen in ["battle", "industry"]:
+		screen = "map"
+		mode = ""
+	elif screen == "map" and mode != "":
+		mode = ""
+	elif screen == "map" and selected >= 0:
+		selected = -1
+	elif screen == "map":
+		screen = "setup"
+		preview_s = m.scenario
+		preview_side = m.side
+		m.new_game(preview_s, preview_side)
+		board.clear()
+		selected = -1
 	else:
-		for i in [selected,target]:
-			var u=m.units[i]
-			u.men=maxi(1,u.men-outcome[1][u.team])
-			u.tanks=maxi(0,u.tanks-outcome[2][u.team])
-		m.note="Sector complete. Losses: %d men, %d tanks. Choose the next engagement."%[outcome[1][m.side],outcome[2][m.side]]
+		leave.emit()
+		return
+	refresh()
+
+
+func commit_moves() -> void:
+	var hops: Array = m.moves.duplicate(true)
+	m.moves.clear()
+	mode = ""
+	persist()
+	refresh(hops)
+
+
+func start_contact(j: int) -> void:
+	target = j
+	scores = [0, 0]
+	phase = 0
+	screen = "battle"
+	mode = ""
+	m.note = ""
+	board.go_to(m.units[j].n, true)
+	refresh()
+
+
+func sectors() -> int:
+	return 2 if m.units[selected].men + m.units[target].men >= 11000 else 1
+
+
+func resolve_sector(outcome: Array) -> void:
+	var w = outcome[0]
+	if w in [0, 1]:
+		scores[w] += 1
+	phase += 1
+	if phase >= sectors():
+		var win := -1
+		if scores[0] != scores[1]:
+			win = 0 if scores[0] > scores[1] else 1
+		m.log.clear()
+		m.engage(selected, target, win, outcome[1], outcome[2])
+		screen = "map"
+		phase = 0
+		_report()
+		if _sheet != null:
+			commit_moves()
+		else:  # called while still being set up: the first refresh draws it
+			m.moves.clear()
+			persist()
+	else:
+		for i in [selected, target]:
+			var u = m.units[i]
+			u.men = maxi(1, u.men - outcome[1][u.team])
+			u.tanks = maxi(0, u.tanks - outcome[2][u.team])
+		m.note = "Sector %s. We lost %d men and %d tanks. One more to go." % ["won" if w == m.side else "lost", outcome[1][m.side], outcome[2][m.side]]
 		persist()
 
-func action(id):
-	if id=="back": back()
-	elif id=="resume": begin(true)
-	elif id=="start":
-		if save_available and not overwrite: overwrite=true
-		else: begin()
-	elif id.begins_with("s:"):
-		preview_s=int(id.right(1))
-		m.new_game(preview_s,preview_side)
-		overwrite=false
-		refresh()
-	elif id.begins_with("f:"):
-		preview_side=int(id.right(1))
-		m.new_game(preview_s,preview_side)
-		overwrite=false
-		refresh()
-	elif id=="end" and m.result=="":
-		timer=0.48
-		m.note="Enemy orders in progress..."
-	elif id=="industry": screen="industry"
+
+## Writes the engagements of the last phase down for the telegram.
+func _report() -> void:
+	news = []
+	for e in m.log:
+		var ours: bool = e.attacker == m.side
+		var how := "no decision"
+		if e.winner >= 0:
+			how = ("taken" if e.winner == m.side else "attack failed") if ours else ("held" if e.winner == m.side else "driven out")
+		news.append([m.NAMES[e.n], how, e.winner == m.side, int(e.dead[m.side]), int(e.dead[1 - m.side])])
+
+
+func ready_units() -> Array:
+	var out: Array = []
+	for i in m.units.size():
+		var u = m.units[i]
+		if u.team == m.side and u.men > 0 and u.ap > 0:
+			out.append(i)
+	return out
+
+
+func end_turn() -> void:
+	busy = true
+	selected = -1
+	focus_city = -1
+	m.note = "The enemy is giving his orders..."
+	refresh()
+	await get_tree().create_timer(0.45).timeout
+	m.log.clear()
+	m.enemy_turn()
+	_report()
+	busy = false
+	commit_moves()
+
+
+func action(id: String) -> void:
+	if locked or busy:
+		return
+	if id == "back":
+		back()
+		return
+	elif id == "resume":
+		begin(true)
+		return
+	elif id == "start":
+		if save_available and not overwrite:
+			overwrite = true
+		else:
+			begin()
+			return
+	elif id.begins_with("s:") or id.begins_with("f:"):
+		if id[0] == "s":
+			preview_s = int(id.right(1))
+		else:
+			preview_side = int(id.right(1))
+		m.new_game(preview_s, preview_side)
+		board.clear()
+		overwrite = false
+	elif id == "end" and m.result == "":
+		end_turn()
+		return
+	elif id == "next":
+		var free := ready_units()
+		if not free.is_empty():
+			var after := free.filter(func(i): return i > selected)
+			selected = after[0] if not after.is_empty() else free[0]
+			focus_city = m.units[selected].n
+			mode = ""
+			board.go_to(focus_city)
+	elif id == "industry":
+		screen = "industry"
 	elif id.begins_with("build:"):
-		m.build(focus_city,int(id.get_slice(":",1)))
+		m.build(focus_city, int(id.get_slice(":", 1)))
 		persist()
-	elif id=="reinforce":
+	elif id == "reinforce":
 		m.reinforce(selected)
 		persist()
-	elif id in ["split","merge"]:
-		mode="" if mode==id else id
-		m.note="Right-click an adjacent friendly city." if mode=="split" else "Right-click an adjacent friendly counter."
-	elif id=="auto":
-		m.engage(selected,target)
-		phase=0
-		screen="map"
+	elif id in ["split", "merge"]:
+		mode = "" if mode == id else id
+		m.note = "Click an empty city of ours next to it." if mode == "split" else "Click the formation beside it that takes it in."
+	elif id == "auto":
+		m.log.clear()
+		m.engage(selected, target)
+		_report()
+		phase = 0
+		screen = "map"
 		commit_moves()
-	elif id in ["fight","watch"] and not locked:
-		locked=true
-		var armour=[0,0]
-		for k in [selected,target]:
-			var u=m.units[k]
-			armour[u.team]=mini(2,u.tanks)
-		battle.emit({"mode":"skirmish","map":"by_forest" if phase==1 else "ukr_village","squads":2,"difficulty":1,"side":m.side,"spectator":id=="watch","tanks":armour.max()>0,"armour":armour,"attacker":selected,"defender":target,"snapshot":m.snapshot().duplicate(true),"scores":scores,"phase":phase})
-	elif id=="fit":
-		centre=Vector2(579,575)
-		zoom=0.61
-	elif id=="reset":
-		centre=Vector2(579,500)
-		zoom=1.01
-	queue_redraw()
+		return
+	elif id in ["fight", "watch"]:
+		_to_battle(id == "watch")
+		return
+	elif id == "fit":
+		board.show_all()
+	elif id == "front":
+		board.dist = 1.12
+		board.centre = _front_middle()
+	refresh()
 
-func pos(n):
-	return MAP.get_center()+(m.points[n]-centre)*zoom
 
-func hit(p):
-	var closest=41
-	var picked=-1
-	for n in 64:
-		var d=pos(n).distance_to(p)
-		if d<closest:
-			closest=d
-			picked=n
-	return picked
+## Leaves for the field: the first sector is a fight for the town itself, the second one platoon
+## against platoon beside it. The same city always gives the same ground.
+func _to_battle(watching: bool) -> void:
+	locked = true
+	var armour := [0, 0]
+	var army := {}
+	for k in [selected, target]:
+		var u = m.units[k]
+		armour[u.team] = mini(2, u.tanks)
+		var r := {"rifle": 2, "mg": 1, "medics": 1}
+		if armour[u.team] > 0:
+			r["pz3" if u.team == 0 else "t34"] = 1
+		if armour[u.team] > 1:
+			r["pz2" if u.team == 0 else "t40"] = 1
+		army[u.team] = r
+	var n: int = m.units[target].n
+	battle.emit({"mode": "platoon" if phase == 1 else "crossing", "map": "eastern_sector_1941", "seed": 1941 + n * 7 + phase, "weather": 0, "squads": 2, "difficulty": 1, "side": m.side, "spectator": watching,
+		"tanks": armour.max() > 0, "armour": armour, "roster": army, "attacker": selected, "defender": target, "snapshot": m.snapshot().duplicate(true), "scores": scores, "phase": phase})
 
-func shown(i):
-	var u=m.units[i]
-	return u.team==m.side or m.known(u.n,m.side)
 
-func clamp_cam():
-	var half=MAP.size/(2*zoom)
-	for k in 2:
-		if half[k]>=585: centre[k]=575
-		else: centre[k]=clampf(centre[k],half[k]-40,1190-half[k])
+# ---------------------------------------------------------------- the mouse
 
-func _gui_input(event):
-	if locked or timer>0: return
-	if not event is InputEventMouse: return
-	mouse=event.position/scale_xy
+func _gui_input(event: InputEvent) -> void:
+	if locked or not event is InputEventMouse:
+		return
 	if event is InputEventMouseMotion:
-		if event.button_mask & MOUSE_BUTTON_MASK_MIDDLE and screen=="map":
-			centre-=event.relative/scale_xy/zoom
-			clamp_cam()
-		hover=hit(mouse) if MAP.has_point(mouse) else -1
-		queue_redraw()
+		if event.button_mask & (MOUSE_BUTTON_MASK_MIDDLE | MOUSE_BUTTON_MASK_LEFT):
+			if event.position.distance_to(_pressed_at) > 7.0:
+				_drag = true
+			if _drag:
+				board.drag(event.position - event.relative, event.position)
+		var n := board.city_at(event.position) if screen in ["map", "industry"] and not busy else -1
+		if n != hover:
+			hover = n
+			_mark()
+		_point(event.position)
 		return
-	if not event.pressed: return
-	if event.button_index==MOUSE_BUTTON_LEFT:
-		for b in buttons:
-			if b[0].has_point(mouse):
-				action(b[1])
-				return
-	if screen!="map" or not MAP.has_point(mouse): return
-	if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		var offset=mouse-MAP.get_center()
-		var old=zoom
-		zoom=clampf(zoom*(1.14 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1/1.14),0.61,2.25)
-		centre+=offset/old-offset/zoom
-		clamp_cam()
-		queue_redraw()
+	if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if event.pressed:
+			board.zoom_by(0.87 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.15, event.position)
 		return
-	var n=hit(mouse)
-	if n<0 or m.result!="": return
-	var i=m.at(n)
-	if event.button_index==MOUSE_BUTTON_LEFT:
-		focus_city=n
-		mode=""
-		selected=i if i>=0 and m.units[i].team==m.side else -1
-		m.note="Right-click a linked city to issue orders." if selected>=0 else m.NAMES[n]+"   /   "+COUNTRY[m.owner[n]]
-	elif event.button_index==MOUSE_BUTTON_RIGHT and selected>=0 and m.result=="" and age>=0.56:
-		if mode=="split":
-			m.note="Need 600 men, an action and an empty friendly neighbour."
-			m.split(selected,n)
-		elif mode=="merge":
-			m.note="Choose an adjacent friendly formation."
-			if i>=0 and m.units[i].team==m.side and n in m.adj[m.units[selected].n] and m.units[selected].ap>0:
-				m.merge(selected,i)
-				selected=i
-		elif not m.can(selected,n): m.note="Order blocked. Check roads, actions, fuel and ammunition."
-		elif i>=0:
-			start_contact(i)
+	if event.pressed:
+		_pressed_at = event.position
+		_drag = false
+		return
+	if _drag or busy or board.marching or screen != "map" or m.result != "":
+		return
+	var n := board.city_at(event.position)
+	if event.button_index == MOUSE_BUTTON_LEFT:
+		var i: int = m.at(n) if n >= 0 else -1
+		if selected >= 0 and n >= 0 and (mode != "" or (i >= 0 and m.units[i].team != m.side and m.can(selected, n))):
+			order(n)
 			return
-		else: m.move(selected,n)
-		focus_city=m.units[selected].n
-		commit_moves()
-	queue_redraw()
+		focus_city = n
+		mode = ""
+		selected = i if i >= 0 and m.units[i].team == m.side else -1
+		m.note = ""
+		refresh()
+	elif event.button_index == MOUSE_BUTTON_RIGHT and selected >= 0 and n >= 0:
+		order(n)
 
-func rect(x,y,w,h,c):
-	draw_rect(Rect2(x,y,w,h),c)
 
-func txt(x,y,s,sz=16,col=PAPER,f=0,center=false):
-	if center: x-=faces[f].get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x/2
-	draw_string(faces[f],Vector2(x,y),s,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,col)
-
-func btn(x,y,w,h,id,s,on=false):
-	var r=Rect2(x,y,w,h)
-	buttons.append([r,id])
-	var hot=r.has_point(mouse)
-	draw_rect(r,GOLD if on else (Color("445755") if hot else Color("283838")))
-	draw_rect(r,PAPER if hot else Color("77827a"),false,1)
-	txt(x+w/2,y+h/2+6,s,17,INK if on else PAPER,0,true)
-
-func flag(p,t):
-	if t==0:
-		for j in 3:
-			rect(p.x,p.y+j*4,21,4,[Color("151919"),PAPER,Color("b53930")][j])
+## The selected formation is sent to a city: it moves, attacks, detaches or combines.
+func order(n: int) -> void:
+	var i: int = m.at(n)
+	if mode == "split":
+		m.note = "Needs 600 men, an action left and an empty city of ours beside it."
+		m.split(selected, n)
+	elif mode == "merge":
+		m.note = "Choose one of our formations next to it."
+		if i >= 0 and m.units[i].team == m.side and n in m.adj[m.units[selected].n] and m.units[selected].ap > 0:
+			m.merge(selected, i)
+			selected = i
+	elif not m.can(selected, n):
+		m.note = why_not(n)
+		refresh()
+		return
+	elif i >= 0:
+		start_contact(i)
+		return
 	else:
-		rect(p.x,p.y,21,12,Color("c93429"))
-		draw_circle(p+Vector2(5,4),2,GOLD)
+		m.move(selected, n)
+	focus_city = m.units[selected].n
+	commit_moves()
 
-func draw_atlas():
-	var offset=MAP.get_center()-centre*zoom
-	draw_set_transform(offset*scale_xy,0,scale_xy*zoom)
-	rect(-800,-500,3000,2500,POL[1])
-	var west=front.duplicate()
-	west.append(Vector2(-800,1210))
-	west.append(Vector2(-800,-60))
-	draw_colored_polygon(west,POL[0])
-	for x in 20:
-		draw_line(Vector2(-150+x*80,-80),Vector2(-150+x*80,1220),Color("43352021"))
-	for y in 17:
-		draw_line(Vector2(-500,y*80),Vector2(1710,y*80),Color("43352021"))
-	for t in woods:
-		draw_circle(t,3.4,Color("26392b18"))
-	for j in 16:
-		var a=Vector2((j*287)%1160,(j*263)%1080)
-		for radius in 4:
-			var line=PackedVector2Array()
-			for k in 49:
-				var theta=TAU*k/48
-				line.append(a+Vector2(cos(theta),sin(theta)*0.62)*(42+radius*11+9*cos(3*theta+j)+6*sin(4*theta)))
-			draw_polyline(line,Color("423d2825"),1,true)
-	var sea=Color("567c88")
-	var coast=PackedVector2Array([Vector2(-800,-100),Vector2(1250,-100),Vector2(798,8),Vector2(685,30),Vector2(493,46),Vector2(405,15),Vector2(361,109),Vector2(322,97),Vector2(264,66),Vector2(191,125),Vector2(144,190),Vector2(83,251),Vector2(30,268),Vector2(-55,328),Vector2(-800,383)])
-	draw_colored_polygon(coast,sea)
-	draw_polyline(coast,PAPER,3,true)
-	var south=PackedVector2Array([Vector2(390,1290),Vector2(443,1146),Vector2(568,1100),Vector2(656,1061),Vector2(716,1090),Vector2(782,1066),Vector2(880,1124),Vector2(855,1177),Vector2(941,1190),Vector2(999,1170),Vector2(1053,1220),Vector2(1250,1300)])
-	draw_colored_polygon(south,sea)
-	draw_polyline(south,PAPER,3,true)
-	txt(70,95,"B A L T I C   S E A",18,PAPER,1)
-	txt(590,1150,"B L A C K   S E A",18,PAPER,1)
-	for river in [[29,28,36,45,53,62,61],[24,32,40],[11,2],[35,36]]:
-		var water=PackedVector2Array()
-		for n in river:
-			water.append(m.points[n]+Vector2(9,11))
-		draw_polyline(water,Color("416d80"),7,true)
-		draw_polyline(water,Color("94bdc6"),4,true)
-	for j in route_shapes.size():
-		var path=route_shapes[j]
-		var e=m.roads[j]
-		var rail=1 in m.sites[e[0]] or 1 in m.sites[e[1]]
-		draw_polyline(path,Color("514e43ab"),4 if rail else 3,true)
-		draw_polyline(path,Color("f3dfbc"),2 if rail else 1.5,true)
-		if rail:
-			for k in range(1,12,2):
-				var v=(path[k+1]-path[k]).orthogonal().normalized()*3
-				draw_line(path[k]-v,path[k]+v,INK,1,true)
-	draw_polyline(front,Color("f9edc6"),8,true)
-	draw_polyline(front,Color("822b26"),4,true)
-	draw_set_transform(Vector2.ZERO,0,scale_xy)
-	if selected>=0 and screen=="map":
-		var start=m.units[selected].n
-		for n in m.adj[start]:
-			if m.can(selected,n):
-				draw_line(pos(start),pos(n),Color("4c351d"),7,true)
-				draw_line(pos(start),pos(n),Color("ffe68d"),4,true)
-	for n in 64:
-		var p=pos(n)
-		var u=m.at(n)
-		if not MAP.grow(64).has_point(p): continue
-		if n==hover or n==focus_city: draw_circle(p,36,Color("ffe6a6"),false,3,true)
-		draw_circle(p,8 if n in m.objectives else 5,INK)
-		draw_circle(p,5 if n in m.objectives else 3,GOLD if n in m.objectives else PAPER)
-		var sz=14 if zoom<0.8 else 16
-		var w=faces[0].get_string_size(m.NAMES[n],HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x+12
-		var y=p.y+19 if u>=0 and shown(u) else p.y+8
-		rect(p.x-w/2,y,w,sz+5,INK if n in m.objectives else Color("f5eed5e6"))
-		txt(p.x,y+sz,m.NAMES[n],sz,GOLD if n in m.objectives else INK,0,true)
-	for i in m.units.size():
-		var u=m.units[i]
-		if u.men<=0 or not shown(i): continue
-		var p=pos(u.n)
-		if age<0.56:
-			for route in anim:
-				if route[0]!=i: continue
-				var a=route[1]
-				var b=route[2]
-				var rid=m.roads.find([mini(a,b),maxi(a,b)])
-				var t=smoothstep(0.0,0.56,age)
-				p=pos(a).lerp(pos(b),t)
-				if rid>=0:
-					var path=route_shapes[rid]
-					var k=12.0*(t if a<b else 1.0-t)
-					var j=mini(11,int(k))
-					p=offset+path[j].lerp(path[j+1],k-j)*zoom
-				break
-		if not MAP.grow(50).has_point(p): continue
-		rect(p.x-37,p.y-17,80,39,Color("181f2088"))
-		rect(p.x-40,p.y-20,80,38,GOLD if selected==i else PAPER)
-		rect(p.x-38,p.y-18,76,34,SIDE[u.team])
-		flag(p+Vector2(-33,-13),u.team)
-		txt(p.x-6,p.y-2,"%02d"%u.id,14,PAPER,2)
-		var a=p+Vector2(22,-7)
-		if u.arm:
-			draw_arc(a,8,0,TAU,24,PAPER,2,true)
-			draw_line(a,a+Vector2(11,-5),PAPER,2)
+
+## Why the selected formation cannot go there, in plain words.
+func why_not(n: int) -> String:
+	var u = m.units[selected]
+	if n == u.n:
+		return "It is already there."
+	if n not in m.adj[u.n]:
+		return "No road leads there directly. One city at a time."
+	if u.ap <= 0:
+		return "It has already used its orders this turn."
+	if u.fuel < m.cost(selected):
+		return "Not enough fuel."
+	if m.at(n) >= 0 and m.units[m.at(n)].team == u.team:
+		return "One of our formations already stands there."
+	return "Not enough ammunition to attack."
+
+
+func odds(j: int) -> Array:
+	var n: int = m.units[j].n
+	return [m.strength(selected, n), m.strength(j, n)]
+
+
+## The card beside the mouse: what is there and what a click would do.
+func _point(at: Vector2) -> void:
+	_tip.visible = hover >= 0 and not _drag and screen in ["map", "industry"]
+	if not _tip.visible:
+		return
+	for c in _tip.get_children():
+		_tip.remove_child(c)
+		c.queue_free()
+	var box := UiKit.vbox(_px(3))
+	_tip.add_child(box)
+	var n := hover
+	var i: int = m.at(n)
+	box.add_child(_t(m.NAMES[n] + ("   objective" if n in m.objectives else ""), 17))
+	if i >= 0 and board.shown(i):
+		var u = m.units[i]
+		box.add_child(_t("%s, %d men%s" % [m.title(i), u.men, ", %d tanks" % u.tanks if u.tanks > 0 else ""], 14, UiKit.C_BLUE if u.team == 0 else UiKit.C_RED))
+	else:
+		box.add_child(_t("Held by us" if m.owner[n] == m.side else "In enemy hands", 14, UiKit.C_DIM))
+	if not m.sites[n].is_empty() and m.owner[n] == m.side:
+		box.add_child(_t(", ".join(m.sites[n].map(func(k): return m.PROJECTS[k])), 13, UiKit.C_DIM))
+	if selected >= 0 and mode == "" and m.can(selected, n):
+		if i >= 0:
+			var o := odds(i)
+			box.add_child(_t("Click to attack:  %d against %d" % o, 15, UiKit.C_GOOD if o[0] > o[1] else UiKit.C_BAD))
 		else:
-			draw_rect(Rect2(a-Vector2(9,6),Vector2(18,12)),PAPER,false,1)
-			for k in [-1,1]: draw_line(a-Vector2(9,k*6),a+Vector2(9,k*6),PAPER,1,true)
-		txt(p.x-32,p.y+12,str(u.men),13,PAPER,2)
-		if u.team==m.side:
-			for j in u.ap: draw_circle(p+Vector2(19+10*j,8),3.3,GOLD)
+			box.add_child(_t("Right click to move here", 15, UiKit.C_GOOD))
+	elif selected >= 0 and mode != "":
+		box.add_child(_t("Click to detach half here" if mode == "split" else "Click to combine here", 15, UiKit.C_GOOD))
+	elif selected < 0 and i >= 0 and m.units[i].team == m.side:
+		box.add_child(_t("Click to give orders", 15, UiKit.C_GOOD))
+	_tip.reset_size()
+	var p := at + Vector2(22.0, 18.0) * _k
+	p.x = minf(p.x, _sheet.position.x - _tip.size.x - 8.0)
+	p.y = minf(p.y, size.y - _tip.size.y - 8.0)
+	_tip.position = p
 
-func _draw():
-	scale_xy=size/SCALE
-	buttons.clear()
-	draw_set_transform(Vector2.ZERO,0,scale_xy)
-	rect(0,0,1600,900,INK)
-	draw_atlas()
-	rect(0,0,1600,80,INK)
-	rect(0,824,1600,76,INK)
-	rect(1210,0,390,900,INK)
-	rect(1210,80,2,744,GOLD)
-	txt(28,32,"O S T F R O N T     /     GRAND CAMPAIGN",15,GOLD,2)
-	txt(28,65,"Operation "+m.TITLES[m.scenario],28,PAPER,1)
-	var d=m.stamp()
-	txt(485,32,"TURN %03d    /    %s"%[m.turn+1,"NIGHT" if m.turn%2 else "DAY"],16,GOLD,2)
-	txt(485,61,"%02d %s %d   %02d:00"%[d.day,["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][d.month-1],d.year,d.hour],19,PAPER,2)
-	if screen=="map":
-		btn(880,21,139,38,"fit","Full front")
-		btn(1030,21,148,38,"reset","Centre")
-	flag(Vector2(1242,36),m.side)
-	txt(1278,50,COUNTRY[m.side],18,PAPER,2)
-	if phase==0 or screen!="battle": btn(1471,22,98,38,"back","Back")
-	if screen=="setup":
-		setup_panel()
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.pressed or event.echo or screen != "map" or busy:
 		return
-	txt(26,854,m.note,18,GOLD)
-	txt(26,882,"LEFT   Select      RIGHT   Order      WHEEL   Zoom      MIDDLE DRAG   Pan      ESC   Back",15,MUTED,2)
-	if screen=="battle": battle_panel()
-	elif screen=="industry": industry_panel()
-	else: unit_panel()
+	match event.keycode:
+		KEY_TAB:
+			action("next")
+		KEY_F:
+			action("fit" if board.dist < 1.6 else "front")
+		KEY_ENTER, KEY_KP_ENTER:
+			action("end")
+		_:
+			return
+	get_viewport().set_input_as_handled()
 
-func setup_panel():
-	txt(1242,133,"Choose a scenario",28,PAPER,1)
+
+func _process(delta: float) -> void:
+	if screen == "setup" or locked:
+		return
+	var way := Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+	if way != Vector2.ZERO:
+		board.centre += way * delta * 620.0 * board.dist
+		board._hold()
+
+
+# ---------------------------------------------------------------- the paperwork
+
+func _t(text: String, sz := 16, col := UiKit.C_TEXT, wrap := false) -> Label:
+	var l := UiKit.label(text, _px(sz), col)
+	l.mouse_filter = MOUSE_FILTER_IGNORE
+	if wrap:
+		_wrap(l)
+	return l
+
+
+## Breaks the text at the width of the order sheet.
+func _wrap(l: Label) -> void:
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(_px(332), 0)
+
+
+func _head(text: String, sz := 27) -> Label:
+	for k in PLAIN:  # the stencils were cut without accents
+		text = text.replace(k, PLAIN[k])
+	var l := UiKit.title(text, _px(sz))
+	if text.length() * sz > 440:
+		_wrap(l)
+	return l
+
+
+func _rule() -> Control:
+	var r := ColorRect.new()
+	r.color = Color(0.20, 0.15, 0.10, 0.45)
+	r.custom_minimum_size = Vector2(0, maxi(1, _px(1)))
+	return r
+
+
+func _gap(h: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, _px(h))
+	return c
+
+
+func _fill() -> Control:
+	var c := Control.new()
+	c.size_flags_vertical = SIZE_EXPAND_FILL
+	return c
+
+
+func _btn(id: String, text: String, strong := false, enabled := true, sz := 16) -> Button:
+	var b: Button = UiKit.accent_button(text, _px(sz), 0.0) if strong else UiKit.button(text, _px(sz), 0.0)
+	b.disabled = not enabled
+	b.focus_mode = FOCUS_NONE
+	b.name = id.replace(":", "_")
+	b.size_flags_horizontal = SIZE_EXPAND_FILL
+	b.pressed.connect(func(): action(id))
+	return b
+
+
+func _row(kids: Array, sep := 8) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", _px(sep))
+	for c in kids:
+		r.add_child(c)
+	return r
+
+
+## A name at the left, its value at the right.
+func _pair(a: String, b: String, col := UiKit.C_TEXT, sz := 15) -> HBoxContainer:
+	var l := _t(a, sz, UiKit.C_DIM)
+	l.size_flags_horizontal = SIZE_EXPAND_FILL
+	return _row([l, _t(b, sz, col)])
+
+
+func _choice(id: String, text: String, on: bool) -> Button:
+	var b := _btn(id, ("[x]  " if on else "[ ]  ") + text)
+	if on:
+		b.add_theme_color_override("font_color", UiKit.C_ACCENT)
+	return b
+
+
+func _gauge(what: String, v: int) -> Control:
+	var l := _t(what, 14, UiKit.C_DIM)
+	l.custom_minimum_size = Vector2(_px(104), 0)
+	var bar := ProgressBar.new()
+	bar.value = v
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, _px(11))
+	bar.size_flags_horizontal = SIZE_EXPAND_FILL
+	bar.size_flags_vertical = SIZE_SHRINK_CENTER
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.20, 0.15, 0.10, 0.16)
+	box.border_color = Color(0.20, 0.15, 0.10, 0.6)
+	box.set_border_width_all(1)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = UiKit.C_BAD if v < 30 else Color(0.22, 0.19, 0.15)
+	bar.add_theme_stylebox_override("background", box)
+	bar.add_theme_stylebox_override("fill", fill)
+	var n := _t(str(v), 14, UiKit.C_BAD if v < 30 else UiKit.C_TEXT)
+	n.custom_minimum_size = Vector2(_px(30), 0)
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	return _row([l, bar, n])
+
+
+func _write() -> void:
+	if _sheet == null:
+		return
+	for c in _body.get_children():
+		_body.remove_child(c)
+		c.queue_free()
+	match screen:
+		"setup": _setup_sheet()
+		"battle": _battle_sheet()
+		"industry": _industry_sheet()
+		_: _orders_sheet()
+	var w := _px(388)
+	_sheet.position = Vector2(size.x - w - _px(14), _px(14))
+	_sheet.custom_minimum_size = Vector2(w, size.y - _px(28))
+	_sheet.reset_size()
+	_write_date()
+	_write_wire()
+	_hint.visible = screen != "setup"
+	_hint.text = "" if screen == "setup" else "DRAG  move the map     WHEEL  zoom     TAB  next formation     F  whole front     ESC  back"
+	_hint.reset_size()
+	_hint.position = Vector2(_px(18), size.y - _hint.size.y - _px(10))
+	_tip.visible = false
+
+
+func _write_date() -> void:
+	for c in _date.get_children():
+		_date.remove_child(c)
+		c.queue_free()
+	var d: Dictionary = m.stamp()
+	var v := UiKit.vbox(_px(1))
+	v.add_child(_t("Operation " + m.TITLES[m.scenario], 14, UiKit.C_DIM))
+	v.add_child(_head("%d %s %d" % [d.day, MONTH[d.month - 1], d.year], 23))
+	v.add_child(_t("%s, turn %d of 120" % ["Night" if m.turn % 2 else "Morning", mini(m.turn + 1, 120)], 15))
+	_date.add_child(v)
+	_date.reset_size()
+	_date.position = Vector2(_px(18), _px(14))
+
+
+## The telegram: what the last phase brought, or the last word from the staff.
+func _write_wire() -> void:
+	for c in _wire.get_children():
+		_wire.remove_child(c)
+		c.queue_free()
+	_wire.visible = screen != "setup" and (not news.is_empty() or m.note != "")
+	if not _wire.visible:
+		return
+	var v := UiKit.vbox(_px(3))
+	_wire.add_child(v)
+	if not news.is_empty():
+		v.add_child(_t("REPORTS", 13, UiKit.C_DIM))
+		for e in news.slice(0, 6):
+			var a := _t("%s: %s" % [e[0], e[1]], 15, UiKit.C_GOOD if e[2] else UiKit.C_BAD)
+			a.custom_minimum_size = Vector2(_px(212), 0)
+			v.add_child(_row([a, _t("lost %d, enemy %d" % [e[3], e[4]], 14)]))
+		if news.size() > 6:
+			v.add_child(_t("and %d more" % (news.size() - 6), 14, UiKit.C_DIM))
+	if m.note != "" and not (m.note.begins_with("Enemy phase") or m.note.contains("   /   Losses")):
+		var l := _t(m.note, 15, UiKit.C_TEXT, true)
+		l.custom_minimum_size = Vector2(_px(400), 0)
+		v.add_child(l)
+	_wire.reset_size()
+	_wire.position = Vector2(_px(18), size.y - _wire.get_combined_minimum_size().y - _px(46))
+
+
+func _setup_sheet() -> void:
+	_body.add_child(_head("Grand campaign", 30))
+	_body.add_child(_t("Move your divisions city by city. Fight the battles yourself, watch them, or leave them to the staff.", 15, UiKit.C_DIM, true))
+	_body.add_child(_gap(4))
+	_body.add_child(_t("OPERATION", 14, UiKit.C_DIM))
 	for k in 2:
-		btn(1242,163+70*k,326,56,"s:"+str(k),["Barbarossa    /    22 Jun 1941","Bagration    /    23 Jun 1944"][k],preview_s==k)
-	txt(1242,349,"COMMAND",16,GOLD,2)
-	btn(1242,372,326,47,"f:0","Germany",preview_side==0)
-	btn(1242,428,326,47,"f:1","Soviet Union",preview_side==1)
-	txt(1242,526,"OBJECTIVES    /    60 DAYS",16,GOLD,2)
-	txt(1242,563,"Take all three cities." if preview_side==preview_s else "Prevent the loss of all three cities.",18)
-	for k in 3:
-		txt(1242,602+29*k,"◆    "+m.NAMES[m.objectives[k]],18,PAPER)
-	btn(1242,719,326,56,"start","Replace saved campaign?" if overwrite else "Start campaign",true)
-	if save_available: btn(1242,788,326,50,"resume","Continue saved campaign")
-	txt(32,857,"EASTERN FRONT     /     Operational atlas",20,PAPER,1)
-	txt(32,884,"Historical starting dates   •   Schematic positions   •   12-hour turns   •   One automatic save",16,MUTED)
+		_body.add_child(_choice("s:%d" % k, ["Barbarossa, June 1941", "Bagration, June 1944"][k], preview_s == k))
+	_body.add_child(_gap(4))
+	_body.add_child(_t("YOUR SIDE", 14, UiKit.C_DIM))
+	for k in 2:
+		_body.add_child(_choice("f:%d" % k, COUNTRY[k], preview_side == k))
+	_body.add_child(_gap(4))
+	_body.add_child(_rule())
+	_body.add_child(_t("ORDERS", 14, UiKit.C_DIM))
+	_body.add_child(_t(("Take %s, %s and %s within 60 days." if preview_side == preview_s else "Keep the enemy from holding %s, %s and %s together for 60 days.") % m.objectives.map(func(n): return m.NAMES[n]), 17, UiKit.C_TEXT, true))
+	_body.add_child(_fill())
+	if save_available:
+		_body.add_child(_btn("resume", "Continue saved campaign", true))
+	_body.add_child(_btn("start", "Replace the saved campaign?" if overwrite else "Start new campaign", not save_available or overwrite))
+	_body.add_child(_btn("back", "Back"))
 
-func unit_panel():
-	if m.result!="":
-		txt(1242,159,m.result,32,GOLD,1)
-		txt(1242,200,"Operation concluded.",20)
-		btn(1242,720,326,56,"back","Scenarios",true)
-		return
-	txt(1242,116,"CAPTURE ALL" if m.side==m.scenario else "HOLD AT LEAST ONE",16,GOLD,2)
-	for j in 3:
-		var n=m.objectives[j]
-		txt(1242+j*110,147,m.NAMES[n],17,PAPER if m.owner[n]==m.side else Color("ff9c82"))
-	txt(1242,178,"%d turns left   /   12 hours each"%[120-m.turn],15,MUTED)
-	rect(1242,200,326,1,Color("5b6965"))
-	if selected>=0 and m.units[selected].men>0:
-		var u=m.units[selected]
-		txt(1242,243,m.title(selected),27,PAPER,1)
-		txt(1242,274,"Army %d    /    Col. %s"%[u.army,u.cmd],17,MUTED)
-		txt(1242,307,m.NAMES[u.n]+"    /    "+str(u.ap)+" AP",19,GOLD)
-		txt(1242,342,"%d personnel     %d tanks"%[u.men,u.tanks],18)
-		for j in 4:
-			var value=u[["fuel","ammo","food","morale"][j]]
-			var y=377+j*32
-			txt(1242,y,["Fuel","Ammunition","Food","Morale"][j],16)
-			rect(1365,y-10,141,7,Color("455655"))
-			rect(1365,y-10,1.41*value,7,GOLD if value>30 else Color("ec806b"))
-			txt(1517,y,str(value)+"%",15,PAPER,2)
-		txt(1242,517,"Supply connected" if u.n in net else "Isolated   /   supplies falling",17,GOLD)
-		btn(1242,539,155,41,"split","Detach",mode=="split")
-		btn(1410,539,158,41,"merge","Combine",mode=="merge")
-		btn(1242,590,326,40,"reinforce","Reinforce    /    3 · 1 · 1 · 3 · 2")
-	else:
-		txt(1242,251,"Field orders",26,PAPER,1)
-		for j in 8:
-			txt(1242,295+j*36,["Select a counter under your flag.","Gold dots show actions left.","Right-click a linked city to move.","Attack an enemy to fight or watch.","Enemies appear on adjacent roads.","Use middle drag to reach the flanks.","Select a friendly city to build.","Supply runs from your home edge."][j],17,PAPER)
-		if focus_city>=0: txt(1242,602,m.NAMES[focus_city],23,GOLD,1)
-	stores(665)
-	if focus_city>=0 and m.owner[focus_city]==m.side: btn(1242,740,326,45,"industry","Build in "+m.NAMES[focus_city])
-	btn(1242,819,326,54,"end","End turn    /    12 hours" if timer<=0 else "Enemy phase",true)
 
-func stores(y):
+func _stores() -> void:
+	var r := HBoxContainer.new()
 	for j in 5:
-		txt(1242+65*j,y,["Steel","Oil","Food","Men","Ind."][j],15,MUTED,2)
-		txt(1242+65*j,y+29,str(m.stock[m.side][j]),20,PAPER,2)
+		var v := UiKit.vbox(0)
+		v.size_flags_horizontal = SIZE_EXPAND_FILL
+		v.add_child(_t(STORES[j], 12, UiKit.C_DIM))
+		v.add_child(_t(str(m.stock[m.side][j]), 19))
+		r.add_child(v)
+	_body.add_child(r)
 
-func industry_panel():
-	txt(1242,132,m.NAMES[focus_city],28,PAPER,1)
-	stores(176)
+
+func _orders_sheet() -> void:
+	if m.result != "":
+		_body.add_child(_head(m.result, 44))
+		_body.add_child(_t("The operation is over after %d turns." % m.turn, 17, UiKit.C_TEXT, true))
+		_body.add_child(_fill())
+		_body.add_child(_btn("back", "Back to the operations", true))
+		return
+	_body.add_child(_t("TAKE ALL THREE" if m.side == m.scenario else "DO NOT LOSE ALL THREE", 14, UiKit.C_DIM))
+	for n in m.objectives:
+		var ours: bool = m.owner[n] == m.side
+		_body.add_child(_pair(m.NAMES[n], "ours" if ours else "enemy", UiKit.C_GOOD if ours else UiKit.C_BAD, 16))
+	_body.add_child(_rule())
+	if selected >= 0 and m.units[selected].men > 0:
+		var u = m.units[selected]
+		_body.add_child(_head(m.title(selected), 25))
+		_body.add_child(_t("Col. %s, at %s" % [u.cmd, m.NAMES[u.n]], 15, UiKit.C_DIM))
+		_body.add_child(_t("%d men%s" % [u.men, ",  %d tanks" % u.tanks if u.tanks > 0 else ""], 18))
+		_body.add_child(_t(["No orders left this turn", "1 order left", "2 orders left"][clampi(u.ap, 0, 2)], 16, UiKit.C_GOOD if u.ap > 0 else UiKit.C_BAD))
+		_body.add_child(_gap(2))
+		for g in [["Fuel", u.fuel], ["Ammunition", u.ammo], ["Food", u.food], ["Morale", u.morale]]:
+			_body.add_child(_gauge(g[0], g[1]))
+		var fed: bool = u.n in net
+		_body.add_child(_t("Supplies get through." if fed else "CUT OFF: no road home, supplies are running out.", 15, UiKit.C_GOOD if fed else UiKit.C_BAD, true))
+		_body.add_child(_gap(2))
+		if u.ap > 0:
+			_body.add_child(_t("Black arrow: right click to move.\nRed arrow: click to attack.", 15, UiKit.C_TEXT, true))
+		var a := _btn("split", "Detach", mode == "split", u.ap > 0 and u.men >= 600 and u.rank < 3, 14)
+		var b := _btn("merge", "Combine", mode == "merge", u.ap > 0, 14)
+		_body.add_child(_row([a, b]))
+		if 3 in m.sites[u.n] or 4 in m.sites[u.n]:
+			_body.add_child(_btn("reinforce", "Reinforce here", false, fed, 14))
+	else:
+		_body.add_child(_head("Your orders", 25))
+		var free := ready_units().size()
+		_body.add_child(_t("%d of your formations can still move or attack. They carry brass studs, one for each order." % free if free > 0 else "Every formation has its orders. End the turn.", 16, UiKit.C_TEXT, true))
+		if free > 0:
+			_body.add_child(_t("Click a block to begin.", 16, UiKit.C_TEXT, true))
+		if focus_city >= 0:
+			_body.add_child(_rule())
+			_body.add_child(_head(m.NAMES[focus_city], 21))
+			var has: Array = m.sites[focus_city].map(func(k): return m.PROJECTS[k])
+			_body.add_child(_t("Ours" if m.owner[focus_city] == m.side else "In enemy hands", 15, UiKit.C_DIM))
+			if not has.is_empty() and m.owner[focus_city] == m.side:
+				_body.add_child(_t("Built: " + ", ".join(has), 15, UiKit.C_TEXT, true))
+	_body.add_child(_fill())
+	if focus_city >= 0 and m.owner[focus_city] == m.side:
+		_body.add_child(_btn("industry", "Build in " + m.NAMES[focus_city], false, true, 15))
+	_body.add_child(_rule())
+	_stores()
+	var left := ready_units().size()
+	_body.add_child(_btn("next", "Next formation  (%d)" % left, false, left > 0, 15))
+	_body.add_child(_btn("end", "The enemy moves..." if busy else "End turn", true, not busy, 20))
+
+
+func _industry_sheet() -> void:
+	_body.add_child(_head("Build in " + m.NAMES[focus_city], 24))
+	_stores()
+	_body.add_child(_rule())
 	for j in 10:
-		var y=240+j*50
-		if j in m.sites[focus_city]: txt(1252,y+27,m.PROJECTS[j]+"    /    Built",17,GOLD)
-		else: btn(1242,y,326,43,"build:"+str(j),m.PROJECTS[j]+"    "+str(m.COST[j]))
-	txt(1242,775,"Costs follow the resource order above.",16,MUTED)
-	btn(1242,820,326,52,"back","Return to map",true)
+		if j in m.sites[focus_city]:
+			_body.add_child(_t("[x]  %s, built" % m.PROJECTS[j], 14, UiKit.C_GOOD))
+			continue
+		var price: Array = []
+		var enough := true
+		for k in 5:
+			if m.COST[j][k] > 0:
+				price.append("%d %s" % [m.COST[j][k], STORES[k].to_lower()])
+			enough = enough and m.stock[m.side][k] >= m.COST[j][k]
+		var b := _btn("build:%d" % j, m.PROJECTS[j], false, enough, 14)
+		b.tooltip_text = WHAT_FOR[j]
+		var v := UiKit.vbox(0)
+		v.add_child(b)
+		v.add_child(_t(WHAT_FOR[j], 12))
+		v.add_child(_t(", ".join(price), 11, UiKit.C_DIM if enough else UiKit.C_BAD, true))
+		_body.add_child(v)
+	_body.add_child(_fill())
+	_body.add_child(_btn("back", "Back to the map", true))
 
-func battle_panel():
-	var n=m.units[target].n
-	txt(1242,135,"CONTACT    /    "+m.NAMES[n].to_upper(),18,GOLD,2)
-	txt(1242,181,"Sector %d of %d"%[phase+1,sectors()],28,PAPER,1)
+
+func _battle_sheet() -> void:
+	var n: int = m.units[target].n
+	_body.add_child(_t("ATTACK ON", 14, UiKit.C_DIM))
+	_body.add_child(_head(m.NAMES[n], 34))
+	if sectors() > 1:
+		_body.add_child(_t("Sector %d of 2: %s" % [phase + 1, "the town itself" if phase == 0 else "the open flank"], 16))
+	if phase > 0:
+		_body.add_child(_t("First sector " + ("won" if scores[m.side] > 0 else ("lost" if scores[1 - m.side] > 0 else "undecided")), 16, UiKit.C_GOOD if scores[m.side] > 0 else UiKit.C_BAD))
+	_body.add_child(_rule())
 	for j in 2:
-		var k=[selected,target][j]
-		var u=m.units[k]
-		var y=246+j*134
-		flag(Vector2(1242,y-12),u.team)
-		txt(1275,y,m.title(k),20)
-		txt(1242,y+33,"%d personnel   /   %d tanks"%[u.men,u.tanks],17,MUTED)
-		txt(1242,y+63,"Combat power   "+str(m.strength(k,n)),17,GOLD)
-	txt(1242,533,"Tactical battles use small detachments.",16)
-	txt(1242,561,"Auto resolves all remaining fighting.",16)
-	btn(1242,611,326,54,"fight","Command in 3D",true)
-	btn(1242,681,326,54,"watch","Watch in 3D")
-	btn(1242,751,326,54,"auto","Auto-resolve")
+		var k: int = [selected, target][j]
+		var u = m.units[k]
+		_body.add_child(_t(["WE ATTACK WITH", "THE ENEMY HOLDS WITH"][j], 13, UiKit.C_DIM))
+		_body.add_child(_t(m.title(k), 19, UiKit.C_BLUE if u.team == 0 else UiKit.C_RED))
+		_body.add_child(_t("%d men%s" % [u.men, ",  %d tanks" % u.tanks if u.tanks > 0 else ""], 15))
+		_body.add_child(_pair("Strength", str(m.strength(k, n)), UiKit.C_TEXT, 17))
+		_body.add_child(_gap(4))
+	var o := odds(target)
+	var better: bool = o[0] > o[1]
+	_body.add_child(_rule())
+	_body.add_child(_t("On paper %s." % ("we are stronger" if better else "the enemy is stronger, but a battle you lead can still be won"), 16, UiKit.C_GOOD if better else UiKit.C_BAD, true))
+	_body.add_child(_fill())
+	_body.add_child(_btn("fight", "Lead the battle", true, true, 20))
+	_body.add_child(_btn("watch", "Watch the battle"))
+	_body.add_child(_btn("auto", "Leave it to the staff"))
+	_body.add_child(_t("The staff will %s: the stronger side wins." % ("take the city" if better else "fail"), 13, UiKit.C_DIM, true))
+	if phase == 0:
+		_body.add_child(_btn("back", "Call it off", false, true, 14))

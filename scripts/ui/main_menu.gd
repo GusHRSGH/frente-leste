@@ -628,7 +628,7 @@ func _open_page(name: String) -> void:
 	_choose_box.visible = false
 	_modal_wrap.visible = false
 
-	_diorama.set_modal_throttled(name != "home")
+	_diorama.set_modal_throttled(name not in ["home", "campaign"])
 	_diorama.table.active = name == "home" and _diorama.at_table()
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
@@ -674,6 +674,7 @@ func _open_page(name: String) -> void:
 
 	if name == "campaign":
 		_operation = preload("res://scripts/ui/operation.gd").new()
+		_operation.diorama = _diorama
 		_root.add_child(_operation)
 		_operation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_operation.connect("leave", func(): _open_page("play"))
@@ -946,7 +947,7 @@ func _process(delta: float) -> void:
 	_title_box.modulate.a = move_toward(_title_box.modulate.a, 0.0 if _diorama._down_to > 0.0 else 1.0, delta * 1.6)
 	_home_box.modulate.a = move_toward(_home_box.modulate.a, 1.0 if near else 0.0, delta * 2.0)
 	_veil.set_shader_parameter("wide", _title_box.modulate.a)
-	_veil.set_shader_parameter("page", 0.0 if _page == "home" else 1.0)
+	_veil.set_shader_parameter("page", 0.0 if _page in ["home", "campaign"] else 1.0)
 	if _shot_dir != "":
 		_shot_frames += 1
 		if _shot_frames == 40:
