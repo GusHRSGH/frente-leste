@@ -44,6 +44,8 @@ var waypoints: Array = []  # queued move points (Shift + right click)
 var hold_position := false
 var halt_timer := 0.0
 var stuck_timer := 0.0
+var _met_tank := false
+var _detour := false  # driving round something before going on to order_goal
 var _last_goal = null
 var _ground_n := Vector3.UP
 var _y := 0.0
@@ -1069,12 +1071,20 @@ func _drive(delta: float) -> void:
 			if rel.length() < 7.0 and rel.normalized().dot(fwd * signf(want_v)) > 0.5:
 				want_v = 0.0
 				stuck_timer += delta
+				_met_tank = true
 	if stuck_timer > 4.0:
 		stuck_timer = 0.0
 		if _last_goal != null and not manual:
 			# Try a little to the side.
-			var side := fwd.cross(Vector3.UP) * (8.0 if randf() < 0.5 else -8.0)
+			# Nose to nose with another tank, both keep to their own right and pass each other.
+			var side := fwd.cross(Vector3.UP) * (8.0 if _met_tank or randf() < 0.5 else -8.0)
+			_met_tank = false
 			_plan_to(battle.clamp_to_map(global_position + side - fwd * 3.0), false)
+			_detour = order_goal != null
+	if _detour and path_index >= path.size() and not manual:
+		_detour = false  # round the obstacle: on to where we were sent
+		if order_goal != null:
+			_plan_to(order_goal, false)
 	var grade: float = (battle.terrain.h(global_position + fwd * 2.0) - battle.terrain.h(global_position - fwd * 2.0)) / 4.0
 	if want_v > 0.0 and grade > 0.05:
 		want_v *= clampf(1.0 - grade * 3.0, 0.3, 1.0)
@@ -1088,7 +1098,18 @@ func _drive(delta: float) -> void:
 			model.roll_wheels(speed * delta)
 			_crush_check()
 		else:
-			speed = 0.0
+			# Clipping the corner of something: slide along it. If that is no way out, count as stuck.
+			var slid := false
+			for part: Vector3 in [Vector3(step.x, 0.0, 0.0), Vector3(0.0, 0.0, step.z)]:
+				if part.length() > step.length() * 0.25 and battle.vgrid.is_walkable_world(global_position + part):
+					global_position += part
+					speed *= 0.97
+					model.roll_wheels(speed * delta)
+					slid = true
+					break
+			if not slid:
+				speed = 0.0
+				stuck_timer += delta * 2.0 if not manual else 0.0
 	_align(delta)
 
 
@@ -1103,7 +1124,7 @@ func _align(delta: float) -> void:
 	var hr: float = battle.terrain.h(p - fwd * L)
 	var hl: float = battle.terrain.h(p - right * W)
 	var hri: float = battle.terrain.h(p + right * W)
-	var y := (hf + hr + hl + hri) * 0.25
+	var y := (hf + hr + hl + hri) * 0.25 + 0.05  # the tracks lie on the grass, not in the soil
 	var f3 := (fwd * 2.0 * L + Vector3(0.0, hf - hr, 0.0)).normalized()
 	var r3 := (right * 2.0 * W + Vector3(0.0, hri - hl, 0.0)).normalized()
 	var n := r3.cross(f3).normalized()

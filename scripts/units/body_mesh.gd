@@ -264,6 +264,10 @@ static func _fill_material(bm: BaseMaterial3D) -> void:
 	_filled.append(bm)
 
 
+static func shadow_fill() -> float:
+	return _fill
+
+
 static func set_shadow_fill(energy: float) -> void:
 	_fill = energy
 	for bm in _filled:

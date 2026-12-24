@@ -50,7 +50,7 @@ func setup(parent: Node, choice: int) -> void:
 
 	# Resolve Time-of-Day & Biome from generated MapBlueprint if present, else map classic preset
 	var time_key := "DAY"
-	var biome_key := "AUTUMN"
+	var biome_key := "SUMMER"  # June to August 1941
 	var is_rain := false
 	if battle != null and "terrain" in battle and battle.terrain != null and battle.terrain.blueprint != null:
 		time_key = str(battle.terrain.blueprint.params.get("time", "DAY")).to_upper()

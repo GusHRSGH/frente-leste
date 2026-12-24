@@ -1,0 +1,216 @@
+class_name GrassField
+extends MultiMeshInstance3D
+## Meadow grass over the whole map at a fixed cost: one square of tufts that follows what the
+## camera looks at (and a second one of ripe wheat). The vertex shader wraps every tuft round the square, puts it on the ground
+## and leaves out roads, water, crops, yards and shell holes, read from small map textures.
+
+const SIZE := 136.0
+const FAR := 105.0  # camera height above which it is not worth drawing
+
+const CODE := """
+shader_type spatial;
+render_mode cull_disabled, depth_draw_opaque;
+uniform sampler2D card : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D heights : filter_linear, repeat_disable;
+uniform sampler2D ground : filter_linear, repeat_disable;  // rgb colour of the ground, a how much grass
+uniform sampler2D scars : filter_linear, repeat_disable;
+uniform float half_map;
+uniform float cells;
+uniform float square;
+uniform vec2 centre;
+uniform float fade = 1.0;
+uniform float wind = 0.05;
+uniform bool wheat = false;
+varying vec3 tint;
+varying float up;
+
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm3(vec2 p) { return 0.52 * vnoise(p) + 0.31 * vnoise(p * 2.07 + vec2(13.4, 7.1)) + 0.17 * vnoise(p * 4.19 + vec2(27.8, 19.3)); }
+
+void vertex() {
+	vec2 home = MODEL_MATRIX[3].xz;
+	vec2 at = home + round((centre - home) / square) * square;
+	vec2 uv = ((at + half_map) / (half_map * 2.0) * (cells - 1.0) + 0.5) / cells;
+	vec4 g = texture(ground, uv);
+	vec4 sc = texture(scars, (at + half_map) / (half_map * 2.0));
+	float rnd = h21(at * 0.731);
+	float patch_n = fbm3(at * 0.055);
+	float keep = step(rnd * 0.92 + 0.04, g.a * (wheat ? 1.0 : 0.6 + patch_n * 0.8)) * step(max(max(sc.r, sc.g), sc.b), 0.25);
+	vec2 e = abs(at - centre) / (square * 0.5);
+	float edge = (1.0 - smoothstep(0.72, 1.0, max(e.x, e.y))) * step(max(abs(at.x), abs(at.y)), half_map - 1.0);
+	// Same slow drift from lush to dry as the ground shader.
+	vec2 mp = at * 0.011;
+	vec2 warp = vec2(fbm3(mp + vec2(4.1, 2.3)), fbm3(mp + vec2(9.7, 6.2))) - 0.5;
+	float y = texture(heights, uv).r;
+	float dry = smoothstep(0.28, 0.78, fbm3(mp + warp * 1.85) + clamp(y * 0.038, -0.18, 0.24));
+	float tall = (wheat ? mix(0.85, 1.1, patch_n) : mix(0.6, 1.4, smoothstep(0.35, 0.72, patch_n))) * (0.75 + 0.5 * h21(at * 1.37)) * keep * edge * fade;
+	up = 1.0 - UV.y;
+	vec3 v = VERTEX;
+	v.y *= tall;
+	v.xz *= mix(0.7, 1.0, clamp(tall, 0.0, 1.0)) * step(0.02, tall);
+	float a = h21(at * 2.11) * 6.2832;
+	v.xz = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * v.xz;
+	float w = (sin(TIME * 1.3 + at.x * 0.24 + at.y * 0.19) + 0.5 * cos(TIME * 2.1 + at.x * 0.5)) * wind * up * up;
+	VERTEX = v + vec3(at.x - home.x + w, y - MODEL_MATRIX[3].y - 0.03, at.y - home.y + w * 0.6);
+	NORMAL = vec3(0.0, 1.0, 0.0);
+	vec3 lush = vec3(0.27, 0.325, 0.135);
+	vec3 straw = vec3(0.47, 0.43, 0.235);
+	tint = mix(mix(lush, straw, clamp(dry * 0.8 + (rnd - 0.5) * 0.3, 0.0, 1.0)), g.rgb * 1.3, 0.5);
+	if (wheat) {
+		tint = mix(vec3(0.5, 0.4, 0.17), vec3(0.62, 0.52, 0.26), clamp(rnd * 0.6 + patch_n * 0.5, 0.0, 1.0));
+	}
+}
+void fragment() {
+	vec4 t = texture(card, UV);
+	ALPHA = t.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.35;
+	if (!FRONT_FACING) { NORMAL = -NORMAL; }
+	ALBEDO = t.rgb * tint * mix(wheat ? 0.45 : 0.8, 1.2, up);
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.05;
+	BACKLIGHT = tint * 0.25;
+}
+"""
+
+var _mat: ShaderMaterial
+
+
+func build(terrain, quality: int, windy: bool, wheat := false) -> void:
+	name = "Wheat" if wheat else "Grass"
+	_wheat = wheat
+	_fields = terrain.FIELDS
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var n: int = terrain.N
+	var gd := PackedByteArray()
+	gd.resize(n * n * 4)
+	var cols: PackedColorArray = terrain.colors
+	var uvs: PackedVector2Array = terrain._blend_uv
+	for i in range(n * n):
+		var c: Color = cols[i]
+		var uv: Vector2 = uvs[i]
+		gd[i * 4] = int(clampf(c.r, 0.0, 1.0) * 255.0)
+		gd[i * 4 + 1] = int(clampf(c.g, 0.0, 1.0) * 255.0)
+		gd[i * 4 + 2] = int(clampf(c.b, 0.0, 1.0) * 255.0)
+		gd[i * 4 + 3] = 0 if wheat else int(clampf(1.0 - uv.x * 2.6 - uv.y * 0.9, 0.0, 1.0) * 255.0)
+	_n = n
+	_step = terrain.STEP
+	_half = terrain.HALF
+	if wheat:
+		for r in terrain.FIELDS:
+			_stamp(gd, r, func(p):
+				var i := (roundi((p.y + _half) / _step) * _n + roundi((p.x + _half) / _step))
+				return 0.0 if (uvs[i] as Vector2).x > 0.2 else 1.0, true)
+	for r in ([] if wheat else terrain.FIELDS + terrain.TALL):
+		_stamp_rect(gd, r)
+	for pc in terrain.layout.get("parcels", []):
+		if str(pc["kind"]) in ["fallow_mud", "vegetable"]:
+			var poly: PackedVector2Array = pc["poly"]
+			_stamp(gd, pc["rect"], func(p): return 0.1 if Geometry2D.is_point_in_polygon(p, poly) else 1.0)
+	for e in terrain.layout.get("plan", []):
+		if not e.has("c"):
+			continue
+		var c: Vector2 = e["c"]
+		var hs: Vector2 = e.get("half", Vector2(4, 4))
+		var th: float = e.get("th", 0.0)
+		_stamp(gd, Rect2(c - Vector2(9, 9), Vector2(18, 18)), func(p):
+			var q: Vector2 = (p - c).rotated(-th).abs()
+			return 0.0 if q.x < hs.x + 0.3 and q.y < hs.y + 0.3 else 1.0)
+	for t in terrain.layout.get("trenches", []):
+		var a: Vector2 = t[0]
+		var b: Vector2 = t[1]
+		_stamp(gd, Rect2(a, Vector2.ZERO).expand(b).grow(5.0), func(p): return clampf(p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)) - 2.6, 0.0, 1.0))
+	for dk in terrain.decks:
+		_stamp(gd, dk["box"], func(p): return 0.0 if terrain.on_deck(p.x, p.y) else 1.0)
+	var hyd = terrain.layout.get("hydrology", null)
+	if hyd != null:
+		var w: float = hyd.river_half_width
+		for i in range(hyd.river_spline.size() - 1):
+			var a: Vector2 = hyd.river_spline[i]
+			var b: Vector2 = hyd.river_spline[i + 1]
+			_stamp(gd, Rect2(a, Vector2.ZERO).expand(b).grow(w + 3.0), func(p): return clampf((p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)) - w) * 0.6, 0.0, 1.0))
+		for pond in hyd.ponds:
+			var pr: float = pond["radius"]
+			var pp: Vector2 = pond["pos"]
+			_stamp(gd, Rect2(pp, Vector2.ZERO).grow(pr + 3.0), func(p): return clampf(p.distance_to(pp) - pr, 0.0, 1.0))
+	_mat = ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = CODE
+	_mat.shader = sh
+	_mat.set_shader_parameter("card", load("res://assets/textures/foliage/%s.png" % ("card_wheat" if wheat else "card_grass")))
+	_mat.set_shader_parameter("ground", ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, gd)))
+	_mat.set_shader_parameter("heights", ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RF, terrain.heights.to_byte_array())))
+	_mat.set_shader_parameter("scars", terrain.material.get_shader_parameter("tex_scars"))
+	_mat.set_shader_parameter("wheat", wheat)
+	_mat.set_shader_parameter("half_map", _half)
+	_mat.set_shader_parameter("cells", float(n))
+	_mat.set_shader_parameter("square", SIZE)
+	_mat.set_shader_parameter("wind", 0.1 if windy else 0.05)
+	material_override = _mat
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	custom_aabb = AABB(Vector3(-_half, -60, -_half), Vector3(_half * 2.0, 160, _half * 2.0))
+	var gap: float = [0.8, 0.58, 0.48][quality]
+	var k := int(SIZE / gap)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1941
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _tuft(0.62 if wheat else 0.34, 0.3 if wheat else 0.72)
+	mm.instance_count = k * k
+	for i in range(k * k):
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3((i % k + rng.randf()) * gap, 0.0, (floorf(float(i) / k) + rng.randf()) * gap)))
+	multimesh = mm
+
+
+var _wheat := false
+var _fields: Array = []
+var _n := 0
+var _step := 2.0
+var _half := 0.0
+
+
+func _stamp_rect(gd: PackedByteArray, r: Rect2) -> void:
+	_stamp(gd, r, func(_p): return 0.0)
+
+
+## Multiplies the grass by fn(point) over a rectangle of the map.
+func _stamp(gd: PackedByteArray, r: Rect2, fn: Callable, put := false) -> void:
+	for iz in range(maxi(0, ceili((r.position.y + _half) / _step)), mini(_n - 1, floori((r.end.y + _half) / _step)) + 1):
+		for ix in range(maxi(0, ceili((r.position.x + _half) / _step)), mini(_n - 1, floori((r.end.x + _half) / _step)) + 1):
+			var i := (iz * _n + ix) * 4 + 3
+			gd[i] = int((255 if put else gd[i]) * float(fn.call(Vector2(ix * _step - _half, iz * _step - _half))))
+
+
+## Four cards leaning outwards, so a tuft fills in from above as well as from the side.
+func _tuft(h: float, lean: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in range(4):
+		var a := k * PI * 0.5 + 0.3
+		var d := Vector3(cos(a), 0, sin(a)) * 0.36
+		var out := Vector3(-sin(a), 0, cos(a))
+		for v in [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(v[0] * 0.5 + 0.5, 1.0 - v[1]))
+			st.add_vertex(d * v[0] + out * (0.03 + v[1] * h * lean * 1.2) + Vector3(0, h * v[1], 0))
+	return st.commit()
+
+
+func _process(_dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or _mat == null:
+		return
+	var p := cam.global_position
+	var fwd := -cam.global_basis.z
+	var h := maxf(p.y - 4.0, 2.0)
+	var reach := minf(h / maxf(-fwd.y, 0.25), 75.0)
+	var c := p + fwd * reach
+	visible = h < FAR
+	if _wheat and visible:
+		var sq := Rect2(c.x - SIZE * 0.5, c.z - SIZE * 0.5, SIZE, SIZE)
+		visible = _fields.any(func(r): return sq.intersects(r))
+	_mat.set_shader_parameter("centre", Vector2(c.x, c.z))
+	_mat.set_shader_parameter("fade", clampf((FAR - h) / 30.0, 0.0, 1.0))

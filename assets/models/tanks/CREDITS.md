@@ -11,11 +11,11 @@ Baixados via API pública `https://api.polyhaven.com` em resolução `1k` e empa
 
 ## Tanques Blindados Ativos no Projeto (Articulados: Hull, Turret, Gun, Hatch, Wheels, Tracks)
 Ativados em todos os níveis de detalhe (`assets/models/vehicles/` + override automático em `assets/models/tanks/`):
-- `pz38t.glb` (10.576 tris — `Hull`, `Turret`, `Gun_kwk38t`, `Hatch`, `Wheel`, `Sprocket`, `Idler`, `Roller`, `LinkA/B`)
-- `pz4.glb` (8.764 tris — `Hull`, `Turret`, `Gun_kwk37`, `Hatch`, `Wheel`, `Sprocket`, `Idler`, `Roller`, `LinkA/B`)
-- `t26.glb` (8.620 tris — `Hull`, `Turret_33/39`, `Gun_20k`, `Hatch_33/39`, `Wheel`, `Sprocket`, `Idler`, `Roller`, `LinkA/B`)
-- `bt7.glb` (8.144 tris — `Hull`, `Turret_35/37`, `Gun_20k`, `Hatch_35/37`, `Wheel`, `Sprocket`, `Idler`, `LinkA/B`)
-- `t34.glb` (7.676 tris — `Hull`, `Turret`, `Gun_f34/l11`, `Hatch`, `Wheel`, `Sprocket`, `Idler`, `LinkA/B`)
+- `pz38t.glb` (27.946 tris — `Hull`, `Turret`, `Gun_kwk38t`, `Hatch`, `Wheel`, `Sprocket`, `Idler`, `Roller`, `LinkA/B`)
+- `pz4.glb` (30.064 tris — `Hull`, `Turret`, `Gun_kwk37`, `Hatch`, `Wheel`, `Sprocket`, `Idler`, `Roller`, `LinkA/B`)
+- `t26.glb` (32.159 tris — `Hull`, `Turret_33/39`, `Gun_20k`, `Hatch_33/39`, `Wheel`, `Sprocket`, `Idler`, `Roller`, `LinkA/B`)
+- `bt7.glb` (29.757 tris — `Hull`, `Turret_35/37`, `Gun_20k`, `Hatch_35/37`, `Wheel`, `Sprocket`, `Idler`, `LinkA/B`)
+- `t34.glb` (26.514 tris — `Hull`, `Turret`, `Gun_f34/l11`, `Hatch`, `Wheel`, `Sprocket`, `Idler`, `LinkA/B`)
 
 ## Links Sketchfab CC-BY (exigem login manual para download)
 Para substituir qualquer tanque ou adicionar `sherman.glb`, baixe em `.glb` e salve em `assets/models/tanks/`:

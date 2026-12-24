@@ -40,13 +40,7 @@ func build(space: PhysicsDirectSpaceState3D, nav_grid, terrain = null) -> void:
 			var cp := CoverPoint.new()
 			cp.pos = p
 			cp.cell = c
-			for i in range(8):
-				var ang := i * TAU / 8.0
-				var d := Vector3(cos(ang), 0.0, sin(ang))
-				if not _ray(space, p + Vector3(0.0, LOW_Y, 0.0), d):
-					continue
-				cp.dirs.append(d)
-				cp.high.append(_ray(space, p + Vector3(0.0, HIGH_Y, 0.0), d))
+			_look_round(space, terrain, cp)
 			if not cp.dirs.is_empty():
 				points.append(cp)
 				by_cell[c] = cp
@@ -76,16 +70,44 @@ func rebuild_area(space: PhysicsDirectSpaceState3D, nav_grid, terrain, center: V
 			var cp := CoverPoint.new()
 			cp.pos = p
 			cp.cell = c
-			for i in range(8):
-				var ang := i * TAU / 8.0
-				var d := Vector3(cos(ang), 0.0, sin(ang))
-				if not _ray(space, p + Vector3(0.0, LOW_Y, 0.0), d):
-					continue
-				cp.dirs.append(d)
-				cp.high.append(_ray(space, p + Vector3(0.0, HIGH_Y, 0.0), d))
+			_look_round(space, terrain, cp)
 			if not cp.dirs.is_empty():
 				points.append(cp)
 				by_cell[c] = cp
+
+
+func _look_round(space: PhysicsDirectSpaceState3D, terrain, cp: CoverPoint) -> void:
+	if grid.CELL > 1.0:
+		_snug(space, terrain, cp)
+	for i in range(8):
+		var d := Vector3.RIGHT.rotated(Vector3.UP, -i * TAU / 8.0)
+		if not _ray(space, cp.pos + Vector3(0.0, LOW_Y, 0.0), d):
+			continue
+		cp.dirs.append(d)
+		cp.high.append(_ray(space, cp.pos + Vector3(0.0, HIGH_Y, 0.0), d))
+
+
+## Wide cells: their middle can be two metres from the wall. Move up to the nearest thing in reach.
+func _snug(space: PhysicsDirectSpaceState3D, terrain, cp: CoverPoint) -> void:
+	var from := cp.pos + Vector3(0.0, LOW_Y, 0.0)
+	var best := INF
+	var dir := Vector3.ZERO
+	for i in range(8):
+		var d := Vector3.RIGHT.rotated(Vector3.UP, -i * TAU / 8.0)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + d * (grid.CELL + 0.6), MASK_WORLD | 4, _skip))
+		if not hit.is_empty() and from.distance_to(hit["position"]) < best:
+			best = from.distance_to(hit["position"])
+			dir = d
+	if best == INF or best < 0.6:
+		return
+	var mid: Vector3 = grid.cell_to_world(cp.cell)
+	var lim: float = grid.CELL * 0.5 - 0.1
+	var p := cp.pos + dir * (best - 0.6)
+	p.x = clampf(p.x, mid.x - lim, mid.x + lim)
+	p.z = clampf(p.z, mid.z - lim, mid.z + lim)
+	if terrain != null:
+		p.y = terrain.h(p)
+	cp.pos = p
 
 
 func _near_obstacle(c: Vector2i) -> bool:

@@ -105,7 +105,7 @@ func setup_for_terrain(terrain, map_seed: int) -> void:
 				if str(cr.get("kind", "bridge")) == "bridge":
 					bridges.append({"pos": cp, "dir": cdir, "half_w": 3.5, "half_l": half_width + 4.0, "damaged": false})
 				else:
-					fords.append({"pos": cp, "radius": half_width + 3.0})
+					fords.append({"pos": cp, "radius": half_width + 5.0})
 		return
 	if terrain.blueprint != null and not terrain.blueprint.rivers.is_empty():
 		var r0: Array = terrain.blueprint.rivers[0]
@@ -154,9 +154,14 @@ func carve_into_terrain(terrain) -> void:
 		for ix in range(N):
 			var wx := ix * STEP - H
 			var d := _dist_to_river(wx, wz)
+			var idx_i := iz * N + ix
+			# The river lies in an open valley: no rock walls over the water or across the bridge heads.
+			if d < half_width + 70.0:
+				var over: float = terrain.heights[idx_i] - (water_y + 0.7 + maxf(0.0, d - half_width) * 0.3)
+				if over > 0.0:
+					terrain.heights[idx_i] -= over * (1.0 - smoothstep(half_width + 34.0, half_width + 70.0, d))
 			if d > half_width + 6.5:
 				continue
-			var idx_i := iz * N + ix
 			var is_ford := _in_ford(wx, wz)
 			var target_depth := 0.72 if is_ford else 1.85
 			if d < half_width:
@@ -262,6 +267,9 @@ func build_visuals(parent: Node3D) -> void:
 		holder.position = Vector3(bp.x, water_y + 0.75, bp.y)
 		holder.rotation.y = atan2(-bdir.x, -bdir.y)
 		add_child(holder)
+
+		if _terrain_ref != null and not bool(br["damaged"]):
+			_terrain_ref.add_deck(bp, bdir, hl, hw, water_y + 0.87)
 
 		# Plank deck + raised timber wheel runners
 		var deck := MeshInstance3D.new()
@@ -393,44 +401,56 @@ func _make_pillow_sandbag_mesh() -> ArrayMesh:
 ## Blocks deep water in NavGrid (leaving bridges & fords passable as tactical choke points!).
 func apply_nav_blocking(grid, vgrid = null) -> void:
 	if hydrology != null and grid != null:
-		# Differentiate INFANTRY vs TANKS/VEHICLES across variable-width river, steep banks, bridges & fords
+		# Cell by cell, so the water closes right up to a bridge or ford and never over it.
+		var done := {}
+		var one := Vector3.ONE * float(grid.CELL) * 0.9
 		for i in range(hydrology.river_nodes.size() - 1):
 			var a: Vector2 = hydrology.river_nodes[i]["pos"]
 			var b: Vector2 = hydrology.river_nodes[i + 1]["pos"]
 			var w: float = maxf(float(hydrology.river_nodes[i]["width"]), float(hydrology.river_nodes[i + 1]["width"]))
-			var seg_len := a.distance_to(b)
-			var n := maxi(1, int(ceil(seg_len / 2.5)))
-			var perp := Vector2(-(b.y - a.y), b.x - a.x).normalized()
+			var reach := ceili((w * 0.5 + 4.0) / float(grid.CELL))
+			var n := maxi(1, int(ceil(a.distance_to(b) / 2.5)))
 			for k in range(n + 1):
 				var p := a.lerp(b, float(k) / float(n))
-				var q := hydrology.query_point(p.x, p.y)
-				if not bool(q["infantry_can_cross"]):
-					grid.block_box(Vector3(p.x, water_y, p.y), Vector3(w * 0.72, 2.0, w * 0.72))
-				if not bool(q["tank_can_cross"]):
-					grid.tank_block_box(Vector3(p.x, water_y, p.y), Vector3(w * 0.85, 2.0, w * 0.85), 1)
-					if vgrid != null:
-						vgrid.block_box(Vector3(p.x, water_y, p.y), Vector3(w * 0.85, 2.0, w * 0.85))
-				# Steep cut-banks block vehicles/tanks even outside water
-				for side_v in [-1.0, 1.0]:
-					var bp := p + perp * (float(side_v) * (w * 0.5 + 2.2))
-					var bq := hydrology.query_point(bp.x, bp.y)
-					if not bool(bq["tank_can_cross"]):
-						grid.tank_block_box(Vector3(bp.x, water_y, bp.y), Vector3(3.0, 2.0, 3.0), 1)
+				var mid: Vector2i = grid.world_to_cell(Vector3(p.x, 0.0, p.y))
+				for dx in range(-reach, reach + 1):
+					for dy in range(-reach, reach + 1):
+						var c := mid + Vector2i(dx, dy)
+						if done.has(c) or not grid.in_bounds(c):
+							continue
+						done[c] = true
+						var at: Vector3 = grid.cell_to_world(c)
+						var q := hydrology.query_point(at.x, at.z)
+						if not bool(q["infantry_can_cross"]):
+							grid.block_box(at, one)
+						if not bool(q["tank_can_cross"]):
+							grid.tank_block_box(at, one, 1)
+							if vgrid != null:
+								vgrid.block_box(at, one)
 		return
 	if points.size() < 2 or grid == null:
 		return
-	var step := 2.0
+	var done := {}
+	var one := Vector3.ONE * float(grid.CELL) * 0.9
+	var reach := ceili((half_width + 2.0) / float(grid.CELL))
 	for i in range(points.size() - 1):
 		var a := points[i]
 		var b := points[i + 1]
-		var slen := a.distance_to(b)
-		var n := maxi(1, int(ceil(slen / step)))
+		var n := maxi(1, int(ceil(a.distance_to(b) / 2.0)))
 		for k in range(n + 1):
 			var p := a.lerp(b, float(k) / float(n))
-			if water_state_at(p.x, p.y) == "deep":
-				grid.block_box(Vector3(p.x, water_y, p.y), Vector3(half_width * 1.45, 2.0, half_width * 1.45))
-				if vgrid != null:
-					vgrid.block_box(Vector3(p.x, water_y, p.y), Vector3(half_width * 1.55, 2.0, half_width * 1.55))
+			var mid: Vector2i = grid.world_to_cell(Vector3(p.x, 0.0, p.y))
+			for dx in range(-reach, reach + 1):
+				for dy in range(-reach, reach + 1):
+					var c := mid + Vector2i(dx, dy)
+					if done.has(c) or not grid.in_bounds(c):
+						continue
+					done[c] = true
+					var at: Vector3 = grid.cell_to_world(c)
+					if water_state_at(at.x, at.z) == "deep":
+						grid.block_box(at, one)
+						if vgrid != null:
+							vgrid.block_box(at, one)
 
 
 func water_state_at(x: float, z: float) -> String:
@@ -450,7 +470,9 @@ func water_state_at(x: float, z: float) -> String:
 	for br in bridges:
 		if not bool(br["damaged"]):
 			var bp: Vector2 = br["pos"]
-			if Vector2(x, z).distance_to(bp) < float(br["half_w"]) + 2.2:
+			var rel := Vector2(x, z) - bp
+			var bd: Vector2 = br["dir"]
+			if absf(rel.dot(bd)) < float(br["half_l"]) + 3.6 and absf(rel.dot(bd.orthogonal())) < float(br["half_w"]) + 0.4:
 				return "bridge"
 	if _in_ford(x, z):
 		return "ford"
@@ -562,7 +584,8 @@ func _build_bank_reeds_and_rocks() -> void:
 						var st_v := rng.randf_range(0.34, 0.56)
 						rock_cols.append(Color(st_v, st_v * 0.98, st_v * 0.94))
 
-	if not reed_xfs.is_empty():
+	# Generated maps get their reeds from Scenery (cards), not these plain blades.
+	if not reed_xfs.is_empty() and _terrain_ref.layout.get("hydrology", null) == null:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for bi in range(7):
@@ -606,6 +629,7 @@ func _build_bank_reeds_and_rocks() -> void:
 		rock_mesh.rings = 4
 		var rkmat := StandardMaterial3D.new()
 		rkmat.vertex_color_use_as_albedo = true
+		rkmat.vertex_color_is_srgb = true
 		rkmat.roughness = 0.82
 		var rkmm := MultiMesh.new()
 		rkmm.transform_format = MultiMesh.TRANSFORM_3D

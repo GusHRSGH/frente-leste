@@ -3,6 +3,7 @@ Christie suspension: four big road wheels, rear sprocket with rollers. Reference
 
 blender -b --factory-startup -P tools/blender/bt7.py -- assets/models/vehicles/bt7.glb
 """
+import math
 import os
 import sys
 
@@ -22,16 +23,21 @@ FEN_Y = 0.92
 def build():
     m = tl.Mats(tl.SOVIET_4BO, seed=7)
     h = lib.Part("Hull")
-    # The pointed nose (narrowing in plan), the long hull, the sloped rear deck.
-    pts = []
-    for s in (-1, 1):
-        pts += [(s * 0.42, 0.42, -2.62), (s * 0.42, 0.78, -2.92), (s * 0.5, 0.86, -2.9), (s * HW, 0.4, -1.95),
-                (s * HW, 1.25, -1.95), (s * 0.6, 1.25, -2.15), (s * HW, ROOF, -1.55), (s * HW, ROOF, 1.1),
-                (s * HW, ROOF - 0.18, 2.4), (s * HW, 0.95, 2.78), (s * HW, 0.42, 2.55)]
-    lib.hull(h, pts, m.paint)
-    # Driver's hatch with visor on the glacis.
-    lib.box(h, (0.0, 1.33, -1.82), (0.5, 0.05, 0.42), m.paint, -0.6)
-    lib.box(h, (0.0, 1.4, -1.98), (0.22, 0.02, 0.01), m.black, -0.6)
+    # The Christie hull: an upright box between the wheels, the nose tapering in plan to a blunt
+    # point, and the driver's narrow compartment standing on it with its own sloped front plate.
+    lib.prism(h, HW, [(0.42, -1.8), (0.98, -1.8), (ROOF, -1.0), (ROOF, 1.1), (ROOF - 0.18, 2.4), (0.95, 2.78), (0.42, 2.55)], m.paint)
+    lib.hull(h, [(s * HW, y, -1.79) for s in (-1, 1) for y in (0.42, 0.98)]
+             + [(s * 0.3, y, z) for s in (-1, 1) for y, z in ((0.5, -2.82), (0.8, -2.94))] + [(s * 0.42, 0.42, -2.5) for s in (-1, 1)], m.paint)
+    lib.hull(h, [(s * 0.32, 0.8, -2.72) for s in (-1, 1)] + [(s * 0.38, ROOF - 0.02, -1.42) for s in (-1, 1)]
+             + [(s * 0.6, ROOF - 0.02, -0.95) for s in (-1, 1)] + [(s * 0.62, 0.8, -1.5) for s in (-1, 1)], m.paint)
+    lib.tube(h, (-0.36, 0.68, -2.86), (0.36, 0.68, -2.86), 0.06, m.steel, seg=10)
+    # Driver's two-leaf hatch and visor on that plate.
+    a = -math.atan2(ROOF - 0.82, 1.3)
+    lib.box(h, (0.0, 1.24, -1.93), (0.5, 0.035, 0.56), m.paint, a)
+    lib.box(h, (0.0, 1.36, -1.72), (0.3, 0.06, 0.09), m.paint, a)
+    lib.box(h, (0.0, 1.365, -1.775), (0.2, 0.016, 0.02), m.black, a)
+    for x in (-0.18, 0.18):
+        lib.tube(h, (x - 0.05, 1.41, -1.62), (x + 0.05, 1.41, -1.62), 0.017, m.steel, seg=8)
     # Fenders, bent at the front; the Christie spring housings show as the doubled hull side.
     for s in (-1, 1):
         lib.box(h, (s * 1.04, FEN_Y, 0.15), (0.34, 0.012, 4.9), m.paint)
@@ -40,7 +46,7 @@ def build():
         lib.box(h, (s * (HW + 0.015), 0.68, 0.0), (0.03, 0.42, 3.9), m.paint)
         tl.rivets(h, m, (s * (HW + 0.03), 0.86, -1.9), (s * (HW + 0.03), 0.86, 1.95), 24, 0.011, (s, 0, 0))
         tl.rivets(h, m, (s * (HW + 0.03), 0.5, -1.9), (s * (HW + 0.03), 0.5, 1.95), 24, 0.011, (s, 0, 0))
-        tl.headlight(h, m, (s * 0.65, 1.32, -2.05), r=0.07)
+        tl.headlight(h, m, (s * 1.0, FEN_Y + 0.17, -1.95), r=0.08)
         lib.box(h, (s * 1.02, FEN_Y + 0.12, 1.3), (0.28, 0.22, 0.75), m.paint)
     # Engine deck louvres, the twin exhausts over the rear, tow hooks.
     lib.box(h, (0.0, ROOF + 0.005, 0.0), (1.4, 0.02, 1.1), m.black)

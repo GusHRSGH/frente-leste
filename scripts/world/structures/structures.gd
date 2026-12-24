@@ -302,6 +302,8 @@ func destroy_piece(b: Building, idx: int, from: Vector3, crushed := false) -> vo
 	if crushed and rubble_kind == "heap":
 		rubble_kind = "flat"
 	_add_rubble(b, pc, rubble_kind, from)
+	if pc.has("prop"):
+		pc["owner"].on_gone(pc["prop"], from, crushed)
 	if pc["wall"]:
 		b.walls_lost += 1
 		if not b.roof_gone and b.roof != "" and b.walls_lost * 100 >= b.walls_total * 40:

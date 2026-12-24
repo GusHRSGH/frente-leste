@@ -8,9 +8,9 @@ const EASTERN_WATER_SHADER := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled;
 
-uniform vec3 shallow_col : source_color = vec3(0.24, 0.36, 0.34); // crisp translucent shallows
-uniform vec3 deep_col    : source_color = vec3(0.08, 0.24, 0.32); // cold slate-teal Eastern European river
-uniform vec3 sky_refl    : source_color = vec3(0.68, 0.78, 0.86); // crisp sky Fresnel reflection
+uniform vec3 shallow_col : source_color = vec3(0.27, 0.27, 0.19); // crisp translucent shallows
+uniform vec3 deep_col    : source_color = vec3(0.09, 0.12, 0.10); // cold slate-teal Eastern European river
+uniform vec3 sky_refl    : source_color = vec3(0.50, 0.55, 0.55); // crisp sky Fresnel reflection
 uniform vec3 mud_foam    : source_color = vec3(0.74, 0.78, 0.80); // subtle shoreline glint/froth
 uniform float flow_speed = 0.48;
 
@@ -68,9 +68,9 @@ void fragment() {
 	ALBEDO = col;
 	float edge_fade = smoothstep(0.0, 0.14, bank_t + shore_noise * 0.5);
 	ALPHA = clamp(edge_fade * mix(0.45, 0.94, depth_k) + shore_silt * 0.12, 0.0, 0.95);
-	ROUGHNESS = mix(0.20, 0.07, depth_k);
-	SPECULAR = 0.76;
-	METALLIC = 0.10;
+	ROUGHNESS = mix(0.35, 0.22, depth_k);
+	SPECULAR = 0.45;
+	METALLIC = 0.0;
 }
 """
 

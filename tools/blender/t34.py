@@ -326,4 +326,6 @@ if __name__ == "__main__":
     out = lib.out_path(os.path.join(HERE, "..", "..", "assets", "models", "vehicles", "t34.glb"))
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     build()
-    lib.export(out)
+    import tank_lib
+    tank_lib.weather()
+    lib.export(out, export_vertex_color="ACTIVE", export_all_vertex_colors=False)

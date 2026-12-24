@@ -301,9 +301,14 @@ func _ready() -> void:
 			mod_rng.seed = map_seed ^ 0x41B1
 			for me in modular_plan:
 				ModularBuildingKit.build_entry(mod_holder, me, terrain, mod_rng)
-				var mc: Vector2 = me["c"]
-				grid.block_box(Vector3(mc.x, terrain.height_at(mc.x, mc.y) + 1.5, mc.y), Vector3(7.5 * WorldMetrics.BUILDING_VISUAL_SCALE, 3.0, 5.5 * WorldMetrics.BUILDING_VISUAL_SCALE))
-		if map_def.has("detail_props"):
+				ModularBuildingKit.block_ground(grid, me)
+		if map_def.has("parcels"):
+			var field := PropField.new()
+			world_root.add_child(field)
+			field.setup(structures, terrain, grid)
+			SetDresser.new().build(field, terrain, battle_scars, modular_plan, map_seed)
+			print("[props] ", field.count)
+		elif map_def.has("detail_props"):
 			var det_holder := Node3D.new()
 			det_holder.name = "WorldDetails"
 			world_root.add_child(det_holder)
@@ -795,7 +800,22 @@ func _build_vehicle_grid():
 			if vg.astar.is_point_solid(c):
 				continue
 			_vehicle_cell_rules(vg, c)
+	_open_bridges(vg)
 	return vg
+
+
+## The banks grow by half a hull like any obstacle, which would choke the bridges: open the whole deck.
+func _open_bridges(vg) -> void:
+	for dk in terrain.decks:
+		var box: Rect2 = dk["box"]
+		var a: Vector2i = vg.world_to_cell(Vector3(box.position.x, 0.0, box.position.y))
+		var z: Vector2i = vg.world_to_cell(Vector3(box.end.x, 0.0, box.end.y))
+		for x in range(a.x, z.x + 1):
+			for y in range(a.y, z.y + 1):
+				var c := Vector2i(x, y)
+				var p: Vector3 = vg.cell_to_world(c)
+				if vg.in_bounds(c) and terrain.on_deck(p.x, p.z) and not grid.hard_for_tanks(c):
+					vg.astar.set_point_solid(c, false)
 
 
 ## Map edge, woods and steep slopes, for one cell of the tanks' grid.
@@ -804,6 +824,8 @@ func _vehicle_cell_rules(vg, c: Vector2i) -> void:
 		vg.astar.set_point_solid(c, true)
 		return
 	var p: Vector3 = vg.cell_to_world(c)
+	if not terrain.decks.is_empty() and terrain.on_deck(p.x, p.z):
+		return
 	if terrain.zone_at(p.x, p.z) in ["wood", "thicket", "swamp"]:
 		vg.astar.set_point_solid(c, true)
 		return
@@ -817,7 +839,8 @@ func _vehicle_cell_rules(vg, c: Vector2i) -> void:
 ## Something was destroyed or the ground changed: redo the tanks' grid around it.
 func refresh_vehicle_grid(center: Vector3, radius: float) -> void:
 	var cc: Vector2i = vgrid.world_to_cell(center)
-	var r := ceili(radius)
+	var r := ceili(radius / vgrid.CELL)
+	var grow := 1 if vgrid.CELL >= 2.0 else 2  # as in _build_vehicle_grid
 	for dx in range(-r, r + 1):
 		for dy in range(-r, r + 1):
 			var c: Vector2i = cc + Vector2i(dx, dy)
@@ -826,9 +849,9 @@ func refresh_vehicle_grid(center: Vector3, radius: float) -> void:
 			vgrid.astar.set_point_solid(c, false)
 			vgrid.astar.set_point_weight_scale(c, 1.0)
 			var blocked := false
-			for ox in range(-2, 3):
-				for oy in range(-2, 3):
-					if ox * ox + oy * oy > 5:
+			for ox in range(-grow, grow + 1):
+				for oy in range(-grow, grow + 1):
+					if ox * ox + oy * oy > grow * grow + 1:
 						continue
 					if grid.hard_for_tanks(c + Vector2i(ox, oy)):
 						blocked = true
@@ -836,6 +859,7 @@ func refresh_vehicle_grid(center: Vector3, radius: float) -> void:
 				vgrid.astar.set_point_solid(c, true)
 			else:
 				_vehicle_cell_rules(vgrid, c)
+	_open_bridges(vgrid)
 
 
 func active_tanks(team: int) -> Array:

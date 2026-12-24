@@ -15,6 +15,7 @@ var vault := {}
 ## nothing else stands there. Cells closed by the ground itself are kept apart.
 var _solid_n := {}
 var _vault_n := {}
+var _vault_at := {}  # where in the cell the low wall stands
 var _terrain_solid := {}
 var _terrain_weight := {}
 ## Obstacles a tank simply drives over (fences, wire, sandbags, low walls): counted so
@@ -87,7 +88,7 @@ func vault_lift(p: Vector3) -> float:
 	var c := world_to_cell(p)
 	if not vault.has(c):
 		return 0.0
-	var centre := cell_to_world(c)
+	var centre: Vector3 = _vault_at.get(c, cell_to_world(c)) if CELL > 1.0 else cell_to_world(c)
 	var off: float = absf(p.z - centre.z) if vault[c] == "x" else absf(p.x - centre.x)
 	return 0.75 * clampf(1.0 - off * 2.0, 0.0, 1.0)
 
@@ -99,6 +100,20 @@ func is_walkable_world(p: Vector3) -> bool:
 ## The cells a box footprint overlaps.
 func box_cells(center: Vector3, size: Vector3) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
+	if CELL > 1.0:
+		# Wide cells: one counts when the box really reaches into it, not when it only grazes it,
+		# or the gaps in fences and between houses would all close.
+		var graze := 0.35
+		var lo := Vector2((center.x - size.x * 0.5 - ORIGIN.x + graze) / CELL, (center.z - size.z * 0.5 - ORIGIN.y + graze) / CELL)
+		var hi := Vector2((center.x + size.x * 0.5 - ORIGIN.x - graze) / CELL, (center.z + size.z * 0.5 - ORIGIN.y - graze) / CELL)
+		var mid := world_to_cell(center)
+		var a := Vector2i(floori(lo.x) if hi.x > lo.x else mid.x, floori(lo.y) if hi.y > lo.y else mid.y)
+		var z := Vector2i(maxi(ceili(hi.x), a.x + 1) if hi.x > lo.x else mid.x + 1, maxi(ceili(hi.y), a.y + 1) if hi.y > lo.y else mid.y + 1)
+		for cx in range(a.x, z.x):
+			for cz in range(a.y, z.y):
+				if in_bounds(Vector2i(cx, cz)):
+					out.append(Vector2i(cx, cz))
+		return out
 	var min_x := center.x - size.x * 0.5 - ORIGIN.x
 	var max_x := center.x + size.x * 0.5 - ORIGIN.x
 	var min_z := center.z - size.z * 0.5 - ORIGIN.y
@@ -140,6 +155,7 @@ func vault_box(center: Vector3, size: Vector3) -> void:
 		_vault_n[c] = int(_vault_n.get(c, 0)) + 1
 		if not astar.is_point_solid(c):
 			vault[c] = axis
+			_vault_at[c] = center
 			astar.set_point_weight_scale(c, 3.0)
 
 

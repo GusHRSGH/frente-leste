@@ -225,96 +225,14 @@ func _outskirts() -> void:
 			_wall_x(f.y - 14.5, f.x + minf(-sx * 2.0, -sx * 14.0), f.x + maxf(-sx * 2.0, -sx * 14.0), 1.2, 0.8, C_HEDGE)
 			add_box(Vector3(f.x - sx * 3.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
 			add_box(Vector3(f.x - sx * 2.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
-	# Woods, Bocage Hedgerows & Village Yard Trees: real CC0 .glb trees via OrganicTrees!
-	var tree_placements: Array = []
-	var spacing := 5.4 if terrain.HALF > 350.0 else 4.5
-	var species_pool := ["broadleaf_wide", "broadleaf_slim", "conifer", "bare_autumn"]
-	var palette := FoliageConfig.AUTUMN_CANOPY_COLORS
-	for r in terrain.WOODS:
-		var x0: float = r.position.x
-		while x0 < r.end.x:
-			var z0: float = r.position.y
-			while z0 < r.end.y:
-				var x := floorf(x0 + _rng.randf_range(0.0, spacing * 0.75)) + 0.5
-				var z := floorf(z0 + _rng.randf_range(0.0, spacing * 0.75)) + 0.5
-				var road_ok := true
-				if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.15:
-					road_ok = false
-				if road_ok and terrain.slope_at(x, z) < 0.65:
-					_at(x, z)
-					grid.block_box(Vector3(x, 2.5, z), Vector3(0.7, 5.0, 0.7))
-					var sc := _rng.randf_range(1.35, 2.05)
-					var yaw := _rng.randf() * TAU
-					var b := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * _rng.randf_range(0.92, 1.18), sc))
-					tree_placements.append({
-						"xf": Transform3D(b, Vector3(x, base_y, z)),
-						"species": species_pool[_rng.randi_range(0, species_pool.size() - 1)],
-						"color": palette[_rng.randi_range(0, palette.size() - 1)],
-					})
-				z0 += spacing
-			x0 += spacing
-
-	# Dense Defilade-style Continuous Autumn Hedgerow Walls along agricultural parcel borders
-	if terrain.layout.has("parcels"):
-		for pc in terrain.layout["parcels"]:
-			var fences_arr: Array = pc.get("fences", [])
-			for fseg in fences_arr:
-				var fa: Vector2 = fseg[0]
-				var fb: Vector2 = fseg[1]
-				var flen := fa.distance_to(fb)
-				var cnt := maxi(3, int(roundf(flen / 2.2)))
-				for hi in range(cnt):
-					var ht := (float(hi) + _rng.randf_range(0.10, 0.90)) / float(cnt)
-					var hp := fa.lerp(fb, ht) + Vector2(_rng.randf_range(-0.6, 0.6), _rng.randf_range(-0.6, 0.6))
-					if absf(hp.x) > terrain.HALF - 8.0 or absf(hp.y) > terrain.HALF - 8.0:
-						continue
-					if terrain.road_net != null and terrain.road_net.road_weight(hp.x, hp.y) > 0.12:
-						continue
-					_at(hp.x, hp.y)
-					var sc_h := _rng.randf_range(0.74, 1.22)
-					var bh := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc_h * 1.12, sc_h * _rng.randf_range(0.68, 1.10), sc_h * 1.12))
-					tree_placements.append({
-						"xf": Transform3D(bh, Vector3(hp.x, base_y - 0.22, hp.y)),
-						"species": "broadleaf_wide" if _rng.randf() < 0.55 else "broadleaf_slim",
-						"color": palette[_rng.randi_range(0, palette.size() - 1)],
-					})
-
-	# Lush Orchard & Backyard Trees inside villages/settlements (never on roads or houses)
-	if terrain.layout.has("settlements"):
-		var plan_b: Array = terrain.layout.get("plan", [])
-		for st in terrain.layout["settlements"]:
-			var sc_c: Vector2 = st["center"]
-			var sc_r: float = float(st["radius"])
-			var n_vt := 26 if str(st["tier"]) == "town" else (18 if str(st["tier"]) == "village" else 10)
-			for _vt in range(n_vt):
-				var ang_v := _rng.randf() * TAU
-				var dist_v := _rng.randf_range(8.0, sc_r * 0.95)
-				var vp := sc_c + Vector2(cos(ang_v), sin(ang_v)) * dist_v
-				if terrain.road_net != null and terrain.road_net.road_weight(vp.x, vp.y) > 0.10:
-					continue
-				var hit_b := false
-				for pb in plan_b:
-					if vp.distance_to(pb["c"] as Vector2) < 6.8:
-						hit_b = true
-						break
-				if hit_b:
-					continue
-				_at(vp.x, vp.y)
-				var sc_v := _rng.randf_range(1.15, 1.75)
-				var bv := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc_v, sc_v * _rng.randf_range(0.90, 1.15), sc_v))
-				tree_placements.append({
-					"xf": Transform3D(bv, Vector3(vp.x, base_y, vp.y)),
-					"species": "broadleaf_wide" if _rng.randf() < 0.6 else "broadleaf_slim",
-					"color": palette[_rng.randi_range(0, palette.size() - 1)],
-				})
-
-	OrganicTrees.populate(root, tree_placements, "autumn")
+	_plant_trees()
 	# Wheat: dense, compact golden PNG billboards + straw ground underlay (zero bare gaps, zero black bases)
 	var wheat_asset := VegetationAssetLoader.get_wheat_asset(false, false)
 	var excl := VegetationAssetLoader.ExclusionMask.new()
 	excl.build_from_world(terrain, null, 0.75)
 	var xforms: Array[Transform3D] = []
-	for r in terrain.FIELDS:
+	# The generated maps draw their wheat with GrassField.
+	for r in ([] if terrain.zone_map != null else terrain.FIELDS):
 		var x1: float = r.position.x
 		while x1 < r.end.x:
 			var z1: float = r.position.y
@@ -324,17 +242,18 @@ func _outskirts() -> void:
 				if terrain.zone_at(x, z) == "field" and not _near_any_flat(x, z) and not excl.is_blocked(x, z):
 					var hh := _rng.randf_range(0.85, 1.15)
 					var ww := _rng.randf_range(0.92, 1.18)
-					var b := Basis().scaled(Vector3(ww, hh, ww))
+					var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(ww, hh, ww))
 					xforms.append(Transform3D(b, Vector3(x, terrain.height_at(x, z) - 0.02, z)))
 				z1 += 0.62
 			x1 += 0.62
-		# A few haystacks: real (if soft) cover in open fields.
-		for i in range(4):
-			var hx := floorf(_rng.randf_range(r.position.x + 6.0, r.end.x - 6.0)) + 0.5
-			var hz := floorf(_rng.randf_range(r.position.y + 6.0, r.end.y - 6.0)) + 0.5
-			if terrain.zone_at(hx, hz) == "field":
-				_at(hx, hz)
-				add_box(Vector3(hx, 0.9, hz), Vector3(2.0, 1.8, 2.0), Color(0.5, 0.42, 0.2))
+		if not terrain.layout.has("parcels"):  # generated maps get theirs from SetDresser
+			# A few haystacks: real (if soft) cover in open fields.
+			for i in range(4):
+				var hx := floorf(_rng.randf_range(r.position.x + 6.0, r.end.x - 6.0)) + 0.5
+				var hz := floorf(_rng.randf_range(r.position.y + 6.0, r.end.y - 6.0)) + 0.5
+				if terrain.zone_at(hx, hz) == "field":
+					_at(hx, hz)
+					add_box(Vector3(hx, 0.9, hz), Vector3(2.0, 1.8, 2.0), Color(0.5, 0.42, 0.2))
 	# Spatially chunked wheat MultiMesh (64m cells) for true frustum culling & zero shadow cost
 	var chunk_sz := 64.0
 	var chunks: Dictionary = {}
@@ -355,7 +274,7 @@ func _outskirts() -> void:
 		mm.instance_count = list.size()
 		for i in range(list.size()):
 			mm.set_instance_transform(i, list[i])
-			mm.set_instance_color(i, Color(0.92, 0.88, 0.72).lerp(Color(1.0, 0.94, 0.78), _rng.randf()))
+			mm.set_instance_color(i, Color(0.78, 0.78, 0.66).lerp(Color(0.92, 0.9, 0.74), _rng.randf()))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		if wheat_asset["material"] != null:
@@ -365,6 +284,181 @@ func _outskirts() -> void:
 		root.add_child(mmi)
 	# Removed orphan un-wired dark poles and generic wreck boxes from open fields
 	base_y = 0.0
+
+
+# ---------------------------------------------------------------- trees, by what grows where
+
+var _trees: Array = []
+var _spots: Array = []
+
+
+func _tree(sp: String, x: float, z: float, lo: float, hi: float, sink := 0.05) -> void:
+	var s := _rng.randf_range(lo, hi)
+	var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.9, 1.14), s))
+	var col := OrganicTrees.green(sp, _rng)
+	if terrain.HALF > 400.0 and absf(x) > terrain.HALF - 40.0 and absf(z) < 110.0:
+		return  # the two sides start here: no tank should appear inside a tree
+	_trees.append({"xf": Transform3D(b, Vector3(x, terrain.height_at(x, z) - sink, z)), "species": sp, "color": col})
+	if sp != "bush":
+		_spots.append(Vector2(x, z))
+
+
+func _pick(pool: Dictionary) -> String:
+	var t := 0.0
+	for k in pool:
+		t += float(pool[k])
+	var r := _rng.randf() * t
+	for k in pool:
+		r -= float(pool[k])
+		if r <= 0.0:
+			return k
+	return pool.keys()[0]
+
+
+func _clear_for_tree(p: Vector2, gap: float) -> bool:
+	if absf(p.x) > terrain.HALF - 6.0 or absf(p.y) > terrain.HALF - 6.0:
+		return false
+	if terrain.road_net != null and terrain.road_net.distance_to_road(p) < gap:
+		return false
+	for pb in terrain.layout.get("plan", []):
+		if p.distance_squared_to(pb["c"]) < 46.0:
+			return false
+	for t in terrain.layout.get("trenches", []):
+		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, t[0], t[1])) < 5.0:
+			return false
+	return true
+
+
+func _plant_trees() -> void:
+	var hyd = terrain.layout.get("hydrology", null)
+	var spacing := 5.4 if terrain.HALF > 350.0 else 4.5
+	# Woods: each one has its character, as on the map of the region.
+	for r in terrain.WOODS:
+		var rc: Vector2 = r.get_center()
+		var wet := 0.4
+		if hyd != null and hyd.distance_to_river(rc) < 90.0:
+			wet = 0.9
+		var roll := _rng.randf()
+		var mix := {"broadleaf_wide": 0.45, "broadleaf_slim": 0.25, "birch": 0.3}
+		if wet > 0.7:
+			mix = {"willow": 0.35, "birch": 0.35, "broadleaf_slim": 0.3}
+		elif roll < 0.34:
+			mix = {"pine": 0.72, "birch": 0.2, "conifer": 0.08}
+		elif roll < 0.6:
+			mix = {"conifer": 0.62, "birch": 0.23, "pine": 0.15}
+		var x0: float = r.position.x
+		while x0 < r.end.x:
+			var z0: float = r.position.y
+			while z0 < r.end.y:
+				var x := floorf(x0 + _rng.randf_range(0.0, spacing * 0.75)) + 0.5
+				var z := floorf(z0 + _rng.randf_range(0.0, spacing * 0.75)) + 0.5
+				z0 += spacing
+				# Ragged edge instead of a square plot.
+				var q: Vector2 = ((Vector2(x, z) - rc) / (r.size * 0.5)).abs()
+				if pow(q.x, 3.0) + pow(q.y, 3.0) > 1.0 + _noise_at(x, z) * 0.6:
+					continue
+				if terrain.road_net != null and terrain.road_net.road_weight(x, z) > 0.15:
+					continue
+				if terrain.slope_at(x, z) >= 0.65 or (hyd != null and hyd.is_water(Vector2(x, z), 1.0)):
+					continue
+				grid.block_box(Vector3(x, 2.5, z), Vector3(0.7, 5.0, 0.7))
+				_tree(_pick(mix), x, z, 1.35, 1.95)
+				if _rng.randf() < 0.35:
+					_tree("bush", x + _rng.randf_range(-2.4, 2.4), z + _rng.randf_range(-2.4, 2.4), 0.7, 1.3)
+			x0 += spacing
+	if not terrain.layout.has("parcels"):
+		OrganicTrees.populate(root, _trees, "summer")
+		return
+	# Field borders: bushes with a tree here and there; some are rows of poplars or birches.
+	for pc in terrain.layout["parcels"]:
+		for fseg in pc.get("fences", []):
+			var fa: Vector2 = fseg[0]
+			var fb: Vector2 = fseg[1]
+			var row := _rng.randf()
+			var tall := "poplar" if row < 0.2 else ("birch" if row < 0.38 else "")
+			var step := 5.0 if tall != "" else 2.3
+			var cnt := maxi(2, int(roundf(fa.distance_to(fb) / step)))
+			var since := 0
+			for hi in range(cnt):
+				var off := 0.25 if tall != "" else 0.8
+				var hp := fa.lerp(fb, (hi + 0.5) / cnt) + Vector2(_rng.randf_range(-off, off), _rng.randf_range(-off, off))
+				if not _clear_for_tree(hp, 1.6) or (hyd != null and hyd.is_water(hp, 1.0)):
+					continue
+				since += 1
+				if tall != "":
+					_tree(tall, hp.x, hp.y, 1.25, 1.6)
+				elif since >= 5 and _rng.randf() < 0.4:
+					since = 0
+					_tree(_pick({"broadleaf_slim": 0.4, "broadleaf_wide": 0.35, "birch": 0.15, "apple": 0.1}), hp.x, hp.y, 1.1, 1.7)
+				elif _rng.randf() < 0.82:
+					_tree("bush", hp.x, hp.y, 0.85, 1.6)
+		if str(pc["kind"]) == "orchard":
+			# Apple trees in straight rows.
+			var c: Vector2 = pc["center"]
+			for i in range(-9, 10):
+				for k in range(-9, 10):
+					var op := c + Vector2(i * 5.2, k * 5.2).rotated(float(pc["angle"]))
+					if Geometry2D.is_point_in_polygon(op, pc["poly"]) and _rng.randf() < 0.92 and _clear_for_tree(op, 2.0):
+						_tree("apple", op.x, op.y, 1.35, 1.75)
+	# Open country: thickets, and a lone tree here and there.
+	for i in range(330):
+		var p: Vector2 = Vector2(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * (terrain.HALF - 20.0)
+		if terrain.zone_at(p.x, p.y) != "" or (hyd != null and hyd.is_water(p, 4.0)) or terrain.slope_at(p.x, p.y) > 0.6:
+			continue
+		var sp := _pick({"birch": 0.35, "broadleaf_wide": 0.35, "pine": 0.15, "broadleaf_slim": 0.15})
+		var trees := _rng.randi_range(1, 4) if _rng.randf() < 0.45 else 0
+		for k in range(trees + _rng.randi_range(2, 6)):
+			var q: Vector2 = p + Vector2(_rng.randfn(0.0, 3.6), _rng.randfn(0.0, 3.6))
+			if _clear_for_tree(q, 3.0):
+				_tree(sp if k < trees else "bush", q.x, q.y, 1.2 if k < trees else 0.8, 1.8 if k < trees else 1.5)
+	# Yards and greens.
+	for st in terrain.layout.get("settlements", []):
+		var c: Vector2 = st["center"]
+		var rad: float = st["radius"]
+		var n := 34 if str(st["tier"]) == "town" else (26 if str(st["tier"]) == "village" else 12)
+		for i in range(n * 2):
+			var p := c + Vector2.from_angle(_rng.randf() * TAU) * rad * sqrt(_rng.randf())
+			if not _clear_for_tree(p, 2.4):
+				continue
+			if i % 2 == 0:
+				_tree(_pick({"apple": 0.42, "broadleaf_slim": 0.22, "birch": 0.14, "broadleaf_wide": 0.14, "poplar": 0.08}), p.x, p.y, 1.2, 1.7)
+			else:
+				_tree("bush", p.x, p.y, 0.7, 1.2)
+	if hyd != null:
+		# Willows and thickets along the river and the ponds.
+		var banks: Array = []
+		var sp: Array = Array(hyd.river_spline)
+		for i in range(sp.size() - 1):
+			var u: Vector2 = (sp[i + 1] - sp[i]).normalized()
+			var L: float = sp[i].distance_to(sp[i + 1])
+			var t := 0.0
+			while t < L:
+				t += 5.5
+				for side in [-1.0, 1.0]:
+					banks.append(sp[i] + u * t + u.orthogonal() * side * (float(hyd.river_half_width) + _rng.randf_range(2.0, 6.5)))
+		for pond in hyd.ponds:
+			for i in range(14):
+				banks.append(pond["pos"] + Vector2.from_angle(_rng.randf() * TAU) * (float(pond["radius"]) + _rng.randf_range(1.5, 5.0)))
+		for p in banks:
+			if _rng.randf() < 0.55 and _clear_for_tree(p, 5.0) and not hyd.is_water(p, 0.8):
+				_tree(_pick({"bush": 0.62, "willow": 0.28, "birch": 0.05, "poplar": 0.05}), p.x, p.y, 1.0, 1.6)
+	# Shelled trees where the fighting was.
+	var hot: Array = []
+	for cr in terrain.layout.get("river_crossings", []):
+		hot.append(cr["pos"])
+	for t in terrain.layout.get("trenches", []):
+		hot.append((t[0] + t[1]) * 0.5)
+	for h in hot:
+		for i in range(7):
+			var p: Vector2 = h + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(10.0, 34.0)
+			if _clear_for_tree(p, 3.0) and (hyd == null or not hyd.is_water(p, 1.5)):
+				_tree("dead", p.x, p.y, 1.1, 1.6)
+	terrain.layout["tree_spots"] = _spots
+	OrganicTrees.populate(root, _trees, "summer")
+
+
+func _noise_at(x: float, z: float) -> float:
+	return sin(x * 0.31 + z * 0.17) * 0.5 + sin(z * 0.43 - x * 0.12) * 0.5
 
 
 ## Rectangular homestead yard exclusion (replaces huge circular bare cutout in wheat fields!)

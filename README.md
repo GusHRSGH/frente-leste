@@ -157,6 +157,8 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
 - **Tiro de longe soa diferente**: a mais de ~110 m da câmera o tiro chega abafado e grave, como "estalo + eco"; perto é seco e alto, com eco nas paredes.
 - **Efeitos**: explosão com bola de fogo, coluna de fumaça e anel de poeira; a **cratera fica** no chão (as últimas 160 ficam); fogo e fumaça de tanque queimando; colunas de fumaça no horizonte.
 - **Mapa mais vivo**: capim, flores, pedras e arbustos que balançam com o vento, e o trigal ondulando. Isso é **só visual**: não bloqueia bala, nem visão, nem movimento (quem esconde de verdade continua sendo o trigal e o bosque).
+- **Eastern Sector 1941 povoado**: quintais com cerca de vime, tábua ou varas, carroças, palheiros, lenha, poços e colmeias; pomares, choupos na beira da estrada, salgueiros e junco no rio; trincheiras revestidas com sacos de areia, caixas e ouriços; ruínas, postes caídos e carcaças. Estes objetos **valem no jogo**: seguram bala, dão cobertura, quebram com explosão e quase todos são amassados por tanque.
+- **Rio**: só se atravessa pelas três pontes, a pé ou de tanque.
 - Oclusão de ambiente (SSAO) liga com Sombras em "Alta" nas Opções.
 
 ## Como ler a tela

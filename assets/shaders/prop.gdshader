@@ -1,0 +1,55 @@
+shader_type spatial;
+render_mode cull_disabled;
+// One material for every prop made by tools/blender/props/ww2_props.py. The vertex colour is
+// the base colour with its shade baked in; the vertex alpha says what it is made of
+// (1 wood, 0.75 rust, 0.5 paint, 0.25 cloth, 0 earth). Fine grain comes from shared textures.
+uniform sampler2D earth_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D noise_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float wet : hint_range(0.0, 1.0) = 0.0;
+varying vec3 lpos;
+varying vec3 lnor;
+varying float tint;
+
+void vertex() {
+	lpos = VERTEX;
+	lnor = NORMAL;
+	vec3 o = MODEL_MATRIX[3].xyz;
+	tint = 0.9 + 0.2 * fract(sin(dot(o.xz, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+vec3 tri(sampler2D t, vec3 p, vec3 w) {
+	return texture(t, p.zy).rgb * w.x + texture(t, p.xz).rgb * w.y + texture(t, p.xy).rgb * w.z;
+}
+
+void fragment() {
+	vec3 w = pow(abs(lnor), vec3(4.0));
+	w /= w.x + w.y + w.z;
+	float cls = COLOR.a;
+	vec3 c = COLOR.rgb;
+	float n = tri(noise_tex, lpos * 0.9, w).r;
+	float fine = tri(noise_tex, lpos * 4.1, w).r;
+	float r = 0.9;
+	float m = 0.0;
+	if (cls > 0.87) {
+		c *= mix(0.66, 1.08, smoothstep(0.25, 0.75, n * 0.45 + fine * 0.55));
+	} else if (cls > 0.62) {
+		c = mix(c * 0.55, c * vec3(1.15, 1.0, 0.95), smoothstep(0.3, 0.7, n)) * mix(0.75, 1.25, fine);
+		r = 0.82;
+		m = 0.25;
+	} else if (cls > 0.37) {
+		float worn = smoothstep(0.66, 0.74, n * 0.6 + fine * 0.4);
+		c = mix(c * mix(0.82, 1.15, n), vec3(0.1, 0.05, 0.028), worn);
+		r = mix(0.6, 0.85, worn);
+	} else if (cls > 0.12) {
+		c *= mix(0.7, 1.25, fine);
+		r = 0.97;
+	} else {
+		float g = pow(dot(tri(earth_tex, lpos * 0.7, w), vec3(0.33)), 2.2);
+		c *= mix(0.55, 1.6, smoothstep(0.05, 0.4, g));
+		r = 0.97;
+	}
+	ALBEDO = c * tint * mix(1.0, 0.62, wet);
+	ROUGHNESS = mix(r, 0.45, wet);
+	METALLIC = m;
+	SPECULAR = 0.3;
+}

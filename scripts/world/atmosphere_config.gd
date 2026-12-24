@@ -9,19 +9,19 @@ extends RefCounted
 # --- Time-of-Day Base Presets (In-Game Tactical Diorama) ---
 const TIME_PRESETS := {
 	"DAY": {
-		"sun_elev": 25.5,
+		"sun_elev": 37.0,
 		"sun_azim": 34.0,
 		"sun_color": Color("#FFEAD0"),
-		"sun_energy": 2.45,
+		"sun_energy": 2.05,
 		"sky_top": Color(0.20, 0.32, 0.50),       # cold European autumn zenith
 		"sky_horizon": Color(0.72, 0.72, 0.68),   # crisp overcast-sunlit horizon
 		"ground_horizon": Color(0.44, 0.44, 0.38),
 		"ground_bottom": Color(0.16, 0.18, 0.14),
 		"ambient_color": Color(0.44, 0.54, 0.70), # crisp cool slate-blue shadow fill
-		"ambient_energy": 0.88,
+		"ambient_energy": 1.45,
 		"ambient_sky_contrib": 0.78,
-		"exposure": 1.04,
-		"contrast": 1.15,
+		"exposure": 1.0,
+		"contrast": 1.07,
 		"saturation": 0.96,
 		"brightness": 1.00,
 		"fog_color": Color(0.68, 0.72, 0.76),
@@ -38,7 +38,7 @@ const TIME_PRESETS := {
 		"ground_horizon": Color(0.48, 0.43, 0.38),
 		"ground_bottom": Color(0.16, 0.16, 0.14),
 		"ambient_color": Color(0.50, 0.58, 0.74),
-		"ambient_energy": 0.90,
+		"ambient_energy": 1.3,
 		"ambient_sky_contrib": 0.76,
 		"exposure": 1.04,
 		"contrast": 1.10,
@@ -58,7 +58,7 @@ const TIME_PRESETS := {
 		"ground_horizon": Color(0.46, 0.38, 0.30),
 		"ground_bottom": Color(0.15, 0.14, 0.12),
 		"ambient_color": Color(0.46, 0.54, 0.70),
-		"ambient_energy": 0.88,
+		"ambient_energy": 1.25,
 		"ambient_sky_contrib": 0.75,
 		"exposure": 1.05,
 		"contrast": 1.12,

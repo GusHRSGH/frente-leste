@@ -29,7 +29,7 @@ const UNDERGROWTH_BLEND := 0.78        # dark earth + leaf litter under trees & 
 const ALPHA_CUTOUT_THRESHOLD := 0.45
 const WIND_STRENGTH := 0.11
 const WIND_SPEED := 1.15
-const SSS_STRENGTH := 0.28             # soft warm backlight translucency
+const SSS_STRENGTH := 0.5             # soft warm backlight translucency
 
 # --- 3. Seasonal Canopy Palettes (muted realistic military diorama, zero neon) ---
 const AUTUMN_CANOPY_COLORS := [

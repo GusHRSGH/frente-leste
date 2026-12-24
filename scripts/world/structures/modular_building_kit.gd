@@ -55,7 +55,17 @@ static func build_entry(parent: Node3D, entry: Dictionary, terrain, rng: RandomN
 	root.scale = Vector3.ONE * sc
 	parent.add_child(root)
 
-	# Use real photorealistic TRELLIS 2 3D building GLBs whenever generated!
+	# th: heading of the long side on the map; the front (door) is at local +z, on the road.
+	var th := yaw + PI
+	entry["th"] = th
+	if btype == "modular_house" and dmg >= 2 and PropField.known("burnt_house"):
+		# Burnt out: SetDresser puts the ruin here.
+		entry["ruin"] = true
+		entry["half"] = PropField.half_size("burnt_house")
+		root.queue_free()
+		return
+
+	# The realistic models made with TRELLIS 2, when the file is there.
 	var t_key := ""
 	if btype == "church" or btype == "modular_civic":
 		t_key = "church_01"
@@ -67,21 +77,7 @@ static func build_entry(parent: Node3D, entry: Dictionary, terrain, rng: RandomN
 		t_key = "khata_01" if rng.randf() < 0.55 else "khata_02"
 	var t_ps := _load_trellis_building(t_key)
 	if t_ps != null:
-		var inst := t_ps.instantiate()
-		var scale_mul := 1.45 if t_key == "church_01" else (1.35 if t_key == "kolkhoz_barn_01" else rng.randf_range(1.22, 1.42))
-		inst.scale = Vector3.ONE * scale_mul
-		inst.position = Vector3(0.0, -0.18, 0.0)
-		root.add_child(inst)
-		# Solid collision box for cover & line-of-sight
-		var sb_t := StaticBody3D.new()
-		sb_t.collision_layer = 1
-		var cs_t := CollisionShape3D.new()
-		var sh_t := BoxShape3D.new()
-		sh_t.size = Vector3(8.5, 4.5, 6.2) if t_key != "church_01" else Vector3(10.5, 9.5, 8.5)
-		cs_t.shape = sh_t
-		cs_t.position = Vector3(0.0, sh_t.size.y * 0.5, 0.0)
-		sb_t.add_child(cs_t)
-		root.add_child(sb_t)
+		_place_model(root, t_ps, t_key, btype, entry, rng)
 		return
 
 	var w := 7.2
@@ -235,6 +231,55 @@ static func build_entry(parent: Node3D, entry: Dictionary, terrain, rng: RandomN
 	cs.position = Vector3(0.0, 0.4 + eff_h * 0.5, 0.0)
 	sb.add_child(cs)
 	root.add_child(sb)
+
+
+## One of the real models: front to the road, walls and roof solid where they are drawn.
+static func _place_model(root: Node3D, ps: PackedScene, key: String, btype: String, entry: Dictionary, rng: RandomNumberGenerator) -> void:
+	var mul := 1.0
+	if btype == "modular_house":
+		mul = rng.randf_range(1.05, 1.2)
+	elif btype == "modular_shed":
+		mul = 0.58
+	elif btype == "modular_barn":
+		mul = 0.92
+	root.rotation.y = -float(entry["th"])
+	PropLib.mesh_from(TRELLIS_BUILDINGS[key])  # tones the shared material down
+	var inst := ps.instantiate() as Node3D
+	inst.scale = Vector3.ONE * mul
+	inst.position = Vector3(0.0, -0.12, 0.0)
+	root.add_child(inst)
+	var bb := PropLib.mesh_from(TRELLIS_BUILDINGS[key]).get_aabb()
+	var size := bb.size * mul
+	# The outline of the model takes in the eaves and the ground at its feet.
+	var hx := size.x * 0.44
+	var hz := size.z * 0.42
+	entry["half"] = Vector2(hx, hz) * root.scale.x
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	for part in [[Vector3(hx * 2.0, size.y * 0.58, hz * 2.0), size.y * 0.29], [Vector3(hx * 2.0, size.y * 0.32, hz * 0.95), size.y * 0.74]]:
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = part[0]
+		cs.shape = sh
+		cs.position = Vector3(0.0, part[1], 0.0)
+		body.add_child(cs)
+	root.add_child(body)
+
+
+## Shuts the ground under a house that stands at any angle.
+static func block_ground(grid, entry: Dictionary) -> void:
+	if not entry.has("half"):
+		return
+	var c: Vector2 = entry["c"]
+	var hs: Vector2 = entry["half"]
+	var th: float = entry["th"]
+	var rad := hs.length() + 1.0
+	for cell in grid.box_cells(Vector3(c.x, 0.0, c.y), Vector3(rad * 2.0, 1.0, rad * 2.0)):
+		var w: Vector3 = grid.cell_to_world(cell)
+		var q := (Vector2(w.x, w.z) - c).rotated(-th)
+		if absf(q.x) < hs.x + 0.35 and absf(q.y) < hs.y + 0.35:
+			grid.block_box(w, Vector3(0.1, 1.0, 0.1))
 
 
 ## GPU-instanced contextual props from Asset Factory GLBs (MultiMesh per prop kind = ~1 draw call each).

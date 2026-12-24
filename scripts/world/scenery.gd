@@ -60,12 +60,22 @@ func build(parent: Node3D, terrain, weather_preset: int, fx, structures = null) 
 	parent.add_child(root)
 	var windy := weather_preset == 3
 	var wet := weather_preset == 3
-	_grass(root, terrain, windy, wet, weather_preset)
+	if terrain.zone_map != null and ResourceLoader.exists("res://assets/textures/foliage/card_grass.png"):
+		var gf := GrassField.new()
+		root.add_child(gf)
+		gf.build(terrain, clampi(int(Settings.video.get("quality", 1)), 0, 2), windy)
+		if not terrain.FIELDS.is_empty():
+			var wf := GrassField.new()
+			root.add_child(wf)
+			wf.build(terrain, clampi(int(Settings.video.get("quality", 1)), 0, 2), windy, true)
+	else:
+		_grass(root, terrain, windy, wet, weather_preset)
 	_flowers(root, terrain, weather_preset)
 	_stones(root, terrain)
 	_shrubs(root, terrain, windy, wet)
 	_pbr_flora(root, terrain)
-	_context_micro_props(root, terrain)
+	_waterside(root, terrain, windy, wet)
+	_nettles(root, terrain)
 	_far_smoke(root, fx)
 
 
@@ -137,8 +147,9 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 	noise.frequency = 0.028
 	var q_tier := clampi(int(Settings.video.get("quality", 1)), 0, 2)
 	var density_mul := 0.60 if q_tier == 0 else (0.85 if q_tier == 1 else 1.0)
-	var step_m := (2.6 if H > 350.0 else 1.65) / sqrt(density_mul)
-	var max_inst := int(26000 * density_mul)
+	# Cheap far away (drawn up to 165 m only), so the whole map gets its share.
+	var step_m := (2.45 if H > 350.0 else 1.65) / sqrt(density_mul)
+	var max_inst := int((150000 if H > 350.0 else 26000) * density_mul)
 	var hydro_old = terrain.layout.get("hydrology", null)
 	var x0 := -H + 6.0
 	while x0 < H - 6.0 and xforms.size() < max_inst:
@@ -159,7 +170,7 @@ func _grass(root: Node3D, terrain, windy: bool, wet: bool, preset: int) -> void:
 					continue
 			# Organic fBM clustering: lush dense patches alternating with short grazed clearings
 			var nval := noise.get_noise_2d(x, z) * 0.5 + 0.5
-			if nval < 0.44:
+			if nval < 0.36:
 				continue
 			var y: float = terrain.height_at(x, z)
 			var s := _rng.randf_range(0.85, 1.55) * (0.78 + 0.45 * clampf((nval - 0.44) / 0.56, 0.0, 1.0))
@@ -417,43 +428,71 @@ func _pbr_flora(root: Node3D, terrain) -> void:
 	FoliageLib.spawn_multimesh(root, fern, fern_xf, false, 110.0)
 
 
-## Contextual visual micro-props (ammo/supply crates in military zones, rural crates/bales near farmsteads)
-## batched into a single MultiMesh for zero extra draw calls.
-func _context_micro_props(root: Node3D, terrain) -> void:
-	if terrain.zone_map == null:
+## Reeds in the shallows.
+func _waterside(root: Node3D, terrain, windy: bool, _wet: bool) -> void:
+	var hyd = terrain.layout.get("hydrology", null)
+	if hyd == null or not ResourceLoader.exists("res://assets/textures/foliage/card_reeds.png"):
 		return
-	var zm: ZoneMap = terrain.zone_map
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.65, 0.42, 0.45)
+	var spots: Array = []
+	var sp: Array = Array(hyd.river_spline)
+	for i in range(sp.size() - 1):
+		var u: Vector2 = (sp[i + 1] - sp[i]).normalized()
+		var t := 0.0
+		while t < sp[i].distance_to(sp[i + 1]):
+			t += 0.8
+			for side in [-1.0, 1.0]:
+				var p: Vector2 = sp[i] + u * t + u.orthogonal() * side * (float(hyd.river_half_width) + _rng.randf_range(-1.6, 1.6))
+				if sin(p.x * 0.09) + sin(p.y * 0.13 + side) > -0.2:
+					spots.append(p)
+	for pond in hyd.ponds:
+		for i in range(int(float(pond["radius"]) * 6.0)):
+			spots.append(pond["pos"] + Vector2.from_angle(_rng.randf() * TAU) * (float(pond["radius"]) + _rng.randf_range(-1.6, 1.0)))
 	var xforms: Array = []
 	var colors: Array = []
-	for sh in zm.shapes:
-		var zn: int = int(sh["zone"])
-		if zn != ZoneMap.Zone.MILITARY and zn != ZoneMap.Zone.FARMSTEAD and zn != ZoneMap.Zone.VILLAGE_CORE:
+	for p in spots:
+		if terrain.road_net != null and terrain.road_net.distance_to_road(p) < 2.0:
 			continue
-		if String(sh["kind"]) != "rect":
+		if terrain.on_deck(p.x, p.y):
 			continue
-		var r: Rect2 = sh["rect"]
-		var count := 4 if zn == ZoneMap.Zone.MILITARY else 2
-		for _k in range(count):
-			var px := _rng.randf_range(r.position.x + 2.0, r.end.x - 2.0)
-			var pz := _rng.randf_range(r.position.y + 2.0, r.end.y - 2.0)
-			if zm.is_protected_corridor(px, pz):
-				continue
-			var y: float = terrain.height_at(px, pz)
-			var yaw := _rng.randf() * TAU
-			var sc := _rng.randf_range(0.8, 1.35)
-			xforms.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(px, y + 0.2 * sc, pz)))
-			if zn == ZoneMap.Zone.MILITARY:
-				colors.append(Color(0.24, 0.27, 0.18).lerp(Color(0.32, 0.29, 0.20), _rng.randf()))
-			else:
-				colors.append(Color(0.42, 0.32, 0.20).lerp(Color(0.55, 0.46, 0.26), _rng.randf()))
-	if xforms.is_empty():
+		var s := _rng.randf_range(0.75, 1.25)
+		xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, terrain.height_at(p.x, p.y) - 0.1, p.y)))
+		colors.append(Color(0.62, 0.74, 0.60).lerp(Color(0.80, 0.78, 0.68), _rng.randf()))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in range(3):
+		var d := Vector3(cos(k * PI / 3.0), 0, sin(k * PI / 3.0)) * 0.75
+		# Both sides are drawn as triangles of their own: a flipped back face would point down and go black.
+		for v in [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1], [1, 1], [1, 0], [-1, 0], [-1, 1], [1, 1], [-1, 0]]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(v[0] * 0.5 + 0.5, 1.0 - v[1]))
+			st.add_vertex(d * v[0] + Vector3(0, 1.5 * v[1], 0))
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/textures/foliage/card_reeds.png")
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.4
+	m.roughness = 0.95
+	_multimesh_chunked(root, st.commit(), m, xforms, colors, false, 190.0, 64.0)
+
+
+## Nettles and weeds against walls and fences, where nobody mows.
+func _nettles(root: Node3D, terrain) -> void:
+	var mesh := FoliageLib.get_mesh("shrub_03")
+	if mesh == null:
 		return
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.92
-	_multimesh(root, bm, mat, xforms, colors, true, 95.0)
+	var xf: Array = []
+	for pb in terrain.layout.get("plan", []):
+		if not pb.has("c"):
+			continue
+		var c: Vector2 = pb["c"]
+		for i in range(9):
+			var p := c + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(4.6, 9.0)
+			if (terrain.road_net != null and terrain.road_net.distance_to_road(p) < 1.2) or (_excl != null and _excl.is_blocked(p.x, p.y)):
+				continue
+			var s := _rng.randf_range(0.4, 0.8)
+			xf.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, terrain.height_at(p.x, p.y) - 0.03, p.y)))
+	FoliageLib.spawn_multimesh(root, mesh, xf, false, 120.0)
 
 
 ## Burning villages and wrecks beyond the map: the war goes on around this field.

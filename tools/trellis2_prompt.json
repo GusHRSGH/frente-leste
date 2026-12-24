@@ -1,0 +1,843 @@
+{
+  "3": {
+    "inputs": {
+      "seed": [
+        "327",
+        0
+      ],
+      "steps": 12,
+      "cfg": 7.5,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1.0,
+      "model": [
+        "108",
+        0
+      ],
+      "positive": [
+        "299",
+        0
+      ],
+      "negative": [
+        "299",
+        1
+      ],
+      "latent_image": [
+        "87",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "Stage 1 - rough voxel blob",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
+    }
+  },
+  "4": {
+    "inputs": {
+      "algorithm": "basic",
+      "threshold": 0.6,
+      "voxel": [
+        "119",
+        0
+      ]
+    },
+    "class_type": "VoxelToMesh",
+    "_meta": {
+      "title": "VoxelParaMalha",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
+    }
+  },
+  "12": {
+    "inputs": {
+      "seed": [
+        "327",
+        0
+      ],
+      "steps": 12,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1.0,
+      "model": [
+        "40",
+        0
+      ],
+      "positive": [
+        "98",
+        0
+      ],
+      "negative": [
+        "98",
+        1
+      ],
+      "latent_image": [
+        "98",
+        2
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "Stage 4 - the colours",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
+    }
+  },
+  "15": {
+    "inputs": {
+      "clip_name": "dino_v3_L_naf_fp32.safetensors"
+    },
+    "class_type": "CLIPVisionLoader",
+    "_meta": {
+      "title": "Load CLIP Vision (DINOv3)",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
+    }
+  },
+  "18": {
+    "inputs": {
+      "seed": [
+        "327",
+        0
+      ],
+      "steps": 20,
+      "cfg": 7.5,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1.0,
+      "model": [
+        "126",
+        0
+      ],
+      "positive": [
+        "91",
+        0
+      ],
+      "negative": [
+        "91",
+        1
+      ],
+      "latent_image": [
+        "91",
+        2
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "Stage 2 - the real shape",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
+    }
+  },
+  "23": {
+    "inputs": {
+      "seed": [
+        "327",
+        0
+      ],
+      "steps": 12,
+      "cfg": 7.5,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1.0,
+      "model": [
+        "126",
+        0
+      ],
+      "positive": [
+        "94",
+        0
+      ],
+      "negative": [
+        "94",
+        1
+      ],
+      "latent_image": [
+        "94",
+        2
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "Stage 3 - refine the shape",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
+    }
+  },
+  "40": {
+    "inputs": {
+      "unet_name": "trellis_2_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load Diffusion Model (Trellis 2)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "87": {
+    "inputs": {
+      "batch_size": 1
+    },
+    "class_type": "EmptyTrellis2LatentStructure",
+    "_meta": {
+      "title": "Empty 3D latent",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
+    }
+  },
+  "91": {
+    "inputs": {
+      "positive": [
+        "299",
+        0
+      ],
+      "negative": [
+        "299",
+        1
+      ],
+      "voxel": [
+        "119",
+        0
+      ]
+    },
+    "class_type": "Trellis2ShapeStage",
+    "_meta": {
+      "title": "Shape stage",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "92": {
+    "inputs": {
+      "samples": [
+        "23",
+        0
+      ],
+      "vae": [
+        "117",
+        0
+      ]
+    },
+    "class_type": "VaeDecodeShapeTrellis",
+    "_meta": {
+      "title": "Decode the mesh",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
+    }
+  },
+  "93": {
+    "inputs": {
+      "samples": [
+        "12",
+        0
+      ],
+      "vae": [
+        "118",
+        0
+      ],
+      "shape_subdivides": [
+        "92",
+        1
+      ]
+    },
+    "class_type": "VaeDecodeTextureTrellis",
+    "_meta": {
+      "title": "Decode the colours",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
+    }
+  },
+  "94": {
+    "inputs": {
+      "target_resolution": 1024,
+      "positive": [
+        "91",
+        0
+      ],
+      "negative": [
+        "91",
+        1
+      ],
+      "shape_latent": [
+        "18",
+        0
+      ],
+      "vae": [
+        "117",
+        0
+      ]
+    },
+    "class_type": "Trellis2UpsampleStage",
+    "_meta": {
+      "title": "Upsample the shape to 1024 (raise for more detail, slower)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "98": {
+    "inputs": {
+      "positive": [
+        "94",
+        0
+      ],
+      "negative": [
+        "94",
+        1
+      ],
+      "shape_latent": [
+        "23",
+        0
+      ]
+    },
+    "class_type": "Trellis2TextureStage",
+    "_meta": {
+      "title": "Texture stage",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "108": {
+    "inputs": {
+      "shift": 5.0,
+      "model": [
+        "125",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingSD3",
+    "_meta": {
+      "title": "Pipeline default - leave alone",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "117": {
+    "inputs": {
+      "vae_name": "trellis_2_shape_vae_bf16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE (shape)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "118": {
+    "inputs": {
+      "vae_name": "trellis_2_texture_vae_bf16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE (texture)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "119": {
+    "inputs": {
+      "resolution": "32",
+      "samples": [
+        "3",
+        0
+      ],
+      "vae": [
+        "117",
+        0
+      ]
+    },
+    "class_type": "VaeDecodeStructureTrellis2",
+    "_meta": {
+      "title": "Decode the blob",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
+    }
+  },
+  "125": {
+    "inputs": {
+      "multiplier": 0.7,
+      "model": [
+        "199",
+        0
+      ]
+    },
+    "class_type": "RescaleCFG",
+    "_meta": {
+      "title": "Pipeline default - leave alone",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "126": {
+    "inputs": {
+      "multiplier": 0.5,
+      "model": [
+        "279",
+        0
+      ]
+    },
+    "class_type": "RescaleCFG",
+    "_meta": {
+      "title": "Pipeline default - leave alone",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "186": {
+    "inputs": {
+      "target_face_count": 200000,
+      "placement_mode": "midpoint",
+      "mesh": [
+        "241",
+        0
+      ]
+    },
+    "class_type": "DecimateMesh",
+    "_meta": {
+      "title": "Reduce to 200k triangles",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "199": {
+    "inputs": {
+      "cfg": 1.0,
+      "start_percent": 0.667,
+      "end_percent": 1.0,
+      "model": [
+        "40",
+        0
+      ]
+    },
+    "class_type": "CFGOverride",
+    "_meta": {
+      "title": "Pipeline default - leave alone",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "202": {
+    "inputs": {
+      "mesh": [
+        "92",
+        0
+      ]
+    },
+    "class_type": "GetMeshInfo",
+    "_meta": {
+      "title": "Mesh info (polygon count)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "238": {
+    "inputs": {
+      "crease_angle": 180.0,
+      "mesh": [
+        "186",
+        0
+      ]
+    },
+    "class_type": "MeshSmoothNormals",
+    "_meta": {
+      "title": "Smooth the normals",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "241": {
+    "inputs": {
+      "resolution": 512,
+      "sign_mode": "udf",
+      "sign_mode.qef": false,
+      "sign_mode.drop_inverted_components": false,
+      "sign_mode.drop_enclosed_components": false,
+      "band": 1.0,
+      "project_back": 0.0,
+      "fix_poles": false,
+      "smooth_iters": 20,
+      "drop_small_components": 0.01,
+      "precluster_max_verts": 20000000,
+      "mesh": [
+        "202",
+        0
+      ]
+    },
+    "class_type": "RemeshMesh",
+    "_meta": {
+      "title": "Rebuild the mesh cleanly",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "246": {
+    "inputs": {
+      "viewport_state": {
+        "image": "",
+        "mask": "",
+        "normal": "",
+        "camera_info": {
+          "position": {
+            "x": -1.003548633069944,
+            "y": 2.6238420269291476,
+            "z": 1.6707482811695413
+          },
+          "target": {
+            "x": 0,
+            "y": 0.46875,
+            "z": 0
+          },
+          "zoom": 1,
+          "cameraType": "perspective",
+          "quaternion": {
+            "x": -0.3909921792139413,
+            "y": -0.24418722253921693,
+            "z": -0.10840041243858911,
+            "w": 0.8807650462667442
+          },
+          "fov": 35,
+          "aspect": 1,
+          "near": 0.01,
+          "far": 10000,
+          "frustum": {
+            "left": -5,
+            "right": 5,
+            "top": 5,
+            "bottom": -5
+          }
+        },
+        "recording": "",
+        "model_3d_info": []
+      },
+      "width": 1024,
+      "height": 1024,
+      "model_3d": [
+        "247",
+        0
+      ]
+    },
+    "class_type": "Preview3DAdvanced",
+    "_meta": {
+      "title": "Stage 1 result - the rough blob",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "247": {
+    "inputs": {
+      "mesh": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "MeshToFile3D",
+    "_meta": {
+      "title": "Criar arquivo 3D (a partir de malha)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "252": {
+    "inputs": {
+      "mesh": [
+        "238",
+        0
+      ],
+      "voxel_colors": [
+        "328",
+        0
+      ]
+    },
+    "class_type": "PaintMesh",
+    "_meta": {
+      "title": "Paint the mesh with the colours",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "279": {
+    "inputs": {
+      "cfg": 1.0,
+      "start_percent": 0.769,
+      "end_percent": 1.0,
+      "model": [
+        "40",
+        0
+      ]
+    },
+    "class_type": "CFGOverride",
+    "_meta": {
+      "title": "Pipeline default - leave alone",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "282": {
+    "inputs": {
+      "mesh": [
+        "252",
+        0
+      ]
+    },
+    "class_type": "MeshToFile3D",
+    "_meta": {
+      "title": "Criar arquivo 3D (a partir de malha)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "299": {
+    "inputs": {
+      "clip_vision_model": [
+        "15",
+        0
+      ],
+      "image": [
+        "326",
+        0
+      ]
+    },
+    "class_type": "Trellis2Conditioning",
+    "_meta": {
+      "title": "Read the picture",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
+    }
+  },
+  "312": {
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "pad_factor": 1.1,
+      "grow_mask": 0,
+      "background": "#000000",
+      "images": [
+        "324",
+        0
+      ],
+      "masks": [
+        "325",
+        1
+      ]
+    },
+    "class_type": "ImageCropToMask",
+    "_meta": {
+      "title": "Centre and crop to 1024 x 1024",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "324": {
+    "inputs": {
+      "image": "image.png",
+      "LoadImageMiniState": "{\"version\":1,\"mode\":\"off\",\"max_mp\":1,\"longest_side\":1024,\"scale_factor\":1,\"fit_w\":1024,\"fit_h\":1024,\"cover_w\":1024,\"cover_h\":1024,\"ratio_preset\":\"1:1\",\"ratio_w\":1,\"ratio_h\":1,\"ratio_action\":\"crop\",\"pad_color\":\"#808080\",\"pad_top\":0,\"pad_bottom\":0,\"pad_left\":0,\"pad_right\":0,\"crop_anchor\":\"center\",\"crop_scale\":true,\"snap\":0,\"resample\":\"auto\",\"allow_upscale\":true,\"orig_name\":\"image.png\"}"
+    },
+    "class_type": "PixaromaLoadImageMini",
+    "_meta": {
+      "title": "1. Load your image",
+      "cnr_id": "ComfyUI-Pixaroma",
+      "ver": "56e32d1676cab6700c54e4bdd37925f10867b970"
+    }
+  },
+  "325": {
+    "inputs": {
+      "model": "birefnet.safetensors",
+      "image": [
+        "324",
+        0
+      ]
+    },
+    "class_type": "PixaromaRemoveBackground",
+    "_meta": {
+      "title": "Remove Background Pixaroma (cut out)",
+      "cnr_id": "ComfyUI-Pixaroma",
+      "ver": "56e32d1676cab6700c54e4bdd37925f10867b970"
+    }
+  },
+  "326": {
+    "inputs": {
+      "filename_prefix": "img",
+      "save_mode": "preview",
+      "pixaroma_buttons": null,
+      "pixaroma_strip": null,
+      "image": [
+        "312",
+        0
+      ],
+      "CivitaiMeta": "0"
+    },
+    "class_type": "PixaromaPreview",
+    "_meta": {
+      "title": "What the 3D model actually sees",
+      "cnr_id": "ComfyUI-Pixaroma",
+      "ver": "56e32d1676cab6700c54e4bdd37925f10867b970"
+    }
+  },
+  "327": {
+    "inputs": {
+      "SeedState": "{\"runSeed\":33}",
+      "seed": 33
+    },
+    "class_type": "PixaromaSeed",
+    "_meta": {
+      "title": "2. Seed (drives all four samplers)",
+      "cnr_id": "ComfyUI-Pixaroma",
+      "ver": "56e32d1676cab6700c54e4bdd37925f10867b970"
+    }
+  },
+  "328": {
+    "inputs": {
+      "value": [
+        "93",
+        0
+      ],
+      "FreeVramState": "{\"mode\":\"all\",\"gc\":true,\"everyRun\":true,\"useThreshold\":false,\"thresholdGb\":8}"
+    },
+    "class_type": "PixaromaFreeVram",
+    "_meta": {
+      "title": "Free the VRAM - the rest is mesh work",
+      "cnr_id": "ComfyUI-Pixaroma",
+      "ver": "56e32d1676cab6700c54e4bdd37925f10867b970"
+    }
+  },
+  "329": {
+    "inputs": {},
+    "class_type": "PixaromaRunTimer",
+    "_meta": {
+      "title": "Run Timer Pixaroma",
+      "cnr_id": "ComfyUI-Pixaroma",
+      "ver": "56e32d1676cab6700c54e4bdd37925f10867b970"
+    }
+  },
+  "331": {
+    "inputs": {
+      "note_json": "{\"version\":1,\"content\":\"<h1>MODELS AND NODES USED IN THIS WORKFLOW</h1><p>\\n\\n</p><hr class=\\\"pix-note-hr-solid\\\" style=\\\"color: #b8b8b8\\\"><p>\\n\\n</p><h2><span data-ic=\\\"model-v1\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Load Diffusion Model</h2><p>\\n\\n</p><p><span class=\\\"pix-note-btnblock\\\"><a class=\\\"pix-note-dl\\\" style=\\\"background-color: #f66744\\\" href=\\\"https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_int8_convrot.safetensors\\\" target=\\\"_blank\\\" rel=\\\"noopener noreferrer\\\">Download trellis_2_int8_convrot.safetensors<span class=\\\"pix-note-btnsize\\\">~4.9 GB</span></a></span>&nbsp;</p><div class=\\\"pix-note-folderhint\\\" style=\\\"color: #f66744\\\">Place in: ComfyUI/models/diffusion_models/3D</div><p>\\n\\n</p><p>Create the <code>3D</code> folder if it does not exist.</p><p>\\n\\n</p><hr class=\\\"pix-note-hr-solid\\\" style=\\\"color: #b8b8b8\\\"><p>\\n\\n</p><h2><span data-ic=\\\"CLIP\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Load CLIP Vision</h2><p>\\n\\n</p><p><span class=\\\"pix-note-btnblock\\\"><a class=\\\"pix-note-dl\\\" style=\\\"background-color: #f66744\\\" href=\\\"https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/clip_vision/dino_v3_L_naf_fp32.safetensors\\\" target=\\\"_blank\\\" rel=\\\"noopener noreferrer\\\">Download dino_v3_L_naf_fp32.safetensors<span class=\\\"pix-note-btnsize\\\">~1.1 GB</span></a></span>&nbsp;</p><div class=\\\"pix-note-folderhint\\\" style=\\\"color: #f66744\\\">Place in: ComfyUI/models/clip_vision</div><p>\\n\\n</p><hr class=\\\"pix-note-hr-solid\\\" style=\\\"color: #b8b8b8\\\"><p>\\n\\n</p><h2><span data-ic=\\\"VAE\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Load VAE (two files)</h2><p>\\n\\n</p><p><span class=\\\"pix-note-btnblock\\\"><a class=\\\"pix-note-dl\\\" style=\\\"background-color: #f66744\\\" href=\\\"https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_shape_vae_bf16.safetensors\\\" target=\\\"_blank\\\" rel=\\\"noopener noreferrer\\\">Download trellis_2_shape_vae_bf16.safetensors<span class=\\\"pix-note-btnsize\\\">~1.0 GB</span></a></span>&nbsp;</p><p><span class=\\\"pix-note-btnblock\\\"><a class=\\\"pix-note-dl\\\" style=\\\"background-color: #f66744\\\" href=\\\"https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_texture_vae_bf16.safetensors\\\" target=\\\"_blank\\\" rel=\\\"noopener noreferrer\\\">Download trellis_2_texture_vae_bf16.safetensors<span class=\\\"pix-note-btnsize\\\">~0.9 GB</span></a></span>&nbsp;</p><div class=\\\"pix-note-folderhint\\\" style=\\\"color: #f66744\\\">Place in: ComfyUI/models/vae</div><p>\\n\\n</p><hr class=\\\"pix-note-hr-solid\\\" style=\\\"color: #b8b8b8\\\"><p>\\n\\n</p><h2><span data-ic=\\\"ai-brain\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Remove Background Pixaroma</h2><p>\\n\\n</p><p><span class=\\\"pix-note-btnblock\\\"><a class=\\\"pix-note-dl\\\" style=\\\"background-color: #f66744\\\" href=\\\"https://huggingface.co/Comfy-Org/BiRefNet/resolve/main/background_removal/birefnet.safetensors\\\" target=\\\"_blank\\\" rel=\\\"noopener noreferrer\\\">Download birefnet.safetensors<span class=\\\"pix-note-btnsize\\\">~424 MB</span></a></span>&nbsp;</p><div class=\\\"pix-note-folderhint\\\" style=\\\"color: #f66744\\\">Place in: ComfyUI/models/background_removal</div><p>\\n\\n</p><hr class=\\\"pix-note-hr-solid\\\" style=\\\"color: #b8b8b8\\\"><p>\\n\\n</p><p><span data-ic=\\\"warning-v1\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;After placing the files, restart ComfyUI or refresh model lists using the <b>R</b> shortcut.</p><p>\\n\\n</p><hr class=\\\"pix-note-hr-solid\\\" style=\\\"color: #b8b8b8\\\"><p>\\n\\n</p><h2><span data-ic=\\\"nodes-installed\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Nodes Installed from Manager</h2><p>\\n\\n</p><ul>\\n  <li>Pixaroma</li>\\n</ul><p>\\n\\n</p><hr class=\\\"pix-note-hr-solid\\\" style=\\\"color: #b8b8b8\\\"><p>\\n\\n</p><h2><span data-ic=\\\"pixaroma\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Resources</h2><p>\\n\\n</p><p>\\n  <a class=\\\"pix-note-discord\\\" href=\\\"https://discord.com/invite/gggpkVgBf3\\\" target=\\\"_blank\\\" rel=\\\"noopener noreferrer\\\">Join Discord</a>&nbsp;\\n\\n  <a class=\\\"pix-note-yt\\\" href=\\\"https://www.youtube.com/@pixaroma\\\" target=\\\"_blank\\\" rel=\\\"noopener noreferrer\\\">Pixaroma YouTube Channel</a>&nbsp;\\n</p>\",\"buttonColor\":\"#f66744\",\"lineColor\":\"#f66744\",\"width\":580,\"height\":830,\"backgroundColor\":\"#2a2a2a\"}"
+    },
+    "class_type": "PixaromaNote",
+    "_meta": {
+      "title": "Note Pixaroma",
+      "cnr_id": "ComfyUI-Pixaroma",
+      "ver": "56e32d1676cab6700c54e4bdd37925f10867b970"
+    }
+  },
+  "332": {
+    "inputs": {
+      "label_json": "{\"text\":\"Trellis 2 - Image to 3D Model - Low VRAM\",\"fontSize\":31,\"fontFamily\":\"Arial\",\"fontColor\":\"#ffffff\",\"textAlign\":\"left\",\"backgroundColor\":\"#f66744\",\"padding\":10,\"borderRadius\":0,\"opacity\":1,\"fontWeight\":\"normal\",\"lineHeight\":1}"
+    },
+    "class_type": "PixaromaLabel",
+    "_meta": {
+      "title": "Label Pixaroma",
+      "cnr_id": "ComfyUI-Pixaroma",
+      "ver": "56e32d1676cab6700c54e4bdd37925f10867b970"
+    }
+  },
+  "333": {
+    "inputs": {
+      "label_json": "{\"text\":\"The model builds in four passes: a rough blob, the real shape, a refine, then the colours\",\"fontSize\":17,\"fontFamily\":\"Arial\",\"fontColor\":\"#9a9a9a\",\"textAlign\":\"left\",\"backgroundColor\":\"#242424\",\"padding\":9,\"borderRadius\":4,\"opacity\":1,\"fontWeight\":\"normal\",\"lineHeight\":1.1}"
+    },
+    "class_type": "PixaromaLabel",
+    "_meta": {
+      "title": "Label Pixaroma",
+      "cnr_id": "ComfyUI-Pixaroma",
+      "ver": "56e32d1676cab6700c54e4bdd37925f10867b970"
+    }
+  },
+  "335": {
+    "inputs": {
+      "filename_prefix": "3d/trellis2",
+      "viewport_state": {
+        "image": "",
+        "mask": "",
+        "normal": "",
+        "camera_info": {
+          "position": {
+            "x": 4.047610618033939,
+            "y": 5.813597384890964,
+            "z": 8.794067214288447
+          },
+          "target": {
+            "x": 0,
+            "y": 2.5,
+            "z": 0
+          },
+          "zoom": 1,
+          "cameraType": "perspective",
+          "quaternion": {
+            "x": -0.16034289372759125,
+            "y": 0.2111080662498247,
+            "z": 0.03512902110494918,
+            "w": 0.9635815962706687
+          },
+          "fov": 35,
+          "aspect": 1,
+          "near": 0.01,
+          "far": 10000,
+          "frustum": {
+            "left": -5,
+            "right": 5,
+            "top": 5,
+            "bottom": -5
+          }
+        },
+        "recording": "",
+        "model_3d_info": [
+          {
+            "position": {
+              "x": 0.0003077632455968926,
+              "y": 2.435564279644777,
+              "z": 0.24098263974569134
+            },
+            "quaternion": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 5.112287572514049,
+              "y": 5.112287572514049,
+              "z": 5.112287572514049
+            }
+          }
+        ]
+      },
+      "width": 1024,
+      "height": 1024,
+      "model_3d": [
+        "282",
+        0
+      ]
+    },
+    "class_type": "Save3DAdvanced",
+    "_meta": {
+      "title": "RESULT - saved to output/3d",
+      "cnr_id": "comfy-core",
+      "ver": "0.34.5"
+    }
+  },
+  "338": {
+    "inputs": {
+      "note_json": "{\"version\": 1, \"content\": \"<h1>SETTINGS FOR YOUR GRAPHICS CARD</h1><p>\\n\\n</p><hr class=\\\"pix-note-hr-solid\\\" style=\\\"color: #b8b8b8\\\"><p>\\n\\n</p><h2><span data-ic=\\\"chip\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;The four numbers that decide the speed</h2><p>\\n\\n</p><p>Everything else in the workflow can stay as it is. Each row says which node to look for.</p><p>\\n\\n</p><table class=\\\"pix-note-grid\\\" style=\\\"--pix-note-grid-border: #f66744; --pix-note-grid-header-bg: #1a1a1a\\\"><thead><tr><th>Setting</th><th>Node on the canvas</th><th>Low VRAM</th><th>HQ</th><th>24 GB</th></tr></thead><tbody><tr><td>Upsample resolution</td><td>Upsample the shape</td><td>1024</td><td>1536</td><td>2048</td></tr><tr><td>Remesh resolution</td><td>Rebuild the mesh cleanly</td><td>512</td><td>768</td><td>1024</td></tr><tr><td>Triangles</td><td>Reduce to N triangles</td><td>200,000</td><td>700,000</td><td>1,500,000</td></tr><tr><td>Texture size</td><td>5. Texture size</td><td>2048</td><td>4096</td><td>4096</td></tr></tbody></table><p>\\n\\n</p><p>The <b>upsample resolution</b> is by far the biggest one, and how much it costs depends on your card. On the <b>6 GB RTX 2060</b>, dropping it from 1536 to 1024 took one test run from <span style=\\\"color: #f66744\\\">20 minutes to 2 minutes</span>. On a <b>24 GB RTX 4090</b> the same change is much smaller: <span style=\\\"color: #f66744\\\">39 seconds against 25</span>. Either way there is no difference you can see at normal viewing size, so lower it first if you are short of memory or time, and leave it high if you have the card for it.</p><p>\\n\\n</p><hr class=\\\"pix-note-hr-solid\\\" style=\\\"color: #b8b8b8\\\"><p>\\n\\n</p><h2><span data-ic=\\\"checkmark\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Measured run times</h2><p>\\n\\n</p><p>Same picture, same seed, one object.</p><p>\\n\\n</p><table class=\\\"pix-note-grid\\\" style=\\\"--pix-note-grid-border: #f66744; --pix-note-grid-header-bg: #1a1a1a\\\"><thead><tr><th>Workflow</th><th>6 GB RTX 2060</th><th>24 GB RTX 4090</th></tr></thead><tbody><tr><td>Trellis 2 - Low VRAM</td><td>2 min 10 s</td><td>25 s</td></tr><tr><td>Trellis 2 - HQ + PBR Textures</td><td>40 min</td><td>2 min 28 s</td></tr><tr><td>Pixal3D - Low VRAM</td><td>6 min 20 s</td><td>37 s</td></tr><tr><td>Pixal3D - HQ + PBR Textures</td><td><span style=\\\"color: #f66744\\\">over 2 hours</span></td><td>3 min</td></tr></tbody></table><p>Both columns were measured with Kitchen Attention enabled, using the same picture and seed. The first run after starting ComfyUI is a few seconds slower than the table while the models load into the card; run it again for the real speed.</p><p>\\n\\n</p><p>Pixal3D is slower on a small card because it also loads MoGe to work out the camera angle. Trellis 2 does not need it.</p><p>\\n\\n</p><p><span data-ic=\\\"warning-v1\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;<b>Pixal3D on HQ is not practical on a 6 GB card.</b> It made a much denser mesh than Trellis 2 (15.7 million faces against 11.8 million), and rebuilding a mesh that size runs on a single processor core, so the run was stopped after more than two hours. On a 6 GB card use <span style=\\\"color: #f66744\\\">Pixal3D Low VRAM</span>, or use Trellis 2 for HQ. On a 24 GB card the same run finishes in 3 minutes.</p><p>\\n\\n</p><hr class=\\\"pix-note-hr-solid\\\" style=\\\"color: #b8b8b8\\\"><p>\\n\\n</p><h2><span data-ic=\\\"ai-brain\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Why Free VRAM is in the workflow</h2><p>\\n\\n</p><p>Memory was sampled every 3 seconds through a full HQ run on the 6 GB test machine. It peaked at <span style=\\\"color: #f66744\\\">5.47 GB of 6.00 GB</span>, so only 0.53 GB was spare at the worst moment.</p><p>\\n\\n</p><p>The <b>Free VRAM</b> node sits after the last step that needs the graphics card. In the trace it drops memory in use from 5.26 GB straight down to <span style=\\\"color: #f66744\\\">1.25 GB</span>, right before the mesh and baking work, which is all done on the processor. On a big card it costs nothing.</p><p>\\n\\n</p><hr class=\\\"pix-note-hr-solid\\\" style=\\\"color: #b8b8b8\\\"><p>\\n\\n</p><h2><span data-ic=\\\"warning-v1\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;If you run out of memory</h2><p>\\n\\n</p><ul>\\n  <li>Use the <b>Low VRAM</b> workflow rather than the HQ one.</li>\\n  <li>Lower <b>Upsample resolution</b> first, then <b>Texture size</b>.</li>\\n  <li>Close other programs using the graphics card, browsers included.</li>\\n</ul><p>\\n\\n</p>\", \"buttonColor\": \"#f66744\", \"lineColor\": \"#f66744\", \"width\": 730, \"height\": 1010, \"backgroundColor\": \"#2a2a2a\"}"
+    },
+    "class_type": "PixaromaNote",
+    "_meta": {
+      "title": "Settings for your card",
+      "cnr_id": "ComfyUI-Pixaroma",
+      "ver": "56e32d1676cab6700c54e4bdd37925f10867b970"
+    }
+  },
+  "339": {
+    "inputs": {
+      "note_json": "{\"version\": 1, \"content\": \"<h1>WHAT EACH NODE DOES</h1><p>\\n\\n</p><hr class=\\\"pix-note-hr-solid\\\" style=\\\"color: #b8b8b8\\\"><p>\\n\\n</p><p>The colour of a node tells you what kind of node it is. Nothing here needs changing except the blue ones.</p><p>\\n\\n</p><h2><span data-ic=\\\"model-v1\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Models to download</h2><p>Orange. Each one needs a file from the list in the other note.</p><ul><li><b>Load Diffusion Model (Trellis 2)</b> - The model that turns the picture into a 3D shape.</li><li><b>Load CLIP Vision (DINOv3)</b> - Reads the picture so the model understands what it is looking at.</li><li><b>Load VAE (shape)</b> - Turns the model&#x27;s output into geometry.</li><li><b>Load VAE (texture)</b> - Turns the model&#x27;s output into colours.</li><li><b>Remove Background Pixaroma (cut out)</b> - Cuts the subject away from its background.</li></ul><p>\\n\\n</p><h2><span data-ic=\\\"plus\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;The numbers you set</h2><p>Blue, and numbered. These are the only nodes you have to touch.</p><ul><li><b>1. Load your image</b> - Your starting picture. One clear object works best.</li><li><b>2. Seed (drives all four samplers)</b> - Same seed, same result. Change it for a different attempt.</li></ul><p>\\n\\n</p><h2><span data-ic=\\\"box\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Getting the picture ready</h2><p>Grey. Runs by itself, no numbers to type.</p><ul><li><b>Centre and crop to 1024 x 1024</b> - Puts the subject in the middle at the size the model expects.</li><li><b>What the 3D model actually sees</b> - Preview of the cut-out picture. Check it here before a long run.</li><li><b>Read the picture</b> - Hands the picture to the model as the thing to build.</li></ul><p>\\n\\n</p><h2><span data-ic=\\\"chip\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Stage 1</h2><p>Teal. A rough blob, so you can see it is working.</p><ul><li><b>Empty 3D latent</b> - The empty space the shape gets built into.</li><li><b>Stage 1 - rough voxel blob</b> - First pass. Blocks out roughly where the object is.</li><li><b>Decode the blob</b> - Turns that first pass into something viewable.</li><li><b>Voxel to Mesh</b> - Converts the blocks into a mesh.</li><li><b>Create 3D File (from Mesh)</b> - Writes the mesh out so a viewer can show it.</li><li><b>Stage 1 result - the rough blob</b> - What the first pass produced. Lumpy is correct here.</li></ul><p>\\n\\n</p><h2><span data-ic=\\\"chip\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Stage 2</h2><p>Purple. The real shape appears.</p><ul><li><b>Shape stage</b> - Sets up the pass that finds the real shape.</li><li><b>Stage 2 - the real shape</b> - Second pass. The actual form appears.</li></ul><p>\\n\\n</p><h2><span data-ic=\\\"chip\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Stage 3</h2><p>Red. The shape is refined and upscaled.</p><ul><li><b>Upsample the shape to 1024 (raise for more detail, slower)</b> - The biggest speed setting. Lower it if a run takes too long.</li><li><b>Stage 3 - refine the shape</b> - Third pass. Cleans up and adds detail.</li><li><b>Decode the mesh</b> - Turns the refined result into a mesh.</li></ul><p>\\n\\n</p><h2><span data-ic=\\\"chip\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Stage 4</h2><p>Green. The colours are worked out.</p><ul><li><b>Texture stage</b> - Sets up the pass that works out the colours.</li><li><b>Stage 4 - the colours</b> - Fourth pass. Colour per point on the surface.</li><li><b>Decode the colours</b> - Turns that pass into usable colour data.</li></ul><p>\\n\\n</p><h2><span data-ic=\\\"checkmark\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;After the stages</h2><p>Amber. Mesh tidy-up, texture baking and saving. All on the processor.</p><ul><li><b>Free the VRAM - the rest is mesh work</b> - Hands the graphics memory back. Everything after this runs on the processor.</li><li><b>Mesh info (polygon count)</b> - Reports how many points and faces the mesh has.</li><li><b>Rebuild the mesh cleanly</b> - </li><li><b>Reduce to 200k triangles</b> - Cuts the triangle count down to something usable.</li><li><b>Smooth the normals</b> - Smooths the shading so the surface does not look faceted.</li><li><b>Paint the mesh with the colours</b> - Puts the colours onto the mesh points.</li><li><b>Create 3D File (from Mesh)</b> - Writes the mesh out so a viewer can show it.</li><li><b>RESULT - saved to output/3d</b> - The finished model, written to output/3d as a .glb.</li></ul><p>\\n\\n</p><h2><span data-ic=\\\"warning-v1\\\" class=\\\"pix-note-ic\\\" contenteditable=\\\"false\\\" style=\\\"color: #f66744\\\"></span>&nbsp;Left alone on purpose</h2><p>No colour means you never need to change it.</p><ul><li><b>Pipeline default - leave alone</b> - Part of how the model runs. Nothing to change.</li></ul><p>\\n\\n</p>\", \"buttonColor\": \"#f66744\", \"lineColor\": \"#f66744\", \"width\": 720.0, \"height\": 1448.0, \"backgroundColor\": \"#2a2a2a\"}"
+    },
+    "class_type": "PixaromaNote",
+    "_meta": {
+      "title": "What each node does",
+      "cnr_id": "comfyui-pixaroma",
+      "ver": "5906cb89f5d96fbbd2019a9b1a2d4f43002dccee"
+    }
+  }
+}

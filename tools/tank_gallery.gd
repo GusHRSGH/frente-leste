@@ -110,9 +110,9 @@ func _initialize() -> void:
 			_cam.fov = 35
 			_cam.transform = Transform3D(Basis(), Vector3(0.0, span + 12.0, 0.01)).looking_at(Vector3(0, 0, 0))
 		"close":
-			_cam.fov = 28
+			_cam.fov = 38
 			var p0: Vector3 = _tanks[0][1].position
-			_cam.transform = Transform3D(Basis(), p0 + Vector3(-4.0, 3.0, -5.2)).looking_at(p0 + Vector3(0, 1.5, -0.8))
+			_cam.transform = Transform3D(Basis(), p0 + Vector3(-4.0, 3.0, -5.2)).looking_at(p0 + Vector3(0, 0.95, 0.0))
 		"track":
 			_cam.fov = 30
 			var p1: Vector3 = _tanks[0][1].position

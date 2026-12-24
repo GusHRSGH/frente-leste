@@ -287,9 +287,75 @@ def bolts(part, m, c, size, normal, nx=4, ny=3, r=0.014):
             lib.tube(part, tuple(p), add(tuple(p), normal, 0.015), r, m.paint, seg=6)
 
 
+GEAR = ("Wheel", "Sprocket", "Idler", "Roller", "Link")
+
+
+def weather():
+    """Finishes every part the same way: chamfered plate edges, plates cut fine enough to carry
+    shade, and in the vertices what the game's paint shader reads (R ambient shade, G worn edge)."""
+    import bmesh
+    import bpy
+    obs = [o for o in bpy.data.objects if o.type == "MESH"]
+    for ob in obs:
+        me = ob.data
+        paint = {i for i, m in enumerate(me.materials) if m.name.startswith("Paint")}
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        wl = bm.faces.layers.int.new("wear")
+        geared = ob.name.startswith(GEAR)
+        if not geared:
+            es = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_length() > 0.1
+                  and all(f.material_index in paint and f.calc_area() > 0.004 for f in e.link_faces)
+                  and e.calc_face_angle(0.0) > math.radians(28)]
+            if es:
+                r = bmesh.ops.bevel(bm, geom=es, offset=0.011, offset_type="OFFSET", segments=1, profile=0.5,
+                                    affect="EDGES", clamp_overlap=True)
+                for f in r["faces"]:
+                    f[wl] = 1
+            for _ in range(6):
+                bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+                lng = {e for f in bm.faces if f.material_index in paint and f[wl] == 0 for e in [max(f.edges, key=lambda e: e.calc_length())]
+                       if e.calc_length() > 0.24}
+                if not lng:
+                    break
+                bmesh.ops.subdivide_edges(bm, edges=list(lng), cuts=1)
+        bm.to_mesh(me)
+        bm.free()
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = 40
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new("w")
+    sc.world.light_settings.distance = 0.7
+    hulls = [o for o in obs if o.name.startswith("Hull")]
+    for ob in obs:
+        for o in obs:
+            o.hide_render = o is not ob and not (o in hulls[:1] and not ob.name.startswith(GEAR + ("Hull", "Gun")))
+        me = ob.data
+        me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+        me.color_attributes.active_color = me.color_attributes["Col"]
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
+        at = me.color_attributes["Col"].data
+        w = me.attributes["wear"].data
+        for p in me.polygons:
+            pt = me.materials[p.material_index].name.startswith("Paint")
+            for li in p.loop_indices:
+                a = min(1.0, at[li].color[0] * 1.12)
+                at[li].color = (a, float(w[p.index].value), 0.0, 1.0) if pt else (0.4 + 0.6 * a,) * 3 + (1.0,)
+        me.color_attributes.render_color_index = 0
+        me.calc_loop_triangles()
+        print("PART %s %d tris" % (ob.name, len(me.loop_triangles)))
+    for o in obs:
+        o.hide_render = False
+
+
 def run(build, vid):
     out = lib.out_path(os.path.join(HERE, "..", "..", "assets", "models", "vehicles", vid + ".glb"))
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     lib.reset()
     build()
-    lib.export(out)
+    weather()
+    lib.export(out, export_vertex_color="ACTIVE", export_all_vertex_colors=False)

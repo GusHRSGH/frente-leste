@@ -1,0 +1,37 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://b0ce5dy8tbhm4"
+path="res://.godot/imported/factory_ruin_factory_ruin_nrm.jpg-cf1a7d7cdc15cfca0f6f0fc9a0915c76.ctex"
+metadata={
+"vram_texture": false
+}
+generator_parameters={
+"md5": "eb49eb3b64fa5acd13e7820877d96733"
+}
+
+[deps]
+
+source_file="res://assets/models/props/world/factory_ruin_factory_ruin_nrm.jpg"
+dest_files=["res://.godot/imported/factory_ruin_factory_ruin_nrm.jpg-cf1a7d7cdc15cfca0f6f0fc9a0915c76.ctex"]
+
+[params]
+
+compress/mode=1
+compress/high_quality=false
+compress/lossy_quality=0.85
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=1

@@ -171,7 +171,7 @@ func _generate(seed_v: int, style: String) -> Dictionary:
 		"plan": plan,
 		"flats": flats,
 		"fields": fields_rects,
-		"tall": sunflower_rects,
+		"sunflowers": sunflower_rects,
 		"orchards": orchard_rects,
 		"woods": wood_rects,
 		"trenches": trenches,

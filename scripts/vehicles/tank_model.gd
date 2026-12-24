@@ -33,6 +33,7 @@ var _black: StandardMaterial3D
 var _metal: StandardMaterial3D
 var _wheel_r := 0.35
 
+const BodyMesh = preload("res://scripts/units/body_mesh.gd")
 const WeaponMesh = preload("res://scripts/units/weapon_mesh.gd")
 const HQ_DIR := "res://assets/models/vehicles/"
 
@@ -424,24 +425,58 @@ uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec3 tint = vec3(1.0);
 uniform float dust = 0.5;
 uniform float scorch = 0.0;
+uniform float fill = 0.0;  // light bounced into the shaded side, as on the soldiers
 instance uniform float base_y = 0.0;
 varying float vy;
 varying float up;
+varying vec3 lp;
+varying vec3 ln;
+float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.1377)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+float n3(vec3 p) {
+	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
 void vertex() {
+	lp = VERTEX;
+	ln = NORMAL;
 	vy = VERTEX.y + base_y;
 	up = (MODEL_MATRIX * vec4(NORMAL, 0.0)).y;
 }
 void fragment() {
-	vec3 c = texture(tex, UV).rgb * tint;
-	vec3 dcol = vec3(0.44, 0.38, 0.27);
+	// Lighter than the paint chip: seen from up here a dark tank would be a black blot with no shape.
+	vec3 c = texture(tex, UV).rgb * tint * 1.75 + 0.012;
+	// R: shade baked in Blender; G: chamfered plate edges, where the paint wears off first.
+	float ao = smoothstep(0.0, 0.62, COLOR.r);  // only real corners, not every triangle beside a bolt
+	float big = n3(lp * 2.3 + 7.0);
+	float fine = n3(lp * 13.0);
+	float grit = n3(lp * 41.0);
+	c *= mix(0.6, 1.0, ao) * (0.84 + 0.32 * big);
+	// Rain streaks down the upright plates.
+	float side = 1.0 - smoothstep(0.35, 0.75, abs(ln.y));
+	float streak = smoothstep(0.62, 0.9, n3(vec3(lp.x * 17.0, lp.y * 1.6, lp.z * 17.0)));
+	c = mix(c, c * vec3(0.62, 0.55, 0.48), streak * side * 0.55);
+	float worn = COLOR.g * smoothstep(0.38, 0.66, fine * 0.65 + grit * 0.45);
+	c = mix(c, c * 1.55 + 0.012, COLOR.g * 0.55);
+	c = mix(c, vec3(0.15, 0.14, 0.13), worn * 0.7);
+	// Scratches and rust spots on open plates.
+	float chip = smoothstep(0.78, 0.86, n3(lp * 23.0) * 0.5 + n3(lp * 67.0) * 0.52) * (1.0 - COLOR.g);
+	c = mix(c, vec3(0.085, 0.06, 0.04), chip * 0.6);
+	vec3 dcol = vec3(0.30, 0.255, 0.18);
 	// Dust thickest low on the hull and on flat tops; a little everywhere.
-	float d = dust * (0.05 + 0.6 * smoothstep(1.2, 0.3, vy) + 0.25 * clamp(up, 0.0, 1.0));
+	float d = dust * (0.05 + 0.34 * smoothstep(1.2, 0.3, vy) + 0.25 * clamp(up, 0.0, 1.0) + 0.22 * (1.0 - ao)) * (0.55 + 0.9 * big);
+	d += smoothstep(0.62, 0.2, vy + (big - 0.5) * 0.35) * 0.08;
 	c = mix(c, dcol, clamp(d, 0.0, 0.8));
 	float lum = dot(c, vec3(0.33));
 	vec3 burnt = mix(vec3(0.07, 0.06, 0.055), vec3(0.24, 0.12, 0.06), clamp(lum * 2.2, 0.0, 1.0));
 	c = mix(c, burnt, scorch);
 	ALBEDO = c;
-	ROUGHNESS = 0.82 + scorch * 0.15;
+	EMISSION = c * fill * mix(0.35, 1.0, ao);
+	METALLIC = worn * 0.55 * (1.0 - scorch);
+	ROUGHNESS = mix(0.74, 0.46, worn) + clamp(d, 0.0, 0.8) * 0.2 + scorch * 0.12;
+	SPECULAR = 0.4;
+	AO = mix(0.5, 1.0, ao);
+	AO_LIGHT_AFFECT = 0.2;
 }
 """
 
@@ -586,6 +621,7 @@ func _hq_mat(m: Material, cache: Dictionary, dust: float, tint: Color) -> Materi
 		sm.shader = _paint_shader
 		sm.set_shader_parameter("tex", (m as BaseMaterial3D).albedo_texture)
 		sm.set_shader_parameter("dust", dust)
+		sm.set_shader_parameter("fill", BodyMesh.shadow_fill() * 0.8)
 		sm.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 		_paint_mats.append(sm)
 		out = sm

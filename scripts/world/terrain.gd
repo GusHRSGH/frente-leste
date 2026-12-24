@@ -179,8 +179,8 @@ void fragment() {
 	tex = mix(tex, b, clamp(UV2.x, 0.0, 1.0));
 
 	// 2. Deep cinematic cold European autumn olive-green -> warm golden straw (zero yellow washout!)
-	vec3 lush_tint = vec3(0.76, 0.98, 0.62);
-	vec3 dry_tint = vec3(1.04, 0.96, 0.62);
+	vec3 lush_tint = vec3(0.80, 0.86, 0.60);
+	vec3 dry_tint = vec3(0.98, 0.92, 0.66);
 	vec3 macro_tint = mix(lush_tint, dry_tint, dry_k);
 
 	// 3. Velvety high-frequency grass blade grain + subtle directional wind/plow streaks
@@ -196,6 +196,10 @@ void fragment() {
 	vec3 detail_ratio = clamp(tex / max(tex_luma, 0.22), vec3(0.48), vec3(1.60));
 	vec3 tinted_pbr = mix(tex * macro_tint * micro_mod * 1.14, vc * detail_ratio * 1.08, 0.66);
 	vec3 col = mix(tinted_pbr, tex * 1.02, clamp(road_mask * 0.52 + UV.y * 0.38 + UV2.x * 0.45, 0.0, 0.72));
+
+	// Summer dust: the textures and the tints together came out far too yellow and lime.
+	float lum = dot(col, vec3(0.299, 0.587, 0.114));
+	col = mix(vec3(lum), col, mix(0.7, 0.62, clamp(UV.y * 1.5, 0.0, 1.0))) * mix(vec3(0.9, 0.97, 0.88), vec3(0.95, 0.93, 0.9), clamp(road_mask + UV.y, 0.0, 1.0));
 
 	// 4. Intelligent 3-Layer Relief Shader: Biome -> Eroded Slope Dirt -> Triplanar Stratified Rock
 	float slope = 1.0 - clamp(n.y, 0.0, 1.0);
@@ -273,6 +277,10 @@ void fragment() {
 	NORMAL_MAP_DEPTH = mix(0.85, 1.35, max(road_mask, rock_k));
 
 	// MaterialStandard albedo clamp (no pure white or crushed black)
+	// Bare wet earth where the mud weight is full (trench floors), and no orange soil anywhere.
+	col = mix(col, vec3(0.2, 0.158, 0.11) * (0.65 + m.g * 0.9), smoothstep(0.8, 1.0, UV.y) * 0.85);
+	float warm = clamp((col.r - col.b) / max(col.r, 0.02) - 0.5, 0.0, 0.5) * 2.0;
+	col = mix(col, dot(col, vec3(0.299, 0.587, 0.114)) * vec3(1.1, 0.98, 0.72), warm);
 	ALBEDO = clamp(col * mix(1.0, 0.85, wet), vec3(0.045), vec3(0.82));
 	// Matte dry earth rim (0.90..0.96) transitioning to slightly damp shaded pit floor (0.58..0.70)
 	float base_rough = clamp(mix(0.94, 0.62, wet) - (1.0 - dry_k) * 0.04 - road_mask * 0.07 + rock_k * 0.03, 0.56, 0.97);
@@ -338,6 +346,20 @@ func generate(rng_seed: int) -> void:
 		var d := rng.randf_range(0.6, 1.1)
 		craters.append([c, r, d])
 		craters.append([Vector2(-c.x, c.y), r, d])
+	# On the generated maps the shelling fell where there was something to hit.
+	var targets: Array = []
+	for t in layout.get("trenches", []):
+		targets.append((t[0] + t[1]) * 0.5)
+	for t in layout.get("river_crossings", []):
+		targets.append(t["pos"])
+	if layout.has("parcels"):
+		for t in targets:
+			for i in range(9):
+				var c: Vector2 = t + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(9.0, 42.0)
+				var hyd = layout.get("hydrology", null)
+				if (hyd != null and hyd.is_water(c, 5.0)) or _in_trench(c.x, c.y) or (road_net != null and road_net.distance_to_road(c) < 4.5):
+					continue
+				craters.append([c, rng.randf_range(1.5, 3.4), rng.randf_range(0.5, 1.0)])
 	_index_craters()
 	_index_flats()
 	_index_orchards()
@@ -379,7 +401,13 @@ func _dig_trench(a: Vector2, b: Vector2) -> void:
 			var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
 			var d := p.distance_to(a + ab * t)
 			var i := iz * N + ix
-			if d < 1.6:
+			if STEP > 1.5:
+				# Coarse ground on the big maps: a wider ditch, or it would fall between two samples.
+				if d < 2.3:
+					heights[i] = minf(heights[i], _raw(p.x, p.y) - 1.3 * (1.0 - smoothstep(1.0, 2.3, d)))
+				elif d < 3.8:
+					heights[i] = maxf(heights[i], _raw(p.x, p.y) + 0.3 * (1.0 - absf(d - 3.0) / 0.8))
+			elif d < 1.6:
 				heights[i] = minf(heights[i], _raw(p.x, p.y) - 1.35 * (1.0 - smoothstep(0.55, 1.6, d)))
 			elif d < 2.8:
 				heights[i] = maxf(heights[i], _raw(p.x, p.y) + 0.35 * (1.0 - absf(d - 2.2) / 0.6))
@@ -520,10 +548,38 @@ var dug := {}  # foxholes by 2 m square (Foxholes keeps it)
 ## Ground height at any point, foxholes included.
 func height_at(x: float, z: float) -> float:
 	var y := base_at(x, z)
+	for dk in decks:
+		if (dk["box"] as Rect2).has_point(Vector2(x, z)):
+			y = maxf(y, _deck_y(dk, x, z, y))
 	if not dug.is_empty():
 		for h in dug.get(Vector2i(floori(x * 0.5), floori(z * 0.5)), []):
 			y += Foxholes.shape(h, x, z)
 	return y
+
+
+## Bridges men and tanks walk on: [{box, pos, dir, half_l, half_w, y}]. The river bed stays below.
+var decks: Array = []
+
+
+func add_deck(pos: Vector2, dir: Vector2, half_l: float, half_w: float, y: float) -> void:
+	var r := half_l + half_w + 5.0
+	decks.append({"box": Rect2(pos - Vector2(r, r), Vector2(r, r) * 2.0), "pos": pos, "dir": dir, "half_l": half_l, "half_w": half_w, "y": y})
+
+
+func _deck_y(dk: Dictionary, x: float, z: float, ground: float) -> float:
+	var rel: Vector2 = Vector2(x, z) - (dk["pos"] as Vector2)
+	var along := absf(rel.dot(dk["dir"]))
+	if absf(rel.dot((dk["dir"] as Vector2).orthogonal())) > float(dk["half_w"]) or along > float(dk["half_l"]) + 3.6:
+		return ground
+	return lerpf(dk["y"], ground, clampf((along - float(dk["half_l"])) / 3.6, 0.0, 1.0))
+
+
+func on_deck(x: float, z: float) -> bool:
+	for dk in decks:
+		var rel: Vector2 = Vector2(x, z) - (dk["pos"] as Vector2)
+		if absf(rel.dot(dk["dir"])) < float(dk["half_l"]) + 3.6 and absf(rel.dot((dk["dir"] as Vector2).orthogonal())) < float(dk["half_w"]):
+			return true
+	return false
 
 
 ## The ground without foxholes (bilinear between the samples of the grid).
@@ -618,6 +674,8 @@ func swamp_depth(x: float, z: float) -> float:
 
 ## Steepest rise to a neighbouring sample: used to block cliffs and slow climbs.
 func slope_at(x: float, z: float) -> float:
+	if not decks.is_empty() and on_deck(x, z):
+		return 0.0
 	var c := height_at(x, z)
 	var s := 0.0
 	for o in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
@@ -1141,7 +1199,7 @@ func _zone_uv(x: float, z: float) -> Vector2:
 	var road_w := 0.0
 	if zone_map == null and absf(z) < 2.2:
 		road_w = 1.0
-	elif zone_map != null and zone_map.zone_at(x, z) == ZoneMap.Zone.ROAD:
+	elif zone_map != null and road_net == null and zone_map.zone_at(x, z) == ZoneMap.Zone.ROAD:
 		road_w = 1.0
 	for r in ROADS:
 		if r.has_point(Vector2(x, z)):
@@ -1157,7 +1215,7 @@ func _zone_uv(x: float, z: float) -> Vector2:
 	if zone_at(x, z) == "swamp":
 		mud_w = clampf(0.45 + swamp_depth(x, z) * 0.55, 0.0, 1.0)
 	elif _in_trench(x, z) or _ravine_dist(x, z) < RAVINE_HALF_W - 2.0:
-		mud_w = 0.7
+		mud_w = 1.0 if _in_trench(x, z) else 0.7
 	elif zone_map != null:
 		var zn := zone_map.zone_at(x, z)
 		if zn == ZoneMap.Zone.VILLAGE_CORE:

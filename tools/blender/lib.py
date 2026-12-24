@@ -386,7 +386,7 @@ def _norm(a):
     return tuple(c / ln for c in a)
 
 
-def export(path):
+def export(path, **kw):
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_apply=True,
-                              export_yup=True, export_image_format="AUTO")
+                              export_yup=True, export_image_format="AUTO", **kw)
     print("EXPORTED", path)
