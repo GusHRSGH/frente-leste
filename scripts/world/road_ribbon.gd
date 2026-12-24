@@ -66,6 +66,7 @@ void fragment() {
 	col = mix(col * 0.88, col, smoothstep(0.10, 0.40, edge_d));
 
 	ALBEDO = clamp(col, vec3(0.05), vec3(0.75));
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);  // up, whichever side of the strip shows
 	NORMAL_MAP = ndirt;
 	NORMAL_MAP_DEPTH = mix(0.85, 1.35, ruts);
 	ROUGHNESS = mix(0.92, 0.74, ruts);
@@ -155,6 +156,7 @@ func build(parent: Node3D, terrain) -> void:
 				st.set_uv(Vector2(u0, vv1)); st.add_vertex(q3)
 		v_off += slen
 
+	st.generate_tangents()  # without them the normal map turned whole roads black
 	var mesh := st.commit()
 	if mesh.get_surface_count() > 0:
 		var mi := MeshInstance3D.new()

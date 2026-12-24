@@ -2,6 +2,16 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Fields and vegetation
+
+- Wheat stands closed and in rows, with ripe, pale and greenish parts, stretches laid down by the wind and ragged borders. It now grows on every map with fields.
+- Soldiers part the wheat where they stand and leave a trail. Tanks flatten a lane. The trails stay and can be seen from far away.
+- Selected soldiers show a faint outline where wheat or bushes hide them.
+- Oak, lime, birch, poplar, willow, pine, spruce, apple trees and bushes have trunks, limbs and crowns of their own. Village orchards use them too and can still be shot down.
+- Weeds and flowers grow beside roads, fences and crops.
+- Meadows vary in height and tone on every summer map, and fields and pasture keep their look when the camera is far away.
+- Fixed roads that turned black on two maps, and four plain houses that always stood in the middle of the 1200 m map and of maps from the generator, even in a river.
+
 ## Battle interface and controls
 
 - The battlefield is clear: a thin strip of unit cards sits at the bottom, and details and orders open only with a selection.

@@ -12,14 +12,14 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "
 N, SS = 512, 3
 
 
-def leaf(d, x, y, a, L, w, g, vein=True):
+def leaf(d, x, y, a, L, w, g, hue=(1.0, 1.0, 0.9)):
     """A pointed leaf from (x, y) in direction a; one half lighter than the other."""
     ca, sa = math.cos(a), math.sin(a)
     prof = [(0, 0), (0.18, 0.72), (0.42, 1.0), (0.7, 0.66), (1, 0)]
     for s, k in ((1, 1.0), (-1, 0.82)):
         pts = [(x + ca * L * t - sa * w * s * h, y + sa * L * t + ca * w * s * h) for t, h in prof]
         c = int(max(0, min(255, g * k)))
-        d.polygon(pts, fill=(c, c, int(c * 0.9), 255))
+        d.polygon(pts, fill=tuple(int(c * h) for h in hue) + (255,))
 
 
 def twig(d, x, y, a, L, w, bend, col=(74, 62, 48, 255)):
@@ -78,6 +78,26 @@ def needles(name, seed):
     finish(im, name)
 
 
+def pine(name, seed):
+    """Pine: round tufts of long needles at the ends of short twigs, scattered, never one big fan."""
+    r = random.Random(seed)
+    S = N * SS
+    im = Image.new("RGBA", (S, S), (150, 150, 135, 0))
+    for layer in range(3):
+        d = ImageDraw.Draw(im)
+        for i in range(15):
+            a, q = r.uniform(0, math.tau), math.sqrt(r.random()) * 0.38 * S
+            x, y = S / 2 + math.cos(a) * q, S / 2 + math.sin(a) * q * 0.85
+            back = r.uniform(0.2, 2.9)
+            d.line([(x, y), (x + math.cos(back) * 150, y + math.sin(back) * 110)], fill=(82, 62, 44, 255), width=11)
+            for k in range(74):
+                na = r.uniform(0, math.tau)
+                ln = SS * r.uniform(20, 38) * (1.0 if math.sin(na) < 0.3 else 0.62)
+                g = int(max(40, min(250, 108 + layer * 36 + r.uniform(-24, 24) - math.sin(na) * 26)))
+                d.line([(x, y), (x + math.cos(na) * ln, y + math.sin(na) * ln)], fill=(g, g, int(g * 0.9), 255), width=6)
+    finish(im, name)
+
+
 def reeds(name, seed, head):
     r = random.Random(seed)
     S = N * SS
@@ -103,7 +123,7 @@ def reeds(name, seed, head):
 
 
 def finish(im, name):
-    if name not in ("card_reeds", "card_grass", "card_wheat"):
+    if name not in ("card_reeds", "card_grass", "card_wheat", "card_hay", "card_weeds_white", "card_weeds_mixed"):
         im = im.crop(im.getchannel("A").getbbox()).resize((N * SS - 24, N * SS - 24), Image.LANCZOS)
         full = Image.new("RGBA", (N * SS, N * SS), (150, 150, 135, 0))
         full.paste(im, (12, 12))
@@ -125,7 +145,7 @@ def finish(im, name):
     Image.fromarray(np.uint8(np.dstack([rgb, al]))).save(os.path.join(OUT, name + ".png"))
 
 
-def grass(name, seed, ears=False):
+def grass(name, seed):
     r = random.Random(seed)
     S = N * SS
     im = Image.new("RGBA", (S, S), (150, 150, 135, 0))
@@ -144,21 +164,109 @@ def grass(name, seed, ears=False):
                 c = int(255 * g * (0.62 + 0.38 * t))
                 d.polygon([(prev[0] - prev[2], prev[1]), (prev[0] + prev[2], prev[1]), (q[0] + q[2], q[1]), (q[0] - q[2], q[1])], fill=(c, c, int(c * 0.88), 255))
             prev = q
-        if ears:
-            for k in range(16):
-                t = 1 - k * 0.011
-                ex, ey = x + bend * t * t, S - L * t
-                c = int(255 * g)
-                for s in (-1, 1):
-                    d.ellipse([ex + s * 9 - 9, ey - 13, ex + s * 9 + 9, ey + 13], fill=(c, int(c * 0.95), int(c * 0.8), 255))
-                    d.line([(ex, ey), (ex + s * 34, ey - 62)], fill=(c, c, int(c * 0.8), 255), width=4)
     finish(im, name)
 
 
-grass("card_wheat", 7, True)
+def wheat(name, seed):
+    """A strip of standing wheat: stalks across the whole width, ears nearly level at the top."""
+    r = random.Random(seed)
+    S = N * SS
+    im = Image.new("RGBA", (S, S), (150, 150, 135, 0))
+    for layer in range(3):
+        d = ImageDraw.Draw(im)
+        for i in range(26):
+            x = (i + r.uniform(0.1, 0.9)) / 26 * S
+            L = S * (r.uniform(0.7, 0.86) + layer * 0.03)
+            bend = r.uniform(-0.08, 0.08) * S
+            g = (0.62 + layer * 0.15) * r.uniform(0.88, 1.08)
+            pts = [(x + bend * (k / 12) ** 2, S - L * k / 12) for k in range(13)]
+            for k, (a, b) in enumerate(zip(pts, pts[1:])):
+                c = int(min(255, 255 * g * (0.55 + 0.35 * k / 12)))
+                d.line([a, b], fill=(c, c, int(c * 0.84), 255), width=13)
+            if i % 2 == 0:  # a dry leaf folded over
+                q, s = pts[r.randrange(4, 9)], r.choice((-1, 1))
+                c = int(200 * g)
+                d.polygon([q, (q[0] + s * 50, q[1] - 70), (q[0] + s * 105, q[1] + 10), (q[0] + s * 48, q[1] - 45)], fill=(c, c, int(c * 0.82), 255))
+            nod = r.uniform(-34, 34)
+            top = pts[-1]
+            for k in range(13):
+                t = k / 12
+                ex, ey = top[0] + nod * t * t, top[1] - 118 * t + abs(nod) * 0.8 * t * t
+                c = int(min(255, 262 * g * r.uniform(0.9, 1.06)))
+                w = 15 * (1 - 0.5 * t)
+                for s in (-1, 1):
+                    d.ellipse([ex + s * w * 0.7 - 11, ey - 15, ex + s * w * 0.7 + 11, ey + 15], fill=(c, int(c * 0.96), int(c * 0.8), 255))
+                    if k % 2:
+                        d.line([(ex, ey), (ex + s * 30 + nod * 0.5, ey - 78)], fill=(c, c, int(c * 0.82), 255), width=5)
+    finish(im, name)
+
+
+def hay(name, seed):
+    """Grass gone to seed: fewer, taller stems with loose feathery heads over a low green base."""
+    r = random.Random(seed)
+    S = N * SS
+    im = Image.new("RGBA", (S, S), (150, 150, 135, 0))
+    d = ImageDraw.Draw(im)
+    for i in range(70):
+        tall = i > 34
+        x = r.uniform(0.1, 0.9) * S
+        L = S * (r.uniform(0.6, 0.93) if tall else r.uniform(0.25, 0.5))
+        bend = r.uniform(-0.2, 0.2) * L + (x - S / 2) * 0.2
+        g = r.uniform(0.75, 1.0)
+        pts = [(x + bend * (k / 12) ** 2, S - L * k / 12) for k in range(13)]
+        for k, (a, b) in enumerate(zip(pts, pts[1:])):
+            c = int(255 * g * (0.55 + 0.4 * k / 12))
+            d.line([a, b], fill=(c, c, int(c * 0.86), 255), width=9 if tall else int(15 - k))
+        if tall:
+            e = pts[-1]
+            for k in range(26):
+                t = r.random()
+                q = (e[0] - bend * 0.12 * t + r.gauss(0, 13), e[1] + 130 * t)
+                c = int(235 * g * r.uniform(0.85, 1.08))
+                d.ellipse([q[0] - 8, q[1] - 14, q[0] + 8, q[1] + 14], fill=(min(255, c), int(c * 0.92), int(c * 0.76), 255))
+    finish(im, name)
+
+
+def weeds(name, seed, flowers):
+    """The unmown strip beside a road or a field, in its own colours. flowers: [colour, how many, size, flat head]."""
+    r = random.Random(seed)
+    S = N * SS
+    im = Image.new("RGBA", (S, S), (86, 96, 48, 0))
+    d = ImageDraw.Draw(im)
+    for i in range(120):
+        x = r.uniform(0.06, 0.94) * S
+        L = S * r.uniform(0.25, 0.8) * (1 - 0.3 * abs(x / S - 0.5) * 2)
+        bend = r.uniform(-0.25, 0.25) * L
+        dry = r.random() < 0.3
+        base = (150, 134, 78) if dry else (84 + r.randrange(30), 104 + r.randrange(26), 46)
+        pts = [(x + bend * (k / 10) ** 2, S - L * k / 10) for k in range(11)]
+        for k, (a, b) in enumerate(zip(pts, pts[1:])):
+            c = tuple(int(v * (0.5 + 0.6 * k / 10)) for v in base) + (255,)
+            d.line([a, b], fill=c, width=int(19 - 1.4 * k))
+        if i % 4 == 0:
+            for k in range(3, 9):
+                leaf(d, pts[k][0], pts[k][1], r.uniform(-2.8, -0.3), 95, 24, r.uniform(84, 118), (0.78, 1.0, 0.42))
+    for col, count, size, flat in flowers:
+        for i in range(count):
+            x = r.uniform(0.12, 0.88) * S
+            y = S * r.uniform(0.06, 0.42)
+            d.line([(x + r.uniform(-60, 60), S * 0.9), (x, y)], fill=(78, 94, 44, 255), width=8)
+            for k in range(26 if flat else 7):
+                q = (x + r.gauss(0, size * (1.0 if flat else 0.4)), y + r.gauss(0, size * (0.2 if flat else 0.35)))
+                w = size * (0.17 if flat else 0.5)
+                j = r.uniform(0.82, 1.05)
+                d.ellipse([q[0] - w, q[1] - w, q[0] + w, q[1] + w], fill=tuple(min(255, int(v * j)) for v in col) + (255,))
+    finish(im, name)
+
+
+wheat("card_wheat", 7)
+hay("card_hay", 8)
+weeds("card_weeds_white", 9, [((226, 226, 206), 7, 62, True)])
+weeds("card_weeds_mixed", 10, [((176, 40, 26), 4, 40, False), ((74, 92, 168), 6, 28, False), ((206, 172, 52), 5, 34, True)])
 grass("card_grass", 6)
 card("card_broadleaf", 1, 27, 9, 9, 60)
 card("card_birch", 2, 17, 7, 8, 62)
 card("card_willow", 3, 40, 4, 9, 60, droop=0.9)
 needles("card_needles", 4)
+pine("card_pine", 11)
 reeds("card_reeds", 5, True)

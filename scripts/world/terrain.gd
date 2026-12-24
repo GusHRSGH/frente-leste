@@ -32,6 +32,7 @@ var WOODS: Array = []
 var FLATS: Array = []
 ## Sunflowers (taller than a man), orchards and side lanes, on the generated maps.
 var TALL: Array = []
+var crops: CropMap = null  # where the wheat stands and what has been trodden down
 var ORCHARDS: Array = []
 var ROADS: Array = []
 ## Forest maps: woods everywhere except clearings (circles [centre, r]), meadows (rects),
@@ -93,6 +94,7 @@ varying vec3 wpos;
 uniform sampler2D pit_map : filter_nearest, repeat_disable;  // foxholes: the middle of the one in each half metre, see Foxholes
 uniform bool has_pits = false;
 varying vec3 wnorm;
+uniform bool has_fields = false;
 
 float h21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -116,6 +118,7 @@ float fbm3(vec2 p) {
 	v += 0.17 * vnoise(p * 4.19 + vec2(27.8, 19.3));
 	return v;
 }
+//CROPS//
 vec3 triplanar_rock(sampler2D t, vec3 p, vec3 n, float sc, float sharp) {
 	vec3 w = pow(max(abs(n), vec3(0.0001)), vec3(sharp));
 	w /= max(w.x + w.y + w.z, 0.0001);
@@ -151,16 +154,22 @@ void fragment() {
 	float dry_k = smoothstep(0.28, 0.78, macro_n + elev_dry);
 
 	// Blend lush European meadow grass with sunlit autumn golden grass
+	float cam_dist = length(CAMERA_POSITION_WORLD - wpos);
+	float far_k = smoothstep(45.0, 105.0, cam_dist);
 	vec3 g_lush = mix(texture(tex_grass, uv1).rgb, texture(tex_grass, uv2).rgb, 0.42);
 	vec3 ng_lush = mix(texture(nor_grass, uv1).rgb, texture(nor_grass, uv2).rgb, 0.42);
 	vec3 g_dry = mix(texture(tex_grass_dry, uv1 * 1.05).rgb, texture(tex_grass_dry, uv2 * 1.02).rgb, 0.42);
 	vec3 ng_dry = mix(texture(nor_grass_dry, uv1 * 1.05).rgb, texture(nor_grass_dry, uv2 * 1.02).rgb, 0.42);
+	// From far away the repeats of the photographs show as squares: use their average instead.
+	g_lush = mix(g_lush, textureLod(tex_grass, uv1, 8.0).rgb, far_k * 0.85);
+	g_dry = mix(g_dry, textureLod(tex_grass_dry, uv1, 8.0).rgb, far_k * 0.85);
 	vec3 g = mix(g_lush, g_dry, dry_k * 0.65);
 	vec3 ng = mix(ng_lush, ng_dry, dry_k * 0.65);
 
 	vec3 r_base = mix(texture(tex_road, wpos.xz * 0.28).rgb, texture(tex_road, uv2 * 1.65).rgb, 0.36);
 	vec3 nr = mix(texture(nor_road, wpos.xz * 0.28).rgb, texture(nor_road, uv2 * 1.65).rgb, 0.36);
 	vec3 m = mix(texture(tex_mud, uv1 * 1.22).rgb, texture(tex_mud, uv2 * 1.52).rgb, 0.44);
+	m = mix(m, textureLod(tex_mud, uv1, 8.0).rgb, far_k * 0.7);
 	vec3 nm = mix(texture(nor_mud, uv1 * 1.22).rgb, texture(nor_mud, uv2 * 1.52).rgb, 0.44);
 	vec3 b = texture(tex_rubble, uv1 * 1.4).rgb;
 
@@ -184,7 +193,6 @@ void fragment() {
 	vec3 macro_tint = mix(lush_tint, dry_tint, dry_k);
 
 	// 3. Velvety high-frequency grass blade grain + subtle directional wind/plow streaks
-	float cam_dist = length(CAMERA_POSITION_WORLD - wpos);
 	float micro_lod = 1.0 - smoothstep(85.0, 340.0, cam_dist);
 	float grain_hi = vnoise(wpos.xz * 4.4) - 0.5;
 	float grain_lo = vnoise(wpos.xz * 1.85 + vec2(0.0, wpos.x * 0.35)) - 0.5;
@@ -200,6 +208,33 @@ void fragment() {
 	// Summer dust: the textures and the tints together came out far too yellow and lime.
 	float lum = dot(col, vec3(0.299, 0.587, 0.114));
 	col = mix(vec3(lum), col, mix(0.7, 0.62, clamp(UV.y * 1.5, 0.0, 1.0))) * mix(vec3(0.9, 0.97, 0.88), vec3(0.95, 0.93, 0.9), clamp(road_mask + UV.y, 0.0, 1.0));
+
+	// Open country is not one lawn: grazed, lush and hay-yellow parts, and tufts that still show from far away.
+	float open_k = (1.0 - road_mask) * (1.0 - clamp(UV.y * 1.6, 0.0, 1.0));
+	float patch_a = fbm3(wpos.xz * 0.055);
+	float patch_b = fbm3(wpos.xz * 0.021 + vec2(8.3, 2.9));
+	col *= mix(vec3(1.0), mix(vec3(0.74, 0.84, 0.66), vec3(1.24, 1.13, 0.86), smoothstep(0.3, 0.7, patch_b)), open_k * 0.75);
+	col *= mix(1.0, 0.88 + 0.24 * smoothstep(0.3, 0.7, fbm3(rot37 * wpos.xz * 0.31) * 0.5 + fbm3(wpos.xz * 0.9 + 4.0) * 0.2 + patch_a * 0.3), open_k * far_k);
+
+	float trail = trod(wpos.xz);
+	if (has_fields) {
+		vec4 f = crop_at(wpos.xz);
+		float k = crop_edge(wpos.xz, f.r) * step(0.02, f.r);
+		if (k > 0.01) {
+			vec3 crop = crop_tint(wpos.xz, f.b);
+			float a = f.g * 3.14159265;
+			float across = dot(wpos.xz, vec2(-sin(a), cos(a)));
+			float rows = 0.5 + 0.5 * sin(across * 12.566);
+			// Up close this is the soil under the stalks; from far away it stands in for the crop itself.
+			vec3 near_c = mix(vec3(0.15, 0.115, 0.07), crop * 0.55, 0.35 + rows * 0.4) * (0.8 + 0.4 * vnoise(wpos.xz * 5.0));
+			float swell = vnoise(vec2(across * 0.9, dot(wpos.xz, vec2(cos(a), sin(a))) * 0.09));
+			vec3 far_c = crop * (0.7 + 0.22 * swell + 0.12 * vnoise(wpos.xz * 1.7)) * mix(1.0, 0.86, crop_lodged(wpos.xz, f.b)) * vec3(1.0, 0.94, 0.76);
+			vec3 c = mix(near_c, far_c, far_k);
+			c = mix(c, crop * vec3(1.0, 0.94, 0.78) * mix(0.72 + 0.4 * vnoise(wpos.xz * vec2(9.0, 3.0)), 0.62, far_k), trail * 0.85);
+			col = mix(col, c, k);
+		}
+	}
+	col *= 1.0 - trail * 0.12 * open_k;
 
 	// 4. Intelligent 3-Layer Relief Shader: Biome -> Eroded Slope Dirt -> Triplanar Stratified Rock
 	float slope = 1.0 - clamp(n.y, 0.0, 1.0);
@@ -1266,7 +1301,7 @@ func _make_material() -> Material:
 		"tex_rubble": NAMA_DIR + "rock_face_albedo.jpg" if ResourceLoader.exists(NAMA_DIR + "rock_face_albedo.jpg") else TEX_DIR + "rubble_01.jpg",
 	}
 	var sh := Shader.new()
-	sh.code = TERRAIN_SHADER
+	sh.code = TERRAIN_SHADER.replace("//CROPS//", CropMap.GLSL)
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
 	for k in paths:

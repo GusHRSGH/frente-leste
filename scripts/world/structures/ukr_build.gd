@@ -945,35 +945,15 @@ func trees(e: Dictionary) -> void:
 func _tree(b: Building, x: float, z: float, kind: String) -> void:
 	var gy := _gy(x, z)
 	var p := Vector3(x, gy, z)
-	var th := 1.6 if kind != "poplar" else 3.0
 	var i := b.add_piece(Vector3(x, gy + 1.0, z), Vector3(0.35, 2.0, 0.35), "trunk", {"nav": "block", "soft": true, "col": WOOD_DARK, "rubble": "bits"})
-	var s := rng.randi()
-	var lean := Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))
-	match kind:
-		"poplar":
-			var col := Color(0.2, 0.28, 0.13).lerp(Color(0.26, 0.31, 0.16), rng.randf())
-			var hh := rng.randf_range(10.0, 14.0)
-			b.add_op(func(g): g.cyl(p, 0.22, hh * 0.6, Color(0.35, 0.33, 0.3), 5, 0.12), i, 1)
-			b.add_op(func(g): g.blob(p + Vector3(0, hh * 0.58, 0), 1.2, col, s, hh * 0.32, 5, 7), i, 1)
-		_:
-			var col2 := Color(0.17, 0.27, 0.1).lerp(Color(0.25, 0.3, 0.12), rng.randf())
-			var r := rng.randf_range(1.4, 2.0) if kind == "cherry" else rng.randf_range(1.8, 2.4)
-			var bark := Color(0.3, 0.24, 0.19)
-			var fork := p + Vector3(0, th * 0.8, 0)
-			b.add_op(func(g): g.cyl(p, 0.14, th, bark, 5, 0.09), i, 0)
-			b.add_op(func(g): g.log_between(fork, fork + lean * 4.0 + Vector3(0, 0.9, 0), 0.06, bark, 4), i, 0)
-			b.add_op(func(g): g.blob(p + Vector3(0, th + r * 0.7, 0) + lean, r, col2, s, 0.8), i, 1)
-			if kind == "cherry":
-				b.add_op(_draw_cherries.bind(p + Vector3(0, th + r * 0.7, 0) + lean, r, s), i, 0)
-
-
-static func _draw_cherries(g: Geo, centre: Vector3, r: float, seed_v: int) -> void:
-	var rr := RandomNumberGenerator.new()
-	rr.seed = seed_v
-	for k in range(9):
-		var a := rr.randf() * TAU
-		var q := centre + Vector3(cos(a) * r * 0.95, rr.randf_range(-0.5, 0.4) * r, sin(a) * r * 0.95)
-		g.box_at(q, Vector3(0.12, 0.12, 0.12), Color(0.55, 0.08, 0.1))
+	var sp := "poplar" if kind == "poplar" else "apple"
+	var tree := OrganicTrees.single(sp, OrganicTrees.green(sp, rng))
+	var k := rng.randf_range(0.95, 1.2) if kind == "poplar" else (rng.randf_range(1.0, 1.25) if kind == "cherry" else rng.randf_range(1.15, 1.45))
+	b.add_child(tree)
+	tree.position = p - b.position
+	tree.basis = Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(k, k * rng.randf_range(0.92, 1.1), k))
+	b.plants.append([tree, i])
+	b.dirty = true
 
 
 # ---------------------------------------------------------------- field works

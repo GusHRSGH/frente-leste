@@ -207,6 +207,7 @@ var _wound_region := "torso"
 var _env_timer := 0.0
 var _dead_shown := false
 var ring: MeshInstance3D
+var _outlined := false
 var ring_mat: StandardMaterial3D
 var status_label: Label3D
 
@@ -3090,6 +3091,9 @@ func _update_visuals() -> void:
 		return
 	_update_status_label()
 	var urgent := state in [State.SURRENDERED, State.DOWN, State.PANIC, State.RETREATING] or is_pinned()
+	if selected != _outlined:
+		_outlined = selected
+		model.set_outline(selected)
 	ring.visible = selected or urgent or (team == battle.player_team and suppression > 30.0)
 	var color := Color(0.92, 0.48, 0.24, 0.88)
 	if state == State.SURRENDERED:

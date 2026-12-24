@@ -60,17 +60,18 @@ func build(parent: Node3D, terrain, weather_preset: int, fx, structures = null) 
 	parent.add_child(root)
 	var windy := weather_preset == 3
 	var wet := weather_preset == 3
-	if terrain.zone_map != null and ResourceLoader.exists("res://assets/textures/foliage/card_grass.png"):
+	var biome := str(terrain.blueprint.params.get("biome", "")) if terrain.blueprint != null else ""
+	if not biome in ["WINTER", "DESERT"] and terrain.crops != null:
 		var gf := GrassField.new()
 		root.add_child(gf)
 		gf.build(terrain, clampi(int(Settings.video.get("quality", 1)), 0, 2), windy)
-		if not terrain.FIELDS.is_empty():
+		if terrain.crops.has_fields:
 			var wf := GrassField.new()
 			root.add_child(wf)
 			wf.build(terrain, clampi(int(Settings.video.get("quality", 1)), 0, 2), windy, true)
 	else:
 		_grass(root, terrain, windy, wet, weather_preset)
-	_flowers(root, terrain, weather_preset)
+	_verges(root, terrain)
 	_stones(root, terrain)
 	_shrubs(root, terrain, windy, wet)
 	_pbr_flora(root, terrain)
@@ -305,9 +306,68 @@ func _multimesh_chunked(root: Node3D, mesh: Mesh, mat: Material, xforms: Array, 
 		_multimesh(root, mesh, mat, rec["xfs"], rec["cols"], shadows, vis_end)
 
 
-func _flowers(_root: Node3D, _terrain, _preset: int) -> void:
-	# Removed stray yellow/purple/lilac BoxMesh placeholder cubes from open fields.
-	return
+## The strip nobody mows: tall weeds and flowers beside the roads, along the fences and round the crops.
+func _verges(root: Node3D, terrain) -> void:
+	if terrain.blueprint != null or terrain.FOREST:
+		return
+	var lines: Array = []  # from, to, distance to each side
+	if terrain.road_net != null:
+		for sg in terrain.road_net.segments:
+			lines.append([sg["a"], sg["b"], float(sg["w"]) * 0.5 + 0.9])
+	for pc in terrain.layout.get("parcels", []):
+		for f in pc.get("fences", []):
+			lines.append([f[0], f[1], 0.8])
+	if not terrain.layout.has("parcels") and not terrain.layout.get("flat_sandbox", false):
+		for r: Rect2 in terrain.FIELDS:
+			var q := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
+			for i in range(4):
+				lines.append([q[i], q[(i + 1) % 4], 0.6])
+	var noise := FastNoiseLite.new()
+	noise.seed = 77
+	noise.frequency = 0.06
+	var quality := clampi(int(Settings.video.get("quality", 1)), 0, 2)
+	var step: float = [2.2, 1.5, 1.15][quality]
+	var hyd = terrain.layout.get("hydrology", null)
+	var xf := [[], []]
+	var cols := [[], []]
+	for l in lines:
+		var a: Vector2 = l[0]
+		var b: Vector2 = l[1]
+		var side := (b - a).normalized().orthogonal()
+		var n := int(a.distance_to(b) / step)
+		for i in range(n):
+			for sd: float in [-1.0, 1.0]:
+				var p: Vector2 = a.lerp(b, (i + _rng.randf()) / n) + side * sd * (float(l[2]) + absf(_rng.randfn(0.0, 0.7)))
+				var v := noise.get_noise_2d(p.x, p.y)
+				if v < -0.12 or absf(p.x) > H - 2.0 or absf(p.y) > H - 2.0:
+					continue  # in drifts, not a hedge of flowers
+				if (terrain.road_net != null and terrain.road_net.road_weight(p.x, p.y) > 0.12) or (_excl != null and _excl.is_blocked(p.x, p.y)):
+					continue
+				if terrain.on_deck(p.x, p.y) or (hyd != null and hyd.is_water(p, 0.5)):
+					continue
+				var k := 0 if noise.get_noise_2d(p.x * 0.7 + 90.0, p.y * 0.7) > 0.0 else 1
+				var s := _rng.randf_range(0.65, 1.1) * (0.85 + maxf(v, 0.0) * 0.8)
+				xf[k].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, terrain.height_at(p.x, p.y) - 0.04, p.y)))
+				cols[k].append(Color(1, 1, 1) * _rng.randf_range(0.82, 1.12))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in range(3):
+		var d := Vector3(cos(k * PI / 3.0), 0, sin(k * PI / 3.0)) * 0.52
+		var out := Vector3(-d.z, 0, d.x).normalized() * (0.22 if k != 1 else -0.2)
+		for v in [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1], [1, 1], [1, 0], [-1, 0], [-1, 1], [1, 1], [-1, 0]]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(v[0] * 0.5 + 0.5, 1.0 - v[1]))
+			st.add_vertex(d * v[0] + out * v[1] + Vector3(0, 0.86 * v[1], 0))
+	var mesh := st.commit()
+	for k in range(2):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load("res://assets/textures/foliage/card_weeds_%s.png" % ["white", "mixed"][k])
+		m.vertex_color_use_as_albedo = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.35
+		m.roughness = 0.95
+		m.metallic_specular = 0.1
+		_multimesh_chunked(root, mesh, m, xf[k], cols[k], false, 130.0, 64.0)
 
 
 func _stones(root: Node3D, terrain) -> void:

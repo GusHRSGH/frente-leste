@@ -45,6 +45,9 @@ func build(parent: Node3D, nav_grid, ground) -> void:
 		return
 	if bool(terrain.layout.get("flat_sandbox", false)):
 		return  # the empty field really is empty: the player builds it
+	if terrain.layout.has("parcels") or terrain.blueprint != null:
+		_outskirts()  # drawn maps have villages of their own: these four houses would land on top of them
+		return
 	# Coherent rural village houses (bright weathered plaster, terracotta/slate roofs, chimneys,
 	# wooden door/window trim & fenced yards — ZERO orphan walls, stray brick cubes or dark poles!)
 	_house(-12, -10, 9, 7, "south", ["west", "east", "north"], 3.0, Color(0.84, 0.80, 0.72), true)
@@ -226,26 +229,8 @@ func _outskirts() -> void:
 			add_box(Vector3(f.x - sx * 3.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
 			add_box(Vector3(f.x - sx * 2.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
 	_plant_trees()
-	# Wheat: dense, compact golden PNG billboards + straw ground underlay (zero bare gaps, zero black bases)
-	var wheat_asset := VegetationAssetLoader.get_wheat_asset(false, false)
-	var excl := VegetationAssetLoader.ExclusionMask.new()
-	excl.build_from_world(terrain, null, 0.75)
-	var xforms: Array[Transform3D] = []
-	# The generated maps draw their wheat with GrassField.
+	# The wheat itself is drawn by GrassField.
 	for r in ([] if terrain.zone_map != null else terrain.FIELDS):
-		var x1: float = r.position.x
-		while x1 < r.end.x:
-			var z1: float = r.position.y
-			while z1 < r.end.y:
-				var x := x1 + _rng.randf_range(-0.26, 0.26)
-				var z := z1 + _rng.randf_range(-0.26, 0.26)
-				if terrain.zone_at(x, z) == "field" and not _near_any_flat(x, z) and not excl.is_blocked(x, z):
-					var hh := _rng.randf_range(0.85, 1.15)
-					var ww := _rng.randf_range(0.92, 1.18)
-					var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(ww, hh, ww))
-					xforms.append(Transform3D(b, Vector3(x, terrain.height_at(x, z) - 0.02, z)))
-				z1 += 0.62
-			x1 += 0.62
 		if not terrain.layout.has("parcels"):  # generated maps get theirs from SetDresser
 			# A few haystacks: real (if soft) cover in open fields.
 			for i in range(4):
@@ -254,34 +239,6 @@ func _outskirts() -> void:
 				if terrain.zone_at(hx, hz) == "field":
 					_at(hx, hz)
 					add_box(Vector3(hx, 0.9, hz), Vector3(2.0, 1.8, 2.0), Color(0.5, 0.42, 0.2))
-	# Spatially chunked wheat MultiMesh (64m cells) for true frustum culling & zero shadow cost
-	var chunk_sz := 64.0
-	var chunks: Dictionary = {}
-	for i in range(xforms.size()):
-		var xf: Transform3D = xforms[i]
-		var cx := int(floorf(xf.origin.x / chunk_sz))
-		var cz := int(floorf(xf.origin.z / chunk_sz))
-		var key := "%d_%d" % [cx, cz]
-		if not chunks.has(key):
-			chunks[key] = []
-		(chunks[key] as Array).append(xf)
-	for key in chunks.keys():
-		var list: Array = chunks[key]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = wheat_asset["mesh"]
-		mm.instance_count = list.size()
-		for i in range(list.size()):
-			mm.set_instance_transform(i, list[i])
-			mm.set_instance_color(i, Color(0.78, 0.78, 0.66).lerp(Color(0.92, 0.9, 0.74), _rng.randf()))
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		if wheat_asset["material"] != null:
-			mmi.material_override = wheat_asset["material"]
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.visibility_range_end = 210.0
-		root.add_child(mmi)
 	# Removed orphan un-wired dark poles and generic wreck boxes from open fields
 	base_y = 0.0
 

@@ -20,6 +20,7 @@ uniform float wind_strength = 0.11;
 uniform float wind_speed = 1.15;
 uniform float sss_strength = 0.28;
 
+instance uniform vec3 own_tint : source_color = vec3(0.45, 0.42, 0.18);  // for a tree that stands alone
 varying vec3 v_tint;
 varying float v_ao;
 
@@ -27,7 +28,7 @@ void vertex() {
 	// Per-instance canopy tint comes from MultiMesh COLOR; vertex color holds baked canopy AO (0.45..1.1)
 	v_tint = INSTANCE_CUSTOM.rgb;
 	if (length(v_tint) < 0.05) {
-		v_tint = vec3(0.45, 0.42, 0.18);
+		v_tint = own_tint;
 	}
 	v_ao = COLOR.r;
 
@@ -41,7 +42,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 tex = texture(leaf_tex, UV);
+	vec4 tex = texture(leaf_tex, UV, -1.6);  // sharper than usual: blurred leaves close up into solid plates
 	ALPHA = tex.a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_scissor;
 	if (!FRONT_FACING) {
@@ -62,7 +63,7 @@ static var _cached_meshes: Dictionary = {}
 static var _cached_cards: Dictionary = {}
 
 ## Which leaf card each species wears (assets/textures/foliage/card_*.png, from tools/foliage_cards.py).
-const CARD_OF := {"broadleaf_wide": "broadleaf", "broadleaf_slim": "broadleaf", "conifer": "needles", "pine": "needles",
+const CARD_OF := {"broadleaf_wide": "broadleaf", "broadleaf_slim": "broadleaf", "conifer": "needles", "pine": "pine",
 	"birch": "birch", "poplar": "birch", "willow": "willow", "apple": "broadleaf", "bush": "birch"}
 ## Summer 1941: greens by species, some already dry.
 const GREENS := {
@@ -101,6 +102,36 @@ static func populate(parent: Node3D, placements: Array, _biome: String) -> void:
 	_populate_chunked_proxies(holder, placements, chunk_sz, 0.0, q_tier)
 
 
+static var _solo_trunk: StandardMaterial3D
+static var _solo_leaves := {}
+
+
+## One tree as a node of its own, for those that can be shot down (orchards and yards of the villages).
+static func single(sp: String, col: Color, variant := 0) -> Node3D:
+	_ensure_assets()
+	if _solo_trunk == null:
+		_solo_trunk = StandardMaterial3D.new()
+		_solo_trunk.vertex_color_use_as_albedo = true
+		_solo_trunk.vertex_color_is_srgb = true
+		_solo_trunk.roughness = 0.94
+	var pack: Dictionary = _cached_meshes.get(sp, _cached_meshes.get(sp + str(variant % 2), {}))
+	var card: String = CARD_OF.get(sp, "broadleaf")
+	if not _solo_leaves.has(card):
+		_solo_leaves[card] = _make_leaf_material(_cached_cards[card])
+	var n := Node3D.new()
+	var t := MeshInstance3D.new()
+	t.mesh = pack["trunk"]
+	t.material_override = _solo_trunk
+	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(t)
+	var l := MeshInstance3D.new()
+	l.mesh = pack["leaves"]
+	l.material_override = _solo_leaves[card]
+	l.set_instance_shader_parameter("own_tint", Vector3(col.r, col.g, col.b))
+	n.add_child(l)
+	return n
+
+
 static func _populate_chunked_proxies(holder: Node3D, placements: Array, chunk_sz: float, vis_begin: float, q_tier: int) -> void:
 	var trunk_mat := StandardMaterial3D.new()
 	trunk_mat.vertex_color_use_as_albedo = true
@@ -113,9 +144,11 @@ static func _populate_chunked_proxies(holder: Node3D, placements: Array, chunk_s
 	var chunks: Dictionary = {}
 	for pl in placements:
 		var sp: String = str(pl["species"])
-		if not _cached_meshes.has(sp):
-			continue
 		var xf: Transform3D = pl["xf"]
+		if not _cached_meshes.has(sp):  # two shapes of the common ones
+			sp += str(int(absf(xf.origin.x * 7.3 + xf.origin.z * 3.1)) % 2)
+			if not _cached_meshes.has(sp):
+				continue
 		var cx := int(floorf(xf.origin.x / chunk_sz))
 		var cz := int(floorf(xf.origin.z / chunk_sz))
 		var key := "%d_%d_%s" % [cx, cz, sp]
@@ -163,7 +196,7 @@ static func _populate_chunked_proxies(holder: Node3D, placements: Array, chunk_s
 				l_mm.set_instance_custom_data(i, col)
 			var l_mi := MultiMeshInstance3D.new()
 			l_mi.multimesh = l_mm
-			l_mi.material_override = mats[CARD_OF.get(sp, "broadleaf")]
+			l_mi.material_override = mats[CARD_OF.get(sp.trim_suffix("0").trim_suffix("1"), "broadleaf")]
 			l_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if vis_begin > 0.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			if vis_begin > 0.0:
 				l_mi.visibility_range_begin = vis_begin
@@ -173,7 +206,7 @@ static func _populate_chunked_proxies(holder: Node3D, placements: Array, chunk_s
 			if vis_begin > 0.0 and q_tier >= 1:
 				var s_mi := MultiMeshInstance3D.new()
 				s_mi.multimesh = l_mm
-				s_mi.material_override = mats[CARD_OF.get(sp, "broadleaf")]
+				s_mi.material_override = mats[CARD_OF.get(sp.trim_suffix("0").trim_suffix("1"), "broadleaf")]
 				s_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 				s_mi.visibility_range_end = 210.0
 				holder.add_child(s_mi)
@@ -207,27 +240,30 @@ static func _ensure_assets() -> void:
 			_cached_pine_tex = _build_pine_bough_texture()
 
 	if _cached_cards.is_empty():
-		for t in ["broadleaf", "birch", "willow", "needles"]:
+		for t in ["broadleaf", "birch", "willow", "needles", "pine"]:
 			var tp := "res://assets/textures/foliage/card_%s.png" % t
-			_cached_cards[t] = load(tp) if ResourceLoader.exists(tp) else (_cached_pine_tex if t == "needles" else _cached_leaf_tex)
+			_cached_cards[t] = load(tp) if ResourceLoader.exists(tp) else (_cached_pine_tex if t in ["needles", "pine"] else _cached_leaf_tex)
 
 	if _cached_meshes.is_empty():
-		_cached_meshes["birch"] = _build_crown({"seed": 11, "h": 5.4, "r": 0.1, "bark": [Color(0.5, 0.49, 0.45), Color(0.62, 0.6, 0.56)], "limbs": 5, "reach": 0.9,
-			"c": 3.75, "rx": 1.15, "ry": 2.05, "cards": 40, "size": 1.15, "bands": true})
-		_cached_meshes["poplar"] = _build_crown({"seed": 12, "h": 7.6, "r": 0.15, "bark": [Color(0.2, 0.18, 0.14), Color(0.3, 0.27, 0.22)], "limbs": 4, "reach": 0.4,
-			"c": 4.5, "rx": 0.72, "ry": 3.5, "cards": 46, "size": 1.1})
-		_cached_meshes["willow"] = _build_crown({"seed": 13, "h": 3.0, "r": 0.26, "bark": [Color(0.17, 0.14, 0.1), Color(0.27, 0.23, 0.17)], "limbs": 6, "reach": 1.5,
-			"c": 2.85, "rx": 2.2, "ry": 1.45, "cards": 50, "size": 1.6, "droop": 0.7})
-		_cached_meshes["pine"] = _build_crown({"seed": 14, "h": 6.9, "r": 0.17, "bark": [Color(0.2, 0.14, 0.1), Color(0.45, 0.26, 0.14)], "limbs": 6, "reach": 1.2,
-			"c": 6.1, "rx": 1.5, "ry": 1.15, "cards": 34, "size": 1.35, "flat": true})
-		_cached_meshes["apple"] = _build_crown({"seed": 15, "h": 1.35, "r": 0.12, "bark": [Color(0.2, 0.16, 0.12), Color(0.3, 0.25, 0.2)], "limbs": 4, "reach": 0.8,
-			"c": 1.85, "rx": 1.25, "ry": 0.95, "cards": 26, "size": 1.0})
-		_cached_meshes["bush"] = _build_crown({"seed": 16, "h": 0.5, "r": 0.04, "bark": [Color(0.2, 0.16, 0.12), Color(0.28, 0.22, 0.17)], "limbs": 4, "reach": 0.5,
-			"c": 0.55, "rx": 0.95, "ry": 0.65, "cards": 16, "size": 0.95})
+		for v in range(2):
+			_cached_meshes["birch%d" % v] = _grow({"seed": 11 + v * 50, "h": 7.4, "r": 0.13, "bark": [Color(0.55, 0.54, 0.5), Color(0.72, 0.71, 0.67)], "bands": true, "bend": 0.5,
+				"from": 0.3, "limbs": 9, "reach": 1.25, "taper": 0.75, "rise": 0.75, "lobe": 0.78, "squash": 1.25, "cards": 6, "size": 1.05, "droop": 0.35})
+			_cached_meshes["broadleaf_wide%d" % v] = _grow({"seed": 21 + v * 50, "h": 4.6, "r": 0.3, "bark": [Color(0.17, 0.14, 0.11), Color(0.29, 0.24, 0.19)], "bend": 0.45,
+				"from": 0.42, "limbs": 8, "reach": 2.3, "taper": 0.45, "rise": 0.5, "lobe": 1.2, "squash": 0.85, "cards": 8, "size": 1.45})
+			_cached_meshes["broadleaf_slim%d" % v] = _grow({"seed": 31 + v * 50, "h": 5.6, "r": 0.21, "bark": [Color(0.2, 0.17, 0.14), Color(0.31, 0.27, 0.22)], "bend": 0.25,
+				"from": 0.26, "limbs": 9, "reach": 1.5, "taper": 0.7, "rise": 0.55, "lobe": 0.98, "squash": 1.05, "cards": 7, "size": 1.25})
+			_cached_meshes["pine%d" % v] = _grow({"seed": 41 + v * 50, "h": 8.2, "r": 0.2, "bark": [Color(0.21, 0.15, 0.11), Color(0.5, 0.28, 0.15)], "bend": 0.55,
+				"from": 0.44, "limbs": 10, "reach": 1.75, "taper": 0.6, "rise": 0.28, "lobe": 0.9, "squash": 0.6, "cards": 7, "size": 1.35, "stubs": 5})
+			_cached_meshes["bush%d" % v] = _grow({"seed": 61 + v * 50, "h": 0.7, "r": 0.045, "bark": [Color(0.2, 0.16, 0.12), Color(0.28, 0.22, 0.17)], "bend": 0.2,
+				"from": 0.05, "limbs": 5, "reach": 0.7, "taper": 0.3, "rise": 0.45, "lobe": 0.62, "squash": 0.95, "cards": 5, "size": 1.0})
+			_cached_meshes["conifer%d" % v] = _grow_spruce(71 + v * 50)
+		_cached_meshes["poplar"] = _grow({"seed": 12, "h": 9.4, "r": 0.19, "bark": [Color(0.2, 0.18, 0.14), Color(0.3, 0.27, 0.22)], "bend": 0.15,
+			"from": 0.06, "limbs": 13, "reach": 0.42, "taper": 0.75, "rise": 1.1, "lobe": 0.95, "squash": 1.4, "cards": 7, "size": 1.35})
+		_cached_meshes["willow"] = _grow({"seed": 13, "h": 3.3, "r": 0.3, "bark": [Color(0.17, 0.14, 0.1), Color(0.27, 0.23, 0.17)], "bend": 0.5,
+			"from": 0.55, "limbs": 8, "reach": 1.95, "taper": 0.3, "rise": 0.55, "lobe": 1.0, "squash": 1.0, "cards": 8, "size": 1.6, "droop": 0.9})
+		_cached_meshes["apple"] = _grow({"seed": 15, "h": 1.9, "r": 0.13, "bark": [Color(0.2, 0.16, 0.12), Color(0.3, 0.25, 0.2)], "bend": 0.4,
+			"from": 0.45, "limbs": 6, "reach": 1.05, "taper": 0.4, "rise": 0.5, "lobe": 0.68, "squash": 0.85, "cards": 6, "size": 0.95})
 		_cached_meshes["dead"] = _build_dead()
-		_cached_meshes["broadleaf_wide"] = _build_broadleaf_tree(true)
-		_cached_meshes["broadleaf_slim"] = _build_broadleaf_tree(false)
-		_cached_meshes["conifer"] = _build_conifer_tree()
 		_cached_meshes["bare_autumn"] = _build_bare_tree()
 
 
@@ -334,105 +370,90 @@ static func _draw_leaf(img: Image, c: Vector2, ang: float, rx: float, ry: float,
 
 # ---------------------------------------------------------------- 4 Archetype Mesh Builders
 
-## Builds broadleaf_wide (oak/maple) or broadleaf_slim (hedgerow tree) with spherical canopy normals & AO.
-static func _build_broadleaf_tree(wide: bool) -> Dictionary:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7711 if wide else 7722
-	var t_st := SurfaceTool.new()
-	t_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	var trunk_h := 3.6 if wide else 3.2
-	var trunk_r := 0.22 if wide else 0.15
-	_add_branch_seg(t_st, Vector3(0, -0.25, 0), Vector3(0.08, trunk_h, 0.05), trunk_r, trunk_r * 0.45, Color(0.18, 0.14, 0.10), Color(0.30, 0.24, 0.18))
-	# 3 primary forked limbs
-	for bi in range(3):
-		var ba := float(bi) * TAU / 3.0 + rng.randf_range(-0.3, 0.3)
-		var spread := (1.25 if wide else 0.72)
-		var start_p := Vector3(0.05, trunk_h * 0.68, 0.03)
-		var end_p := start_p + Vector3(cos(ba) * spread, 1.45, sin(ba) * spread)
-		_add_branch_seg(t_st, start_p, end_p, trunk_r * 0.48, trunk_r * 0.18, Color(0.26, 0.20, 0.15), Color(0.32, 0.25, 0.19))
-	t_st.generate_normals()
-
-	# Foliage cards arranged in compact, fluffy Defilade miniature crown (fine leaves, NO giant loose sheets!)
-	var l_st := SurfaceTool.new()
-	l_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var canopy_center := Vector3(0.0, 2.55 if wide else 2.25, 0.0)
-	var rx := 2.15 if wide else 1.55
-	var ry := 1.85 if wide else 1.75
-	var n_cards := 44 if wide else 32
-
-	for i in range(n_cards):
-		var u := rng.randf_range(0.0, TAU)
-		var v := rng.randf_range(-0.78, 0.94)
-		var r_frac := pow(rng.randf(), 0.52)
-		var dir := Vector3(cos(u) * sqrt(maxf(0.0, 1.0 - v * v)), v, sin(u) * sqrt(maxf(0.0, 1.0 - v * v)))
-		var pos := canopy_center + Vector3(dir.x * rx, dir.y * ry, dir.z * rx) * r_frac
-		var card_sz := rng.randf_range(1.15, 1.68) if wide else rng.randf_range(0.92, 1.38)
-		# Rich canopy AO: deep shaded interior/base -> bright sunlit upper crown
-		var ao := clampf(0.38 + r_frac * 0.36 + clampf((pos.y - (canopy_center.y - ry)) / (ry * 2.0), 0.0, 1.0) * 0.40, 0.34, 1.18)
-		_add_foliage_card(l_st, pos, canopy_center, card_sz, rng.randf_range(0.0, TAU), rng.randf_range(-0.55, 0.55), ao)
-
-	return {"trunk": t_st.commit(), "leaves": l_st.commit()}
-
-
-## A trunk with limbs and a crown of leaf cards. s: h trunk height, c crown centre, rx/ry crown
-## radii, reach of the limbs, droop (hanging cards), flat (layered like a pine).
-static func _build_crown(s: Dictionary) -> Dictionary:
+## Grows a tree the way it is built: a trunk that is never quite straight, limbs leaving it from
+## "from" upwards, and a mass of leaves at the end of every limb. The crown reads as several volumes
+## with sky and shadow between them. reach: length of the lowest limbs, taper: how much shorter
+## the top ones are, rise: how steeply they climb, lobe and squash: size and shape of a mass.
+static func _grow(s: Dictionary) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5200 + int(s["seed"])
 	var h: float = s["h"]
 	var r: float = s["r"]
 	var b0: Color = s["bark"][0]
 	var b1: Color = s["bark"][1]
+	var bend: float = s["bend"]
+	var from: float = s["from"]
 	var t_st := SurfaceTool.new()
 	t_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var bends := 3
-	var pts: Array = [Vector3(0, -0.3, 0)]
-	for i in range(bends):
-		var t := float(i + 1) / bends
-		pts.append(Vector3(rng.randf_range(-0.12, 0.12) * h * 0.25, h * t, rng.randf_range(-0.12, 0.12) * h * 0.25))
-	for i in range(bends):
-		var t0 := float(i) / bends
-		var t1 := float(i + 1) / bends
-		if s.get("bands", false):
-			# Birch: black scars across the white bark.
-			var n := 5
-			for k in range(n):
-				var a: Vector3 = (pts[i] as Vector3).lerp(pts[i + 1], float(k) / n)
-				var b: Vector3 = (pts[i] as Vector3).lerp(pts[i + 1], float(k + 1) / n)
-				var dark := rng.randf() < 0.35
-				_add_branch_seg(t_st, a, b, r * (1.0 - 0.75 * lerpf(t0, t1, float(k) / n)), r * (1.0 - 0.75 * lerpf(t0, t1, float(k + 1) / n)), b0 * (0.3 if dark else 1.0), b1)
-		else:
-			_add_branch_seg(t_st, pts[i], pts[i + 1], r * (1.0 - 0.7 * t0), r * (1.0 - 0.7 * t1), b0.lerp(b1, t0), b0.lerp(b1, t1))
-	var cc := Vector3(0.0, s["c"], 0.0)
-	var rx: float = s["rx"]
-	var ry: float = s["ry"]
-	for i in range(int(s["limbs"])):
-		var a := i * TAU / float(s["limbs"]) + rng.randf_range(-0.4, 0.4)
-		var y0 := maxf(h * rng.randf_range(0.45, 0.9), float(s["c"]) - ry)
-		y0 = minf(y0, h * 0.95)
-		var p0 := Vector3(0, y0, 0)
-		_add_branch_seg(t_st, p0, p0 + Vector3(cos(a), rng.randf_range(0.35, 0.8), sin(a)) * float(s["reach"]), r * 0.4, r * 0.12, b1, b1)
+	var pts: Array[Vector3] = [Vector3(0, -0.3, 0)]
+	var sway := rng.randf() * TAU
+	for i in range(1, 5):
+		var t := i / 4.0
+		pts.append(Vector3(cos(sway + t * 2.0) * bend * t * 0.5, h * t, sin(sway + t * 2.6) * bend * t * 0.5))
+	var at := func(t: float) -> Vector3:
+		var k := clampf(t, 0.0, 0.999) * 4.0
+		return pts[int(k)].lerp(pts[int(k) + 1], k - int(k))
+	var n := 14 if s.get("bands", false) else 4
+	for i in range(n):
+		var t0 := float(i) / n
+		var t1 := float(i + 1) / n
+		var c0 := b0.lerp(b1, clampf(t0 * 1.6, 0.0, 1.0))
+		var c1 := b0.lerp(b1, clampf(t1 * 1.6, 0.0, 1.0))
+		if s.get("bands", false) and rng.randf() < (0.6 if i == 0 else 0.3):
+			c0 = b0 * 0.25  # birch: black scars across the white bark
+		var foot := 1.5 if i == 0 else 1.0
+		_add_branch_seg(t_st, at.call(t0), at.call(t1), r * foot * (1.0 - 0.78 * t0), r * (1.0 - 0.78 * t1), c0, c1)
+	for i in range(int(s.get("stubs", 0))):  # dead lower branches of a pine
+		var a := rng.randf() * TAU
+		var p: Vector3 = at.call(rng.randf_range(0.2, from))
+		_add_branch_seg(t_st, p, p + Vector3(cos(a), rng.randf_range(-0.1, 0.25), sin(a)) * rng.randf_range(0.3, 0.75), r * 0.2, r * 0.06, b0, b0)
+	# Limbs spiral up the trunk; the last mass sits on top.
+	var lobes: Array = []
+	var limbs := int(s["limbs"])
+	var turn := rng.randf() * TAU
+	for i in range(limbs):
+		var t := lerpf(from, 0.93, (i + rng.randf_range(0.0, 0.7)) / limbs)
+		var up := (t - from) / (1.0 - from)
+		turn += 2.39996 + rng.randf_range(-0.35, 0.35)
+		var len: float = float(s["reach"]) * (1.0 - float(s["taper"]) * up) * rng.randf_range(0.72, 1.12)
+		var p0: Vector3 = at.call(t)
+		var dir := Vector3(cos(turn), float(s["rise"]) * rng.randf_range(0.7, 1.3) * (1.0 + up * 0.6), sin(turn))
+		var p1 := p0 + dir * len
+		_add_branch_seg(t_st, p0, p1, r * 0.42 * (1.0 - 0.5 * t), r * 0.1, b1, b1)
+		lobes.append([p1, float(s["lobe"]) * (1.0 - 0.38 * up) * rng.randf_range(0.85, 1.15)])
+	lobes.append([at.call(0.97) + Vector3(0, float(s["lobe"]) * 0.4, 0), float(s["lobe"]) * 0.8])
 	t_st.generate_normals()
+	var low := INF
+	var high := -INF
+	var mid := Vector3.ZERO
+	for l in lobes:
+		low = minf(low, l[0].y - l[1])
+		high = maxf(high, l[0].y + l[1])
+		mid += l[0] / float(lobes.size())
+	var squash: float = s["squash"]
+	var droop: float = s.get("droop", 0.0)
 	var l_st := SurfaceTool.new()
 	l_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n_cards := int(s["cards"])
-	for i in range(n_cards):
-		# Even spread over the ball, most of it near the skin, a few cards inside.
-		var v := 1.0 - 2.0 * (i + 0.5) / n_cards
-		var u := i * 2.39996 + rng.randf_range(-0.3, 0.3)
-		var q := sqrt(maxf(0.0, 1.0 - v * v))
-		var dir := Vector3(cos(u) * q, v, sin(u) * q)
-		var k := pow(rng.randf_range(0.25, 1.0), 0.5) * rng.randf_range(0.82, 1.06)
-		if s.get("flat", false):
-			dir.y = roundf(dir.y * 2.5) / 2.5
-		var pos := cc + Vector3(dir.x * rx, dir.y * ry, dir.z * rx) * k
-		pos.y -= float(s.get("droop", 0.0)) * Vector2(dir.x, dir.z).length() * 0.7
-		var up := clampf((pos.y - (cc.y - ry)) / (ry * 2.0), 0.0, 1.0)
-		var ao := clampf(0.36 + k * 0.32 + up * 0.44, 0.34, 1.16)
-		var sz: float = float(s["size"]) * rng.randf_range(0.8, 1.2)
-		var pitch := rng.randf_range(-0.5, 0.5) if not s.get("flat", false) else rng.randf_range(0.6, 1.2)
-		_add_foliage_card(l_st, pos, cc, sz, u + PI * 0.5 + rng.randf_range(-0.7, 0.7), pitch, ao)
+	for l in lobes:
+		var c: Vector3 = l[0]
+		var rad: float = l[1]
+		var cards := int(s["cards"])
+		var spin := rng.randf() * TAU
+		for i in range(cards):
+			var v := 1.0 - 2.0 * (i + 0.5) / cards
+			var u := spin + i * 2.39996
+			var q := sqrt(1.0 - v * v)
+			var dir := Vector3(cos(u) * q, v, sin(u) * q)
+			var pos := c + Vector3(dir.x * rad, dir.y * rad * squash, dir.z * rad) * rng.randf_range(0.45, 0.8)
+			pos.y -= droop * rad * rng.randf_range(0.1, 0.7) * q
+			var up := clampf((pos.y - low) / maxf(high - low, 0.1), 0.0, 1.0)
+			# Light falls on the top of each mass and on the top of the tree; the heart stays dark.
+			var out := clampf(Vector2(pos.x - mid.x, pos.z - mid.z).length() / maxf(float(s["reach"]), 0.4), 0.0, 1.0)
+			var ao := clampf(0.4 + 0.24 * (v * 0.5 + 0.5) + 0.3 * up + 0.2 * out, 0.36, 1.12)
+			var pitch := rng.randf_range(-0.6, 0.6) if squash > 0.7 else rng.randf_range(0.55, 1.25)
+			if droop > 0.0:
+				pitch *= 0.4
+			_add_foliage_card(l_st, pos, c.lerp(mid, 0.4) - Vector3(0, rad * 0.3, 0), float(s["size"]) * rad / float(s["lobe"]) * rng.randf_range(0.9, 1.2), u + PI * 0.5 + rng.randf_range(-0.6, 0.6), pitch, ao)
 	return {"trunk": t_st.commit(), "leaves": l_st.commit()}
 
 
@@ -458,31 +479,35 @@ static func _build_dead() -> Dictionary:
 	return {"trunk": st.commit(), "leaves": null}
 
 
-## Builds tiered pine/conifer with downward-angled jagged bough cards (never a smooth cone).
-static func _build_conifer_tree() -> Dictionary:
+## Spruce: boughs in close whorls, hanging at their tips, skirted almost to the ground.
+static func _grow_spruce(seed_v: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7733
+	rng.seed = seed_v
 	var t_st := SurfaceTool.new()
 	t_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_branch_seg(t_st, Vector3(0, -0.25, 0), Vector3(0.04, 6.2, -0.03), 0.20, 0.04, Color(0.16, 0.12, 0.09), Color(0.28, 0.21, 0.15))
+	_add_branch_seg(t_st, Vector3(0, -0.25, 0), Vector3(0.05, 8.3, -0.04), 0.21, 0.025, Color(0.16, 0.12, 0.09), Color(0.28, 0.21, 0.15))
 	t_st.generate_normals()
-
 	var l_st := SurfaceTool.new()
 	l_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var canopy_center := Vector3(0.0, 3.8, 0.0)
-	var tiers := 8
+	var tiers := 14
 	for ti in range(tiers):
-		var frac := float(ti) / float(tiers - 1)
-		var y := lerpf(1.15, 6.0, frac)
-		var rad := lerpf(1.8, 0.3, frac)
-		var count := 7 if ti < 4 else 5
+		var f := float(ti) / (tiers - 1)
+		var y := lerpf(0.95, 7.9, pow(f, 0.92))
+		var rad := lerpf(2.05, 0.32, pow(f, 0.85)) * rng.randf_range(0.86, 1.12)
+		var count := 7 if ti < 5 else (6 if ti < 9 else 4)
 		for k in range(count):
-			var ang := float(k) * TAU / float(count) + ti * 0.55 + rng.randf_range(-0.2, 0.2)
-			var pos := Vector3(cos(ang) * rad * 0.55, y, sin(ang) * rad * 0.55)
-			var sz := lerpf(1.9, 0.85, frac)
-			var ao := clampf(0.58 + frac * 0.48, 0.50, 1.12)
-			_add_foliage_card(l_st, pos, canopy_center, sz, PI * 0.5 - ang, 1.95, ao)
-
+			if ti < 9 and rng.randf() < 0.07:
+				continue  # a broken bough
+			var ang := k * TAU / count + ti * 0.62 + rng.randf_range(-0.22, 0.22)
+			var len := rad * rng.randf_range(0.85, 1.15)
+			var pos := Vector3(cos(ang) * len * 0.52, y - len * 0.2, sin(ang) * len * 0.52)
+			var ao := clampf(0.5 + f * 0.45 + rng.randf_range(-0.08, 0.08), 0.42, 1.08)
+			# Lies along the bough and slopes down with it.
+			_add_foliage_card(l_st, pos, Vector3(0, y - 0.9, 0), len * 1.18, PI * 0.5 - ang, 2.12 + rng.randf_range(-0.1, 0.12), ao)
+			if ti % 2 == 0 or ti > 8:  # needles hanging under it, so that it is not a shelf from the side
+				_add_foliage_card(l_st, pos - Vector3(0, len * 0.16, 0), Vector3(0, y - 0.9, 0), len * 0.8, -ang + rng.randf_range(-0.3, 0.3), PI + 0.2, ao * 0.72)
+	_add_foliage_card(l_st, Vector3(0.05, 8.25, -0.04), Vector3(0, 7.4, 0), 0.8, 0.4, 0.0, 1.05)
+	_add_foliage_card(l_st, Vector3(0.05, 8.25, -0.04), Vector3(0, 7.4, 0), 0.8, 1.97, 0.0, 1.05)
 	return {"trunk": t_st.commit(), "leaves": l_st.commit()}
 
 

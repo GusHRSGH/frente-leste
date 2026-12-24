@@ -35,6 +35,7 @@ var grid
 var vgrid  # tanks: obstacles grown by half a hull width, woods and steep slopes closed
 var cover
 var battle_scars: BattleScars
+var crops: CropMap
 var terrain
 var squad_count := 3  # the player's squads
 ## Squads per side (the enemy gets one more on hard).
@@ -280,6 +281,9 @@ func _ready() -> void:
 	battle_scars = BattleScars.new()
 	world_root.add_child(battle_scars)
 	battle_scars.setup(terrain)
+	crops = CropMap.new()
+	world_root.add_child(crops)
+	crops.setup(self, terrain)
 	vfx = VfxManager.new()
 	vfx.battle = self
 	world_root.add_child(vfx)

@@ -21,8 +21,10 @@ uniform vec2 centre;
 uniform float fade = 1.0;
 uniform float wind = 0.05;
 uniform bool wheat = false;
+uniform sampler2D card2 : source_color, filter_linear_mipmap, repeat_disable;  // the other kind: hay with seed heads
 varying vec3 tint;
 varying float up;
+varying float kind;
 
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) {
@@ -30,16 +32,24 @@ float vnoise(vec2 p) {
 	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 float fbm3(vec2 p) { return 0.52 * vnoise(p) + 0.31 * vnoise(p * 2.07 + vec2(13.4, 7.1)) + 0.17 * vnoise(p * 4.19 + vec2(27.8, 19.3)); }
-
+//CROPS//
 void vertex() {
 	vec2 home = MODEL_MATRIX[3].xz;
 	vec2 at = home + round((centre - home) / square) * square;
+	vec4 crop = wheat ? crop_at(at) : vec4(0.0);
+	float row_a = crop.g * 3.14159265;
+	if (wheat) {  // sown in rows half a metre apart
+		vec2 side = vec2(-sin(row_a), cos(row_a));
+		float d = dot(at, side);
+		at += side * (round(d * 2.0) * 0.5 - d + (h21(at) - 0.5) * 0.14);
+	}
 	vec2 uv = ((at + half_map) / (half_map * 2.0) * (cells - 1.0) + 0.5) / cells;
 	vec4 g = texture(ground, uv);
 	vec4 sc = texture(scars, (at + half_map) / (half_map * 2.0));
 	float rnd = h21(at * 0.731);
 	float patch_n = fbm3(at * 0.055);
-	float keep = step(rnd * 0.92 + 0.04, g.a * (wheat ? 1.0 : 0.6 + patch_n * 0.8)) * step(max(max(sc.r, sc.g), sc.b), 0.25);
+	float stand = wheat ? crop_edge(at, crop.r) * step(0.02, crop.r) : g.a * (0.6 + patch_n * 0.8);
+	float keep = step(rnd * 0.92 + 0.04, stand) * step(max(max(sc.r, sc.g), sc.b), 0.25);
 	vec2 e = abs(at - centre) / (square * 0.5);
 	float edge = (1.0 - smoothstep(0.72, 1.0, max(e.x, e.y))) * step(max(abs(at.x), abs(at.y)), half_map - 1.0);
 	// Same slow drift from lush to dry as the ground shader.
@@ -47,29 +57,40 @@ void vertex() {
 	vec2 warp = vec2(fbm3(mp + vec2(4.1, 2.3)), fbm3(mp + vec2(9.7, 6.2))) - 0.5;
 	float y = texture(heights, uv).r;
 	float dry = smoothstep(0.28, 0.78, fbm3(mp + warp * 1.85) + clamp(y * 0.038, -0.18, 0.24));
-	float tall = (wheat ? mix(0.85, 1.1, patch_n) : mix(0.6, 1.4, smoothstep(0.35, 0.72, patch_n))) * (0.75 + 0.5 * h21(at * 1.37)) * keep * edge * fade;
+	float tall = (wheat ? mix(0.86, 1.08, patch_n) * (0.9 + 0.2 * h21(at * 1.37)) : mix(0.45, 1.5, smoothstep(0.32, 0.7, patch_n)) * (0.7 + 0.6 * h21(at * 1.37))) * keep * edge * fade;
 	up = 1.0 - UV.y;
+	float flat_k = trod(at);
+	float laid = wheat ? crop_lodged(at, crop.b) : 0.0;
+	kind = wheat ? 0.0 : step(0.62, fbm3(at * 0.09 + 17.0) + (rnd - 0.5) * 0.22);
 	vec3 v = VERTEX;
 	v.y *= tall;
 	v.xz *= mix(0.7, 1.0, clamp(tall, 0.0, 1.0)) * step(0.02, tall);
-	float a = h21(at * 2.11) * 6.2832;
+	float a = wheat ? row_a + (h21(at * 2.11) - 0.5) * 0.5 : h21(at * 2.11) * 6.2832;
 	v.xz = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * v.xz;
 	float w = (sin(TIME * 1.3 + at.x * 0.24 + at.y * 0.19) + 0.5 * cos(TIME * 2.1 + at.x * 0.5)) * wind * up * up;
+	// Laid down by the wind all one way; trodden down any way, but never quite gone.
+	float drop = max(laid * 0.62, flat_k * (wheat ? 0.86 : 0.6));
+	float lie = mix(fbm3(at * 0.02) * 12.0, h21(at * 3.7) * 6.2832, step(laid * 0.62, flat_k));
+	v.xz += vec2(cos(lie), sin(lie)) * v.y * drop * 0.9;
+	v.y *= 1.0 - drop;
+	w *= 1.0 - drop;
 	VERTEX = v + vec3(at.x - home.x + w, y - MODEL_MATRIX[3].y - 0.03, at.y - home.y + w * 0.6);
 	NORMAL = vec3(0.0, 1.0, 0.0);
 	vec3 lush = vec3(0.27, 0.325, 0.135);
 	vec3 straw = vec3(0.47, 0.43, 0.235);
 	tint = mix(mix(lush, straw, clamp(dry * 0.8 + (rnd - 0.5) * 0.3, 0.0, 1.0)), g.rgb * 1.3, 0.5);
 	if (wheat) {
-		tint = mix(vec3(0.5, 0.4, 0.17), vec3(0.62, 0.52, 0.26), clamp(rnd * 0.6 + patch_n * 0.5, 0.0, 1.0));
+		tint = crop_tint(at, crop.b) * 1.22 * (0.9 + 0.2 * rnd) * mix(1.0, 0.86, flat_k);
+	} else {
+		tint = mix(tint, vec3(0.5, 0.45, 0.27) * (0.85 + rnd * 0.3), kind * 0.7);
 	}
 }
 void fragment() {
-	vec4 t = texture(card, UV);
+	vec4 t = kind > 0.5 ? texture(card2, UV, -1.2) : texture(card, UV, -1.2);
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.35;
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
-	ALBEDO = t.rgb * tint * mix(wheat ? 0.45 : 0.8, 1.2, up);
+	ALBEDO = t.rgb * tint * mix(wheat ? 0.4 : 0.8, 1.2, up);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.05;
 	BACKLIGHT = tint * 0.25;
@@ -95,17 +116,21 @@ func build(terrain, quality: int, windy: bool, wheat := false) -> void:
 		gd[i * 4] = int(clampf(c.r, 0.0, 1.0) * 255.0)
 		gd[i * 4 + 1] = int(clampf(c.g, 0.0, 1.0) * 255.0)
 		gd[i * 4 + 2] = int(clampf(c.b, 0.0, 1.0) * 255.0)
-		gd[i * 4 + 3] = 0 if wheat else int(clampf(1.0 - uv.x * 2.6 - uv.y * 0.9, 0.0, 1.0) * 255.0)
+		gd[i * 4 + 3] = 255 if wheat else int(clampf(1.0 - uv.x * 2.6 - uv.y * 0.9, 0.0, 1.0) * 255.0)
 	_n = n
 	_step = terrain.STEP
 	_half = terrain.HALF
-	if wheat:
-		for r in terrain.FIELDS:
-			_stamp(gd, r, func(p):
-				var i := (roundi((p.y + _half) / _step) * _n + roundi((p.x + _half) / _step))
-				return 0.0 if (uvs[i] as Vector2).x > 0.2 else 1.0, true)
-	for r in ([] if wheat else terrain.FIELDS + terrain.TALL):
-		_stamp_rect(gd, r)
+	if not wheat:
+		if terrain.crops != null and terrain.crops.has_fields:
+			var fm: PackedByteArray = terrain.crops.field_tex.get_image().get_data()
+			for i in range(n * n):
+				gd[i * 4 + 3] = mini(gd[i * 4 + 3], 255 - fm[i * 4])
+		for r in terrain.TALL:
+			_stamp_rect(gd, r)
+		if terrain.FOREST:  # under the trees only needles and moss
+			for i in range(n * n):
+				if terrain.zone_at((i % n) * _step - _half, floorf(float(i) / n) * _step - _half) in ["wood", "thicket", "swamp"]:
+					gd[i * 4 + 3] = 0
 	for pc in terrain.layout.get("parcels", []):
 		if str(pc["kind"]) in ["fallow_mud", "vegetable"]:
 			var poly: PackedVector2Array = pc["poly"]
@@ -136,11 +161,16 @@ func build(terrain, quality: int, windy: bool, wheat := false) -> void:
 			var pr: float = pond["radius"]
 			var pp: Vector2 = pond["pos"]
 			_stamp(gd, Rect2(pp, Vector2.ZERO).grow(pr + 3.0), func(p): return clampf(p.distance_to(pp) - pr, 0.0, 1.0))
+	if wheat:  # no crop in the water, on bridges, in trenches or inside houses, near or far
+		terrain.crops.keep_out(gd)
 	_mat = ShaderMaterial.new()
 	var sh := Shader.new()
-	sh.code = CODE
+	sh.code = CODE.replace("//CROPS//", CropMap.GLSL)
 	_mat.shader = sh
 	_mat.set_shader_parameter("card", load("res://assets/textures/foliage/%s.png" % ("card_wheat" if wheat else "card_grass")))
+	_mat.set_shader_parameter("card2", load("res://assets/textures/foliage/card_hay.png"))
+	if terrain.crops != null:
+		terrain.crops.give(_mat)
 	_mat.set_shader_parameter("ground", ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, gd)))
 	_mat.set_shader_parameter("heights", ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RF, terrain.heights.to_byte_array())))
 	_mat.set_shader_parameter("scars", terrain.material.get_shader_parameter("tex_scars"))
@@ -152,13 +182,13 @@ func build(terrain, quality: int, windy: bool, wheat := false) -> void:
 	material_override = _mat
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-_half, -60, -_half), Vector3(_half * 2.0, 160, _half * 2.0))
-	var gap: float = [0.8, 0.58, 0.48][quality]
+	var gap: float = ([0.72, 0.6, 0.52] if wheat else [0.8, 0.58, 0.48])[quality]
 	var k := int(SIZE / gap)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1941
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = _tuft(0.62 if wheat else 0.34, 0.3 if wheat else 0.72)
+	mm.mesh = _stalks() if wheat else _tuft(0.34, 0.72)
 	mm.instance_count = k * k
 	for i in range(k * k):
 		mm.set_instance_transform(i, Transform3D(Basis(), Vector3((i % k + rng.randf()) * gap, 0.0, (floorf(float(i) / k) + rng.randf()) * gap)))
@@ -196,6 +226,30 @@ func _tuft(h: float, lean: float) -> ArrayMesh:
 			st.set_normal(Vector3.UP)
 			st.set_uv(Vector2(v[0] * 0.5 + 0.5, 1.0 - v[1]))
 			st.add_vertex(d * v[0] + out * (0.03 + v[1] * h * lean * 1.2) + Vector3(0, h * v[1], 0))
+	st.index()
+	return st.commit()
+
+
+## Sheaves for half a metre of the row, every one turned, leaning and as tall as it likes. Narrow, so
+## that no straight sheet shows from any side.
+func _stalks() -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for c in range(8):
+		var a := rng.randf_range(-0.9, 0.9) + (PI * 0.5 if c % 4 == 3 else 0.0)
+		var hw := rng.randf_range(0.13, 0.19)
+		var d := Vector3(cos(a), 0, sin(a)) * hw
+		var lean := Vector3(rng.randf_range(-0.16, 0.16), 0, rng.randf_range(-0.16, 0.16))
+		var foot := Vector3((c - 3.5) * 0.085 + rng.randf_range(-0.05, 0.05), 0, rng.randf_range(-0.21, 0.21))
+		var h := rng.randf_range(0.62, 0.82)
+		var u := rng.randf_range(0.0, 1.0 - hw * 2.0)
+		for v in [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(u + (v[0] * 0.5 + 0.5) * hw * 2.0, 1.0 - v[1]))
+			st.add_vertex(foot + d * v[0] * (1.0 + 0.25 * v[1]) + lean * v[1] + Vector3(0, h * v[1], 0))
+	st.index()
 	return st.commit()
 
 

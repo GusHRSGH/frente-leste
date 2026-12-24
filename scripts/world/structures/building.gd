@@ -19,6 +19,7 @@ var floor_y := 0.0
 var has_interior := false
 var pieces: Array = []
 var ops: Array = []
+var plants: Array = []  # [node, piece]: trees drawn by OrganicTrees, gone when their trunk is
 var roof := ""  # "thatch", "plank", "iron", "" (none)
 var roof_gone := false
 var burning := false
@@ -151,6 +152,8 @@ func _op_alive(op: Dictionary) -> bool:
 
 func rebuild() -> void:
 	dirty = false
+	for pl in plants:
+		pl[0].visible = piece_alive(pl[1])
 	var gd: Geo = Geo.new()
 	var gl: Geo = Geo.new()
 	var gr: Geo = Geo.new()

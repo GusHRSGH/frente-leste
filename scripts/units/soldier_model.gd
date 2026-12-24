@@ -177,6 +177,33 @@ static var _props := {}
 static var _shared_anim_cfg: SoldierAnimConfig
 
 
+## Draws only the parts of a man that something close in front hides (wheat, reeds, a bush), as a
+## faint shape with a brighter rim. Walls and houses farther off still hide him.
+const OUTLINE := """
+shader_type spatial;
+render_mode unshaded, depth_test_disabled, depth_draw_never, shadows_disabled, cull_back;
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+void fragment() {
+	vec4 p = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_tex, SCREEN_UV).r, 1.0);
+	float gap = -VERTEX.z + p.z / p.w;
+	float rim = 1.0 - abs(dot(normalize(NORMAL), VIEW));
+	ALBEDO = vec3(1.0, 0.52, 0.2);
+	ALPHA = smoothstep(0.4, 0.55, gap) * (1.0 - step(2.6, gap)) * (0.05 + 0.42 * rim * rim);
+}
+"""
+static var _outline_mat: ShaderMaterial
+
+
+func set_outline(on: bool) -> void:
+	if on and _outline_mat == null:
+		var sh := Shader.new()
+		sh.code = OUTLINE
+		_outline_mat = ShaderMaterial.new()
+		_outline_mat.shader = sh
+	for m in meshes:
+		m.material_overlay = _outline_mat if on else null
+
+
 func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictionary = {}) -> void:
 	set_physics_process(false)
 	_seed = int(extra.get("seed", randi()))
