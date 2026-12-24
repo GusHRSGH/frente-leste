@@ -1,5 +1,5 @@
 extends Node3D
-## The sound of the battle, in space. Files come from tools/compose_battle_audio.py through SoundBank,
+## The sound of the battle, in space. Field recordings and fallback effects come through SoundBank,
 ## several of each, never the same one twice running.
 ##
 ## A gun has three voices: near, at mid range and far off; what lies around it (fields, trees, houses)
@@ -32,7 +32,7 @@ var _far: Array = []
 var _echo: Array = []
 var _foley: Array = []
 var _turn := {}
-var _late: Array = []  # [seconds left, player pool, stream, place, db, pitch]: sound on its way
+var _late: Array = []  # [seconds left, player pool, stream, place, db, pitch, distance]: sound on its way
 var _gaps := {}
 var _crack_cooldown := 0.0
 
@@ -66,7 +66,7 @@ func _pool(n: int, unit: float, reach: float, cutoff: float) -> Array:
 func setup(b, focus_node: Node3D, hour: String, raining: bool) -> void:
 	battle = b
 	focus = focus_node
-	bank.load_all(["foley/", "guns/", "engine/"])  # no hitch at the first shot
+	bank.load_all(["foley/", "field/", "guns/", "engine/"])  # no hitch at the first shot
 	ambience.start(b, focus_node, hour, raining)
 
 
@@ -80,7 +80,7 @@ func _process(delta: float) -> void:
 		if _late[i][0] <= 0.0:
 			var l: Array = _late[i]
 			_late.remove_at(i)
-			_start(l[1], l[2], l[3], l[4], l[5])
+			_start(l[1], l[2], l[3], l[4], l[5], l[6])
 
 
 ## How far off a sound is to the ear: across the ground, and higher up everything is further.
@@ -90,7 +90,7 @@ func _dist(pos: Vector3) -> float:
 	return Vector2(pos.x - focus.global_position.x, pos.z - focus.global_position.z).length() + maxf(0.0, focus.distance - 90.0) * 0.5
 
 
-func _start(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float) -> void:
+func _start(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float, distance := -1.0) -> void:
 	var id: int = pool[0].get_instance_id()
 	var i: int = _turn.get(id, 0)
 	# Take a silent player if there is one; otherwise the oldest gives way.
@@ -104,21 +104,44 @@ func _start(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float)
 	p.global_position = pos
 	p.volume_db = db
 	p.pitch_scale = pitch
+	if distance >= 0.0:
+		var t := clampf(distance / 510.0, 0.0, 1.0)
+		p.attenuation_filter_cutoff_hz = 14500.0 * pow(0.12, t)
+		p.attenuation_filter_db = lerpf(-5.0, -24.0, t)
 	p.play()
 
 
+func _field_key(key: String) -> String:
+	if key.ends_with("_far"):
+		if key.begins_with("tank_"):
+			return "tank_far"
+		if key.begins_with("burst_"):
+			return "burst_far"
+	for suffix in ["_near", "_mid", "_far"]:
+		if key.ends_with(suffix):
+			return key.trim_suffix(suffix)
+	return key
+
+
+func _propagate(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float, d: float, extra := 0.0) -> void:
+	var delay := (minf(1.3, d / 343.0) if d > 130.0 else 0.0) + extra
+	if delay <= 0.0:
+		_start(pool, st, pos, db, pitch, d)
+	elif _late.size() < 96:
+		_late.append([delay, pool, st, pos, db, pitch, d])
+
+
 func _bang(key: String, pos: Vector3, db: float, d: float, spread := 0.05) -> void:
-	var st := bank.pick_stream("guns/" + key)
+	var st := bank.pick_stream("field/" + _field_key(key))
+	if st == null:
+		st = bank.pick_stream("guns/" + key)
 	if st == null:
 		return
 	heard[key] = int(heard.get(key, 0)) + 1
 	var pool := _near if d < NEAR else _far
 	var pitch := randf_range(1.0 - spread, 1.0 + spread)
-	db += randf_range(-1.5, 1.0)
-	if d > 130.0 and _late.size() < 60:
-		_late.append([minf(1.3, d / 340.0 * 0.8), pool, st, pos, db, pitch])
-	else:
-		_start(pool, st, pos, db, pitch)
+	db += randf_range(-1.3, 0.5)
+	_propagate(pool, st, pos, db, pitch, d)
 
 
 func _answer(pos: Vector3, d: float, db: float) -> void:
@@ -129,7 +152,7 @@ func _answer(pos: Vector3, d: float, db: float) -> void:
 	var st := bank.pick_stream("guns/echo_" + where)
 	if st != null:
 		heard["echo_" + where] = int(heard.get("echo_" + where, 0)) + 1
-		_start(_echo, st, pos, db, randf_range(0.9, 1.1))
+		_propagate(_echo, st, pos, db - 3.0, randf_range(0.94, 1.06), d, 0.085)
 
 
 func _stir(d: float, how_much: float) -> void:
@@ -141,7 +164,7 @@ func _stir(d: float, how_much: float) -> void:
 func shot(w: Dictionary, pos: Vector3, db := 0.0) -> void:
 	var g: String = SETS.get(str(w.get("name", "")), TYPES.get(str(w.get("type", "rifle")), "kar98k"))
 	var d := _dist(pos)
-	var loud := db + (2.0 if g in ["kar98k", "mosin", "svt40"] else 0.0)
+	var loud := db - (4.0 if g in ["mg34", "dp28", "mp40", "ppsh41"] else 1.0)
 	_bang("%s_%s" % [g, "near" if d < NEAR else ("mid" if d < MID else "far")], pos, loud - (0.0 if d < NEAR else 5.0), d)
 	if g != "mortar":
 		_answer(pos, d, loud - 11.0)
@@ -152,14 +175,14 @@ func shot(w: Dictionary, pos: Vector3, db := 0.0) -> void:
 func cannon(caliber: float, pos: Vector3) -> void:
 	var d := _dist(pos)
 	var g := "auto" if caliber <= 20.0 else ("mid" if caliber < 60.0 else "big")
-	_bang("tank_%s_%s" % [g, "near" if d < NEAR else "far"], pos, 5.0 if g == "auto" else 8.0, d)
+	_bang("tank_%s_%s" % [g, "near" if d < NEAR else "far"], pos, -1.0 if g == "auto" else 2.0, d)
 	_answer(pos, d, -6.0)
 	_stir(d, 1.2)
 
 
 func explosion(pos: Vector3, big: bool, db := 6.0) -> void:
 	var d := _dist(pos)
-	_bang("burst_%s_%s" % ["big" if big else "small", "near" if d < NEAR else "far"], pos, db, d, 0.08)
+	_bang("burst_%s_%s" % ["big" if big else "small", "near" if d < NEAR else "far"], pos, db - 5.0, d, 0.045)
 	_answer(pos, d, -7.0)
 	_stir(d, 1.2)
 
@@ -218,7 +241,13 @@ func foley(kind: String, pos: Vector3, volume_db := 0.0) -> void:
 		if _gaps.get(group, 0.0) > 0.0:
 			return
 		_gaps[group] = GAP[group]
-	var st := bank.pick_stream("foley/" + kind)
+	var st: AudioStream
+	if kind in ["bolt", "bolt_de"]:
+		st = bank.pick_stream("field/" + kind)
+		if st == null:
+			st = bank.pick_stream("foley/bolt")
+	else:
+		st = bank.pick_stream("foley/" + kind)
 	if st == null:
 		return
 	heard[group] = int(heard.get(group, 0)) + 1
@@ -269,7 +298,9 @@ func ground_at(pos: Vector3, muddy := false) -> String:
 
 ## Endless sounds of a tank: "diesel", "petrol", "light" or "tracks".
 func engine_stream(kind: String) -> AudioStream:
-	var st := bank.pick_stream("engine/" + kind)
+	var st := bank.pick_stream("field/" + kind)
+	if st == null:
+		st = bank.pick_stream("engine/" + kind)
 	if st != null:
 		st.loop = true
 	return st

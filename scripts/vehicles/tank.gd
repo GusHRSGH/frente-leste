@@ -2123,7 +2123,8 @@ func _build() -> void:
 	engine_sound.max_distance = 420.0
 	engine_sound.volume_db = -8.0
 	add_child(engine_sound)
-	engine_sound.play(randf() * 3.5)
+	if engine_sound.stream != null:
+		engine_sound.play(randf() * engine_sound.stream.get_length())
 	track_sound = AudioStreamPlayer3D.new()
 	track_sound.bus = "SFX"
 	track_sound.stream = battle.sound.engine_stream("tracks")
@@ -2131,7 +2132,8 @@ func _build() -> void:
 	track_sound.max_distance = 420.0
 	track_sound.volume_db = -60.0
 	add_child(track_sound)
-	track_sound.play(randf() * 4.5)
+	if track_sound.stream != null:
+		track_sound.play(randf() * track_sound.stream.get_length())
 
 
 ## The T-34 and KV ran on diesel; the small tanks had small engines.
@@ -2179,10 +2181,11 @@ func _update_visuals(_delta: float) -> void:
 			# Under load when picking up speed: the engine climbs before the tank does.
 			var pull := clampf((v - _rev_speed) * 2.0, 0.0, 0.25)
 			_rev_speed = lerpf(_rev_speed, v, 1.0 - exp(-_delta * 1.2))
-			engine_sound.pitch_scale = lerpf(engine_sound.pitch_scale, 0.78 + v * 0.05 + pull, 1.0 - exp(-_delta * 4.0))
-			engine_sound.volume_db = -9.0 + minf(6.0, v + pull * 8.0)
-			track_sound.pitch_scale = clampf(0.45 + v * 0.13, 0.45, 1.6)
-			track_sound.volume_db = linear_to_db(clampf(v / 4.0, 0.001, 1.0)) - 6.0
+			engine_sound.pitch_scale = lerpf(engine_sound.pitch_scale, minf(1.38, 0.91 + v * 0.041 + pull * 0.72), 1.0 - exp(-_delta * 4.0))
+			var response := 1.0 - exp(-_delta * 8.0)
+			engine_sound.volume_db = lerpf(engine_sound.volume_db, -8.0 + minf(5.0, v + pull * 8.0), response)
+			track_sound.pitch_scale = lerpf(track_sound.pitch_scale, clampf(0.74 + v * 0.066, 0.74, 1.43), response)
+			track_sound.volume_db = lerpf(track_sound.volume_db, linear_to_db(clampf(v / 4.0, 0.001, 1.0)) - 5.0, response)
 		elif engine_sound.playing:
 			engine_sound.stop()
 			track_sound.stop()
