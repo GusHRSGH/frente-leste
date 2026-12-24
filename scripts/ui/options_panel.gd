@@ -94,7 +94,7 @@ func _video() -> void:
 
 func _audio() -> void:
 	var a: Dictionary = Settings.audio
-	for pair in [["master", "Master volume"], ["sfx", "Effects (shots, explosions, engines)"], ["ambient", "Ambience (wind, birds, rain)"], ["music", "Music"]]:
+	for pair in [["master", "Master volume"], ["sfx", "Effects (shots, explosions, engines)"], ["voices", "Soldiers' voices"], ["ambient", "Ambience (wind, birds, rain)"], ["music", "Music"]]:
 		var key: String = pair[0]
 		var val := UiKit.label("%d%%" % int(float(a[key]) * 100.0), 16, UiKit.C_TEXT, true)
 		var row := HBoxContainer.new()
@@ -105,7 +105,6 @@ func _audio() -> void:
 		_body.add_child(UiKit.field(L.t(pair[1]), row))
 	_body.add_child(UiKit.field(L.t("Menu music"), UiKit.choice_row(MenuSound.MUSIC_NAMES.map(func(n): return L.t(n)), int(a["menu_tune"]),
 		func(i): Settings.set_value("audio", "menu_tune", i))))
-	_body.add_child(UiKit.label(L.t("Soldiers' shouts are shown as text; there are no recorded voices yet."), 14, UiKit.C_DIM))
 
 
 func _game() -> void:
@@ -122,6 +121,8 @@ func _game() -> void:
 		func(on): Settings.set_value("game", "show_help", on)))
 	_body.add_child(UiKit.check(L.t("Show event log"), bool(g["show_log"]),
 		func(on): Settings.set_value("game", "show_log", on)))
+	_body.add_child(UiKit.check(L.t("Show the men chatting when it is quiet"), bool(g.get("soldier_chats", true)),
+		func(on): Settings.set_value("game", "soldier_chats", on)))
 	_body.add_child(UiKit.check(L.t("Pause when one of my men goes down"), bool(g["autopause_down"]),
 		func(on): Settings.set_value("game", "autopause_down", on)))
 	_body.add_child(UiKit.check(L.t("Pause when an enemy tank is spotted"), bool(g["autopause_tank"]),

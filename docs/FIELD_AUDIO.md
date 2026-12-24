@@ -31,7 +31,13 @@ The same source manifest linked above supplies the additional rifle reports, Max
 
 ## Soldier voices
 
-Eight human performances edited for the game. The source takes were excerpted, converted to mono, filtered, trimmed, faded, levelled and re-encoded as Ogg Vorbis. The original delivery and pitch are retained.
+Most lines are synthetic voices generated with [ElevenLabs](https://elevenlabs.io) (Eleven v3) from the script in `tools/voice_lines.py`, which also cuts the takes and lists the voice of each man. They are 160 clips in `voices/de/a`, `voices/de/c`, `voices/ru/a`, `voices/ru/b` and `voices/ru/c`.
+
+**They were made on the ElevenLabs free plan: attribution is required and commercial use is not allowed.** Before the game is sold, generate them again on a paid plan or replace them.
+
+### Recorded performances
+
+The folders `voices/de/d` and `voices/ru/d` hold eight human performances edited for the game. The source takes were excerpted, converted to mono, filtered, trimmed, faded, levelled and re-encoded as Ogg Vorbis. The original delivery and pitch are retained.
 
 - German / boomerangquest, [German Orders](https://freesound.org/people/boomerangquest/packs/14543/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Movement and advance use [Los, los, los](https://freesound.org/s/237290/), [Los](https://freesound.org/s/237291/) and [Schnell, schnell](https://freesound.org/s/237294/). Crews leaving a vehicle use [Raus, raus](https://freesound.org/s/237293/).
 - Russian / qubodup, [Russian Cheeky Soldier Voice](https://freesound.org/people/qubodup/sounds/212429/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Four cuts cover a move order, two fire commands and victory.

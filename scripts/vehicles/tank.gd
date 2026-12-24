@@ -1987,8 +1987,7 @@ func _bail_out(reason: String, by) -> void:
 		return
 	state = "abandoned"
 	fate = reason
-	if team == 0 and (team == battle.player_team or seen):
-		battle.sound.voice("de", "bail", global_position, get_instance_id())
+	battle.sound.shout("bail", self)
 	target = null
 	stop()
 	battle.log_event("%s: crew bails out (%s)" % [display_name, reason])

@@ -382,6 +382,9 @@ func _ready() -> void:
 	head_tags = SoldierHeadTags.new()
 	head_tags.battle = self
 	add_child(head_tags)
+	soldier_chat = SoldierChat.new()
+	soldier_chat.battle = self
+	add_child(soldier_chat)
 	radial_menu = RadialOrderMenu.new()
 	add_child(radial_menu)
 	radial_menu.order_chosen.connect(_execute_radial_order)
@@ -1498,9 +1501,6 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 	elif not hit.is_empty() and hit["collider"].has_method("bullet_hit") and randf() < 0.7:
 		sound.impact("hard" if hit["collider"].has_method("is_tank") else "wood", impact, -7.0)
 	sound.shot(w, origin)
-	# Do not give away unseen squads or let off-screen units reserve the voice channel.
-	if shooter is Soldier and not background and (shooter.team == player_team or shooter.seen) and sound._dist(origin) < 95.0:
-		sound.voice("de" if shooter.team == 0 else "ru", "attack", origin, shooter.team * 10000 + shooter.squad_id)
 	# The flash and the tracer start strictly at the weapon's MuzzleSocket when the body is drawn.
 	var flash_at := origin + dir * 0.55
 	if shooter.model != null and shooter.model.has_method("muzzle_world") and (shooter.seen or shooter.team == player_team):
@@ -1740,8 +1740,8 @@ func go_to_menu() -> void:
 
 
 func _on_game_over() -> void:
-	if winner == 1 and player_team == 1 and sound != null and not background:
-		sound.voice("ru", "victory", Vector3.ZERO, -1, true)
+	if winner == player_team and sound != null and not background:
+		sound.manager.voices.announce("de" if player_team == 0 else "ru", "victory")
 	if get_tree().has_meta("front_battle"):
 		var handoff: Dictionary = get_tree().get_meta("front_battle")
 		var dead := [0, 0]
@@ -2200,6 +2200,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			order_dig()
 		elif event.is_action_pressed("select_all"):
 			_select(active_soldiers(player_team) + active_tanks(player_team), false)
+			sound.answer("select", selected)
 		elif event.is_action_pressed("grenade"):
 			_order_grenade(get_viewport().get_mouse_position())
 		elif event.is_action_pressed("reinforce") and hud.capture_ui != null:
@@ -2274,8 +2275,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.set_drag(Rect2(), false)
 				if _drag_start.distance_to(event.position) < 6.0:
 					_click_select(event.position, event.shift_pressed)
+					sound.answer("select", selected)
 				else:
 					_box_select(Rect2(_drag_start, event.position - _drag_start).abs(), event.shift_pressed)
+					sound.answer("select", selected)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			if event.pressed:
 				_rdragging = true
@@ -2293,7 +2296,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					if a != null and b != null:
 						command_world(clamp_to_map((a + b) * 0.5), event.shift_pressed, clamp_to_map(a), clamp_to_map(b))
 						if not selected.is_empty():
-							sound.voice("de" if player_team == 0 else "ru", "move", a, -1, true)
+							sound.answer("move", selected)
 	elif event is InputEventMouseMotion and _dragging:
 		hud.set_drag(Rect2(_drag_start, event.position - _drag_start).abs(), true)
 	elif event is InputEventMouseMotion and _rdragging and _rdrag_start.distance_to(event.position) >= 24.0:
@@ -2307,6 +2310,7 @@ var _rdrag_start := Vector2.ZERO
 var _rmb_down_ms := 0
 var radial_menu: RadialOrderMenu = null
 var head_tags: SoldierHeadTags = null
+var soldier_chat: SoldierChat = null
 
 
 func _poll_radial_hold() -> void:
@@ -2336,7 +2340,6 @@ func _poll_radial_hold() -> void:
 func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 	if selected.is_empty():
 		return
-	var lang := "de" if player_team == 0 else "ru"
 	if sound != null:
 		sound.play_ui("order_confirm", -5.0)
 	match order_id:
@@ -2346,7 +2349,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 					u.set_tactical_mode("jog", false)
 			command_world(world_pos, false)
 			if sound != null:
-				sound.voice(lang, "move", world_pos, -1, true)
+				sound.answer("move", selected)
 			hud.flash("Take cover")
 		"attack":
 			for u in selected:
@@ -2356,7 +2359,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 					u.forced_posture = -1
 			command_world(world_pos, false)
 			if sound != null:
-				sound.voice(lang, "attack", world_pos, -1, true)
+				sound.answer("attack", selected)
 			hud.flash("Attack")
 		"sprint":
 			for u in selected:
@@ -2366,7 +2369,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 					u.forced_posture = 0  # STAND
 			command_world(world_pos, false)
 			if sound != null:
-				sound.voice(lang, "move", world_pos, -1, true)
+				sound.answer("move", selected)
 			hud.flash("Run")
 		"tactical":
 			for u in selected:
@@ -2376,7 +2379,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 					u.forced_posture = 1  # CROUCH
 			command_world(world_pos, false)
 			if sound != null:
-				sound.voice(lang, "move", world_pos, -1, true)
+				sound.answer("move", selected)
 			hud.flash("Move slowly")
 		"defend":
 			for u in selected:
@@ -2386,7 +2389,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 					u.forced_posture = 1  # CROUCH
 			command_world(world_pos, false)
 			if sound != null:
-				sound.voice(lang, "select", world_pos, -1, true)
+				sound.answer("hold", selected)
 			hud.flash("Hold here")
 		"dig":
 			for u in selected:
@@ -2397,7 +2400,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 				if "dig_there" in u:
 					u.dig_there = true
 			if sound != null:
-				sound.voice(lang, "select", world_pos, -1, true)
+				sound.answer("dig", selected)
 			hud.flash("Dig in")
 		"retreat":
 			for u in selected:
@@ -2407,7 +2410,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 					u.forced_posture = -1
 			command_world(world_pos, false)
 			if sound != null:
-				sound.voice(lang, "retreat", world_pos, -1, true)
+				sound.answer("retreat", selected)
 			hud.flash("Fall back")
 		"occupy":
 			for u in selected:
@@ -2415,7 +2418,7 @@ func _execute_radial_order(order_id: String, world_pos: Vector3) -> void:
 					u.set_tactical_mode("jog", false)
 			command_world(world_pos, false)
 			if sound != null:
-				sound.voice(lang, "move", world_pos, -1, true)
+				sound.answer("move", selected)
 			hud.flash("Occupy the house")
 ## While the right button is dragged: the line being drawn (the overlay previews the slots).
 var rdrag_line: Array = []
@@ -2456,6 +2459,7 @@ func _select_by_number(i: int, add: bool) -> void:
 			_last_number = i
 			_last_number_time = now_g
 			_select(grp, add)
+			sound.answer("select", grp)
 			return
 	var squad_count: int = team_squads[player_team]
 	if i >= squad_count:
@@ -2472,6 +2476,7 @@ func _select_by_number(i: int, add: bool) -> void:
 			_last_number = i
 			_last_number_time = now2
 			_select([mine[k]], add)
+			sound.answer("select", [mine[k]])
 		return
 	var men := squad_members(player_team, i)
 	if men.is_empty():
@@ -2486,6 +2491,7 @@ func _select_by_number(i: int, add: bool) -> void:
 	_last_number = i
 	_last_number_time = now
 	_select(men, add)
+	sound.answer("select", men)
 
 
 ## Take direct control of the selected tank (or the only one we have).
@@ -2529,6 +2535,7 @@ func order_dig() -> void:
 			why = no
 	if n > 0:
 		log_event("%d men dig in" % n)
+		sound.answer("dig", men)
 	else:
 		hud.flash(L.t(why))
 
@@ -2612,14 +2619,14 @@ func _command(pos: Vector2) -> void:
 		for s in selected:
 			s.focus_target = enemy
 		log_event("Focus fire on %s" % enemy.display_name)
-		sound.voice("de" if player_team == 0 else "ru", "attack", enemy.global_position, -1, true)
+		sound.answer("attack", selected)
 		signal_group(selected.filter(func(s): return not s.has_method("is_tank") and not s.is_moving()), "signal_point")
 		return
 	var g = mouse_ground(pos)
 	if g == null:
 		return
 	command_world(clamp_to_map(g), Input.is_key_pressed(KEY_SHIFT))
-	sound.voice("de" if player_team == 0 else "ru", "move", g, -1, true)
+	sound.answer("move", selected)
 
 
 ## Move order for the selection. The men spread along a line across the direction of

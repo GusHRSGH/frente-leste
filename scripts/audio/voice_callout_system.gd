@@ -1,110 +1,364 @@
 class_name VoiceCalloutSystem
 extends Node3D
-## Tactical faction voice callout system ready for German (de) and Russian (ru) external audio clips.
-## Enforces per-squad cooldowns, max concurrent voice cap, priority preemption, and 3D/radio routing.
+## Who speaks, and when. One man has the floor at a time, so every line can be understood.
 ##
-## Expected external folder layout (auto-discovered by SoundBank):
-##   res://assets/audio/voices/de/<event>_01.ogg  (or .wav / .mp3)
-##   res://assets/audio/voices/ru/<event>_01.ogg
-## Supported events: select, move, attack, under_fire, reload, grenade, casualty, capture, retreat, victory
+## Men ask to speak (`man`), and the most pressing request near the view gets the floor. A line can
+## call for another: one man shouts that he is reloading, a different one answers that he has him covered.
+## When the view is close to a fight and nobody has asked, the men there find something to shout themselves.
+## What the player's own order or selection brings back (`answer`) goes ahead of the battlefield.
+##
+## Files: assets/audio/voices/<de|ru>/<man>/<event>_NN.ogg. Lines and cutter: tools/voice_lines.py.
+## A man keeps one voice and one pitch for the whole battle.
 
-const MAX_CONCURRENT_VOICES := 3
-const SQUAD_COOLDOWN_S := 2.4
-const GLOBAL_COOLDOWN_S := 0.45
-
-const PRIORITY := {
-	"victory": 10,
-	"capture": 9,
-	"grenade": 8,
-	"casualty": 7,
-	"under_fire": 6,
-	"retreat": 6,
-	"attack": 5,
-	"move": 4,
-	"select": 3,
-	"reload": 2,
+## How pressing each line is. From URGENT up it cuts short small talk (CASUAL or less).
+const PRESSING := {
+	"pain": 10, "grenade_in": 10, "medic": 8, "surrender": 8, "tank": 8, "panic": 7, "retreat": 7, "bail": 9, "grenade_out": 7,
+	"medic_answer": 6, "cover": 6, "reload": 6, "casualty": 5, "low_ammo": 5, "ammo_answer": 5, "contact": 5,
+	"attack": 4, "steady": 4, "hit": 3, "order": 3, "fear": 5,
 }
+const URGENT := 10
+const CASUAL := 4
+## How long a request stays worth saying, in seconds.
+const STALE := {"pain": 1.6, "grenade_in": 1.0, "grenade_out": 0.8, "reload": 1.6, "hit": 1.5, "contact": 2.0}
+## Seconds before the same thing is shouted again by anybody on that side.
+const AGAIN := {"pain": 4.0, "grenade_in": 3.0, "medic": 7.0, "reload": 7.0, "hit": 12.0, "contact": 9.0, "casualty": 18.0,
+	"fear": 7.0, "order": 7.0, "steady": 6.0, "low_ammo": 15.0, "tank": 12.0, "attack": 12.0, "panic": 6.0, "retreat": 14.0}
+## Line -> what a comrade may answer, and how often he does.
+const REPLIES := {
+	"reload": [["cover"], 0.75], "medic": [["medic_answer"], 0.8], "pain": [["casualty", "medic_answer"], 0.6],
+	"fear": [["steady"], 0.8], "casualty": [["steady", "fear"], 0.6], "low_ammo": [["ammo_answer"], 0.85],
+	"contact": [["order"], 0.6], "tank": [["fear", "order"], 0.5], "panic": [["steady"], 0.5],
+}
+const REACH := 62.0  # from the middle of the view: further off a voice is lost in the battle
+const HIGH := 150.0  # camera distance above which nobody is overheard
 
 var bank: SoundBank
-var _players_3d: Array = []
-var _radio_player: AudioStreamPlayer
-var _squad_last_time: Dictionary = {}
-var _global_last_time := -10.0
-var _next_call := {}
+var focus: Node3D
+var battle
+var spoken: Array = []  # [seconds, side, voice, event, "field"|"answer", length], for the tests
+
+var _field: AudioStreamPlayer3D
+var _reply: AudioStreamPlayer
+var _man = null  # who has the floor
+var _event := ""
+var _wanted: Array = []  # {ev, man, due, until, reply}
+var _again := {}
+var _man_again := {}
+var _last_voice := ""
+var _last_answer := ""
+var _answer_at := -10.0
+var _quiet := 1.0  # seconds until the next unprompted line
+var _pause := 0.0  # breath between two lines
 var _clock := 0.0
+var _casts := {}
+var _rng := RandomNumberGenerator.new()  # its own: the simulation's dice stay untouched
 
 
 func setup(sound_bank: SoundBank) -> void:
 	bank = sound_bank
+	_rng.randomize()
 	var vbus := "Voices" if AudioServer.get_bus_index("Voices") >= 0 else "Master"
-	for i in range(MAX_CONCURRENT_VOICES):
-		var p := AudioStreamPlayer3D.new()
-		p.unit_size = 52.0
-		p.max_db = -2.0
-		p.max_distance = 320.0
-		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-		p.bus = vbus
-		add_child(p)
-		_players_3d.append(p)
-	_radio_player = AudioStreamPlayer.new()
-	_radio_player.bus = vbus
-	add_child(_radio_player)
+	_field = AudioStreamPlayer3D.new()
+	_field.max_db = 3.0
+	_field.max_distance = 400.0
+	_field.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	_field.attenuation_filter_cutoff_hz = 20500.0
+	_field.panning_strength = 0.7
+	_field.bus = vbus
+	add_child(_field)
+	_reply = AudioStreamPlayer.new()
+	_reply.bus = vbus
+	add_child(_reply)
+	for lang in ["de", "ru"]:
+		_casts[lang] = bank.folders("voices/%s/" % lang)
 
 
 func _process(delta: float) -> void:
+	# Speech runs in real time, whatever the speed of the battle.
+	delta /= maxf(Engine.time_scale, 0.01)
 	_clock += delta
-
-
-## Trigger a German ("de") or Russian ("ru") tactical callout.
-func trigger(faction_lang: String, event_name: String, world_pos: Vector3, squad_id: int = -1, radio_2d: bool = false) -> bool:
-	if bank == null:
-		return false
-	var lang := "ru" if faction_lang.to_lower() in ["ru", "soviet", "su", "red"] else "de"
-	# Combat calls are sparse. Movement and attack orders may share an actor and a take.
-	var key := "voices/%s/%s" % [lang, event_name]
-	if lang == "de" and event_name == "attack":
-		key = "voices/de/move"
-	if not bank.has_key(key) or _clock < float(_next_call.get(key, 0.0)):
-		return false
-	var prio: int = int(PRIORITY.get(event_name, 3))
-	if _clock - _global_last_time < GLOBAL_COOLDOWN_S and prio < 8:
-		return false
-	if squad_id >= 0:
-		var last_sq: float = float(_squad_last_time.get(squad_id, -99.0))
-		if _clock - last_sq < SQUAD_COOLDOWN_S and prio < 8:
-			return false
-
-	var st := bank.pick_stream(key)
-	if st == null:
-		return false
-
-	if radio_2d:
-		if _radio_player.playing and prio < 8:
-			return false
-		_radio_player.stream = st
-		_radio_player.volume_db = -6.0
-		_radio_player.play()
+	if _field.playing:
+		if _man != null and is_instance_valid(_man):
+			_field.global_position = _man.global_position + Vector3(0.0, 1.5, 0.0)
 	else:
-		var slot: AudioStreamPlayer3D = null
-		for p in _players_3d:
-			if not (p as AudioStreamPlayer3D).playing:
-				slot = p
-				break
-		if slot == null:
-			if prio < 7:
-				return false
-			slot = _players_3d[0]
-		slot.global_position = world_pos
-		slot.stream = st
-		slot.pitch_scale = 1.0
-		slot.volume_db = -2.0
-		slot.play()
+		_man = null
+		_event = ""
+		_pause -= delta
+		_quiet -= delta
+	if battle == null or focus == null or battle.background or get_tree().paused:
+		return
+	for i in range(_wanted.size() - 1, -1, -1):
+		var w: Dictionary = _wanted[i]
+		if _clock > float(w["until"]) or (not w["reply"] and _clock < float(_again.get(_side_of(w["man"]) + w["ev"], -1.0))) or not _can_speak(w["man"], w["ev"]):
+			_wanted.remove_at(i)
+	_give_floor()
 
-	var wait := 3.0 if radio_2d else 12.0
-	if key == "voices/ru/move":
-		wait = 6.0
-	_next_call[key] = _clock + wait
-	_global_last_time = _clock
-	if squad_id >= 0:
-		_squad_last_time[squad_id] = _clock
-	return true
+
+## A man wants to shout `ev`. He may not get to: somebody else is talking, or he is out of earshot.
+func man(ev: String, who, wait := 0.0) -> void:
+	if battle == null or focus == null or battle.background or not _can_speak(who, ev) or _far(who) > _reach():
+		return
+	if wait <= 0.0 and _clock < float(_again.get(_side(who) + ev, -1.0)):
+		return
+	for w in _wanted:
+		if w["man"] == who and w["ev"] == ev:
+			return
+	if _wanted.size() < 24:
+		_wanted.append({"ev": ev, "man": who, "due": _clock + wait, "until": _clock + wait + float(STALE.get(ev, 2.5)), "reply": wait > 0.0})
+
+
+## One of `units` answers the player: selected, or given an order. Heard at any zoom.
+func answer(ev: String, units: Array) -> void:
+	var men := units.filter(func(u): return u != null and is_instance_valid(u) and u.is_active())
+	if men.is_empty():
+		return
+	var calm: bool = ev == "select"
+	# Clicking about: the man who is talking finishes. An order is worth interrupting a greeting for.
+	if _reply.playing and (calm or _last_answer != "select"):
+		return
+	if calm and _clock - _answer_at < 0.7:
+		return
+	var who = men[_rng.randi() % men.size()]
+	for u in men:  # rather not the voice that spoke last
+		if _voice(u, ev) != _last_voice and _voice(who, ev) == _last_voice:
+			who = u
+	if calm and _under_fire(who) and bank.has_key(_key(who, "select_fire")):
+		ev = "select_fire"
+	var st := bank.pick_stream(_key(who, ev))
+	if st == null:
+		return
+	_hush()
+	_reply.stream = st
+	_reply.pitch_scale = _pitch(who)
+	_reply.volume_db = 0.0
+	_reply.play()
+	_last_answer = "select" if calm else ev
+	_answer_at = _clock
+	_pause = 0.35
+	_note(who, ev, "answer", st)
+
+
+## A line nobody in particular says ("victory"), heard at any zoom.
+func announce(lang: String, ev: String) -> void:
+	var cast: Array = _casts.get(lang, [])
+	for v in cast:
+		var key := "voices/%s/%s/%s" % [lang, v, ev]
+		if bank.has_key(key):
+			_hush()
+			_reply.stream = bank.pick_stream(key)
+			_reply.pitch_scale = 1.0
+			_reply.play()
+			return
+
+
+## The man on the field breaks off, without a click.
+func _hush() -> void:
+	if _field.playing:
+		var t := create_tween()
+		t.tween_property(_field, "volume_db", -40.0, 0.06 * Engine.time_scale)
+		t.tween_callback(_field.stop)
+
+
+# ---------------------------------------------------------------- the floor
+
+func _give_floor() -> void:
+	if _reply.playing:
+		return
+	var best := {}
+	var top := -INF
+	for w in _wanted:
+		if _clock < float(w["due"]):
+			continue
+		var far := _far(w["man"])
+		if far > _reach():
+			continue
+		var s := float(PRESSING.get(w["ev"], 3)) - far / 25.0 + (3.0 if w["reply"] else 0.0)
+		if _voice(w["man"], w["ev"]) == _last_voice:
+			s -= 1.5
+		if s > top:
+			top = s
+			best = w
+	if best.is_empty():
+		if not _field.playing and _quiet <= 0.0 and _pause <= 0.0:
+			_chatter()
+		return
+	var pressing := int(PRESSING.get(best["ev"], 3))
+	if _field.playing:
+		if pressing < URGENT or int(PRESSING.get(_event, 3)) > CASUAL:
+			return
+	elif _pause > 0.0 and pressing < URGENT and not best["reply"]:
+		return
+	_wanted.erase(best)
+	_speak(best["ev"], best["man"], best["reply"])
+
+
+func _speak(ev: String, who, reply := false) -> void:
+	var st := bank.pick_stream(_key(who, ev))
+	if st == null:
+		return
+	var up: float = focus.distance
+	var far := _far(who)
+	_field.stop()
+	_field.stream = st
+	_field.pitch_scale = _pitch(who)
+	# The ear is where the view points, not up where the camera hangs.
+	_field.unit_size = clampf(up, 12.0, 170.0)
+	_field.volume_db = 2.0 - maxf(0.0, up - 45.0) * 0.07 - far * 0.09
+	_field.global_position = who.global_position + Vector3(0.0, 1.5, 0.0)
+	_field.play()
+	_man = who
+	_event = ev
+	if "model" in who and who.model != null and who.model.has_method("shout"):
+		who.model.shout(st.get_length())
+	var side := _side(who)
+	_again[side + ev] = _clock + float(AGAIN.get(ev, 5.0))
+	_man_again[who.get_instance_id()] = _clock + 6.0
+	# From high up only the odd shout carries; close in it hardly stops.
+	_pause = _rng.randf_range(0.12, 0.4) + clampf((up - 45.0) / 105.0, 0.0, 1.0) * _rng.randf_range(2.0, 4.5)
+	_quiet = _next_quiet()
+	_note(who, ev, "field", st)
+	if REPLIES.has(ev) and (not reply or ev == "casualty"):
+		var r: Array = REPLIES[ev]
+		if _rng.randf() < float(r[1]):
+			_call_reply(r[0], who, st.get_length() / _pitch(who))
+
+
+func _call_reply(choices: Array, to, after: float) -> void:
+	var ev: String = choices[_rng.randi() % choices.size()]
+	var best = null
+	var top := -INF
+	for s in battle.soldiers:
+		if s == to or s.team != to.team or not _can_speak(s, ev) or _far(s) > _reach():
+			continue
+		var d: float = s.global_position.distance_to(to.global_position)
+		if d > 32.0:
+			continue
+		var score := -d / 10.0 + _rng.randf() * 1.5
+		if _voice(s, ev) != _voice(to, ev):
+			score += 6.0  # a question and its answer never come from the same throat
+		if ev in ["steady", "order"] and _leads(s):
+			score += 2.5
+		if score > top:
+			top = score
+			best = s
+	if best != null:
+		man(ev, best, after + _rng.randf_range(0.15, 0.5))
+
+
+## Nobody asked to speak, but there is a fight under the view: somebody there says what he is going through.
+func _chatter() -> void:
+	_quiet = 0.8
+	if focus.distance > HIGH:
+		return
+	var best = null
+	var line := ""
+	var top := 0.0
+	for s in battle.soldiers:
+		if not s.is_alive() or _far(s) > _reach() or _clock < float(_man_again.get(s.get_instance_id(), -1.0)):
+			continue
+		var ev := _mind(s)
+		if ev == "" or not _can_speak(s, ev) or _clock < float(_again.get(_side(s) + ev, -1.0)):
+			continue
+		var score := 3.0 - _far(s) / 25.0 + _rng.randf() * 2.0 - (1.0 if _voice(s, ev) == _last_voice else 0.0)
+		if score > top:
+			top = score
+			best = s
+			line = ev
+	if best != null:
+		_speak(line, best)
+
+
+## What is on this man's mind.
+func _mind(s) -> String:
+	if s.is_down():
+		return "medic" if s.rescuer == null else ""
+	if not s.is_active():
+		return ""
+	if s.state == s.State.PANIC:
+		return "panic"
+	if not _under_fire(s) and s.target == null:
+		return ""
+	if _leads(s):
+		return "steady" if s.suppression > 45.0 else "order"
+	if s.suppression > 40.0 or s.morale < 45.0:
+		return "fear"
+	if s.target != null:
+		return "contact" if _rng.randf() < 0.5 else "order"
+	return ""
+
+
+## The closer the view, the more is overheard.
+func _next_quiet() -> float:
+	return lerpf(0.7, 5.5, clampf((focus.distance - 25.0) / 110.0, 0.0, 1.0)) * _rng.randf_range(0.7, 1.4)
+
+
+# ---------------------------------------------------------------- the men
+
+func _can_speak(who, ev: String) -> bool:
+	if who == null or not is_instance_valid(who):
+		return false
+	# Unseen enemies do not give themselves away.
+	if who.team != battle.player_team and not who.seen:
+		return false
+	if not who.has_method("is_tank"):
+		if ev in ["pain", "medic"]:
+			return who.is_alive() and bank.has_key(_key(who, ev))
+		if ev == "surrender":
+			return who.is_alive()
+		if not who.is_active():
+			return false
+	return bank.has_key(_key(who, ev))
+
+
+func _under_fire(who) -> bool:
+	return "suppression" in who and (who.suppression > 12.0 or battle.sim_time - float(who.last_hit_time) < 6.0)
+
+
+func _leads(who) -> bool:
+	return who.role == "officer" or who._rank_kind() in ["nco", "corporal", "officer"]
+
+
+func _side_of(who) -> String:
+	return _side(who) if who != null and is_instance_valid(who) else ""
+
+
+func _side(who) -> String:
+	return "de" if who.team == 0 else "ru"
+
+
+func _voice(who, ev: String) -> String:
+	var side := _side(who)
+	var cast: Array = _casts.get(side, [])
+	if cast.is_empty():
+		return ""
+	var n: int = who.get_instance_id() / 7 % cast.size()
+	for i in cast.size():  # not every man recorded every line
+		var v: String = cast[(n + i) % cast.size()]
+		if bank.has_key("voices/%s/%s/%s" % [side, v, ev]):
+			return side + v
+	return side + str(cast[n])
+
+
+func _key(who, ev: String) -> String:
+	var v := _voice(who, ev)
+	return "voices/%s/%s/%s" % [v.left(2), v.substr(2), ev]
+
+
+func _pitch(who) -> float:
+	return 0.94 + float(who.get_instance_id() / 11 % 13) * 0.01
+
+
+## Metres across the ground from the middle of the view.
+func _far(who) -> float:
+	return Vector2(who.global_position.x - focus.global_position.x, who.global_position.z - focus.global_position.z).length()
+
+
+func _reach() -> float:
+	return REACH if focus.distance <= HIGH else 0.0
+
+
+func _note(who, ev: String, how: String, st: AudioStream) -> void:
+	_last_voice = _voice(who, ev)
+	spoken.append([_clock, _side(who), _last_voice, ev, how, st.get_length() / _pitch(who), who.get_instance_id()])
+	if spoken.size() > 400:
+		spoken.pop_front()

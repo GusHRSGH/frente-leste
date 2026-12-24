@@ -91,6 +91,10 @@ Map availability varies by mode. Check Customize for selectable maps and Sandbox
 
 Choose late afternoon, misty morning, rain or random weather. Morning fog initially reduces sight distance to about 55% of normal and lifts over roughly five minutes. Local sounds change with weather, location and nearby activity.
 
+## Voices and small talk
+
+Selected units and units given an order answer you. Bring the camera close to a fight to hear the men call out contacts, reloads, wounds and fear, and answer each other. Unseen enemies stay silent. Move the camera close to men standing idle and they chat in speech bubbles until something happens. Voice volume is under Options / Audio, and the bubbles can be switched off under Options / Game.
+
 ## Reading the battlefield
 
 The ring below a soldier changes from green to yellow under suppression, orange when pinned and red during panic or retreat. A flashing red ring marks a downed soldier. The **DOWN** timer shows how long a rescue can wait.

@@ -1,0 +1,532 @@
+# Small talk of idle soldiers. Build with: python tools/soldier_chats.py
+# "= side when": side is both, de or ru; when is empty, rain, DAWN, DAY, DUSK, NIGHT, after (men have fallen
+# on either side) or fallen (one of ours has). Then one line per turn, the two men taking turns.
+# "|" separates versions of a turn: EVERY version must make sense with every version of the other turns.
+# {mate} the man spoken to, {home} the speaker's home town, {fallen} one of ours who died in this battle.
+
+= both
+Any letters today? | Did the post come? | Anything from home?
+Nothing. | Not for me. | The post can't find us. | Only for the cook.
+Maybe tomorrow. | They're thinking of you anyway. | Mine take a month too.
+= both
+My boots are finished. | There's a hole in my left boot. | Look at this sole. It's flapping like a mouth.
+Tie it with wire. | Put some cardboard in it. | Swap them at the next supply wagon.
+I did that already. | That lasted one day last time. | And when it rains?
+Then walk softly. | Then you hop.
+= both
+I could eat a horse. | My stomach's growling louder than the guns. | When did we last eat?
+The kitchen's on its way. | The kitchen got lost again. | I've half a biscuit. Take it.
+I'll believe it when I smell it. | You're a good man, {mate}. | That'll have to do.
+= both
+What will you do first when you get home? | First day home. What do you do? | If they sent you home tomorrow, what then?
+Sit in the kitchen and say nothing. | Sleep until somebody complains. | Take a bath. A long one. | Walk to the river with my dog.
+That's all? | Nothing more than that? | I'd have thought a party.
+That's plenty. | You have no idea how good that sounds. | Everything else can wait.
+= both
+Where are you from, {mate}? | What's your town called again? | You never told me where home is.
+{home}. You won't have heard of it. | {home}. Best place in the world. | {home}. Nothing ever happens there.
+Is it pretty? | What's there to see? | Do you miss it?
+In spring, yes. | More every day. | Ask me again when I'm not in a field.
+= both
+Did you clean your rifle? | When did you last clean that rifle? | Your bolt's full of dirt, you know.
+Twice this morning. | I'm waiting for the dust to settle. | It's cleaner than I am.
+Do it again. | It'll thank you one day. | The sergeant won't laugh at that.
+= both
+Do you play cards? | I've still got a deck of cards. | Cards tonight?
+Only for money. | Only if you deal honestly. | You cheated last time.
+I lost last time! | I've got nothing left to lose. | That's called skill.
+= both
+You snore, you know. | You were talking in your sleep. | You kicked me all night.
+I haven't slept enough for that. | That was somebody else. | Then sleep further away.
+In this hole? Where to? | The whole platoon heard it. | At least one of us got some rest.
+= both
+Can you whistle something? | Sing something, {mate}. Quietly. | It's too quiet. Hum something.
+I only know sad ones. | I only know one song. | You'll regret asking.
+A sad one's fine. | Better than nothing. | Go on, nobody's judging.
+= both
+How many rounds have you got? | How are you for ammunition? | Counted your clips?
+Enough if they're polite. | Enough for a morning. | Four clips and a lot of hope.
+Make them count. | I can spare you one. | Let's hope they come one at a time.
+= both
+Are you scared? | Does it get you too, before it starts? | Tell me honestly. Are you afraid?
+Every time. | Of course. Some just hide it better. | Mostly when it's quiet, like now.
+Good. I thought it was just me. | Then stay close to me. | Thanks for saying so.
+= both
+Is anyone waiting for you? | Have you got a girl at home? | Are you married, {mate}?
+There's a girl. She doesn't know it yet. | Someone, yes. She writes less now. | My mother. She counts double. 
+You should write to her. | She'll be proud of you. | Then you'd better get back in one piece.
+= both
+I've got a little girl. She's three. | My son learned to walk last month. | My wife had the baby. I got it in a letter.
+Have you seen a photograph? | Who does the child look like? | You must miss a lot.
+I look at the photograph every night. | Like my wife, thank God. | I just want to be there.
+= both
+Dig a bit deeper, {mate}. | That hole wouldn't hide a cat. | You call that cover?
+The ground's like stone. | My hands are all blisters. | I've been digging since we got here.
+A blister heals. | The ground's softer than shrapnel. | Give me the spade, I'll do some.
+= both
+What day is it? | Is it Sunday today? | Do you still know the date?
+Wednesday, I think. | No idea. They all look the same. | Does it matter?
+At home they'd know. | I like to know what I'm missing. | I had a birthday somewhere in there.
+= both
+Look at that sky. | Nice clouds today. | Not a plane anywhere. Look at that.
+Don't look up. Look over there. | My father would say it's going to change. | You could almost forget where we are.
+Let me have one minute. | One minute, that's all. | Almost.
+= both
+My back's killing me. | I'm twenty-two and I walk like my grandfather. | I can't feel my shoulders.
+It's the pack. | It's sleeping on roots. | That's the ammunition boxes.
+I'm throwing something away. | You carry it, then. | Nobody mentioned that when I joined.
+Throw the spoon away and you'll starve. | You'll need it all tomorrow. | You always say that.
+= both
+What did you do before all this? | What was your trade, {mate}? | What were you, before the uniform?
+Baker. Up at three every morning. | Carpenter, like my father. | I repaired clocks. | I was still at school.
+Useful. | I wouldn't have guessed. | You could do that again after.
+If my hands still work. | I dream about it. | I hope I haven't forgotten how.
+= both
+I dreamed about food again. | I dreamed about bread. Warm bread. | I dreamed my mother was cooking.
+Stop. | Tell me everything. | And then I woke you for the watch.
+There was butter. | I could smell it, {mate}. | I didn't even get to eat it.
+= both
+Can you keep a secret? | Listen, don't tell the others. | Between the two of us...
+Who would I tell? | Is it about the sausage? | If it's bad news, keep it.
+I can't swim. | I still sleep with my mother's scarf. | I've never fired at anyone up close.
+That stays here. | Then I'll keep near you. | Half the squad's the same.
+= both
+I found something. A button. | Look, a coin. It was in the dirt. | Somebody left a book here.
+Is it worth anything? | Lucky or unlucky? | Whose was it?
+I'm keeping it. | Nobody's asking for it now. | It's been here longer than us.
+= both
+How long are we staying here? | Do you think we move today? | Any orders yet?
+Until somebody remembers us. | As long as it's comfortable. So, not long. | They tell me as much as they tell you.
+Then I'm taking my boots off. | Wake me when it changes. | I was just starting to like this ditch.
+= both
+Got any water? | My canteen's empty. | I'd give a week's pay for cold water.
+Two sips. Leave me one. | There's a well behind us. If it's clean. | Mine tastes of petrol.
+I'll take it. | Wet is wet. | I've drunk worse.
+= both
+These lice will win the war. | I'm not alone in this shirt. | Something's living in my collar.
+Boil it all. | Smoke them out over the fire. | Turn it inside out. That confuses them.
+There are too many for that. | They've already met yours. | And wear what in the meantime?
+= both
+I can still hear that shell. | My head's still humming from that shell. | My ears are still ringing.
+What? | Speak up. | It stops after a day.
+Never mind. | At least we can still complain. | I'd settle for silence.
+= both
+What did you write home? | What do you tell them in your letters? | I never know what to write.
+That the food's good. | That I'm fine and it's quiet. | I ask about the weather there.
+So you lie. | I write the same. | They know. They always know.
+= both
+{mate}, if something happens to me... | Listen. If I don't make it... | There's a letter in my pocket. In case.
+Don't start. | Nothing's going to happen. | You'll post it yourself.
+Just promise me. | All the same. | I feel better having said it.
+All right. I promise. | You've got my word. | Same for me, then.
+= both
+Is that a bird? | Did you hear that bird? | Look, a stork.
+It has more sense than us. It's leaving. | It doesn't care about any of this. | My grandmother says that means luck.
+We could use some. | I envy it. | I'd fly home, too.
+= both
+Your collar's open. The sergeant's coming. | Sit up, {mate}. Look busy. | Quick, look like you're doing something.
+I am doing something. I'm resting. | False alarm. He's going the other way. | He's seen me already.
+Your nerves are better than mine. | He'll have you peeling potatoes. | Then peel for me as well.
+= both
+How much further, do you think? | Do you know where we are? | Is there a village on the map?
+The map's older than I am. | Somewhere between lunch and dinner. | Follow the smoke.
+That's not an answer. | Wonderful. | You'd make a good officer.
+= both
+Teach me how to do that. | How do you tie that so quickly? | You do that without looking!
+Practice. | My father taught me. | Give me your hands. Like this.
+Again, slower. | I'm all thumbs. | I'll never manage that under fire.
+= both
+Tell me a joke. | Say something funny. | Make me laugh, {mate}.
+They said it'd be over quickly. | Look in a mirror. | Dinner's on time today.
+That's not a joke. | That one's old. | I asked for funny, not sad.
+= both
+I had a dog. Clever one. | I miss my dog, can you believe it? | We had a horse, a grey one.
+Who looks after it now? | Would it still know you? | I only ever had a cat. It hated everybody.
+My brother feeds it, I hope. | It'd find me even here. | I talk to it in my head sometimes.
+= both
+Don't light that here. | Put that out, {mate}! | Cover that glow.
+It's only a match. | Just one puff. | Nobody can see it from there.
+That's what the last one said. | They can see it for a mile. | One puff's enough for a sniper.
+= both
+Swap watches with me? | Would you take my watch tonight? | I can't keep my eyes open. Take my watch?
+What do I get for it? | Half of it. No more. | I'm awake anyway. Sleep.
+I owe you one. | You're a saint. | Half my bread. Agreed?
+= both
+My hands smell of gun oil. | I'll never get this dirt out of my nails. | Look at these hands. Black.
+Mine too. My mother would scream. | It suits you. | I noticed. Everyone did.
+There's a river somewhere. | Soap. Remember soap? | You're no rose either.
+= both
+I was good at football. | We had a football team, back home. | I could've been a goalkeeper.
+Were you any good, really? | I'd have scored against you. | I only ever watched.
+We never lost at home. | When this is done, we'll find out. | I still have the scar.
+= both
+The ground's shaking. Feel that? | Engines. Far away. | Something heavy's moving out there.
+Ours? | It's only thunder. | Trucks, maybe.
+I hope so. | I don't think so. | Better keep your things close.
+= both
+You've got a hole in your sleeve. | Give me that tunic, I'll sew it. | Is that a bullet hole?
+A nail did that. | It's from a fence. | I don't want to know.
+Sure it was. | Hold still, I have thread. | A finger to the left and we wouldn't be talking.
+= both
+I don't trust that treeline. | Something moved over there. | That bush wasn't there before.
+You say that every day. | It's the wind. | Keep an eye on it, then.
+One day I'll be right. | The wind doesn't wear a helmet. | I haven't stopped looking.
+= both
+You're too quiet today. | What are you thinking about? | You haven't said a word, {mate}.
+Home. | I was counting the days. | The last letter.
+Don't. It only makes it longer. | Tell me about it. | I do that too.
+= both
+Do you believe in luck? | Have you got a charm? | What do you keep in that pocket?
+A pebble from home. | My father's watch. It doesn't run. | A horseshoe nail. Don't laugh.
+Whatever works. | Can I touch it, for luck? | It's got you this far.
+= both
+The new lad's shaking. | The new one jumps at every noise. | The new man's white as chalk.
+So was I, the first time. | Give him something to do. | He'll sit next to me.
+You're soft, {mate}. | Good. Keep him low. | I'll share my soup with him.
+= both
+I can't remember the colour of my front door. | I'm starting to forget their faces. | I tried to picture our street. I couldn't.
+It comes back. | It's only tiredness. It passes. | One look and it'll all be there again.
+And if it isn't? | I hope you're right. | I'll hold you to that.
+= both
+Another field. | How many fields can one country have? | I've seen enough wheat for one life.
+Somebody should be harvesting it. | It's bread, all of it. | Be glad. Wheat hides you.
+Shame to see it trampled. | My uncle would cry. | I'd rather swing a scythe, honestly.
+= both
+Are those your last socks? | Where did you get dry socks, {mate}? | What would you trade for those socks?
+My sister knitted them. Hands off. | Don't even look at them. | I'd sooner give you my rifle.
+Two cigarettes? | You have no heart. | Just the left one, then.
+= both
+Who cut your hair? A shell? | What happened to your hair? | Did the barber fall asleep on you?
+The corporal. With a bayonet, I think. | I did it myself. | It keeps the lice off.
+It shows. | Your girl wouldn't know you. | Keep your helmet on.
+= both
+That tank crew has it good. | Would you sit in a tank? | I wouldn't get in one of those tin boxes.
+They don't have to walk. | It's hot as an oven in there. | I'd rather have the sky above me.
+And they can't hear a thing. | I'd rather walk. | On a day like this I might.
+= both
+My feet have opinions about this war. | I counted. Thirty thousand steps a day. | If I sit, I won't get up again.
+Rub them with tallow. | Mine stopped talking to me. | Take the boots off for a minute.
+Easy for you to say. | And tomorrow it starts again. | We'll be crawling by autumn.
+= both
+You read? Out here? | What's that you're reading? | You've had that book for weeks.
+The same page, every time. | It's poems. Don't laugh. | The last pages are missing.
+Read me a bit. | Lend it to me afterwards. | Is it any good?
+= both
+My father never talked about the last war. | My father was in the last one. He never spoke of it. | I asked my father about the last war once. He went quiet.
+Now I know why. | Mine was the same. | Did he never say anything?
+"Keep your head down." That was all. | Now we'll be the ones not talking. | I should've asked more.
+= both
+Do you think they're having the same talk over there? | You think they're hungry too, over there? | Wonder what they talk about on the other side.
+Same boots, same soup, I suppose. | Don't think about that. | Food. Everyone talks about food.
+It's strange, isn't it? | It makes it harder. | Probably complaining about us.
+= both
+If you could eat one thing right now? | Name one dish, {mate}. Anything. | Sunday dinner at home. What's on the table?
+Dumplings. A mountain of them. | Potatoes with butter and dill. | My mother's soup.
+You're cruel. | Leave some for me. | I can taste it.
+= both
+I've one cigarette left. | This is really the last one. | Last cigarette, {mate}.
+Half each. Fair's fair. | You go first. | You said that yesterday.
+It's half dust anyway. | This time it's true. | Tomorrow we smoke leaves.
+= both
+Move over, {mate}. | You're in my spot. | Is there room there?
+There's a whole country to sit in. | Bring anything to eat? | Mind the wet patch.
+Yours is out of the wind. | I bring good company. | Too late.
+
+= both rain
+Rain again. | It's coming down my neck. | I'm soaked to the bone.
+You'll dry. Some day. | At least the dust's gone. | It can't last.
+You're an optimist. | That's what you said this morning. | I'd rather have the sun.
+= both rain
+My cigarettes are wet. | The bread's gone to porridge. | My matches are ruined.
+Everything's wet. Even the water. | I've some in a tin. | Put them inside your helmet next time.
+You think of everything. | Some days I hate the sky. | I should've known.
+= both rain
+This hole's filling up. | I'm sitting in a bathtub. | Do you have a bucket?
+Use your helmet. | It's your first bath in weeks. | Dig a drain at the end.
+Very funny. | You come and do it, then. | I'm too tired to drown.
+= both rain
+You can't hear a thing in this rain. | They could walk right up to us in this. | I can't see twenty metres.
+Neither can they. | They hate it as much as we do. | Then watch the ground, not the sky.
+I'd still feel better in the sun. | That's the only good thing about it. | Stay close, {mate}.
+= both rain
+I used to like the rain. | At home I'd listen to this from my bed. | Rain on a tin roof. Best sound there is.
+In a bed, yes. | With a stove going. | Close your eyes and pretend.
+I'm trying. | It dripped there too, to be honest. | The roof's what's missing.
+= both rain
+The road's a river. | Nothing on wheels will get through today. | The mud's up to the axles.
+So no kitchen, either. | Then nobody's going anywhere. | The horses are in it to the belly.
+Don't say that. | Poor beasts, all of us. | Nobody told the generals.
+
+= both DAWN
+Is it morning already? | You awake? | The sun's coming up.
+I never slept. | Five more minutes. | I've been watching it for an hour.
+Stretch your legs. | It'll be a hot one. | We got through another night.
+= both DAWN
+Everything's wet with dew. | My fingers are stiff. | Cold, for summer.
+Put them under your arms. | Give it an hour and you'll complain of the heat. | Move about a bit.
+I'll complain now and then. | I'd kill for hot tea. | Coffee. Just the smell of it.
+= both DAWN
+Attacks always come at dawn. | I don't like this hour. | It's too still. Keep your eyes open.
+Not today, I hope. | It's the light. Everything looks like a man. | I've got the left. You watch the right.
+Agreed. | That fence post has moved twice. | Wake the others, quietly.
+= both DAWN
+At home I'd be milking now. | My father's lighting the oven about now. | This is when the trams start, at home.
+I'd be asleep, at home. | I miss that kind of morning. | Don't make me homesick.
+One day again. | Here I'm up even earlier, and for what? | If I shut my eyes, I'm there.
+= both DAWN
+Mist over the field. Pretty. | You can't see the far side for the mist. | Look, the mist's lying like milk.
+Pretty things hide people. | It'll burn off soon. | Let me enjoy it.
+Enjoy it with your rifle in hand. | Until then we listen. | You're right. It is pretty.
+
+= both DUSK
+Another day done. | That's the sun gone. | We made it to evening.
+Don't jinx it. | One less. | I'll celebrate when we're home.
+Touch wood. | I'll take it. | Ask me again tomorrow.
+= both DUSK
+The light's going. | It's getting hard to see. | In ten minutes I won't see my own sights.
+Pick out your marks now, while you can. | Then we use our ears. | Good. Nor will they.
+Stay within arm's reach, then. | I never liked this hour. | I'd still rather have a lamp.
+= both DUSK
+Look at that red sky. | My mother calls that a baker's sky. | Red evening. What does that mean again?
+Good weather tomorrow. | Something's burning over there, that's all. | It means it's time to eat.
+I prefer my mother's version. | You always find the bright side. | We'll see tomorrow.
+= both DUSK
+They'll be sitting down to supper at home. | The children would be in bed by now. | This is the hour I miss most.
+Mine too. | They'll keep a place for you. | Don't let it get hold of you.
+They'd better. | Only for a minute. | It helps to say it.
+= both DUSK
+It cools down quickly here. | Cold already. Where does it come from? | The damp gets in everywhere.
+Button up. | Come closer, I don't bite. | It's not even autumn yet.
+Autumn. Don't remind me. | I'm wearing everything I own. | I miss the stove at home.
+
+= both NIGHT
+Can't sleep? | You should be sleeping. | It's your turn to sleep.
+Too many thoughts. | I close my eyes and hear it all again. | It's too quiet to sleep.
+Lie down anyway. | I'll keep watch. Nothing gets past me. | Talk, then. I'm awake.
+= both NIGHT
+Look at the stars. | So many stars out here. | Which one's the North Star?
+They see the same ones at home. | That one. No, that one. | Stars don't shoot back.
+That's a good thought. | I'll trust you on that. | If only we could steer by them, home.
+= both NIGHT
+What was that? | Did you hear a twig? | Shh. Listen.
+A fox. | Nothing. Your own heart. | One of ours, on his way to the latrine.
+I hope so. | That took a year off my life. | Keep listening anyway.
+= both NIGHT
+Flare! No... just the moon. | That moon's too bright. | It's as light as day with this moon.
+Stay off the ridge. | Then we don't move. | Good for reading, at least.
+A cloud, please. Just one. | I'd rather have the dark. | They can see it as well.
+= both NIGHT
+I can hear them, over there. | Somebody's singing, far off. | Is that an accordion?
+Sound carries at night. | It's a sad one, I think. | They can't sleep either.
+Let them. It's better than shooting. | It almost sounds like home. | Strange, isn't it?
+
+= both after
+Are you all right, {mate}? | Still in one piece? | Say something. Are you hurt?
+I think so. | Ask me in an hour. | It isn't my blood.
+Sit down a moment. | Drink something. | Breathe. It's over for now.
+= both after
+My hands won't stop. | Look at my hands. | I can't light this. You do it.
+Mine too. | Give it here. | It goes away. Mostly.
+Thanks. | I was calm the whole time. Now this. | Don't tell the others.
+= both after
+Did we win that? | Was that it? | So that's what it's like.
+We're still here. | That was the small part. | Count who's left before you ask.
+I thought it'd feel different. | It was so loud. | I don't want to count.
+= both after
+I saw his face. | He looked right at me. | He was as old as my brother.
+Don't. | It was him or you. | The first one stays with you. You keep walking.
+I know. It doesn't help. | I keep seeing it. | Does it stop?
+It gets quieter. | Talk to me when it's bad. | I'll sit with you.
+= both after
+That was close. | It went right past my ear. | It took the heel off my boot.
+You were born lucky. | Next time keep lower. | I saw it. I thought you were gone.
+Me too. | I couldn't have got any lower. | Lucky would be somewhere else.
+= both after
+Reload everything. They'll be back. | Fill your magazines while it's quiet. | Check your ammunition, {mate}.
+Can't we have a minute? | I'm down to half. | My fingers won't do it.
+Take some of mine. | Slowly. One at a time. | I'll keep a lookout. Go on.
+= both after
+You pulled me down back there. | You saved my skin, you know. | I didn't thank you.
+You'd do the same. | You owe me a drink. | You were in my way.
+The first round's mine. | Still. Thank you. | I won't forget it.
+= both after
+It's gone so quiet. | Not a shot. | Listen. Nothing.
+I don't trust it. | My ears are ringing too much to tell. | Let it stay that way.
+Give me ten minutes of it. | Even the birds have gone. | Don't say it too loudly.
+= both after
+Did you see how he ran? Straight through it. | The lad did well today. | Who was that on the left? He held them alone.
+Brave or stupid. | He'll shake tonight. | He won't talk about it.
+We'll sit with him later. | I'll tell his story for him. | I'm glad he's one of ours.
+= both after
+I forgot everything they taught us. | I fired and fired. I don't think I hit a thing. | I froze. Just for a second.
+Everyone does. | You're alive. That's a pass. | You kept their heads down. That counts.
+Next time I'll be better. | Did you, really? | Don't tell the sergeant.
+
+= both fallen
+{fallen} is gone. | They got {fallen}. | Have you heard about {fallen}?
+I saw. | I was right next to him. | No... he was just here.
+He shared his bread with me this morning. | He had a photograph he showed everyone. | He never once complained.
+We'll remember him. | I'll write to his family. | We'll say his name now and then.
+= both fallen
+We'll have to bury {fallen}. | {fallen} can't stay out there. | Somebody should fetch {fallen}.
+When it's dark. | I'll go with you. | We'll do it properly.
+He'd have done it for us. | Bring his tag. | And a cross, or a board. Something.
+= both fallen
+{fallen} still owed me a cigarette. | I was arguing with {fallen} an hour ago. | I've still got {fallen}'s spoon.
+He'd laugh at that. | Hold on to that. | He liked you, you know.
+I can hear him laughing. | I'd give a lot to hear him now. | I know.
+= both fallen
+It should've been me, not {fallen}. | {fallen} was standing where I'd been standing. | I told {fallen} to go left.
+Stop that. | Nobody could have known. | Don't carry that. It's too heavy.
+I'll carry it anyway. | A step. It was one step. | You weren't there.
+= both fallen
+What was in {fallen}'s pocket? | They're collecting {fallen}'s things. | I have {fallen}'s things here.
+A letter. Not finished. | A comb and two photographs. | A pencil, a spoon, a photograph.
+So little. | I'll take it to the clerk myself. | His family should have it.
+
+= de
+How far have we walked since the border? | How many kilometres now? | Do you still count the kilometres?
+My boots say a thousand. | I stopped at eight hundred. | Ask the horses, they've suffered more.
+And it's always just over the next hill. | It doesn't get any smaller, this country. | And tomorrow another thirty.
+= de
+They said we'd be home before the leaves fall. | "A few weeks," they said. | We'd be done by autumn, remember?
+Which autumn? | Who still believes that? | They didn't say which leaves.
+I packed for summer. | Careful who hears you. | I wrote it to my mother, too.
+= de
+This country never ends. | You look ahead and there's just more of it. | No hills, no towns. Only horizon.
+Don't look ahead. Look at your feet. | I miss a hill. | I miss a proper road.
+My feet are worse. | I miss a signpost. | At night it feels even bigger.
+= de
+What's in the pot? | Is that supposed to be soup? | The field kitchen's here. What is it?
+Peas. Again. | Water that knew a potato once. | Don't ask, eat.
+I'll never eat peas again after this. | My compliments to the chef. | It's hot. That's enough.
+= de
+Is that real coffee? | You call this coffee? | Who made the coffee?
+Roasted acorns, I think. | Barley, with a bit of mud. | It's brown. That's all I promise.
+My aunt would faint. | Pour me another. | I'd trade my watch for a real one.
+= de
+The hard bread's really hard today. | I broke a tooth on this bread. | You could build a wall with this bread.
+Dip it in something. | It'll stop a bullet, at least. | Two weeks old. Young, for the army.
+My teeth vote against it. | I'll put it in my breast pocket. | Then I'll save some for my grandchildren.
+= de
+Sunday at home. Church bells, then cake. | At home there'd be cake today. | My mother bakes on Saturdays.
+What sort? | Plum cake. Please say plum. | Stop talking about cake.
+Plum, with crumble. | Whatever fell off the tree. | I can't. It's all I think about.
+= de
+Schulze got leave. Can you believe it? | Somebody in second platoon got leave. | They're giving out leave again, I hear.
+I don't believe a word. | One man out of a hundred. | I'll see it when I'm on the train.
+Put your name down anyway. | Somebody has to be lucky. | Let me dream, {mate}.
+= de
+The truck's stuck again. | Third breakdown today. | The engine's full of dust again.
+The horses never break down. | Then we push. | That's how you know it's Tuesday.
+We always push. | My back knows every bolt on it. | Whoever built it never saw a road like this.
+= de
+This helmet weighs more every day. | I'm cooking under this helmet. | Can I take the helmet off?
+Keep it on. | It suits you better than your hair. | Only if you've a spare head.
+Just for a minute. | My neck disagrees. | I knew you'd say that.
+= de
+Your harmonica, {mate}. Have you still got it? | Play us something on the harmonica. | Where's the harmonica?
+There's sand in it. | The low notes are gone. | It squeaks since the rain.
+Play around it. | Nobody here's a critic. | Still better than your singing.
+= de
+How do you talk to the farmers? | Do they understand you, in the villages? | You speak some of the language, don't you?
+Water, bread, thank you. That's all. | Badly. But they smile. | With my hands, mostly.
+"Thank you" is the best word to have. | That's more than I know. | Teach me.
+= de
+The old woman gave me milk. | A farmer let us use his well. | They left the stove warm in that house.
+And you said thank you? | They're frightened. Wouldn't you be? | They must have sons, too.
+I left some sugar on the table. | I couldn't look them in the eye. | I thought of my own mother.
+= de
+I was at the sea once. | Have you ever seen the sea? | I'd like to see the sea again.
+Only on a postcard. | Too cold for me. | We'll go. All of us.
+It's like this field, but it lets you swim. | I'll hold you to that. | You'd like it, {mate}.
+= de
+My brother's in the navy. | My brother's with the railways. | My brother's somewhere in the north.
+Does he write? | He chose better. | At least he sits down at work.
+One letter since spring. | Mother worries about us both the same. | I'd give a lot for an hour with him.
+= de
+The machine gun's jammed again. | I've cleaned this machine gun three times today. | The belt's full of grit again.
+Sand. It's always sand. | Give it some oil. | It's tired, like us.
+Oil, sand, oil, sand. My whole life. | That's what you said yesterday. | If it fails us, I'm learning to run.
+= de
+They say there's a bathhouse in the next village. | I heard we're being relieved. | They say there's beer coming up with the supplies.
+Who says? | I've heard that since the river. | A rumour a day keeps you marching.
+The driver. | Let me dream. | This time it sounded true.
+= de
+The old man looks worried. | The lieutenant hasn't slept either. | Did you see the lieutenant's face?
+He gets the bad news first. | He's younger than my sister. | He's still the one who shares his tobacco.
+As long as he keeps us out of the worst. | I wouldn't want his job. | He knows all our names. That's something.
+
+= ru
+Got any makhorka? | Tobacco, brother? | Is there a pinch left in that pouch?
+Got paper? | One pinch. For two. | It's mostly dust and pocket.
+Half of last week's newspaper. | Dust smokes too. | We'll pass it round.
+= ru
+Kasha again. | What's in the pot today? Let me guess. | Is there anything besides kasha?
+Be glad. Yesterday there was none. | Yes. Less kasha. | Kasha with smoke.
+Then it's good kasha. | I've got my spoon ready. | My compliments to the cook.
+= ru
+My village is behind their lines now. | They're in my town, {mate}. | I've no news from home. It's on the other side now.
+Then we're going the right way. | We'll walk back there together. | Your people will hold on.
+I left my mother there. | I know every path there. | I promised I'd come back.
+= ru
+We keep going back. | How far do we fall back this time? | Another river behind us.
+Until we stop. | There's a lot of country. But not endless. | Not from here. Here we stay.
+I'm tired of walking east. | Then dig, brother. | I like the sound of that.
+= ru
+My grandmother sewed a cross into my tunic. | My mother put an icon in my pack. | Granny whispered something over me when I left.
+Don't tell the commissar. | Mine did, too. | Does it help?
+I'm here, aren't I? | It can't hurt. | I don't ask. I just believe her.
+= ru
+The river at home is full of pike now. | My father and I went fishing every June. | Good fishing weather, this.
+What do you use for bait? | I once caught one as long as my arm. | I never had the patience.
+Come along when it's over. I'll show you. | Every fisherman says that. | There's no hurry on a river. That's the point.
+= ru
+I tied my foot wraps wrong again. | These foot wraps keep slipping. | Look at my foot wraps. A disaster.
+Smooth, no folds. Like this. | Who taught you, a goat? | Do them again, or you'll limp.
+My sergeant had tears in his eyes. | My grandmother does it in the dark. | Slower. Show me once more.
+= ru
+Play something on the harmonica. | Give us a tune, {mate}. | Sing the one about the apple trees.
+Quietly, then. | Only if you join in. | If I start, I'll cry.
+One verse, that's all. | Nobody will laugh. | It's better than listening to the guns.
+= ru
+Tea, {mate}. Hot. | There's boiling water! Get your mug. | Come here, I've made tea.
+With sugar? | You're a magician. | What's in it, birch leaves?
+Ask no questions. Drink. | With the memory of sugar. | Mind the mug, it burns.
+= ru
+In winter they'll see. | Wait for the snow. | They don't know our winter.
+I'd rather it ended before that. | I don't know if I want to see it either. | Father Frost is on our side.
+It'll come either way. | Keep your sheepskin, then. | Frost isn't on anybody's side.
+= ru
+I drove a tractor before. | I worked the kolkhoz combine. | I was a stoker on the railway.
+So you know engines. | Honest work. | They should put you in a tank.
+I asked. They gave me a rifle. | An engine's like a cow. You listen to it. | I miss the noise of it.
+= ru
+The women are digging trenches behind us. | Did you see the girls digging, back there? | They've got the whole town out digging.
+They dig better than we do. | Twelve hours a day, I heard. | Then we'd better hold.
+And they sing while they do it. | We owe them that much. | One of them gave me an apple.
+= ru
+The political officer's making a speech later. | There'll be a meeting tonight. | They'll read us the newspaper again.
+Is there food at it? | I'll sit at the back. | At least we can sit down.
+You and your comforts. | Bring something to sew. | Wake me at the end.
+= ru
+You talk funny. Where's that accent from? | You're from the Urals, aren't you? | Siberian, are you?
+{home}. And I talk properly. | {home}. You're the one with the accent. | From {home}. It's a good accent.
+Say "milk" again. | I like it. It sounds like winter. | We've got the whole country in this trench.
+= ru
+Somebody picked mushrooms. | There are berries in that wood. | I saw a whole patch of sorrel back there.
+Did you check them? | Bring your helmet, we'll fill it. | Tonight's soup is saved.
+My mother taught me which. | Not while they're watching that wood. | You'll make a cook yet.
+= ru
+A vodka ration, they say. | They promised us a hundred grams. | Is it true about the vodka?
+They promise all sorts. | I'd take tea and sleep instead. | For the living, yes.
+You're getting old. | Then stay alive, {mate}. | This one I choose to believe.
+= ru
+I want to be a father. After this. | I'll build a house, after. | After this I'll study. Really study.
+You will. | Invite me when you do. | You say it like it's already decided.
+It is decided. | You'll have the best seat. | You have to say it aloud, or it won't happen.
+= ru
+Have you ever been to Moscow? | I've never seen a big city. | I saw the metro once.
+Once. I got lost for a whole day. | They say the ceilings are like a palace. | Too many people for me.
+I'd like to get lost there. | We'll go after the war. | This is too many people for me.
+

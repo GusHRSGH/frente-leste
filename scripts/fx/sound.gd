@@ -75,6 +75,8 @@ func _pool(n: int, unit: float, reach: float, cutoff: float) -> Array:
 func setup(b, focus_node: Node3D, hour: String, raining: bool) -> void:
 	battle = b
 	focus = focus_node
+	manager.voices.battle = b
+	manager.voices.focus = focus_node
 	bank.load_all(["voices/", "foley/", "field/", "guns/", "engine/"])  # no hitch at the first shot
 	ambience.start(b, focus_node, hour, raining)
 
@@ -248,9 +250,16 @@ func play(kind: String, pos: Vector3, volume_db := 0.0) -> void:
 		_bang(kind, pos, volume_db, 0.0, 0.08)
 
 
-func voice(faction_lang: String, event_name: String, pos: Vector3, squad_id := -1, radio_2d := false) -> void:
+## A man on the field shouts, if he can get a word in (VoiceCalloutSystem).
+func shout(ev: String, who) -> void:
 	if manager != null:
-		manager.voice(faction_lang, event_name, pos, squad_id, radio_2d)
+		manager.voices.man(ev, who)
+
+
+## One of these units answers the player.
+func answer(ev: String, units: Array) -> void:
+	if manager != null:
+		manager.voices.answer(ev, units)
 
 
 func play_ui(event_name: String, db := -6.0) -> void:

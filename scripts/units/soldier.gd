@@ -734,6 +734,8 @@ func add_suppression(amount: float, from_pos: Vector3) -> void:
 	var prot: float = battle.cover.protection(current_cover(), [from_pos]) if not peeking() else 0.0
 	amount *= (1.0 - 0.5 * prot) * (1.25 - experience * 0.5)
 	suppression = minf(100.0, suppression + amount)
+	if suppression > 50.0:
+		battle.sound.shout("fear", self)
 	last_suppressed_time = battle.sim_time
 	if peeking() and suppression > 40.0 + experience * 35.0:
 		_end_peek()  # that was close: down again
@@ -744,6 +746,7 @@ func on_friend_died(dead) -> void:
 		return
 	if global_position.distance_to(dead.global_position) > 25.0:
 		return
+	battle.sound.shout("casualty", self)
 	morale -= 18.0 if dead.role == "officer" else 8.0
 	suppression = minf(100.0, suppression + 10.0)
 
@@ -787,7 +790,12 @@ func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
 
 # ---------------------------------------------------------------- speech
 
-## Shout a line in the soldier's own language (bubble over his head + event log).
+## What each written line sounds like (events of tools/voice_lines.py).
+const SPOKEN := {"grenade_throw": "grenade_out", "grenade_incoming": "grenade_in", "medic": "medic", "rescue": "medic_answer", "panic": "panic",
+	"surrender": "surrender", "low_ammo": "low_ammo", "retreat": "retreat", "tank": "tank", "at_throw": "grenade_out", "molotov": "grenade_out", "bail": "bail"}
+
+
+## Shout a line in the soldier's own language (voice, bubble over his head + event log).
 func say(key: String, log_it := true) -> void:
 	var lines: Dictionary = faction.get("shouts", {})
 	if not lines.has(key):
@@ -795,6 +803,7 @@ func say(key: String, log_it := true) -> void:
 	var text: String = lines[key]
 	speech_label.text = text
 	speech_timer = 1.8
+	battle.sound.shout(SPOKEN.get(key, ""), self)
 	if log_it:
 		battle.log_event("%s: \"%s\"" % [display_name, text])
 
@@ -820,6 +829,7 @@ func _go_down(by) -> void:
 	_blind_left = 0
 	times_downed += 1
 	health = 1.0
+	battle.sound.shout("pain", self)
 	wounded = true
 	bleed_left = randf_range(45.0, 80.0) / float(times_downed)
 	medic_call_timer = randf_range(0.5, 1.5)
@@ -1062,6 +1072,7 @@ func recover() -> void:
 
 func on_kill() -> void:
 	kills += 1
+	battle.sound.shout("hit", self)
 	morale = minf(100.0, morale + 6.0)
 
 
@@ -1913,6 +1924,8 @@ func _choose_target(threats: Array) -> void:
 		best = _tank_slit_target()
 	if best != target:
 		# Already up with the rifle on his shoulder, swinging to the next man is quicker.
+		if target == null and best != null:
+			battle.sound.shout("contact", self)
 		target = best
 		aim_timer = maxf(aim_timer, 0.3) if peeking() else float(weapon.get("aim", 0.5)) * (1.2 - experience * 0.5) * (0.6 if _from_hip() else 1.0)
 	_lean_choice = best_lean
@@ -2499,6 +2512,7 @@ func _combat(delta: float, now: float) -> void:
 		return
 	if ammo_reserve > 0 and (ammo_mag <= 0 or (target == null and suppress_pos == null and ammo_mag < int(weapon["mag"]) / 2)):
 		reload_timer = float(weapon["reload"])
+		battle.sound.shout("reload", self)
 		return
 	var aim_at = null
 	var suppressing := false
@@ -2548,6 +2562,7 @@ func _combat(delta: float, now: float) -> void:
 	if ammo_mag <= 0:
 		if ammo_reserve > 0:
 			reload_timer = float(weapon["reload"])
+			battle.sound.shout("reload", self)
 		return
 	if not from_cover and is_pinned() and randf() < 0.75:
 		fire_cooldown = 0.6  # too scared to return fire most of the time

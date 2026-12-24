@@ -40,6 +40,15 @@ static func _ensure_audio_buses() -> void:
 	limiter.ceiling_db = -2.0
 	limiter.threshold_db = 0.0
 	AudioServer.add_bus_effect(sfx, limiter)
+	# While somebody speaks, guns and wind step back so the words get through.
+	for pair in [["SFX", 2.4], ["Ambient", 2.0]]:
+		var duck := AudioEffectCompressor.new()
+		duck.sidechain = "Voices"
+		duck.threshold = -26.0
+		duck.ratio = pair[1]
+		duck.attack_us = 15000.0
+		duck.release_ms = 280.0
+		AudioServer.add_bus_effect(AudioServer.get_bus_index(pair[0]), duck)
 
 
 func play_ui(event_name: String, db := -6.0) -> bool:
@@ -51,6 +60,3 @@ func play_ui(event_name: String, db := -6.0) -> bool:
 	_ui_player.play()
 	return true
 
-
-func voice(faction_lang: String, event_name: String, world_pos: Vector3, squad_id := -1, radio_2d := false) -> bool:
-	return voices.trigger(faction_lang, event_name, world_pos, squad_id, radio_2d)

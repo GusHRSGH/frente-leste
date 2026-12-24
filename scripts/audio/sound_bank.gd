@@ -68,6 +68,17 @@ func has_key(key: String) -> bool:
 	return _index.has(key.to_lower()) and not (_index[key.to_lower()] as Array).is_empty()
 
 
+## The folders right under this one that hold any sound: "voices/de/" -> ["a", "c"].
+func folders(under: String) -> Array:
+	var out := []
+	for k in _index:
+		var rest := str(k).trim_prefix(under)
+		if str(k).begins_with(under) and "/" in rest and not rest.get_slice("/", 0) in out:
+			out.append(rest.get_slice("/", 0))
+	out.sort()
+	return out
+
+
 func pick_stream(key: String) -> AudioStream:
 	var k := key.to_lower()
 	if not _index.has(k):
