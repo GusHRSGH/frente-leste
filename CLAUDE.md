@@ -46,6 +46,8 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 
 Último marco: a morte refeita só com física (ver "A morte" em `docs/sistemas/COVER_ANIMACAO.md`). Antes dele, `a7f336d`: o passo capturado move o soldado; o usuário jogou e gostou. Falta ele jogar e avaliar a morte, a letalidade maior e o tamanho dos soldados de perto (era 1,0 por bug, voltou a 0,56).
 
+- **Modos e velocidade (feito, 24/dez/2026, falta ele avaliar):** lista em `scripts/data/battle_modes.gd`, regras em `scripts/core/operation.gd` (Operation herda de Platoon e de Capture; é `battle.capture` e `battle.platoon` ao mesmo tempo). `tools/mode_check.gd` joga um modo até o fim com IA. Velocidade: `battle.set_speed` (até 2x o passo da simulação é o mesmo; no 4x dobra). Botões do HUD não podem ter foco, senão o ESPAÇO aperta o último clicado.
+- **Grande campanha por turnos:** só avaliada (viável), em `docs/sistemas/CAMPANHA.md`. Não começar sem o ok dele.
 - **Som refeito (24/dez/2026, falta ele avaliar):** 429 sons por `tools/compose_battle_audio.py`; ver `assets/audio/README.md`. Ele achou o grilo de dia sem sentido: grilo não volta. Todo som ambiente precisa de lugar, hora e clima (`LIFE` em `ambience_controller.gd`). Ele liberou pesquisar sons na internet (licença conferida, e pedir antes de baixar).
 - **Pelotão, casas e props (feito, 24/dez/2026, falta ele avaliar):**
   - `scripts/core/platoon.gd` (pontos, posicionamento, reserva, compras da IA), `scripts/ui/army_picker.gd` (escolha no menu). `battle.army()` devolve captura ou pelotão. Teste: `--roster=rifle:2,pz3:1`.

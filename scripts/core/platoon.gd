@@ -20,7 +20,9 @@ var deploying := false
 var placing = null
 
 
-static func default_roster(team: int) -> Dictionary:
+static func default_roster(team: int, mode := "platoon") -> Dictionary:
+	if mode == "armour":
+		return {"pz4": 1, "pz3": 3, "pz38t": 2} if team == 0 else {"t34": 3, "bt7": 1, "t26": 2}
 	return (DEFAULT[team] as Dictionary).duplicate()
 
 
@@ -71,6 +73,19 @@ static func random_roster(cat: Array, points: int, with_tanks: bool) -> Dictiona
 	return out
 
 
+static func random_tanks(cat: Array, points: int, most: int) -> Dictionary:
+	var out := {}
+	for _i in range(most):
+		var left := points
+		var pool: Array = cat.filter(func(it): return it.has("tank") and int(it["cost"]) <= left)
+		if pool.is_empty():
+			break
+		var it: Dictionary = pool.pick_random()
+		out[it["id"]] = int(out.get(it["id"], 0)) + 1
+		points -= int(it["cost"])
+	return out
+
+
 static func item_men(item: Dictionary) -> int:
 	if item.has("tank"):
 		return 0
@@ -94,6 +109,15 @@ func deploy(roster: Dictionary) -> void:
 	_field(e, random_roster(catalog(e), int(spent * share), not battle.no_tanks))
 
 
+## Where a side's army stands at the start, and which way it looks.
+func start_of(team: int) -> Vector3:
+	return Vector3(-battle.SPAWN_X if team == 0 else battle.SPAWN_X, 0.0, 0.0)
+
+
+func look_of(team: int) -> Vector3:
+	return Vector3.RIGHT if team == 0 else Vector3.LEFT
+
+
 func _field(team: int, roster: Dictionary) -> void:
 	var foot: Array = []
 	var armour: Array = []
@@ -103,16 +127,17 @@ func _field(team: int, roster: Dictionary) -> void:
 				armour.append(item)
 			else:
 				foot.append(item)
-	var x: float = -battle.SPAWN_X if team == 0 else battle.SPAWN_X
-	var side := signf(-x)
+	var at := start_of(team)
+	var fwd := look_of(team)
+	var across := Vector3(absf(fwd.z), 0.0, absf(fwd.x))
 	for i in range(foot.size()):
 		# Two ranks: squads in front, small teams behind the gaps between them.
 		var row := i % 2
 		var z := (i - (foot.size() - 1) * 0.5) * 17.0
-		battle.spawn_squad(team, _slots(team, foot[i]), Vector3(x - side * 14.0 * row, 0.0, z), _label(team, foot[i]))
+		battle.spawn_squad(team, _slots(team, foot[i]), at - fwd * 14.0 * row + across * z, _label(team, foot[i]), fwd)
 	for i in range(armour.size()):
 		var z := (i - (armour.size() - 1) * 0.5) * 26.0
-		_tank_at(team, str(armour[i]["tank"]), Vector3(x + side * 16.0, 0.0, z))
+		_tank_at(team, str(armour[i]["tank"]), at + fwd * 16.0 + across * z)
 
 
 ## The nearest spot where a tank does not stand in a tree, a house or another tank.
@@ -133,6 +158,8 @@ func _tank_at(team: int, kind: String, at: Vector3):
 	var t = battle.spawn_tank(team, kind, at.z)
 	if t != null:
 		put_tank(t, at)
+		var fwd := look_of(team)
+		t.rotation.y = atan2(-fwd.x, -fwd.z)
 	return t
 
 
@@ -164,13 +191,13 @@ func put_tank(t, at: Vector3) -> void:
 
 # ---------------------------------------------------------------- the player's zone
 
-## How far from the middle our zone ends.
-func zone_edge() -> float:
-	return minf(battle.SPAWN_X - 12.0, battle.MAP_HALF * 0.6)
+## The line (x) where our zone ends.
+func zone_x() -> float:
+	return minf(battle.SPAWN_X - 12.0, battle.MAP_HALF * 0.6) * (-1.0 if battle.player_team == 0 else 1.0)
 
 
 func in_zone(p: Vector3) -> bool:
-	return p.x <= -zone_edge() if battle.player_team == 0 else p.x >= zone_edge()
+	return (p.x - zone_x()) * look_of(battle.player_team).x <= 0.0
 
 
 ## A card was clicked. Returns why not, or "".
@@ -199,7 +226,7 @@ func place(p: Vector3, keep: bool) -> void:
 		if t != null:
 			battle._select([t], false)
 	else:
-		var sq: int = battle.spawn_squad(team, _slots(team, item), p, _label(team, item))
+		var sq: int = battle.spawn_squad(team, _slots(team, item), p, _label(team, item), look_of(team))
 		battle._select(battle.squad_members(team, sq), false)
 	if not keep or cannot_buy(team, item) != "":
 		placing = null

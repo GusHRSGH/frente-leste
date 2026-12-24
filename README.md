@@ -22,7 +22,7 @@ O jogo abre num **posto de comando**, visto de cima, com a hora do dia sorteada 
 - **PLAY** (ordem do dia): entra direto na batalha com as últimas escolhas, que estão escritas no papel.
 - **CUSTOMIZE:** mapa, modo, lado, dificuldade, clima, tamanho da força e tanques. Hoje só o **Eastern Sector 1941** está liberado; os outros mapas aparecem como "coming soon".
 - **SANDBOX:** monta a batalha do teu jeito: mapa (ou o gerador de mapas), as tropas e os tanques de cada lado.
-- **WATCH BATTLE:** IA contra IA, modo espectador. As teclas `-` e `=` mudam a velocidade (x0,25 até x8).
+- **WATCH BATTLE:** IA contra IA, modo espectador. A velocidade muda como na batalha normal.
 - **NEWS** (telegrama): o que mudou na versão.
 - **FIELD MANUAL, CREDITS** e **DEV MODE:** nas tiras de papel do canto. O Dev Mode é a bancada de testes; veja "Modo Dev".
 - **Opções:** Vídeo (janela/tela cheia, tamanho, sombras, escala da interface, limite de FPS, detalhe dos soldados), Áudio (geral, efeitos, ambiente, música e a música do menu: Elegy, Lacrimosa, Chorus ou as três se alternando, que é o padrão), Jogo (idioma, velocidade da câmera, ajuda, registro de eventos, pausar quando um homem cai, pausar quando aparece tanque inimigo) e **Teclas** (clica na tecla e aperta a nova; se ela já era de outra ação, as duas trocam). Tudo é salvo sozinho.
@@ -66,7 +66,25 @@ As teclas abaixo são as padrão; todas (menos números, Esc e mouse) podem ser 
 | F3 | Painel de desempenho |
 | F1 | Esconde a ajuda |
 | R | Reinicia |
-| - / = | Mais lento / mais rápido (só no modo espectador) |
+| - / = | Batalha mais lenta / mais rápida: ½x, 1x, 2x, 4x (ou os botões no canto superior esquerdo) |
+
+**Velocidade da batalha:** ½x, 1x, 2x e 4x. Dá pra trocar a qualquer hora, e a pausa guarda a velocidade escolhida. Quando o inimigo aparece depois de um tempo quieto (ou surge um tanque), ela volta sozinha pra 1x; isso se desliga em Opções → Jogo. No 4x o jogo dá passos maiores na simulação, então 2x é o mais fiel; se o PC não acompanhar, a batalha anda mais devagar em vez de travar a imagem.
+
+**Modos de jogo** (em CUSTOMIZE):
+
+| Modo | O que é |
+| --- | --- |
+| Platoon Battle | Pelotão contra pelotão: quebra o inimigo antes que ele te quebre |
+| Capture Points | Cinco bandeiras, reforços e partida longa |
+| Hold the Line | Tu defende a vila contra ondas (5, 6 ou 7 pela dificuldade), cada uma de uma direção e mais forte. Quebrar uma onda dá pontos |
+| Last Stand | A mesma defesa, sem fim. O recorde de ondas fica salvo |
+| Breakthrough | Tomar três linhas em sequência contra o relógio. Cada linha dá tempo e pontos |
+| Defence in Depth | O contrário: segurar as três linhas até o tempo do inimigo acabar |
+| The Crossing | Um objetivo no meio do mapa; ganha quem segurar 4 minutos no total |
+| Meeting Engagement | Os exércitos chegam em três levas e disputam três bandeiras |
+| Encircled | Tu está cercado: passa metade dos homens pela linha EXIT, com inimigo na frente e atrás |
+| Raid | Explodir três depósitos. Fica com homens no círculo pra armar a carga e sai: o pavio dura 10 s. A primeira explosão acorda o inimigo |
+| Armour Clash | Só tanque contra tanque, com 2600 pontos e até 7 por lado |
 
 **Pelotão contra pelotão, montado por ti:** no menu, cada lado tem 1500 pontos. Clique num cartão põe uma unidade, botão direito tira; *Auto* sorteia, *Clear* limpa. O que sobrar vira reserva para usar na batalha. O inimigo monta um exército de valor parecido (80%, 100% ou 120% do teu, conforme a dificuldade).
 
@@ -275,7 +293,7 @@ Batalha IA contra IA sem janela, que imprime um resumo no final:
 godot --headless --path . --fixed-fps 30 -- --autobattle --seconds=480 --seed=1
 ```
 
-Outras opções depois do `--`: `--play-soviet` (jogar com os soviéticos), `--no-tanks` (só infantaria), `--swap-squads` (cada lado luta com o esquadrão do outro), `--test-armor` (tabela de penetração), `--test-at` (um tanque sozinho na frente dos soviéticos, pra testar molotov e carga), `--test-orders`, `--test-grenade`, `--test-rescue`, `--test-vault`, `--test-drive` (a IA dirige um tanque no modo manual; `--test-drive=sight` usa a luneta), `--test-buy=atr,mortar` (no modo captura, compra esses reforços de graça pros dois lados), `--test-support` (pede fumaça e barragem), `--test-structures` (na vila gerada: obus numa casa, incêndio, cratera, tanque na cerca e um grupo entrando na casa), `--map=ukr_village|by_forest --map-seed=N` (escolhe o mapa gerado número N; na floresta o `--test-structures` também derruba uma árvore), `--shots=10,20 --shot-dir=PASTA` (salva screenshots). Depuração: `--debug-tanks`, `--debug-shots`, `--debug-armor`, `--debug-clear`.
+Outras opções depois do `--`: `--play-soviet` (jogar com os soviéticos), `--no-tanks` (só infantaria), `--swap-squads` (cada lado luta com o esquadrão do outro), `--test-armor` (tabela de penetração), `--test-at` (um tanque sozinho na frente dos soviéticos, pra testar molotov e carga), `--mode=hold|last_stand|breakthrough|defence|crossing|meeting|encircled|raid|armour` (os modos; `tools/mode_check.gd` joga um deles até o fim com IA dos dois lados), `--test-orders`, `--test-grenade`, `--test-rescue`, `--test-vault`, `--test-drive` (a IA dirige um tanque no modo manual; `--test-drive=sight` usa a luneta), `--test-buy=atr,mortar` (no modo captura, compra esses reforços de graça pros dois lados), `--test-support` (pede fumaça e barragem), `--test-structures` (na vila gerada: obus numa casa, incêndio, cratera, tanque na cerca e um grupo entrando na casa), `--map=ukr_village|by_forest --map-seed=N` (escolhe o mapa gerado número N; na floresta o `--test-structures` também derruba uma árvore), `--shots=10,20 --shot-dir=PASTA` (salva screenshots). Depuração: `--debug-tanks`, `--debug-shots`, `--debug-armor`, `--debug-clear`.
 
 Pra jogar pelo terminal sem passar pelo menu basta passar qualquer opção depois do `--` (o menu só aparece sem argumentos). Outras: `--difficulty=0|1|2`, `--squads=1|2|3`, `--spectator`, `--lang=pt|en`. Testes de interface (com janela): `--menu --menu-page=main|new|watch|options --menu-shot=SEGUNDOS --shot-dir=PASTA` fotografa o menu; `--menu --menu-auto=start` aperta "Começar" sozinho; `--ui-test=pause|options|report --shot-dir=PASTA` fotografa a pausa, as opções ou o relatório.
 

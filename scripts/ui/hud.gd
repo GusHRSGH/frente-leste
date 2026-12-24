@@ -114,6 +114,7 @@ func _build_help() -> void:
 		lines.append(L.tf("1-%d select squad, %d+ select tank (twice: centre camera)   %s select all", [n, n + 1, _k("select_all")]))
 		lines.append(L.tf("%s pause (orders work while paused)    %s pan  %s/%s rotate  wheel zoom", [
 			_k("pause"), pan, _k("cam_rot_left"), _k("cam_rot_right")]))
+		lines.append(L.tf("%s / %s slower / faster battle (1/2x, 1x, 2x, 4x)", [_k("speed_down"), _k("speed_up")]))
 		lines.append(L.tf("RMB drag: form a line    Shift+RMB: add a waypoint    %s minimap", [_k("toggle_minimap")]))
 		lines.append(L.tf("%s follow a soldier (zoom in close with the wheel)", [_k("follow")]))
 		if battle != null and battle.capture != null:

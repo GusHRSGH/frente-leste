@@ -263,10 +263,11 @@ func _tend_fire() -> void:
 	var at := Vector3.INF
 	if battle.structures != null:
 		for b in battle.structures._burning:
-			var d: float = b.centre.distance_to(focus.global_position)
+			var c: Vector3 = b.centre()
+			var d: float = c.distance_to(focus.global_position)
 			if d < best:
 				best = d
-				at = b.centre
+				at = c
 	if at == Vector3.INF:
 		_fire.stop()
 		return

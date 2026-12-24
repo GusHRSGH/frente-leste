@@ -51,6 +51,8 @@ var _last_roster_sig := ""
 
 
 func _ready() -> void:
+	if battle != null and battle.mode == "armour":
+		_build_tab = 1
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if ResourceLoader.exists("res://assets/ui/tactical_theme.tres"):
@@ -85,6 +87,7 @@ func _build_strategic_cmd_pill() -> void:
 func _mini_btn(txt: String, on_click: Callable) -> Button:
 	var b := Button.new()
 	b.text = txt
+	b.focus_mode = Control.FOCUS_NONE  # or SPACE would press the last one clicked instead of pausing
 	b.add_theme_font_override("font", UiKit.sans())
 	b.add_theme_font_size_override("font_size", 11)
 	b.add_theme_color_override("font_color", UiKit.C_TEXT)
@@ -106,6 +109,9 @@ func _mini_btn(txt: String, on_click: Callable) -> Button:
 
 
 # ---------------------------------------------------------------- 1. Top-Left
+
+var _speed_btns: Array = []
+
 
 func _build_top_left() -> void:
 	var vb := VBoxContainer.new()
@@ -131,9 +137,20 @@ func _build_top_left() -> void:
 			battle.log_event("Tactical ping sent")))
 	_top_pause_btn = _mini_btn("PAUSE  SPACE", func():
 		if battle != null:
-			get_tree().paused = not get_tree().paused)
+			battle.set_game_paused(not battle._user_paused))
 	bar.add_child(_top_pause_btn)
 	vb.add_child(bar)
+
+	# How fast the battle runs (keys - and =).
+	var pace := HBoxContainer.new()
+	pace.add_theme_constant_override("separation", 5)
+	for v in battle.SPEEDS:
+		var sb := _mini_btn("½x" if v == 0.5 else "%dx" % int(v), func(): battle.set_speed(v))
+		sb.custom_minimum_size = Vector2(38, 0)
+		sb.tooltip_text = "Battle speed  (%s slower, %s faster)" % [Settings.key_name("speed_down").to_upper(), Settings.key_name("speed_up").to_upper()]
+		pace.add_child(sb)
+		_speed_btns.append([sb, v])
+	vb.add_child(pace)
 
 	_quick_box = HFlowContainer.new()
 	_quick_box.add_theme_constant_override("h_separation", 6)
@@ -566,20 +583,18 @@ func _refresh() -> void:
 			lost_enemy += 1
 
 	# Tickets & flags
+	var board: Array = [str(alive_ally), "OUR MEN", str(lost_enemy), "ENEMY LOSSES", -1.0, -1.0]
 	if battle.capture != null:
-		var a_vp := int(battle.capture.vp[team])
-		var e_vp := int(battle.capture.vp[1 - team])
-		_tickets_ally.text = str(a_vp)
-		_tickets_enemy.text = str(e_vp)
-		_tickets_bar_ally.custom_minimum_size.x = clampf(float(a_vp) / 500.0 * 88.0, 4.0, 88.0)
-		_tickets_bar_enemy.custom_minimum_size.x = clampf(float(e_vp) / 500.0 * 88.0, 4.0, 88.0)
-	else:
-		_tickets_ally.text = str(alive_ally)
-		_tickets_enemy.text = str(lost_enemy)
-	_ally_cap.text = "TICKETS" if battle.capture != null else "OUR MEN"
-	_enemy_cap.text = "ENEMY" if battle.capture != null else "ENEMY LOSSES"
-	_tickets_bar_ally.visible = battle.capture != null
-	_tickets_bar_enemy.visible = battle.capture != null
+		board = battle.capture.board(team)
+	_tickets_ally.text = board[0]
+	_ally_cap.text = board[1]
+	_tickets_enemy.text = board[2]
+	_enemy_cap.text = board[3]
+	for e in [[_tickets_bar_ally, board[4]], [_tickets_bar_enemy, board[5]]]:
+		e[0].modulate.a = 1.0 if e[1] >= 0.0 else 0.0  # stays in place, so the row does not jump
+		e[0].custom_minimum_size.x = clampf(e[1] * 88.0, 4.0, 88.0)
+	for e in _speed_btns:
+		e[0].add_theme_color_override("font_color", UiKit.C_ACCENT if is_equal_approx(e[1], battle.sim_speed) else UiKit.C_DIM)
 
 	# What there is to spend: only where something can be bought.
 	var army = battle.army()
@@ -589,8 +604,8 @@ func _refresh() -> void:
 		_supply_rate.text = "" if battle.capture != null else "+%d/MIN" % int(Support.INCOME * 60.0)
 	elif army != null:
 		_supply_val.text = str(int(army.cp[team]))
-		_supply_cap.text = "SUPPLY" if battle.capture != null else "RESERVE"
-		_supply_rate.text = "+%d/MIN" % int((1.0 + 0.25 * army.owned(team)) * 60.0) if battle.capture != null else ""
+		_supply_cap.text = "SUPPLY" if battle.platoon == null else "RESERVE"
+		_supply_rate.text = "+%d/MIN" % int((1.0 + 0.25 * army.owned(team)) * 60.0) if battle.platoon == null else ""
 	_supply_box.visible = army != null or _build_tab == 2
 	if _cards_for != army or (_cards.is_empty() and battle.support != null and (army != null or _build_tab == 2)):
 		_cards_for = army
@@ -612,14 +627,18 @@ func _refresh() -> void:
 		if battle.platoon.placing != null:
 			line = "%s: click where it goes   (SHIFT keeps the card, right click puts it back)" % str(battle.platoon.placing["name"]).to_upper()
 	elif battle.capture != null:
-		line += "  |  ⚑ %d OF %d FLAGS HELD" % [battle.capture.owned(team), battle.capture.flags.size()]
-	if army != null:
+		line += "  |  " + battle.capture.task(team)
+	if army != null and not laying_out:
+		var shown := 0
 		for q in army.queue:
-			if q["team"] == team:
+			if q["team"] == team and shown < 3:
+				shown += 1
 				line += "  |  %s IN %d S" % [str(q["item"]["name"]).to_upper(), ceili(q["eta"])]
 	_sub_status.text = line
 	_pause_title.text = "D E P L O Y M E N T" if laying_out else "P A U S E D"
 	_pause_sub.text = "SPACE starts the battle" if laying_out else StringsEN.PAUSE_SUB
+	if laying_out and battle.platoon is Operation:
+		_pause_sub.text = battle.platoon.brief() + "\n" + _pause_sub.text
 
 	# Flag diamonds (5 sectors A..E) — dirty-checked to avoid per-tick queue_free() churn
 	var flags_list: Array = battle.capture.flags if battle.capture != null else []
@@ -866,6 +885,9 @@ func _draw() -> void:
 			draw_string_outline(font, m + Vector2(18, 4), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.7))
 			draw_string(font, m + Vector2(18, 4), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.95, 0.66, 0.30))
 
+	if battle.capture is Operation and battle.capture.kind == "encircled":
+		_draw_exit(cam, font)
+
 	# 3. Clean World-Space Settlement Labels ("TOWN" / name + dynamic "TAKING · XX S" sub-line)
 	_draw_settlement_labels(cam, vp, font)
 
@@ -873,14 +895,18 @@ func _draw() -> void:
 ## Deployment: where our zone ends, and what is about to be put down under the mouse.
 func _draw_zone(cam: Camera3D, vp: Rect2, font: Font) -> void:
 	var pl: Platoon = battle.platoon
-	var x: float = -pl.zone_edge() if battle.player_team == 0 else pl.zone_edge()
 	var col := Color(0.95, 0.66, 0.30, 0.9)
 	var half: float = battle.MAP_HALF
 	var last = null
 	var tagged := false
-	for k in range(int(half * 2.0 / 6.0) + 1):
-		var z := -half + k * 6.0
-		var w := Vector3(x, battle.terrain.height_at(x, z) + 0.3, z)
+	var op: Operation = pl as Operation
+	var round: bool = op != null and op.zone_r > 0.0
+	var steps := 96 if round else int(half * 2.0 / 6.0)
+	for k in range(steps + 1):
+		var w := Vector3(pl.zone_x(), 0.0, -half + k * 6.0)
+		if round:
+			w = op.zone_c + Vector3(cos(TAU * k / steps), 0.0, sin(TAU * k / steps)) * op.zone_r
+		w.y = battle.terrain.height_at(w.x, w.z) + 0.3
 		var p = null if cam.is_position_behind(w) else cam.unproject_position(w)
 		if p != null and last != null and k % 2 == 0 and (vp.has_point(p) or vp.has_point(last)):
 			draw_line(last, p, col, 2.0, true)
@@ -906,6 +932,22 @@ func _draw_zone(cam: Camera3D, vp: Rect2, font: Font) -> void:
 		ring.append(cam.unproject_position(q))
 	draw_polyline(ring, c, 2.0, true)
 	draw_string(font, m + Vector2(18, 4), str(pl.placing["name"]).to_upper() if ok else "OUTSIDE YOUR ZONE", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, c)
+
+
+## Encircled: the line behind which our men are safe.
+func _draw_exit(cam: Camera3D, font: Font) -> void:
+	var op: Operation = battle.capture
+	var half: float = battle.MAP_HALF
+	var last = null
+	for k in range(int(half * 2.0 / 8.0) + 1):
+		var w := Vector3(op.exit_x, 0.0, -half + k * 8.0)
+		w.y = battle.terrain.height_at(w.x, w.z) + 0.4
+		var p = null if cam.is_position_behind(w) else cam.unproject_position(w)
+		if p != null and last != null and k % 2 == 0:
+			draw_line(last, p, Color(0.45, 0.85, 0.5, 0.9), 2.0, true)
+			if k % 16 == 0:
+				draw_string(font, p + Vector2(8, -6), "EXIT", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.45, 0.85, 0.5))
+		last = p
 
 
 func _draw_settlement_labels(cam: Camera3D, vp: Rect2, font: Font) -> void:

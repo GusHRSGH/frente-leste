@@ -32,17 +32,19 @@ const ACTIONS := {
 	"toggle_minimap": [KEY_M, "Show / hide minimap"],
 	"toggle_help": [KEY_F1, "Show / hide help"],
 	"restart": [KEY_R, "Restart"],
-	"speed_up": [KEY_EQUAL, "Faster (spectator)"],
-	"speed_down": [KEY_MINUS, "Slower (spectator)"],
+	"speed_up": [KEY_EQUAL, "Faster battle"],
+	"speed_down": [KEY_MINUS, "Slower battle"],
 }
 
 var video := {"fullscreen": false, "resolution": "1600x900", "quality": 1, "shadows": 2, "ui_scale": 1.0, "max_fps": 0, "menu_background": false, "soldier_detail": 2}
 var audio := {"master": 0.8, "sfx": 1.0, "ambient": 0.8, "music": 0.7, "menu_tune": 4}
-var game := {"camera_speed": 1.0, "show_help": true, "show_log": true, "language": "en", "autopause_down": false, "autopause_tank": true, "edge_pan": true}
+var game := {"camera_speed": 1.0, "show_help": true, "show_log": true, "language": "en", "autopause_down": false, "autopause_tank": true, "edge_pan": true, "slow_on_contact": true}
 var keys := {}
+## Best results: {mode: number}.
+var records := {"last_stand": 0}
 ## The battle the menu sets up: read by main.gd when it starts.
 var battle := {"mode": "platoon", "map": "village300", "side": 0, "difficulty": 1, "tanks": true, "squads": 3, "weather": 0, "spectator": false,
-	"roster": {}}  # {side: {unit id: how many}}, the army picked for a platoon battle
+	"tank_roster": {}, "roster": {}}  # {side: {unit id: how many}}, the army picked for a platoon battle
 ## True while the main menu runs a battle in the background.
 var background := false
 
@@ -68,6 +70,8 @@ func load_settings() -> void:
 		game[k] = cf.get_value("game", k, game[k])
 	for k in keys.keys():
 		keys[k] = int(cf.get_value("keys", k, keys[k]))
+	for k in records.keys():
+		records[k] = cf.get_value("records", k, records[k])
 	for k in battle.keys():
 		battle[k] = cf.get_value("battle", k, battle[k])
 	battle["spectator"] = false
@@ -83,6 +87,8 @@ func save() -> void:
 		cf.set_value("game", k, game[k])
 	for k in keys.keys():
 		cf.set_value("keys", k, keys[k])
+	for k in records.keys():
+		cf.set_value("records", k, records[k])
 	for k in battle.keys():
 		cf.set_value("battle", k, battle[k])
 	cf.save(PATH)

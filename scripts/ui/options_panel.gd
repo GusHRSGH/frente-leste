@@ -126,6 +126,8 @@ func _game() -> void:
 		func(on): Settings.set_value("game", "autopause_down", on)))
 	_body.add_child(UiKit.check(L.t("Pause when an enemy tank is spotted"), bool(g["autopause_tank"]),
 		func(on): Settings.set_value("game", "autopause_tank", on)))
+	_body.add_child(UiKit.check(L.t("Back to normal speed when the enemy shows up"), bool(g.get("slow_on_contact", true)),
+		func(on): Settings.set_value("game", "slow_on_contact", on)))
 	_body.add_child(UiKit.check(L.t("Move the camera with the mouse at the screen edge"), bool(g.get("edge_pan", true)),
 		func(on): Settings.set_value("game", "edge_pan", on)))
 

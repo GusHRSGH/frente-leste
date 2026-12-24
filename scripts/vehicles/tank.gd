@@ -366,6 +366,8 @@ func status_text() -> String:
 		return "KNOCKED OUT" + (" (%s)" % fate if fate != "" else "")
 	if state == "abandoned":
 		return "ABANDONED"
+	if state == "home":
+		return "GOT HOME"
 	var parts: Array[String] = []
 	if on_fire:
 		parts.append("ON FIRE")
@@ -809,6 +811,8 @@ func _escort_goal() -> Vector3:
 	var dir := 1.0 if team == 0 else -1.0
 	if capture_goal != null:
 		return _capture_escort(capture_goal, dir)
+	if battle.capture is Operation and battle.capture.tanks_wait():
+		return global_position  # his post, until told otherwise
 	var men: Array = []
 	for s in battle.active_soldiers(team):
 		if s.squad_id >= 0 and absf(s.global_position.z - lane_z) < 40.0:
@@ -2003,6 +2007,19 @@ func _bail_out(reason: String, by) -> void:
 		c["out"] = true
 		k += 1
 	model.set_hatch_open(true, false)
+
+
+## Off the map: the tank got home.
+func leave_field() -> void:
+	stop()
+	state = "home"
+	selected = false
+	target = null
+	collision_layer = 0
+	visible = false
+	global_position.y -= 60.0
+	set_physics_process(false)
+	set_process(false)
 
 
 func _knock_out(reason: String, by) -> void:

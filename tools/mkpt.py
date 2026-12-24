@@ -88,7 +88,9 @@ ui = {
 "Pause": "Pausar", "Stand": "De pé", "Crouch": "Agachado", "Prone": "Deitado", "Auto posture": "Postura automática",
 "Hold position": "Manter posição", "Dig in": "Cavar posição", "Throw grenade": "Lançar granada", "Select all": "Selecionar todos",
 "Show / hide help": "Mostrar / esconder ajuda", "Restart": "Reiniciar",
-"Faster (spectator)": "Mais rápido (espectador)", "Slower (spectator)": "Mais lento (espectador)",
+"Faster battle": "Batalha mais rápida", "Slower battle": "Batalha mais lenta",
+"Back to normal speed when the enemy shows up": "Voltar à velocidade normal quando o inimigo aparecer",
+"%s / %s slower / faster battle (1/2x, 1x, 2x, 4x)": "%s / %s batalha mais lenta / mais rápida (1/2x, 1x, 2x, 4x)",
 # pause / report
 "Paused": "Pausado", "Battle time %s": "Tempo de batalha %s", "Continue": "Continuar",
 "Restart battle": "Reiniciar batalha", "Back to main menu": "Voltar ao menu principal", "Quit game": "Sair do jogo",

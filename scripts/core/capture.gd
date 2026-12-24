@@ -22,6 +22,7 @@ const LOSS_MAN := 1.0
 const LOSS_TANK := 8.0
 
 var battle
+var max_tanks := MAX_TANKS
 var flags: Array = []
 var vp := [START_VP, START_VP]
 var cp := [START_CP, START_CP]
@@ -42,6 +43,7 @@ class Flag:
 	var owner := -1
 	var progress := 0.0  # +1 fully German, -1 fully Soviet
 	var present := [0, 0]
+	var locked := false  # out of the game for now: nobody can turn it
 	var node: Node3D
 	var pole_rig: FlagPoleRig
 	var cloth: MeshInstance3D
@@ -113,7 +115,7 @@ func cannot_buy(team: int, item: Dictionary) -> String:
 	if cp[team] < float(item["cost"]):
 		return "not enough command points"
 	if item.has("tank"):
-		if tank_count(team) >= MAX_TANKS:
+		if tank_count(team) >= max_tanks:
 			return "tank limit reached"
 	elif men_count(team) + _slots(team, item).size() > MAX_MEN:
 		return "troop limit reached"
@@ -183,6 +185,8 @@ func _update_flags(dt: float) -> void:
 			if d2.x * d2.x + d2.z * d2.z < f.radius * f.radius:
 				f.present[t.team] += 2
 	for f in flags:
+		if f.locked:
+			continue
 		var before_owner: int = f.owner
 		if f.present[0] > 0 and f.present[1] == 0:
 			f.progress = minf(1.0, f.progress + _rate(f.present[0]) * dt)
@@ -201,15 +205,21 @@ func _update_flags(dt: float) -> void:
 		elif f.owner != 1 and f.progress <= -1.0:
 			f.owner = 1
 		if f.owner != before_owner:
-			if f.owner < 0:
-				battle.log_event("%s lost flag %s" % [battle.team_name(before_owner), f.letter])
-			else:
-				battle.log_event("%s captured flag %s" % [battle.team_name(f.owner), f.letter])
-				if f.owner == battle.player_team and not battle.spectator:
-					battle.hud.flash(L.tf("Flag %s captured", [f.letter]))
-				elif before_owner == battle.player_team and not battle.spectator:
-					battle.hud.flash(L.tf("Flag %s lost", [f.letter]))
+			_flag_changed(f, before_owner)
+			if battle.game_over:
+				return
 		_paint(f)
+
+
+func _flag_changed(f: Flag, before: int) -> void:
+	if f.owner < 0:
+		battle.log_event("%s lost flag %s" % [battle.team_name(before), f.letter])
+	else:
+		battle.log_event("%s captured flag %s" % [battle.team_name(f.owner), f.letter])
+		if f.owner == battle.player_team and not battle.spectator:
+			battle.hud.flash(L.tf("Flag %s captured", [f.letter]))
+	if before == battle.player_team and not battle.spectator:
+		battle.hud.flash(L.tf("Flag %s lost", [f.letter]))
 
 
 func _rate(n: int) -> float:
@@ -246,6 +256,15 @@ func _check_end() -> void:
 	if battle.sim_time >= TIME_LIMIT:
 		var w := 0 if vp[0] > vp[1] else (1 if vp[1] > vp[0] else -1)
 		battle.end_battle(w, "Time is up.")
+
+
+## What the top of the screen shows; see Operation.board.
+func board(team: int) -> Array:
+	return [str(int(vp[team])), "TICKETS", str(int(vp[1 - team])), "ENEMY", vp[team] / START_VP, vp[1 - team] / START_VP]
+
+
+func task(team: int) -> String:
+	return "⚑ %d OF %d FLAGS HELD" % [owned(team), flags.size()]
 
 
 func time_left() -> float:
@@ -307,7 +326,7 @@ func _ai_buy(team: int) -> void:
 		for item in cat:
 			var w: float = weights.get(item["id"], 0.0)
 			if item.has("tank"):
-				w = 1.6 if tank_count(team) < 3 else 0.0
+				w = 1.6 if tank_count(team) < max_tanks - 1 else 0.0
 				if battle.no_tanks:
 					w = 0.0
 			pick.append([item, w])

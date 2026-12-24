@@ -150,10 +150,10 @@ func _ready() -> void:
 		map_id = str(b.get("map", "village300"))
 		map_seed = int(b.get("seed", -1))
 		mode = str(b.get("mode", "skirmish"))
-		if mode == "platoon":
-			_roster = b.get("roster", {}).get(player_team, null) if not spectator else null
+		if mode == "platoon" or BattleModes.is_operation(mode):
+			_roster = b.get("tank_roster" if mode == "armour" else "roster", {}).get(player_team, null) if not spectator else null
 			if _roster == null or (_roster as Dictionary).is_empty():
-				_roster = Platoon.default_roster(player_team)
+				_roster = Platoon.default_roster(player_team, mode)
 		is_sandbox = (bool(b.get("sandbox", false)) or mode == "sandbox") and not background
 		_want_dev = bool(b.get("dev", false)) and is_sandbox
 		if background:
@@ -241,6 +241,8 @@ func _ready() -> void:
 		elif a == "--test-armor":
 			test_armor = true
 			autobattle = true
+	if mode == "armour":
+		no_tanks = false
 	team_squads = [squad_count, squad_count]
 	if difficulty == 2:
 		team_squads[1 - player_team] = squad_count + 1
@@ -426,13 +428,22 @@ func _ready() -> void:
 		sandbox_ctrl = SandboxController.new()
 		add_child(sandbox_ctrl)
 		sandbox_ctrl.setup(self)
-	elif _roster != null and mode != "capture":
+	elif mode != "capture" and (_roster != null or BattleModes.is_operation(mode)):
+		if _roster == null:
+			_roster = Platoon.default_roster(player_team, mode)
 		team_squads = [0, 0]
-		platoon = Platoon.new()
-		platoon.name = "Platoon"
-		world_root.add_child(platoon)
-		platoon.setup(self)
-		platoon.deploy(_roster)
+		if BattleModes.is_operation(mode):
+			platoon = Operation.new()
+			capture = platoon
+			platoon.name = "Operation"
+			world_root.add_child(platoon)
+			(platoon as Operation).open(self, mode, _roster)
+		else:
+			platoon = Platoon.new()
+			platoon.name = "Platoon"
+			world_root.add_child(platoon)
+			platoon.setup(self)
+			platoon.deploy(_roster)
 		for c in commanders:
 			var men := squad_members(c.team, c.squad)
 			c.lane_z = clampf(men[0].global_position.z, -60.0, 60.0) if not men.is_empty() else 0.0
@@ -508,6 +519,8 @@ func army() -> Capture:
 ## The battle opens looking at our own troops, not at an empty field.
 func _look_at_own_men() -> void:
 	var own: Array = active_soldiers(player_team)
+	if own.is_empty():
+		own = active_tanks(player_team)
 	if own.is_empty():
 		return
 	var c := Vector3.ZERO
@@ -1363,6 +1376,7 @@ func _update_visibility() -> void:
 						break
 			if seen_it:
 				if team == player_team and not tank_spotted[team].has(e):
+					_ease_off("Enemy tank spotted")
 					_autopause("autopause_tank", "Enemy tank spotted: %s" % e.display_name)
 				tank_spotted[team][e] = sim_time
 			elif visible_tanks[team].has(e) and sim_time - float(tank_spotted[team].get(e, -100.0)) < 15.0:
@@ -1389,6 +1403,10 @@ func _update_visibility() -> void:
 							break
 		visible_to[team] = vis
 		visible_tanks[team] = tvis
+		if team == player_team and not (vis.is_empty() and tvis.is_empty()):
+			if sim_time - _last_contact > 40.0:
+				_ease_off("Contact")
+			_last_contact = sim_time
 	refresh_seen()
 
 
@@ -1647,6 +1665,7 @@ func _infantry_count(team: int) -> int:
 var end_reason := ""
 var sim_speed := 1.0
 var _user_paused := false
+var _last_contact := -99.0
 
 
 ## Space bar pause (orders still work). The deployment phase is this same pause.
@@ -1665,22 +1684,43 @@ func _autopause(setting: String, text: String) -> void:
 	set_game_paused(true, "%s - %s to continue" % [text, Settings.key_name("pause").to_upper()])
 
 
-func set_speed(v: float) -> void:
-	sim_speed = clampf(v, 0.25, 8.0)
+const SPEEDS := [0.5, 1.0, 2.0, 4.0]
+const TICKS := 30
+
+
+## How fast the battle runs. Up to 2x every step of the simulation stays 1/30 s long, only more of
+## them are made; at 4x the steps are twice as long, or a big battle would not keep up. When the PC
+## cannot follow, the battle runs slower instead of the picture stuttering.
+func set_speed(v: float, silent := false) -> void:
+	sim_speed = clampf(v, SPEEDS[0], SPEEDS[-1])
 	Engine.time_scale = sim_speed
-	Engine.physics_ticks_per_second = 30
-	Engine.max_physics_steps_per_frame = maxi(8, int(ceil(sim_speed * 2.0)))
-	hud.flash("Speed x%s" % str(sim_speed))
+	Engine.physics_ticks_per_second = int(TICKS * clampf(sim_speed, 1.0, 2.0))
+	Engine.max_physics_steps_per_frame = 8 if sim_speed <= 1.0 else 4
+	if not silent:
+		hud.flash("Speed x%s" % str(sim_speed))
+
+
+func _normal_time() -> void:
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = TICKS
+	Engine.max_physics_steps_per_frame = 8
+
+
+## Running fast and something happens: back to normal time (Options > Game).
+func _ease_off(why: String) -> void:
+	if sim_speed > 1.0 and not autobattle and bool(Settings.game.get("slow_on_contact", true)):
+		set_speed(1.0, true)
+		hud.flash("%s: normal speed" % why)
 
 
 func restart() -> void:
-	Engine.time_scale = 1.0
+	_normal_time()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 
 func go_to_menu() -> void:
-	Engine.time_scale = 1.0
+	_normal_time()
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
@@ -1738,7 +1778,7 @@ func build_report() -> Dictionary:
 			"grenades": stats["grenades"][team], "at_throws": stats["at_throws"][team],
 			"tank_shots": stats["tank_shots"][team], "tank_hits": stats["tank_hits"][team], "pens": stats["pens"][team],
 			"tanks": tank_lines, "mvp": mvp, "mvp_kills": mvp_kills})
-		if capture != null:
+		if mode == "capture":
 			sides[team]["vp"] = int(ceil(capture.vp[team]))
 			sides[team]["flags"] = capture.owned(team)
 			sides[team]["bought"] = capture.bought[team]
@@ -2098,9 +2138,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			minimap.visible = not minimap.visible
 		elif event.is_action_pressed("restart"):
 			restart()
-		elif spectator and event.is_action_pressed("speed_up"):
+		elif event.is_action_pressed("speed_up"):
 			set_speed(sim_speed * 2.0)
-		elif spectator and event.is_action_pressed("speed_down"):
+		elif event.is_action_pressed("speed_down"):
 			set_speed(sim_speed * 0.5)
 		elif event.is_action_pressed("follow"):
 			_toggle_follow()

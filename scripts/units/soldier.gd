@@ -2918,12 +2918,18 @@ func _on_settled(at: Vector3, head: Vector3, face_up: bool) -> void:
 
 
 func _flee_out() -> void:
+	leave_field()
+	battle.on_soldier_fled(self)
+
+
+## Off the map, for good or ill: he ran, or he got home.
+func leave_field() -> void:
 	state = State.FLED
+	selected = false
 	status_label.visible = false
 	collision_layer = 0
 	_set_cover(null)
 	visible = false
-	battle.on_soldier_fled(self)
 
 
 # ---------------------------------------------------------------- visuals

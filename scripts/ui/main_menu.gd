@@ -5,7 +5,7 @@ extends Node
 
 const BATTLE_SCENE := "res://scenes/main.tscn"
 const STUDIO_SCENE := "res://scenes/anim_studio.tscn"
-const VERSION := "v0.7.0"
+const VERSION := "v0.8.0"
 const PALE := Color(0.93, 0.90, 0.82)  # writing on the picture itself, not on paper
 const PALE_DIM := Color(0.76, 0.73, 0.66)
 const AMBER := Color(0.90, 0.60, 0.26)
@@ -152,7 +152,7 @@ func _playable(b: Dictionary) -> Dictionary:
 		f["map"] = "eastern_sector_1941"
 		f["mode"] = "capture"
 		f["weather"] = 1
-	if str(f.get("mode", "")) not in ["platoon", "capture"]:
+	if BattleModes.get_mode(str(f.get("mode", ""))).is_empty():
 		f["mode"] = "capture"
 		f["squads"] = 3
 	return f
@@ -291,7 +291,7 @@ func _lay_papers() -> void:
 	var dim := UiKit.C_DIM
 	var e := MapCatalog.get_by_id(str(_form["map"]))
 	var side: String = ["Wehrmacht", "Red Army"][int(_form.get("side", 0))]
-	var mode := "Capture points" if str(_form["mode"]) == "capture" else "Platoon battle"
+	var mode: String = BattleModes.get_mode(str(_form["mode"])).get("name", "")
 	var hard: String = ["Easy", "Normal", "Hard"][clampi(int(_form.get("difficulty", 1)), 0, 2)]
 	_diorama.table.lay({
 		"play": _written([["ORDER OF THE DAY", 21, dim], ["-"], ["PLAY", 92, red, true], [str(e.get("display_name", "")).capitalize(), 27],
@@ -304,7 +304,7 @@ func _lay_papers() -> void:
 		"wiki": _written([["FIELD MANUAL", 35]], 8, true),
 		"credits": _written([["CREDITS", 35]], 8, true),
 		"dev": _written([["DEV MODE", 35]], 8, true),
-		"news": _written([["TELEGRAM    23 DEC", 19, dim], ["-"], ["NEWS " + VERSION, 42, red, true], ["MEN DIG IN STOP DEATHS ALL PHYSICS STOP NEW MOVEMENTS STOP", 29]], 26),
+		"news": _written([["TELEGRAM    24 DEC", 19, dim], ["-"], ["NEWS " + VERSION, 42, red, true], ["NINE NEW WAYS TO FIGHT STOP BATTLE SPEED AT YOUR HAND STOP", 29]], 26),
 	})
 
 
@@ -717,12 +717,21 @@ func _page_battle(watch: bool) -> void:
 	mc_row.add_child(chg_btn)
 	_modal_body.add_child(map_card)
 
-	var mode_i := 1 if str(_form.get("mode", "platoon")) == "capture" else 0
-	var modes := UiKit.choice_row(["Platoon vs Platoon", "Capture Points"], mode_i, func(i):
-		_form["mode"] = ["platoon", "capture"][i]
-		_open_page.call_deferred("watch" if watch else "new"))  # the troops only show in a platoon battle
+	var mode: Dictionary = BattleModes.get_mode(str(_form.get("mode", "platoon")))
+	var ids: Array = BattleModes.LIST.map(func(m): return m["id"])
+	var modes := UiKit.choice_row(BattleModes.LIST.map(func(m): return m["name"]), ids.find(mode["id"]), func(i):
+		_form["mode"] = ids[i]
+		_open_page.call_deferred("watch" if watch else "new"))  # the troops depend on the mode
+	modes.custom_minimum_size.x = 520.0
 	_modal_body.add_child(UiKit.field("Mode", modes))
-	var platoon := mode_i == 0 and not watch
+	var brief: String = mode["brief"]
+	if mode["id"] == "last_stand" and int(Settings.records["last_stand"]) > 0:
+		brief += " Your record: %d." % int(Settings.records["last_stand"])
+	var brief_l := UiKit.label(brief, 13, UiKit.C_DIM, true)
+	brief_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_modal_body.add_child(brief_l)
+	var tanks_only: bool = mode["army"] == "tanks"
+	var platoon: bool = mode["army"] != "" and not watch
 
 	if is_gen and str(summary["code"]) != "":
 		var code_row := HBoxContainer.new()
@@ -772,21 +781,27 @@ func _page_battle(watch: bool) -> void:
 			func(i): _form["difficulty"] = i, 96.0)))
 	_modal_body.add_child(UiKit.field("Weather", UiKit.choice_row(["Random", "Golden Hour", "Misty", "Rain"], int(_form.get("weather", 1)),
 		func(i): _form["weather"] = i)))
-	_modal_body.add_child(UiKit.field("Tanks", UiKit.choice_row(["Yes", "No"], 0 if bool(_form.get("tanks", true)) else 1,
-		func(i):
-			_form["tanks"] = i == 0
-			if platoon:
-				_open_page.call_deferred("new"), 96.0)))
+	if not tanks_only:
+		_modal_body.add_child(UiKit.field("Tanks", UiKit.choice_row(["Yes", "No"], 0 if bool(_form.get("tanks", true)) else 1,
+			func(i):
+				_form["tanks"] = i == 0
+				if platoon:
+					_open_page.call_deferred("new"), 96.0)))
 	_form["squads"] = 3
 	var picker: ArmyPicker = null
 	if platoon:
 		var side := int(_form.get("side", 0))
-		if not _form.has("roster"):
-			_form["roster"] = {}
-		if (_form["roster"] as Dictionary).get(side, {}).is_empty():
-			_form["roster"][side] = Platoon.default_roster(side)
+		# The tank battle keeps an army of its own.
+		var key := "tank_roster" if tanks_only else "roster"
+		if not _form.has(key):
+			_form[key] = {}
+		if (_form[key] as Dictionary).get(side, {}).is_empty():
+			_form[key][side] = Platoon.default_roster(side, mode["id"])
 		picker = ArmyPicker.new()
-		picker.setup(side, _form["roster"][side], bool(_form.get("tanks", true)))
+		picker.tanks_only = tanks_only
+		picker.points = int(mode.get("points", Platoon.BUDGET))
+		picker.max_tanks = int(mode.get("tanks", Capture.MAX_TANKS))
+		picker.setup(side, _form[key][side], tanks_only or bool(_form.get("tanks", true)))
 		_modal_body.add_child(picker)
 
 	var sp_act := Control.new()
@@ -874,8 +889,11 @@ func _launch_lab() -> void:
 
 
 func _page_patch_notes() -> void:
-	_modal_body.add_child(UiKit.label("PATCH NOTES %s (23 DEC)" % VERSION, 20, UiKit.C_ACCENT))
+	_modal_body.add_child(UiKit.label("PATCH NOTES %s (24 DEC)" % VERSION, 20, UiKit.C_ACCENT))
 	var notes := "\n".join([
+		"- Nine new battles: Hold the Line, Last Stand, Breakthrough, Defence in Depth, The Crossing, Meeting Engagement, Encircled, Raid and Armour Clash.",
+		"- Battle speed: half, normal, 2x and 4x, with the buttons at the top left or the keys - and =. It drops back to normal when the enemy shows up.",
+		"- Armies bought with points and laid out by hand, houses men can fight from, a new soundscape.",
 		"- Dig in: J, or DIG IN on the order wheel. The hole grows spadeful by spadeful and protects whoever is in it.",
 		"- Death is all physics: men fall the way they were hit, stumble, and drop what they carry.",
 		"- Captured movement everywhere: walking, stopping, turning, signals, reloading, first aid.",

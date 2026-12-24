@@ -10,6 +10,9 @@ const COLS := 7
 var team := 0
 var roster := {}  # {item id: how many}, the caller's own dictionary
 var tanks := true
+var points := Platoon.BUDGET
+var max_tanks := Capture.MAX_TANKS
+var tanks_only := false  # set before setup: a battle without infantry
 var _cat: Array = []
 var _cards := {}
 var _sum: Label
@@ -48,7 +51,7 @@ func setup(p_team: int, p_roster: Dictionary, with_tanks: bool) -> void:
 	grid.add_theme_constant_override("v_separation", 6)
 	add_child(grid)
 	for item in _cat:
-		if item.has("tank") and not tanks:
+		if (item.has("tank") and not tanks) or (tanks_only and not item.has("tank")):
 			continue
 		grid.add_child(_card(item))
 	_note = UiKit.label("", 11, UiKit.C_DIM, true)
@@ -157,10 +160,10 @@ func tank_count() -> int:
 
 
 func _why_not(item: Dictionary) -> String:
-	if Platoon.cost_of(_cat, roster) + int(item["cost"]) > Platoon.BUDGET:
+	if Platoon.cost_of(_cat, roster) + int(item["cost"]) > points:
 		return "Not enough points left"
-	if item.has("tank") and tank_count() >= Capture.MAX_TANKS:
-		return "No more than %d tanks" % Capture.MAX_TANKS
+	if item.has("tank") and tank_count() >= max_tanks:
+		return "No more than %d tanks" % max_tanks
 	if men() + Platoon.item_men(item) > Capture.MAX_MEN:
 		return "No more than %d men" % Capture.MAX_MEN
 	return ""
@@ -184,7 +187,7 @@ func _take(item: Dictionary) -> void:
 
 func _auto() -> void:
 	roster.clear()
-	roster.merge(Platoon.random_roster(_cat, Platoon.BUDGET - 200, tanks))
+	roster.merge(Platoon.random_tanks(_cat, points - 200, max_tanks - 1) if tanks_only else Platoon.random_roster(_cat, points - 200, tanks))
 	_refresh()
 
 
@@ -195,7 +198,7 @@ func _clear() -> void:
 
 ## Can a battle start with this? Tanks alone cannot hold the ground.
 func ready_to_fight() -> bool:
-	return men() > 0
+	return tank_count() > 0 if tanks_only else men() > 0
 
 
 func _refresh(warn := "") -> void:
@@ -204,8 +207,8 @@ func _refresh(warn := "") -> void:
 			if item.has("tank"):
 				roster.erase(item["id"])
 	var spent := Platoon.cost_of(_cat, roster)
-	_sum.text = "%d / %d POINTS     %d MEN     %d TANKS" % [spent, Platoon.BUDGET, men(), tank_count()]
-	_bar.anchor_right = clampf(float(spent) / Platoon.BUDGET, 0.0, 1.0)
+	_sum.text = "%d / %d POINTS     %d MEN     %d TANKS" % [spent, points, men(), tank_count()]
+	_bar.anchor_right = clampf(float(spent) / points, 0.0, 1.0)
 	for id in _cards:
 		var n := int(roster.get(id, 0))
 		(_cards[id]["badge"] as Label).text = str(n) if n > 0 else ""
@@ -213,8 +216,8 @@ func _refresh(warn := "") -> void:
 	if warn != "":
 		_note.text = warn
 	elif not ready_to_fight():
-		_note.text = "Pick at least one infantry unit"
+		_note.text = "Pick at least one tank" if tanks_only else "Pick at least one infantry unit"
 	else:
-		_note.text = "Click adds one, right-click takes one away. %d points stay in reserve for the battle." % (Platoon.BUDGET - spent)
+		_note.text = "Click adds one, right-click takes one away. %d points stay in reserve for the battle." % (points - spent)
 	_note.add_theme_color_override("font_color", UiKit.C_BAD if warn != "" or not ready_to_fight() else UiKit.C_DIM)
 	changed.emit()
