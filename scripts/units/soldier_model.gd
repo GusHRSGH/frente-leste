@@ -1286,7 +1286,7 @@ func _weapon_pose(pose: String, g: String, p: Dictionary, dt: float, reload_t: f
 		if _bolt >= 1.0:
 			_bolt = -1.0
 			if sound != null and lod < 2:
-				sound.foley("bolt", global_position + Vector3(0, 1.4, 0), -8.0)
+				sound.foley("bolt_de" if _german else "bolt", global_position + Vector3(0, 1.4, 0), -8.0)
 				if _rng.randf() < 0.5:
 					sound.foley("casing", global_position, -18.0)
 

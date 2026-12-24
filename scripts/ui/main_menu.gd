@@ -881,7 +881,7 @@ func _page_wiki() -> void:
 
 func _page_credits() -> void:
 	_modal_body.add_child(UiKit.label("CREDITS", 20, UiKit.C_TEXT))
-	_modal_body.add_child(UiKit.label("OSTFRONT\nCreator and project lead: Gustavo Henrique Rodrigues Santana\nEngine: Godot 4.3\nSoldiers and props: 3D AI and our own Blender scripts\nFlora: Poly Haven, CC0\nMusic and sound: synthesised by our own code", 13, UiKit.C_DIM, true))
+	_modal_body.add_child(UiKit.label("OSTFRONT\nCreator and project lead: Gustavo Henrique Rodrigues Santana\nEngine: Godot 4.3\nSoldiers and props: 3D AI and our own Blender scripts\nFlora: Poly Haven, CC0\nField audio: YleArkisto, Lubini, juskiddink, nicStage and others\nCC BY 4.0 and CC0 | github.com/GusHRSGH/frente-leste/blob/master/docs/FIELD_AUDIO.md", 13, UiKit.C_DIM, true))
 	var back := UiKit.button("BACK", 14, 120.0)
 	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.pressed.connect(func(): _open_page("home"))

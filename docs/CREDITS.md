@@ -13,6 +13,7 @@ Some movements were captured from videos made with Google Flow.
 ## Models and audio
 
 - [Models, vegetation and individual licences](../assets/models/tanks/CREDITS.md)
+- [Field recordings, modifications and licences](FIELD_AUDIO.md)
 - [Audio production notes](../assets/audio/README.md)
 
 See each source for its own terms.

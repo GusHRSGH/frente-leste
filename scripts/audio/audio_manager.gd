@@ -31,6 +31,15 @@ static func _ensure_audio_buses() -> void:
 			AudioServer.add_bus(idx)
 			AudioServer.set_bus_name(idx, bus_name)
 			AudioServer.set_bus_send(idx, "Master")
+	# Keep headroom for other buses during concentrated volleys.
+	var sfx := AudioServer.get_bus_index("SFX")
+	for i in AudioServer.get_bus_effect_count(sfx):
+		if AudioServer.get_bus_effect(sfx, i) is AudioEffectLimiter:
+			return
+	var limiter := AudioEffectLimiter.new()
+	limiter.ceiling_db = -2.0
+	limiter.threshold_db = 0.0
+	AudioServer.add_bus_effect(sfx, limiter)
 
 
 func play_ui(event_name: String, db := -6.0) -> bool:
