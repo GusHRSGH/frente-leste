@@ -16,7 +16,7 @@ O README.md (em português) descreve o jogo para o jogador: controles, mecânica
 
 ## Sobre o usuário e como trabalhar
 
-- Brasileiro, 20 anos, estuda Relações Internacionais. **Não programa:** o Claude constrói, o usuário joga e dá feedback.
+- Gustavo Henrique Rodrigues Santana é o criador de Ostfront.
 - Conversa em PT-BR, leve, informal, de amigo, com gírias e memes quando couber.
   - Explicar o raciocínio, sem enrolação.
   - Ser honesto sobre o que não foi verificado. Não concordar só pra agradar.
@@ -29,7 +29,7 @@ O README.md (em português) descreve o jogo para o jogador: controles, mecânica
 - **Commits:**
   - Dar push em `origin master` a cada mudança (regra do `AGENTS.md`, mais nova).
   - Mensagem em inglês, sem identificador de modelo e sem linha Co-Authored-By.
-  - O git não está no PATH: `$env:Path += ";C:\Program Files\Git\cmd"; git -c user.name=Claude -c user.email=noreply@anthropic.com commit ...`
+  - O git não está no PATH: `$env:Path += ";C:\Program Files\Git\cmd"; git commit ...`
 - **Acompanhamento:** ele costuma seguir pelo celular (Remote Control). Mande prints com SendUserFile e dê notícias curtas. Arquivo acima de ~30 MB não chega no celular.
 
 ## Em andamento (22/dez/2026): cover, animação e Modo Dev

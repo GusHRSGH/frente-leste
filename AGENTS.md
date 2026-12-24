@@ -4,7 +4,7 @@ description: Regras obrigatórias de entrega, validação visual, assets 3D e Gi
 
 # Regras do Projeto — Ostfront
 
-1. **Idioma e estilo:** Responder sempre em **PT-BR**, de forma direta e prática. O usuário não programa; o agente executa, valida e entrega pronto.
+1. **Idioma e estilo:** Responder sempre em **PT-BR**, de forma direta e prática. Validar as alterações antes da entrega.
 2. **Validação visual obrigatória (Godot 4.3):** Após qualquer alteração visual, de modelo 3D, textura ou mapa, rodar o Godot 4.3 no renderizador GPU real, verificar ausência de erros de script/shader e **incluir prints no chat** para o usuário validar.
 3. **Build único (`build/FrenteLeste.exe`):** Ao final de toda entrega/marco, exportar **apenas 1 executável** Windows em `build/FrenteLeste.exe` e manter a pasta `build/` limpa (sem zips antigos nem pastas sobrando, mantendo apenas `.gdignore` e `FrenteLeste.exe`).
    - Antes de exportar, verificar se `FrenteLeste.exe` está aberto (`Get-Process -Name "FrenteLeste"`). Se estiver travado, avisar o usuário ou encerrar/substituir conforme apropriado.

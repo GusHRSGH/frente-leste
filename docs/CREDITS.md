@@ -1,6 +1,7 @@
 # Ostfront | Credits · Créditos
 
-Project / Projeto · [GusHRSGH](https://github.com/GusHRSGH)  
+**Creator and project lead / Criação e direção do projeto**  
+[Gustavo Henrique Rodrigues Santana](https://github.com/GusHRSGH) · @GusHRSGH  
 Engine / Motor · [Godot Engine](https://godotengine.org/)
 
 ## Motion capture · Captura de movimento

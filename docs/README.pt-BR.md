@@ -25,3 +25,7 @@ Em **Ostfront**, você comanda forças alemãs ou soviéticas na Segunda Guerra 
 ## Explore o projeto
 
 Consulte os [controles](MANUAL.md#controles), as [mecânicas de combate](MANUAL.md#mecânicas) ou o [índice da documentação](README.md) para encontrar fichas de veículos, notas de animação e testes.
+
+---
+
+Criação de [Gustavo Henrique Rodrigues Santana](https://github.com/GusHRSGH) · [@GusHRSGH](https://github.com/GusHRSGH)

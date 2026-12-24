@@ -25,3 +25,7 @@ In **Ostfront**, you command German or Soviet forces in World War II. Plan order
 ## Explore the project
 
 The [field manual](docs/MANUAL.md#controles) covers key bindings, maps, weapons and test scenarios in Portuguese. The [documentation index](docs/README.md) also links to the vehicle references and motion capture notes.
+
+---
+
+Created by [Gustavo Henrique Rodrigues Santana](https://github.com/GusHRSGH) · [@GusHRSGH](https://github.com/GusHRSGH)

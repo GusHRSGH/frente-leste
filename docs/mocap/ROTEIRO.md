@@ -2,7 +2,7 @@
 
 Este roteiro lista todas as animações que o soldado do jogo faz hoje no código, mais as que estão no questionário mas ainda não existem.
 
-Cada linha é um clipe para gravar. A coluna **Código** diz onde aquilo é usado no jogo, para o Claude saber onde encaixar cada clipe.
+Cada linha é um clipe para gravar. A coluna **Código** diz onde aquilo é usado no jogo e orienta a seleção de cada clipe.
 
 ---
 
