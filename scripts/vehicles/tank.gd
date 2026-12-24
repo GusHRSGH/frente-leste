@@ -121,6 +121,7 @@ var ring_mat: StandardMaterial3D
 var engine_sound: AudioStreamPlayer3D
 var track_sound: AudioStreamPlayer3D
 var _rev_speed := 0.0
+var _audio_heading := 0.0
 var fire_fx: Node3D
 var smoke_fx: Node3D
 var _track_dist := 0.0
@@ -2116,10 +2117,12 @@ func _build() -> void:
 	status_label.outline_size = 8
 	status_label.position = Vector3(0.0, hh + 1.9, 0.0)
 	add_child(status_label)
+	_audio_heading = heading
 	engine_sound = AudioStreamPlayer3D.new()
 	engine_sound.bus = "SFX"
 	engine_sound.stream = battle.sound.engine_stream(_engine_kind())
-	engine_sound.unit_size = 14.0
+	engine_sound.unit_size = 32.0
+	engine_sound.max_db = -3.0
 	engine_sound.max_distance = 420.0
 	engine_sound.volume_db = -8.0
 	add_child(engine_sound)
@@ -2128,7 +2131,8 @@ func _build() -> void:
 	track_sound = AudioStreamPlayer3D.new()
 	track_sound.bus = "SFX"
 	track_sound.stream = battle.sound.engine_stream("tracks")
-	track_sound.unit_size = 14.0
+	track_sound.unit_size = 36.0
+	track_sound.max_db = -4.0
 	track_sound.max_distance = 420.0
 	track_sound.volume_db = -60.0
 	add_child(track_sound)
@@ -2177,15 +2181,18 @@ func _update_visuals(_delta: float) -> void:
 	ring.visible = selected and state == "active" and not manual
 	if engine_sound != null:
 		if state == "active" and module_state("engine") < 2:
-			var v := absf(speed)
+			# Pivoting drives the tracks even at zero forward speed.
+			var yaw_rate := absf(angle_difference(_audio_heading, heading)) / maxf(_delta, 0.001)
+			_audio_heading = heading
+			var v := absf(speed) + minf(2.5, yaw_rate * float(def.get("width", 2.2)) * 0.5)
 			# Under load when picking up speed: the engine climbs before the tank does.
 			var pull := clampf((v - _rev_speed) * 2.0, 0.0, 0.25)
 			_rev_speed = lerpf(_rev_speed, v, 1.0 - exp(-_delta * 1.2))
 			engine_sound.pitch_scale = lerpf(engine_sound.pitch_scale, minf(1.38, 0.91 + v * 0.041 + pull * 0.72), 1.0 - exp(-_delta * 4.0))
 			var response := 1.0 - exp(-_delta * 8.0)
-			engine_sound.volume_db = lerpf(engine_sound.volume_db, -8.0 + minf(5.0, v + pull * 8.0), response)
+			engine_sound.volume_db = lerpf(engine_sound.volume_db, -11.0 + minf(8.0, v * 1.3 + pull * 10.0), response)
 			track_sound.pitch_scale = lerpf(track_sound.pitch_scale, clampf(0.74 + v * 0.066, 0.74, 1.43), response)
-			track_sound.volume_db = lerpf(track_sound.volume_db, linear_to_db(clampf(v / 4.0, 0.001, 1.0)) - 5.0, response)
+			track_sound.volume_db = lerpf(track_sound.volume_db, linear_to_db(clampf(v / 3.2, 0.001, 1.0)) - 5.0, response)
 		elif engine_sound.playing:
 			engine_sound.stop()
 			track_sound.stop()
