@@ -158,6 +158,17 @@ func _playable(b: Dictionary) -> Dictionary:
 	return f
 
 
+func _wordmark(width: float) -> TextureRect:
+	var mark := TextureRect.new()
+	mark.texture = preload("res://assets/branding/wordmark.png")
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.custom_minimum_size = Vector2(width, width * 0.33333)
+	mark.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return mark
+
+
 func _pale(text: String, size: int, col := PALE, font: Font = null) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -180,8 +191,7 @@ func _build_home_layout() -> void:
 	_title_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_box.add_theme_constant_override("separation", 2)
 	_root.add_child(_title_box)
-	_title_box.add_child(_pale("FRENTE LESTE", 76, PALE, UiKit.stencil()))
-	_title_box.add_child(_pale("1 9 4 1", 34, AMBER, UiKit.stencil()))
+	_title_box.add_child(_wordmark(460.0))
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 46)
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -202,8 +212,7 @@ func _build_home_layout() -> void:
 	head.position = Vector2(36, 24)
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_theme_constant_override("separation", 12)
-	head.add_child(_pale("FRENTE LESTE", 30, PALE, UiKit.stencil()))
-	head.add_child(_pale("1941", 30, AMBER, UiKit.stencil()))
+	head.add_child(_wordmark(186.0))
 	_home_box.add_child(head)
 	_hint = _pale("", 16)
 	_hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -372,7 +381,7 @@ func _build_choose_map_layout() -> void:
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_theme_constant_override("separation", 4)
 	_choose_box.add_child(top)
-	top.add_child(UiKit.title("FRENTE LESTE", 36))
+	top.add_child(UiKit.title("OSTFRONT", 36))
 	var sub_row := HBoxContainer.new()
 	sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub_row.add_theme_constant_override("separation", 12)
@@ -441,7 +450,7 @@ func _build_choose_map_layout() -> void:
 	foot.add_theme_constant_override("separation", 2)
 	_choose_box.add_child(foot)
 	foot.add_child(UiKit.label("↑↓←→ / MOUSE choose   ·   ENTER / CLICK select   ·   ESC back   ·   F11 fullscreen", 11, UiKit.C_DIM, true))
-	foot.add_child(UiKit.label("EARLY ACCESS · %s · FRENTE LESTE 1941" % VERSION, 10, UiKit.C_DIM, true))
+	foot.add_child(UiKit.label("EARLY ACCESS · %s · OSTFRONT" % VERSION, 10, UiKit.C_DIM, true))
 
 
 func _make_map_entry(entry: Dictionary, idx: int) -> Dictionary:
@@ -848,7 +857,7 @@ func _page_wiki() -> void:
 
 func _page_credits() -> void:
 	_modal_body.add_child(UiKit.label("CREDITS", 20, UiKit.C_TEXT))
-	_modal_body.add_child(UiKit.label("FRENTE LESTE 1941, Eastern Front tactical RTS\nEngine: Godot 4.3\nSoldiers and props: 3D AI and our own Blender scripts\nFlora: Poly Haven, CC0\nMusic and sound: synthesised by our own code", 13, UiKit.C_DIM, true))
+	_modal_body.add_child(UiKit.label("OSTFRONT\nCreator and project lead: Gustavo Henrique Rodrigues Santana\nEngine: Godot 4.3\nSoldiers and props: 3D AI and our own Blender scripts\nFlora: Poly Haven, CC0\nMusic and sound: synthesised by our own code", 13, UiKit.C_DIM, true))
 	var back := UiKit.button("BACK", 14, 120.0)
 	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.pressed.connect(func(): _open_page("home"))

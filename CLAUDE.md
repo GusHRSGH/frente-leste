@@ -370,7 +370,7 @@ O usuário pediu "bem preciso". Decisões:
 - **Desempenho do boneco:** `G --path . -s tools/model_bench.gd -- N distancia_camera [role]` (240 soldados: ~4–8 ms por quadro de animação).
 - **Câmera seguindo um soldado nas screenshots:** `--follow-cam=D` (D em metros).
 - **Testes de modo** (junto com `--autobattle --seconds=40`): `--test-grenade`, `--test-rescue`, `--test-vault`, `--test-orders`, `--test-at`, `--test-waypoints`.
-- **Exportar Windows:** `G --headless --path . --export-release "Windows Desktop" build/FrenteLeste.exe`
+- **Exportar Windows:** `G --headless --path . --export-release "Windows Desktop" build/Ostfront.exe`
   - Precisa dos export templates 4.3 instalados.
   - Para conferir: `--export-pack` para um .pck e depois `G --headless --main-pack X.pck -- --autobattle ...`.
 - Depois de criar um `class_name` novo, rode uma vez `G --headless --path . --import` para registrar.

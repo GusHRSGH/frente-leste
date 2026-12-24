@@ -6,8 +6,8 @@ description: Regras obrigatórias de entrega, validação visual, assets 3D e Gi
 
 1. **Idioma e estilo:** Responder sempre em **PT-BR**, de forma direta e prática. Validar as alterações antes da entrega.
 2. **Validação visual obrigatória (Godot 4.3):** Após qualquer alteração visual, de modelo 3D, textura ou mapa, rodar o Godot 4.3 no renderizador GPU real, verificar ausência de erros de script/shader e **incluir prints no chat** para o usuário validar.
-3. **Build único (`build/FrenteLeste.exe`):** Ao final de toda entrega/marco, exportar **apenas 1 executável** Windows em `build/FrenteLeste.exe` e manter a pasta `build/` limpa (sem zips antigos nem pastas sobrando, mantendo apenas `.gdignore` e `FrenteLeste.exe`).
-   - Antes de exportar, verificar se `FrenteLeste.exe` está aberto (`Get-Process -Name "FrenteLeste"`). Se estiver travado, avisar o usuário ou encerrar/substituir conforme apropriado.
+3. **Build único (`build/Ostfront.exe`):** Ao final de toda entrega/marco, exportar **apenas 1 executável** Windows em `build/Ostfront.exe` e manter a pasta `build/` limpa (sem zips antigos nem pastas sobrando, mantendo apenas `.gdignore` e `Ostfront.exe`).
+   - Antes de exportar, verificar se `Ostfront.exe` está aberto (`Get-Process -Name "Ostfront"`). Se estiver travado, avisar o usuário ou encerrar/substituir conforme apropriado.
 4. **Subir no GitHub em TODA mudança no jogo (obrigatório sem exceção):** Nunca encerrar uma tarefa que altere qualquer arquivo do projeto (código, shaders, cenas, modelos 3D, texturas, áudio ou configurações) sem antes executar `git add -A`, `git commit` com mensagem clara (respeitando `.gitignore`, sem subir `build/` nem `.godot/`) e `git push origin master` para `https://github.com/GusHRSGH/frente-leste.git`, informando o hash do commit ao usuário.
 5. **Modelos 3D da IA (TRELLIS 2):**
    - Nunca manter modelos antigos/MakeHuman ativos quando houver um modelo gerado pela IA para aquele soldado/prop.

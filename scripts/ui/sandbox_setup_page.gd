@@ -88,7 +88,7 @@ func _build_ui() -> void:
 	var title_v := VBoxContainer.new()
 	title_v.add_theme_constant_override("separation", 1)
 	title_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_v.add_child(UiKit.label("FRENTE LESTE 1941", 11, UiKit.C_DIM, true))
+	title_v.add_child(UiKit.label("OSTFRONT", 11, UiKit.C_DIM, true))
 	title_v.add_child(UiKit.title("SANDBOX", 34))
 	hdr.add_child(title_v)
 

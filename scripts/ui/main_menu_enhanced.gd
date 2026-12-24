@@ -110,12 +110,12 @@ func _build() -> void:
     _panel.add_child(_body)
 
     # Title with 3D effect
-    var title := UiKit.label(L.t("Eastern Front 1941"), 42, UiKit.C_TEXT)
+    var title := UiKit.label(L.t("Ostfront"), 42, UiKit.C_TEXT)
     title.add_theme_constant_override("outline_size", 0)
     title.add_theme_color_override("font_color", Color(0.78, 0.70, 0.48, 0.95))
     _body.add_child(title)
 
-    var subtitle := UiKit.label(L.t("Operation Barbarossa - Summer 1941"), 20, UiKit.C_DIM)
+    var subtitle := UiKit.label(L.t("Operation Barbarossa"), 20, UiKit.C_DIM)
     subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     _body.add_child(subtitle)
 

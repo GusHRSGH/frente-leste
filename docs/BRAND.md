@@ -6,6 +6,17 @@ Use **Ostfront** in running text and **OSTFRONT** in artwork. Keep the title fre
 
 The dark olive background evokes a topographic map. Use ivory for the title and red for directional markings. Leave space around the lettering when cropping.
 
+## Artwork
+
+- [Transparent wordmark](../assets/branding/wordmark.png)
+- [Vector icon](../assets/branding/ostfront.svg) and [Windows icon](../assets/branding/ostfront.ico)
+- [Steam header capsule, 920 × 430](../.github/branding/steam-header.png)
+- [Desktop wallpaper, 3840 × 2160](../.github/branding/ostfront-4k.jpg)
+
+## Windows builds
+
+The export target is `build/Ostfront.exe`. Check the Windows resource editor configuration before exporting. The window icon and the executable icon are separate. When building with an embedded pack, test the exported file before distribution. See the [Godot Windows icon guide](https://docs.godotengine.org/en/4.3/tutorials/export/changing_application_icon_for_windows.html).
+
 ## Repository description
 
 Real-time tactics on the Eastern Front. Command infantry and armour, plan orders while paused and take direct control of tanks. Built with Godot.
