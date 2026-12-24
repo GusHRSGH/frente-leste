@@ -459,10 +459,10 @@ void fragment() {
 	float mud = smoothstep(0.95, 0.25, vy + (big - 0.5) * 0.5 + (grit - 0.5) * 0.25) * (0.2 + dust * 0.6);
 	c = mix(c, vec3(0.135, 0.105, 0.07), clamp(mud, 0.0, 0.7));
 	float lum = dot(c, vec3(0.33));
-	vec3 burnt = mix(vec3(0.05, 0.045, 0.042), vec3(0.24, 0.12, 0.06), clamp(lum * 1.6 * smoothstep(0.35, 0.7, big * 0.6 + grit * 0.4), 0.0, 1.0));
+	vec3 burnt = mix(vec3(0.03, 0.027, 0.025), vec3(0.13, 0.066, 0.036), clamp(lum * 1.6 * smoothstep(0.35, 0.7, big * 0.6 + grit * 0.4), 0.0, 1.0));
 	c = mix(c, burnt, scorch);
 	ALBEDO = c * mix(0.72, 1.0, o.r);
-	EMISSION = c * fill * mix(0.25, 1.0, o.r);
+	EMISSION = c * fill * (1.0 - scorch * 0.7) * mix(0.25, 1.0, o.r);
 	NORMAL_MAP = texture(nrm, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.0;
 	METALLIC = o.b * (1.0 - scorch) * (1.0 - clamp(d + mud, 0.0, 1.0));
@@ -818,6 +818,8 @@ func repair_track(side: int) -> void:
 
 ## Burnt-out or knocked-out look.
 func scorch(amount: float) -> void:
+	for l in number_labels:  # the paint of the number burns too
+		l.modulate = Color(0.92, 0.86, 0.66).lerp(Color(0.1, 0.085, 0.07), amount)
 	for sm in _paint_mats:
 		sm.set_shader_parameter("scorch", amount)
 	for m in mats:
