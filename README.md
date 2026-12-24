@@ -1,10 +1,16 @@
-# Frente Leste 1941
+![OSTFRONT](.github/ostfront.png)
 
-RTS tático da Frente Oriental em 1941, alemães contra soviéticos, feito em Godot 4.3. Versão 0.7.0, em desenvolvimento. Tu comanda grupos de infantaria e tanques num setor de 1,2 km, com visual de maquete realista, cobertura e tiro físicos e soldados animados por **captura de movimento**.
+<p align="center">Estratégia em tempo real na Frente Oriental · Godot 4.3 · Em desenvolvimento</p>
+
+[Como jogar](#como-rodar) · [Controles](#controles) · [Campo de batalha](#o-campo-de-batalha) · [Mecânicas](#mecânicas) · [Mods](#mods)
+
+Em Ostfront, você comanda a infantaria e os blindados alemães ou soviéticos. Antes de atravessar uma estrada, escolha de onde seus soldados vão dar cobertura. Ao posicionar um tanque, leve em conta o ângulo da blindagem e o que a tripulação consegue enxergar.
+
+O campo de batalha tem o aspecto de uma maquete em movimento. Os soldados usam animações por captura de movimento, e a simulação física determina quais obstáculos detêm os disparos.
 
 ## Como rodar
 
-**Jeito fácil (Windows):** abre o `FrenteLeste.exe`. Ele não fica neste repositório: aqui está só o código. Não precisa instalar nada. O Windows pode avisar que o arquivo é de "editor desconhecido": clica em "Mais informações" → "Executar assim mesmo".
+**Windows** · Se você já tem uma versão compilada, abra o executável da distribuição. Este repositório contém o projeto para abrir no Godot.
 
 **Pelo Godot (pra mexer no projeto):**
 
@@ -20,7 +26,7 @@ Na primeira abertura o Godot importa o projeto, o que leva alguns segundos.
 O jogo abre num **posto de comando**, visto de cima, com a hora do dia sorteada (entardecer, noite ou amanhecer). Qualquer tecla desce a câmera até a **mesa de mapa**, e os papéis em cima dela são o menu (mouse, ou setas + Enter; Esc volta a subir):
 
 - **PLAY** (ordem do dia): entra direto na batalha com as últimas escolhas, que estão escritas no papel.
-- **CUSTOMIZE:** mapa, modo, lado, dificuldade, clima, tamanho da força e tanques. Hoje só o **Eastern Sector 1941** está liberado; os outros mapas aparecem como "coming soon".
+- **CUSTOMIZE:** mapa, modo, lado, dificuldade, clima, tamanho da força e tanques. Hoje só o **Eastern Sector** está liberado; os outros mapas aparecem como "coming soon".
 - **SANDBOX:** monta a batalha do teu jeito: mapa (ou o gerador de mapas), as tropas e os tanques de cada lado.
 - **WATCH BATTLE:** IA contra IA, modo espectador. A velocidade muda como na batalha normal.
 - **NEWS** (telegrama): o que mudou na versão.
@@ -156,7 +162,7 @@ Também é **gerado na hora**, com a metade leste espelhada. É mata fechada: co
   - A noroeste, a **serraria** (A): pilhas de toras (a melhor cobertura da floresta), galpão e carroça.
   - A sudoeste, o **pântano**: água parada preta, montinhos de capim, junco e bétulas mortas. **Anda-se devagar** lá dentro e tanque não entra; uma **estrada de toras** (*gat'*) atravessa. Do lado, o **prado de feno** com o celeiro (B).
   - Um **riacho** no fundo de uma baixada ao norte.
-  - **Obras de 1941:** *zaseka* (árvores derrubadas atravessadas na estrada, com a copa pro inimigo: soldado passa por cima, tanque não), abrigo de toras (*zemlyanka*), ninho de MG, tocas na borda da clareira.
+  - **Fortificações:** *zaseka* (árvores derrubadas atravessadas na estrada, com a copa pro inimigo: soldado passa por cima, tanque não), abrigo de toras (*zemlyanka*), ninho de MG, tocas na borda da clareira.
 - **Tanques:** só estrada, clareira, prado e o aceiro (faixa aberta) na borda de cada lado.
 - Funciona nos dois modos (bandeiras: A serraria, B prado do pântano, C povoado, D e E no espelho).
 
@@ -182,7 +188,7 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
 - **Cada arma tem o seu som**, com várias gravações sorteadas sem repetir a última, em três distâncias: perto, média e longe (de longe o som chega depois do clarão). O eco muda no campo aberto, na mata e entre as casas.
 - **Efeitos**: explosão com bola de fogo, coluna de fumaça e anel de poeira; a **cratera fica** no chão (as últimas 160 ficam); fogo e fumaça de tanque queimando; colunas de fumaça no horizonte.
 - **Mapa mais vivo**: capim, flores, pedras e arbustos que balançam com o vento, e o trigal ondulando. Isso é **só visual**: não bloqueia bala, nem visão, nem movimento (quem esconde de verdade continua sendo o trigal e o bosque).
-- **Eastern Sector 1941 povoado**: quintais com cerca de vime, tábua ou varas, carroças, palheiros, lenha, poços e colmeias; pomares, choupos na beira da estrada, salgueiros e junco no rio; trincheiras revestidas com sacos de areia, caixas e ouriços; ruínas, postes caídos e carcaças. Estes objetos **valem no jogo**: seguram bala, dão cobertura, quebram com explosão e quase todos são amassados por tanque.
+- **Eastern Sector povoado**: quintais com cerca de vime, tábua ou varas, carroças, palheiros, lenha, poços e colmeias; pomares, choupos na beira da estrada, salgueiros e junco no rio; trincheiras revestidas com sacos de areia, caixas e ouriços; ruínas, postes caídos e carcaças. Estes objetos **valem no jogo**: seguram bala, dão cobertura, quebram com explosão e quase todos são amassados por tanque.
 - **Rio**: só se atravessa pelas três pontes, a pé ou de tanque.
 - Oclusão de ambiente (SSAO) liga com Sombras em "Alta" nas Opções.
 
@@ -219,7 +225,7 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
 
 ## Tanques (simulação de dano completa)
 
-- **Os modelos**: Pz.Kpfw. 38(t) Ausf. E (blindagem frontal reforçada: 50 mm) e Ausf. C (25 mm, a versão antiga que ainda era comum em 1941), canhão de 37 mm, 4 tripulantes. T-26 modelo 1939 (torre cônica, 45 mm, 3 tripulantes, comandante acumula a função de atirador) e BT-7 (o rápido, blindagem fina).
+- **Os modelos**: Pz.Kpfw. 38(t) Ausf. E (blindagem frontal reforçada: 50 mm) e Ausf. C (25 mm, a versão antiga ainda em uso), canhão de 37 mm, 4 tripulantes. T-26 de torre cônica ( 45 mm, 3 tripulantes, comandante acumula a função de atirador) e BT-7 (o rápido, blindagem fina).
 - **Granada física**: cada tiro de canhão é um projétil com velocidade e queda de verdade. Ao bater, o jogo calcula a placa atingida (frente, lado, traseira, topo; casco ou torre), a espessura e a inclinação. Penetração cai com a distância (dados de 100 e 500 m). Ângulo muito fechado faz **ricochete**. Tudo aparece no log: "17 mm efetivos a 25° contra 47 mm de penetração: PENETRA".
 - **Dentro do tanque**: a granada que entra atravessa o interior e acerta o que estiver no caminho. Cada **tripulante** pode ser ferido ou morto um a um (por estilhaço da blindagem e pela carga explosiva da granada), e cada **módulo** pode ser danificado: motor, transmissão, tanque de combustível, **munição**, canhão, rádio, aparelhos de visão e lagarta.
 - **Consequências**: motor ou combustível pegam fogo (a tripulação abandona). Munição atingida pode **explodir** e arremessar a torre. Com o canhão destruído o tanque recua. Sem atirador, outro tripulante assume o posto (mais lento). Lagarta quebrada imobiliza, e a tripulação conserta depois de um tempo, se ninguém estiver por perto. Tripulação que abandona sai com pistola e corre pra trás.
@@ -251,7 +257,7 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
 ## Limitações conhecidas (vêm nos próximos marcos)
 
 - Saque de armas do inimigo e inventário completo vêm no Marco 3.
-- A batalha se passa em 1941. O esquadrão soviético usa armamento da época: sargento com SVT-40 (fuzil semiautomático), metralhadora DP-28, e fuzis Mosin (em 1941 a PPSh-41 ainda era rara nos esquadrões). Com tanques, 16 batalhas IA contra IA deram 10 a 5 pros alemães e 1 empate por tempo. A tripulação alemã é melhor; os soviéticos compensam com número.
+- O esquadrão soviético usa armamento da época: sargento com SVT-40 (fuzil semiautomático), metralhadora DP-28, e fuzis Mosin (naquele período, a PPSh-41 ainda era rara nos esquadrões). Com tanques, 16 batalhas IA contra IA deram 10 a 5 pros alemães e 1 empate por tempo. A tripulação alemã é melhor; os soviéticos compensam com número.
 - Nas batalhas IA contra IA os tanques ficam de vigia atrás das cristas, então quase nunca chegam perto o bastante pra levar carga ou molotov. É contigo: se tu mandar um tanque sozinho pra vila, ele vai sofrer.
 - Tanque não tem interior visível, e a torre arremessada é só a animação simples.
 - Qualquer soldado faz curativo de emergência; o padioleiro é só mais rápido. Ainda não tem maca. O ferido arrastado também não atira de pistola (no Defilade atira).
@@ -261,7 +267,7 @@ Dá pra jogar a captura no mapa pequeno também (escolhe *Aldeia da colina* depo
 - Um grupo pego pelo flanco sofre muito: nos testes de seis homens contra nove com metralhadora, só um em cada quatro sobrevive.
 - Atacar pelo flanco ainda custa caro: nos testes, perto de metade do grupo sobrevive.
 - A bala para em qualquer obstáculo sólido, até em tábua fina. A penetração por material está planejada.
-- O PTRD-41 só chegou à frente em agosto/setembro de 1941; está no jogo pra os soviéticos terem fuzil anticarro (em junho eles praticamente não tinham).
+- O PTRD-41 só chegou à frente em agosto/setembro; está no jogo pra os soviéticos terem fuzil anticarro (em junho eles praticamente não tinham).
 - O mapa de 500 m leva uns 10 segundos pra ser montado quando a batalha começa (terreno, caminhos e os 16 mil pontos de cobertura são calculados na hora).
 - A IA de captura é simples: ela não tenta adivinhar onde tu vai atacar, só reage ao que os homens dela veem. Ela também não guarda reforço pra uma ofensiva grande, compra conforme junta.
 - A tradução do registro de eventos é feita por modelos de frase: se aparecer alguma linha em inglês no meio do português, é frase que escapou do dicionário (`data/lang/pt.json`).
