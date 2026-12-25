@@ -1759,7 +1759,7 @@ func _tank_slit_target():
 ## A tank rolling at us: jump out of its way.
 func _avoid_tanks() -> bool:
 	for t in battle.tanks:
-		if not t.is_active() or absf(t.speed) < 1.0:
+		if not t.is_active() or absf(t.speed) < 0.6:
 			continue
 		var rel: Vector3 = global_position - t.global_position
 		rel.y = 0.0

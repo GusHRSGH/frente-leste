@@ -1008,22 +1008,37 @@ func _manual_gun(delta: float) -> void:
 
 # ---------------------------------------------------------------- driving
 
+const SCALE := WorldMetrics.VEHICLE_SCALE
+const ROAD_MARCH := 0.6  # of the top speed: what a column keeps up on a dirt road
+
+
+func _on_road() -> bool:
+	var net = battle.terrain.road_net
+	return net != null and net.distance_to_road(Vector2(global_position.x, global_position.z), RoadNetwork.Level.STREET) < 0.3
+
+
+## Real speed, for the instruments.
+func kmh() -> float:
+	return absf(speed) / SCALE * 3.6
+
 func _drive(delta: float) -> void:
 	var mobile := can_move() and not test_dummy
 	var engine_ok := module_state("engine") == 0 and module_state("transmission") == 0
-	var max_v: float = def["speed_field"]
-	var zone: String = battle.terrain.zone_at(global_position.x, global_position.z)
-	if absf(global_position.z) < 2.5:
-		max_v = def["speed_road"]
-	elif zone == "field":
+	# The data holds real speeds; the world is a model of VEHICLE_SCALE, and so is the way he covers in it.
+	var max_v: float = float(def["speed_field"]) * SCALE
+	if _on_road():
+		# speed_road is what the works promised on a highway: only a man at the levers wrings it out of her.
+		max_v = maxf(max_v, float(def["speed_road"]) * SCALE * (1.0 if manual else ROAD_MARCH))
+	elif battle.terrain.zone_at(global_position.x, global_position.z) == "field":
 		max_v *= 0.9
+	var back_v: float = float(def["reverse"]) * SCALE
 	if not engine_ok:
 		max_v *= 0.5
 	var want_v := 0.0
 	var want_yaw = null
 	if manual:
 		if mobile:
-			want_v = drive_throttle * (max_v if drive_throttle >= 0.0 else float(def["reverse"]))
+			want_v = drive_throttle * (max_v if drive_throttle >= 0.0 else back_v)
 			# Steering: full rate on the spot (neutral steer or one track braked), a little
 			# less at speed; reversing, the hull swings the way the stick says, like a car.
 			var rate_m := deg_to_rad(float(def["turn_rate"])) * (0.6 if not engine_ok else 1.0)
@@ -1049,10 +1064,10 @@ func _drive(delta: float) -> void:
 				yaw = wrapf(yaw + PI, -PI, PI)
 			want_yaw = yaw
 			var diff := absf(wrapf(yaw - heading, -PI, PI))
-			var v := max_v if not reverse_move else float(def["reverse"])
+			var v := max_v if not reverse_move else back_v
 			want_v = v * clampf(1.0 - diff / deg_to_rad(50.0), 0.0, 1.0)
 			if last:
-				want_v = minf(want_v, maxf(1.5, dist * 0.8))
+				want_v = minf(want_v, maxf(0.9, dist * 0.8))
 			if reverse_move:
 				want_v = -want_v
 	elif mobile and _turn_goal != null:
@@ -1095,14 +1110,14 @@ func _drive(delta: float) -> void:
 	var grade: float = (battle.terrain.h(global_position + fwd * 2.0) - battle.terrain.h(global_position - fwd * 2.0)) / 4.0
 	if want_v > 0.0 and grade > 0.05:
 		want_v *= clampf(1.0 - grade * 3.0, 0.3, 1.0)
-	var acc := 2.2 if absf(want_v) > absf(speed) else 4.5
+	var acc := (1.3 if absf(want_v) > absf(speed) else 3.5) * SCALE
 	speed = move_toward(speed, want_v, acc * delta)
 	if absf(speed) > 0.01:
 		var step := fwd * speed * delta
 		var np: Vector3 = global_position + step
 		if battle.vgrid.is_walkable_world(np) or not battle.vgrid.is_walkable_world(global_position):
 			global_position = Vector3(np.x, global_position.y, np.z)
-			model.roll_wheels(speed * delta)
+			model.roll_wheels(speed * delta / SCALE)
 			_crush_check()
 		else:
 			# Clipping the corner of something: slide along it. If that is no way out, count as stuck.
@@ -1111,7 +1126,7 @@ func _drive(delta: float) -> void:
 				if part.length() > step.length() * 0.25 and battle.vgrid.is_walkable_world(global_position + part):
 					global_position += part
 					speed *= 0.97
-					model.roll_wheels(speed * delta)
+					model.roll_wheels(speed * delta / SCALE)
 					slid = true
 					break
 			if not slid:
@@ -1148,7 +1163,7 @@ func _align(delta: float) -> void:
 
 ## Enemy soldiers under the tracks are crushed; friends jump aside.
 func _crush_check() -> void:
-	if absf(speed) < 1.0:
+	if absf(speed) < 0.6:
 		return
 	var inv := global_transform.affine_inverse()
 	var hl: float = def["length"] * 0.5 + 0.3
@@ -1334,7 +1349,7 @@ func _fire_main(aim_at: Vector3) -> void:
 		# The player lays the gun himself; no stabiliser: firing on the move is a gamble.
 		sigma *= 0.8
 		if is_moving():
-			sigma *= 3.0 + absf(speed) * 0.5
+			sigma *= 3.0 + absf(speed) / SCALE * 0.5
 	var yaw := randfn(0.0, sigma) * 0.001
 	var pitch := randfn(0.0, sigma) * 0.001
 	dir = dir.rotated(Vector3.UP, yaw)
@@ -2168,7 +2183,7 @@ func set_seen(b: bool) -> void:
 func _update_visuals(_delta: float) -> void:
 	_sync_turret_shape()
 	model.set_aim(turret_yaw, gun_pitch)
-	model.tick(_delta, speed if state == "active" else 0.0)
+	model.tick(_delta, speed / SCALE if state == "active" else 0.0)
 	if state == "active" and absf(speed) > 0.25 and battle != null and battle.battle_scars != null:
 		_track_dist += absf(speed) * _delta
 		if _track_dist >= BattleScarsConfig.TRACK_STAMP_SPACING_M:
@@ -2187,7 +2202,7 @@ func _update_visuals(_delta: float) -> void:
 			# Pivoting drives the tracks even at zero forward speed.
 			var yaw_rate := absf(angle_difference(_audio_heading, heading)) / maxf(_delta, 0.001)
 			_audio_heading = heading
-			var v := absf(speed) + minf(2.5, yaw_rate * float(def.get("width", 2.2)) * 0.5)
+			var v := absf(speed) / SCALE + minf(2.5, yaw_rate * float(def.get("width", 2.2)) * 0.5)
 			# Under load when picking up speed: the engine climbs before the tank does.
 			var pull := clampf((v - _rev_speed) * 2.0, 0.0, 0.25)
 			_rev_speed = lerpf(_rev_speed, v, 1.0 - exp(-_delta * 1.2))

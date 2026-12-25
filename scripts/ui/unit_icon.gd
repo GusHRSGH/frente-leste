@@ -1,6 +1,7 @@
 class_name UnitIcon
 ## The small white silhouettes that stand for squads and tanks on the battle screen, taken from the models
-## the game fields (tools/unit_icons.gd, then tools/unit_icons.py).
+## the game fields (tools/unit_icons.gd, then tools/unit_icons.py), and the portraits of the squad cards
+## (tools/unit_faces.gd).
 
 const DIR := "res://assets/ui/unit_icons/"
 const ASPECT := 2.6
@@ -45,6 +46,12 @@ static func for_men(men: Array, team: int) -> String:
 	if int(n.get("smg", 0)) * 2 >= men.size():
 		return side + "smg"
 	return side + "rifle"
+
+
+## The man who stands for the squad: face_de_rifle, face_su_medic...
+static func face_for(men: Array, team: int) -> Texture2D:
+	var id := for_men(men, team)
+	return tex("face_" + (("de_" if team == 0 else "su_") + "medic" if id == "medic" else id))
 
 
 ## Drawn into the height given, from `at` to the right (or to the left of it).

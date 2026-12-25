@@ -4,7 +4,7 @@ extends Node3D
 ##   green = protected from known threats, yellow = partial, grey = not facing the threat;
 ##   tall marker = high cover (soldier leans out), short = low cover (fires over it)
 ## - "?" markers where enemies were last seen or heard, fading with age
-## - path lines for selected soldiers
+## The way they will go is drawn by MarchTrail.
 
 const PREVIEW_RADIUS := 7.0
 const POOL := 90
@@ -15,9 +15,6 @@ var _cover_mats := {}
 var _low_mesh: BoxMesh
 var _high_mesh: BoxMesh
 var _threat_labels := {}
-var _path_mesh: ImmediateMesh
-var _path_inst: MeshInstance3D
-var _path_mat: StandardMaterial3D
 var _debug_gen := false
 var _debug_node: MeshInstance3D = null
 
@@ -42,16 +39,6 @@ func _ready() -> void:
 		mi.visible = false
 		add_child(mi)
 		_cover_pool.append(mi)
-	_path_mesh = ImmediateMesh.new()
-	_path_inst = MeshInstance3D.new()
-	_path_inst.mesh = _path_mesh
-	_path_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_path_mat = StandardMaterial3D.new()
-	_path_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_path_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_path_mat.albedo_color = Color(1.0, 1.0, 1.0, 0.45)
-	_path_mat.no_depth_test = true
-	add_child(_path_inst)
 	if OS.get_cmdline_user_args().has("--debug-gen"):
 		_debug_gen = true
 
@@ -143,7 +130,6 @@ func _process(_delta: float) -> void:
 		_build_debug_zones()
 	_update_cover_preview()
 	_update_threat_markers()
-	_update_paths()
 
 
 func _mouse_ground():
@@ -215,147 +201,3 @@ func _update_threat_markers() -> void:
 		if not alive.has(e):
 			_threat_labels[e].queue_free()
 			_threat_labels.erase(e)
-
-
-var _chevron_t := 0.0
-var _chevron_mat: StandardMaterial3D = null
-
-
-func _ensure_chevron_mat() -> StandardMaterial3D:
-	if _chevron_mat == null:
-		_chevron_mat = StandardMaterial3D.new()
-		_chevron_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_chevron_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_chevron_mat.vertex_color_use_as_albedo = true
-		_chevron_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_chevron_mat.no_depth_test = false
-	return _chevron_mat
-
-
-func _add_chevron(verts: PackedVector3Array, cols: PackedColorArray, pos: Vector3, dir: Vector3, sz: float, col: Color) -> void:
-	var f := Vector3(dir.x, 0.0, dir.z).normalized()
-	if f.length_squared() < 0.01:
-		f = Vector3(1.0, 0.0, 0.0)
-	var r := Vector3(-f.z, 0.0, f.x)
-	var tip := pos + f * (sz * 0.65)
-	var left_o := pos - f * (sz * 0.45) - r * (sz * 0.68)
-	var right_o := pos - f * (sz * 0.45) + r * (sz * 0.68)
-	var mid_i := pos + f * (sz * 0.10)
-	var left_i := pos - f * (sz * 0.65) - r * (sz * 0.44)
-	var right_i := pos - f * (sz * 0.65) + r * (sz * 0.44)
-	for tri in [
-		[tip, left_o, left_i], [tip, left_i, mid_i],
-		[tip, mid_i, right_i], [tip, right_i, right_o],
-	]:
-		for v in tri:
-			verts.append(v)
-			cols.append(col)
-
-
-func _add_ring_slot(verts: PackedVector3Array, cols: PackedColorArray, center: Vector3, rad: float, col: Color, segs: int = 12) -> void:
-	var r_in := rad * 0.72
-	for i in range(segs):
-		var a0 := TAU * float(i) / float(segs)
-		var a1 := TAU * float(i + 1) / float(segs)
-		var p0 := center + Vector3(cos(a0) * r_in, 0.0, sin(a0) * r_in)
-		var p1 := center + Vector3(cos(a0) * rad, 0.0, sin(a0) * rad)
-		var p2 := center + Vector3(cos(a1) * rad, 0.0, sin(a1) * rad)
-		var p3 := center + Vector3(cos(a1) * r_in, 0.0, sin(a1) * r_in)
-		for v in [p0, p1, p2, p0, p2, p3]:
-			verts.append(v)
-			cols.append(col)
-
-
-func _add_shield_icon(verts: PackedVector3Array, cols: PackedColorArray, center: Vector3, fwd: Vector3, col: Color) -> void:
-	# Compact tactical cover shield chevron floating slightly in front of a covered ghost slot
-	var f := Vector3(fwd.x, 0.0, fwd.z).normalized()
-	var r := Vector3(-f.z, 0.0, f.x)
-	var c := center + f * 0.62 + Vector3(0.0, 0.04, 0.0)
-	var top := c + f * 0.28
-	var fl := c + f * 0.14 - r * 0.24
-	var fr := c + f * 0.14 + r * 0.24
-	var bot := c - f * 0.22
-	for v in [top, fl, bot, top, bot, fr]:
-		verts.append(v)
-		cols.append(col)
-
-
-func _update_paths() -> void:
-	_path_mesh.clear_surfaces()
-	if not get_tree().paused:
-		_chevron_t += 0.055
-	var verts := PackedVector3Array()
-	var cols := PackedColorArray()
-	var up := Vector3(0.0, 0.11, 0.0)
-
-	# 1. Curved world-space tactical chevron trails following real pathfinding
-	# (one per squad: ten of them side by side only cover the ground)
-	var trailed := {}
-	for s in battle.selected:
-		if not is_instance_valid(s):
-			continue
-		var pts: Array[Vector3] = []
-		pts.append(battle.terrain.on_ground(s.global_position) + up)
-		if s.is_moving():
-			for i in range(s.path_index, s.path.size()):
-				pts.append(battle.terrain.on_ground(s.path[i]) + up)
-		elif s.has_method("is_tank") and s.order_goal != null:
-			pts.append(battle.terrain.on_ground(s.order_goal) + up)
-		for w in s.waypoints:
-			pts.append(battle.terrain.on_ground(w) + up)
-		if pts.size() < 2:
-			continue
-
-		# Semantic order color: amber move (#E09138), soft red assault (#E52525), green cover/defend (#58C171)
-		var base_col := Color("#E09138")
-		if "move_mode" in s:
-			var mm: String = str(s.move_mode)
-			if mm == "assault" or ("target" in s and s.target != null):
-				base_col = Color("#E52525")
-			elif mm == "tactical" or ("pending_cover" in s and s.pending_cover != null):
-				base_col = Color("#58C171")
-
-		var accum := 0.0
-		var chev_step := 2.4
-		var trail: bool = not ("squad_id" in s) or not trailed.has(s.squad_id)
-		if trail and "squad_id" in s:
-			trailed[s.squad_id] = true
-		for k in range(pts.size() - 1 if trail else 0):
-			var a: Vector3 = pts[k]
-			var b: Vector3 = pts[k + 1]
-			var seg := b - a
-			var slen := seg.length()
-			if slen < 0.25:
-				continue
-			var dir := seg / slen
-			var d := fmod(accum, chev_step)
-			if d > 0.01:
-				d = chev_step - d
-			while d < slen:
-				var p := a + dir * d
-				p.y = battle.terrain.height_at(p.x, p.z) + 0.11
-				var pulse := 0.62 + 0.38 * sin(_chevron_t * 3.2 - (accum + d) * 0.55)
-				var c := Color(base_col.r, base_col.g, base_col.b, clampf(0.88 * pulse, 0.35, 0.95))
-				_add_chevron(verts, cols, p, dir, 0.62, c)
-				d += chev_step
-			accum += slen
-
-	# 2. The line drawn with the right button: rings and facing arrows; the men themselves are MoveGhosts.
-	if battle.rdrag_line.size() == 2:
-		var plan: Dictionary = battle.plan_move((battle.rdrag_line[0] + battle.rdrag_line[1]) * 0.5, battle.armed_order, false, battle.rdrag_line[0], battle.rdrag_line[1])
-		for u in plan.keys():
-			var sp: Vector3 = battle.terrain.on_ground(plan[u]["pos"]) + up
-			var slot_col := Color("#58C171") if plan[u].get("cover", false) else Color("#E09138")
-			slot_col.a = 0.90
-			var rad := 0.85 if u.has_method("is_tank") else 0.45
-			_add_ring_slot(verts, cols, sp, rad, slot_col, 14)
-			if plan[u].has("face"):
-				_add_chevron(verts, cols, sp + plan[u]["face"] * (rad + 0.35), plan[u]["face"], 0.48, slot_col)
-
-	if verts.is_empty():
-		return
-	_path_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _ensure_chevron_mat())
-	for i in range(verts.size()):
-		_path_mesh.surface_set_color(cols[i])
-		_path_mesh.surface_add_vertex(verts[i])
-	_path_mesh.surface_end()

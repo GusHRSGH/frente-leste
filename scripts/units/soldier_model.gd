@@ -46,6 +46,7 @@ const SHIN := 0.41
 const LOD_NEAR := WorldMetrics.SOLDIER_LOD_NEAR
 const LOD_MID := WorldMetrics.SOLDIER_LOD_MID
 ## Miniature diorama tactical scale: keeps infantry proportional to vehicles, trees and vast map.
+var kit := 0  # what he carries, FieldKit bits
 const TACTICAL_SCALE := WorldMetrics.SOLDIER_SCALE
 ## 1 normally; below 1 at low soldier detail (LOD distances shrink).
 var _lod_k := 1.0
@@ -236,7 +237,7 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		hq_body = hq_lod1
 	if hq_lod1 == null and hq_body != null:
 		hq_lod1 = hq_body
-	var kit := FieldKit.pick(look, _rng)
+	kit = FieldKit.pick(look, _rng)
 	hq_body = BodyMesh.with_kit(hq_body, hid, false, kit)
 	hq_lod1 = BodyMesh.with_kit(hq_lod1, hid, true, kit)
 	if hq_body == null:

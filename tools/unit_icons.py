@@ -76,17 +76,6 @@ def turned(im, deg):
     return crop([im.rotate(deg, Image.BICUBIC, expand=True)])[0]
 
 
-def crossed(name, a, thick, deg=27):
-    one = wide(a.resize((900, round(a.height * 900 / a.width))), thick)
-    page = Image.new("L", (1300, 1300))
-    r = one.rotate(deg, Image.BICUBIC, expand=True)
-    page.paste(r, ((1300 - r.width) // 2, (1300 - r.height) // 2))
-    other = page.transpose(Image.FLIP_LEFT_RIGHT)
-    both = ImageChops.lighter(ImageChops.subtract(other, wide(page, 21)), page)
-    both = crop([both])[0]
-    save(name, *fit(both, Image.new("L", both.size, 255)))
-
-
 def single(name, a, thick, deg=0):
     im = wide(a.resize((900, round(a.height * 900 / a.width))), thick)
     page = Image.new("L", (im.width + 40, im.height + 40)); page.paste(im, (20, 20))
@@ -98,7 +87,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 guns = {"de": dict(rifle="kar98k", smg="mp40", mg="mg34", sniper="kar98k_zf", at="pzb39", mortar="legrw36"),
         "su": dict(rifle="mosin", smg="ppsh41", mg="dp28", sniper="mosin_pu", at="ptrd41", mortar="rm40")}
 for side, g in guns.items():
-    crossed(f"{side}_rifle", gun(g["rifle"]), 9)
+    single(f"{side}_rifle", gun(g["rifle"]), 11, 12)
     single(f"{side}_smg", gun(g["smg"]), 11, 8)
     single(f"{side}_mg", gun(g["mg"]), 11)
     single(f"{side}_sniper", gun(g["sniper"]), 11, 10)

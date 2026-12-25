@@ -91,7 +91,7 @@ T["pz3"] = {
     "name": "Pz.Kpfw. III Ausf. H", "short": "Pz III", "model": "pz3", "gun_model": "kwk38", "color": GREY,
     "length": 5.41, "width": 2.95, "hull_bottom": 0.385, "hull_height": 1.65, "track_top": 1.05,
     "turret": {"pos": [0.0, 1.65, -0.5], "size": [1.7, 0.66, 1.8], "ring": 1.52},
-    "muzzle": 2.95, "speed_road": 11.1, "speed_field": 6.5, "reverse": 3.0, "turn_rate": 34.0, "traverse": 20.0,
+    "muzzle": 2.95, "speed_road": 11.1, "speed_field": 0, "reverse": 3.0, "turn_rate": 34.0, "traverse": 20.0,
     "armor": armor([60, 10], [30, 0], [50, 15], 16, 16, [37, 10], [30, 25], [30, 15], 12),
     "gun": {"name": "5 cm KwK 38 L/42", "caliber": 50, "reload": 4.0, "dispersion": 0.4, "ammo": {
         "AP": ammo_ap("PzGr 39", 50, 685, 66, 57, 0.8),
@@ -128,7 +128,7 @@ T["pz4"] = {
     "name": "Pz.Kpfw. IV Ausf. E", "short": "Pz IV", "model": "pz4", "gun_model": "kwk37", "color": GREY,
     "length": 5.92, "width": 2.84, "hull_bottom": 0.4, "hull_height": 1.75, "track_top": 1.1,
     "turret": {"pos": [-0.07, 1.75, -0.1], "size": [1.85, 0.68, 1.9], "ring": 1.68},
-    "muzzle": 2.45, "speed_road": 11.0, "speed_field": 6.3, "reverse": 3.0, "turn_rate": 32.0, "traverse": 14.0,
+    "muzzle": 2.45, "speed_road": 11.0, "speed_field": 0, "reverse": 3.0, "turn_rate": 32.0, "traverse": 14.0,
     "armor": armor([60, 10], [30, 0], [20, 10], 12, 10, [35, 10], [20, 25], [20, 15], 10),
     "gun": {"name": "7.5 cm KwK 37 L/24", "caliber": 75, "reload": 4.5, "dispersion": 0.6, "ammo": {
         "AP": ammo_ap("K.Gr.rot.Pz.", 24, 385, 46, 40, 0.8),
@@ -162,7 +162,7 @@ T["pz2"] = {
     "name": "Pz.Kpfw. II Ausf. C", "short": "Pz II", "model": "pz2", "gun_model": "kwk30", "color": GREY,
     "length": 4.81, "width": 2.22, "hull_bottom": 0.34, "hull_height": 1.45, "track_top": 0.86,
     "turret": {"pos": [0.0, 1.45, -0.35], "size": [1.3, 0.55, 1.45], "ring": 1.0},
-    "muzzle": 1.75, "speed_road": 11.1, "speed_field": 6.5, "reverse": 3.0, "turn_rate": 40.0, "traverse": 25.0,
+    "muzzle": 1.75, "speed_road": 11.1, "speed_field": 0, "reverse": 3.0, "turn_rate": 40.0, "traverse": 25.0,
     "armor": armor([35, 10], [15, 0], [15, 10], 10, 5, [30, 10], [15, 20], [15, 20], 10),
     "gun": {"name": "2 cm KwK 30", "caliber": 20, "reload": 0.25, "clip": 10, "clip_reload": 6.0, "dispersion": 0.5, "ammo": {
         "AP": ammo_ap("PzGr 40", 120, 1050, 40, 20, 0.0),
@@ -195,7 +195,7 @@ T["kv1"] = {
     "name": "KV-1 obr. 1941", "short": "KV-1", "model": "kv1", "gun_model": "f32", "color": GREEN,
     "length": 6.75, "width": 3.32, "hull_bottom": 0.44, "hull_height": 1.86, "track_top": 1.25,
     "turret": {"pos": [0.0, 1.86, -0.3], "size": [2.05, 0.82, 2.4], "ring": 1.535},
-    "muzzle": 3.2, "speed_road": 9.5, "speed_field": 5.2, "reverse": 2.2, "turn_rate": 20.0, "traverse": 16.0,
+    "muzzle": 3.2, "speed_road": 9.5, "speed_field": 0, "reverse": 2.2, "turn_rate": 20.0, "traverse": 16.0,
     "armor": armor([75, 30], [75, 0], [60, 45], 30, 30, [90, 10], [75, 15], [75, 15], 30),
     "gun": {"name": "76.2 mm F-32", "caliber": 76, "reload": 6.0, "dispersion": 0.45, "ammo": {
         "AP": ammo_ap("BR-350A", 30, 613, 62, 56, 1.0),
@@ -217,7 +217,7 @@ T["kv1_40"] = dict(copy.deepcopy(T["kv1"]), **{
 T["kv1_40"]["gun"].update({"name": "76.2 mm L-11"})
 T["kv1_40"]["gun"]["ammo"]["AP"]["velocity"] = 612
 T["kv1e"] = dict(copy.deepcopy(T["kv1_40"]), **{
-    "name": "KV-1E (s ekranami)", "show": ["screens"], "speed_road": 8.5, "speed_field": 4.6,
+    "name": "KV-1E (s ekranami)", "show": ["screens"], "speed_road": 8.5, "speed_field": 0,
     "armor": armor([105, 30], [100, 0], [60, 45], 30, 30, [110, 10], [100, 15], [100, 15], 30),
 })
 for k in ("kv1_40", "kv1e"):
@@ -235,7 +235,7 @@ T["t40"] = {
     "name": "T-40", "short": "T-40", "model": "t40", "gun_model": "dshk", "color": GREEN,
     "length": 4.11, "width": 2.33, "hull_bottom": 0.3, "hull_height": 1.4, "track_top": 0.75,
     "turret": {"pos": [-0.25, 1.4, -0.3], "size": [1.15, 0.48, 1.25], "ring": 0.95},
-    "muzzle": 1.95, "speed_road": 12.2, "speed_field": 7.0, "reverse": 3.0, "turn_rate": 44.0, "traverse": 30.0,
+    "muzzle": 1.95, "speed_road": 12.2, "speed_field": 0, "reverse": 3.0, "turn_rate": 44.0, "traverse": 30.0,
     "armor": armor([13, 40], [10, 0], [10, 10], 7, 4, [13, 10], [10, 20], [10, 20], 7),
     "gun": {"name": "12.7 mm DShK", "caliber": 12.7, "reload": 0.12, "clip": 10, "clip_reload": 1.2, "dispersion": 0.45, "ammo": {
         "AP": ammo_ap("B-32", 500, 860, 20, 16, 0.0)}},
@@ -255,7 +255,7 @@ t60_gear = dict(copy.deepcopy(t40_gear), **{
 T["t60"] = dict(copy.deepcopy(T["t40"]), **{
     "name": "T-60", "short": "T-60", "model": "t60", "gun_model": "tnsh", "width": 2.3, "hull_height": 1.32,
     "turret": {"pos": [-0.22, 1.32, -0.25], "size": [1.1, 0.45, 1.25], "ring": 0.95}, "muzzle": 2.15,
-    "speed_road": 12.0, "speed_field": 7.0,
+    "speed_road": 12.0, "speed_field": 0,
     "armor": armor([35, 25], [15, 0], [13, 10], 10, 7, [25, 20], [25, 20], [25, 20], 10),
     "gun": {"name": "20 mm TNSh", "caliber": 20, "reload": 0.12, "clip": 10, "clip_reload": 1.5, "dispersion": 0.45, "ammo": {
         "AP": ammo_ap("BZT", 300, 815, 35, 20, 0.0),
@@ -290,6 +290,13 @@ EXTRA = {
 }
 
 
+# Across country in 1941, km/h, as crews drove and not as the works promised: 15 to 20 for the Panzer III and IV,
+# 15 to 25 for a T-34 with four gears. T-26, BT-7, T-40 and T-60 are our estimates in proportion to their road speed.
+FIELD_KMH = {"pz38t": 15, "pz38t_c": 15, "pz2": 19, "pz2_f": 19, "pz3": 18, "pz3_f": 18, "pz4": 16, "pz4_f": 16,
+             "t26": 16, "t26_33": 16, "bt7": 25, "bt7_35": 25, "t34": 25, "t34_40": 22, "kv1": 15, "kv1_40": 15,
+             "kv1e": 13, "t40": 20, "t60": 20}
+
+
 def main():
     data = json.load(open(PATH, encoding="utf-8"))
     for k, extra in EXTRA.items():
@@ -312,6 +319,8 @@ def main():
     data["bt7_35"] = bt7_35
     for k, v in T.items():
         data[k] = v
+    for k, kmh in FIELD_KMH.items():
+        data[k]["speed_field"] = round(kmh / 3.6, 2)
     for k, v in data.items():
         if isinstance(v, dict) and "gear" in v:
             v["gear"]["links"] = links_for(v["gear"])

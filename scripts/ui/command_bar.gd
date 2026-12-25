@@ -6,9 +6,10 @@ extends Control
 ## Card: click selects, double click also brings the camera, Shift adds.
 ## Man in the list: click selects only him.
 
-const CARD_H := 46.0
+const CARD_H := 52.0
 const GAP := 4.0
-const ICON_H := 18.0
+const FACE_W := 48.0
+const TANK_H := 25.0
 const EDGE := 10.0
 const BTN := Vector2(64, 43)
 const C_CARD := Color(0.055, 0.062, 0.072, 0.84)
@@ -197,7 +198,7 @@ func _strip(vs: Vector2) -> void:
 	if _units.is_empty():
 		return
 	var room := vs.x - EDGE * 2.0
-	var w := clampf((room - GAP * (_units.size() - 1)) / _units.size(), 46.0, 138.0)
+	var w := clampf((room - GAP * (_units.size() - 1)) / _units.size(), 48.0, 164.0)
 	var x := EDGE
 	for u in _units:
 		var r := Rect2(x, top, w, CARD_H)
@@ -218,16 +219,21 @@ func _card(r: Rect2, u: Dictionary) -> void:
 	if under_fire and fmod(_blink, 0.8) < 0.45:
 		line = C_BAD
 	draw_rect(r, line, false, 1.5 if sel or under_fire else 1.0)
-	var narrow := r.size.x < 100.0
+	var narrow := r.size.x < 118.0
 	var x := r.position.x + 6.0
+	if str(u["kind"]) == "squad":
+		_face(r, u["men"], narrow)
+		if not narrow:
+			x = r.position.x + FACE_W + 8.0
+	if str(u["kind"]) == "tank":
+		# Broadside on, as large as the card takes it
+		var iw := minf(TANK_H * UnitIcon.ASPECT, r.size.x - 8.0)
+		var ih := iw / UnitIcon.ASPECT
+		UnitIcon.draw(self, UnitIcon.for_tank(u["tank"]), Vector2(r.position.x + 5.0, r.end.y - 5.0 - ih), ih, C_SEL.lightened(0.25) if sel else C_INK)
 	if int(u["key"]) >= 0 and int(u["key"]) < 9:
 		_text(Vector2(x, r.position.y + 16), str(int(u["key"]) + 1), 13, C_SEL if sel else C_DIM, -1, _mono)
 		x += 12.0
 	var name_w := r.end.x - x - 6.0
-	# The silhouette stands at the right of the name; on a narrow card it takes the name's place.
-	var ih := minf(ICON_H, name_w / UnitIcon.ASPECT)
-	var ip := Vector2(r.end.x - 6.0, r.position.y + 5.0)
-	var ic := C_SEL.lightened(0.25) if sel else C_INK
 	var tip := ""
 	match str(u["kind"]):
 		"group":
@@ -237,28 +243,27 @@ func _card(r: Rect2, u: Dictionary) -> void:
 		"squad":
 			var men: Array = u["men"]
 			var full: String = L.w(battle.squad_name(battle.player_team, int(u["i"])))
-			UnitIcon.draw(self, UnitIcon.for_men(men, battle.player_team), ip, ih, ic, true)
 			if not narrow:
-				_text(Vector2(x, r.position.y + 17), full, 12, C_INK, name_w - ih * UnitIcon.ASPECT)
-			_men_dots(r, men)
+				_text(Vector2(x, r.position.y + 17), full, 12, C_INK, name_w)
+				_men_dots(r, men)
 			var st := _squad_state(units)
 			tip = "%s: %d / %d, %s" % [full, units.size(), men.size(), L.w(st[0])]
 			var mor := 0.0
 			for s in units:
 				mor += s.morale
 			mor = mor / maxf(1.0, units.size()) / 100.0
-			var mb := Rect2(r.position.x + 6, r.end.y - 5, r.size.x - 12, 2)
+			var mx := r.position.x + (4.0 if narrow else FACE_W + 8.0)
+			var mb := Rect2(mx, r.end.y - 6, r.end.x - 6 - mx, 2)
 			draw_rect(mb, Color(1, 1, 1, 0.12))
 			draw_rect(Rect2(mb.position, Vector2(mb.size.x * clampf(mor, 0.0, 1.0), 2)), C_GOOD if mor > 0.55 else (C_WARN if mor > 0.3 else C_BAD))
 			if not narrow:
-				_state_mark(Vector2(r.end.x - 12, r.position.y + 31), st)
+				_state_mark(Vector2(r.end.x - 11, r.position.y + 32), st)
 		"tank":
 			var t = u["tank"]
-			UnitIcon.draw(self, UnitIcon.for_tank(t), ip, ih, ic, true)
 			if not narrow:
-				_text(Vector2(x, r.position.y + 17), str(t.short_name), 12, C_INK, name_w - ih * UnitIcon.ASPECT)
-			var cx := r.position.x + 9.5
-			for c in t.crew:
+				_text(Vector2(x, r.position.y + 17), str(t.short_name), 12, C_INK, name_w)
+			var cx := r.position.x + 5.0 + TANK_H * UnitIcon.ASPECT + 9.0
+			for c in (t.crew if not narrow else []):
 				var cc := C_INK
 				if not c["alive"]:
 					cc = Color(0.30, 0.31, 0.33)
@@ -266,14 +271,14 @@ func _card(r: Rect2, u: Dictionary) -> void:
 					cc = C_DIM
 				elif float(c["health"]) < 60.0:
 					cc = C_WARN
-				_man(Vector2(cx, r.position.y + 27), cc)
-				cx += 9.0
+				_man(Vector2(cx, r.end.y - 18), cc)
+				cx += 8.0
 			var trouble: bool = t.status_text() != "" and (t.on_fire or t.track_broken[0] or t.track_broken[1] or t.gun_state == 2 or t.module_state("engine") == 2)
 			if trouble:
-				_text(Vector2(r.end.x - 12, r.position.y + 37), "!", 14, C_BAD, -1, _mono)
+				_text(Vector2(r.end.x - 13, r.position.y + 17), "!", 14, C_BAD, -1, _mono)
 			elif not narrow:
 				var am := str(int(t.ammo.get("AP", 0)) + int(t.ammo.get("HE", 0)))
-				_text(Vector2(r.end.x - 8 - _width(am, 11, _mono), r.position.y + 37), am, 11, C_DIM, -1, _mono)
+				_text(Vector2(r.end.x - 8 - _width(am, 11, _mono), r.position.y + 17), am, 11, C_DIM, -1, _mono)
 			tip = "%s: %s" % [t.display_name, L.parts(t.status_text(), ", ")]
 	var i: int = u["i"]
 	var kind: String = u["kind"]
@@ -298,9 +303,24 @@ func _man(p: Vector2, c: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p + Vector2(-2.9, 10), p + Vector2(-2.9, 6.4), p + Vector2(-1.6, 4.9), p + Vector2(1.6, 4.9), p + Vector2(2.9, 6.4), p + Vector2(2.9, 10)]), c)
 
 
+## The portrait at the left of a squad card, on a ground of his army's colour. Grey when nobody is left on his feet.
+func _face(r: Rect2, men: Array, narrow: bool) -> void:
+	var h := r.size.y - 2.0
+	var box := Rect2(r.position + Vector2(1, 1), Vector2(minf(FACE_W, r.size.x - 2.0) if not narrow else r.size.x - 2.0, h))
+	var ground := Color(0.33, 0.37, 0.36) if battle.player_team == 0 else Color(0.42, 0.27, 0.20)
+	draw_polygon(PackedVector2Array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]),
+		PackedColorArray([ground, ground, ground.darkened(0.6), ground.darkened(0.6)]))
+	var t := UnitIcon.face_for(men, battle.player_team)
+	if t == null:
+		return
+	var up: bool = men.any(func(s): return is_instance_valid(s) and s.is_active())
+	var side := t.get_height() * box.size.x / box.size.y  # as much of the picture as the box is wide
+	draw_texture_rect_region(t, box, Rect2((t.get_width() - side) * 0.5, 0, side, t.get_height()), Color.WHITE if up else Color(0.35, 0.35, 0.37))
+
+
 func _men_dots(r: Rect2, men: Array) -> void:
-	var x := r.position.x + 9.0
-	var step := minf(8.0, (r.size.x - 30.0) / maxf(1.0, men.size() - 1))
+	var x := r.position.x + FACE_W + 11.0
+	var step := minf(8.0, (r.size.x - FACE_W - 32.0) / maxf(1.0, men.size() - 1))
 	for s in men:
 		var c := C_INK
 		if s.is_down():

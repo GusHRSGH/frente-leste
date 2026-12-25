@@ -409,6 +409,7 @@ func _ready() -> void:
 		minimap = Minimap.new(self)
 		hud.add_child(minimap)
 		order_cursor = OrderCursor.new(self)
+		world_root.add_child(MarchTrail.new(self))
 		ghosts = MoveGhosts.new(self)
 		world_root.add_child(ghosts)
 		hud.add_child(order_cursor)
@@ -1930,7 +1931,7 @@ func _test_drive_tick(delta: float) -> void:
 		print("[drive] t=%.1f fires %s at %s d=%.0f moving=%s" % [sim_time, t.loaded, tgt.display_name, best, t.is_moving()])
 		t.request_fire()
 	if Engine.get_physics_frames() % 90 == 0:
-		print("[drive] t=%.0f pos=%s speed=%.1f km/h heading=%.0f turret=%.0f loaded=%s block=%s aim=%s" % [sim_time, t.global_position.snapped(Vector3.ONE), t.speed * 3.6, rad_to_deg(t.heading), rad_to_deg(t.turret_yaw), t.loaded, t.fire_block(), driver.aim_point.snapped(Vector3.ONE)])
+		print("[drive] t=%.0f pos=%s speed=%.1f km/h heading=%.0f turret=%.0f loaded=%s block=%s aim=%s" % [sim_time, t.global_position.snapped(Vector3.ONE), t.kmh(), rad_to_deg(t.heading), rad_to_deg(t.turret_yaw), t.loaded, t.fire_block(), driver.aim_point.snapped(Vector3.ONE)])
 
 
 ## --test-buy=atr,mortar (capture mode): both sides get these reinforcements for free at once.

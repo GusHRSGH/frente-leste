@@ -2,6 +2,16 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Faces on the cards, boot prints, honest tank speeds
+
+- Every squad card shows the man who stands for it, taken from the game's own soldiers: his army's helmet and uniform,
+  and the weapon of his squad. Tanks are shown broadside on and much larger.
+- The arrows and dashed lines of a march are gone. The way ahead is a line of small, faint boot prints, or track marks
+  for a tank, and each goes as he treads on it. Wide steps mean running, short ones sneaking.
+- Tanks drive at real speeds, to the scale of the world: 13 to 25 km/h across country, faster on roads. Before, they
+  covered the ground about one and a half times too fast, and a strip across the middle of the map counted as a highway.
+  They also take longer to gather speed.
+
 ## Follow mode
 
 - F (or the FOLLOW button) takes the camera down behind the selected man, squad or tank and keeps it there. Orders

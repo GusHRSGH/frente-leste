@@ -255,20 +255,15 @@ func _draw() -> void:
 			if not is_instance_valid(pr[0]):
 				continue
 			_ring(pr[1], 0.5 * k if not pr[0].has_method("is_tank") else 1.6, Color(col, minf(1.0, f * 1.8)))
-			var a = _screen(pr[0].global_position + Vector3(0, 0.3, 0))
-			var b = _screen(pr[1])
-			if a != null and b != null and (a as Vector2).distance_to(b) > 8.0:
-				draw_dashed_line(a, b, Color(col, 0.75 * minf(1.0, f * 1.6)), 1.6, 6.0)
 	_on_the_way(k)
 	_fire_lines()
 	_under_mouse()
 
 
-## Where the selected are going, while they are on the way: a ring each, a line per squad.
+## Where the selected are going, while they are on the way: a ring each (the way there: MarchTrail).
 func _on_the_way(k: float) -> void:
 	if not _pings.is_empty():
 		return
-	var lined := {}
 	for s in battle.selected:
 		if not is_instance_valid(s) or not s.is_active():
 			continue
@@ -285,14 +280,6 @@ func _on_the_way(k: float) -> void:
 		var g: Vector3 = battle.terrain.on_ground(end)
 		var col := RED if not tank and s.move_mode == "assault" else AMBER
 		_ring(g, 1.6 if tank else 0.42 * k, Color(col, 0.7), 1.4)
-		var key = s if tank else s.squad_id
-		if lined.has(key):
-			continue
-		lined[key] = true
-		var a = _screen(s.global_position + Vector3(0, 0.3, 0))
-		var b = _screen(g)
-		if a != null and b != null and (a as Vector2).distance_to(b) > 20.0:
-			draw_dashed_line(a, b, Color(col, 0.55), 1.4, 7.0)
 
 
 func _fire_lines() -> void:

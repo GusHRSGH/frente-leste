@@ -160,7 +160,7 @@ func _ammo(t, p: Vector2) -> void:
 
 
 func _speed(t, p: Vector2) -> void:
-	var kmh := absf(t.speed) * 3.6
+	var kmh: float = t.kmh()
 	_text(p, "%2d km/h" % int(round(kmh)), 18, C_TXT)
 	var gear := L.t("reverse") if t.speed < -0.3 else (L.t("stopped") if absf(t.speed) < 0.3 else L.t("ahead"))
 	if not t.can_move():
