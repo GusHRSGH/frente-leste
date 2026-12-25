@@ -21,7 +21,8 @@ ui = {
 "Dig foxholes where they are; again to stop": "Cavar tocas onde estão; de novo para parar",
 "Everybody on his feet": "Todos em pé", "Everybody crouched": "Todos agachados", "Everybody flat on the ground": "Todos deitados",
 "Each man chooses his own posture": "Cada um escolhe a postura", "Stop and stay put": "Parar e ficar no lugar",
-"Drive this tank yourself": "Dirigir este tanque", "The camera follows it": "A câmera segue o tanque",
+"Drive this tank yourself": "Dirigir este tanque", "The camera goes down behind them and stays with them; again to stop": "A câmera desce para trás deles e fica com eles; de novo para parar",
+"%s stop   %s next   wheel: closer   middle button: look round": "%s parar   %s próximo   roda: aproximar   botão do meio: olhar em volta",
 "Then click the place. Right click cancels.": "Depois clique no lugar. O botão direito cancela.",
 "SEVERAL UNITS": "VÁRIAS UNIDADES", "%d men in %d squads": "%d homens em %d grupos", "%d tanks": "%d tanques",
 "%d in the gun, %d left   %d grenades": "%d na arma, %d sobrando   %d granadas", "Health": "Saúde", "Morale": "Moral", "Suppression": "Supressão",
@@ -126,7 +127,7 @@ ui = {
 "press a key...": "aperte uma tecla...", "Restore default keys": "Restaurar teclas padrão",
 "Camera forward": "Câmera para frente", "Camera back": "Câmera para trás", "Camera left": "Câmera para a esquerda",
 "Camera right": "Câmera para a direita", "Rotate camera left": "Girar câmera à esquerda", "Rotate camera right": "Girar câmera à direita",
-"Follow soldier (camera)": "Seguir soldado (câmera)",
+"Follow soldier, squad or tank": "Seguir soldado, grupo ou tanque", "Follow the next one": "Seguir o próximo",
 "Pause": "Pausar", "Stand": "De pé", "Crouch": "Agachado", "Prone": "Deitado", "Auto posture": "Postura automática",
 "Hold position": "Manter posição", "Dig in": "Cavar posição", "Throw grenade": "Lançar granada", "Select all": "Selecionar todos",
 "Show / hide help": "Mostrar / esconder ajuda", "Restart": "Reiniciar",
@@ -150,7 +151,7 @@ ui = {
 "%s / %s slower / faster    %s pause": "%s / %s mais lento / mais rápido    %s pausa",
 "%s pan  %s/%s rotate  wheel zoom": "%s mover  %s/%s girar  roda zoom",
 "%s hide help    ESC menu": "%s esconder ajuda    ESC menu",
-"%s follow a soldier (zoom in close with the wheel)": "%s seguir um soldado (aproxime bem com a roda)",
+"%s follow a soldier, squad or tank   %s the next one": "%s seguir um soldado, grupo ou tanque   %s o próximo",
 "LMB select / drag box (click empty ground to deselect)    RMB move (they take cover at the destination)":
  "Botão esq. seleciona / arrasta caixa (clique no chão vazio p/ desmarcar)    Botão dir. move (buscam cobertura no destino)",
 "RMB on a visible enemy: focus fire    %s throw grenade at cursor (they also throw on their own)":

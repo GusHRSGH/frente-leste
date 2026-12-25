@@ -13,8 +13,31 @@ var _target_distance := WorldMetrics.CAM_DEFAULT_DIST
 var terrain = null
 ## Slow circle around the map (the battle behind the main menu).
 var orbit := false
-## A soldier (or tank) the camera keeps centred on; panning lets go of him.
-var follow = null
+## A soldier (or tank) the camera keeps centred on; panning lets go of him and gives the old zoom back.
+var follow = null:
+	set(v):
+		follow = v
+		if v == null:
+			follow_men = []
+			if _back > 0.0:
+				_target_distance = _back
+				_back = 0.0
+## Follow mode (FollowView): lower and closer than the normal view. More than one man: their middle.
+var follow_men: Array = []
+var blocked := Callable()  # (from, to) -> whether a house or the ground stands between
+const FOLLOW := {  # distance, pitch, height looked at
+	"man": [11.5, 18.0, 0.75], "squad": [34.0, 32.0, 0.4], "tank": [26.0, 21.0, 1.1]}
+const FOLLOW_NEAR := 6.0
+const FOLLOW_FAR := 90.0
+var _back := 0.0  # the zoom to return to
+var _low := 0.0  # 0: the normal view, 1: the follow view
+var _low_pitch := 20.0
+var _low_eye := 0.75
+var _lift := 0.0  # degrees added to see over what stands in the way
+var _lift_want := 0.0
+var _lift_t := 0.0
+var _own_turn := false  # the player has turned the view himself: leave it alone
+var _was_at := Vector2.ZERO
 const MIN_DIST := WorldMetrics.CAM_MIN_DIST
 ## Dev Mode: come down to a man's face and look from any angle.
 const FREE_MIN_DIST := 2.5
@@ -54,6 +77,55 @@ func frame(at: Vector3, dist: float, yaw_deg: float, pitch_deg: float) -> void:
 	_target_distance = dist
 	yaw = yaw_deg
 	free_pitch = pitch_deg
+
+
+## Goes down behind these units and stays with them.
+func start_follow(units: Array, kind: String) -> void:
+	var f: Array = FOLLOW[kind]
+	if _back <= 0.0:
+		_back = maxf(_target_distance, MIN_DIST)
+		_target_distance = f[0]
+		_low_pitch = f[1]
+	_glide = null
+	_own_turn = kind == "squad"
+	_low_eye = f[2]
+	_was_at = Vector2(units[0].global_position.x, units[0].global_position.z)
+	follow = units[0]
+	follow_men = units
+
+
+func _follow_point() -> Vector3:
+	if follow_men.size() < 2:
+		return follow.global_position
+	var sum := Vector3.ZERO
+	for u in follow_men:
+		sum += u.global_position
+	return sum / follow_men.size()
+
+
+## While he walks the view swings slowly round behind him; when a wall comes between, it rises.
+func _follow_turn(delta: float) -> void:
+	var p := Vector2(follow.global_position.x, follow.global_position.z)
+	var go := p - _was_at
+	_was_at = p
+	if not _own_turn and not get_tree().paused and go.length() > 0.5 * delta and go.length() < 3.0:
+		var want := rad_to_deg(atan2(-go.x, -go.y))
+		yaw += wrapf(want - yaw, -180.0, 180.0) * (1.0 - exp(-delta * 1.3))
+	_lift_t -= delta
+	if _lift_t <= 0.0 and blocked.is_valid():
+		_lift_t = 0.15
+		var to := _follow_point() + Vector3.UP * (_low_eye + 0.3)
+		if blocked.call(cam.global_position, to):
+			_lift_want = minf(_lift_want + 6.0, 60.0 - _low_pitch)
+		elif _lift_want > 0.0 and not blocked.call(global_position + _arm(_low_pitch + _lift_want - 6.0), to):
+			_lift_want = maxf(0.0, _lift_want - 6.0)
+	_lift = lerpf(_lift, _lift_want, 1.0 - exp(-delta * 4.0))
+
+
+func _arm(pitch_deg: float) -> Vector3:
+	var y := deg_to_rad(yaw)
+	var p := deg_to_rad(pitch_deg)
+	return Vector3(sin(y) * cos(p), sin(p), cos(y) * cos(p)) * distance
 
 
 ## Slides over to a place instead of jumping there.
@@ -164,7 +236,7 @@ func _process(delta: float) -> void:
 	if Input.is_action_pressed("cam_right"):
 		move.x += 1.0
 	# Mouse at the edge of the window pans too (can be turned off in the options).
-	if bool(Settings.game.get("edge_pan", true)) and DisplayServer.window_is_focused():
+	if follow == null and bool(Settings.game.get("edge_pan", true)) and DisplayServer.window_is_focused():
 		var mp := get_viewport().get_mouse_position()
 		var vs := get_viewport().get_visible_rect().size
 		var inside := mp.x >= 0.0 and mp.y >= 0.0 and mp.x <= vs.x and mp.y <= vs.y
@@ -184,6 +256,8 @@ func _process(delta: float) -> void:
 	if follow != null and (not is_instance_valid(follow) or not follow.visible):
 		follow = null
 	var turn := Input.get_axis("cam_rot_right", "cam_rot_left")
+	if turn != 0.0:
+		_own_turn = true
 	_yaw_vel = lerpf(_yaw_vel, turn * 95.0 * speed, 1.0 - exp(-delta * (9.0 if turn != 0.0 else 12.0)))
 	yaw += _yaw_vel * delta
 	var y := deg_to_rad(yaw)
@@ -199,9 +273,14 @@ func _process(delta: float) -> void:
 		if left.length() < 0.5:
 			_glide = null
 	if follow != null:
-		var fp: Vector3 = follow.global_position
+		var fp := _follow_point()
+		if _back > 0.0:
+			_follow_turn(delta)
 		position.x = lerpf(position.x, fp.x, minf(1.0, delta * 6.0))
 		position.z = lerpf(position.z, fp.z, minf(1.0, delta * 6.0))
+	_low = move_toward(_low, 1.0 if _back > 0.0 else 0.0, delta * 1.6)
+	if _back <= 0.0:
+		_lift_want = 0.0
 	if _mmb_dragging and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 		_mmb_dragging = false  # let go over a panel
 	var pinned = null
@@ -232,11 +311,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_mmb_last = event.position
 			return
 		if event.pressed:
-			var max_d := _max_zoom_distance()
+			var max_d := _max_zoom_distance() if _back <= 0.0 else FOLLOW_FAR
 			if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 				_zoom_at = event.position
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-				_target_distance = maxf(FREE_MIN_DIST if free else MIN_DIST, _target_distance * 0.85)
+				_target_distance = maxf(FREE_MIN_DIST if free else (FOLLOW_NEAR if _back > 0.0 else MIN_DIST), _target_distance * 0.85)
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				_target_distance = minf(max_d, _target_distance * 1.17)
 	elif event is InputEventMouseMotion and _mmb_dragging:
@@ -249,6 +328,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 		elif not event.shift_pressed:
 			yaw -= rel.x * 0.28 * float(Settings.game.get("camera_speed", 1.0))
+			if _back > 0.0:
+				_own_turn = true
+				_low_pitch = clampf(_low_pitch + rel.y * 0.2, 9.0, 70.0)
 			return
 		# Shift: the ground under the mouse comes along with it.
 		var a = _under(event.position - rel)
@@ -271,14 +353,20 @@ func _update_cam() -> void:
 	var max_d := _max_zoom_distance()
 	pitch = WorldMetrics.pitch_for_distance(distance, max_d)
 	var p := deg_to_rad(clampf(pitch, WorldMetrics.CAM_PITCH_MIN, WorldMetrics.CAM_PITCH_MAX))
+	var low := smoothstep(0.0, 1.0, _low)
 	if free:
 		pitch = free_pitch
 		p = deg_to_rad(free_pitch)
+	elif low > 0.0:
+		pitch = lerpf(rad_to_deg(p), _low_pitch + _lift, low)
+		p = deg_to_rad(pitch)
 	cam.fov = diorama_fov
 	cam.position = Vector3(sin(y) * cos(p), sin(p), cos(y) * cos(p)) * distance
+	if low > 0.0 and not free and terrain != null:  # never under the ground behind him
+		cam.position.y = maxf(cam.position.y, terrain.height_at(position.x + cam.position.x, position.z + cam.position.z) + 0.8 - position.y)
 	cam.near = clampf(distance * 0.015, 0.05 if free else 0.25, 2.5)
 	if cam.is_inside_tree():
-		cam.look_at(global_position + (Vector3.UP * 0.6 if free else Vector3.ZERO), Vector3.UP)
+		cam.look_at(global_position + Vector3.UP * (0.6 if free else _low_eye * low), Vector3.UP)
 		# Subtle trauma² camera shake on Camera3D only (never affects mouse raycast or UI; frozen when PAUSED)
 		if _trauma > 0.001 and not get_tree().paused and VfxConfig.shake_enabled:
 			var sh := _trauma * _trauma

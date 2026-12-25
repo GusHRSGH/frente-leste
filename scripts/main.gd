@@ -414,6 +414,9 @@ func _ready() -> void:
 		hud.add_child(order_cursor)
 		hud.move_child(order_cursor, 0)
 		hud.bar = CommandBar.new(self)
+		follow_view = FollowView.new(self)
+		hud.add_child(follow_view)
+		camera_rig.blocked = func(a: Vector3, b: Vector3) -> bool: return not _space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, MASK_WORLD)).is_empty()
 		hud.add_child(hud.bar)
 		hud.tank_panel = TankPanel.new(self)
 		hud.add_child(hud.tank_panel)
@@ -1550,32 +1553,6 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 		fx.tracer(flash_at, impact)
 
 
-## Camera follows the selected man (or the one nearest the centre of the view); again to stop.
-func _toggle_follow() -> void:
-	if camera_rig.follow != null:
-		camera_rig.follow = null
-		return
-	var pick = null
-	for s in selected:
-		if is_instance_valid(s):
-			pick = s
-			break
-	if pick == null:
-		var best := 1e9
-		for s in soldiers:
-			if not s.is_alive() or not (s.team == player_team or s.seen):
-				continue
-			var d: float = Vector2(s.global_position.x - camera_rig.position.x, s.global_position.z - camera_rig.position.z).length()
-			if d < best:
-				best = d
-				pick = s
-	if pick != null:
-		camera_rig.follow = pick
-		if camera_rig.distance > 14.0:
-			camera_rig.distance = 8.0
-		log_event("Camera follows %s" % pick.display_name)
-
-
 func _dist_point_segment(p: Vector3, a: Vector3, b: Vector3) -> float:
 	var ab := b - a
 	var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
@@ -2188,6 +2165,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_ESCAPE:
 			if armed_order != "":
 				armed_order = ""
+			elif follow_view.on() and not hud.menu_open():
+				follow_view.stop()
 			else:
 				hud.toggle_pause_menu()
 			get_viewport().set_input_as_handled()
@@ -2210,7 +2189,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed("speed_down"):
 			set_speed(sim_speed * 0.5)
 		elif event.is_action_pressed("follow"):
-			_toggle_follow()
+			follow_view.toggle()
+			return
+		elif event.is_action_pressed("follow_next"):
+			follow_view.step(-1 if event.shift_pressed else 1)
 		if autobattle:
 			return
 		for o in CommandBar.ORDERS:
@@ -2341,6 +2323,7 @@ var _rmb_down_ms := 0
 var radial_menu: RadialOrderMenu = null
 var head_tags: SoldierHeadTags = null
 var soldier_chat: SoldierChat = null
+var follow_view: FollowView = null
 
 
 func _poll_radial_hold() -> void:
@@ -2442,7 +2425,7 @@ func give_order(id: String, from_key := false) -> void:
 		"drive":
 			_take_tank()
 		"follow":
-			_toggle_follow()
+			follow_view.toggle()
 		_:
 			if not selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank")):
 				return

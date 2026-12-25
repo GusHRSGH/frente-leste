@@ -57,7 +57,8 @@ These are the default bindings. Reassign keys in Options except for number keys,
 | Q / E or middle-drag | Rotate the camera. |
 | Shift + middle-drag | Drag the ground. |
 | Wheel | Zoom on the place under the mouse. |
-| F | Follow the selected soldier. |
+| F | Follow the selected soldier, squad or tank from close behind; again (or Esc, or moving the camera) to stop. The wheel comes closer and the middle button looks round. |
+| Tab / Shift + Tab | While following: the next / previous man, squad or tank. |
 | Space | Pause or resume. Orders remain available during a pause. |
 | Minus / equals | Decrease or increase speed through 0.5×, 1×, 2× and 4×. |
 | F1 / F3 | Hide help or toggle performance information. |

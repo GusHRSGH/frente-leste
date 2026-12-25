@@ -102,7 +102,7 @@ func _build_help() -> void:
 		lines.append(L.t("SPECTATOR - AI against AI"))
 		lines.append(L.tf("%s / %s slower / faster    %s pause", [_k("speed_down"), _k("speed_up"), _k("pause")]))
 		lines.append(L.tf("%s pan  %s/%s rotate  wheel zoom", [pan, _k("cam_rot_left"), _k("cam_rot_right")]))
-		lines.append(L.tf("%s follow a soldier (zoom in close with the wheel)", [_k("follow")]))
+		lines.append(L.tf("%s follow a soldier, squad or tank   %s the next one", [_k("follow"), _k("follow_next")]))
 		lines.append(L.tf("%s hide help    ESC menu", [_k("toggle_help")]))
 	else:
 		var n: int = battle.team_squads[battle.player_team] if battle != null else 3

@@ -2,6 +2,14 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Follow mode
+
+- F (or the FOLLOW button) takes the camera down behind the selected man, squad or tank and keeps it there. Orders
+  work as always. Tab goes on to the next man, squad or tank; F, Esc or moving the camera brings the old view back.
+- The view swings round behind him as he walks, and rises when a house stands in the way. The wheel comes closer,
+  the middle button looks round.
+- When the man falls, the camera stays a moment and goes on to the nearest of his comrades.
+
 ## Stories between the fights, new icons
 
 - The men now tell each other whole stories, with one who tells and one who listens: 30 of them, for both sides or

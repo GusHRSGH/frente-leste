@@ -35,11 +35,12 @@ const ORDERS := [
 	["prone", "PRONE", "prone", false, "Everybody flat on the ground"],
 	["auto_posture", "AUTO", "auto_posture", false, "Each man chooses his own posture"],
 	["flag_up", "FLAG", "raise_flag", false, "One or two men lower the enemy flag at the nearest pole and raise ours; again to stop"],
+	["follow", "FOLLOW", "follow", false, "The camera goes down behind them and stays with them; again to stop"],
 ]
 const TANK_ORDERS := [
 	["hold", "HOLD", "hold", false, "Stop and stay put"],
 	["drive", "DRIVE", "drive_tank", false, "Drive this tank yourself"],
-	["follow", "FOLLOW", "follow", false, "The camera follows it"],
+	["follow", "FOLLOW", "follow", false, "The camera goes down behind them and stays with them; again to stop"],
 ]
 
 var battle
@@ -406,7 +407,7 @@ func _on(id: String, men: Array, veh: Array) -> bool:
 		"crouch": return men.all(func(u): return u.forced_posture == 1)
 		"prone": return men.all(func(u): return u.forced_posture == 2)
 		"auto_posture": return men.all(func(u): return u.forced_posture < 0)
-		"follow": return veh.has(battle.camera_rig.follow)
+		"follow": return battle.follow_view.follows(all)
 	return false
 
 
