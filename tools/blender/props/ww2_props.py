@@ -1376,7 +1376,7 @@ ALL = [log_izba_a, log_izba_b, log_izba_c, kolkhoz_barn, barrel_one, shed, shed_
        telegraph_pole, telegraph_broken, brick_rubble, burnt_beams, fallen_log, tent, truck_wreck]
 
 
-def finish(p, name, out):
+def finish(p, name, out, mud_on=True):
     me = bpy.data.meshes.new(name)
     bmesh.ops.recalc_face_normals(p.bm, faces=p.bm.faces)
     p.bm.to_mesh(me)
@@ -1414,7 +1414,7 @@ def finish(p, name, out):
         if key not in wear:
             wear[key] = rnd.uniform(0.9, 1.1)
         k *= wear[key]
-        mud = max(0.0, 1.0 - max(v.z, 0) / 0.22) * 0.45
+        mud = max(0.0, 1.0 - max(v.z, 0) / 0.22) * 0.45 if mud_on else 0.0
         c = base[i]
         att[i].color = tuple(c[j] * k * (1 - mud) + SOIL[j] * k * mud for j in range(3)) + (c[3],)
     me.color_attributes.remove(me.color_attributes["AO"])

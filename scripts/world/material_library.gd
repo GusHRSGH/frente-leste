@@ -53,7 +53,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 vc = pow(COLOR.rgb, vec3(2.2));
+	vec3 vc = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
 	vec3 n = normalize(wnorm);
 	float horiz = step(0.62, abs(n.y));
 	float bright = max(vc.r, max(vc.g, vc.b));

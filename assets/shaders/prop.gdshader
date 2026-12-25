@@ -8,6 +8,7 @@ uniform sampler2D noise_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grain_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D straw_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float wet : hint_range(0.0, 1.0) = 0.0;
+uniform float near : hint_range(0.0, 1.0) = 0.0; // seen from an arm's length: finer rust, some sheen
 varying vec3 lpos;
 varying vec3 lnor;
 varying float tint;
@@ -57,6 +58,22 @@ void fragment() {
 		float g = pow(dot(tri(earth_tex, lpos * 0.7, w), vec3(0.33)), 2.2);
 		c *= mix(0.55, 1.6, smoothstep(0.05, 0.4, g));
 		r = 0.97;
+	}
+	if (near > 0.0) {
+		float grit = tri(noise_tex, lpos * 9.0, w).r;
+		if (cls > 0.62 && cls <= 0.87) {
+			c = COLOR.rgb * mix(0.72, 1.18, grit) * mix(vec3(1.0), vec3(1.05, 0.86, 0.70), smoothstep(0.56, 0.70, n));
+			r = mix(0.36, 0.62, grit);
+			m = 0.6;
+		} else if (cls > 0.37 && cls <= 0.62) {
+			float scratch = smoothstep(0.67, 0.72, fine * 0.55 + grit * 0.45);
+			c = mix(COLOR.rgb * mix(0.86, 1.10, grit), vec3(0.16, 0.155, 0.15), scratch * 0.55);
+			r = mix(0.40, 0.55, grit);
+		} else if (cls > 0.21 && cls <= 0.37) {
+			// woven: warp and weft
+			vec2 th = vec2(lpos.x + lpos.y * 0.6, lpos.z + lpos.y * 0.6) * 900.0;
+			c = COLOR.rgb * mix(0.72, 1.22, grit) * (0.90 + 0.10 * sin(th.x) * sin(th.y));
+		}
 	}
 	ALBEDO = c * tint * mix(1.0, 0.62, wet);
 	ROUGHNESS = mix(r, 0.45, wet);

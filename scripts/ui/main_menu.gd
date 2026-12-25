@@ -18,7 +18,8 @@ void fragment() {
 	vec2 d = (UV - vec2(0.5, 0.5)) * vec2(1.1, 1.25);
 	float rad = smoothstep(0.42, 1.0, length(d)) * 0.62;
 	float left = smoothstep(0.46, 0.0, UV.x) * 0.50 * wide;
-	float a = max(max(rad, left), page * 0.62);
+	float right = smoothstep(0.25, 0.75, UV.x) * 0.42 * page;
+	float a = max(max(rad, left), right);
 	COLOR = vec4(0.030, 0.027, 0.022, a);
 }
 """
@@ -39,7 +40,7 @@ var _choose_box: Control
 var _sandbox_page: SandboxSetupPage
 var _mapgen_return_page := "choose_map"
 var _mapgen_modal: MapGeneratorModal
-var _modal_wrap: CenterContainer
+var _modal_wrap: Control  # the sheet of the open page; the one before it leaves while the new one comes
 var _modal_body: VBoxContainer
 var _perf_overlay: PerfOverlay
 var _page := "home"
@@ -310,7 +311,7 @@ func _lay_papers() -> void:
 		"wiki": _written([["FIELD MANUAL", 35]], 8, true),
 		"credits": _written([["CREDITS", 35]], 8, true),
 		"dev": _written([["DEV MODE", 35]], 8, true),
-		"news": _written([["TELEGRAM    24 DEC", 19, dim], ["-"], ["NEWS " + VERSION, 42, red, true], ["NINE NEW WAYS TO FIGHT STOP BATTLE SPEED AT YOUR HAND STOP", 29]], 26),
+		"news": _written([["TELEGRAM    25 DEC", 19, dim], ["-"], ["NEWS " + VERSION, 42, red, true], ["NINE NEW WAYS TO FIGHT STOP BATTLE SPEED AT YOUR HAND STOP", 29]], 26),
 	})
 
 
@@ -598,7 +599,10 @@ func _pick_preset_map(map_id: String) -> void:
 func _build_modal_container() -> void:
 	_modal_wrap = CenterContainer.new()
 	_modal_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_modal_wrap.anchor_left = 0.42
+	_modal_wrap.anchor_right = 0.985
 	_modal_wrap.visible = false
+	_modal_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_modal_wrap)
 
 	var panel := UiKit.panel(0.88)
@@ -611,34 +615,73 @@ func _build_modal_container() -> void:
 
 
 var _operation: Control
+var _shown := ""
+var _veil_page := 0.0
+
+
+## A clean sheet for the next page. The old one slides back and fades, unless it is the same page
+## written anew.
+func _turn_page(same: bool) -> void:
+	var old := _modal_wrap
+	var had := old.visible
+	_build_modal_container()
+	if same or not had:
+		old.queue_free()
+		return
+	for c in old.find_children("*", "Control", true, false):
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		(c as Control).focus_mode = Control.FOCUS_NONE
+	old.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tw := old.create_tween().set_parallel()
+	tw.tween_property(old, "modulate:a", 0.0, 0.22)
+	tw.tween_property(old, "position:x", old.position.x + 46.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(old.queue_free)
+
+
+## A sheet comes to hand: from the right, a little turned, while the camera is still on its way.
+func _come_in(what: Control, wait: float) -> void:
+	what.modulate.a = 0.0
+	if _shot_dir != "":
+		wait = 0.0
+	var tw := what.create_tween().set_parallel()
+	tw.tween_property(what, "modulate:a", 1.0, 0.34).set_delay(wait)
+	var at := what.position.x
+	what.position.x = at + 90.0
+	tw.tween_property(what, "position:x", at, 0.62).set_delay(wait).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	what.pivot_offset = get_viewport().get_visible_rect().size * 0.5
+	what.rotation = 0.022
+	tw.tween_property(what, "rotation", 0.0, 0.70).set_delay(wait).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
 
 func _open_page(name: String) -> void:
 	if is_instance_valid(_operation):
 		_operation.queue_free()
 		_operation = null
+	var was := _shown
+	_shown = name
 	_page = name
-	for c in _modal_body.get_children():
-		c.queue_free()
+	_turn_page(name == was)
 	if _mapgen_modal != null:
 		_mapgen_modal.queue_free()
 		_mapgen_modal = null
 	if _sandbox_page != null:
 		_sandbox_page.visible = false
-	_home_box.visible = false
 	_choose_box.visible = false
 	_modal_wrap.visible = false
 
-	_diorama.set_modal_throttled(name not in ["home", "campaign"])
+	_diorama.go_to(name if name != "campaign" else "home")
+	_diorama.table.taken = {"new": "custom", "patch_notes": "news", "choose_map": "custom", "map_gen": "custom"}.get(name, name)
 	_diorama.table.active = name == "home" and _diorama.at_table()
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 	if name == "home":
-		_home_box.visible = true
-		_lay_papers()
+		if was == "options":  # the language may have changed
+			_lay_papers()
 		return
 	if name == "choose_map":
 		_mapgen_return_page = "choose_map"
 		_choose_box.visible = true
+		_come_in(_choose_box, 0.30)
 		set_selected_index(clampi(_choose_idx, 0, maxi(0, _choose_entries.size() - 1)))
 		return
 	if name == "sandbox":
@@ -652,6 +695,7 @@ func _open_page(name: String) -> void:
 				_go(cfg))
 			_root.add_child(_sandbox_page)
 		_sandbox_page.visible = true
+		_come_in(_sandbox_page, 0.30)
 		return
 	if name == "map_gen":
 		_mapgen_modal = MapGeneratorModal.new()
@@ -685,6 +729,8 @@ func _open_page(name: String) -> void:
 			_curtain_then(0.5, func(): get_tree().change_scene_to_file(BATTLE_SCENE)))
 		return
 	_modal_wrap.visible = true
+	if name != was:
+		_come_in(_modal_wrap, 0.42 if was == "home" or was == "" else 0.16)
 	match name:
 		"play":
 			_modal_body.add_child(UiKit.title("PLAY", 30))
@@ -922,8 +968,10 @@ func _launch_lab() -> void:
 
 
 func _page_patch_notes() -> void:
-	_modal_body.add_child(UiKit.label("PATCH NOTES %s (24 DEC)" % VERSION, 20, UiKit.C_ACCENT))
+	_modal_body.add_child(UiKit.label("PATCH NOTES %s (25 DEC)" % VERSION, 20, UiKit.C_ACCENT))
 	var notes := "\n".join([
+		"- The command post rebuilt: men who lean over the map and follow the front with a finger, a storm lantern, a field set, a camera that travels from paper to paper.",
+		"- Darker battlefields: heavy skies, a weak low sun, washed-out colour.",
 		"- Nine new battles: Hold the Line, Last Stand, Breakthrough, Defence in Depth, The Crossing, Meeting Engagement, Encircled, Raid and Armour Clash.",
 		"- Battle speed: half, normal, 2x and 4x, with the buttons at the top left or the keys - and =. It drops back to normal when the enemy shows up.",
 		"- Armies bought with points and laid out by hand, houses men can fight from, a new soundscape.",
@@ -946,9 +994,10 @@ func _page_patch_notes() -> void:
 func _process(delta: float) -> void:
 	var near := _diorama.at_table()
 	_title_box.modulate.a = move_toward(_title_box.modulate.a, 0.0 if _diorama._down_to > 0.0 else 1.0, delta * 1.6)
-	_home_box.modulate.a = move_toward(_home_box.modulate.a, 1.0 if near else 0.0, delta * 2.0)
+	_home_box.modulate.a = move_toward(_home_box.modulate.a, 1.0 if near and _page == "home" else 0.0, delta * 2.6)
 	_veil.set_shader_parameter("wide", _title_box.modulate.a)
-	_veil.set_shader_parameter("page", 0.0 if _page in ["home", "campaign"] else 1.0)
+	_veil_page = move_toward(_veil_page, 0.0 if _page in ["home", "campaign"] else 1.0, delta * 1.4)
+	_veil.set_shader_parameter("page", _veil_page)
 	if _shot_dir != "":
 		_shot_frames += 1
 		if _shot_frames == 40:

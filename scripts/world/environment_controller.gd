@@ -57,8 +57,8 @@ func apply_in_game(time_key: String, biome_key: String, is_rain: bool = false) -
 	env.ambient_light_energy = float(cfg["ambient_energy"])
 	env.ambient_light_sky_contribution = float(cfg["ambient_sky_contrib"])
 
-	# The soldiers' own shadow fill: 0.65 by day, hardly anything at night
-	BodyMesh.set_shadow_fill(0.65 * clampf(float(cfg["sun_energy"]) / 2.2, 0.0, 1.0) ** 1.5 * (0.8 if is_rain else 1.0))
+	# The soldiers' own shadow fill: 0.6 by day, hardly anything at night
+	BodyMesh.set_shadow_fill(0.65 * clampf(float(cfg["sun_energy"]) / 1.55, 0.0, 1.0) ** 1.5 * (0.8 if is_rain else 1.0))
 
 	# 3. Contact SSAO (quality-tiered: OFF on Low, balanced on Medium, full on High)
 	var q_tier := clampi(int(Settings.video.get("quality", 1)), 0, 2)

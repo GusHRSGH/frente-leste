@@ -10,9 +10,9 @@ signal hovered(id: String)
 const AT := Vector3(0.40, 0.0, 0.62)  # x and z of the table; y comes from TOP
 const SIZE := Vector2(2.02, 1.24)
 const TOP := 0.0  # height of the table's face: the men stand on the floor below
-const EYE := Vector3(0.40, 1.34, 2.02)
-const LOOK := Vector3(0.40, 0.20, 0.30)
-const FOV := 54.0
+const EYE := Vector3(0.36, 1.16, 2.06)
+const LOOK := Vector3(0.38, 0.20, 0.24)
+const FOV := 52.0
 const PX := 1500.0  # texture pixels per metre of paper
 
 ## id, middle on the table (x right, y towards the camera), size, turn (degrees), kind of paper
@@ -36,6 +36,7 @@ var floor_y := -0.75
 var active := false  # listens to the mouse
 var _items := {}
 var _over := ""
+var taken := ""  # the paper whose page is open: it stays in the hand
 var _keys := false  # the last choice was made with the keyboard: the mouse waits until it moves
 var _stamp: MeshInstance3D
 var _into: Node3D = self  # what _box and _cyl add to
@@ -106,65 +107,92 @@ func _build_table() -> void:
 	_sector = mi
 
 
+## The loose things: where they stand (x right, z towards the camera), turned how far, and where they
+## stand while the grand campaign lies on the table (none = put away).
+const THINGS := {
+	"field_radio": [Vector3(0.24, 0.0, -0.48), 0.10, Vector3(0.99, 0.0, -0.47)],
+	"headphones": [Vector3(0.205, 0.236, -0.47), 0.35, Vector3(0.96, 0.236, -0.47)],
+	"telephone": [Vector3(0.52, 0.0, -0.545), -0.18, null],
+	"mug": [Vector3(0.93, 0.0, -0.10), 0.7, Vector3(-0.93, 0.0, 0.05)],
+	"ash_tin": [Vector3(-0.92, 0.0, 0.03), 0.0, null],
+	"field_glasses": [Vector3(0.30, 0.0, 0.02), 0.65, Vector3(-0.92, 0.0, 0.34)],
+	"map_case": [Vector3(-0.50, 0.0, -0.02), 0.45, null],
+}
+const DIAL := Vector3(-0.052, 0.118, 0.119)  # the lit scale, in the set's own axes
+
+
+static func post(id: String) -> Mesh:
+	var m := PropLib.mesh_from("res://assets/models/props/post/%s.glb" % id)
+	if m != null:
+		for s in range(m.get_surface_count()):
+			m.surface_set_material(s, material())
+	return m
+
+
+static var _mat: ShaderMaterial = null
+
+
+## The props' own material, less rusty and with a sheen on paint and metal: here one sees them close.
+static func material() -> ShaderMaterial:
+	if _mat == null:
+		_mat = PropLib.material().duplicate()
+		_mat.set_shader_parameter("near", 1.0)
+	return _mat
+
+
 func _thing(id: String) -> void:
 	_into = Node3D.new()
 	add_child(_into)
 	_things[id] = _into
 
 
-## Clears the table for the grand campaign: the papers go, the loose things move to its left edge.
+## Clears the table for the grand campaign: the papers go, the loose things move to its edges.
 func set_campaign(on: bool) -> void:
 	_sector.visible = not on
 	for id in _items:
 		_items[id]["mi"].visible = not on
-	var away := {"radio": Vector3(0.76, 0.0, 0.0), "mug": Vector3(-0.42, 0.0, 0.42), "pencils": Vector3(-1.18, 0.0, 0.34), "compass": Vector3(-0.36, 0.0, 0.62)}
 	for id in _things:
-		_things[id].position = away.get(id, Vector3.ZERO) if on else Vector3.ZERO
-		_things[id].visible = not on or away.has(id)
+		var where = THINGS[id][2] if THINGS.has(id) and on else (THINGS[id][0] if THINGS.has(id) else null)
+		_things[id].visible = where != null or not on
+		if where != null:
+			_things[id].position = where
 
 
-## The set, a mug, two pencils, a compass, cartridges holding the map down.
 func _build_things() -> void:
-	_thing("radio")
-	_box(Vector3(0.34, 0.24, 0.20), Vector3(0.16, 0.12, -0.47), olive, 0.10)
-	_box(Vector3(0.30, 0.20, 0.01), Vector3(0.17, 0.12, -0.367), _plain(Color(0.10, 0.11, 0.10)), 0.10)
-	for i in range(3):
-		_cyl(0.018, 0.020, 0.022, Vector3(0.08 + i * 0.07, 0.075, -0.352 - i * 0.007), metal, Vector3(PI * 0.5, 0.10, 0.0))
-	var dial := _plain(Color(0.95, 0.72, 0.34))
-	dial.emission_enabled = true
-	dial.emission = Color(1.0, 0.62, 0.20)
-	dial.emission_energy_multiplier = 1.5
-	_cyl(0.034, 0.034, 0.012, Vector3(0.17, 0.155, -0.362), dial, Vector3(PI * 0.5, 0.10, 0.0))
-	_cyl(0.003, 0.005, 1.1, Vector3(0.30, 0.78, -0.52), metal, Vector3(0.0, 0.0, -0.06))
-	_thing("mug")
-	var enamel := _plain(Color(0.42, 0.47, 0.44), 0.35)
-	_cyl(0.043, 0.040, 0.082, Vector3(-0.33, 0.041, -0.40), enamel)
-	_cyl(0.037, 0.037, 0.002, Vector3(-0.33, 0.0825, -0.40), _plain(Color(0.10, 0.055, 0.03), 0.2))
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.019
-	tm.outer_radius = 0.028
-	ring.mesh = tm
-	ring.material_override = enamel
-	ring.position = Vector3(-0.277, 0.042, -0.39)
-	ring.rotation = Vector3(PI * 0.5, 0.2, 0.0)
-	_into.add_child(ring)
+	for id in THINGS:
+		_thing(id)
+		_into.position = THINGS[id][0]
+		_into.rotation.y = THINGS[id][1]
+		var mi := MeshInstance3D.new()
+		mi.mesh = post(id)
+		_into.add_child(mi)
+	(_things["headphones"] as Node3D).rotation.x = -PI * 0.5 + 0.2
+	_into = _things["field_radio"]
+	_cyl(0.0012, 0.003, 1.15, Vector3(0.15, 0.80, -0.06), metal, Vector3(0.0, 0.0, -0.05))
+	var dial := StandardMaterial3D.new()  # the scale glows from behind
+	dial.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dial.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dial.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	dial.albedo_color = Color(0.20, 0.10, 0.03, 1.0)
+	_cyl(0.054, 0.054, 0.0004, DIAL, dial, Vector3(PI * 0.5, 0.0, 0.0))
+	var shine := OmniLight3D.new()
+	shine.light_color = Color(1.0, 0.62, 0.26)
+	shine.light_energy = 0.10
+	shine.omni_range = 0.55
+	shine.position = DIAL + Vector3(0.0, 0.0, 0.09)
+	_into.add_child(shine)
 	_thing("pencils")  # one side's colour each
-	for p in [[Vector3(0.36, 0.008, -0.06), 0.7, Color(0.55, 0.09, 0.07)], [Vector3(0.41, 0.008, -0.03), 0.45, Color(0.10, 0.18, 0.42)]]:
+	for p in [[Vector3(0.02, 0.0045, 0.02), 0.7, Color(0.42, 0.05, 0.04)], [Vector3(0.07, 0.0045, 0.06), 0.45, Color(0.05, 0.10, 0.28)]]:
 		var dir := Vector3(cos(p[1]), 0.0, -sin(p[1]))
 		var rot := Basis(Quaternion(Vector3.UP, dir)).get_euler()
-		_cyl(0.0045, 0.0045, 0.15, p[0], _plain(p[2], 0.45), rot)
-		_cyl(0.0008, 0.0045, 0.018, p[0] + dir * 0.084, _plain(Color(0.72, 0.56, 0.38)), rot)
-	_thing("compass")
-	_cyl(0.040, 0.042, 0.018, Vector3(-0.42, 0.011, -0.16), _plain(Color(0.42, 0.34, 0.18), 0.4, 0.7))
-	_cyl(0.034, 0.034, 0.002, Vector3(-0.42, 0.0205, -0.16), _plain(Color(0.86, 0.83, 0.74), 0.3))
-	_box(Vector3(0.004, 0.002, 0.052), Vector3(-0.42, 0.0225, -0.16), _plain(Color(0.45, 0.06, 0.05), 0.4), 0.5)
+		_cyl(0.0038, 0.0038, 0.15, p[0], _plain(p[2], 0.35), rot)
+		_cyl(0.0008, 0.0038, 0.016, p[0] + dir * 0.083, _plain(Color(0.60, 0.44, 0.28)), rot)
 	_thing("rounds")
-	var brass := _plain(Color(0.66, 0.50, 0.24), 0.35, 0.85)
-	for c in [Vector3(-0.90, 0.007, -0.545), Vector3(0.90, 0.007, -0.545), Vector3(-0.955, 0.007, 0.06), Vector3(0.955, 0.007, 0.03)]:
+	var brass := _plain(Color(0.50, 0.36, 0.15), 0.32, 0.9)
+	for c in [Vector3(-0.90, 0.007, -0.545), Vector3(0.90, 0.007, -0.545), Vector3(-0.955, 0.007, 0.20), Vector3(0.955, 0.007, 0.05)]:
 		var turn: float = c.x * 2.0
 		_cyl(0.0062, 0.0062, 0.056, c, brass, Vector3(PI * 0.5, turn, 0.0))
-		_cyl(0.0015, 0.0042, 0.026, c + Vector3(sin(turn), 0.0, cos(turn)) * 0.041, _plain(Color(0.55, 0.36, 0.24), 0.4, 0.8), Vector3(PI * 0.5, turn, 0.0))
+		_cyl(0.0015, 0.0042, 0.026, c + Vector3(sin(turn), 0.0, cos(turn)) * 0.041, _plain(Color(0.40, 0.24, 0.15), 0.4, 0.8), Vector3(PI * 0.5, turn, 0.0))
 	_into = self
 
 
@@ -263,7 +291,7 @@ func _print(mi: MeshInstance3D, what: Control, kind: String, size: Vector2) -> v
 func _process(delta: float) -> void:
 	for id in _items:
 		var it: Dictionary = _items[id]
-		it["up"] = move_toward(it["up"], 1.0 if active and id == _over else 0.0, delta * 7.0)
+		it["up"] = move_toward(it["up"], 1.0 if (active and id == _over) or id == taken else 0.0, delta * (2.2 if id == taken else 5.0))
 		var u: float = it["up"] * it["up"] * (3.0 - 2.0 * it["up"])
 		var mi: MeshInstance3D = it["mi"]
 		mi.position = it["base"] + Vector3(0.0, 0.055, 0.030) * u

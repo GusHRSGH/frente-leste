@@ -1472,7 +1472,18 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(-0.18, 0.0, 0.0))
 			_q[UA_L] = (_q[UA_L] as Quaternion) * Quaternion.from_euler(Vector3(0.18, 0.0, 0.12))
 			_q[UA_R] = (_q[UA_R] as Quaternion) * Quaternion.from_euler(Vector3(0.18, 0.0, -0.12))
+	if p.has("bend"):  # leaning over something
+		var bend: float = p["bend"]
+		# From the hips, the back stays nearly straight: a tunic folds there, not across the chest.
+		var hip := Quaternion(Vector3.RIGHT, -0.58 * bend)
+		_q[PELVIS] = (_q[PELVIS] as Quaternion) * hip
+		for th in [TH_L, TH_R]:
+			_q[th] = hip.inverse() * (_q[th] as Quaternion)
+		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion(Vector3.RIGHT, -0.24 * bend)
+		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.RIGHT, -0.18 * bend)
 	_fk(0, NMAIN)
+	if p.has("eyes"):
+		_eyes_on(p["eyes"], dt, first)
 	var cam_d := global_position.distance_to(_cam_pos) if _cam != null else 999.0
 	if _rd_w < 0.05 and not _rd_dead:
 		if lod < 2 and cam_d < FEET_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"] and (_act_whole.is_empty() or _pelvis_cur.y > 0.75):
@@ -1508,6 +1519,27 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 		for i in range(NMAIN, NB):
 			skel.set_bone_pose_rotation(i, _q[i])
 		_fingers_stale = false
+
+
+var _eyes_q := Quaternion.IDENTITY
+
+
+## He turns towards a place in the world: chest and neck a little each, the head the rest, and never
+## so far that the collar wrings.
+func _eyes_on(at: Vector3, dt: float, at_once: bool) -> void:
+	var h: Transform3D = _glob[HEAD]
+	var to := (skel.global_transform.affine_inverse() * at - h.origin).normalized()
+	var now := -h.basis.z.normalized()
+	var axis := now.cross(to)
+	var want := Quaternion.IDENTITY
+	if axis.length() > 0.001:
+		want = Quaternion(axis.normalized(), clampf(now.angle_to(to), 0.0, 0.80))
+	_eyes_q = want if at_once else _eyes_q.slerp(want, 1.0 - exp(-dt * 3.6)).normalized()
+	for part in [[CHEST, 0.34], [NECK, 0.26], [HEAD, 0.40]]:
+		var i: int = part[0]
+		var pb := (_glob[_parent[i]] as Transform3D).basis.orthonormalized().get_rotation_quaternion()
+		_q[i] = (pb.inverse() * Quaternion.IDENTITY.slerp(_eyes_q, part[1]) * pb * (_q[i] as Quaternion)).normalized()
+		_fk(CHEST, NMAIN)
 
 
 # ---------------------------------------------------------------- captured movement

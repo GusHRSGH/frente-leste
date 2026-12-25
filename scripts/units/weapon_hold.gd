@@ -616,6 +616,10 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 			using = [false, false]
 		curl = [bend(0.026), bend(0.0165)]
 		thumb = [Vector3(0.5, 0.0, 0.6), Vector3(0.45, 0.0, 1.0)]
+	point = [false, false]
+	if p.has("lay"):
+		_rest_hands(p["lay"])
+		return
 	if m._haul_u >= 0.0 and String(p.get("act", "")) == "haul":
 		for side in range(2):
 			var on: Array = m.haul_hand(side)
@@ -653,6 +657,35 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 		m._ik_arms = [false, using[1]]
 	else:
 		m._ik_arms = [using[0], using[1]]
+
+
+## Hands lying on something, or a finger on a map. For each side: how much of the arm obeys (w),
+## where the palm lies and where the fingers point (world), how closed it is, pointing or not.
+var point := [false, false]
+
+
+func _rest_hands(rest: Array) -> void:
+	var to: Transform3D = m.skel.global_transform.affine_inverse()
+	var up := (to.basis * Vector3.UP).normalized()
+	using = [false, false]
+	m._ik_arms = [false, false]
+	for side in range(2):
+		var r: Dictionary = rest[side]
+		var w: float = r["w"]
+		if w < 0.02:
+			continue
+		var y := -(to.basis * (r["dir"] as Vector3)).normalized()
+		var x := (-up if side == 0 else up)
+		x = (x - y * x.dot(y)).normalized()
+		x = x.rotated(y, float(r.get("turn", 0.0)) * (1.0 if side == 0 else -1.0))
+		var b := Basis(x, y, x.cross(y))
+		hands[side] = Transform3D(b, to * (r["at"] as Vector3) + up * HALF - b * Vector3(0.0, MID, 0.0))
+		curl[side] = r.get("curl", Vector2(0.10, 0.12))
+		thumb[side] = Vector3(0.12, 0.0, 0.28)
+		point[side] = r.get("point", false)
+		using[side] = true
+		m._ik_arms[side] = true
+		m._ik_w[side] = w
 
 
 ## Bolt-action: lift, back, forward, down. Moves the bolt itself and the hand on it.
@@ -1076,6 +1109,8 @@ func fingers(dt: float) -> void:
 				var c: Vector2 = curl[side] if own else Vector2(0.75 * g, 0.85 * g) * (0.85 + 0.08 * f)
 				if own and f == 1 and side == 1 and mode not in ["trail", "hip", "sling", "shoulder"] and m._tie_u < 0.0:
 					c = Vector2(0.35, 0.30).lerp(Vector2(0.62, 1.05), finger).lerp(c, _bolt_hand)
+				if own and point[side]:
+					c = Vector2(0.10, 0.08) if f == 1 else Vector2(1.05, 1.30)
 				a = Vector3((f - 2.5) * -0.03, 0.0, -sx * c.x)
 				b = Vector3(0.0, 0.0, -sx * c.y)
 			var i := base + f * 2

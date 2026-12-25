@@ -93,7 +93,7 @@ void vertex() {
 
 void fragment() {
 	// Vertex colours are written in sRGB, like the rest of the game's colours.
-	vec3 c = pow(COLOR.rgb, vec3(2.2));
+	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
 	int id = int(v_id + 0.5);
 	float rough = 0.92;
 	float spec = 0.18;
@@ -285,7 +285,7 @@ instance uniform vec4 wound = vec4(0.0);
 instance uniform vec4 bands = vec4(0.0);
 instance uniform float chest_band = 0.0;
 void fragment() {
-	vec3 c = pow(COLOR.rgb, vec3(2.2)) * mix(vec3(1.0), cloth_tint.rgb, 0.5) * (0.85 + UV2.x * 0.3);
+	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2)) * mix(vec3(1.0), cloth_tint.rgb, 0.5) * (0.85 + UV2.x * 0.3);
 	int id = int(UV.x + 0.5);
 	float mud = (1.0 - smoothstep(weather.x * 0.72 - 0.1, weather.x * 0.72 + 0.1, UV.y)) * step(0.01, weather.x);
 	c = mix(c, vec3(0.105, 0.078, 0.05), mud * 0.8);

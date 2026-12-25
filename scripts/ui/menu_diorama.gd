@@ -5,15 +5,19 @@ extends Node3D
 ## down to the table (descend). Every start draws one of three hours: evening, night, dawn.
 
 enum {EVENING, NIGHT, DAWN}
-## sky top, sky horizon, sun colour, sun energy, sun height, ambient colour and energy, fog colour,
-## fog start and end, lantern, lamp over the table, fill in the dugout, exposure
+## Sky (top, horizon, glow round the sun, cloud), how much cloud, stars; sun colour, energy and height;
+## ambient colour and energy; fog colour, start and end; lantern, lamp over the table, fill in the
+## dugout, exposure, haze in the air (what makes the beams).
 const HOURS := [
-	{"top": Color(0.24, 0.33, 0.47), "hor": Color(0.86, 0.60, 0.36), "sun": Color(1.0, 0.77, 0.50), "sun_e": 3.1, "sun_h": -23.0, "amb": Color(0.62, 0.62, 0.66), "amb_e": 1.7,
-		"fog": Color(0.62, 0.45, 0.31), "fog0": 30.0, "fog1": 95.0, "lantern": 0.7, "lamp": 0.35, "fill": 1.7, "exp": 1.12},
-	{"top": Color(0.030, 0.045, 0.085), "hor": Color(0.10, 0.12, 0.18), "sun": Color(0.52, 0.66, 1.0), "sun_e": 1.5, "sun_h": -42.0, "amb": Color(0.30, 0.40, 0.62), "amb_e": 1.25,
-		"fog": Color(0.055, 0.075, 0.12), "fog0": 24.0, "fog1": 80.0, "lantern": 1.5, "lamp": 0.85, "fill": 1.3, "exp": 1.15},
-	{"top": Color(0.42, 0.50, 0.60), "hor": Color(0.80, 0.74, 0.70), "sun": Color(1.0, 0.86, 0.76), "sun_e": 1.25, "sun_h": -13.0, "amb": Color(0.70, 0.76, 0.84), "amb_e": 2.4,
-		"fog": Color(0.66, 0.69, 0.73), "fog0": 16.0, "fog1": 52.0, "lantern": 0.8, "lamp": 0.4, "fill": 2.6, "exp": 1.06},
+	{"top": Color(0.13, 0.19, 0.30), "hor": Color(0.58, 0.42, 0.32), "glow": Color(1.0, 0.60, 0.32), "cloud": Color(0.16, 0.14, 0.17), "cover": 0.54, "stars": 0.0,
+		"sun": Color(1.0, 0.70, 0.44), "sun_e": 2.4, "sun_h": -11.0, "amb": Color(0.40, 0.46, 0.60), "amb_e": 0.85,
+		"fog": Color(0.42, 0.33, 0.27), "fog0": 16.0, "fog1": 80.0, "lantern": 1.2, "lamp": 0.75, "fill": 0.70, "exp": 1.06, "haze": 0.016},
+	{"top": Color(0.012, 0.018, 0.040), "hor": Color(0.045, 0.060, 0.105), "glow": Color(0.30, 0.38, 0.55), "cloud": Color(0.018, 0.022, 0.036), "cover": 0.46, "stars": 1.0,
+		"sun": Color(0.46, 0.60, 1.0), "sun_e": 0.85, "sun_h": -34.0, "amb": Color(0.22, 0.30, 0.50), "amb_e": 0.55,
+		"fog": Color(0.030, 0.042, 0.075), "fog0": 16.0, "fog1": 70.0, "lantern": 1.9, "lamp": 1.05, "fill": 0.55, "exp": 1.12, "haze": 0.020},
+	{"top": Color(0.30, 0.38, 0.48), "hor": Color(0.66, 0.58, 0.52), "glow": Color(0.95, 0.68, 0.48), "cloud": Color(0.34, 0.36, 0.41), "cover": 0.60, "stars": 0.0,
+		"sun": Color(1.0, 0.80, 0.62), "sun_e": 1.5, "sun_h": -9.0, "amb": Color(0.52, 0.60, 0.70), "amb_e": 0.80,
+		"fog": Color(0.50, 0.52, 0.55), "fog0": 9.0, "fog1": 48.0, "lantern": 1.05, "lamp": 0.65, "fill": 0.55, "exp": 1.02, "haze": 0.030},
 ]
 
 
@@ -32,10 +36,28 @@ const TRENCH_EXCLUSION_RADIUS := TRENCH_INNER_RADIUS + TRENCH_WALL_THICKNESS + T
 const TRENCH_TRANSITION_WIDTH := 1.0  # 3.65 m -> 4.65 m smooth height/density ramp
 
 ## The camera: high over the post, and at the table.
-const HIGH_POS := Vector3(-1.05, 9.6, 15.2)
-const HIGH_AT := Vector3(-0.95, 0.1, -0.8)
-const HIGH_FOV := 27.0
-const DESCENT := 3.4  # seconds
+const HIGH_POS := Vector3(-4.7, 2.0, 6.2)
+const HIGH_AT := Vector3(-0.35, 0.88, -0.6)
+const HIGH_FOV := 36.0
+const DESCENT := 4.2  # seconds
+const TRIP := 1.25  # seconds from one place at the table to the next
+## Every page of the menu is a place: where the eye is and what it looks at (from the table's middle),
+## angle of view. The sheet itself lies on the right, so the thing one looks at stands on the left.
+const PLACES := {
+	"play": [Vector3(-0.44, 0.74, 1.02), Vector3(-0.36, 0.0, 0.14), 47.0],
+	"new": [Vector3(0.12, 0.96, 1.00), Vector3(0.26, 0.0, -0.02), 48.0],
+	"watch": [Vector3(0.62, 0.66, 1.00), Vector3(0.80, 0.0, 0.24), 47.0],
+	"options": [Vector3(0.36, 0.40, 0.34), Vector3(0.50, 0.13, -0.46), 44.0],
+	"wiki": [Vector3(-0.58, 0.58, 0.36), Vector3(-0.42, 0.0, -0.36), 48.0],
+	"dev": [Vector3(-0.48, 0.62, 0.52), Vector3(-0.32, 0.0, -0.20), 48.0],
+	"credits": [Vector3(-0.22, 0.66, 1.00), Vector3(0.12, 0.56, -0.9), 42.0],
+	"patch_notes": [Vector3(0.90, 0.58, 0.42), Vector3(1.04, 0.0, -0.32), 48.0],
+	"sandbox": [Vector3(0.02, 1.30, 0.80), Vector3(0.02, 0.0, 0.02), 50.0],
+	"choose_map": [Vector3(0.0, 1.20, 0.55), Vector3(0.0, 0.0, -0.04), 50.0],
+	"map_gen": [Vector3(0.0, 1.20, 0.55), Vector3(0.0, 0.0, -0.04), 50.0],
+}
+const LANTERN_AT := Vector3(-0.045, 0.0, -0.47)  # from the table's middle
+const LANTERN_ASIDE := Vector3(-0.90, 0.0, -0.46)  # while the campaign map lies there
 
 var hour := EVENING
 var table: MenuTable
@@ -51,8 +73,11 @@ var _down := 0.0  # 0 high over the post, 1 at the table
 var _down_to := 0.0
 var _parallax := Vector2.ZERO
 var _flash_life := 0.0
-var _modal_throttled := false
-var _throttle_acc := 0.0
+var _place := ""  # the page the camera is at
+var _from: Array = []  # where the trip began: eye, look, fov
+var _trip := 1.0
+var _now: Array = [MenuTable.EYE, MenuTable.LOOK, MenuTable.FOV]
+var _flame: MeshInstance3D
 
 signal arrived  # the camera is at the table
 
@@ -68,16 +93,28 @@ func show_board(b: CampaignBoard) -> void:
 		board.queue_free()
 	board = b
 	table.set_campaign(b != null)
-	var aside := Vector3(-0.30, 0.0, 0.0) if b != null else Vector3.ZERO
-	_lantern_prop.position = MenuTable.AT + Vector3(-0.56, 0.0, -0.44) + aside
-	_lantern.position = MenuTable.AT + Vector3(-0.56, 0.36, -0.30) + aside
+	crew.table_free = b != null
+	_lantern_prop.position = MenuTable.AT + (LANTERN_ASIDE if b != null else LANTERN_AT)
+	_lantern.position = _lantern_prop.position + Vector3(0.0, 0.135, 0.0)
 	_reading.visible = b != null
 	if b != null:
 		table.add_child(b)
 
 
-func set_modal_throttled(on: bool) -> void:
-	_modal_throttled = on
+## The camera goes to the place that belongs to this page ("home" = the whole table).
+func go_to(page: String, at_once := false) -> void:
+	if page == _place:
+		return
+	_place = page
+	_from = _now.duplicate()
+	_trip = 1.0 if at_once else 0.0
+
+
+func _goal() -> Array:
+	if not PLACES.has(_place):
+		return [MenuTable.EYE, MenuTable.LOOK, MenuTable.FOV]
+	var v: Array = PLACES[_place]
+	return [MenuTable.AT + (v[0] as Vector3), MenuTable.AT + (v[1] as Vector3), v[2]]
 
 
 ## Down to the table, or back up. at_once: without the way there.
@@ -117,7 +154,14 @@ func _setup_env_and_lights() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sky.sky_material = sm
+	var h: Dictionary = HOURS[hour]
+	var own := ShaderMaterial.new()
+	own.shader = load("res://assets/shaders/menu_sky.gdshader")
+	for k in [["top", "top"], ["horizon", "hor"], ["glow", "glow"], ["cloud_dark", "cloud"], ["cover", "cover"], ["stars", "stars"]]:
+		own.set_shader_parameter(k[0], h[k[1]])
+	sky.sky_material = own
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.sky = sky
 
 	var we := WorldEnvironment.new()
@@ -128,29 +172,49 @@ func _setup_env_and_lights() -> void:
 	var sun := DirectionalLight3D.new()
 	add_child(sun)
 	EnvironmentController.apply_menu_trench(env, sm, sun)
-	var h: Dictionary = HOURS[hour]
-	sm.sky_top_color = h["top"]
-	sm.sky_horizon_color = h["hor"]
-	sm.ground_horizon_color = (h["hor"] as Color).darkened(0.35)
 	sun.light_color = h["sun"]
 	sun.light_energy = h["sun_e"]
-	sun.rotation_degrees = Vector3(h["sun_h"], -52.0, 0.0)
+	sun.rotation_degrees = Vector3(h["sun_h"], 154.0, 0.0)  # behind the men, so that their edges catch it
+	sun.directional_shadow_max_distance = 32.0
+	sun.light_angular_distance = 0.6
+	sun.light_specular = 0.12
+	sun.light_volumetric_fog_energy = 1.3
 	env.ambient_light_color = h["amb"]
 	env.ambient_light_energy = h["amb_e"]
 	env.ambient_light_sky_contribution = 0.3
 	env.fog_light_color = h["fog"]
 	env.fog_depth_begin = h["fog0"]
 	env.fog_depth_end = h["fog1"]
+	env.fog_sky_affect = 0.0
 	env.tonemap_exposure = h["exp"]
+	env.volumetric_fog_enabled = int(Settings.video.get("quality", 1)) > 0
+	env.volumetric_fog_density = h["haze"]
+	env.volumetric_fog_albedo = Color(0.86, 0.80, 0.72)
+	env.volumetric_fog_anisotropy = 0.55
+	env.volumetric_fog_length = 26.0
+	env.volumetric_fog_ambient_inject = 0.05
+	env.volumetric_fog_sky_affect = 0.0
+	env.glow_enabled = true
+	env.glow_hdr_threshold = 1.05
+	env.glow_intensity = 0.55
+	env.glow_hdr_luminance_cap = 3.0  # wet steel against the sun must not turn into a second sun
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.ssil_enabled = int(Settings.video.get("quality", 1)) > 0
+	env.ssil_intensity = 0.8
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 0.90
 
 	# Warm localized lantern inside the horseshoe trench edge (soft amber illuminating map table & duckboards)
 	_lantern = OmniLight3D.new()
 	_lantern.light_color = Color(1.0, 0.58, 0.22)
 	_lantern.light_energy = h["lantern"]
-	_lantern.omni_range = 6.8
-	_lantern.omni_attenuation = 1.1
+	_lantern.omni_range = 5.0
+	_lantern.omni_attenuation = 1.35
 	_lantern.shadow_enabled = true
-	_lantern.position = MenuTable.AT + Vector3(-0.56, 0.36, -0.30)
+	_lantern.shadow_bias = 0.02
+	_lantern.light_size = 0.02
+	_lantern.light_volumetric_fog_energy = 0.7
+	_lantern.position = MenuTable.AT + LANTERN_AT + Vector3(0.0, 0.135, 0.0)
 	add_child(_lantern)
 
 	# A lamp on the post beside the table, so that the papers can be read at any hour.
@@ -408,74 +472,39 @@ func _build_ground_and_trench() -> void:
 		add_child(slat)
 
 
-## Rounded pillow-shaped sandbag mesh (no sharp brick edges)
-func _build_sandbag_mesh() -> ArrayMesh:
-	var cap := CapsuleMesh.new()
-	cap.radius = 0.16
-	cap.height = 0.68
-	cap.radial_segments = 10
-	cap.rings = 4
-	var arr := cap.get_mesh_arrays()
-	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	for i in range(verts.size()):
-		var v := verts[i]
-		# Proper +90 deg Z rotation (determinant +1, preserves outward face winding)
-		var along := -v.y
-		var bulge := 1.0 + 0.14 * cos(clampf(along / 0.34, -1.0, 1.0) * PI * 0.5)
-		var nx := along
-		var ny := v.x * 0.60 * bulge
-		var nz := v.z * 1.12 * bulge
-		if ny < -0.06:
-			ny = lerpf(ny, -0.075, 0.55)
-		verts[i] = Vector3(nx, ny, nz)
-	arr[Mesh.ARRAY_VERTEX] = verts
-	var st := SurfaceTool.new()
-	st.create_from_arrays(arr)
-	st.generate_normals()
-	return st.commit()
-
-
 func _build_sandbags_and_mast() -> void:
-	var bag_mesh := _build_sandbag_mesh()
-	var bag_tones := [
-		Color(0.76, 0.64, 0.44),
-		Color(0.66, 0.55, 0.37),
-		Color(0.84, 0.71, 0.48),
-	]
-	var bag_mats: Array = []
-	for col in bag_tones:
-		# Matte woven burlap texture + normal map (roughness 0.94 — eliminates smooth "pillow" look)
-		var sm := MaterialLibrary.get_triplanar_material("sandbag", col, 2.25)
-		if sm is BaseMaterial3D:
-			(sm as BaseMaterial3D).roughness = 0.94
-			(sm as BaseMaterial3D).metallic = 0.0
-		bag_mats.append(sm)
-
-	var pit_c := Vector3(TRENCH_CENTER.x, -0.02, TRENCH_CENTER.y)
+	# Filled sacks laid like bricks round the pit, header and stretcher, sagging into each other.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1941
-	var SB_GAP_CENTER := _comm_gap_angle()
-	const SB_GAP_HALF := 0.48
-	var sb_start := SB_GAP_CENTER + SB_GAP_HALF
-	var sb_span := TAU - SB_GAP_HALF * 2.0
+	var gap := _comm_gap_angle()
+	const HALF_GAP := 0.48
+	var bags := [[], [], []]
 	for layer in range(4):
-		var count := 26 if layer < 2 else (20 if layer == 2 else 14)
-		for k in range(count):
-			if layer >= 2 and rng.randf() < (0.24 if layer == 2 else 0.45):
-				continue
-			var ang := sb_start + sb_span * float(k) / float(count - 1) + layer * 0.06 + rng.randf_range(-0.03, 0.03)
-			var rad := 2.66 + layer * 0.08 + rng.randf_range(-0.07, 0.07)
-			var bag := MeshInstance3D.new()
-			bag.mesh = bag_mesh
-			bag.material_override = bag_mats[rng.randi() % bag_mats.size()]
-			bag.position = pit_c + Vector3(cos(ang) * rad, layer * 0.14 + rng.randf_range(-0.015, 0.015), sin(ang) * rad)
-			bag.rotation = Vector3(
-				rng.randf_range(-0.11, 0.11),
-				-ang + PI * 0.5 + rng.randf_range(-0.16, 0.16),
-				rng.randf_range(-0.09, 0.09)
-			)
-			bag.scale = Vector3(rng.randf_range(0.92, 1.14), rng.randf_range(0.88, 1.12), rng.randf_range(0.92, 1.12))
-			add_child(bag)
+		var r := 2.60 + layer * 0.035
+		var step := 0.50 / r
+		var a := gap + HALF_GAP + (step * 0.5 if layer % 2 else 0.0)
+		while a < gap + TAU - HALF_GAP:
+			var skip := 0.0 if layer < 2 else (0.10 if layer == 2 else 0.52)
+			if rng.randf() >= skip:
+				for row in range(2 if layer < 2 else 1):
+					var rr := r + row * 0.30 + rng.randf_range(-0.025, 0.025)
+					var aa := a + row * step * 0.5 + rng.randf_range(-0.015, 0.015)
+					var b := Basis.from_euler(Vector3(rng.randf_range(-0.07, 0.07), -aa + PI * 0.5 + rng.randf_range(-0.10, 0.10) + (PI if rng.randf() < 0.5 else 0.0), rng.randf_range(-0.06, 0.06)))
+					b = b.scaled(Vector3.ONE * rng.randf_range(0.94, 1.06))
+					var x := TRENCH_CENTER.x + cos(aa) * rr
+					var z := TRENCH_CENTER.y + sin(aa) * rr
+					bags[rng.randi() % 3].append(Transform3D(b, Vector3(x, _ground_height(x, z) * 0.35 - 0.10 + layer * 0.118 + rng.randf_range(-0.008, 0.008), z)))
+			a += step
+	for k in range(3):
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = MenuTable.post(["sandbag_a", "sandbag_b", "sandbag_c"][k])
+		mm.instance_count = bags[k].size()
+		for i in range(bags[k].size()):
+			mm.set_instance_transform(i, bags[k][i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		add_child(mi)
 
 	# Detailed field radio antenna mast with crossbars, 3 tensioned steel guy wires & radio junction box
 	var mast_xz := Vector2(1.72, -1.62)
@@ -545,7 +574,7 @@ func _build_sandbags_and_mast() -> void:
 	_flag_rig.setup(fcfg, menu_fac, 1.0, false, true)
 
 	# Detailed dark-metal caged trench lantern resting on the command map crate
-	_build_lantern_prop(MenuTable.AT + Vector3(-0.56, 0.0, -0.44))
+	_build_lantern_prop(MenuTable.AT + LANTERN_AT)
 
 
 ## Builds authentic command-post interior: map table crate, field radio, ammo boxes, jerrycan & tripod MG!
@@ -567,114 +596,58 @@ func _build_command_post_interior() -> void:
 	table.olive = olive_mat
 	add_child(table)
 
-	# 3. Stacked wooden ammo crates & metal fuel jerrycan
-	for cp in [
-		[Vector3(2.05, -0.62, -0.62), Vector3(0.78, 0.38, 0.42), 1.25],
-		[Vector3(2.03, -0.28, -0.60), Vector3(0.68, 0.30, 0.38), 1.10],
-		[Vector3(-0.62, -0.62, -1.42), Vector3(0.84, 0.42, 0.46), -0.35],
+	# What a post like this has standing about
+	for it in [
+		["crate_single", Vector3(2.12, 0.0, -0.05), 1.25, 0.62], ["ammo_crates_de" if _is_german_side() else "ammo_crates_su", Vector3(1.75, 0.0, -1.20), -0.5, 0.72],
+		["crate_single", Vector3(-1.02, 0.0, -1.22), 0.35, 0.60], ["jerrycans", Vector3(-1.25, 0.0, 1.10), 1.9, 0.9],
 	]:
-		var cmi := MeshInstance3D.new()
-		var cbm := BoxMesh.new()
-		cbm.size = cp[1]
-		cmi.mesh = cbm
-		cmi.material_override = crate_mat
-		cmi.position = cp[0]
-		cmi.rotation.y = float(cp[2])
-		add_child(cmi)
-
-	# 4. Tripod-mounted Heavy Machine Gun (Maxim / MG34) aimed out over front-right sandbags
-	var mg_root := Node3D.new()
-	mg_root.position = Vector3(2.15, 0.12, 1.38)
-	mg_root.rotation.y = -0.68
-	add_child(mg_root)
-	# Tripod legs
-	for la in [-0.55, 0.55, 3.14]:
-		var leg := MeshInstance3D.new()
-		var lm := CylinderMesh.new()
-		lm.top_radius = 0.02; lm.bottom_radius = 0.02; lm.height = 0.65
-		leg.mesh = lm
-		leg.material_override = gunmetal
-		leg.position = Vector3(cos(float(la)) * 0.20, -0.18, sin(float(la)) * 0.20)
-		leg.rotation = Vector3(sin(float(la)) * 0.48, 0.0, -cos(float(la)) * 0.48)
-		mg_root.add_child(leg)
-	# Receiver, cooling jacket barrel & ammo box
-	var recv := MeshInstance3D.new()
-	var rv_m := BoxMesh.new(); rv_m.size = Vector3(0.14, 0.16, 0.52)
-	recv.mesh = rv_m; recv.material_override = gunmetal; recv.position = Vector3(0, 0.16, 0)
-	mg_root.add_child(recv)
-	var brl := MeshInstance3D.new()
-	var br_m := CylinderMesh.new(); br_m.top_radius = 0.042; br_m.bottom_radius = 0.048; br_m.height = 0.78
-	brl.mesh = br_m; brl.material_override = gunmetal
-	brl.position = Vector3(0, 0.17, 0.58); brl.rotation.x = PI * 0.5
-	mg_root.add_child(brl)
-	var abox := MeshInstance3D.new()
-	var ab_m := BoxMesh.new(); ab_m.size = Vector3(0.14, 0.22, 0.26)
-	abox.mesh = ab_m; abox.material_override = olive_mat; abox.position = Vector3(-0.18, 0.10, 0.04)
-	mg_root.add_child(abox)
+		var mi := MeshInstance3D.new()
+		mi.mesh = PropLib.mesh_from("res://assets/models/props/ww2/%s.glb" % it[0])
+		var at: Vector3 = it[1]
+		mi.position = Vector3(at.x, _floor_height(at.x, at.z), at.z)
+		mi.rotation.y = it[2]
+		mi.scale = Vector3.ONE * float(it[3])
+		add_child(mi)
 
 
+## A storm lantern: the tin and wire come from the prop, the glass and the flame are made here.
 func _build_lantern_prop(pos: Vector3) -> void:
-	var root := Node3D.new()
-	root.position = pos
-	add_child(root)
-	_lantern_prop = root
-
-	var iron_mat := StandardMaterial3D.new()
-	iron_mat.albedo_color = Color(0.11, 0.11, 0.12)
-	iron_mat.metallic = 0.65
-	iron_mat.roughness = 0.55
-
-	# Metal fuel base
-	var base := MeshInstance3D.new()
-	var bm := CylinderMesh.new()
-	bm.top_radius = 0.085
-	bm.bottom_radius = 0.105
-	bm.height = 0.075
-	base.mesh = bm
-	base.material_override = iron_mat
-	base.position.y = 0.038
-	root.add_child(base)
-
-	# Warm amber glass globe (controlled emission so it stays rich amber, not clipped white)
+	_lantern_prop = Node3D.new()
+	_lantern_prop.position = pos
+	_lantern_prop.rotation.y = 0.5
+	add_child(_lantern_prop)
+	var tin := MeshInstance3D.new()
+	tin.mesh = MenuTable.post("lantern")
+	tin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # the light stands inside it
+	_lantern_prop.add_child(tin)
 	var glass := MeshInstance3D.new()
-	var gm := CylinderMesh.new()
-	gm.top_radius = 0.068
-	gm.bottom_radius = 0.072
-	gm.height = 0.145
+	var gm := SphereMesh.new()
+	gm.radius = 0.043
+	gm.height = 0.128
 	glass.mesh = gm
 	var gmat := StandardMaterial3D.new()
-	gmat.albedo_color = Color(0.88, 0.52, 0.18, 0.92)
-	gmat.roughness = 0.22
-	gmat.emission_enabled = true
-	gmat.emission = Color(1.0, 0.55, 0.16)
-	gmat.emission_energy_multiplier = 1.45
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gmat.albedo_color = Color(1.0, 0.72, 0.42, 0.10)
+	gmat.roughness = 0.06
+	gmat.metallic_specular = 0.7
+	gmat.rim_enabled = true
+	gmat.rim = 0.6
 	glass.material_override = gmat
-	glass.position.y = 0.145
-	root.add_child(glass)
-
-	# Dark top cap / chimney hood
-	var cap := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.032
-	cm.bottom_radius = 0.098
-	cm.height = 0.065
-	cap.mesh = cm
-	cap.material_override = iron_mat
-	cap.position.y = 0.245
-	root.add_child(cap)
-
-	# 4 dark protective cage struts around the glass
-	var strut_m := CylinderMesh.new()
-	strut_m.top_radius = 0.008
-	strut_m.bottom_radius = 0.008
-	strut_m.height = 0.165
-	for i in range(4):
-		var a := i * PI * 0.5 + 0.35
-		var st := MeshInstance3D.new()
-		st.mesh = strut_m
-		st.material_override = iron_mat
-		st.position = Vector3(cos(a) * 0.084, 0.148, sin(a) * 0.084)
-		root.add_child(st)
+	glass.position.y = 0.136
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lantern_prop.add_child(glass)
+	_flame = MeshInstance3D.new()
+	var fm := SphereMesh.new()
+	fm.radius = 0.0095
+	fm.height = 0.046
+	_flame.mesh = fm
+	var fmat := StandardMaterial3D.new()
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.albedo_color = Color(5.5, 2.7, 0.85)
+	_flame.material_override = fmat
+	_flame.position.y = 0.116
+	_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lantern_prop.add_child(_flame)
 
 
 func _is_german_side() -> bool:
@@ -973,30 +946,45 @@ func _build_living_atmosphere() -> void:
 	dust.mesh = dqm
 	add_child(dust)
 
-	# 2. Soft distant battlefield smoke column rising on the blurred horizon
+	# 2. Something burns behind the horizon: a leaning column that thins out as it climbs
 	var smoke := CPUParticles3D.new()
-	smoke.position = Vector3(7.5, 0.2, -16.5)
-	smoke.amount = 22
-	smoke.lifetime = 9.0
-	smoke.preprocess = 6.0
+	smoke.position = Vector3(13.0, -0.5, -46.0)
+	smoke.amount = 70
+	smoke.lifetime = 26.0
+	smoke.preprocess = 26.0
 	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	smoke.emission_sphere_radius = 1.4
-	smoke.direction = Vector3(0.55, 1.0, 0.15).normalized()
-	smoke.spread = 18.0
-	smoke.gravity = Vector3(0.35, 0.25, 0.1)
-	smoke.initial_velocity_min = 1.2
-	smoke.initial_velocity_max = 2.2
-	smoke.scale_amount_min = 2.2
-	smoke.scale_amount_max = 5.5
+	smoke.emission_sphere_radius = 0.7
+	smoke.direction = Vector3(0.18, 1.0, 0.0)
+	smoke.spread = 7.0
+	smoke.gravity = Vector3(0.045, 0.0, 0.0)
+	smoke.initial_velocity_min = 0.55
+	smoke.initial_velocity_max = 0.85
+	smoke.angle_min = 0.0
+	smoke.angle_max = 360.0
+	smoke.angular_velocity_min = -5.0
+	smoke.angular_velocity_max = 5.0
+	smoke.scale_amount_min = 0.8
+	smoke.scale_amount_max = 1.3
+	var grow := Curve.new()
+	grow.max_value = 7.0
+	grow.add_point(Vector2(0.0, 1.2))
+	grow.add_point(Vector2(1.0, 6.5))
+	smoke.scale_amount_curve = grow
+	var thin := Gradient.new()
+	thin.offsets = PackedFloat32Array([0.0, 0.08, 0.5, 1.0])
+	thin.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.42), Color(1.3, 1.25, 1.2, 0.20), Color(1.6, 1.5, 1.4, 0.0)])
+	smoke.color_ramp = thin
 	var sqm := QuadMesh.new()
-	sqm.size = Vector2(1.4, 1.4)
+	sqm.size = Vector2.ONE
 	var smat := StandardMaterial3D.new()
 	smat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	smat.billboard_keep_scale = true
 	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.albedo_color = Color(0.16, 0.14, 0.13, 0.30)
-	if ResourceLoader.exists("res://assets/textures/vfx/smoke_puff.png"):
-		smat.albedo_texture = load("res://assets/textures/vfx/smoke_puff.png")
+	smat.vertex_color_use_as_albedo = true
+	smat.disable_fog = true
+	smat.albedo_color = (HOURS[hour]["cloud"] as Color).darkened(0.35)
+	smat.albedo_texture = load("res://assets/textures/vfx/vfx_smoke.png")
 	sqm.material = smat
 	smoke.mesh = sqm
 	add_child(smoke)
@@ -1043,35 +1031,41 @@ func _setup_camera() -> void:
 
 
 func _place_camera() -> void:
+	# Where the eye is at the table: at rest, or on its way from one place to the next.
+	var goal := _goal()
+	if _trip < 1.0 and not _from.is_empty():
+		var k := _trip * _trip * _trip * (_trip * (_trip * 6.0 - 15.0) + 10.0)
+		var hop := sin(k * PI) * 0.12 * (_from[0] as Vector3).distance_to(goal[0])
+		_now = [(_from[0] as Vector3).lerp(goal[0], k) + Vector3(0.0, hop, 0.0), (_from[1] as Vector3).lerp(goal[1], k), lerpf(_from[2], goal[2], k)]
+	else:
+		_now = goal
+	var eye: Vector3 = _now[0]
+	var look: Vector3 = _now[1]
 	var u := _down * _down * _down * (_down * (_down * 6.0 - 15.0) + 10.0)  # slow out, slow in
-	var sway := Vector3(sin(_t * 0.28) * 0.12, sin(_t * 0.41) * 0.05, cos(_t * 0.23) * 0.08) * lerpf(1.0, 0.06, u)
-	var par := Vector3(_parallax.x * 0.34, -_parallax.y * 0.18, 0.0) * lerpf(1.0, 0.10, u)
-	var pos := HIGH_POS.lerp(MenuTable.EYE, u)
-	pos.y += sin(u * PI) * 0.9  # over the sandbags
-	_cam.fov = lerpf(HIGH_FOV, MenuTable.FOV, u)
-	_cam.look_at_from_position(pos + sway + par, HIGH_AT.lerp(MenuTable.LOOK, u) + par * 0.4, Vector3.UP)
-	var focus := pos.distance_to(HIGH_AT.lerp(MenuTable.LOOK, u))
-	_attr.dof_blur_far_distance = focus + lerpf(4.5, 1.6, u)
-	_attr.dof_blur_far_transition = lerpf(8.0, 5.0, u)
-	_attr.dof_blur_near_distance = maxf(0.2, focus - lerpf(5.0, 1.4, u))
-	_attr.dof_blur_near_transition = lerpf(6.0, 0.4, u)
-	_attr.dof_blur_amount = lerpf(0.14, 0.05, u)
+	# A hand-held breath, and a lean with the mouse.
+	var sway := Vector3(sin(_t * 0.28) * 0.10 + sin(_t * 0.71) * 0.03, sin(_t * 0.41) * 0.05, cos(_t * 0.23) * 0.06) * lerpf(1.0, 0.09, u)
+	var par := Vector3(_parallax.x * 0.30, -_parallax.y * 0.12, 0.0) * lerpf(1.0, 0.22, u)
+	var pos := HIGH_POS.lerp(eye, u)
+	pos.y += sin(u * PI) * 0.75  # over the sandbags
+	var at := HIGH_AT.lerp(look, u)
+	_cam.fov = lerpf(HIGH_FOV, _now[2], u)
+	_cam.look_at_from_position(pos + sway + par, at + par * 0.35, Vector3.UP)
+	var focus := pos.distance_to(at)
+	_attr.dof_blur_far_distance = focus + lerpf(2.6, 0.85, u)
+	_attr.dof_blur_far_transition = lerpf(9.0, 3.5, u)
+	_attr.dof_blur_near_distance = maxf(0.12, focus - lerpf(3.2, 0.7, u))
+	_attr.dof_blur_near_transition = lerpf(2.5, 0.3, u)
+	_attr.dof_blur_amount = lerpf(0.09, 0.07, u)
 	if _board_u > 0.0 and board != null and board.is_inside_tree():
 		var b := smoothstep(0.0, 1.0, _board_u)
 		var e := board.eye()
 		_cam.fov = lerpf(_cam.fov, CampaignBoard.FOV, b)
-		_cam.look_at_from_position((pos + sway + par).lerp(e[0], b), (HIGH_AT.lerp(MenuTable.LOOK, u) + par * 0.4).lerp(e[1], b), Vector3.UP)
+		_cam.look_at_from_position((pos + sway + par).lerp(e[0], b), (at + par * 0.35).lerp(e[1], b), Vector3.UP)
 	_attr.dof_blur_far_enabled = _board_u <= 0.0
 	_attr.dof_blur_near_enabled = _board_u <= 0.0
 
 
 func _process(delta: float) -> void:
-	if _modal_throttled:
-		_throttle_acc += delta
-		if _throttle_acc < 0.05:
-			return
-		delta = _throttle_acc
-		_throttle_acc = 0.0
 	_t += delta
 	var vs := get_viewport().get_visible_rect().size
 	var mp := get_viewport().get_mouse_position()
@@ -1083,7 +1077,10 @@ func _process(delta: float) -> void:
 		if _down == 1.0:
 			arrived.emit()
 	_board_u = move_toward(_board_u, 1.0 if board != null else 0.0, delta / 0.9)
+	_trip = minf(1.0, _trip + delta / TRIP)
 	_place_camera()
-	_lantern.light_energy = float(HOURS[hour]["lantern"]) * (1.0 + sin(_t * 7.3) * 0.06 + cos(_t * 13.1) * 0.035)
+	var flick := 1.0 + sin(_t * 7.3) * 0.04 + sin(_t * 13.1 + 1.0) * 0.025 + sin(_t * 2.1) * 0.03
+	_lantern.light_energy = float(HOURS[hour]["lantern"]) * flick
+	_flame.scale = Vector3(1.0, lerpf(0.9, 1.15, clampf(flick - 0.5, 0.0, 1.0)) * flick, 1.0)
 	_flash_life = maxf(0.0, _flash_life - delta)
 	_horizon_flash.light_energy = _flash_life / 0.3 * (9.0 if hour == NIGHT else 4.0)

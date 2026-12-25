@@ -2,6 +2,15 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## The command post rebuilt, darker battlefields (25 Dec 2026)
+
+- **Main menu**: the opening shot lies low in the wheat, against a real sky (cloud, a low sun, stars at night) with something burning behind the horizon. At the table the officer leans on his hands and follows the front with his finger, the others look where he points, and they turn to whoever is speaking.
+- Field set with a lit scale, storm lantern, telephone, field glasses, map case, enamel mug and sewn sandbags, all from our own `tools/blender/props/post_props.py`.
+- **The camera travels**: every page is a place on the table (Options is the radio, News the telegram, Credits the men). The sheet comes to hand while the camera is still on its way, and slides back when it is done. The scene no longer slows down behind an open page.
+- **Darker battles**: heavy sky, weaker and lower sun, colder shade, washed-out colour in all three weathers.
+- Fixed: white glare bursting from helmets with leaves (an invalid colour at the edge of a leaf, spread by the bloom), in the menu and in battles.
+- Fixed: the smoke on the menu's horizon was made of bare squares.
+
 ## Faces on the cards, boot prints, honest tank speeds
 
 - Every squad card shows the man who stands for it, taken from the game's own soldiers: his army's helmet and uniform,
