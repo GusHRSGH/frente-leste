@@ -401,6 +401,8 @@ func _ready() -> void:
 		minimap = Minimap.new(self)
 		hud.add_child(minimap)
 		order_cursor = OrderCursor.new(self)
+		ghosts = MoveGhosts.new(self)
+		world_root.add_child(ghosts)
 		hud.add_child(order_cursor)
 		hud.move_child(order_cursor, 0)
 		hud.bar = CommandBar.new(self)
@@ -2312,6 +2314,8 @@ func _unhandled_input(event: InputEvent) -> void:
 ## An order picked from the bar or with its key, waiting for the click that says where.
 var armed_order := ""
 var order_cursor: OrderCursor = null
+var ghosts: MoveGhosts = null
+var order_plan := {}  # man -> where and how his last order ends (plan_move), until he is there
 var _order_kind := "move"
 var _posture_by_order := {}  # men whose posture came with an order: the next plain move frees them
 var _drag_double := false
@@ -2797,7 +2801,14 @@ func command_world(point: Vector3, queue := false, line_a = null, line_b = null)
 		men = []
 		if veh.is_empty():
 			return
-	var slots: Dictionary = formation(men, veh, point, queue, line_a, line_b)
+	var plan := plan_move(point, _order_kind if _order_kind != "move" else "", queue, line_a, line_b, men, veh)
+	var slots := {}
+	for u in plan.keys():
+		slots[u] = plan[u]["pos"]
+		if plan[u].has("face"):
+			u.watch_dir = plan[u]["watch"]
+			if not queue:
+				u._reaction_delay = plan[u]["delay"]
 	if platoon != null and platoon.deploying and not queue:
 		slots = platoon.set_down(slots)
 	_show_order(_order_kind, point, slots)
@@ -2813,20 +2824,64 @@ func command_world(point: Vector3, queue := false, line_a = null, line_b = null)
 			u.order_move(goal, false, true)
 		else:
 			on_foot.append(u)
+			order_plan[u] = plan[u]
 	if on_foot.is_empty():
 		return
 	var given := signal_group(on_foot, "signal_spread" if line_a != null else _sign_for(on_foot, point))
 	after_signal(on_foot, given, func(who):
 		for u in who:
-			u.order_move(clamp_to_map(slots[u]), true, true))
+			var cp = plan[u].get("point")
+			var free: bool = cp != null and (cp.reserved_by == null or cp.reserved_by == u or not is_instance_valid(cp.reserved_by) or not cp.reserved_by.is_active())
+			if not free or not u.move_to_cover(cp, true):
+				u.order_move(clamp_to_map(slots[u]), true, true))
 
 
-## An order to a point inside a house: the men spread to its windows and doors.
-## Returns false when the point is not in a house with room inside.
-func _garrison(men: Array, point: Vector3) -> bool:
-	var b: Building = structures.house_at(point) if structures != null else null
-	if b == null or not b.has_interior or b.burning or cover == null:
-		return false
+## How an order to go there would end for each of the selected, without giving it:
+## {unit: {pos, face, pose, cover, point}}. The order itself and the ghosts both ask here.
+func plan_move(point: Vector3, kind: String, queue := false, line_a = null, line_b = null, men = null, veh = null) -> Dictionary:
+	if men == null:
+		men = []
+		veh = []
+		for x in selected:
+			if is_instance_valid(x) and x.is_active():
+				(veh if x.has_method("is_tank") else men).append(x)
+		if line_a == null and not queue and not men.is_empty():
+			var inside := _house_plan(men, point)
+			if not inside.is_empty():
+				return inside
+	var out := {}
+	var slots := formation(men, veh, point, queue, line_a, line_b)
+	var deploying: bool = platoon != null and platoon.deploying and not queue
+	var how: Array = ORDER_HOW.get(kind, ORDER_HOW["auto_cover"])
+	var threats := threat_positions(player_team)
+	var taken: Array = []
+	for u in slots.keys():
+		var p := clamp_to_map(slots[u])
+		if u.has_method("is_tank"):
+			out[u] = {"pos": p}
+			continue
+		var cp = null
+		if not deploying and cover != null and kind != "dig":
+			cp = cover.find_cover(u, p, 5.0, threats, Vector3(enemy_side_x(u.team), 0.0, p.z), self)
+		if cp != null:
+			taken.append([cp, cp.reserved_by])
+			cp.reserved_by = u  # nobody else of them gets it; put back below
+			p = cp.pos
+		else:
+			var c: Vector2i = grid.nearest_walkable(grid.world_to_cell(p))
+			if c.x >= 0 and c != grid.world_to_cell(p):
+				p = grid.cell_to_world(c)
+		var watch: Vector3 = _watch_plan[u][0] if _watch_plan.has(u) else u.facing
+		var forced: int = how[2] if how[2] >= 0 else (-1 if _posture_by_order.has(u) else u.forced_posture)
+		out[u] = {"pos": terrain.on_ground(p), "face": watch, "watch": watch, "delay": _watch_plan[u][1] if _watch_plan.has(u) else 0.2,
+			"cover": cp != null, "point": cp, "at": sim_time, "pose": u.pose_there(cp, forced, threats)}
+	for t in taken:
+		t[0].reserved_by = t[1]
+	return out
+
+
+## The windows of a house for these men, as far from each other as they can be.
+func _house_spots(b: Building, men: Array, point: Vector3) -> Array:
 	var spots: Array = []
 	for cp in (b.stations if not b.stations.is_empty() else cover.by_cell.values()):
 		var cc: Vector2i = grid.world_to_cell(cp.pos)
@@ -2836,7 +2891,7 @@ func _garrison(men: Array, point: Vector3) -> bool:
 				continue
 			spots.append(cp)
 	if spots.is_empty():
-		return false
+		return []
 	# Spread out: take the spots in turn, each as far as possible from those taken.
 	var picked: Array = []
 	spots.sort_custom(func(a, c): return a.pos.distance_to(point) < c.pos.distance_to(point))
@@ -2854,6 +2909,34 @@ func _garrison(men: Array, point: Vector3) -> bool:
 				best_d = d
 				best = cp
 		picked.append(best)
+	return picked
+
+
+## The same for men sent into a house: the windows they would take.
+func _house_plan(men: Array, point: Vector3) -> Dictionary:
+	var b: Building = structures.house_at(point) if structures != null else null
+	if b == null or not b.has_interior or b.burning or cover == null:
+		return {}
+	var out := {}
+	var spots := _house_spots(b, men, point)
+	for i in range(mini(men.size(), spots.size())):
+		var cp = spots[i]
+		var face: Vector3 = cp.dirs[0] if not cp.dirs.is_empty() else men[i].facing
+		out[men[i]] = {"pos": terrain.on_ground(cp.pos), "face": face, "watch": face, "delay": 0.2, "cover": true, "point": cp, "at": sim_time, "pose": men[i].pose_there(cp, -1, [])}
+	return out
+
+
+## An order to a point inside a house: the men spread to its windows and doors.
+## Returns false when the point is not in a house with room inside.
+func _garrison(men: Array, point: Vector3) -> bool:
+	var b: Building = structures.house_at(point) if structures != null else null
+	if b == null or not b.has_interior or b.burning or cover == null:
+		return false
+	var picked := _house_spots(b, men, point)
+	if picked.is_empty():
+		return false
+	for u in _house_plan(men, point).keys():
+		order_plan.erase(u)
 	# More men than windows: the rest stand on free floor inside.
 	var floor_cells: Array = []
 	var r := b.footprint
@@ -2892,6 +2975,9 @@ func _garrison(men: Array, point: Vector3) -> bool:
 ## Where each unit of an order goes. Returns {unit: point}.
 ## Uses FormationManager (LINE, WEDGE, COLUMN, STAGGERED_FILE, SKIRMISH, COVER_ARC) with
 ## per-soldier watch sectors and human staggered reaction delays.
+var _watch_plan := {}  # man -> [the way he faces there, how long he takes to react], from formation()
+
+
 func formation(men: Array, veh: Array, point: Vector3, queue: bool, line_a = null, line_b = null, order_mode: String = "") -> Dictionary:
 	var out := {}
 	var all: Array = men + veh
@@ -2927,14 +3013,11 @@ func formation(men: Array, veh: Array, point: Vector3, queue: bool, line_a = nul
 		var sq_id: int = int(men[0].squad_id) if "squad_id" in men[0] else 0
 		var on_road: bool = terrain != null and terrain.road_net != null and terrain.road_net.road_weight(center.x, center.z) > 0.28
 		var fkind := FormationManager.choose_contextual(order_mode, on_road, has_drag, sq_id)
-		var fslots := FormationManager.compute_slots(men, center, dir, fkind, spacing, cover)
+		var fslots := FormationManager.compute_slots(men, center, dir, fkind, spacing, cover, sq_id * 31 + 7)
 		for s in men:
 			if fslots.has(s):
 				out[s] = fslots[s]["pos"]
-				if "watch_dir" in s:
-					s.watch_dir = fslots[s]["watch"]
-				if "_reaction_delay" in s and not queue:
-					s._reaction_delay = float(fslots[s]["delay"])
+				_watch_plan[s] = [fslots[s]["watch"], float(fslots[s]["delay"])]
 			else:
 				out[s] = center
 	var m := veh.size()

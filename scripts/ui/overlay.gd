@@ -340,33 +340,17 @@ func _update_paths() -> void:
 				d += chev_step
 			accum += slen
 
-	# 2. RMB Drag Ghost Formation Preview + Facing Arrow + Green Cover Shield Detection
+	# 2. The line drawn with the right button: rings and facing arrows; the men themselves are MoveGhosts.
 	if battle.rdrag_line.size() == 2:
-		var a: Vector3 = battle.rdrag_line[0]
-		var b: Vector3 = battle.rdrag_line[1]
-		var men: Array = []
-		var veh: Array = []
-		for u in battle.selected:
-			if is_instance_valid(u) and u.is_active():
-				(veh if u.has_method("is_tank") else men).append(u)
-		var slots: Dictionary = battle.formation(men, veh, (a + b) * 0.5, false, a, b)
-		var ab := b - a
-		ab.y = 0.0
-		var face_dir := Vector3(ab.z, 0.0, -ab.x).normalized() if ab.length() > 0.2 else Vector3(1, 0, 0)
-		for u in slots.keys():
-			var sp: Vector3 = battle.terrain.on_ground(slots[u]) + up
-			var wdir: Vector3 = u.watch_dir if ("watch_dir" in u and u.watch_dir.length_squared() > 0.01) else face_dir
-			var has_cov := false
-			if battle.cover != null and battle.cover.has_method("nearest_free"):
-				var cspot = battle.cover.nearest_free(sp, sp + wdir * 25.0, 2.4)
-				has_cov = (cspot != null)
-			var slot_col := Color("#58C171") if has_cov else Color("#E09138")
+		var plan: Dictionary = battle.plan_move((battle.rdrag_line[0] + battle.rdrag_line[1]) * 0.5, battle.armed_order, false, battle.rdrag_line[0], battle.rdrag_line[1])
+		for u in plan.keys():
+			var sp: Vector3 = battle.terrain.on_ground(plan[u]["pos"]) + up
+			var slot_col := Color("#58C171") if plan[u].get("cover", false) else Color("#E09138")
 			slot_col.a = 0.90
 			var rad := 0.85 if u.has_method("is_tank") else 0.45
 			_add_ring_slot(verts, cols, sp, rad, slot_col, 14)
-			_add_chevron(verts, cols, sp + wdir * (rad + 0.35), wdir, 0.48, slot_col)
-			if has_cov:
-				_add_shield_icon(verts, cols, sp, wdir, Color(0.345, 0.757, 0.443, 0.95))
+			if plan[u].has("face"):
+				_add_chevron(verts, cols, sp + plan[u]["face"] * (rad + 0.35), plan[u]["face"], 0.48, slot_col)
 
 	if verts.is_empty():
 		return

@@ -108,7 +108,49 @@ func _covering(s) -> bool:
 	return s._needs_support() and not s.is_moving() and (s.target != null or s.suppress_pos != null) and s.suppression < 60.0
 
 
+const MARCH_LEG := 55.0
+const MARCH_SAFE := 150.0  # an enemy known within this, or a flag to take within it: careful again
+var _leg := Vector3.INF
+
+
+## Far from any enemy nobody creeps from cover to cover: the squad trots along together, in a loose
+## column, and only spreads into bounds for the last stretch.
+func _march(men: Array) -> bool:
+	if flag_goal == null or last_contact != null:
+		return false
+	var c := Vector3.ZERO
+	for s in men:
+		c += s.global_position / men.size()
+	var left: float = c.distance_to(flag_goal)
+	var safe := MARCH_SAFE
+	var f = battle.capture.flag_at(flag_goal) if battle.capture != null else null
+	if f != null and f.owner == team:
+		safe = flag_radius + 25.0
+	if left < safe or battle.threat_positions(team).any(func(t): return c.distance_to(t) < MARCH_SAFE):
+		_leg = Vector3.INF
+		return false
+	if _leg != Vector3.INF and c.distance_to(_leg) > 16.0 and men.any(func(s): return s.is_moving()):
+		return true
+	var dir: Vector3 = flag_goal - c
+	dir.y = 0.0
+	dir = dir.normalized()
+	_leg = c + dir * minf(MARCH_LEG, left)
+	var side := dir.cross(Vector3.UP)
+	var i := 0
+	for s in men:
+		if s.state == s.State.PANIC or s.state == s.State.RETREATING or s.is_pinned() or s.hold_position or s.rescuing != null or s.digging or s.flag_job != null:
+			continue
+		@warning_ignore("integer_division")
+		var row := i / 2
+		var spot: Vector3 = _leg + side * (2.6 if i % 2 == 0 else -2.6) + dir * (6.0 - row * 3.4)
+		s.order_move(battle.clamp_to_map(spot), false, false)
+		i += 1
+	return true
+
+
 func _advance(men: Array) -> void:
+	if _march(men):
+		return
 	for s in men:
 		if s.is_moving() and s.role != "sniper" and s.rescuing == null and s.flag_job == null:
 			return  # wait until the bounding group is in position

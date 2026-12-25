@@ -124,6 +124,141 @@ void fragment() {
 }
 """
 
+## The bodies from Blender: their own picture, and over it what makes each man himself (shade of his
+## uniform, trousers, skin, beard) and what the battle does to him (mud, dust, rain, soot, blood).
+## COLOR holds the place on the body at rest: x / 2 + 0.5, y / 2, z + 0.5. MASK: tools/uniform_paint.py.
+const UNIFORM_SHADER := """
+shader_type spatial;
+render_mode cull_disabled, depth_draw_opaque;
+uniform sampler2D col_tex : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D mask_tex : filter_linear_mipmap;
+uniform sampler2D nrm_tex : hint_normal, filter_linear_mipmap_anisotropic;
+uniform sampler2D aux_tex : hint_default_white, filter_linear_mipmap;
+uniform float fill = 0.5;
+instance uniform vec4 cloth_tint = vec4(1.0, 1.0, 1.0, 0.0);
+instance uniform vec4 skin_tint = vec4(1.0, 1.0, 1.0, 0.0);
+instance uniform vec4 weather = vec4(0.0);
+instance uniform vec4 marks = vec4(0.0);
+instance uniform vec4 wound = vec4(0.0);
+varying vec3 at;
+
+void vertex() {
+	at = vec3(COLOR.r * 2.0 - 1.0, COLOR.g * 2.0, COLOR.b - 0.5);
+}
+
+float h3(vec3 p) {
+	p = fract(p * vec3(0.1031, 0.11369, 0.13787));
+	p += dot(p, p.yzx + 19.19);
+	return fract((p.x + p.y) * p.z);
+}
+float n3(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+			mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+void fragment() {
+	vec3 c = texture(col_tex, UV).rgb;
+	vec3 m = texture(mask_tex, UV).rgb;
+	vec3 nt = texture(nrm_tex, UV).rgb;
+	vec3 aux = texture(aux_tex, UV).rgb;
+	float skin = m.r;
+	float cloth = clamp(m.g + m.b, 0.0, 1.0);
+	vec3 far = vec3(marks.z * 37.0);
+	float big = n3(at * 7.0 + far);
+	float fine = n3(at * 31.0 + far);
+	vec2 nxy = nt.xy * 2.0 - 1.0;
+	float flat_k = clamp(1.0 - dot(nxy, nxy), 0.0, 1.0);
+
+	vec3 g = mix(vec3(1.0), cloth_tint.rgb, m.g);
+	g = mix(g, cloth_tint.rgb * mix(vec3(1.0), vec3(0.95, 1.0, 0.88), cloth_tint.a), m.b);
+	c *= mix(g, vec3(1.0), skin);
+	// Folds, pockets and the space under the straps hold shadow and dirt; the edges are rubbed pale.
+	float ao = aux.r;
+	c *= mix(1.0, 0.68 + 0.36 * flat_k, max(cloth, 0.5) * (1.0 - skin * 0.7));
+	c *= mix(1.0, smoothstep(-0.25, 0.95, ao), mix(0.75, 0.45, skin));
+	c = mix(c, c * 1.22 + 0.006, smoothstep(0.93, 1.0, ao) * (1.0 - skin) * 0.5 * fine);
+	c *= 1.0 + (big - 0.5) * 0.22 * cloth;
+	float top = smoothstep(1.2, 1.45, at.y) * smoothstep(1.56, 1.48, at.y);
+	c = mix(c, c * 1.16 + 0.008, cloth * top * (0.4 + marks.w));
+	// The weave, only from close by.
+	float px = max(length(dFdx(UV)), length(dFdy(UV))) * 2048.0;
+	float near = 1.0 - smoothstep(0.25, 0.9, px);
+	if (near > 0.0 && cloth > 0.05) {
+		vec2 w = UV * 2048.0 * 1.2;
+		c *= 1.0 + near * cloth * (sin(w.x + w.y) * sin(w.x - w.y) * 0.13 + (fine - 0.5) * 0.14);
+	}
+	// Skin: each his own, tanned by a summer of marching, some unshaven.
+	c = mix(c, c * skin_tint.rgb, skin);
+	float jaw = smoothstep(1.555, 1.525, at.y) * smoothstep(1.44, 1.47, at.y) * step(at.z, 0.02);
+	c = mix(c, c * vec3(0.5, 0.5, 0.52), skin * jaw * skin_tint.a * (0.6 + 0.4 * fine));
+
+	float rough = clamp(aux.g + (fine - 0.5) * 0.12, 0.05, 1.0);
+	float spec = mix(mix(0.2, 0.42, aux.b), 0.4, skin);
+	// Mud climbs the boots and trousers as the battle goes on, and sticks to knees and elbows.
+	float edge = weather.x * 0.72 + (fine - 0.5) * 0.16 + (big - 0.5) * 0.22 * weather.x;
+	float mud = (1.0 - smoothstep(edge - 0.1, edge + 0.04, at.y)) * step(0.01, weather.x);
+	float knee = smoothstep(0.17, 0.05, abs(at.y - 0.52)) * step(at.z, 0.0) + smoothstep(0.1, 0.03, abs(at.y - 1.13)) * step(0.17, abs(at.x));
+	mud = max(mud, knee * smoothstep(0.35, 0.8, weather.x + fine * 0.35) * 0.8);
+	float smear = smoothstep(1.58, 1.62, at.y) * marks.y * smoothstep(0.38, 0.62, big * 0.7 + fine * 0.3);
+	mud = max(mud, smear * (1.0 - skin));
+	c = mix(c, vec3(0.074, 0.055, 0.036) * (0.7 + fine * 0.6), mud * 0.86 * (1.0 - skin));
+	rough = mix(rough, 0.95, mud * (1.0 - skin));
+	c = mix(c, vec3(0.32, 0.27, 0.19), weather.z * (0.18 + 0.3 * big) * (1.0 - skin * 0.7));
+	// Rain soaks the cloth: darker and with a dull sheen.
+	c *= mix(1.0, 0.62, weather.y * (1.0 - skin));
+	rough = mix(rough, 0.45, weather.y);
+	spec = mix(spec, 0.42, weather.y);
+	if (wound.w > 0.0) {
+		float d = distance(at, wound.xyz) / wound.w + (fine - 0.5) * 0.7 + (big - 0.5) * 0.5;
+		float stain = 1.0 - smoothstep(0.62, 1.0, d);
+		c = mix(c, vec3(0.085, 0.012, 0.009), stain * 0.88);
+		rough = mix(rough, 0.5, stain);
+	}
+	c = mix(c, vec3(0.018, 0.016, 0.014), weather.w * (0.4 + 0.6 * big));
+	c *= 1.0 - marks.x;
+	ALBEDO = c;
+	NORMAL_MAP = nt;
+	NORMAL_MAP_DEPTH = 1.35;
+	ROUGHNESS = rough;
+	SPECULAR = spec;
+	AO = ao;
+	AO_LIGHT_AFFECT = 0.35;
+	// Wool catches the light at its edge, skin lets a little of it through.
+	RIM = cloth * 0.35 * (1.0 - weather.y);
+	RIM_TINT = 0.8;
+	BACKLIGHT = vec3(0.16, 0.05, 0.03) * skin;
+	EMISSION = c * fill * 1.15 * ao * ao * (1.0 - weather.w * 0.7);
+}
+"""
+## What hangs over the uniform (field_kit.gd): coloured per vertex. The instance uniforms are those of
+## the uniform, in the same order, because both are drawn by one mesh.
+const KIT_SHADER := """
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque;
+uniform float fill = 0.5;
+instance uniform vec4 cloth_tint = vec4(1.0, 1.0, 1.0, 0.0);
+instance uniform vec4 skin_tint = vec4(1.0, 1.0, 1.0, 0.0);
+instance uniform vec4 weather = vec4(0.0);
+instance uniform vec4 marks = vec4(0.0);
+instance uniform vec4 wound = vec4(0.0);
+void fragment() {
+	vec3 c = pow(COLOR.rgb, vec3(2.2)) * mix(vec3(1.0), cloth_tint.rgb, 0.5) * (0.85 + UV2.x * 0.3);
+	int id = int(UV.x + 0.5);
+	float mud = (1.0 - smoothstep(weather.x * 0.72 - 0.1, weather.x * 0.72 + 0.1, UV.y)) * step(0.01, weather.x);
+	c = mix(c, vec3(0.105, 0.078, 0.05), mud * 0.8);
+	c = mix(c, vec3(0.32, 0.27, 0.19), weather.z * 0.3);
+	c *= mix(1.0, 0.62, weather.y);
+	c = mix(c, vec3(0.018, 0.016, 0.014), weather.w * 0.8) * (1.0 - marks.x);
+	ALBEDO = c;
+	ROUGHNESS = mix(id == 3 ? 0.55 : 0.9, 0.42, weather.y);
+	SPECULAR = id == 3 ? 0.4 : 0.2;
+	EMISSION = c * fill * (1.0 - weather.w * 0.7);
+}
+"""
+const UNIFORM_DIR := "res://assets/textures/soldiers/"
 static var _mesh_cache := {}
 static var _material: ShaderMaterial
 static var _rest_globals: Array = []
@@ -188,6 +323,8 @@ static func hq_id(lk: Dictionary) -> String:
 		cand = "su_rifleman_pilotka"
 	else:
 		cand = side + "_rifleman"
+	if lk.get("other_face", false) and ResourceLoader.exists(HQ_DIR + cand + "_b.glb"):
+		return cand + "_b"
 	if ResourceLoader.exists(HQ_DIR + cand + ".glb"):
 		return cand
 	if side == "de" and role != "crew" and role != "medic" and not (role == "officer" and String(lk.get("rank", "")) == "officer") and head in ["helmet", "helmet_net"]:
@@ -206,7 +343,7 @@ static func hq_body(id: String) -> ArrayMesh:
 		var ps: PackedScene = load(path)
 		if ps != null:
 			out = _merge_skinned(ps.instantiate())
-			_apply_faction_readability(out, id)
+			_dress(out, id, id)
 	if out == null:
 		push_error("[BodyMesh] FAILED TO LOAD HQ SOLDIER GLB: %s" % path)
 	_hq_cache[id] = out
@@ -224,11 +361,64 @@ static func hq_body_lod1(id: String) -> ArrayMesh:
 		var ps: PackedScene = load(path)
 		if ps != null:
 			out = _merge_skinned(ps.instantiate())
-			_apply_faction_readability(out, id)
+			_dress(out, id, key)
 	if out == null:
 		push_error("[BodyMesh] FAILED TO LOAD HQ LOD1 SOLDIER GLB: %s" % path)
 	_hq_cache[key] = out
 	return out
+
+
+static var _kits := {}
+static var _kit_mat: ShaderMaterial
+
+
+## A body with this kit over it (FieldKit.pick). Men who carry the same share one mesh.
+static func with_kit(body: ArrayMesh, id: String, far: bool, kit: int) -> ArrayMesh:
+	if kit == 0 or body == null or body.surface_get_material(0) is BaseMaterial3D:
+		return body
+	var key := "%s|%s|%d" % [id, far, kit]
+	if _kits.has(key):
+		return _kits[key]
+	if _kit_mat == null:
+		var sh := Shader.new()
+		sh.code = KIT_SHADER
+		_kit_mat = ShaderMaterial.new()
+		_kit_mat.shader = sh
+		_kit_mat.set_shader_parameter("fill", _fill)
+		_uniforms.append(_kit_mat)
+	var mb := MB.new()
+	FieldKit.build(mb, kit, id.begins_with("su_"))
+	var extra := mb.commit()
+	var out := ArrayMesh.new()
+	for m: ArrayMesh in [body, extra]:
+		for s in range(m.get_surface_count()):
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(s), [], {}, m.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+			out.surface_set_material(out.get_surface_count() - 1, _kit_mat if m == extra else m.surface_get_material(s))
+	_kits[key] = out
+	return out
+
+
+## Puts the uniform shader on a body; the plain material stays if its pictures are missing.
+static func _dress(mesh: ArrayMesh, id: String, pics: String) -> void:
+	if mesh == null:
+		return
+	if not ResourceLoader.exists(UNIFORM_DIR + pics + "_col.webp"):
+		_apply_faction_readability(mesh, id)
+		return
+	if _uniform == null:
+		_uniform = Shader.new()
+		_uniform.code = UNIFORM_SHADER
+	var sm := ShaderMaterial.new()
+	sm.shader = _uniform
+	for t in ["col", "mask", "nrm", "aux"]:
+		sm.set_shader_parameter(t + "_tex", load(UNIFORM_DIR + pics + "_" + t + ".webp"))
+	sm.set_shader_parameter("fill", _fill)
+	_uniforms.append(sm)
+	mesh.surface_set_material(0, sm)
+
+
+static var _uniform: Shader
+static var _uniforms: Array[ShaderMaterial] = []
 
 
 ## Subtle realistic faction contrast (cool Feldgrau vs warm Khaki-Olive) + lifted shadow readability.
@@ -272,6 +462,8 @@ static func set_shadow_fill(energy: float) -> void:
 	_fill = energy
 	for bm in _filled:
 		bm.emission_energy_multiplier = energy
+	for sm in _uniforms:
+		sm.set_shader_parameter("fill", energy)
 
 
 static func _merge_skinned(root: Node) -> ArrayMesh:
@@ -306,11 +498,19 @@ static func _merge_skinned(root: Node) -> ArrayMesh:
 			for k in range(bo.size()):
 				bo[k] = remap[bo[k]] if bo[k] < remap.size() else HEAD
 			arr[Mesh.ARRAY_BONES] = bo
+			var plain: bool = arr[Mesh.ARRAY_COLOR] == null
+			if plain:  # one picture for all of him: the colour channel says where on the body we are
+				var at: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var pc := PackedColorArray()
+				pc.resize(at.size())
+				for k in range(at.size()):
+					pc[k] = Color(at[k].x * 0.5 + 0.5, at[k].y * 0.5, at[k].z + 0.5)
+				arr[Mesh.ARRAY_COLOR] = pc
 			var flags: int = m.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
 			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, flags)
 			var sm: Material = m.surface_get_material(s)
 			# The kit is one mesh coloured per vertex (tools/blender/gear_lib.py).
-			if sm is BaseMaterial3D and arr[Mesh.ARRAY_COLOR] != null:
+			if sm is BaseMaterial3D and not plain:
 				sm = sm.duplicate()
 				var bm := sm as BaseMaterial3D
 				bm.vertex_color_use_as_albedo = true

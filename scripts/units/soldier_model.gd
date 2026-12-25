@@ -146,6 +146,8 @@ var _mud := 0.0
 var _wet := 0.0
 var _dust := 0.0
 var _burn := 0.0
+var _helmet_mud := 0.0  # smeared on against the shine
+var _fade := 0.5  # how long the sun has had his uniform
 ## Shared high-fluidity additive & spring-damped animation layer (reused with Main Menu).
 var _fluid_anim: SoldierAnimator
 
@@ -226,6 +228,7 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	var mat := BodyMesh.material()
 	# ALWAYS use HQ AI soldier meshes across ALL LODs (LOD0 full 22k-tri, LOD1 & LOD2 lightweight 3k-tri).
 	# Never silently fall back to the primitive thin-box body!
+	look["other_face"] = (_seed >> 3) % 2 == 1
 	var hid := BodyMesh.hq_id(look)
 	var hq_body: ArrayMesh = BodyMesh.hq_body(hid) if hid != "" else null
 	var hq_lod1: ArrayMesh = BodyMesh.hq_body_lod1(hid) if hid != "" else null
@@ -233,6 +236,9 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		hq_body = hq_lod1
 	if hq_lod1 == null and hq_body != null:
 		hq_lod1 = hq_body
+	var kit := FieldKit.pick(look, _rng)
+	hq_body = BodyMesh.with_kit(hq_body, hid, false, kit)
+	hq_lod1 = BodyMesh.with_kit(hq_lod1, hid, true, kit)
 	if hq_body == null:
 		push_error("[SoldierModel] Missing HQ AI soldier mesh for hid='%s' (role=%s, faction=%s)" % [hid, role, str(faction.get("id", ""))])
 	for l in range(3):
@@ -283,8 +289,21 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	var skin := Color(skin_t, skin_t * _rng.randf_range(0.96, 1.0), skin_t * _rng.randf_range(0.92, 1.0))
 	_mud = _rng.randf_range(0.05, 0.2)
 	_dust = _rng.randf_range(0.0, 0.25)
+	# Issued at different times, washed and bleached differently; older field-grey trousers match the tunic.
+	var fade := _rng.randf()
+	var warm := _rng.randf_range(-0.05, 0.06)
+	var hq_cloth := Color(lerpf(0.84, 1.2, fade) * (1.0 + warm), lerpf(0.86, 1.18, fade), lerpf(0.86, 1.08, fade) * (1.0 - warm),
+		_rng.randf_range(0.55, 1.0) if _rng.randf() < 0.45 else _rng.randf_range(0.0, 0.2))
+	var tan_k := _rng.randf_range(0.72, 1.02)
+	var hq_skin := Color(tan_k, tan_k * _rng.randf_range(0.93, 0.99), tan_k * _rng.randf_range(0.86, 0.97), _rng.randf_range(0.25, 0.75) if _rng.randf() < 0.5 else 0.0)
+	_helmet_mud = _rng.randf_range(0.5, 0.9) if _rng.randf() < 0.3 else 0.0
+	if not String(look.get("head", "")).begins_with("helmet") or role == "medic":
+		_helmet_mud = 0.0  # steel shines, cloth does not
+	_fade = fade
 	for mi in meshes:
 		if mi.has_meta("hq"):
+			mi.set_instance_shader_parameter("cloth_tint", hq_cloth)
+			mi.set_instance_shader_parameter("skin_tint", hq_skin)
 			continue
 		mi.set_instance_shader_parameter("cloth_tint", cloth)
 		mi.set_instance_shader_parameter("skin_tint", skin)
@@ -346,6 +365,8 @@ func set_burning(amount: float) -> void:
 func _apply_env() -> void:
 	for mi in meshes:
 		if mi.has_meta("hq"):
+			mi.set_instance_shader_parameter("weather", Vector4(_mud, _wet, _dust, _burn))
+			mi.set_instance_shader_parameter("marks", Vector4(_dark, _helmet_mud, fposmod(_seed * 0.0137, 1.0), _fade * 0.6))
 			continue
 		mi.set_instance_shader_parameter("dark", _dark)
 		mi.set_instance_shader_parameter("mud", _mud)
@@ -355,6 +376,23 @@ func _apply_env() -> void:
 	if gun_mi != null and gun_mi.material_override != null:
 		gun_mi.set_instance_shader_parameter("dark", _dark * 0.6)
 		gun_mi.set_instance_shader_parameter("wet", _wet * 0.5)
+
+
+## A small dark stain where he was hit.
+func bleed(region: String) -> void:
+	var g := BodyMesh.rest_globals()
+	var p: Vector3
+	match region:
+		"head": p = Vector3(0.05, 1.56, -0.07)
+		"arm_l": p = g[BodyMesh.FA_L]
+		"arm_r": p = g[BodyMesh.FA_R]
+		"leg_l": p = (g[BodyMesh.TH_L] + g[BodyMesh.SH_L]) * 0.5
+		"leg_r": p = (g[BodyMesh.TH_R] + g[BodyMesh.SH_R]) * 0.5
+		"torso": p = Vector3(randf_range(-0.12, 0.12), randf_range(1.05, 1.35), -0.12)
+		_: return
+	for mi in meshes:
+		if mi.has_meta("hq"):
+			mi.set_instance_shader_parameter("wound", Vector4(p.x, p.y, p.z, 0.075 if region == "head" else randf_range(0.11, 0.16)))
 
 
 func mud_level() -> float:
@@ -374,6 +412,7 @@ func on_fire() -> void:
 func hit(region: String, dir_world: Vector3) -> void:
 	_hit_t = 0.55
 	_hit_region = region
+	bleed(region)
 	_hit_dir = _to_model_dir(dir_world)
 	_jaw = maxf(_jaw, 0.8)
 
@@ -386,6 +425,7 @@ func shout(t := 1.2) -> void:
 ## dir_world is the bullet's direction, or for a blast the direction away from it.
 ## A bullet hardly moves a man: what fells him is that his body stops holding him up.
 func fall(region: String, dir_world: Vector3, blast: float, dead: bool, body_vel := Vector3.ZERO) -> void:
+	bleed(region)
 	if height_fn.is_null():
 		return
 	if rd != null and _rd_w >= 1.0 and not _rd_dead and not rd.frozen and blast <= 0.0:
@@ -1727,12 +1767,12 @@ var _haul_u := -1.0
 func haul_hand(side: int) -> Array:
 	var u := fposmod(_haul_u + 0.5 * side, 1.0)
 	var hi := 1.70
-	var lo := hi - Capture.PULL / _height_scale * 0.5
+	var lo := hi - FlagConfig.PULL / _height_scale * 0.5
 	if u < 0.5:
-		return [Vector3(0.0, lerpf(hi, lo, u * 2.0), -Capture.ROPE_Z), 1.0]
+		return [Vector3(0.0, lerpf(hi, lo, u * 2.0), -FlagConfig.ROPE_Z), 1.0]
 	var k := (u - 0.5) * 2.0
 	var free := sin(k * PI)
-	return [Vector3((-0.07 if side == 0 else 0.07) * free, lerpf(lo, hi, smoothstep(0.0, 1.0, k)), -Capture.ROPE_Z + 0.06 * free), 1.0 - free]
+	return [Vector3((-0.07 if side == 0 else 0.07) * free, lerpf(lo, hi, smoothstep(0.0, 1.0, k)), -FlagConfig.ROPE_Z + 0.06 * free), 1.0 - free]
 
 
 var _spade_u := -1.0

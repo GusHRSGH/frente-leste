@@ -2,6 +2,9 @@ class_name FlagConfig
 extends Resource
 ## Centralized configuration for Verlet cloth flags (Menu Principal trench mast & In-Game Capture Points).
 
+const PULL := 0.54  # metres of rope for one round of both hands
+const ROPE_Z := 0.36  # from the man to the rope, metres of a full-size man
+
 # --- 1. Dimensions & Mesh Resolution ---
 @export var flag_height := 1.02        # the width follows from the nation's own proportions
 @export var grid_cols := 18            # horizontal vertices along fly

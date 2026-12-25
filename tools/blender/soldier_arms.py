@@ -44,6 +44,18 @@ def base_image(mat):
 
 def vertex_colours(ob):
     me = ob.data
+    if len(me.color_attributes):  # painted on the corners
+        a = me.color_attributes[0]
+        c = np.empty(len(a.data) * 4, "f")
+        a.data.foreach_get("color_srgb", c)
+        c = c.reshape(-1, 4)[:, :3]
+        if a.domain == "POINT":
+            return c
+        li = np.empty(len(me.loops), "i")
+        me.loops.foreach_get("vertex_index", li)
+        col = np.zeros((len(me.vertices), 3), "f")
+        col[li] = c
+        return col
     img = base_image(me.materials[0])
     w, h = img.size
     px = np.empty(w * h * 4, "f")

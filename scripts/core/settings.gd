@@ -44,7 +44,7 @@ const ACTIONS := {
 
 var video := {"fullscreen": false, "resolution": "1600x900", "quality": 1, "shadows": 2, "ui_scale": 1.0, "max_fps": 0, "menu_background": false, "soldier_detail": 2}
 var audio := {"master": 0.8, "sfx": 1.0, "voices": 1.0, "ambient": 0.8, "music": 0.7, "menu_tune": 4}
-var game := {"german_flag": 0, "camera_speed": 1.0, "show_help": true, "show_log": true, "soldier_chats": true, "language": "en", "autopause_down": false, "autopause_tank": true, "edge_pan": true, "slow_on_contact": true}
+var game := {"german_flag": 0, "move_ghosts": true, "camera_speed": 1.0, "show_help": true, "show_log": true, "soldier_chats": true, "language": "en", "autopause_down": false, "autopause_tank": true, "edge_pan": true, "slow_on_contact": true}
 var keys := {}
 ## Best results: {mode: number}.
 var records := {"last_stand": 0}

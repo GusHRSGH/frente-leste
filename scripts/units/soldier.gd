@@ -194,6 +194,7 @@ var _body_turn := 0.0      # the way round it is turning
 var _body_yaw := INF       # which way the drawn body points: follows facing at a human pace
 var _cur_vel_speed := 0.0
 var watch_dir := Vector3.ZERO
+var _moved_at := 0.0
 var _reaction_delay := 0.0
 var _speed_jitter := 1.0
 var move_mode := "jog"   # "tactical" | "jog" | "sprint" | "assault"
@@ -2548,7 +2549,38 @@ func _release(cp) -> void:
 		cp.reserved_by = null
 
 
+## How he will hold himself in that place once he is there and it is quiet (for the ghosts).
+func pose_there(cp, forced: int, threats: Array) -> Dictionary:
+	var p := {"moving": false, "steps": true, "speed": 0.0, "gun": "carry", "pose": "stand", "suppression": 0.0, "morale": morale, "officer": role == "officer"}
+	var want := forced
+	if want < 0:
+		want = Posture.CROUCH if cp != null else (Posture.PRONE if _needs_support() else Posture.STAND)
+	if want == Posture.PRONE:
+		p["pose"] = "prone"
+		p["mg_deployed"] = _needs_support()
+	elif want == Posture.CROUCH:
+		var high := false
+		if cp != null and not threats.is_empty():
+			var near: Vector3 = threats[0]
+			for t in threats:
+				if cp.pos.distance_to(t) < cp.pos.distance_to(near):
+					near = t
+			high = battle.cover.is_high_against(cp, near)
+		p["pose"] = "stand" if high else "crouch"
+		p["hidden"] = cp != null and not high
+	if is_mortar():
+		p["gun"] = "none"
+		p["pose"] = "kneel"
+	return p
+
+
+func look_rank() -> String:
+	return _rank_kind()
+
+
 func _update_posture() -> void:
+	if is_moving():
+		_moved_at = battle.sim_time
 	var want: int = Posture.STAND
 	if state == State.DOWN:
 		want = Posture.PRONE
@@ -2587,6 +2619,8 @@ func _update_posture() -> void:
 		want = Posture.PRONE
 	elif battle.sim_time < _flat_until and _cover_top <= 0.0:
 		want = Posture.PRONE
+	elif _needs_support() and not is_moving() and current_cover() == null and battle.sim_time - _moved_at > 1.2 and act == "" and state != State.RETREATING:
+		want = Posture.PRONE  # in the open the gun goes down on its bipod at once
 	elif current_cover() != null and (_cover_top > 0.0 or not _bare() or (suppression < 14.0 and battle.sim_time - last_suppressed_time > 2.5)):
 		want = Posture.CROUCH
 	elif suppression > 22.0:

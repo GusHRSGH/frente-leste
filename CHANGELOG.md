@@ -2,6 +2,25 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## New soldiers
+
+- Every soldier was modelled again: eleven bodies, twice the detail, and a real face under the helmet instead of a smudge. Riflemen of both sides come with two different faces.
+- Wool, leather, steel and skin now react to light in their own way. Folds, pockets and straps hold shadow and dirt.
+- Uniforms are in the colours of 1941 and no two men look the same: faded or dark cloth, mud, rolled groundsheets, spades, gas-mask tins, ammunition belts, leaves on the helmet.
+
+## See where they will stand
+
+- Before you give a move order, a ghost of each selected soldier shows where he will stand and how: upright, kneeling, prone, at a window or behind a wall. Green ghosts are in cover, pale ones are in the open.
+- The ghosts stay until the men arrive. The order uses exactly the places you saw.
+- Turn them off in Options / Game.
+
+## River, bridge and the fight for the flags
+
+- The river has muddy, uneven banks, shallows and moving water. The bridge is built of separate beams, planks and rails.
+- Computer squads far from the enemy now jog to the front together. Moving by bounds starts near the fight, so battles begin several minutes earlier.
+- The computer sends its riflemen to the flags sooner, and no longer sends stretcher bearers, mortars or snipers there alone.
+- A machine gunner sent to open ground lies down when he arrives.
+
 ## Somebody has to raise the flag
 
 - Standing in the circle no longer captures anything. One or two soldiers have to go to the pole and haul the flag, hand over hand. An enemy flag comes down first, then yours goes up.

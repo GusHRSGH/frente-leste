@@ -3,7 +3,7 @@
 Post-processes raw Trellis 2 soldier GLBs (assets/models/soldiers/raw/*.glb) in Blender 4.3:
 1. Removes loose floating islands, normalizes height (1.76 m), centers X/Y, places soles at Z=0,
    and rotates 180° around Z so all soldiers face +Y in Blender (= -Z in Godot glTF export).
-2. Wraps it in a clean new skin, reduced to ~7,200 tris (LOD1 ~2,800), with the original's colour and
+2. Wraps it in a clean new skin, reduced to ~15,000 tris (LOD1 ~4,200), with the original's colour and
    relief baked in (see soldier_shell.py). Matte everywhere: uniforms do not shine.
 3. Skins it to the 39 bones of donor_rig.glb. Arms are measured on the mesh, hung straight on the
    skeleton, and get our own articulated hands (see soldier_arms.py).
@@ -21,17 +21,37 @@ from mathutils import Vector, Euler
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import soldier_arms as arms  # noqa: E402
+import soldier_head as heads  # noqa: E402
 import soldier_shell as shell  # noqa: E402
 
-PROJECT_ROOT = Path(r"c:\Users\Diplomat 2\Desktop\FreeLLMAPI - Teste\frente-leste")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DONOR_RIG = PROJECT_ROOT / "tools" / "blender" / "donor_rig.glb"
 RAW_DIR = PROJECT_ROOT / "assets" / "models" / "soldiers" / "raw"
 OUT_DIR = PROJECT_ROOT / "assets" / "models" / "soldiers"
 STATS_PATH = RAW_DIR / "rig_stats.json"
 
 TARGET_HEIGHT = 1.76
-LOD0_TRIS = 7200
-LOD1_TRIS = 2800
+LOD0_TRIS = 15000
+LOD1_TRIS = 4200
+HEAD_DIR = RAW_DIR / "heads"
+
+# game body -> picture it was made from: raw/<picture>.glb is the whole man, raw/heads/<picture>.glb the
+# close-up of his head. Riflemen come with more than one face.
+MEN = {
+    "de_rifleman": "de_rifleman_v1",
+    "de_rifleman_b": "de_rifleman_v2",
+    "de_officer": "de_officer_v2",
+    "de_medic": "de_medic_v2",
+    "de_crew": "de_crew_v1",
+    "su_rifleman": "su_rifleman_v1",
+    "su_rifleman_b": "su_rifleman_v2",
+    "su_rifleman_pilotka": "su_rifleman_pilotka_v1",
+    "su_officer": "su_officer_v1",
+    "su_medic": "su_medic_v1",
+    "su_crew": "su_crew_v2",
+}
+GRAFT = set()  # men whose own face is not good enough: they wear the one from raw/heads
+HEAD_TURN = {}  # degrees, where a close-up did not come out facing the camera
 
 # Visually verified per-model Trellis 2 Z-rotation (degrees) from raw orientation -> +Y in Blender (-Z in Godot)
 ROTATE_Z_DEG = {
@@ -123,7 +143,7 @@ def normalize_and_orient(obj, soldier_name: str):
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     obj.select_set(False)
 
-    deg = ROTATE_Z_DEG.get(soldier_name, 0.0)
+    deg = ROTATE_Z_DEG.get(soldier_name, 180.0)
     if abs(deg) > 0.1:
         obj.rotation_mode = "XYZ"
         obj.rotation_euler = Euler((0.0, 0.0, math.radians(deg)), "XYZ")
@@ -243,16 +263,16 @@ def assign_anatomical_weights(soldier, arm, arm_share, fore_share):
     soldier.select_set(False)
 
 
-def build_rigged(raw_glb: Path) -> dict:
+def build_rigged(raw_glb: Path, name: str, head: Path) -> dict:
     """Both detail levels of one soldier, from one shell."""
     stats = {}
-    for lod, tris, tex in ((0, LOD0_TRIS, 1024), (1, LOD1_TRIS, 512)):
-        stats["lod%d" % lod] = build_variant(raw_glb, lod, tris, tex)
+    for lod, tris, tex in ((0, LOD0_TRIS, 2048), (1, LOD1_TRIS, 1024)):
+        stats["lod%d" % lod] = build_variant(raw_glb, name, head, lod, tris, tex)
     return stats
 
 
-def build_variant(raw_glb: Path, lod: int, target_tris: int, max_tex: int) -> dict:
-    out_glb = OUT_DIR / (raw_glb.stem + ("_lod1.glb" if lod else ".glb"))
+def build_variant(raw_glb: Path, name: str, head: Path, lod: int, target_tris: int, max_tex: int) -> dict:
+    out_glb = OUT_DIR / (name + ("_lod1.glb" if lod else ".glb"))
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
     # 1. Import Trellis 2 raw mesh
@@ -272,6 +292,7 @@ def build_variant(raw_glb: Path, lod: int, target_tris: int, max_tex: int) -> di
         if o != raw:
             bpy.data.objects.remove(o, do_unlink=True)
 
+    heads.corner_paint(raw)
     normalize_and_orient(raw, raw_glb.stem)
     weld_seams(raw)  # before looking for crumbs: every texture chart is an island until then
     remove_small_islands(raw)
@@ -282,11 +303,14 @@ def build_variant(raw_glb: Path, lod: int, target_tris: int, max_tex: int) -> di
         v.co.y += dy
     for p in line:
         p[1] += dy
+    if name in GRAFT:
+        heads.graft(raw, head, HEAD_TURN.get(head.stem, 180.0))
+    (RAW_DIR / "rigged").mkdir(exist_ok=True)
     soldier = shell.wrap(raw)
     arms.cut_hands(soldier, line)
     shell.reduce(soldier, target_tris - (900 if lod == 0 else 240))
     shell.unwrap(soldier)
-    shell.bake(raw, soldier, max_tex)
+    shell.bake(raw, soldier, max_tex, RAW_DIR / "rigged" / ("%s%s_ao.png" % (name, "_lod1" if lod else "")))
     bpy.data.objects.remove(raw, do_unlink=True)
     patch = arms.paint_patch(soldier, tone)
     print("ARM", raw_glb.stem, "shift %.3f" % dy, "tone", [round(float(c) * 255) for c in tone],
@@ -329,19 +353,25 @@ def build_variant(raw_glb: Path, lod: int, target_tris: int, max_tex: int) -> di
     soldier.select_set(True)
     bpy.context.view_layer.objects.active = arm
 
-    out_glb.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.export_scene.gltf(
-        filepath=str(out_glb),
-        export_format="GLB",
-        use_selection=True,
-        export_skins=True,
-        export_animations=False,
-        export_texcoords=True,
-        export_normals=True,
-        export_materials="EXPORT",
-        export_image_format="JPEG",
-        export_jpeg_quality=88,
-    )
+    # Twice: with the baked pictures for uniform_paint.py, bare for the game, which wears the painted ones.
+    for path, pictures in ((RAW_DIR / "rigged" / out_glb.name, "JPEG"), (out_glb, "NONE")):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        bpy.ops.export_scene.gltf(
+            filepath=str(path),
+            export_format="GLB",
+            use_selection=True,
+            export_skins=True,
+            export_animations=False,
+            export_texcoords=True,
+            export_normals=True,
+            export_materials="EXPORT",
+            export_image_format=pictures,
+            export_jpeg_quality=95,
+            # The game writes each point's place on the body there (body_mesh.gd), if it comes empty.
+            export_vertex_color="NONE",
+            export_all_vertex_colors=False,
+            export_active_vertex_color_when_no_material=False,
+        )
     return {
         "tris": final_tris,
         "tex_max": max_tex,
@@ -351,9 +381,7 @@ def build_variant(raw_glb: Path, lod: int, target_tris: int, max_tex: int) -> di
 
 def main():
     only = parse_args()
-    raw_files = sorted(RAW_DIR.glob("*.glb"))
-    if only:
-        raw_files = [p for p in raw_files if p.stem in only]
+    todo = [n for n in MEN if not only or n in only]
 
     stats = {}
     if STATS_PATH.exists():
@@ -362,13 +390,14 @@ def main():
         except Exception:
             stats = {}
 
-    for raw_glb in raw_files:
-        name = raw_glb.stem
+    for name in todo:
+        raw_glb, head = RAW_DIR / (MEN[name] + ".glb"), HEAD_DIR / (MEN[name] + ".glb")
         print(f"=== Rigging {name} ===", flush=True)
-        res = build_rigged(raw_glb)
+        res = build_rigged(raw_glb, name, head)
         s0, s1 = res["lod0"], res["lod1"]
         stats[name] = {"lod0": s0, "lod1": s1}
-        STATS_PATH.write_text(json.dumps(stats, indent=2), encoding="utf-8")
+        if not only:  # several may run side by side
+            STATS_PATH.write_text(json.dumps(stats, indent=2), encoding="utf-8")
         print(
             f"  [OK] {name}: LOD0={s0['tris']} tris ({s0['size_kb']} KB), "
             f"LOD1={s1['tris']} tris ({s1['size_kb']} KB)",

@@ -6,71 +6,62 @@ extends Node3D
 
 const EASTERN_WATER_SHADER := """
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_disabled;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx;
+// A slow lowland river: brown where the bed shows through, dark green-brown where it does not, and the
+// sky only where one looks along it. How deep it is comes from the picture itself (depth texture).
+uniform sampler2D depth_tex : hint_depth_texture, filter_linear_mipmap, repeat_disable;
+uniform vec3 silt : source_color = vec3(0.25, 0.205, 0.135);
+uniform vec3 deep : source_color = vec3(0.105, 0.115, 0.075);
+uniform float flow_speed = 0.35;
+varying vec3 at;
 
-uniform vec3 shallow_col : source_color = vec3(0.27, 0.27, 0.19); // crisp translucent shallows
-uniform vec3 deep_col    : source_color = vec3(0.09, 0.12, 0.10); // cold slate-teal Eastern European river
-uniform vec3 sky_refl    : source_color = vec3(0.50, 0.55, 0.55); // crisp sky Fresnel reflection
-uniform vec3 mud_foam    : source_color = vec3(0.74, 0.78, 0.80); // subtle shoreline glint/froth
-uniform float flow_speed = 0.48;
-
-varying vec3 v_wpos;
-
-float h21e(vec2 p) {
-	p = fract(p * vec2(127.1, 311.7));
-	p += dot(p, p + 34.5);
-	return fract(p.x * p.y);
+float h(vec2 p) {
+	uvec2 q = uvec2(ivec2(p) + 32768) * uvec2(1597334673u, 3812015801u);
+	return float((q.x ^ q.y) * 1597334673u) / 4294967295.0;
 }
-float vne(vec2 p) {
+float n(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h21e(i), h21e(i + vec2(1.0, 0.0)), f.x),
-	           mix(h21e(i + vec2(0.0, 1.0)), h21e(i + vec2(1.0, 1.0)), f.x), f.y);
+	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-// Smooth C-infinity multi-directional Gerstner/sine wave sum (ZERO value-noise grid creases!)
-vec3 water_normal(vec2 p, float t) {
-	float dx = 0.0;
-	float dz = 0.0;
-	// 6 incommensurate rotated wave directions for organic liquid ripples
-	vec2 d1 = vec2( 0.86,  0.51); float ph1 = dot(p, d1) * 1.15 - t * flow_speed * 2.2; float c1 = cos(ph1) * 0.055; dx += d1.x * c1; dz += d1.y * c1;
-	vec2 d2 = vec2(-0.42,  0.91); float ph2 = dot(p, d2) * 1.85 - t * flow_speed * 2.9; float c2 = cos(ph2) * 0.042; dx += d2.x * c2; dz += d2.y * c2;
-	vec2 d3 = vec2( 0.31, -0.95); float ph3 = dot(p, d3) * 2.75 + t * flow_speed * 2.1; float c3 = cos(ph3) * 0.032; dx += d3.x * c3; dz += d3.y * c3;
-	vec2 d4 = vec2(-0.93, -0.36); float ph4 = dot(p, d4) * 4.10 - t * flow_speed * 3.4; float c4 = cos(ph4) * 0.024; dx += d4.x * c4; dz += d4.y * c4;
-	vec2 d5 = vec2( 0.64, -0.77); float ph5 = dot(p, d5) * 6.30 + t * flow_speed * 4.2; float c5 = cos(ph5) * 0.016; dx += d5.x * c5; dz += d5.y * c5;
-	vec2 d6 = vec2(-0.18,  0.98); float ph6 = dot(p, d6) * 9.10 - t * flow_speed * 5.0; float c6 = cos(ph6) * 0.011; dx += d6.x * c6; dz += d6.y * c6;
-	return normalize(vec3(-dx, 1.0, -dz));
+float waves(vec2 u) {
+	float t = TIME * flow_speed;
+	float s = n(u * vec2(0.9, 0.35) + vec2(0.0, -t * 0.8)) * 0.55;
+	s += n(u * vec2(2.3, 1.1) + vec2(t * 0.3, -t * 1.7) + 7.0) * 0.28;
+	s += n(u * vec2(5.3, 3.1) + vec2(-t * 0.5, -t * 2.6) + 23.0) * 0.12;
+	return s;
 }
 
 void vertex() {
-	v_wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	float bank_t = 1.0 - abs(UV.x * 2.0 - 1.0);
-	float shore_noise = (sin(v_wpos.x * 0.45 + v_wpos.z * 0.32) * 0.5 + 0.5) * 0.07;
-	float depth_k = smoothstep(0.04, 0.52, bank_t + shore_noise);
-
-	// Smooth C-infinity liquid surface normal (zero grid lines!)
-	vec3 w_norm = water_normal(v_wpos.xz, TIME);
-	NORMAL = normalize((VIEW_MATRIX * vec4(w_norm, 0.0)).xyz);
-
-	// Fresnel reflection of crisp autumn sky + subtle wave crest sparkle
-	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.6);
-	float crest = clamp((w_norm.x + w_norm.z) * 2.2 + 0.5, 0.0, 1.0);
-	float shore_silt = smoothstep(0.18, 0.02, bank_t) * smoothstep(0.35, 0.80, crest);
-
-	vec3 col = mix(shallow_col, deep_col, depth_k);
-	col = mix(col, sky_refl, clamp(fresnel * 0.58, 0.0, 0.65));
-	col = mix(col, mud_foam, shore_silt * 0.36);
-	col += vec3(0.06, 0.075, 0.085) * smoothstep(0.72, 0.96, crest);
-
-	ALBEDO = col;
-	float edge_fade = smoothstep(0.0, 0.14, bank_t + shore_noise * 0.5);
-	ALPHA = clamp(edge_fade * mix(0.45, 0.94, depth_k) + shore_silt * 0.12, 0.0, 0.95);
-	ROUGHNESS = mix(0.35, 0.22, depth_k);
-	SPECULAR = 0.45;
-	METALLIC = 0.0;
+	// along the river: UV.y runs with the current
+	vec2 u = vec2((UV.x - 0.5) * 22.0, UV.y * 12.5);
+	float far = length(VERTEX);
+	float e = 0.09 + far * 0.002;
+	float w = waves(u);
+	vec2 g = vec2(waves(u + vec2(e, 0.0)) - w, waves(u + vec2(0.0, e)) - w) / e;
+	g *= 0.16 / (1.0 + far * 0.012);
+	vec4 p = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_tex, SCREEN_UV).r, 1.0);
+	float through = max(0.0, -p.z / p.w + VERTEX.z);
+	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	float down = through * clamp(dot(up, VIEW), 0.15, 1.0);  // metres of water straight down
+	float k = smoothstep(0.05, 1.1, down);
+	float patchy = n(at.xz * 0.11) * 0.6 + n(at.xz * 0.37 + 9.0) * 0.4;
+	vec3 c = mix(silt, deep, k) * (0.8 + 0.4 * patchy);
+	// a wet scum line that breathes along the edge, and streaks of foam in the current
+	float lap = down + (w - 0.45) * 0.1;
+	float edge = smoothstep(0.07, 0.02, lap) * smoothstep(0.0, 0.02, down);
+	float streak = smoothstep(0.45, 1.0, n(vec2(u.x * 1.3 + n(u * 0.4) * 1.5, u.y * 0.3 - TIME * flow_speed * 0.3))) * smoothstep(0.3, 0.9, n(u * 1.7 - vec2(0.0, TIME * flow_speed)));
+	c = mix(c, vec3(0.42, 0.40, 0.32), clamp(edge * 0.45 + streak * 0.16 * k, 0.0, 1.0));
+	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-g.x, 1.0, -g.y)), 0.0)).xyz);
+	ALBEDO = c;
+	ALPHA = clamp(smoothstep(0.0, 0.14, down) * mix(0.5, 0.97, k) + edge * 0.2, 0.0, 0.98);
+	ROUGHNESS = 0.13;
+	SPECULAR = 0.5;
 }
 """
 

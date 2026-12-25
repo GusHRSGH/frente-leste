@@ -101,6 +101,7 @@ ui = {
 "Video": "Vídeo", "Audio": "Áudio", "Game": "Jogo", "Keys": "Teclas",
 "Display": "Tela", "Window": "Janela", "Fullscreen": "Tela cheia", "Window size": "Tamanho da janela",
 "Shadows": "Sombras", "Off": "Desligadas", "Low": "Baixas", "High": "Altas",
+"Show ghosts of my men where an order takes them": "Mostrar fantasmas dos meus homens no destino da ordem",
 "German flag": "Bandeira alemã", "Historical, 1935-45": "Histórica, 1935-45",
 "The historical flag carries the swastika, shown only as part of the period. Some countries restrict it.": "A bandeira histórica traz a suástica, mostrada só como parte da época. Alguns países a restringem.",
 "Soldier detail": "Detalhe dos soldados", "Basic": "Básico", "Detailed": "Detalhado",

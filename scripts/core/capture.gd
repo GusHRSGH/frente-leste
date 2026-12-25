@@ -20,8 +20,8 @@ const HOIST := 28.0  # seconds one man needs to raise a flag to the top
 const TWO_MEN := 1.75  # how much faster two are
 const LOWER := 1.6  # how much faster it comes down than it goes up
 const HANDS := 2  # room at the rope
-const PULL := 0.54  # metres of rope for one round of both hands
-const ROPE_Z := 0.36  # from the man to the rope, metres of a full-size man
+const PULL := FlagConfig.PULL
+const ROPE_Z := FlagConfig.ROPE_Z
 const POLE_LOW := 2.4
 const POLE_TOP := 7.6
 const MAX_MEN := 60
@@ -343,7 +343,7 @@ func _man_ropes(team: int) -> void:
 		_tidy(f)
 		if not open_for(f, team) or f.crew[team].size() >= HANDS or f.present[team] == 0:
 			continue
-		if f.present[1 - team] > 0 and f.present[team] < f.present[1 - team] * 2:
+		if f.present[1 - team] > 0 and f.present[team] < f.present[1 - team] * 1.5:
 			continue  # first the enemy in the circle, then the flag
 		var near: Array = []
 		for s in battle.active_soldiers(team):
@@ -479,6 +479,8 @@ func _ai_buy(team: int) -> void:
 		var pick: Array = []
 		for item in cat:
 			var w: float = weights.get(item["id"], 0.0)
+			if item["id"] in ["medics", "mortar", "sniper"] and _has_support(team, item["id"]):
+				w = 0.0  # one of each will do: flags are taken by riflemen
 			if item.has("tank"):
 				w = 1.6 if tank_count(team) < max_tanks - 1 else 0.0
 				if battle.no_tanks:
@@ -503,6 +505,23 @@ func _ai_buy(team: int) -> void:
 		_ai_wish[team] = null
 
 
+func _has_support(team: int, id: String) -> bool:
+	var role: String = {"medics": "medic", "mortar": "mortar", "sniper": "sniper"}[id]
+	if queue.any(func(q): return q["team"] == team and q["item"].get("id", "") == id):
+		return true
+	return battle.commanders.any(func(c): return c.team == team and _is_support(c, role))
+
+
+## A squad with nobody in it who could storm a flag: medics, a mortar, a sniper, an anti-tank rifle.
+func _is_support(c, role := "") -> bool:
+	var men: Array = battle.squad_members(c.team, c.squad)
+	if men.is_empty() or men.size() > 4:
+		return false
+	if role != "":
+		return men.any(func(s): return s.role == role or role == "mortar" and s.is_mortar())
+	return men.any(func(s): return s.role in ["medic", "sniper"] or s.is_mortar() or s.is_atr())
+
+
 # ---------------------------------------------------------------- AI planning
 
 ## Give every squad of the team a flag: take the nearest ones we do not hold, help where a
@@ -515,6 +534,11 @@ func plan(team: int) -> void:
 			coms.append(c)
 	if coms.is_empty():
 		return
+	var helpers := coms.filter(func(c): return _is_support(c))
+	if helpers.size() < coms.size():
+		coms = coms.filter(func(c): return not helpers.has(c))
+	else:
+		helpers = []
 	var threatened: Array = []
 	var targets: Array = []
 	var mine: Array = []
@@ -570,6 +594,14 @@ func plan(team: int) -> void:
 			load[best.letter] = int(load.get(best.letter, 0)) + 1
 			if c.flag_goal == null or (c.flag_goal as Vector3).distance_to(best.pos) > 1.0:
 				c.set_flag(best.pos, best.radius, best.letter)
+	# Those who support go where most of the others are going.
+	var main: Flag = active[0]
+	for f in active:
+		if int(load.get(f.letter, 0)) > int(load.get(main.letter, 0)):
+			main = f
+	for c in helpers:
+		if c.flag_goal == null or not active.any(func(f): return f.pos.distance_to(c.flag_goal) < 1.0):
+			c.set_flag(main.pos, main.radius, main.letter)
 	# Tanks follow the busiest goal of the moment.
 	for t in battle.active_tanks(team):
 		var tf: Flag = active[0]

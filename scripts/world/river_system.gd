@@ -153,7 +153,7 @@ func carve_into_terrain(terrain) -> void:
 		var wz := iz * STEP - H
 		for ix in range(N):
 			var wx := ix * STEP - H
-			var d := _dist_to_river(wx, wz)
+			var d := _dist_to_river(wx, wz) + _bay(wx, wz)
 			var idx_i := iz * N + ix
 			# The river lies in an open valley: no rock walls over the water or across the bridge heads.
 			if d < half_width + 70.0:
@@ -201,7 +201,7 @@ func build_visuals(parent: Node3D) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const U_STEPS := 8
 	var v_accum := 0.0
-	var full_hw := half_width + 1.6
+	var full_hw := half_width + 4.2
 	for i in range(points.size() - 1):
 		var a := points[i]
 		var b := points[i + 1]
@@ -251,114 +251,19 @@ func build_visuals(parent: Node3D) -> void:
 	# 1b. Dense shoreline reeds, river rocks & bank tufts along both riverbanks (Print 4 aesthetic)
 	_build_bank_reeds_and_rocks()
 
-	# 2. Detailed timber & stone bridges (plank deck, wheel runners, open post-and-rail parapet, piers & abutments)
-	var deck_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.92, 0.85, 0.75), 0.45)
-	var pier_mat := MaterialLibrary.get_triplanar_material("concrete", Color(0.84, 0.82, 0.78), 0.38)
-	var rail_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.70, 0.62, 0.52), 0.65)
-	var sb_mat := MaterialLibrary.get_triplanar_material("sandbag", Color(0.56, 0.48, 0.34), 1.85)
+	# 2. Timber bridges (BridgeBuilder); men and tanks walk on the deck the terrain knows about.
 	for br in bridges:
 		var bp: Vector2 = br["pos"]
 		var bdir: Vector2 = br["dir"]
 		var hw: float = float(br["half_w"])
 		var hl: float = float(br["half_l"])
-		var w := hw * 2.0
-		var l := hl * 2.0
 		var holder := Node3D.new()
 		holder.position = Vector3(bp.x, water_y + 0.75, bp.y)
 		holder.rotation.y = atan2(-bdir.x, -bdir.y)
 		add_child(holder)
-
 		if _terrain_ref != null and not bool(br["damaged"]):
 			_terrain_ref.add_deck(bp, bdir, hl, hw, water_y + 0.87)
-
-		# Plank deck + raised timber wheel runners
-		var deck := MeshInstance3D.new()
-		var dbm := BoxMesh.new()
-		dbm.size = Vector3(w, 0.24, l)
-		deck.mesh = dbm
-		deck.material_override = deck_mat
-		holder.add_child(deck)
-		for rx in [-w * 0.24, w * 0.24]:
-			var rn := MeshInstance3D.new()
-			var rbm := BoxMesh.new()
-			rbm.size = Vector3(w * 0.24, 0.06, l + 0.3)
-			rn.mesh = rbm
-			rn.material_override = rail_mat
-			rn.position = Vector3(rx, 0.14, 0.0)
-			holder.add_child(rn)
-
-		# Approach ramps + stone abutments
-		for end_s in [-1.0, 1.0]:
-			var ramp := MeshInstance3D.new()
-			var rmp := BoxMesh.new()
-			rmp.size = Vector3(w, 0.24, 3.6)
-			ramp.mesh = rmp
-			ramp.material_override = deck_mat
-			ramp.position = Vector3(0.0, -0.20, float(end_s) * (hl + 1.6))
-			ramp.rotation.x = float(end_s) * 0.13
-			holder.add_child(ramp)
-			var abut := MeshInstance3D.new()
-			var abm := BoxMesh.new()
-			abm.size = Vector3(w + 0.8, 2.6, 2.2)
-			abut.mesh = abm
-			abut.material_override = pier_mat
-			abut.position = Vector3(0.0, -1.45, float(end_s) * (hl + 0.6))
-			holder.add_child(abut)
-
-		# Open post-and-rail wooden parapet
-		var n_posts := maxi(4, int(roundf(l / 2.6)) + 1)
-		for sx in [-hw + 0.16, hw - 0.16]:
-			var curb := MeshInstance3D.new()
-			var cbm := BoxMesh.new()
-			cbm.size = Vector3(0.22, 0.20, l + 0.4)
-			curb.mesh = cbm
-			curb.material_override = rail_mat
-			curb.position = Vector3(sx, 0.20, 0.0)
-			holder.add_child(curb)
-			for ry in [0.56, 0.94]:
-				var hr := MeshInstance3D.new()
-				var hbm := BoxMesh.new()
-				hbm.size = Vector3(0.14, 0.12, l + 0.4)
-				hr.mesh = hbm
-				hr.material_override = rail_mat
-				hr.position = Vector3(sx, ry, 0.0)
-				holder.add_child(hr)
-			for ip in range(n_posts):
-				var pz := lerpf(-hl * 0.96, hl * 0.96, float(ip) / float(maxi(1, n_posts - 1)))
-				var post := MeshInstance3D.new()
-				var pbm2 := BoxMesh.new()
-				pbm2.size = Vector3(0.18, 1.02, 0.18)
-				post.mesh = pbm2
-				post.material_override = rail_mat
-				post.position = Vector3(sx, 0.50, pz)
-				holder.add_child(post)
-
-		# Support piers resting in riverbed
-		for pz in [-hl * 0.55, 0.0, hl * 0.55]:
-			for px in [-hw * 0.72, hw * 0.72]:
-				var pier := MeshInstance3D.new()
-				var pbm := BoxMesh.new()
-				pbm.size = Vector3(0.72, 3.0, 0.72)
-				pier.mesh = pbm
-				pier.material_override = pier_mat
-				pier.position = Vector3(px, -1.65, pz)
-				holder.add_child(pier)
-
-		# Pillowy stacked burlap sandbag emplacements flanking both bridgeheads (Menu Print 3 style!)
-		var bag_mesh := _make_pillow_sandbag_mesh()
-		for end_s in [-1.0, 1.0]:
-			for side_s in [-1.0, 1.0]:
-				var sb_pos := Vector3(float(side_s) * (hw + 2.8), -0.25, float(end_s) * (hl + 4.8))
-				for layer in range(3):
-					var n_bags := 4 if layer < 2 else 3
-					for bi in range(n_bags):
-						var bag := MeshInstance3D.new()
-						bag.mesh = bag_mesh
-						bag.material_override = sb_mat
-						var bx := (float(bi) - float(n_bags - 1) * 0.5) * 0.72 + (0.18 if layer == 1 else 0.0)
-						bag.position = sb_pos + Vector3(bx, float(layer) * 0.16, 0.0)
-						bag.rotation.y = float(side_s) * 0.22
-						holder.add_child(bag)
+		BridgeBuilder.build(holder, hw, hl, -2.4, int(bp.x * 13.0 + bp.y * 7.0), bool(br["damaged"]))
 
 	# 3. Shallow rocky ford markers (light gravel bed visible beneath shallow water)
 	var ford_mat := MaterialLibrary.get_triplanar_material("ruin_stucco", Color(0.72, 0.68, 0.58), 0.75)
@@ -376,26 +281,6 @@ func build_visuals(parent: Node3D) -> void:
 		fmi.position = Vector3(fp.x, water_y - 0.22, fp.y)
 		fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(fmi)
-
-
-func _make_pillow_sandbag_mesh() -> ArrayMesh:
-	var cap := CapsuleMesh.new()
-	cap.radius = 0.18
-	cap.height = 0.76
-	cap.radial_segments = 8
-	cap.rings = 3
-	var arr := cap.get_mesh_arrays()
-	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	for i in range(verts.size()):
-		var v := verts[i]
-		var along := -v.y
-		var bulge := 1.0 + 0.14 * cos(clampf(along / 0.38, -1.0, 1.0) * PI * 0.5)
-		verts[i] = Vector3(along, v.x * 0.60 * bulge, v.z * 1.12 * bulge)
-	arr[Mesh.ARRAY_VERTEX] = verts
-	var st := SurfaceTool.new()
-	st.create_from_arrays(arr)
-	st.generate_normals()
-	return st.commit()
 
 
 ## Blocks deep water in NavGrid (leaving bridges & fords passable as tactical choke points!).
@@ -432,7 +317,7 @@ func apply_nav_blocking(grid, vgrid = null) -> void:
 		return
 	var done := {}
 	var one := Vector3.ONE * float(grid.CELL) * 0.9
-	var reach := ceili((half_width + 2.0) / float(grid.CELL))
+	var reach := ceili((half_width + 4.0) / float(grid.CELL))
 	for i in range(points.size() - 1):
 		var a := points[i]
 		var b := points[i + 1]
@@ -464,7 +349,7 @@ func water_state_at(x: float, z: float) -> String:
 		return "ford" if float(q["depth"]) < 0.55 else "deep"
 	if points.size() < 2:
 		return "dry"
-	var d := _dist_to_river(x, z)
+	var d := _dist_to_river(x, z) + _bay(x, z)
 	if d > half_width:
 		return "dry"
 	for br in bridges:
@@ -498,6 +383,24 @@ func _dist_to_river(x: float, z: float) -> float:
 		var t := clampf((p - a).dot(ab) / maxf(0.001, l2), 0.0, 1.0)
 		best = minf(best, p.distance_to(a + ab * t))
 	return best
+
+
+## Bays and spits: how far the bank steps in or out here. Straight at bridges and fords.
+func _bay(x: float, z: float) -> float:
+	if _bends == null:
+		_bends = FastNoiseLite.new()
+		_bends.seed = int(points[0].x * 31.0) + 5
+		_bends.frequency = 0.04
+		_bends.fractal_octaves = 2
+	var near := 1e9
+	for b in bridges:
+		near = minf(near, Vector2(x, z).distance_to(b["pos"]) - float(b["half_l"]))
+	for f in fords:
+		near = minf(near, Vector2(x, z).distance_to(f["pos"]) - float(f["radius"]))
+	return _bends.get_noise_2d(x, z) * 5.5 * smoothstep(1.0, 12.0, near)
+
+
+var _bends: FastNoiseLite = null
 
 
 func _point_at_z(target_z: float) -> Vector2:

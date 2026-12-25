@@ -65,7 +65,7 @@ These are the default bindings. Reassign keys in Options except for number keys,
 
 The orders U, R, Y, I, O and G wait for a click that says where. Press the same key again to use the place under the mouse, hold Shift to keep the order in hand, or right-click to cancel. The same orders are buttons above the unit cards while something is selected.
 
-The pointer shows what a right-click will do: move, take cover, attack or occupy a house. After an order, a ring marks each soldier's destination. Red lines show who the selected soldiers are firing at.
+The pointer shows what a right-click will do: move, take cover, attack or occupy a house. A pale ghost of each selected soldier shows where he will stand and in which posture; a green ghost is in cover. Options / Game turns the ghosts off. After an order, a ring marks each soldier's destination. Red lines show who the selected soldiers are firing at.
 
 Symbols appear over a soldier only when something is wrong: wounded, in panic, falling back, out of ammunition, suppressed or reloading. Names appear under the mouse or from very close.
 

@@ -110,6 +110,11 @@ func _busy() -> bool:
 var _now := {}
 
 
+## What a click would do where the mouse is ("" when it is not over the field).
+func now_kind() -> String:
+	return _now.get("kind", "")
+
+
 func _set_pointer() -> void:
 	_now = {} if _busy() else intent(get_viewport().get_mouse_position())
 	var want: String = _now.get("kind", "")
