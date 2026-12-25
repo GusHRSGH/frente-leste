@@ -200,6 +200,9 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	# ALWAYS use HQ AI soldier meshes across ALL LODs (LOD0 full 22k-tri, LOD1 & LOD2 lightweight 3k-tri).
 	# Never silently fall back to the primitive thin-box body!
 	var hid := BodyMesh.hq_id(look)
+	# Pick the same face at both distances, including when the unit is rebuilt.
+	if hid != "" and (_seed >> 3) % 2 == 1 and ResourceLoader.exists(BodyMesh.HQ_DIR + hid + "_b.glb"):
+		hid += "_b"
 	var hq_body: ArrayMesh = BodyMesh.hq_body(hid) if hid != "" else null
 	var hq_lod1: ArrayMesh = BodyMesh.hq_body_lod1(hid) if hid != "" else null
 	if hq_body == null and hq_lod1 != null:
