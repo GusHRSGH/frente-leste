@@ -1,28 +1,56 @@
 # Eastern Front | Playtest
 
-Choose **Play / Grand Campaign**, pick an operation and a side, then start. Continue restores the single Atlas save. The River Line prototype uses a separate file.
+Choose **Play / Grand Campaign**, pick an operation and a side, then start. Continue restores the single Atlas save.
 
-## Operational map
+## The map
 
-The campaign is played on the command post's table: a printed staff map, the staff's crayon and one painted wooden block for every formation. Rectangular blocks are infantry, pointed ones armour. Brass studs show the orders a formation has left. `tools/campaign_map.py` prints the map and its roads, `scripts/ui/campaign_board.gd` shows the table and `scripts/ui/operation.gd` writes the sheets.
+The table shows a real map of the time: four sheets of the British War Office's *Europe 1:2,000,000* (GSGS 4464, printed 1944), joined into one and brought to the same projection. Railways are the black lines, roads the red ones. The green over it is forest, from a reconstruction of land use in 1960, the oldest one with that detail that can be used freely. Both are credited in [Credits](CREDITS.md).
 
-The map is a schematic theatre with 64 cities, an illustrative road network and fictional formations. Formations are not tied to the cities: they march anywhere their time and fuel allow. Roads are fast, woods, marsh, hills and river crossings are slow, and so is passing close to an enemy. The two openings use historical dates and approximate starting sectors. Both sides can change the outcome. The attacker must hold all three designated objectives within 120 twelve-hour turns. The defender can win by keeping at least one objective until time expires. Destroying all enemy formations also ends the campaign.
+`tools/campaign_map.py` does all of it: it joins the scans, reads the roads, railways, rivers, marshes and hills off them, prints `assets/ui/menu/map_campaign.jpg` and writes `data/campaign_roads.json` and `data/campaign_ground.json`. The scans themselves (`raw/maps44/`) are not in the repository; the credits say where to get them. **Change the script, not the picture.** The rules see the country in squares of about 14 km, and one unit of the map is 1.38 km.
 
-- Pull a block to where it should go, or select it and click a place. The green ground is within reach this turn. Nothing moves yet: the table shows the way, a pale block where it ends, the new front line in black, the ground gained, the cities taken and any enemy it would cut off. ENTER or Confirm orders the march, ESC cancels it.
-- The front follows the troops. A march clears the country beside it, a formation at rest pushes the line into empty country, and the line settles overnight. Land that is surrounded and holds no troops changes hands.
-- Formations only fight in contact: when sent straight at an enemy, or when he bars the way. An enemy nobody has seen can stop a march too. Then choose to lead the battle, watch it, leave it to the staff or simply hold there.
-- Strength counts men, tanks, neighbours, morale, ammunition, forts, aircraft, woods, marsh, hills, rivers and encirclement. A beaten formation falls back, and one with nowhere to go loses prisoners. The garrison of an objective holds on until it is worn down.
-- Use the wheel to zoom around the pointer. Drag with the left or middle button, or use WASD, to pan. TAB selects the next formation with orders left, F shows the whole front and ENTER ends the turn.
-- Detach places half a formation beside the other half. Combine transfers the formation to a friendly one close by. These actions conserve personnel and tanks. Ranks represent simplified counters, not a complete historical order of battle.
-- Ground must connect to the home edge to carry supply. Isolation drains stocks and morale. Enemies are visible only near friendly formations.
-- Click an owned position to build. The price order is steel, oil, food, manpower and industry. Depots, rail and truck pools improve local supply. Recruitment and factories enable reinforcement. Construction is immediate. Convoys are abstracted and road and bridge upgrades do not create new routes.
+The front of 22 June 1941 and the one of June 1944 follow the historical lines. The formations are fictional, with the armour near the places it really stood.
 
-## Engagements
+## Time
 
-Player attacks offer direct command, observation or automatic resolution. Enemy-initiated engagements resolve automatically. Large contacts use two 3D battles on the Eastern Sector map: The Crossing for the town, then a platoon battle on the flank. Each side fields two rifle squads, a machine gun, medics and at most two tanks if the formation has any. In 1944 the light tanks are gone and the newest Panzer IV and T-34 in the game take their place; true 1944 models do not exist yet. The terrain and available equipment come from the existing tactical game. They do not reproduce the named city or the historical force roster.
+Both sides move at once, hour by hour, for sixty days. SPACE stops and starts the clock, 1 to 3 set its pace, and orders can be given at any time. Choose what should stop the clock by itself: battles, contact, news, cities, arrivals.
 
-Return to campaign from the battle report. The men on the field stand for their whole formation, which loses in proportion to the share of them that fell. The loser also pays for giving up the ground. Automatically resolved combat uses estimated losses. Leaving a tactical battle before its conclusion cancels that sector. An equal sector score leaves the defender in place.
+## Marching
+
+- Choose formations with a click, SHIFT or a frame. Right-click where they should go; drag with the right button to draw the way by hand; SHIFT adds another leg. Several formations keep their places in the group.
+- **The country decides the pace.** A road is fast, open country slower, and woods, marsh, hills and rivers are slow, most of all for armour. In mud the roads suffer least. Rest the mouse on the map with a formation chosen to read what the ground there is like.
+- **Trains.** Far from the enemy a formation that marches along one of its own railways is loaded within four hours and goes by train. The order sheet tells how many kilometres go by rail, by road and across country, and when it arrives.
+- Woods also hide: a halted formation in a forest is seen from much nearer only.
+- Four stances: attack, defend (digs in), forced march, retreat.
+
+## Fighting and supply
+
+- Formations fight in contact, and a battle goes on for hours or days. The sheet of a battle lists everything that counts: men, tanks, neighbours, experience, morale, ammunition, woods, marsh, hills, rivers, works, aircraft, encirclement. Tanks lose much of their worth among trees and in the streets of a city.
+- Supplies come by rail from the home edge to depots and by cart from there. A formation without a road home runs dry. Cities raise divisions, build depots, factories, airfields, forts and more. The price order is steel, oil, food, men and industry.
+- The attacker has to hold all three objectives; the defender wins by keeping one until the sixty days are over.
+
+## Battles in 3D
+
+Lead or watch any battle from its sheet, at most once every six hours. The armies are what the two formations really have, with their experience and morale, and the result goes back into the fight.
+
+**The battlefield is made for the place on the map:**
+
+| On the map | In the battle |
+|---|---|
+| Forest | Up to almost half the land under trees, meadows instead of corn, smaller villages, and the flags stand in the thick of the wood |
+| Open country | Fields and few woods, as many as really grow there |
+| Town | Larger villages with narrower plots |
+| Large city | 140 to 170 houses in streets and side streets, and the fighting is there |
+| Marsh | The wooded, wet style of Belarus |
+
+Leaves between the camera and the men thin out, so nobody is lost under the trees. To try a kind of country without the campaign: `--map=eastern_sector_1941 --country=woods:0.8,town:2` (woods 0 to 1, fields 0 to 1, town 0 to 2).
+
+## Known limits
+
+- Cities are quarters of wooden and clay houses. The game has no blocks of flats or stone buildings yet.
+- The map was printed in 1944, so a few names and railways are later than June 1941; the forests are those of 1960.
+- True 1944 tanks do not exist yet: the newest Panzer IV and T-34 in the game stand in for them.
+- Computer against computer, the attacker wins about three campaigns in four. Balance against a person is still open.
 
 ## Testing
 
-Run `godot --headless --path . --script res://scripts/qa/front_smoke.gd` and look for `ALL PASS`. This checks campaign state in memory without overwriting a player save.
+`godot --headless --path . --script res://scripts/qa/front_smoke.gd` must end with `ALL PASS`. It works in memory and leaves the player's save alone. `COUNTRY=woods:0.9 ... tools/map_audit.gd` checks battlefields of one kind.

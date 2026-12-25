@@ -66,9 +66,10 @@ static func judge(m: Dictionary) -> Dictionary:
 			homes[t] = int(homes.get(t, 0)) + 1
 	for want in [["town", 25, 30], ["village", 12, 15], ["hamlet", 16, 22]]:
 		var n := int(homes.get(want[0], 0))
-		if n < want[1]:
+		var need: float = float(want[1]) * (0.5 if int((m.get("country", {}) as Dictionary).get("town", 1)) == 0 else 1.0)
+		if n < need:
 			errors.append("%s has only %d homes" % [want[0], n])
-		elif n < want[2]:
+		elif n < want[2] and need >= want[1]:
 			score -= (int(want[2]) - n) * 1.2
 	if int(kinds.get("church", 0)) != 1:
 		score -= 25.0
@@ -108,8 +109,10 @@ static func judge(m: Dictionary) -> Dictionary:
 		area[pc["kind"]] = float(area.get(pc["kind"], 0.0)) + float(pc["area"])
 		total += float(pc["area"])
 	var corn := float(area.get("wheat", 0.0)) / maxf(total, 1.0)
-	score -= maxf(0.0, absf(corn - 0.48) - 0.12) * 60.0
-	score -= maxi(0, 9 - (m["woods"] as Array).size()) * 1.5
+	if (m.get("country", {}) as Dictionary).is_empty():
+		score -= maxf(0.0, absf(corn - 0.48) - 0.12) * 60.0
+	if (m.get("country", {}) as Dictionary).is_empty():
+		score -= maxi(0, 9 - (m["woods"] as Array).size()) * 1.5
 	if not errors.is_empty():
 		score -= 60.0
 

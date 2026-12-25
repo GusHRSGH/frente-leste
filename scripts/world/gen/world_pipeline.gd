@@ -15,7 +15,14 @@ const RIDGE_X := 410.0
 const SPAWN_X := 545.0
 
 
+## The country the battle is fought in, when the grand campaign says so: {woods: share of the land under
+## trees, fields: under the plough, town: 0 villages, 1 a town, 2 a city, marsh}. Empty: the usual sector.
+static var country := {}
+
+
 static func make_showcase(seed_v: int, style: String = "ukraine_steppe") -> Dictionary:
+	if float(country.get("woods", 0.0)) > 0.42 or bool(country.get("marsh", false)):
+		style = "belarus_forest"
 	return MapValidator.generate_validated(seed_v, func(s: int) -> Dictionary:
 		var p := WorldPipeline.new()
 		return p._generate(s, style)
@@ -37,6 +44,7 @@ func _generate(seed_v: int, style: String) -> Dictionary:
 
 	# 3. Where the villages stand, and the line of their streets
 	var set_gen := SettlementGen.new()
+	set_gen.town = int(country.get("town", -1))
 	set_gen.plan(field, hydro, ws.sub("settlements"))
 	var settlements := set_gen.settlements
 	var town: Dictionary = settlements[0]
@@ -99,6 +107,9 @@ func _generate(seed_v: int, style: String) -> Dictionary:
 		sec.append(back)
 		rnet.add_road(sec, RoadNetwork.Level.SECONDARY, "secondary_%d" % i)
 
+	if set_gen.town == 2:
+		set_gen.plan_quarters(rnet)
+
 	# 5. Plots along the streets, lanes between them, farms on their own out in the country
 	set_gen.plan_farms(rnet)
 	set_gen.lay_plots(rnet)
@@ -127,6 +138,7 @@ func _generate(seed_v: int, style: String) -> Dictionary:
 	for w in woods:
 		zmap.paint_poly(ParcelGen._oval(w), ZoneMap.Zone.FOREST)
 	var pgen := ParcelGen.new()
+	pgen.wild = clampf(float(country.get("woods", 0.0)) * 1.5 - 0.5, 0.0, 0.9)
 	pgen.generate(field, hydro, rnet, set_gen, woods, ws.sub("parcels"))
 	var fields_rects: Array = []
 	for pc in pgen.parcels:
@@ -163,6 +175,7 @@ func _generate(seed_v: int, style: String) -> Dictionary:
 		"sunflowers": [],
 		"orchards": [],
 		"woods": woods,
+		"country": country,
 		"trenches": [],
 		"flags": flags,
 		"ravine": [],
@@ -235,19 +248,30 @@ func _over_land(field: WorldTerrainField, a: Vector2, b: Vector2, rng: RandomNum
 ## Woods on the hills and in the wet corners; none in a village, on a capture point or where a side starts.
 func _woods(field: WorldTerrainField, hydro: HydrologyGen, rnet: RoadNetwork, set_gen: SettlementGen, rng: RandomNumberGenerator) -> Array:
 	var out: Array = []
-	for i in range(170):
-		if out.size() >= 26:
+	var most := 26
+	var tries := 170
+	var share := float(country.get("woods", -1.0))
+	var gap := 12.0
+	var target := INF  # ground under trees, in square metres
+	if share >= 0.0:  # as much wood as grows round that place on the map, as far as a computer can draw it
+		target = minf(share * 0.72, 0.46) * pow(HALF * 2.0, 2.0)
+		most = 400
+		tries = 260 + int(share * 900.0)
+		gap = lerpf(14.0, -14.0, clampf(share * 1.8, 0.0, 1.0))
+	var covered := 0.0
+	for i in range(tries):
+		if out.size() >= most or covered >= target:
 			break
 		var c := Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)) * (HALF - 40.0)
 		var size := Vector2(rng.randf_range(56.0, 130.0), rng.randf_range(50.0, 120.0))
 		if absf(c.x) > SPAWN_X - 75.0 - size.x * 0.5 and absf(c.y) < 300.0:
 			continue
-		if i < 110 and field.region_at(c.x, c.y) != WorldTerrainField.RegionType.FOREST:
+		if i < (110 if share < 0.35 else 0) and field.region_at(c.x, c.y) != WorldTerrainField.RegionType.FOREST:
 			continue
 		var r := Rect2(c - size * 0.5, size)
 		var ok := true
 		for w: Rect2 in out:
-			ok = ok and not w.grow(12.0).intersects(r)
+			ok = ok and not w.grow(maxf(gap, -0.3 * minf(w.size.x, w.size.y))).intersects(r)
 		for cr in hydro.crossings:
 			ok = ok and not r.grow(26.0).has_point(cr["pos"])
 		if not ok or rnet.distance_to_road_far(c, RoadNetwork.Level.SECONDARY) < minf(size.x, size.y) * 0.42:
@@ -259,6 +283,7 @@ func _woods(field: WorldTerrainField, hydro: HydrologyGen, rnet: RoadNetwork, se
 				break
 		if ok:
 			out.append(r)
+			covered += size.x * size.y * 0.88
 			# Few woods are one neat clump: most have a spur or two.
 			for k in range(rng.randi_range(0, 2)):
 				var part := size * rng.randf_range(0.42, 0.66)
@@ -266,8 +291,12 @@ func _woods(field: WorldTerrainField, hydro: HydrologyGen, rnet: RoadNetwork, se
 				var clear := absf(spur.get_center().x) < SPAWN_X - 95.0 or absf(spur.get_center().y) > 260.0
 				for cr in hydro.crossings:
 					clear = clear and not spur.grow(26.0).has_point(cr["pos"])
+				var rim := ParcelGen._oval(spur.grow(6.0))
 				for q in set_gen.plots:
-					clear = clear and Geometry2D.intersect_polygons(ParcelGen._oval(spur.grow(6.0)), q["poly"]).is_empty()
+					if not clear:
+						break
+					clear = (q["p"] as Vector2).distance_to(spur.get_center()) > 150.0 or Geometry2D.intersect_polygons(rim, q["poly"]).is_empty()
 				if clear:
 					out.append(spur)
+					covered += part.x * part.y * 0.4
 	return out

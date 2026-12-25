@@ -1,40 +1,36 @@
-"""Prints the staff map of the grand campaign: coast, rivers, woods, roads and the 64 cities.
+"""The map of the grand campaign: four real sheets of 1944, stitched, read and overprinted.
 
-    python tools/campaign_map.py [--draft | --ground]
+    ComfyUI_windows_portable/python_embeded/python.exe tools/campaign_map.py [--read]
 
-The cities keep the places front_model.gd gives them (COORD). Coast and rivers are typed in here as
-rough longitudes and latitudes and bent smoothly so that they meet those cities, so nothing is
-downloaded. Writes assets/ui/menu/map_campaign.jpg and data/campaign_roads.json (the curves of the
-roads) and data/campaign_ground.json, the same country in squares of 10 for the rules of movement.
---ground writes only the two data files.
-Needs numpy, scipy and Pillow (the Python that comes with ComfyUI has them).
+Needs, in raw/ (not in Git; docs/EASTERN_FRONT.md says where they come from):
+  raw/maps44/{A2,A3,B2,B3}.zip   "Europe 1:2,000,000", G.S.G.S. 4464, War Office 1944. Public domain.
+  raw/landuse_1960_5E-60E_40N-68N.png   cut out of HILDA+ v1.0, the year 1960 (Winkler et al., CC BY 4.0).
+Writes assets/ui/menu/map_campaign.jpg, data/campaign_roads.json (the railways between the cities, followed
+along the printed lines) and data/campaign_ground.json: the same country in squares for the rules. --read
+writes only the two data files. The stitched sheet and what was read off it are kept in raw/ as a cache;
+delete raw/campaign_sheet.png or raw/campaign_read.npz to have them made again.
 """
-import json, math, os, re, sys
+import io, json, math, os, re, sys, zipfile
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.interpolate import RBFInterpolator
-from scipy.ndimage import gaussian_filter, gaussian_filter1d, zoom
+from scipy.interpolate import LinearNDInterpolator
+from scipy.ndimage import distance_transform_edt, find_objects, gaussian_filter, gaussian_filter1d, label, map_coordinates, uniform_filter
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import dijkstra
 
+Image.MAX_IMAGE_PIXELS = None
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from menu_paper import font, paper
-
 ROOT = os.path.join(HERE, "..")
+RAW = os.path.join(ROOT, "raw")
 LO, HI = -20.0, 1190.0  # the square of the campaign's coordinates that the sheet shows
-PX = 2048 if "--draft" in sys.argv else 4096
-K = PX / (HI - LO)
+FULL, PX, N = 8192, 6144, 121  # pixels while reading, pixels as printed, squares of the rules
+CELL = (HI - LO) / N
 rng = np.random.default_rng(1941)
 
 src = open(os.path.join(ROOT, "scripts/core/front_model.gd"), encoding="utf8").read()
 NAMES = re.findall(r'"([^"]+)"', src.split("const NAMES=[")[1].split("]")[0])
-COORD = np.array([[int(a), int(b)] for a, b in re.findall(r"\[(\d+),(\d+)\]", src.split("const COORD=[")[1].split("const")[0])], float)
-SKIP = json.loads(re.search(r"n not in (\[[\d,]+\])", src).group(1))
-EXTRA = json.loads(re.search(r"for e in (\[\[[\d,\[\]]+\]\]):", src).group(1))
-ROADS = []
-for n in range(64):
-    if n % 8 < 7: ROADS.append((n, n + 1))
-    if n < 56 and n not in SKIP: ROADS.append((n, n + 8))
-ROADS += [tuple(e) for e in EXTRA]
 
 LL = np.array([  # the same 64 cities, longitude and latitude
     (21.1, 55.7), (21.0, 56.5), (24.1, 56.95), (26.7, 58.4), (28.2, 59.4), (30.3, 59.95), (33.5, 59.65), (39.9, 59.2),
@@ -45,41 +41,7 @@ LL = np.array([  # the same 64 cities, longitude and latitude
     (19.9, 50.05), (22.8, 49.8), (24.0, 49.85), (26.25, 50.6), (28.7, 50.25), (30.5, 50.45), (36.2, 51.7), (36.6, 50.6),
     (21.25, 48.7), (22.3, 48.6), (25.6, 49.55), (28.5, 49.2), (30.2, 48.75), (32.1, 49.45), (34.55, 49.6), (36.25, 50.0),
     (23.6, 46.8), (25.95, 48.3), (27.6, 47.15), (28.85, 47.0), (30.7, 46.5), (32.0, 46.97), (35.05, 48.47), (37.8, 48.0)])
-flat = lambda ll: np.column_stack([(np.asarray(ll, float)[:, 0] - 29) * math.cos(math.radians(53)), np.asarray(ll, float)[:, 1] - 53])
-bend = RBFInterpolator(flat(LL), COORD, kernel="thin_plate_spline", smoothing=0.35)
 
-
-def smooth(p, n=14, s=5.0, closed=False):
-    """A polyline drawn by a hand that knows the country: rounded, with small wriggles."""
-    p = np.asarray(p, float)
-    if closed: p = np.vstack([p, p[:1]])
-    t = np.linspace(0, len(p) - 1, (len(p) - 1) * n + 1)
-    q = np.column_stack([np.interp(t, range(len(p)), p[:, k]) for k in (0, 1)])
-    mode = "wrap" if closed else "nearest"
-    return np.column_stack([gaussian_filter1d(q[:, k], s, mode=mode) for k in (0, 1)])
-
-
-def on_map(ll, wriggle=2.2, closed=False, s=4.0):
-    q = bend(flat(smooth(ll, s=s, closed=closed)))
-    mode = "wrap" if closed else "nearest"
-    for k in (0, 1):
-        w = gaussian_filter1d(rng.normal(size=len(q)), 1.6, mode=mode) + 1.5 * gaussian_filter1d(rng.normal(size=len(q)), 4, mode=mode)
-        q[:, k] += w / max(w.std(), 1e-6) * wriggle
-    return q
-
-
-BALTIC = [(18.4, 54.8), (18.7, 54.4), (19.3, 54.35), (19.8, 54.55), (19.95, 54.93), (20.5, 54.98), (21.0, 55.25), (21.05, 55.7), (21.05, 56.1), (20.95, 56.5), (21.1, 56.85),
-          (21.45, 57.2), (21.7, 57.57), (22.6, 57.75), (23.1, 57.35), (23.3, 57.05), (23.95, 57.02), (24.35, 57.25), (24.4, 57.85), (24.5, 58.3), (23.8, 58.35), (23.6, 58.7), (23.45, 59.1),
-          (24.0, 59.35), (24.8, 59.5), (25.8, 59.62), (27.0, 59.47), (28.0, 59.48), (28.2, 59.75), (29.1, 59.98), (29.9, 59.93), (30.2, 60.0), (29.6, 60.2), (28.7, 60.35), (28.4, 60.7), (27.2, 60.55),
-          (25.5, 60.3), (24.0, 60.05), (22.9, 59.95), (21.5, 60.6), (21.0, 62.5), (12.0, 62.5), (10.0, 54.8)]
-ISLES = [[(22.0, 58.4), (22.2, 58.0), (22.9, 58.3), (23.3, 58.5), (22.7, 58.65)], [(22.2, 58.95), (22.6, 58.75), (23.0, 58.85), (22.7, 59.05)]]
-LAKES = [[(30.9, 59.95), (32.3, 60.15), (32.9, 60.6), (32.6, 61.1), (31.2, 61.5), (30.1, 61.1), (30.6, 60.4)],
-         [(27.4, 58.95), (27.9, 58.95), (27.75, 58.5), (28.1, 58.05), (27.75, 57.95), (27.45, 58.4), (27.1, 58.7)],
-         [(31.05, 58.4), (31.5, 58.35), (31.6, 58.15), (31.2, 58.12)],
-         [(37.6, 58.6), (38.4, 58.9), (38.9, 58.5), (38.4, 58.2), (37.8, 58.35)]]
-BLACK = [(27.6, 42.0), (27.9, 43.2), (28.6, 43.9), (28.8, 44.7), (29.65, 45.0), (29.75, 45.5), (30.2, 45.95), (30.65, 46.25), (30.75, 46.5), (31.1, 46.62), (31.7, 46.62), (31.95, 46.85), (32.05, 46.6), (32.5, 46.55),
-         (31.75, 46.3), (32.4, 46.1), (33.2, 46.1), (33.7, 45.95), (33.3, 45.75), (32.6, 45.45), (32.6, 45.3), (33.4, 45.15), (33.55, 44.6), (34.2, 44.4), (35.2, 44.85), (36.4, 45.05), (37.4, 44.7), (39.0, 43.8), (39.0, 41.0), (28.0, 40.5)]
-AZOV = [(35.1, 45.35), (34.9, 45.75), (34.8, 46.15), (35.3, 46.35), (36.0, 46.65), (36.8, 46.78), (37.6, 47.05), (38.4, 47.15), (39.2, 47.2), (38.5, 46.7), (37.8, 46.55), (38.1, 46.0), (37.5, 45.6), (36.7, 45.4), (36.0, 45.4)]
 RIVERS = {
     "Dnieper": (3.0, [(33.7, 55.6), (33.0, 55.0), (32.0, 54.78), (30.4, 54.45), (30.3, 53.9), (30.0, 53.0), (30.7, 52.2), (30.6, 51.3), (30.55, 50.45), (31.4, 49.8), (32.1, 49.5), (33.4, 49.05), (34.4, 48.65), (35.1, 48.5), (35.2, 47.85), (34.5, 47.5), (33.5, 46.85), (32.7, 46.6), (32.1, 46.55)]),
     "Dvina": (2.4, [(32.2, 56.6), (31.4, 55.9), (30.2, 55.25), (28.8, 55.52), (27.6, 55.75), (26.5, 55.9), (25.4, 56.5), (24.1, 56.93), (24.0, 57.05)]),
@@ -102,167 +64,262 @@ RIVERS = {
     "Narva": (1.4, [(27.75, 59.0), (28.15, 59.2), (28.1, 59.45)]),
     "Velikaya": (1.2, [(28.8, 56.4), (28.5, 57.1), (28.35, 57.75), (28.0, 58.0)]),
 }
-# middle, spread (degrees), how many trees
-WOODS = [(31.5, 59.0, 2.2, .7, 150), (33.0, 57.4, 1.8, .6, 150), (36.0, 58.9, 2.4, .7, 170), (26.5, 53.6, .9, .35, 70), (23.9, 52.7, .5, .3, 40), (23.3, 53.95, .6, .25, 36),
-         (33.8, 53.9, .9, .6, 80), (28.7, 53.2, 1.1, .5, 90), (30.0, 56.4, 1.3, .5, 100), (26.0, 57.1, 1.1, .45, 70), (35.4, 55.4, 1.0, .35, 60), (24.4, 55.6, .8, .3, 40),
-         (27.6, 51.1, 1.6, .3, 80), (38.6, 55.6, 1.0, .5, 60), (22.2, 50.6, .7, .25, 34), (25.2, 58.6, .9, .35, 50), (32.2, 53.4, .8, .5, 50), (39.2, 57.0, 1.1, .6, 60)]
-MARSH = [(26.6, 52.3, 1.1, .28, 90), (28.6, 52.0, .9, .25, 60), (31.4, 57.7, .5, .3, 26), (32.2, 59.4, .6, .2, 26)]
-HILLS = [[(18.8, 49.4), (20.1, 49.25), (21.8, 49.25), (23.2, 48.8), (24.4, 48.25), (25.2, 47.6), (25.8, 46.8), (26.3, 45.9)], [(24.0, 45.5), (26.0, 45.5)]]
 
-ink = Image.new("RGBA", (PX, PX), (0, 0, 0, 0))
-g = ImageDraw.Draw(ink)
-u = K  # one campaign unit in pixels
-P = lambda q: [((x - LO) * K, (y - LO) * K) for x, y in q]
-W_ = lambda w: max(1, int(round(w * u)))
+# Where the two sides stood on the first day: the frontier of June 1941 and the front of June 1944.
+FRONTS = [
+    [(18.0, 57.5), (21.05, 55.85), (21.6, 55.6), (22.1, 55.05), (22.75, 54.9), (22.8, 54.4), (23.35, 54.2), (23.45, 53.95), (22.9, 53.8), (22.4, 53.6), (21.6, 53.15), (21.9, 52.75), (22.6, 52.4), (23.6, 52.1), (23.6, 51.5), (24.0, 50.85),
+     (24.0, 50.5), (23.3, 50.2), (22.75, 49.95), (22.85, 49.7), (22.4, 49.4), (22.8, 49.0), (24.2, 48.5), (24.95, 47.85), (25.9, 47.95), (26.6, 48.25), (27.2, 47.8), (27.75, 47.2), (28.1, 46.8), (28.2, 45.5), (29.7, 45.3), (30.5, 44.0)],
+    [(27.5, 61.0), (28.1, 59.5), (27.6, 58.9), (27.7, 58.1), (28.6, 57.8), (28.9, 57.0), (29.0, 56.3), (29.4, 55.8), (30.0, 55.6), (30.6, 55.3), (30.7, 54.9), (31.1, 54.4), (30.9, 53.9), (30.5, 53.5), (30.2, 53.0), (29.8, 52.6), (29.0, 52.3),
+     (28.3, 52.1), (27.0, 51.85), (25.7, 51.8), (24.8, 51.4), (24.7, 51.0), (25.0, 50.5), (25.2, 50.1), (25.2, 49.6), (24.9, 49.1), (24.9, 48.5), (25.3, 48.0), (26.0, 47.6), (26.9, 47.5), (27.9, 47.4), (28.9, 47.2), (29.5, 46.85), (29.8, 46.5), (30.3, 46.1), (31.0, 45.0)]]
 
-land = Image.new("L", (PX, PX), 255)
-ld = ImageDraw.Draw(land)
-coast = [on_map(c, 1.6, closed=True, s=3.0) for c in (BALTIC, BLACK, AZOV)]
-isles = [on_map(c, 1.2, closed=True, s=3.0) for c in ISLES]
-lakes = [on_map(c, 1.2, closed=True, s=3.0) for c in LAKES]
-for c in coast + lakes: ld.polygon(P(c), fill=0)
-for c in isles: ld.polygon(P(c), fill=255)
-sea = 1 - np.asarray(land, float) / 255
+# ---------------------------------------------------------------- the four sheets as one
+def lcc(ll, lon0=30.0, lat0=53.0):
+    """The sheets' own projection, conical orthomorphic on 27 and 63 north: kilometres, y down."""
+    lo, la = np.radians(np.asarray(ll, float)).T
+    a, b, f = np.radians([27.0, 63.0, lat0])
+    t = lambda x: np.tan(np.pi / 4 + x / 2)
+    n = np.log(np.cos(a) / np.cos(b)) / np.log(t(b) / t(a))
+    F = np.cos(a) * t(a) ** n / n
+    q, th = F / t(la) ** n, n * (lo - np.radians(lon0))
+    return np.column_stack([q * np.sin(th), q * np.cos(th) - F / t(f) ** n]) * 6371.0
 
-# Water: a flat wash with the engraver's lines along the shore.
-from scipy.ndimage import distance_transform_edt
-small = sea[::2, ::2] > .5
-d = distance_transform_edt(small) / u * 2
-lines = np.zeros_like(d)
-for i, at in enumerate([4, 8.5, 14, 21, 30, 41]):
-    lines = np.maximum(lines, np.clip(1.3 - np.abs(d - at) * u / 2 * .9, 0, 1) * (.75 - i * .11))
-wash = np.zeros((PX // 2, PX // 2, 4), np.uint8)
-wash[..., :3] = np.where(lines[..., None] > .05, (52, 84, 104), (128, 156, 160))
-wash[..., 3] = np.where(small, np.where(lines > .05, 90 + lines * 150, 120 + 40 * np.exp(-d / 12)), 0)
-ink.alpha_composite(Image.fromarray(wash).resize((PX, PX), Image.BILINEAR))
-g = ImageDraw.Draw(ink)
-dry = lambda x, y: 0 <= int((x - LO) * K) < PX and 0 <= int((y - LO) * K) < PX and land.getpixel((int((x - LO) * K), int((y - LO) * K))) > 128
-clear = lambda x, y, r: np.min(np.hypot(COORD[:, 0] - x, COORD[:, 1] - y + 8)) > r
 
-trees, bogs, ridges, streams = [], [], [], []  # what the ground of the rules is made from
+# [west, east, north, south] and the scan's pixels at those corners: NW, NE, SE, SW
+SHEETS = {"B2": ((8, 30, 58, 44), [(1565, 440), (9006, 450), (10212, 9158), (367, 9164)]),
+          "B3": ((30, 52, 58, 44), [(1806, 377), (9255, 450), (10376, 9168), (539, 9074)]),
+          "A2": ((8, 30, 72, 58), [(1792, 1087), (6647, 1095), (7883, 10399), (456, 10369)]),
+          "A3": ((30, 52, 72, 58), [(1807, 779), (6651, 788), (7936, 10080), (488, 10063)])}
+at = lcc(LL)
+MID, SIDE = (at.min(0) + at.max(0)) / 2, float((at.max(0) - at.min(0)).max() * 1210 / 1040)
+KM = SIDE / (HI - LO)  # one unit of the campaign in kilometres
+place = lambda ll: (lcc(ll) - MID) / SIDE * (HI - LO) + (HI + LO) / 2
+COORD = place(LL)
 
-# Woods, marsh and hills, kept off the cities and their names.
-for lon, lat, a, b, n in WOODS:
-    q = bend(flat(np.column_stack([rng.normal(lon, a * .55, n), rng.normal(lat, b * .55, n)])))
-    for x, y in q[np.argsort(q[:, 1])]:
-        if not dry(x, y) or not clear(x, y, 34): continue
-        trees.append((x, y))
-        r = rng.uniform(3.0, 4.6)
-        X, Y = P([(x, y)])[0]
-        g.ellipse([X - r * u, Y - r * u, X + r * u, Y + r * u * .8], fill=(104, 126, 78, 190), outline=(56, 74, 44, 220), width=W_(.55))
-        g.line([(X, Y + r * u * .8), (X, Y + r * u * 1.35)], fill=(66, 60, 40, 220), width=W_(.7))
-for lon, lat, a, b, n in MARSH:
-    for x, y in bend(flat(np.column_stack([rng.normal(lon, a * .6, n), rng.normal(lat, b * .6, n)]))):
-        if not dry(x, y) or not clear(x, y, 32): continue
-        bogs.append((x, y))
-        X, Y = P([(x, y)])[0]
-        for k, w in ((0, 6), (2.4, 4)):
-            g.line([(X - w * u, Y + k * u), (X + w * u, Y + k * u)], fill=(66, 104, 116, 190), width=W_(.7))
-        for k in (-2.4, 0, 2.4):
-            g.line([(X + k * u * .6, Y), (X + k * u, Y - 4 * u)], fill=(74, 92, 56, 200), width=W_(.6))
-for ridge in HILLS:
-    r = on_map(ridge, 3.0)
-    ridges.extend(r)
-    for i in range(1, len(r) - 1):
-        t = (r[i + 1] - r[i - 1]) / (np.linalg.norm(r[i + 1] - r[i - 1]) + 1e-6)
-        for sgn in (-1, 1):
-            for off in (0, 7):
-                L = rng.uniform(9, 17) - off * .6
-                p0 = r[i] + np.array([-t[1], t[0]]) * sgn * (1.5 + off) + t * rng.uniform(-2, 2)
-                p1 = p0 + np.array([-t[1], t[0]]) * sgn * L * .55 + t * rng.uniform(-2, 2)
-                if clear(*p1, 28): g.line(P([p0, p1]), fill=(126, 84, 52, 190), width=W_(1.0))
 
-for name, (w, ll) in RIVERS.items():
-    r = on_map(ll, 2.0)
-    streams.append(r)
-    n = len(r)
-    for i in range(n - 1):  # wider towards the mouth
-        wd = w * (.45 + .75 * i / n)
-        g.line(P(r[i:i + 2]), fill=(50, 84, 106, 255), width=W_(wd + 1.1))
-    for i in range(n - 1):
-        g.line(P(r[i:i + 2]), fill=(134, 166, 174, 255), width=W_(max(.3, w * (.45 + .75 * i / n) - .5)))
-for c in coast + isles + lakes:
-    g.line(P(np.vstack([c, c[:1]])), fill=(38, 58, 70, 255), width=W_(1.3), joint="curve")
+def lonlat(size):
+    lon, lat = np.meshgrid(np.linspace(0, 60, 241), np.linspace(40, 70, 241))
+    ll = np.column_stack([lon.ravel(), lat.ravel()])
+    g = ((np.arange(300) + .5) / 300 - .5) * SIDE
+    L = LinearNDInterpolator(lcc(ll), ll)(*np.meshgrid(g + MID[0], g + MID[1]))
+    e = (np.arange(size) + .5) / size * 300 - .5
+    e = np.meshgrid(e, e, indexing="ij")
+    return [map_coordinates(L[..., k], e, order=1, mode="nearest").astype(np.float32) for k in (0, 1)]
 
-# Roads: the curves the pieces will march along.
-shapes = []
-for a, b in ROADS:
-    A, B = COORD[a], COORD[b]
-    side = np.array([-(B - A)[1], (B - A)[0]]) / np.linalg.norm(B - A)
-    o1, o2 = rng.uniform(-9, 9), rng.uniform(-6, 6)
-    line = [A + (B - A) * t + side * (o1 * math.sin(math.pi * t) + o2 * math.sin(2 * math.pi * t)) for t in np.linspace(0, 1, 17)]
-    shapes.append({"a": a, "b": b, "p": [[round(float(x), 1), round(float(y), 1)] for x, y in line]})
-for wd, col in ((3.6, (84, 56, 38, 255)), (1.9, (232, 210, 164, 255))):
-    for s in shapes: g.line(P(s["p"]), fill=col, width=W_(wd), joint="curve")
-json.dump(shapes, open(os.path.join(ROOT, "data/campaign_roads.json"), "w"), separators=(",", ":"))
 
-# The ground of the rules: . open, w wood, m marsh, h hills, s water, r river, + road.
-N = 121
-CELL = (HI - LO) / N
+def stitch():
+    path = os.path.join(RAW, "campaign_sheet.png")
+    if os.path.exists(path): return np.asarray(Image.open(path))
+    out = np.zeros((FULL, FULL, 3), np.uint8)
+    lon, lat = lonlat(FULL)
+    g = ((np.arange(FULL) + .5) / FULL - .5) * SIDE
+    X, Y = np.meshgrid(g + MID[0], g + MID[1])
+    for k, (b, px) in SHEETS.items():
+        q = lcc([(b[0], b[2]), (b[1], b[2]), (b[1], b[3]), (b[0], b[3])])
+        fit = np.linalg.lstsq(np.column_stack([q, np.ones(4)]), np.array(px, float), rcond=None)[0]
+        m = (lon >= b[0]) & (lon < b[1]) & (lat < b[2]) & (lat >= b[3])
+        z = zipfile.ZipFile(os.path.join(RAW, "maps44", k + ".zip"))
+        scan = np.asarray(Image.open(io.BytesIO(z.read([n for n in z.namelist() if n.endswith(".jp2")][0]))).convert("RGB"), np.float32)
+        p = np.column_stack([X[m], Y[m], np.ones(m.sum())]) @ fit
+        for ch in range(3): out[..., ch][m] = map_coordinates(scan[..., ch], [p[:, 1], p[:, 0]], order=1, mode="nearest").clip(0, 255)
+    Image.fromarray(out).save(path, compress_level=1)
+    return out
+
+
+# ---------------------------------------------------------------- reading it
+def squares(m):
+    e = (np.arange(N + 1) * m.shape[0] / N).round().astype(int)
+    return np.add.reduceat(np.add.reduceat(m.astype(np.float32), e[:-1], 0), e[:-1], 1) / np.outer(np.diff(e), np.diff(e))
+
+
+class Trail:
+    """The cheapest way over a picture of costs, from one point to any other."""
+    def __init__(s, c, start):
+        s.w = c.shape[1]
+        h, w = c.shape
+        I = np.arange(h * w).reshape(h, w)
+        r, q, v = [], [], []
+        for dy, dx, f in ((0, 1, 1.0), (1, 0, 1.0), (1, 1, 2 ** .5), (1, -1, 2 ** .5)):
+            a = (slice(0, h - dy), slice(max(0, -dx), w - max(0, dx)))
+            b = (slice(dy, h), slice(max(0, dx), w - max(0, -dx)))
+            r.append(I[a].ravel()); q.append(I[b].ravel()); v.append(((c[a] + c[b]) * f / 2).ravel())
+        g = coo_matrix((np.concatenate(v), (np.concatenate(r), np.concatenate(q))), shape=(h * w, h * w)).tocsr()
+        s.p = dijkstra(g, directed=False, indices=start[1] * w + start[0], return_predecessors=True)[1]
+
+    def to(s, e):
+        k, out = e[1] * s.w + e[0], []
+        while k >= 0:
+            out.append((k % s.w, k // s.w))
+            k = s.p[k]
+        return np.array(out[::-1])
+
+
+def follow(cost, k, a, others, reach):
+    """The ways from a to each of the others over a picture with k pixels to a unit."""
+    m = cost.shape[0]
+    lo = np.maximum(0, np.round((a - LO - reach) * k)).astype(int)
+    hi = np.minimum(m, np.round((a - LO + reach) * k)).astype(int)
+    pix = lambda q: tuple(np.clip(np.round((q - LO) * k).astype(int), lo, hi - 1) - lo)
+    t = Trail(cost[lo[1]:hi[1], lo[0]:hi[0]], pix(a))
+    return [t.to(pix(b)) + lo for b in others]
+
+
+def read(img):
+    path = os.path.join(RAW, "campaign_read.npz")
+    if os.path.exists(path):
+        z = np.load(path, allow_pickle=True)
+        return {k: z[k] for k in z.files}
+    a = img.astype(np.int16)
+    R, G, B = a[..., 0], a[..., 1], a[..., 2]
+    big = lambda m, least: m & (np.bincount(label(m)[0].ravel())[label(m)[0]] > least)
+    dark = (a.max(-1) < 118) & (B >= R - 6)
+    red = (R - B > 70) & (R - G > 95) & (R > 150)
+    size = np.bincount(label(red)[0].ravel())[label(red)[0]]
+    blue = B - R > 28
+    sea = big(uniform_filter((B - R > 8).astype(np.float32), 25) > .62, 9000)
+    marsh = np.zeros((N, N))
+    for o in find_objects(label(blue & ~sea)[0]):  # the engraver's little blue dashes
+        if o[0].stop - o[0].start <= 6 and 9 <= o[1].stop - o[1].start <= 46:
+            marsh[min(N - 1, int(o[0].start / FULL * N)), min(N - 1, int(o[1].start / FULL * N))] += 1
+    bare = (~(dark | red | blue)).astype(np.float32)
+    tint = gaussian_filter((R - B) * bare, 14) / np.maximum(gaussian_filter(bare, 14), .05)
+    q = 4  # the lines are followed at a quarter of the size
+    small = lambda m: m.reshape(FULL // q, q, FULL // q, q).any((1, 3))
+    k = FULL / q / (HI - LO)
+    line, wet = small(dark), sea[::q, ::q]
+    cost = np.where(line, 1.0, np.where(wet, 60.0, 9.0))
+    ways = []
+    for i in range(64):
+        near = [j for j in range(i + 1, 64) if np.abs(COORD[i] - COORD[j]).max() < 325]
+        for j, p in zip(near, follow(cost, k, COORD[i], [COORD[j] for j in near], 330) if near else []):
+            on = line[p[:, 1], p[:, 0]].mean()
+            u = p / k + LO
+            far = np.hypot(*np.diff(u, axis=0).T).sum()
+            past = min(np.hypot(*(u - COORD[z]).T).min() for z in range(64) if z not in (i, j))
+            if on > .93 and far < 1.55 * np.hypot(*(COORD[i] - COORD[j])) and past > 13: ways.append((far, i, j, u))
+    ways.sort(key=lambda w: w[0])
+    dist = np.full((64, 64), np.inf)
+    np.fill_diagonal(dist, 0)
+    rails = []
+    for far, i, j, u in ways:  # a line that others already make up is left out
+        if dist[i, j] < far * 1.14: continue
+        rails.append((i, j, u))
+        dist = np.minimum(dist, np.minimum(dist[:, [i]] + far + dist[[j], :], dist[:, [j]] + far + dist[[i], :]))
+    cost = np.where(small(B - R > 45), 1.0, np.where(wet, 4.0, 12.0))
+    streams = []
+    for name, (_, ll) in RIVERS.items():  # the rivers that hold up an army, from point to point along the blue
+        p = place(ll).clip(LO + 1, HI - 1)
+        for a_, b_ in zip(p[:-1], p[1:]): streams.append(follow(cost, k, a_, [b_], np.abs(a_ - b_).max() + 25)[0] / k + LO)
+    out = {"road": squares(red & (size > 700)), "track": squares(red & (size <= 260) & (size > 25)), "sea": squares(sea), "marsh": marsh, "tint": squares(tint),
+           "wet": wet, "rails": np.array(rails, object), "streams": np.array(streams + [None], object)[:-1]}
+    np.savez_compressed(path, **out)
+    return out
+
+
+img = stitch()
+got = read(img)
+lon, lat = lonlat(PX)
+use = np.asarray(Image.open(os.path.join(RAW, "landuse_1960_5E-60E_40N-68N.png")))
+use = use[((68 - lat) * 100).astype(int).clip(0, 2799), ((lon - 5) * 100).astype(int).clip(0, 5499)]
+del lon, lat
+forest = (use >= 40) & (use < 50)
+land = (use != 77) & (use != 0)
+share = lambda m: gaussian_filter(squares(m), .6) / np.maximum(gaussian_filter(squares(land), .6), .05)
+wood, crop = share(forest).clip(0, 1), share(use == 22).clip(0, 1)
+
+# The ground of the rules. cells: . open, w wood, m marsh, h hills, s water, r river.
+# ways: 0 none, 1 track, 2 road. rail: 1 along a railway. wood, field: tenths of the square.
 idx = lambda q: (int((q[0] - LO) // CELL), int((q[1] - LO) // CELL))
 inside = lambda c: 0 <= c[0] < N and 0 <= c[1] < N
-def dense(points, spread, least):
-    a = np.zeros((N, N))
-    for q in points:
-        if inside(idx(q)): a[idx(q)[1], idx(q)[0]] += 1
-    return gaussian_filter(a, spread) > least
-cells = np.full((N, N), ".")
-cells[dense(trees, 1.0, .09)] = "w"
-cells[dense(bogs, 1.2, .07)] = "m"
-cells[dense(ridges, 1.3, .12)] = "h"
-def trace(q, ch):
-    q = np.asarray(q, float)
+def trace(grid, q, ch):
+    last = None
     for a, b in zip(q[:-1], q[1:]):
-        last = None
-        for t in np.linspace(0, 1, max(2, int(np.linalg.norm(b - a) / 2) + 1)):
+        for t in np.linspace(0, 1, max(2, int(np.hypot(*(b - a)) / 2) + 1)):
             c = idx(a + (b - a) * t)
             if inside(c):
-                cells[c[1], c[0]] = ch
-                if last and c[0] != last[0] and c[1] != last[1]: cells[c[1], last[0]] = ch  # no diagonal gaps
+                grid[c[1], c[0]] = ch
+                if last and c[0] != last[0] and c[1] != last[1]: grid[c[1], last[0]] = ch  # no diagonal gaps
                 last = c
-for q in streams: trace(q, "r")
-wet = np.asarray(Image.fromarray((sea * 255).astype(np.uint8)).resize((N, N), Image.BOX)) > 128
-cells[wet] = "s"
-for q in shapes: trace(q["p"], "+")
-for q in COORD: cells[idx(q)[1], idx(q)[0]] = "+"
-json.dump({"n": N, "cells": "".join("".join(row) for row in cells)}, open(os.path.join(ROOT, "data/campaign_ground.json"), "w"))
-if "--ground" in sys.argv: sys.exit(print({c: int((cells == c).sum()) for c in ".wmhsr+"}))
+cells = np.full((N, N), ".")
+cells[wood > .5] = "w"
+cells[gaussian_filter(got["marsh"], .9) > 1.7] = "m"
+cells[got["tint"] > 62] = "h"
+for q in got["streams"]: trace(cells, np.asarray(q, float), "r")
+# Sweden and Finland take no part: nobody marches there
+neutral = Image.new("L", (N * 4, N * 4), 0)
+for q in ([(5, 72), (24.2, 72), (24.2, 65), (19.6, 60.8), (20.2, 58.8), (20.0, 56.7), (17.0, 55.4), (5, 55.0)], [(19.4, 65), (19.4, 59.9), (21.5, 59.6), (24.5, 59.85), (27.4, 60.05), (28.9, 60.15), (30.6, 61.0), (31.4, 62.5), (31, 65)]):
+    ImageDraw.Draw(neutral).polygon([tuple((v - LO) / CELL * 4) for v in place(q)], fill=255)
+sea = (got["sea"] > .5) | (np.asarray(neutral.resize((N, N), Image.BOX)) > 127)
+cells[sea] = "s"
+ways = np.where(got["road"] > .035, 2, np.where(got["track"] > .012, 1, 0))
+rail = np.zeros((N, N), int)
+shapes = []
+for i, j, u in got["rails"]:
+    u = np.asarray(u, float)
+    u = np.column_stack([gaussian_filter1d(u[:, k], 4, mode="nearest") for k in (0, 1)])
+    u = np.vstack([COORD[i], u[6:-6:6], COORD[j]])
+    trace(rail, u, 1)
+    shapes.append({"a": int(i), "b": int(j), "p": u.round(1).tolist()})
+json.dump(shapes, open(os.path.join(ROOT, "data/campaign_roads.json"), "w"), separators=(",", ":"))
+for q in COORD:
+    cells[idx(q)[1], idx(q)[0]] = "."
+    ways[idx(q)[1], idx(q)[0]] = 2
+mid = np.stack(np.meshgrid(*[LO + (np.arange(N) + .5) * CELL] * 2), -1).reshape(-1, 2)
+fronts = []
+for f in FRONTS:  # the squares to the west of the line
+    p = place(f)
+    m = Image.new("L", (N * 4, N * 4), 0)
+    ImageDraw.Draw(m).polygon([(-9e3, -9e3)] + [(p[0][0], -9e3)] + [tuple((q - LO) / CELL * 4) for q in p] + [(p[-1][0], 9e3), (-9e3, 9e3)], fill=255)
+    fronts.append("".join("0" if v > 127 else "1" for v in np.asarray(m.resize((N, N), Image.BOX)).ravel()))
+row = lambda g: "".join(str(v) for v in np.asarray(g).ravel())
+json.dump({"n": N, "km": round(KM, 4), "cities": COORD.round(1).tolist(), "cells": row(cells), "ways": row(ways), "rail": row(rail), "wood": row((wood * 9.99).astype(int)),
+           "field": row((crop * 9.99).astype(int)), "fronts": fronts, "lines": [place(f).round(1).tolist() for f in FRONTS]}, open(os.path.join(ROOT, "data/campaign_ground.json"), "w"))
+print({c: int((cells == c).sum()) for c in ".wmhsr"}, "road", int((ways == 2).sum()), "track", int((ways == 1).sum()), "railways", len(shapes), "km/unit", round(KM, 3))
+for s in range(2): print([NAMES[n] for n in range(64) if fronts[s][idx(COORD[n])[1] * N + idx(COORD[n])[0]] == "0"])
+if "--read" in sys.argv: sys.exit()
 
-# Grid.
-f = font("cour.ttf", W_(9))
+# ---------------------------------------------------------------- printing
+K = PX / (HI - LO)
+P = lambda q: [((x - LO) * K, (y - LO) * K) for x, y in q]
+W_ = lambda w: max(1, int(round(w * K)))
+base = np.asarray(Image.fromarray(img).resize((PX, PX), Image.LANCZOS), np.float32) / 255
+grey = base.mean(-1, keepdims=True)
+base = grey + (base - grey) * .74  # sun and damp have been at the inks
+# The woods: a green plate of the printer's, in the same dots as the sea, under all the lines.
+wet = np.asarray(Image.fromarray((got["wet"] * 255).astype(np.uint8)).resize((PX, PX), Image.BILINEAR), np.float32) / 255
+dense = gaussian_filter(forest.astype(np.float32), 3.2) * (1 - wet)
+y, x = np.mgrid[0:PX, 0:PX].astype(np.float32)
+dots = .5 + .25 * (np.cos((x + y) * 1.02) + np.cos((x - y) * 1.02))
+del x, y
+tone = np.clip((dense - .30) / .28, 0, 1)
+rim = np.clip(1 - np.abs(dense - .42) / .07, 0, 1) * .16
+g = (tone * (.38 + .44 * dots) + rim)[..., None]
+base *= 1 - g * (1 - np.array([.44, .70, .36], np.float32))
+del dots, dense, tone, rim, g, wet
+sheet = Image.fromarray((base.clip(0, 1) * 255).astype(np.uint8)).convert("RGBA")
+ink = Image.new("RGBA", (PX, PX), (0, 0, 0, 0))
+g = ImageDraw.Draw(ink)
+f = font("cour.ttf", W_(8))  # the staff's grid
 for i in range(1, 11):
-    at = LO + i * (HI - LO) / 11
-    g.line(P([(at, LO + 12), (at, HI - 12)]), fill=(60, 60, 62, 62), width=W_(.5))
-    g.line(P([(LO + 12, at), (HI - 12, at)]), fill=(60, 60, 62, 62), width=W_(.5))
+    q = LO + i * (HI - LO) / 11
+    g.line(P([(q, LO + 12), (q, HI - 12)]), fill=(50, 44, 60, 70), width=W_(.4))
+    g.line(P([(LO + 12, q), (HI - 12, q)]), fill=(50, 44, 60, 70), width=W_(.4))
+g.rectangle(P([(LO, LO)]) + P([(HI, LO + 11)]), fill=(232, 220, 190, 255))
+g.rectangle(P([(LO, HI - 11)]) + P([(HI, HI)]), fill=(232, 220, 190, 255))
+g.rectangle(P([(LO, LO)]) + P([(LO + 11, HI)]), fill=(232, 220, 190, 255))
+g.rectangle(P([(HI - 11, LO)]) + P([(HI, HI)]), fill=(232, 220, 190, 255))
 for i in range(11):
-    at = LO + (i + .5) * (HI - LO) / 11
-    g.text(P([(at, LO + 17)])[0], "ABCDEFGHIJK"[i], font=f, fill=(56, 48, 40, 210), anchor="mm")
-    g.text(P([(LO + 17, at)])[0], str(i + 1), font=f, fill=(56, 48, 40, 210), anchor="mm")
-for o, w in ((10, 1.6), (6.5, .6)):
-    g.rectangle(P([(LO + o, LO + o)]) + P([(HI - o, HI - o)]), outline=(56, 46, 36, 255), width=W_(w))
-
-def spaced(text, x, y, size, col, turn=0, name="timesi.ttf", gap=1.7):
-    fo = font(name, W_(size))
-    for i, ch in enumerate(text):
-        an = math.radians(turn)
-        X, Y = P([(x + i * size * gap * math.cos(an), y + i * size * gap * math.sin(an))])[0]
-        g.text((X, Y), ch, font=fo, fill=col, anchor="mm")
-spaced("BALTIC SEA", 24, 60, 15, (44, 74, 94, 255), 0)
-spaced("BLACK SEA", 640, 1158, 15, (44, 74, 94, 255))
-spaced("PRIPET MARSHES", 392, 566, 9, (64, 78, 52, 235), 5, gap=1.35)
-spaced("CARPATHIANS", 150, 985, 11, (112, 72, 44, 235), 22, gap=1.5)
-
-# Cities: a ring and a printed name with the paper left bare around it.
-fo = font("georgiab.ttf", W_(14.5))
+    q = LO + (i + .5) * (HI - LO) / 11
+    g.text(P([(q, LO + 5.6)])[0], "ABCDEFGHIJK"[i], font=f, fill=(40, 32, 60, 255), anchor="mm")
+    g.text(P([(LO + 5.6, q)])[0], str(i + 1), font=f, fill=(40, 32, 60, 255), anchor="mm")
+g.rectangle(P([(LO + 11, LO + 11)]) + P([(HI - 11, HI - 11)]), outline=(38, 30, 62, 255), width=W_(1.6))
+fo = font("georgiab.ttf", W_(12.5))  # the staff has overprinted the cities it cares about
 for n, (x, y) in enumerate(COORD):
     X, Y = P([(x, y)])[0]
-    for r, c in ((6.4, (40, 30, 24, 255)), (4.6, (236, 220, 180, 255)), (2.4, (40, 30, 24, 255))):
-        g.ellipse([X - r * u, Y - r * u, X + r * u, Y + r * u], fill=c)
-    g.text((X, Y + 27 * u), NAMES[n], font=fo, fill=(30, 23, 18, 255), anchor="mm", stroke_width=W_(2.4), stroke_fill=(222, 206, 168, 235))
-
-im = np.asarray(ink).astype(float) / 255
-base = paper(PX, PX, (218, 202, 163), 6, [(False, 1 / 3), (False, 2 / 3), (True, .5)], 1.0)[:PX, :PX]
-al = im[..., 3:4] * .93
-out = base * (1 - al) + base * im[..., :3] * al * .42 + im[..., :3] * al * .58
-Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8)).save(os.path.join(ROOT, "assets/ui/menu/map_campaign.jpg"), quality=90)
-print("printed", PX, len(shapes), "roads")
+    for r, c in ((6.0, (34, 26, 44, 255)), (4.4, (240, 228, 196, 255)), (2.4, (34, 26, 44, 255))): g.ellipse([X - r * K, Y - r * K, X + r * K, Y + r * K], fill=c)
+    g.text((X, Y + 17 * K), NAMES[n], font=fo, fill=(26, 20, 34, 255), anchor="mm", stroke_width=W_(2.0), stroke_fill=(238, 226, 196, 238))
+sheet.alpha_composite(ink)
+base = np.asarray(sheet.convert("RGB"), np.float32) / 255
+old = paper(PX, PX, (200, 200, 200), 6, [(False, 1 / 3), (False, 2 / 3), (True, .5)], 1.0)[:PX, :PX].astype(np.float32) / (200 / 255)
+base = base * old * np.array([.875, .90, .845], np.float32)
+Image.fromarray((base.clip(0, 1) * 255).astype(np.uint8)).save(os.path.join(ROOT, "assets/ui/menu/map_campaign.jpg"), quality=86)
+print("printed", PX)

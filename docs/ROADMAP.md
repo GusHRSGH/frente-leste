@@ -12,4 +12,4 @@ A full infantry inventory would let soldiers recover weapons from fallen enemies
 
 ## Under study
 
-A turn-based campaign could connect individual real-time battles. Players would move forces on a strategic map, then command or observe each engagement. A [playtest](EASTERN_FRONT.md) with two operations is available. Its balance is still open.
+The grand campaign connects the real-time battles: forces move on a real map of the time, hour by hour, and any battle can be led or watched. A [playtest](EASTERN_FRONT.md) with two operations is available. Its balance is still open.

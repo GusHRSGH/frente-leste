@@ -107,11 +107,19 @@ func deploy(roster: Dictionary) -> void:
 	cp[e] = cp[p] * share
 	_field(p, roster)
 	_field(e, _sent(e, random_roster(catalog(e), int(spent * share), not battle.no_tanks)))
+	_reserves()
 
 
 ## The men a grand campaign sent to this battle, if one did.
 func _sent(team: int, otherwise: Dictionary) -> Dictionary:
 	return battle.get_tree().get_meta("front_battle", {}).get("roster", {}).get(team, otherwise)
+
+
+## The reserve a grand campaign's formation has behind it, against the usual.
+func _reserves() -> void:
+	var share: Array = battle.get_tree().get_meta("front_battle", {}).get("reserve", [1.0, 1.0])
+	for t in 2:
+		cp[t] *= float(share[t])
 
 
 ## Where a side's army stands at the start, and which way it looks.

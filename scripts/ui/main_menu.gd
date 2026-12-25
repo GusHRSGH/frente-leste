@@ -927,7 +927,7 @@ func _page_wiki() -> void:
 
 func _page_credits() -> void:
 	_modal_body.add_child(UiKit.label("CREDITS", 20, UiKit.C_TEXT))
-	_modal_body.add_child(UiKit.label("OSTFRONT\nCreator and project lead: Gustavo Henrique Rodrigues Santana\nEngine: Godot 4.3\nSoldiers and props: 3D AI and our own Blender scripts\nFlora: Poly Haven, CC0\nField audio: YleArkisto, Lubini, juskiddink, nicStage and others\nCC BY 4.0 and CC0 | github.com/GusHRSGH/frente-leste/blob/master/docs/FIELD_AUDIO.md", 13, UiKit.C_DIM, true))
+	_modal_body.add_child(UiKit.label("OSTFRONT\nCreator and project lead: Gustavo Henrique Rodrigues Santana\nEngine: Godot 4.3\nSoldiers and props: 3D AI and our own Blender scripts\nFlora: Poly Haven, CC0\nCampaign map: War Office GSGS 4464 (1944), scans IGiPZ PAN / RCIN, public domain\nForests: HILDA+, Winkler et al. 2020, doi.org/10.1594/PANGAEA.921846, CC BY 4.0, adapted\nField audio: YleArkisto, Lubini, juskiddink, nicStage and others\nCC BY 4.0 and CC0 | github.com/GusHRSGH/frente-leste/blob/master/docs/FIELD_AUDIO.md", 13, UiKit.C_DIM, true))
 	var back := UiKit.button("BACK", 14, 120.0)
 	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.pressed.connect(func(): _open_page("home"))
@@ -970,6 +970,8 @@ func _launch_lab() -> void:
 func _page_patch_notes() -> void:
 	_modal_body.add_child(UiKit.label("PATCH NOTES %s (25 DEC)" % VERSION, 20, UiKit.C_ACCENT))
 	var notes := "\n".join([
+		"- The grand campaign on a real map of 1944, in real time with a pause: trains, roads and forests decide the march, and the battle is fought in country like that of the place.",
+		"- The leaves open over your men, so nobody is lost under the trees.",
 		"- The command post rebuilt: men who lean over the map and follow the front with a finger, a storm lantern, a field set, a camera that travels from paper to paper.",
 		"- Smoke, fire, dust and blood with real volume. Tanks blow up properly: sometimes the turret flies.",
 		"- Darker battlefields: heavy skies, a weak low sun, washed-out colour.",

@@ -40,6 +40,10 @@ A tabela completa fica em `KINDS`, no `scripts/world/props/prop_field.gd` (taman
 
 `organic_trees.gd`: carvalho, bétula, choupo, salgueiro, pinheiro, abeto, macieira, arbusto e árvore morta. O `village.gd` escolhe pelo lugar: pomar em fileira, choupo na beira da estrada, salgueiro no rio, mata misturada, árvore quebrada onde caiu artilharia. Capim e trigo (`grass_field.gd`) existem só em volta da câmera.
 
+## Terreno do lugar (campanha)
+
+`WorldPipeline.country` = {`woods`, `fields` (0 a 1), `town` (0 aldeias menores, 1 cidade pequena, 2 cidade grande), `marsh`}. Vazio = o mapa de sempre. Mata até 46% do mapa, árvores um pouco mais espaçadas quando há muita; cidade grande ganha ruas laterais e lotes estreitos (`plan_quarters` em `settlement_gen.gd`), 140 a 170 casas. Clareira de mata fechada é campina, sem trigo nem terra arada. Conferir: `COUNTRY=woods:0.9` no `tools/map_audit.gd`.
+
 ## Tanques
 
 - Modelos por peças: casco, torre, canhão, escotilha, rodas, motriz, tensora e elos separados, cada um com o seu pivô.

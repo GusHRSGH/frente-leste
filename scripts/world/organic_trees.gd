@@ -23,8 +23,22 @@ uniform float sss_strength = 0.28;
 instance uniform vec3 own_tint : source_color = vec3(0.45, 0.42, 0.18);  // for a tree that stands alone
 varying vec3 v_tint;
 varying float v_ao;
+uniform vec4 men[16];  // who must be seen through the leaves: place, and how far they have opened for him
+uniform int men_n = 0;
+varying float v_open;
 
 void vertex() {
+	v_open = 0.0;
+	if (men_n > 0 && PROJECTION_MATRIX[3][3] < 0.5) {  // the shadows stay whole
+		vec3 leaf = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		for (int i = 0; i < men_n; i++) {
+			vec3 to_man = men[i].xyz - CAMERA_POSITION_WORLD;
+			float t = dot(leaf - CAMERA_POSITION_WORLD, to_man) / dot(to_man, to_man);
+			if (t < 1.0) {
+				v_open = max(v_open, men[i].w * smoothstep(4.2, 1.8, distance(leaf, CAMERA_POSITION_WORLD + to_man * t)));
+			}
+		}
+	}
 	// Per-instance canopy tint comes from MultiMesh COLOR; vertex color holds baked canopy AO (0.45..1.1)
 	v_tint = INSTANCE_CUSTOM.rgb;
 	if (length(v_tint) < 0.05) {
@@ -42,6 +56,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (v_open * 0.86 > fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))))) {
+		discard;
+	}
 	vec4 tex = texture(leaf_tex, UV, -1.6);  // sharper than usual: blurred leaves close up into solid plates
 	ALPHA = tex.a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_scissor;
@@ -222,7 +239,40 @@ static func _make_leaf_material(tex: Texture2D) -> ShaderMaterial:
 	mat.set_shader_parameter("wind_strength", FoliageConfig.WIND_STRENGTH)
 	mat.set_shader_parameter("wind_speed", FoliageConfig.WIND_SPEED)
 	mat.set_shader_parameter("sss_strength", FoliageConfig.SSS_STRENGTH)
+	_leaves = _leaves.filter(func(w): return w.get_ref() != null)
+	_leaves.append(weakref(mat))
 	return mat
+
+
+static var _leaves: Array = []  # every leaf material in use
+static var _opened := {}  # soldier -> how far the leaves have opened for him
+
+## The leaves between the camera and these men thin out, so that nobody is lost under the trees.
+static func show_through(who: Array, dt: float) -> void:
+	for s in who:
+		if not _opened.has(s) and _opened.size() < 16:
+			_opened[s] = 0.0
+	var list: Array = []
+	for s in _opened.keys():
+		if not is_instance_valid(s):
+			_opened.erase(s)
+			continue
+		_opened[s] = move_toward(_opened[s], 1.0 if s in who else 0.0, dt * 3.0)
+		if _opened[s] <= 0.0:
+			_opened.erase(s)
+			continue
+		var p: Vector3 = s.global_position
+		list.append(Vector4(p.x, p.y + 0.5, p.z, _opened[s]))
+	var n := list.size()
+	list.resize(16)
+	for i in range(n, 16):
+		list[i] = Vector4.ZERO
+	for w in _leaves:
+		var mat = w.get_ref()
+		if mat != null:
+			if n > 0:
+				mat.set_shader_parameter("men", list)
+			mat.set_shader_parameter("men_n", n)
 
 
 static func _ensure_assets() -> void:

@@ -8,96 +8,109 @@ func ok(what: String, good: bool) -> void:
 		bad += 1
 	print("PASS  " if good else "FAIL  ", what)
 
-func sound(m) -> bool:
-	for u in m.units:
-		if u.men <= 0:
-			continue
-		if Model.sea(Model.cell(u.p)) or m.land[Model.cell(u.p)] != u.team:
-			return false
-		for v in m.units:
-			if v.men > 0 and v.team != u.team and v.p.distance_to(u.p) < Model.CONTACT - 9.0:
-				return false
-	return true
-
 func _init() -> void:
 	var m = Model.new()
-	m.new_game(0, 0)
-	ok("every formation starts on its own ground", sound(m))
-	ok("both sides are supplied", m.units.all(func(u): return m.supplied(u, m.network(u.team))))
-	# A march is only laid out by plan(), and go() does exactly that
-	var i: int = m.at(m.points[9])
-	var before := var_to_str(m.snapshot())
-	var way: Dictionary = m.plan(i, m.units[i].p + Vector2(40.0, 30.0))
-	ok("a plan changes nothing", var_to_str(m.snapshot()) == before)
-	ok("a plan moves the block", not way.stay)
-	m.go(way)
-	ok("the march ends where the plan said", m.units[i].p == way.end)
-	ok("the front ends up as the plan showed it", m.land == way.land)
-	ok("marching uses up the turn", m.units[i].mp < 1.0 and m.log.is_empty())
-	# Nobody fights before he is in contact
-	var a: int = m.at(m.points[25])
-	var d: int = m.at(m.points[26])
-	ok("no attack from afar", not m.can_attack(a, d))
-	m.units[a].p = m.units[d].p + Vector2(-120.0, 0.0)
-	way = m.plan(a, m.units[d].p + Vector2(60.0, 0.0))
-	ok("a march through the enemy stops at him", way.contact == d and way.end.distance_to(m.units[d].p) >= Model.CONTACT - 1.0)
-	ok("and there it is in contact", m.go(way) == d and m.can_attack(a, d))
-	var men: Array = [m.units[a].men, m.units[d].men]
-	m.engage(a, d, 0, [5, 9], [1, 2])
-	ok("casualties are taken off", m.units[a].men == men[0] - 5 and m.units[d].men == men[1] - 9)
-	ok("the beaten side falls back", m.units[d].p.distance_to(m.units[a].p) > Model.CONTACT)
-	# Encirclement: a formation whose road home is closed runs dry
-	m.new_game(0, 0)
-	d = m.at(m.points[26])
-	for c in Model.N * Model.N:
-		var far: float = Model.mid(c).distance_to(m.units[d].p)
-		if far > 60.0 and far < 110.0:
-			m.land[c] = 0
-	m.settle(m.land)
-	m._nets = [null, null]
-	ok("a ring round it cuts it off", not m.supplied(m.units[d], m.network(1)))
-	ok("but it keeps the ground it stands on", m.land[Model.cell(m.units[d].p)] == 1)
-	ok("and it is weaker", m.factors(d, {"p": m.units[d].p + Vector2(-50, 0), "attacks": true}).any(func(e): return e[0] == "Cut off"))
-	# Losses of a battle in 3D
-	ok("a won battle costs less than a lost one", Model.toll(0.3, true, false, 1) < Model.toll(0.3, false, true, 1))
-	ok("two sectors cost as much as one", is_equal_approx(Model.toll(0.5, false, true, 2) * 2.0, Model.toll(0.5, false, true, 1)))
-	# Halves and saves
-	m.new_game(1, 1)
+	for s in 2:
+		m.new_game(s, s, 1)
+		ok("%s: everybody starts on his own land" % Model.TITLES[s], m.units.all(func(u): return not Model.sea(Model.cell(u.p)) and m.land[Model.cell(u.p)] == u.team))
+		ok("  supplied, near a depot and not in contact", m.units.all(func(u): return m.supplied(u, m.network(u.team)) and not m.depot_of(u).is_empty()) and m.fights.is_empty())
+		ok("  every city can be reached", range(64).all(func(n): return not m.route(0, m.points[n]).is_empty()))
+	# The country: what the printed map says is what the rules know
+	m.new_game(0, 0, 1)
+	var at := func(city: String) -> Vector2: return m.points[Model.NAMES.find(city)]
+	ok("Minsk was Soviet in 1941, Warsaw was not", m.held(Model.NAMES.find("Minsk")) == 1 and m.held(Model.NAMES.find("Warsaw")) == 0)
+	ok("a great city makes a battle in a city", m.country(at.call("Kyiv")).town == 2)
+	ok("more woods round Bryansk than round Kharkiv", m.country(at.call("Bryansk") + Vector2(-25, 0)).woods > m.country(at.call("Kharkiv") + Vector2(40, 40)).woods)
+	var kyiv: Dictionary = m.country(at.call("Kyiv"))
+	ok("the 3D map is told everything it needs", ["woods", "fields", "town", "marsh"].all(func(k): return kyiv.has(k)))
+	# Marching
+	var i: int = m.units.find(m.units.filter(func(u): return u.team == 0 and not u.arm)[0])
+	var from: Vector2 = m.units[i].p
+	m.units[i].pose = 1
+	m.order([i], from + Vector2(-60, 0))
+	ok("an order lays out a way and nobody has moved yet", not m.units[i].route.is_empty() and m.units[i].p == from)
+	var due: float = m.eta(i, m.units[i].route)
+	var how: Dictionary = m.means(i, m.units[i].route)
+	ok("the way is told in kilometres", how.rail + how.road + how.land > 40.0)
+	var took := 0
+	while not m.units[i].route.is_empty() and took < 200:
+		m.step()
+		took += 1
+	ok("he arrives about when he said (%.0f h, %d h)" % [due, took], took < 200 and absf(took - due) <= maxf(4.0, due * 0.35))
+	# A battle, and what a battle in 3D does to it
+	m.new_game(0, 0, 3)
+	m.auto = [true, true]
+	while m.fights.is_empty() and m.hour < 200:
+		m.step()
+	ok("sooner or later they fight", not m.fights.is_empty())
+	if not m.fights.is_empty():
+		var f = m.fights[0]
+		var a: int = f.a[0]
+		var men: Array = [m.units[a].men, m.units[f.d].men]
+		ok("a battle can be led", m.can_lead(f) and not m.platoon(a).is_empty())
+		m.led(f, a, m.units[a].team, [0.4, 0.4], [[], []])
+		ok("the dead are taken off both sides", m.units[a].men < men[0] and m.units[f.d].men < men[1])
+		ok("and it is not led twice in an hour", f not in m.fights or not m.can_lead(f))
+	ok("a won battle costs less than a lost one", Model.toll(0.3, true, false) < Model.toll(0.3, false, true))
+	# Halves
+	m.new_game(1, 1, 1)
 	i = m.units.find(m.units.filter(func(u): return u.team == 1)[0])
-	men = [m.units[i].men, m.units.size()]
+	var whole: int = m.units[i].men
 	var half: int = m.split(i)
-	ok("a formation splits", half >= 0 and m.units[i].men + m.units[half].men == men[0])
-	m.units[half].ap = 1
-	m.merge(half, i)
-	ok("and comes together again", m.units[i].men == men[0])
+	ok("a formation splits", half >= 0 and m.units[i].men + m.units[half].men == whole)
+	if half >= 0:
+		m.merge(half, i)
+		ok("and comes together again", m.units[i].men == whole)
+	# Saves: the campaign goes on exactly as it would have
+	m.auto = [true, true]
+	for _h in 60:
+		m.step()
 	var file := ConfigFile.new()
 	file.set_value("atlas", "state", m.snapshot())
 	var again := ConfigFile.new()
 	again.parse(file.encode_to_text())
 	var r = Model.new()
-	ok("a save comes back the same", r.restore(again.get_value("atlas", "state")) and r.land == m.land and r.units[0].p == m.units[0].p)
-	# A save from the days of marching from city to city
-	var old: Dictionary = m.snapshot().duplicate(true)
-	old.version = 2
-	old.erase("land")
-	old["owner"] = range(64).map(func(n): return 0 if n % 8 < 4 else 1)
-	for u in old.units:
-		u["n"] = m.city(u.p)
-		u.erase("p")
-		u.erase("mp")
-	ok("an older save is carried over", r.restore(old) and r.units[0].p == r.points[m.city(m.units[0].p)] and r.held(0) == 0 and r.held(7) == 1)
-	# Twelve turns with nobody at the player's side
+	ok("a save comes back", r.restore(again.get_value("atlas", "state")) and r.land == m.land and r.hour == m.hour)
+	r.auto = [true, true]
+	for _h in 24:
+		m.step()
+		r.step()
+	# (the ways are looked up afresh after loading, so an order given that hour may go round the other side of a wood)
+	var men_of := func(x) -> int: return x.units.reduce(func(sum, u): return sum + u.men, 0)
+	ok("and the war goes on much the same", r.hour == m.hour and absf(men_of.call(r) - men_of.call(m)) < men_of.call(m) * 0.05)
+	# Saves from the days of turns, with and without free marching
+	for version in [3, 2]:
+		m.new_game(0, 0, 1)
+		var old: Dictionary = {"version": version, "scenario": 0, "side": 0, "turn": 4, "result": "", "units": [], "sites": m.sites.duplicate(true), "stock": m.stock.duplicate(true)}
+		if version == 3:
+			old["land"] = m.land.duplicate()
+		else:
+			old["owner"] = range(64).map(func(n): return m.held(n))
+		for u in m.units:
+			var v := {"team": u.team, "men": u.men, "tanks": u.tanks, "rank": 0, "id": u.id, "army": u.army, "fuel": 80.0, "ammo": 80.0, "food": 80.0, "morale": 80.0, "arm": u.arm, "cmd": u.cmd}
+			if version == 3:
+				v["p"] = u.p
+			else:
+				v["n"] = m.city(u.p)
+			old.units.append(v)
+		var fine: bool = r.restore(old)
+		if fine:
+			for _h in 30:
+				r.step()
+		ok("a save of version %d is carried over and runs" % version, fine and r.hour > 40)
+	# Nobody leaves the land, and an hour is short
 	for s in 2:
-		m.new_game(s, 1 - s)
+		m.new_game(s, s, 5)
+		m.auto = [true, true]
 		var longest := 0
-		var fine := true
-		for _t in 12:
+		var dry := true
+		for _h in 300:
 			var t0 := Time.get_ticks_msec()
-			m.enemy_turn()
+			m.step()
 			longest = maxi(longest, Time.get_ticks_msec() - t0)
-			fine = fine and sound(m)
+			dry = dry and m.units.all(func(u): return u.men <= 0 or not Model.sea(Model.cell(u.p)))
 			if m.result != "":
 				break
-		ok("%s, the enemy's turns: %d turns, the longest %d ms, %s" % [Model.TITLES[s], m.turn, longest, m.result], fine)
+		ok("%s for %d hours: nobody in the sea, the longest hour %d ms" % [Model.TITLES[s], m.hour, longest], dry and longest < 400)
 	print("ALL PASS" if bad == 0 else "%d FAILED" % bad)
 	quit(bad)

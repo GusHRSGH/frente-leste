@@ -13,6 +13,7 @@ const VERGE := 2.0        # ground between the edge of the road and the front fe
 const GREEN := 13.0       # depth of the green in front of the church
 
 var settlements: Array = []  # {name, tier, center, radius, axis, half, street, lanes, side}
+var town := -1               # -1 as usual, 0 smaller villages, 1 a town, 2 a city (see WorldPipeline.country)
 var plots: Array = []        # {kind, p, u, n, w, d, yard, gate, side, seed, tier, poly, share, fence, house}
 
 var _f: WorldTerrainField
@@ -30,12 +31,13 @@ func plan(field: WorldTerrainField, hydro: HydrologyGen, rng: RandomNumberGenera
 	settlements.clear()
 	plots.clear()
 	var west_first := rng.randf() < 0.5
+	var big: float = [0.74, 1.0, 1.3][town] if town >= 0 else 1.0
 	# The market town commands the bridge; a village faces it across the river.
-	_found("Krasnoye", "town", 0, -1.0, 112.0, Vector2(46.0, 74.0), 0.26)
-	_found("Berezovka", "village", 0, 1.0, 80.0, Vector2(62.0, 120.0), 0.3)
+	_found("Krasnoye", "town", 0, -1.0, 112.0 * big, Vector2(46.0, 74.0), 0.26)
+	_found("Berezovka", "village", 0, 1.0, 80.0 * (big if town != 2 else 1.6), Vector2(62.0, 120.0), 0.3)
 	# A hamlet at each of the other crossings, one on either bank, so that neither side gets both.
-	_found("Zalesye", "hamlet", 1, -1.0 if west_first else 1.0, 54.0, Vector2(44.0, 80.0), 0.4)
-	_found("Podolye", "hamlet", 2, 1.0 if west_first else -1.0, 54.0, Vector2(44.0, 80.0), 0.4)
+	_found("Zalesye", "hamlet", 1, -1.0 if west_first else 1.0, 54.0 * (big if town != 2 else 1.6), Vector2(44.0, 80.0), 0.4)
+	_found("Podolye", "hamlet", 2, 1.0 if west_first else -1.0, 54.0 * (big if town != 2 else 1.6), Vector2(44.0, 80.0), 0.4)
 
 
 ## Tries many places for a street that leaves the crossing, and keeps the flattest and driest.
@@ -86,6 +88,37 @@ func _street(c: Vector2, ax: Vector2, half: float, bow: float) -> PackedVector2A
 		var t := float(i) / n - 1.0
 		out.append(c + ax * t * half + ax.orthogonal() * bow * (cos(t * PI * 0.5) + twist * sin(t * PI)))
 	return out
+
+
+## The quarters of a city: side streets off every main street, both ways, joined at their ends.
+func plan_quarters(rnet: RoadNetwork) -> void:
+	for s in settlements:
+		var line: PackedVector2Array = s["street"]
+		if not s.has("lanes"):
+			s["lanes"] = []
+		var L := _length(line)
+		for side: float in [-1.0, 1.0]:
+			var ends := PackedVector2Array()
+			var at := 22.0
+			while at < L - 8.0:
+				var g := _at(line, at)
+				var n: Vector2 = (g[1] as Vector2).orthogonal() * side
+				var lane := PackedVector2Array([g[0]])
+				var veer := _r.randf_range(-0.05, 0.05)
+				for k in range(1, 16):
+					var p: Vector2 = g[0] + n.rotated(veer * k / 15.0) * k * 7.0
+					if _hyd.is_water(p, 13.0) or maxf(absf(p.x), absf(p.y)) > _f.half_size - 60.0 or _f.slope_at(p.x, p.y) > 0.2 or (k > 2 and rnet.distance_to_road(p, RoadNetwork.Level.PATH) < 24.0):
+						break
+					lane.append(p)
+				if lane.size() > 5:
+					rnet.add_road(Array(lane), RoadNetwork.Level.STREET, "side_street")
+					s["lanes"].append(lane)
+					if lane.size() > 12:
+						ends.append(lane[12])
+				at += _r.randf_range(56.0, 64.0)
+			for k in range(ends.size() - 1):  # a street across, parallel to the first
+				if ends[k].distance_to(ends[k + 1]) < 80.0 and not _crosses_water(ends[k], ends[k + 1]):
+					rnet.add_road([ends[k], ends[k].lerp(ends[k + 1], 0.5) + _jit(1.0), ends[k + 1]], RoadNetwork.Level.STREET, "cross_street")
 
 
 ## Up to four farms standing alone, away from the villages and the roads, one in each quarter.
@@ -167,13 +200,13 @@ func _row(line: PackedVector2Array, side: float, s: Dictionary, road_w: float) -
 	var hand := -1.0 if _r.randf() < 0.5 else 1.0
 	var last := -1
 	while at < L - 9.0:
-		var w := _r.randf_range(13.5, 17.5)
+		var w := _r.randf_range(13.5, 17.5) if town != 2 else _r.randf_range(11.5, 14.5)
 		if at + w > L + 5.0:
 			break
 		var kind := "house"
 		if _r.randf() < 0.07:
 			kind = "burnt"
-		var i := _place(kind, line, at + w * 0.5, side, w, _r.randf_range(34.0, 47.0), road_w * 0.5, s, hand)
+		var i := _place(kind, line, at + w * 0.5, side, w, (_r.randf_range(34.0, 47.0) if town != 2 else _r.randf_range(23.0, 29.0)), road_w * 0.5, s, hand)
 		if i < 0:
 			at += 3.0
 			last = -1

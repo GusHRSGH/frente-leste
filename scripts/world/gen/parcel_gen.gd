@@ -6,6 +6,7 @@ extends RefCounted
 ## does in the country, and nothing lies across anything else.
 
 var parcels: Array = []   # {poly, rect, center, angle, kind, area}
+var wild := 0.0           # in a forest most clearings are meadows, not corn
 var hedges: Array = []    # [[a, b, kind], ...] rows between the fields: "bush", "poplar", "birch"
 
 var _r: RandomNumberGenerator
@@ -92,6 +93,8 @@ func _add(poly: PackedVector2Array, b: Rect2, field: WorldTerrainField, hydro: H
 	elif roll > 0.84:
 		kind = "fallow_mud"
 	elif roll > 0.66:
+		kind = "pasture"
+	if wild > 0.0 and (kind == "fallow_mud" and wild > 0.3 or kind in ["wheat", "fallow_mud"] and _r.randf() < wild):
 		kind = "pasture"
 	parcels.append({"poly": poly, "rect": _box(poly), "center": c, "area": area, "kind": kind,
 		"angle": _turn + (0.0 if b.size.x > b.size.y else PI * 0.5) + _swing(c)})

@@ -104,8 +104,9 @@ func setup(b) -> void:
 
 func catalog(team: int) -> Array:
 	var all: Array = battle.factions[battle.FACTION_IDS[team]].get("reinforcements", [])
-	if battle.get_tree().get_meta("front_battle", {}).get("year", 1941) >= 1944:  # the light tanks are long gone
-		return all.filter(func(e): return not e.has("tank") or e["tank"] in ["pz3", "pz4", "t34", "kv1"])
+	var kinds: Dictionary = battle.get_tree().get_meta("front_battle", {}).get("kinds", {})
+	if kinds.has(team):  # a grand campaign's formation has the tanks it has
+		return all.filter(func(e): return not e.has("tank") or e["tank"] in kinds[team])
 	return all
 
 

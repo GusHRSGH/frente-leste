@@ -152,6 +152,7 @@ func open(b, mode_id: String, roster: Dictionary) -> void:
 			_field(me, roster)
 			_field(foe, _army(foe, int(spent * share)))
 			cp[foe] = cp[me] * share
+	_reserves()
 
 
 ## Three places in a line from our side to theirs: the flags of the map nearest its middle.
@@ -161,6 +162,11 @@ func _spots(me: int) -> Array:
 		all.append(f[1])
 	all.sort_custom(func(a, b): return absf(a.y) < absf(b.y))
 	var line3: Array = all.slice(0, 3)
+	var land: Dictionary = battle.map_def.get("country", {})
+	if int(land.get("town", 0)) == 2:
+		line3 = _thick_of_it(true)
+	elif float(land.get("woods", 0.0)) > 0.45 and int(land.get("town", 0)) <= 0:
+		line3 = _thick_of_it(false)
 	if line3.size() < 3:
 		var w: float = battle.SPAWN_X * 0.45
 		line3 = [Vector2(-w, 0.0), Vector2.ZERO, Vector2(w, 0.0)]
@@ -168,6 +174,38 @@ func _spots(me: int) -> Array:
 	if me == 1:
 		line3.reverse()
 	return line3.map(func(p): return _ground(Vector3(p.x, 0.0, p.y)))
+
+
+## In a forest nobody fights for a village, and in a city nobody fights for a meadow: three places in a
+## line where the trees, or the houses, stand thickest.
+func _thick_of_it(houses: bool) -> Array:
+	var woods: Array = battle.map_def.get("woods", [])
+	var plots: Array = battle.map_def.get("plots", [])
+	var hyd = battle.map_def.get("hydrology", null)
+	var best := Vector2.INF
+	var most := -INF
+	for cx in range(-180, 181, 30):
+		for cz in range(-420, 421, 30):
+			var score := -absf(cx) * 0.02 - absf(cz) * 0.01
+			for i in range(-9, 10):
+				for k in range(-3, 4):
+					var p := Vector2(cx + i * 25.0, cz + k * 25.0)
+					if hyd != null and hyd.is_water(p, 2.0):
+						score -= 2.0
+					elif not houses and woods.any(func(w): return w.has_point(p)):
+						score += 1.0
+			for q in plots:
+				var d: Vector2 = ((q["p"] as Vector2) - Vector2(cx, cz)).abs()
+				if houses:
+					if d.x < 170.0 and d.y < 75.0:
+						score += 2.0
+				elif d.x < 240.0 and d.y < 90.0:
+					score -= 3.0
+			if score > most:
+				most = score
+				best = Vector2(cx, cz)
+	var step := Vector2(105.0 if houses else 130.0, 0.0)
+	return [best - step, best, best + step]
 
 
 ## The nearest place there a man can stand.

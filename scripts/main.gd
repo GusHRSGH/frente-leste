@@ -267,6 +267,7 @@ func _ready() -> void:
 	_setup_environment()
 	if map_seed < 0 and map_id in MapDefs.GENERATED:
 		map_seed = randi() % 1000000
+	WorldPipeline.country = get_tree().get_meta("front_battle", {}).get("country", _country_arg())
 	map_def = MapDefs.get_map(map_id, map_seed)
 	if map_def.has("seed"):
 		map_seed = int(map_def["seed"])
@@ -637,6 +638,7 @@ func _place_squad(team: int, sq: int, slots: Array, at: Vector3, look := Vector3
 		soldiers.append(s)
 		if team != player_team and difficulty != 1:
 			_harden(s)
+		_from_campaign(s)
 
 
 ## A new squad in the middle of the battle (capture mode reinforcements). Returns its number.
@@ -839,6 +841,7 @@ func spawn_tank(team: int, kind: String, z: float):
 	tanks.append(t)
 	if team != player_team and difficulty != 1:
 		_harden(t)
+	_from_campaign(t)
 	return t
 
 
@@ -908,6 +911,17 @@ func _open_bridges(vg) -> void:
 				var p: Vector3 = vg.cell_to_world(c)
 				if vg.in_bounds(c) and terrain.on_deck(p.x, p.z) and not grid.hard_for_tanks(c):
 					vg.astar.set_point_solid(c, false)
+
+
+## --country=woods:0.8,town:2 fights in country like that of a place on the campaign's map.
+func _country_arg() -> Dictionary:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--country="):
+			var out := {}
+			for q in a.trim_prefix("--country=").split(","):
+				out[q.get_slice(":", 0)] = float(q.get_slice(":", 1))
+			return out
+	return {}
 
 
 ## Map edge, woods and steep slopes, for one cell of the tanks' grid.
@@ -1754,7 +1768,11 @@ func _on_game_over() -> void:
 			armour[tank.team] += 1
 			if tank.state == "knocked_out":
 				lost[tank.team] += 1
-		handoff["outcome"] = [winner, dead, lost, men, armour]
+		var wrecks := [[], []]  # by the names the campaign has for them
+		for tank in tanks:
+			if tank.state == "knocked_out":
+				wrecks[tank.team].append(str(tank.kind).get_slice("_", 0).replace("t60", "t40").replace("kv1e", "kv1"))
+		handoff["outcome"] = [winner, dead, lost, men, armour, wrecks]
 	if headless_test:
 		return
 	if background:
@@ -1833,6 +1851,17 @@ func _harden(u) -> void:
 	u.experience = clampf(u.experience + dx, 0.05, 0.95)
 	u.base_morale = 55.0 + u.experience * 35.0
 	u.morale = u.base_morale
+
+
+## A man or tank of a grand campaign's formation brings along what it has been through.
+func _from_campaign(u) -> void:
+	var b: Dictionary = get_tree().get_meta("front_battle", {})
+	if not b.has("xp"):
+		return
+	u.experience = clampf(float(b.xp[u.team]) + randf_range(-0.14, 0.14), 0.08, 0.95)
+	if not u.has_method("is_tank"):
+		u.base_morale = (55.0 + u.experience * 35.0) * lerpf(0.72, 1.04, float(b.nerve[u.team]))
+		u.morale = u.base_morale
 
 
 func _apply_settings() -> void:
@@ -1992,7 +2021,32 @@ func _test_support_tick() -> void:
 			print("[support] barrage refused: %s" % why2)
 
 
+var _under_leaves: Array = []
+var _leaf_look := 0.0
+
+## Who the leaves open for: the chosen men first, then ours, then the enemies we see; one for every few metres.
+func _look_through_leaves(dt: float) -> void:
+	if camera_rig == null or world_root == null:
+		return
+	_leaf_look -= dt
+	if _leaf_look <= 0.0:
+		_leaf_look = 0.25
+		_under_leaves = []
+		var at: Vector3 = camera_rig.position
+		var near: Array = soldiers.filter(func(s): return is_instance_valid(s) and s.is_alive() and (s.team == player_team or s.seen) and s.global_position.distance_squared_to(at) < 4900.0)
+		var rank := func(s) -> float: return s.global_position.distance_to(at) + (0.0 if s in selected else (100.0 if s.team == player_team else 200.0))
+		near.sort_custom(func(a, b): return rank.call(a) < rank.call(b))
+		for s in near:
+			if _under_leaves.size() >= 14:
+				break
+			if not _under_leaves.any(func(o): return o.global_position.distance_squared_to(s.global_position) < 5.0):
+				_under_leaves.append(s)
+	OrganicTrees.show_through(_under_leaves.filter(func(s): return is_instance_valid(s)), dt)
+
+
 func _process(_delta: float) -> void:
+	if not headless_test:
+		_look_through_leaves(_delta)
 	_poll_radial_hold()
 	_test_support_tick()
 	if test_drive != "":

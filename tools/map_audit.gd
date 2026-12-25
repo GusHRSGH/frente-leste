@@ -9,6 +9,8 @@ func _initialize() -> void:
 	var from := int(OS.get_environment("FROM")) if OS.has_environment("FROM") else 1
 	var count := int(OS.get_environment("COUNT")) if OS.has_environment("COUNT") else 10
 	var out := OS.get_environment("OUT")
+	if OS.has_environment("COUNTRY"):  # e.g. {"woods":0.8,"town":0}
+		WorldPipeline.country = str_to_var(OS.get_environment("COUNTRY"))
 	var bad := 0
 	var sum := 0.0
 	for s in range(from, from + count):

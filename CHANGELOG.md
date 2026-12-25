@@ -2,6 +2,18 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## The grand campaign on a real map, in real time (25 Dec 2026)
+
+- **A real map of 1944** lies on the table: War Office sheets with every railway, road, river and border, and the forests drawn over them in green. The rules read the same map.
+- **Real time with a pause**: both sides move at once, hour by hour, for sixty days. Three speeds, and you choose what stops the clock.
+- **Orders**: groups, ways drawn by hand, several legs, four stances. The sheet tells how many kilometres go by rail, by road and across country, and when the formation arrives.
+- **The country counts**: roads are fast, woods and marsh slow, trains carry formations far from the enemy, forests hide them, and tanks are worth less among trees and in streets.
+- **Battles go on for hours or days** and can be led in 3D. The armies are what the formations really have, and the result goes back into the fight.
+- **The battlefield is made for the place**: a forest is a forest, with the flags in the thick of it; a great city has streets and three times the houses.
+- Leaves thin out between the camera and the men, in every battle.
+- Depots, supply trains, divisions raised in the cities, historical events, and an enemy who plans and counter-attacks.
+- Older campaign saves are carried over.
+
 ## Volumetric smoke, fire and blood; tanks die properly (25 Dec 2026)
 
 - **Smoke, dust, fire and blood mist are real volumes**, lit by the sun of the hour, cut from our own 3D noise. Shell bursts throw dark earth up in a fan with dust rolling out over the ground; clods fall and lie there. Low quality uses fewer steps and no self-shadow.
