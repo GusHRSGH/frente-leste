@@ -78,6 +78,8 @@ func _process(_d: float) -> bool:
 				var b: Basis = e[0].global_transform.basis.orthonormalized()
 				e[0].fall("torso", b.z if e[1] != "die_front" else -b.z, 0.0, true, -b.z * 2.5 if e[1] == "die_run" else Vector3.ZERO)
 			continue
+		if e[1].begins_with("tie_"):
+			e[0].set_band(e[1].substr(4), smoothstep(0.12, 0.50, e[2]))
 		e[0].animate(0.05, {"pose": "crouch" if e[1].contains("cover") else "stand", "gun": "carry", "moving": false, "act": e[1], "act_t": e[2], "reload_t": e[2], "edge": 0.5})
 	if _n == (170 if _men[0][1].begins_with("die") else 25):
 		root.get_texture().get_image().save_png(_out)

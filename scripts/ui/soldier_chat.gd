@@ -1,28 +1,95 @@
 class_name SoldierChat
 extends CanvasLayer
-## Small talk. When the player's men stand idle and it is quiet, two who are close together chat in
+## Talk between the fights. When the player's men stand idle and it is quiet, two who are close together chat in
 ## speech bubbles over their heads. Text only: what is shouted in a fight is recorded (VoiceCalloutSystem).
-## The first shot, an order or a zoom out ends it. Subjects, lines and when they fit:
-## tools/soldier_chats.txt (built into data/soldier_chats.json by tools/soldier_chats.py).
+## Three kinds: something that has just happened (a wound, a flag, a burning tank), a story one of them tells,
+## or small talk. The first shot, an order or a zoom out ends it; a story goes on later where it stopped.
+## Lines and when they fit: tools/soldier_chats.txt and tools/soldier_stories.txt (built into
+## data/soldier_chats.json by tools/soldier_chats.py). The bubble is frosted glass in the colours of his side.
 
 const MAX_CAM := 78.0  # above this the bubbles would hide more than they tell
 const NEAR := 9.0  # metres between the two men
 const QUIET := 12.0  # seconds without fire around them
-const WIDTH := 210.0
+const WIDTH := 236.0
 const SIZE := 14
 const HOMES := [
 	["Kassel", "Bamberg", "Emden", "Passau", "Görlitz", "Trier", "Celle", "Ulm", "Rostock", "Erfurt", "Siegen", "Bayreuth"],
 	["Tula", "Vologda", "Saratov", "Omsk", "Ryazan", "Kostroma", "Penza", "Perm", "Tambov", "Irkutsk", "Vyatka", "Murom"],
 ]
-const PAPER := Color(0.95, 0.93, 0.86)
-const INK := Color(0.13, 0.13, 0.12)
+const INK := Color(0.97, 0.96, 0.92)
+const TINT := [Color(0.27, 0.29, 0.31, 0.66), Color(0.46, 0.055, 0.05, 0.68)]
+const NAME := [Color(0.80, 0.85, 0.90), Color(1.0, 0.80, 0.42)]
+const EMBLEM := ["res://assets/ui/chat/iron_cross.png", "res://assets/ui/chat/hammer_sickle.png"]
+const EMBLEM_INK := [Color(0.93, 0.95, 0.97, 0.26), Color(1.0, 0.77, 0.33, 0.34)]
+const TAIL := 10.0
+const ROOM := 14.0  # for the shadow round the glass
+const AGAIN := ["Where was I? Right.", "So, as I was saying.", "Now, where did I stop? Yes.", "Anyway. My story."]
+const GLASS := """
+shader_type canvas_item;
+uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D emblem : repeat_disable, filter_linear_mipmap;
+uniform vec2 size;
+uniform vec4 box;  // where the glass lies in this rectangle: x, y, width, height
+uniform vec2 tip;  // the end of the tail
+uniform float tail_x;
+uniform vec4 tint;
+uniform vec4 emblem_ink;
+uniform float alpha;
+
+float grain(vec2 p) {
+	return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+float shape(vec2 p) {
+	vec2 h = box.zw * 0.5;
+	vec2 q = abs(p - box.xy - h) - h + 10.0;
+	float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 10.0;
+	float t = clamp((p.y - box.y - box.w) / max(tip.y - box.y - box.w, 1.0), 0.0, 1.0);
+	float below = max(abs(p.x - mix(tail_x, tip.x, t)) - 8.0 * (1.0 - t), max(box.y + box.w - 1.0 - p.y, p.y - tip.y));
+	return min(d, below);
+}
+
+void fragment() {
+	vec2 p = UV * size;
+	float d = shape(p);
+	float on = smoothstep(0.6, -0.6, d);
+	// What lies behind, seen through ground glass
+	vec3 back = vec3(0.0);
+	for (int i = 0; i < 12; i++) {
+		float a = float(i) * 2.39996;
+		back += textureLod(screen, SCREEN_UV + vec2(cos(a), sin(a)) * sqrt(float(i) + 0.5) * 5.5 * SCREEN_PIXEL_SIZE, 2.5).rgb;
+	}
+	back /= 12.0;
+	back = mix(vec3(dot(back, vec3(0.3, 0.59, 0.11))), back, 0.75);
+	float v = clamp((p.y - box.y) / box.w, 0.0, 1.0);
+	vec3 c = mix(back, tint.rgb * mix(1.18, 0.86, v), tint.a);
+	c += (grain(p) - 0.5) * 0.028;
+	c += vec3(0.05) * smoothstep(0.35, 0.0, v);  // light falling on the upper half
+	// The emblem, pressed in at the right and cut off by the edge
+	float s = clamp(box.w * 1.05, 62.0, 104.0);
+	vec2 e = (p - vec2(box.x + box.z - s * 0.5 - 3.0, box.y + box.w * 0.5)) / s + 0.5;
+	if (e.x > 0.0 && e.y > 0.0 && e.x < 1.0 && e.y < 1.0) {
+		float m = texture(emblem, e).a;
+		float lit = m - texture(emblem, e + vec2(0.012, 0.016)).a;
+		c = mix(c, emblem_ink.rgb, m * emblem_ink.a) + lit * 0.10;
+	}
+	c += vec3(0.20) * smoothstep(-1.8, -0.6, d) * mix(1.0, 0.35, v);  // the cut edge
+	float shade = 0.34 * smoothstep(12.0, 0.0, shape(p - vec2(0.0, 3.0)));
+	COLOR = vec4(mix(vec3(0.0), c, on), mix(shade, 1.0, on) * alpha);
+}
+"""
 
 var battle
 var said: Array = []  # [line, who], for the tests
 
 var _canvas: Control
 var _all := {}
-var _left := {}  # side -> subjects not used yet this round
+var _left := {}  # small talk not used yet this round
+var _told := {}  # stories and events: once per battle
+var _broken := {}  # the story that was broken off: pair, lines, at
+var _kind := ""
+var _flags := -1  # how many flags we held at the start
+var _glass: ColorRect
 var _used := {}  # line -> how often it was said
 var _pair: Array = []
 var _lines: Array = []
@@ -30,7 +97,6 @@ var _at := 0
 var _t := 0.0
 var _len := 0.0
 var _rest := 4.0
-var _box := StyleBoxFlat.new()
 var _rng := RandomNumberGenerator.new()
 
 
@@ -38,14 +104,19 @@ func _ready() -> void:
 	layer = 41
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.randomize()
+	_glass = ColorRect.new()
+	_glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glass.visible = false
+	var sh := Shader.new()
+	sh.code = GLASS
+	_glass.material = ShaderMaterial.new()
+	_glass.material.shader = sh
+	add_child(_glass)
 	_canvas = Control.new()
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.draw.connect(_draw_bubble)
 	add_child(_canvas)
-	_box.set_corner_radius_all(9)
-	_box.shadow_size = 5
-	_box.shadow_offset = Vector2(0, 2)
 	var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/soldier_chats.json"))
 	if d is Dictionary:
 		_all = d
@@ -58,6 +129,8 @@ func _process(delta: float) -> void:
 		_canvas.queue_redraw()
 	if get_tree().paused:
 		return
+	if _flags < 0:
+		_flags = _held()
 	delta /= maxf(Engine.time_scale, 0.01)
 	if _pair.is_empty():
 		_rest -= delta
@@ -67,6 +140,8 @@ func _process(delta: float) -> void:
 				_begin()
 		return
 	if not _idle(_pair[0]) or not _idle(_pair[1]) or battle.camera_rig.distance > MAX_CAM * 1.15:
+		if _kind == "story" and _at > 0 and _at < _lines.size() - 1:
+			_broken = {"pair": _pair, "lines": _lines, "at": _at}
 		_end(6.0)
 		return
 	_t += delta
@@ -78,7 +153,32 @@ func _process(delta: float) -> void:
 			_line()
 
 
+## The story that a fight or an order cut short, when both men sit together again.
+func _resume() -> bool:
+	if _broken.is_empty():
+		return false
+	var two: Array = _broken["pair"]
+	for s in two:
+		if not is_instance_valid(s) or not s.is_active():
+			_broken = {}
+			return false
+	if not (_idle(two[0]) and _idle(two[1]) and _on_screen(two[0]) and two[0].global_position.distance_to(two[1].global_position) < NEAR * 1.5):
+		return false
+	var at: int = _broken["at"]
+	while at > 0 and _broken["lines"][at][0] != 0:
+		at -= 1
+	_pair = two
+	_lines = [[0, AGAIN[_rng.randi() % AGAIN.size()]]] + _broken["lines"].slice(at)
+	_kind = "story"
+	_broken = {}
+	_at = 0
+	_line()
+	return true
+
+
 func _begin() -> void:
+	if _resume():
+		return
 	var men: Array = battle.active_soldiers(battle.player_team).filter(func(s): return _idle(s) and _on_screen(s))
 	var best: Array = []
 	var top := INF
@@ -96,21 +196,33 @@ func _begin() -> void:
 		return
 	if _rng.randf() < 0.5:
 		best.reverse()
+	_pair = best
 	var chat := _pick("de" if battle.player_team == 0 else "ru")
 	if chat.is_empty():
+		_pair = []
 		return
-	_pair = best
-	_lines = _compose(chat["turns"])
+	_kind = chat["kind"]
+	_lines = _compose(chat["turns"], chat["who"])
 	_at = 0
 	_line()
 
 
-## A chat that fits the hour, the weather and the day so far; none comes back before the others were used.
+## First what has just happened, then a story, then small talk that fits the hour and the weather.
 func _pick(side: String) -> Dictionary:
 	var fits := func(c): return _fits(str(c.get("when", "")))
+	for kind in ["event", "story"]:
+		if _rng.randf() < 0.35:
+			continue
+		var fresh: Array = _all.get(side, []).filter(func(c): return c["kind"] == kind and not _told.has(c["turns"][0][0]) and _fits(str(c["when"])))
+		if not fresh.is_empty():
+			var c: Dictionary = fresh[_rng.randi() % fresh.size()]
+			_told[c["turns"][0][0]] = true
+			if c["when"] in ["hurt", "ace"] and not _is(c["when"], _pair[1]):
+				_pair.reverse()  # it is about the one who listens
+			return c
 	var left: Array = _left.get(side, []).filter(fits)
 	if left.is_empty():
-		_left[side] = _all.get(side, []).duplicate()
+		_left[side] = _all.get(side, []).filter(func(c): return c["kind"] == "talk")
 		left = _left[side].filter(fits)
 	if left.is_empty():
 		return {}
@@ -120,7 +232,7 @@ func _pick(side: String) -> Dictionary:
 
 
 ## One version of every turn, the least used first, so a subject that comes back is another conversation.
-func _compose(turns: Array) -> Array:
+func _compose(turns: Array, who_says: Array) -> Array:
 	var out := []
 	for i in turns.size():
 		var best := ""
@@ -131,9 +243,10 @@ func _compose(turns: Array) -> Array:
 				top = score
 				best = t
 		_used[best] = int(_used.get(best, 0)) + 1
-		var who = _pair[i % 2]
+		var me: int = who_says[i]
+		var who = _pair[me]
 		var dead = _fallen()
-		out.append([i % 2, best.format({"mate": _surname(_pair[1 - i % 2]), "home": HOMES[who.team][who.get_instance_id() / 5 % HOMES[who.team].size()],
+		out.append([me, best.format({"mate": _surname(_pair[1 - me]), "home": HOMES[who.team][who.get_instance_id() / 5 % HOMES[who.team].size()],
 			"fallen": _surname(dead) if dead != null else ""})])
 	return out
 
@@ -152,8 +265,24 @@ func _surname(s) -> String:
 	return parts[parts.size() - 1] if parts.size() > 0 else ""
 
 
+func _held() -> int:
+	return battle.capture.owned(battle.player_team) if battle.capture != null else 0
+
+
+func _is(what: String, s) -> bool:
+	return s.bandaged if what == "hurt" else s.kills >= 2
+
+
 func _fits(when: String) -> bool:
 	match when:
+		"hurt", "ace":
+			return _is(when, _pair[0]) or _is(when, _pair[1])
+		"flag":
+			return _held() > _flags
+		"tank":
+			return battle.tanks.any(func(t): return is_instance_valid(t) and t.team != battle.player_team and not t.is_alive())
+		"start":
+			return battle.sim_time < 300.0 and int(battle.stats["kills"][0]) + int(battle.stats["kills"][1]) == 0
 		"":
 			return true
 		"rain":
@@ -168,13 +297,15 @@ func _fits(when: String) -> bool:
 func _line() -> void:
 	var text: String = _lines[_at][1]
 	_t = 0.0
-	_len = 1.7 + text.length() * 0.055
+	_len = 1.7 + text.length() * 0.055 + (0.9 if text.begins_with("...") else 0.0)
 	said.append([text, _pair[int(_lines[_at][0])]])
+	if battle.test_chat:
+		print("[chat] %s %d/%d %s: %s" % [_kind, _at + 1, _lines.size(), _surname(said[-1][1]), text])
 
 
 func _end(rest: float) -> void:
 	_pair = []
-	_rest = rest
+	_rest = 1.0 if battle.test_chat else rest
 	_canvas.queue_redraw()
 
 
@@ -191,6 +322,7 @@ func _on_screen(s) -> bool:
 
 
 func _draw_bubble() -> void:
+	_glass.visible = false
 	if _pair.is_empty() or _at >= _lines.size() or battle.hud.menu_open():
 		return
 	var who = _pair[int(_lines[_at][0])]
@@ -206,15 +338,26 @@ func _draw_bubble() -> void:
 	var text: String = _lines[_at][1]
 	var ts := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, WIDTH, SIZE)
 	var name_text := _surname(who)
-	var w := maxf(ts.x, font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x) + 22.0
-	var h := ts.y + 27.0
+	var w := maxf(ts.x, font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x) + 40.0
+	var h := ts.y + 29.0
 	var view := _canvas.get_viewport_rect()
-	var r := Rect2(clampf(tip.x - w * 0.5, 6.0, view.size.x - w - 6.0), tip.y - h - 9.0 + (1.0 - smoothstep(0.0, 0.18, _t)) * 6.0, w, h)
-	_box.bg_color = Color(PAPER, 0.96 * a)
-	_box.shadow_color = Color(0, 0, 0, 0.35 * a)
-	_canvas.draw_style_box(_box, r)
-	var x := clampf(tip.x, r.position.x + 16.0, r.end.x - 16.0)
-	_canvas.draw_colored_polygon(PackedVector2Array([Vector2(x - 7, r.end.y - 0.5), Vector2(x + 7, r.end.y - 0.5), Vector2(tip.x, r.end.y + 9)]), Color(PAPER, 0.96 * a))
-	var tint := Color(0.22, 0.36, 0.52) if who.team == 0 else Color(0.62, 0.2, 0.14)
-	_canvas.draw_string(font, r.position + Vector2(11, 16), name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(tint, a))
-	_canvas.draw_multiline_string(font, r.position + Vector2(11, 21 + font.get_ascent(SIZE)), text, HORIZONTAL_ALIGNMENT_LEFT, WIDTH, SIZE, -1, Color(INK, a))
+	var r := Rect2(clampf(tip.x - w * 0.5, 6.0, view.size.x - w - 6.0), tip.y - h - TAIL + (1.0 - smoothstep(0.0, 0.18, _t)) * 6.0, w, h)
+	var side: int = who.team
+	_glass.position = r.position - Vector2(ROOM, ROOM)
+	_glass.size = r.size + Vector2(ROOM, ROOM) * 2.0
+	var m: ShaderMaterial = _glass.material
+	m.set_shader_parameter("size", _glass.size)
+	m.set_shader_parameter("box", Vector4(ROOM, ROOM, w, h))
+	m.set_shader_parameter("tail_x", clampf(tip.x, r.position.x + 18.0, r.end.x - 18.0) - _glass.position.x)
+	m.set_shader_parameter("tip", Vector2(clampf(tip.x, r.position.x + 2.0, r.end.x - 2.0) - _glass.position.x, ROOM + h + TAIL))
+	m.set_shader_parameter("tint", TINT[side])
+	m.set_shader_parameter("emblem", load(EMBLEM[side]))
+	m.set_shader_parameter("emblem_ink", EMBLEM_INK[side])
+	m.set_shader_parameter("alpha", a)
+	_glass.visible = true
+	var at := r.position + Vector2(13, 17)
+	_canvas.draw_string_outline(font, at, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.45 * a))
+	_canvas.draw_string(font, at, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(NAME[side], a))
+	at = r.position + Vector2(13, 22 + font.get_ascent(SIZE))
+	_canvas.draw_multiline_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, WIDTH, SIZE, -1, 3, Color(0, 0, 0, 0.45 * a))
+	_canvas.draw_multiline_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, WIDTH, SIZE, -1, Color(INK, a))

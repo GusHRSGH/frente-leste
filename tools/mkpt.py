@@ -177,7 +177,7 @@ ui = {
 "KIA": "MORTO", "bailed out": "abandonou", " (changing seats)": " (trocando de posto)", "at": "no posto",
 # soldier status (exact)
 "Surrendered": "Rendido", "Being patched up": "Sendo tratado", "Being dragged": "Sendo arrastado",
-"Fled": "Fugiu", "PANIC": "PÂNICO", "Falling back": "Recuando", "Dazed": "Atordoado",
+"Fled": "Fugiu", "PANIC": "PÂNICO", "Falling back": "Recuando", "Dazed": "Atordoado", "Tying a tourniquet": "Fazendo um torniquete",
 "Throwing grenade": "Lançando granada", "PINNED": "PREGADO", "Suppressed": "Suprimido", "Reloading": "Recarregando",
 "Moving": "Em movimento", "Digging in": "Cavando", "In cover": "Em cobertura", "In the open": "Exposto",
 "SURRENDERED": "RENDIDO", "DOWN - BEING HELPED": "CAÍDO - SENDO SOCORRIDO", "RESCUE": "SOCORRO",
@@ -254,6 +254,7 @@ log = {
 "%s: searching the area": "{0}: vasculhando a área",
 "%s KNOCKED OUT (%s)": "{0} DESTRUÍDO ({1})",
 "%s backs away from enemy infantry": "{0} recua para longe da infantaria inimiga",
+"%s ties a tourniquet": "{0} faz um torniquete",
 "%s bandaged %s": "{0} enfaixou {1}",
 "%s changes position": "{0} muda de posição",
 "%s drags %s to cover": "{0} arrasta {1} para a cobertura",

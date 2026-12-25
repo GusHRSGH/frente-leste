@@ -134,10 +134,15 @@ var relocate_timer := 0.0
 
 # What he is doing besides moving and shooting (soldier_acts.gd), and for how long.
 const BUSY := ["hit_chest", "hit_leg", "hit_arm", "exhausted", "throw_stand", "throw_cover", "throw_prone", "throw_back",
-	"place_charge", "kick_door", "boost", "hatch_out", "helmet_bait"]
+	"place_charge", "kick_door", "boost", "hatch_out", "helmet_bait", "tie_arm_l", "tie_arm_r", "tie_leg_l", "tie_leg_r"]
+const TIE_S := 6.5          # to put a tourniquet on his own arm or leg
+const TIED_AT := 0.62       # of it: from here on the knot holds, even if he has to run
 const ON_THE_MOVE := ["slide_cover", "dive_cover", "drop_in", "climb_high"]
 const RESTING := ["sit_cover", "smoke_sit", "clean_rifle", "cold_hands", "cold_shiver", "drink", "talk_a", "talk_b", "binoculars"]
 var act := ""
+var open_wounds: Array = []  # hit there and nothing round it yet
+var bandaged := false
+var _treat_len := 1.0
 # Digging in (see Foxholes)
 var digging := false       # he has a hole to dig, though he may have stopped to fight
 var hole = null            # Foxholes.Hole
@@ -334,12 +339,68 @@ func _update_act(delta: float) -> void:
 	if act == "":
 		return
 	act_t += delta
+	if act.begins_with("tie_") and _update_tying():
+		return
 	if act_secs > 0.0 and act_t >= act_secs:
 		if act == "slide_cover" or act == "dive_cover":
 			look_rest = 0.8
 		act = ""
 	elif act in RESTING and (is_moving() or suppression > 5.0 or battle.sim_time - last_suppressed_time < 3.0):
 		act = ""
+
+
+const LIMBS := ["arm_l", "arm_r", "leg_l", "leg_r"]
+
+
+func _open_wound(region: String) -> void:
+	if region in LIMBS + ["torso"] and region not in open_wounds:
+		open_wounds.append(region)
+
+
+## Hit in an arm or a leg and out of danger for the moment: he sits down and ties it off himself.
+func _tend_wound(threats: Array, now: float) -> bool:
+	if open_wounds.is_empty() or is_moving() or suppression > 35.0 or now - last_suppressed_time < 2.0 or now - last_hit_time < 2.5 \
+			or throw_windup > 0.0 or reload_timer > 0.0 or digging or hauling or flag_job != null or rescue_phase != "" or rescuer != null \
+			or posture == Posture.PRONE or not (act == "" or act in RESTING):
+		return false
+	if not threats.is_empty() and (_nearest_dist(threats) < 25.0 or not (hidden_by_cover() or _open_to(threats).is_empty())):
+		return false
+	for region in open_wounds:
+		if region in LIMBS:
+			look_t = 0.0
+			target = null
+			do_act("tie_" + region, TIE_S)
+			battle.log_event("%s ties a tourniquet" % display_name)
+			return true
+	return false
+
+
+## The strip goes on turn by turn. True when he had to break off.
+func _update_tying() -> bool:
+	var region := act.substr(4)
+	var u := act_t / act_secs
+	if is_moving() or suppression > 45.0 or state == State.PANIC:
+		_stop_tying()
+		return true
+	model.set_band(region, smoothstep(0.12, 0.50, u))
+	if u >= 0.98:
+		_bind(region)
+	return false
+
+
+func _stop_tying() -> void:
+	var region := act.substr(4)
+	if act_t / act_secs < TIED_AT:
+		model.set_band(region, 0.0)  # it comes off again
+	else:
+		_bind(region)
+	act = ""
+
+
+func _bind(region: String) -> void:
+	bandaged = true
+	open_wounds.erase(region)
+	model.set_band(region, 1.0)
 
 
 ## Head up over the edge, or round the corner of a high wall.
@@ -518,6 +579,8 @@ func status_text() -> String:
 		s = "Patching up %s" % rescuing.display_name.get_slice(" ", 2)
 	elif dazed_timer > 0.0:
 		s = "Dazed"
+	elif act.begins_with("tie_"):
+		s = "Tying a tourniquet"
 	elif throw_windup > 0.0:
 		s = "Throwing grenade"
 	elif is_pinned():
@@ -796,6 +859,8 @@ func take_hit(dmg: float, head: bool, shooter, region := "", dir := Vector3.ZERO
 		_hit_dir = global_position - shooter.global_position
 	health -= dmg
 	last_hit_time = battle.sim_time
+	if dmg > 0.0:
+		_open_wound(_hit_region)
 	if state == State.DOWN or state == State.SURRENDERED:
 		_die(shooter)
 		return
@@ -865,6 +930,8 @@ func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
 		else:
 			_go_down(thrower)
 		return
+	if dmg > 6.0 and _hit_region != "none":
+		_open_wound((LIMBS + ["torso"])[randi() % 5])  # fragments go anywhere
 	if health < 60.0 and not wounded:
 		wounded = true
 		battle.log_event("%s is wounded by fragments" % display_name)
@@ -1104,6 +1171,7 @@ func _begin_treatment() -> void:
 		treat_left = randf_range(4.0, 6.0)
 	if role == "medic":
 		treat_left *= 0.5  # trained, with a proper kit
+	_treat_len = maxf(treat_left, 0.1)
 
 
 ## Called every physics frame: pull the wounded along, or count down the first aid.
@@ -1137,7 +1205,11 @@ func _update_rescue(delta: float) -> void:
 		if to.length() > 0.1:
 			facing = to.normalized()
 		treat_left -= delta
+		for region in rescuing.open_wounds:
+			rescuing.model.set_band(region, smoothstep(0.15, 0.85, 1.0 - treat_left / _treat_len))
 		if treat_left <= 0.0:
+			for region in rescuing.open_wounds.duplicate():
+				rescuing._bind(region)
 			if rescue_kind == "patch":
 				rescuing.health = rescuing.max_health
 				rescuing.wounded = false
@@ -1319,7 +1391,13 @@ func _think(now: float) -> void:
 			return
 	if throw_windup > 0.0 or dazed_timer > 0.0 or diving:
 		return
+	if act.begins_with("tie_"):
+		if threats.is_empty() or _nearest_dist(threats) > 25.0:
+			return
+		_stop_tying()  # they are nearly on him
 	if _avoid_tanks():
+		return
+	if _tend_wound(threats, now):
 		return
 	_tank_fear()
 	if _tank_hunt():

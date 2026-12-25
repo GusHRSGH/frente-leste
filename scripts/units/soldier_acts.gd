@@ -54,6 +54,11 @@ const T := {
 	"dazed": {"part": "all", "gun": "trail"},
 	# helping each other
 	"bandage": {"part": "all", "gun": "slung", "prop": ["bandage", 1, 1.0]},
+	# a tourniquet on his own arm or leg: he sits, SoldierModel.tie_hand leads the hands
+	"tie_arm_l": {"part": "all", "gun": "slung", "legs": "sit_cover"},
+	"tie_arm_r": {"part": "all", "gun": "slung", "legs": "sit_cover"},
+	"tie_leg_l": {"part": "all", "gun": "slung", "legs": "sit_cover"},
+	"tie_leg_r": {"part": "all", "gun": "slung", "legs": "sit_cover"},
 	"drag_backward": {"part": "all", "gun": "slung"},
 	"carry_sack": {"part": "all", "gun": "slung"},
 	"boost": {"part": "all", "gun": "slung"},

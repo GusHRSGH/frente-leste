@@ -386,13 +386,32 @@ func bleed(region: String) -> void:
 		"head": p = Vector3(0.05, 1.56, -0.07)
 		"arm_l": p = g[BodyMesh.FA_L]
 		"arm_r": p = g[BodyMesh.FA_R]
-		"leg_l": p = (g[BodyMesh.TH_L] + g[BodyMesh.SH_L]) * 0.5
-		"leg_r": p = (g[BodyMesh.TH_R] + g[BodyMesh.SH_R]) * 0.5
+		"leg_l": p = g[BodyMesh.TH_L].lerp(g[BodyMesh.SH_L], 0.74)
+		"leg_r": p = g[BodyMesh.TH_R].lerp(g[BodyMesh.SH_R], 0.74)
 		"torso": p = Vector3(randf_range(-0.12, 0.12), randf_range(1.05, 1.35), -0.12)
 		_: return
 	for mi in meshes:
 		if mi.has_meta("hq"):
-			mi.set_instance_shader_parameter("wound", Vector4(p.x, p.y, p.z, 0.075 if region == "head" else randf_range(0.11, 0.16)))
+			mi.set_instance_shader_parameter("wound", Vector4(p.x, p.y, p.z, 0.075 if region == "head" else randf_range(0.10, 0.14) if region == "torso" else randf_range(0.075, 0.105)))
+
+
+## The white strip round a hurt limb (or his chest): 0 none, 1 tied. It stays when he falls.
+func set_band(region: String, on: float) -> void:
+	match region:
+		"arm_l": _bands.x = on
+		"arm_r": _bands.y = on
+		"leg_l": _bands.z = on
+		"leg_r": _bands.w = on
+		"torso": _chest_band = on
+		_: return
+	for mi in meshes:
+		if mi.has_meta("hq"):
+			mi.set_instance_shader_parameter("bands", _bands)
+			mi.set_instance_shader_parameter("chest_band", _chest_band)
+
+
+var _bands := Vector4.ZERO
+var _chest_band := 0.0
 
 
 func mud_level() -> float:
@@ -1419,7 +1438,7 @@ func _blend(dt: float, p: Dictionary) -> void:
 
 
 func _finish(dt: float, p: Dictionary, first: bool) -> void:
-	for i in range(NB):
+	for i in range(NMAIN):  # the fingers go on from where they were (WeaponHold.fingers)
 		_q[i] = Quaternion.from_euler(_cur[i])
 	_ik_w = [1.0, 1.0]
 	if not use_clips and _prop_kind != "":
@@ -1622,6 +1641,17 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 				_q[CHEST] = Quaternion.from_euler(Vector3(0.02 + 0.05 * give, 0.12 * cos(_haul_u * TAU), 0.0))
 				_q[HEAD] = Quaternion.from_euler(Vector3(0.38, -0.12 * cos(_haul_u * TAU), 0.0))
 				_pelvis_cur.y -= 0.02 + 0.018 * give
+			_tie_u = float(p.get("act_t", 0.0)) if act.begins_with("tie_") else -1.0
+			if _tie_u >= 0.0:
+				# Bent over the hurt limb; a jerk of the whole back when he draws it tight.
+				var sd := -1.0 if act.ends_with("_l") else 1.0
+				var bent := smoothstep(0.0, 0.12, _tie_u) * (1.0 - smoothstep(0.92, 1.0, _tie_u))
+				var tug := _tie_tug(_tie_u)
+				var leg := act.begins_with("tie_leg")
+				_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3((-0.30 if leg else -0.08) + 0.12 * tug, -0.10 * sd, 0.0) * bent)
+				_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3((-0.24 if leg else -0.06) + 0.10 * tug, -0.10 * sd, 0.0) * bent)
+				_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(-0.30 + 0.22 * tug, (-0.12 if leg else -0.55) * sd, 0.0) * bent)
+				_jaw = maxf(_jaw, 0.7 * tug)
 			if act == "carry_sack" and not gait.is_empty():
 				_clip_steps(gait, smooth, true)  # his load on his back, his own steps under it
 			_act_gun(_act_whole, 1.0)
@@ -1773,6 +1803,44 @@ func haul_hand(side: int) -> Array:
 	var k := (u - 0.5) * 2.0
 	var free := sin(k * PI)
 	return [Vector3((-0.07 if side == 0 else 0.07) * free, lerpf(lo, hi, smoothstep(0.0, 1.0, k)), -FlagConfig.ROPE_Z + 0.06 * free), 1.0 - free]
+
+
+# Tying a tourniquet: how far he is, 0..1, or -1.
+var _tie_u := -1.0
+
+
+## The knot drawn tight, and once more after the stick is turned.
+func _tie_tug(u: float) -> float:
+	return smoothstep(0.50, 0.56, u) * (1.0 - smoothstep(0.62, 0.68, u))
+
+
+## Where a hand is while he ties his own arm or leg: over and under the limb, a hard pull, then the
+## stick is turned round and round until the strip bites. [place, how closed the hand is]
+func tie_hand(side: int, act: String) -> Array:
+	var left := act.ends_with("_l")
+	var leg := act.begins_with("tie_leg")
+	var limb: Transform3D = _glob[(TH_L if left else TH_R) if leg else (UA_L if left else UA_R)]
+	var mid := limb * Vector3(0.0, -0.245, 0.0)
+	var along := limb.basis.y.normalized()
+	# Up and away from the limb, towards his face: that is where he can reach it.
+	var up := ((_glob[HEAD] as Transform3D).origin - mid).slide(along).normalized()
+	var across := up.cross(along).normalized()
+	if across.x < 0.0:
+		across = -across
+	var r := 0.105 if leg else 0.075
+	var hand := -1.0 if side == 0 else 1.0
+	var u := _tie_u
+	var wind := (u - 0.12) / 0.38 * TAU * 2.5
+	# One hand passes over the limb while the other one goes under it.
+	var a := 0.55 * hand + 0.75 * sin(wind + (0.0 if side == 0 else PI)) * smoothstep(0.10, 0.18, u)
+	var c := mid + (up * cos(a) + across * sin(a)) * r
+	var tug := _tie_tug(u)
+	c = c.lerp(mid + across * hand * (0.20 if leg else 0.15) + up * (r + 0.07), tug)
+	var turn := smoothstep(0.66, 0.70, u) * (1.0 - smoothstep(0.90, 0.94, u))
+	var w := (u - 0.68) * TAU * 11.0
+	var stick := mid + up * (r + 0.025) + ((across * cos(w) + along * sin(w)) * 0.045 if side == (1 if leg or left else 0) else across * hand * 0.05)
+	c = c.lerp(stick, turn)
+	return [c, 1.0, along, -up]
 
 
 var _spade_u := -1.0

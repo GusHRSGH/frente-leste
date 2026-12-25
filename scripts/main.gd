@@ -10,6 +10,8 @@ extends Node3D
 ##   --test-orders     at 1 s, select the player squad and order it into the village
 ##   --shots=a,b,c     save screenshots at these simulated seconds, then quit
 ##   --cam=x,z,dist,yaw  initial camera placement
+##   --test-chat       prints what idle men say to each other, with short breaks between the talks
+##   --test-tourniquet  the first four men are hit in an arm or a leg and tie it off
 ##   --follow-cam=D    the camera follows one of the player's men at D metres (for shots)
 
 const NavGrid = preload("res://scripts/world/nav_grid.gd")
@@ -116,6 +118,8 @@ var _space: PhysicsDirectSpaceState3D
 var test_orders := false
 var test_grenade := false
 var test_rescue := false
+var test_chat := false  # --test-chat: prints what the men say to each other, with short breaks
+var test_tourniquet := false  # --test-tourniquet: the first four men are hit in an arm or a leg
 var test_vault := false
 var test_waypoints := false
 var _wp_goal := Vector3.ZERO
@@ -209,6 +213,10 @@ func _ready() -> void:
 			test_orders = true
 		elif a == "--test-grenade":
 			test_grenade = true
+		elif a == "--test-chat":
+			test_chat = true
+		elif a == "--test-tourniquet":
+			test_tourniquet = true
 		elif a == "--test-rescue":
 			test_rescue = true
 		elif a == "--test-vault":
@@ -1245,6 +1253,13 @@ func _physics_process(delta: float) -> void:
 		print("[test] t=%.0f men avg distance to final point %.1f, waypoints left %d, tank %.1f" % [sim_time, dsum / maxf(1, men2.size()),
 			men2.reduce(func(acc, m): return acc + m.waypoints.size(), 0),
 			tk2[0].global_position.distance_to(_wp_goal) if not tk2.is_empty() else -1.0])
+	if test_tourniquet and not _orders_sent and sim_time > 2.0:
+		_orders_sent = true
+		var hurt: Array = active_soldiers(player_team).slice(0, 4)
+		for i in range(hurt.size()):
+			hurt[i].stop()
+			hurt[i].open_wounds = [hurt[i].LIMBS[i]]
+			hurt[i].model.bleed(hurt[i].LIMBS[i])
 	if test_rescue and not _orders_sent and sim_time > 0.5:
 		_orders_sent = true
 		var w = active_soldiers(player_team)[2]
@@ -2016,11 +2031,12 @@ func _process(_delta: float) -> void:
 		# Screenshots up close: keep the camera on a man who is fighting.
 		var best = null
 		for s in soldiers:
-			if s.is_active() and s.team == player_team and (best == null or s.target != null):
+			if s.is_active() and s.team == player_team and (best == null or (s.act.begins_with("tie_") if test_tourniquet else s.target != null)):
 				best = s
 		if best != null:
 			camera_rig.follow = best
 			camera_rig.distance = follow_cam
+			camera_rig._target_distance = follow_cam
 			camera_rig.position = best.global_position
 	if sim_time >= float(shot_times[0]):
 		shot_times.pop_front()

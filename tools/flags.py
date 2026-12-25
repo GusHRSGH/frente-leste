@@ -116,4 +116,5 @@ def main():
         cloth(back.resize((w, H), Image.LANCZOS), 40 + i).save(os.path.join(OUT, draw.__name__ + "_back.png"))
 
 
-main()
+if __name__ == "__main__":
+    main()

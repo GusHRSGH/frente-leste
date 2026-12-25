@@ -958,7 +958,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _leaving:
+	if _leaving or _diorama == null:
 		return
 	# High over the post any key or click goes down to the table.
 	if _page == "home" and _diorama._down_to == 0.0:

@@ -1,0 +1,385 @@
+# Stories the men tell each other, and talk about what has just happened. Built with the small talk:
+# python tools/soldier_chats.py
+# "= side story [when]": told once per battle. If shooting breaks one off, he picks it up again later.
+# "= side when": short talk that belongs to an event. When, besides those in soldier_chats.txt: hurt (the
+# listener wears a bandage), ace (the listener has shot two or more), flag (we took one), tank (a tank of
+# theirs is burning), start (no shot has been fired yet).
+# ">" the one who tells it, "<" the one who listens. "|" separates versions, as in soldier_chats.txt.
+# The events of 1914-41 in here are real; the men and the wording are ours.
+
+# ---------------------------------------------------------------- both sides
+
+= both story
+> Did I tell you about the night I shot the cow?
+< You shot a cow? | What cow?
+> First week. Sentry duty, black as a cellar. Something breathes in the bushes.
+> I call for the password. Nothing. Only breathing.
+< And you fired?
+> Twice. The whole company was out in their underwear, and there she lay.
+< What did the captain say?
+> He said: "Well, she didn't know the password." And then we had steak.
+< Best sentry we ever had.
+
+= both story
+> My grandfather gave me his watch before I left. It hasn't run for thirty years.
+< Then why carry it?
+> I asked him that. He said it stopped the hour my father was born.
+> He dropped it, he was that nervous. He never had it mended.
+< So what time is it always?
+> Ten past four. When it gets bad I look at it, and it's ten past four and somebody's just been born.
+< Keep it dry, {mate}. | Show me. ... That's a good hour.
+
+= both story
+> There was a dog in our street that met every train.
+< Whose dog?
+> The postman's. The man went to work in the city one morning and never came back. Fever.
+> And the dog went to the platform at six every evening. Eleven years.
+< Eleven years?
+> The stationmaster fed him. When he got old, they put a blanket on the bench for him.
+> The day I left, he was there. He looked at every man on that train.
+< Now I'll be thinking about that dog all night.
+
+= both story
+> You know why I don't play cards any more?
+< Because you lose. | Because nobody will lend you money?
+> Because I won. Once. On the train here, against a fellow from the signals.
+> I took his money, his knife, and at the end his good boots. He laughed about it.
+< So you were lucky.
+> Two days later his truck was hit. I was standing there in his boots.
+< You couldn't have known.
+> No. But I sent the knife to his mother. I wrote that he'd lent it to me.
+
+= both story
+> Our cook once drove the kitchen straight through the front line.
+< Which way? | On purpose?
+> The wrong way! Fog, no signposts, and the horses knew no better.
+> He hears voices, so he bangs his ladle on the lid and shouts "Come and get it!"
+< No...
+> And they came. In the other uniform. They stood there with their mess tins, and he stood there with his ladle.
+< And then?
+> He filled their tins. What else? By the time an officer turned up, he'd found the way back.
+< And our soup?
+> Gone. He got no medal for it either.
+
+= both story NIGHT
+> See that bright one, above the trees? My father taught me the stars.
+< Was he a sailor?
+> A shepherd. He said if you can find the Plough, you're never lost, only late.
+< And the bright one?
+> Vega. She was up there the night my daughter was born. My wife looks at her at ten o'clock.
+< And so do you?
+> Every night I can. It's the only thing we can both see.
+< It's nearly ten, {mate}. I'll be quiet.
+
+# ---------------------------------------------------------------- the German side
+
+= de story
+> The night before it began, I lay by the river. You could hear frogs. Nothing but frogs.
+< The twenty-first? | On the Bug?
+> Yes. And at two in the morning, a train comes over the bridge. From their side.
+< An attack?
+> Grain. Wagons full of grain for us, on time, by contract. The driver waved.
+< He waved?
+> An hour later every gun we had opened up. I still see him waving.
+< Don't tell that one to the new men.
+
+= de story
+> Do you remember where you were when they read us the order?
+< In a pine wood. Nobody was allowed to light a cigarette.
+> The captain read it with a torch under his coat. His hand was shaking.
+> Somebody behind me said: "But we've got a treaty with them."
+< What did the captain answer?
+> He switched off the torch.
+
+= de story
+> My father was on this front too. Sixteen. He told me about Easter.
+< What about Easter?
+> The Russians climbed out first. No rifles. They were carrying painted eggs.
+> So our lot went across. My father swapped cigars for a loaf of black bread.
+< And the officers?
+> Looked the other way until evening. One of them sang, he said, a voice like a church organ.
+> The next day they shot at each other again. But high. Everybody aimed high, for a week.
+< And what did he say when you left?
+> He gave me two cigars. "In case it's Easter."
+
+= de story
+> I was in Berlin in thirty-six. At the Games. My uncle had two tickets.
+< Did you see Owens run?
+> I saw him jump! He'd nearly gone out in the trials. And then it was between him and our Luz Long.
+< And Long lost.
+> Lost, and was the first to shake his hand. They walked off arm in arm, in front of the whole box.
+< That can't have pleased everybody.
+> A hundred thousand people cheered. I've never been so proud of a man for coming second.
+
+= de story
+> We all sat up for the Schmeling fight. Thirty-eight. Three in the morning, the whole house round one radio.
+< Ours too! My mother made sandwiches for all twelve rounds.
+> Two minutes. It lasted two minutes. The announcer was screaming at him to stay up.
+< And then the line went dead.
+> And my grandmother says into the silence: "So who eats all these sandwiches now?"
+< We had them for three days. | Ham. I'll never forget it.
+
+= de story
+> The schoolmaster in second platoon carries a book about Napoleon.
+< To fall asleep?
+> He read us a bit. Napoleon crossed the Niemen on the twenty-fourth of June. We were two days earlier.
+< So we're ahead of him.
+> That's what I said. He turned to the last chapter and gave it to me.
+< And?
+> I gave it back. I said I'd sooner not know how it ends.
+
+= de story
+> Have you seen the captain's map? There's a road on it. A fat red line, straight to the east.
+< That'd be nice.
+> We were standing on it. He asked a farmer where the big road was. The man pointed at his own feet.
+< Sand.
+> Sand up to the axles. And when it rains, soup. The map was printed by an optimist.
+< And the villages on it?
+> Two of three weren't there. The third was called something else.
+
+= de story
+> Everybody at home thinks we drive to war. In the newsreel it's all tanks.
+< They should smell us. | Six hundred kilometres. I've counted my blisters.
+> I've got Liese. A brown mare, off a farm in Westphalia. She pulls the ammunition cart.
+> Forty kilometres a day in that heat. She won't drink from a bucket any more, only from my helmet.
+< You're spoiling her.
+> Last week she stopped dead in the road and would not move. I swore at her. Then I saw the mine.
+< ... Give her this. It's sugar. I was keeping it.
+
+= de story
+> When I was seven, the Zeppelin came over our town.
+< The Graf Zeppelin? We only had it in the newspaper.
+> My teacher threw the door open and we all ran out. It filled the whole sky. It was so quiet.
+> You could see people at the windows, having coffee. One lady dropped a flower.
+< Did you catch it?
+> My sister did. She pressed it in the Bible. She's never told anyone I cried.
+< When I hear engines now, I just look for a ditch.
+
+= de story
+> In the last village there was an old teacher. He spoke German better than our sergeant.
+< That isn't hard.
+> He asked where I was from. Then he recited Heine. The whole Lorelei, standing in his doorway.
+< You can get into trouble for that one at home.
+> I know. He had a whole shelf of our books. He asked me why we'd come.
+< What did you tell him?
+> I looked at my boots. In the evening the street was burning. I didn't see whose house.
+
+= de story NIGHT
+> {mate}. Are you awake? I have to tell somebody.
+< What is it?
+> When I fetched the mail, back in the town. They were driving people down the road. Not soldiers.
+> Old men. Women. A girl with a doll. Men with lists, and trucks waiting at the wood.
+< Whose men?
+> Ours. I asked where they were being taken. He told me to move on. And I moved on.
+< ...
+> I keep hearing how quiet they were.
+< So will I, now.
+
+= de story
+> I was a miner, you know. Eight hundred metres down.
+< Then you're not afraid of holes. | So that's why you dig so fast.
+> In thirty-four the roof came in. Three of us, in the dark, for two days.
+< Two days! How did you stand it?
+> Old Kowalski made us tell him recipes. Potato pancakes, step by step. If you forgot the onion, you started again.
+< And they got you out?
+> On the pancakes with apple sauce. He's the reason I talk so much.
+< Then tell me about the pancakes.
+
+# ---------------------------------------------------------------- the Soviet side
+
+= ru story
+> The twenty-first of June was our school dance. The last night of school.
+< You're that young? | And the next day...
+> We walked to the river to see the sun come up. All of us. The girls in white, with our jackets on.
+> Lena said: "Remember this, all of you. We'll meet here in ten years."
+< And at noon?
+> At noon the loudspeaker on the square. We still had the flowers in our hands.
+< And the boys from your class?
+> Eleven. We went to the recruiting office together. I know where four of them are.
+< Then there's somebody to meet in ten years, {mate}.
+
+= ru story
+> I've got a ticket for the football in my pocket. For the twenty-second of June.
+< Which match?
+> Kiev. They were opening the new stadium that day! I queued half the night for it.
+> In the morning I hear thunder. I think, now it's going to rain on my match.
+< It wasn't thunder.
+> No. But they put a notice on the gate: "Postponed. Tickets remain valid."
+< You've still got it?
+> Row nine. When this is over I'm going to sit on that seat and shout myself hoarse.
+
+= ru story
+> I was on the border. On the Bug, on the bridge.
+< You were there? You never said.
+> At two in the morning I waved a train through. Grain, for Germany. All in order, papers stamped.
+> The driver was called Fyodor. He said he'd bring me back some proper pencils for my boy.
+< And then it started.
+> An hour after. He was on the other side of the bridge.
+< Perhaps he got away.
+> I tell my boy the pencils are on their way.
+
+= ru story
+> My father had this war once already. In sixteen, against their fathers.
+< Mine too. He never talked about it.
+> Mine only talked about Easter. They went out with painted eggs. "Christ is risen", and no rifles.
+> And the Germans came across. One gave him two cigars for a loaf of bread.
+< Real cigars?
+> He never smoked them. He sang for them. My father had a voice, the windows shook.
+> He used to say: they had the same lice as us, and the same photographs.
+< And what would he say today?
+> That they should have stayed at home and come for Easter.
+
+= ru story
+> How often have you seen "Chapayev"?
+< Three times. Four?
+> Eleven. We used to climb in through the boiler room.
+< Eleven times the same film!
+> He's swimming the river at the end, wounded. They're shooting at him from the bank. And he goes under.
+> And my friend Kolya says: "Tomorrow we come again. Perhaps tomorrow he makes it."
+< And?
+> We went for two weeks. I still think he'll make it.
+
+= ru story
+> When I was twelve, the whole town had one radio, and that radio had one subject: the ice.
+< Papanin! | The four on the ice floe!
+> Four men and a dog, drifting from the North Pole. Nine months! And the floe kept breaking up.
+< I had the map on the wall. I moved a little flag every day.
+> So did I! And in the end it was no bigger than a yard. And they sent word: "No cause for alarm."
+< And the dog's name was Vesyoly.
+> When it cracks around here, I think: no cause for alarm. We've got more ground than Papanin.
+
+= ru story
+> My sister writes that they've put the whole factory on a train.
+< The machines?
+> Everything. Lathes, cranes, the clock from over the gate. And the people on top, with samovars.
+< And where to?
+> East. She isn't allowed to write where. She says the nights freeze there already, so I know anyway.
+> She's seventeen. She stands on a crate to reach the lathe.
+< What does she make?
+> She isn't allowed to say that either. She wrote: "Look at what you're holding, silly."
+
+= ru story
+> I was at Khalkhin Gol, two summers ago. In the steppe, against the Japanese.
+< What was it like?
+> Flat as a table. No tree, no water. And mosquitoes that could carry off a horse.
+> We lay there for weeks. Then one night they had loudspeakers play the noise of pile drivers. All night.
+< What for?
+> So that they'd think we were digging in. Under the noise, the tanks came up.
+< And in the morning?
+> In the morning they weren't laughing at the noise any more. You see? It can be done, {mate}.
+
+= ru story
+> My first time in Moscow, I rode the metro from morning till night. One ticket.
+< The whole day? | Didn't they throw you out?
+> I'm from a village with a well! And there are stairs that walk. An old woman crossed herself and jumped.
+> Marble, chandeliers. I took my cap off. I thought it was somebody's house.
+< And whose was it?
+> I asked the attendant. She says: "Yours, citizen. Mind the step."
+< I'd like to see that.
+> Mind the step, that's what I tell myself. Whenever I climb out of the trench.
+
+= ru story
+> They took our horse for the army, in the first week. Orlik. My father cried more than when I left.
+< They needed every horse.
+> Yes. And last Tuesday a gun team goes by, six horses, all grey with dust. I whistle. Just like that.
+< Don't tell me...
+> The second on the left puts his ears up and drags the gun, the crew and a lieutenant across the ditch.
+< The lieutenant must have been delighted!
+> He swore for a minute. Then he gave me five. I wrote home that Orlik's got fat. He hasn't.
+
+= ru story
+> You know how my mother folds a letter? In a triangle. No envelope, no stamp.
+< Everybody does it that way now.
+> She can't write. Little Masha next door does it for her. And Masha adds what she likes.
+< Such as?
+> "Your mother sends greetings and says be careful. She also says marry Masha when she's big."
+< How old's Masha?
+> Nine. And my mother asks me why I never answer that part.
+< So? What do I tell the platoon? Is there a wedding?
+
+= ru story
+> I was in Finland, the winter before last. Forty below. The bread had to be sawn.
+< Sawn?
+> With a two-man saw. We carried the slices under our arms until you could bite them.
+> One night a Finn calls over: "Ivan, come and warm yourselves!" And ours calls back: "You come, we've got the bread!"
+< And did anyone go?
+> Nobody. In the morning there was a frozen fish lying in front of our wire. Just the one.
+< What did you do with it?
+> We sawed it.
+
+# ---------------------------------------------------------------- what has just happened
+
+= both hurt
+> Show me that bandage. | Does it still hurt, {mate}? | You tied that yourself?
+< With my teeth. It holds. | It only hurts when you ask. | I had no time to wait for the medic.
+> Next time shout. I'm right here. | You've gone white. Drink something. | Don't you dare fall asleep on me.
+< I'm not going anywhere. | You worry like my mother. | Give me your water, then.
+
+= both hurt
+> You could go back with that wound. Nobody would say a word.
+< And leave you here on your own?
+> I managed before you came.
+< You managed to get lost in a barn.
+> It was a big barn.
+
+= both hurt
+> I saw you go down. I thought that was it.
+< So did I. It's strange. All I thought was that I'd left the stove on at home.
+> And had you?
+< I've been gone four months. If I had, there's no home any more.
+
+= both ace
+> I saw that shot of yours. | You didn't miss once back there. | Where did you learn to shoot like that?
+< I don't want to talk about it. | I just did what they taught me. | My hands only started shaking afterwards.
+> You saved my skin. I just wanted to say it. | Then we won't talk about it. | Sit down. I'll take your watch.
+
+= both ace
+> You've gone quiet, {mate}.
+< One of them looked at me. Just before.
+> Don't think about his face.
+< He'd forgotten to shave. That's what I noticed. Same as me this morning.
+> ... Give me your canteen. I'll fill it.
+
+= both flag
+> Look at that. Our flag's up. | It looks good up there. | We've got that one, at least.
+< Who hauled it? | It took long enough. | I thought that rope would never end.
+> Two madmen, right in the open. | I held my breath till it was at the top. | Now they'll want it back.
+< Then let them come and ask for it. | We'd better dig in, then. | Let's enjoy it for five minutes.
+
+= both tank
+> I can still smell that tank burning. | Did you see their tank go up? | I didn't think anything could stop that tank.
+< I felt it in my teeth. | I had my face in the dirt. | The ground was shaking under me.
+> Did anyone get out? | I'd rather walk than sit in one of those. | And I once wanted to join the tanks.
+< I didn't look. | One, maybe. I didn't shoot. | It went too fast.
+
+= both start
+> It's too quiet. | Listen. Not a bird. | I don't like this quiet.
+< Be glad of it. | It won't last. | You'll miss it soon enough.
+> If something happens to me, there's a letter in my left pocket. | Stay near me when it starts, will you? | Got everything? Water? Bandage?
+< Nothing's going to happen to you. | I was just going to say the same. | I've got it. Breathe.
+
+= both start
+> What do you do with your hands, before it starts? Mine won't keep still.
+< I count my buttons.
+> And does it help?
+< There are nine. There were nine yesterday too. Yes, it helps.
+> ... I've got eight.
+< Then we'll look for it afterwards. Together.
+
+= de after
+> He was my age, that one by the hedge. | I went past one of theirs. He had a letter in his hand. | One of them called for his mother. It's the same word, nearly.
+< Don't look at them. | I know. I saw it too. | That's the part they leave out of the newsreel.
+> Somebody's waiting for him. | You can't help looking. | I don't know what I'll say when they ask me at home.
+< Nobody will ask. That's the worst of it. | Tell them the truth. | Come on. Let's sit somewhere else.
+
+= ru after
+> I closed his eyes. One of theirs. I don't know why. | He had a photograph on him. Two girls. | One of them was no older than my brother.
+< Nobody sent for them. | You did right. | I'd have thought I'd feel glad.
+> I know. But still. | He could have stayed at home. | Me too. I just feel tired.
+< Rest a bit. I'll keep watch. | Hold on to that, brother. | We didn't start it. We only have to finish it.
+
+= both fallen
+> {fallen} borrowed a cigarette from me this morning.
+< He owed everybody a cigarette.
+> I'd give him the whole packet now.
+< Light one. We'll share it, and leave him the last third.

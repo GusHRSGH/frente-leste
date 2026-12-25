@@ -112,7 +112,7 @@ Choose late afternoon, misty morning, rain or random weather. Morning fog initia
 
 ## Voices and small talk
 
-Selected units and units given an order answer you. Bring the camera close to a fight to hear the men call out contacts, reloads, wounds and fear, and answer each other. Unseen enemies stay silent. Move the camera close to men standing idle and they chat in speech bubbles until something happens. Voice volume is under Options / Audio, and the bubbles can be switched off under Options / Game.
+Selected units and units given an order answer you. Bring the camera close to a fight to hear the men call out contacts, reloads, wounds and fear, and answer each other. Unseen enemies stay silent. Move the camera close to men standing idle and they talk in speech bubbles: small talk, what has just happened, or a whole story. Shooting breaks a story off; the man picks it up again when it is quiet. Voice volume is under Options / Audio, and the bubbles can be switched off under Options / Game.
 
 ## Reading the battlefield
 

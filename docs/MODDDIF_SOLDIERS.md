@@ -31,6 +31,8 @@ The IDs refer to the in-game slots. The first German officer uses the second ref
 
 Save the original textured scene as a GLB outside the import path. Keep an untouched copy. The in-game meshes are normalized to approximately 1.76 m and face negative Z. Rebuild both detail levels together and check the material at both distances. Keep the donor rig unchanged.
 
+After rebuilding a body, run `tools/soldier_weights.py` and then `tools/soldier_paint.py` once on it, and import again. The second one gives texture space to stretched triangles, repaints wrong backs and smeared helmets from the reference sheets, and draws the medics' armbands.
+
 ## Reference views and touch-ups
 
 For new multiview work, compare both sides against the front and back before assigning the view slots. Skip inconsistent side views instead of mirroring equipment. Use the same reference sheet for the entire character. The following prompts are for local refinements. Inspect the result in motion before replacing a game asset.

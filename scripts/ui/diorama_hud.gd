@@ -40,6 +40,7 @@ var _tab_btns: Array = []
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if battle != null and battle.mode == "armour":
 		_build_tab = 1
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -551,10 +552,11 @@ func _draw() -> void:
 			continue
 		var key := "%d_%d" % [int(u.team), int(u.squad_id)]
 		if not groups.has(key):
-			groups[key] = {"team": int(u.team), "sq": int(u.squad_id), "sum": Vector3.ZERO, "n": 0, "hp": 0.0, "sel": false}
+			groups[key] = {"team": int(u.team), "sq": int(u.squad_id), "sum": Vector3.ZERO, "n": 0, "hp": 0.0, "sel": false, "men": []}
 		var g: Dictionary = groups[key]
 		g["sum"] = (g["sum"] as Vector3) + u.global_position
 		g["n"] = int(g["n"]) + 1
+		g["men"].append(u)
 		g["hp"] = float(g["hp"]) + clampf(float(u.health) / 100.0, 0.0, 1.0)
 		if u.selected:
 			g["sel"] = true
@@ -574,9 +576,9 @@ func _draw() -> void:
 		var hp_avg := clampf(float(g["hp"]) / float(n), 0.0, 1.0)
 		if near < 0.05:
 			continue
-		sp = _free_spot(sp, Vector2(56, 30))
-		_draw_squad_badge(sp, font, int(g["sq"]) + 1, n, hp_avg, is_ally, is_sel)
-		_badges.append([Rect2(sp - Vector2(28, 36), Vector2(56, 32)), int(g["team"]), int(g["sq"])])
+		sp = _free_spot(sp, Vector2(72, 32))
+		_draw_squad_badge(sp, font, UnitIcon.for_men(g["men"], int(g["team"])), int(g["sq"]) + 1, n, hp_avg, is_ally, is_sel)
+		_badges.append([Rect2(sp - Vector2(36, 36), Vector2(72, 32)), int(g["team"]), int(g["sq"])])
 
 	# 2. Active & visible tanks
 	for tk in battle.tanks:
@@ -592,9 +594,9 @@ func _draw() -> void:
 			continue
 		var is_ally := int(tk.team) == pteam
 		var crew_f := float(tk.crew_alive()) / maxf(1.0, float(tk.crew.size()))
-		sp = _free_spot(sp, Vector2(60, 24))
-		_draw_tank_badge(sp, font, str(tk.short_name), crew_f, is_ally, bool(tk.selected))
-		_badges.append([Rect2(sp - Vector2(30, 28), Vector2(60, 24)), int(tk.team), tk])
+		sp = _free_spot(sp, Vector2(78, 24))
+		_draw_tank_badge(sp, font, UnitIcon.for_tank(tk), str(tk.short_name), crew_f, is_ally, bool(tk.selected))
+		_badges.append([Rect2(sp - Vector2(39, 28), Vector2(78, 24)), int(tk.team), tk])
 
 	if battle.platoon != null and battle.platoon.deploying:
 		_draw_zone(cam, vp, font)
@@ -738,9 +740,9 @@ func _draw_settlement_labels(cam: Camera3D, vp: Rect2, font: Font) -> void:
 			draw_rect(Rect2(r.position.x + 2.0, r.end.y - 2.0, (tw - 4.0) * float(e["prog"]), 2.0), StrategicConfig.FRONTLINE_BLUE_COLOR, true)
 
 
-func _draw_squad_badge(p: Vector2, font: Font, sq_num: int, count: int, hp_f: float, is_ally: bool, is_sel: bool) -> void:
-	var w := 46.0
-	var h := 25.0
+func _draw_squad_badge(p: Vector2, font: Font, icon: String, sq_num: int, count: int, hp_f: float, is_ally: bool, is_sel: bool) -> void:
+	var w := 62.0
+	var h := 26.0
 	var r := Rect2(p.x - w * 0.5, p.y - h - 6.0, w, h)
 	var bg := Color(0.07, 0.08, 0.09, 0.86) if is_ally else Color(0.24, 0.25, 0.27, 0.78)
 	var border := Color(0.95, 0.62, 0.30, 0.95) if is_sel else (Color(0.90, 0.89, 0.86, 0.72) if is_ally else Color(0.75, 0.76, 0.78, 0.55))
@@ -748,12 +750,8 @@ func _draw_squad_badge(p: Vector2, font: Font, sq_num: int, count: int, hp_f: fl
 	draw_rect(Rect2(r.position + Vector2(1.5, 1.5), r.size), Color(0, 0, 0, 0.45), true)
 	draw_rect(r, bg, true)
 	draw_rect(r, border, false, 1.2)
-	# Crossed rifles vector icon
-	var cx := r.position.x + w * 0.70
-	var cy := r.position.y + 10.5
 	var ic := Color(0.94, 0.93, 0.90, 0.95)
-	draw_line(Vector2(cx - 7.0, cy + 4.0), Vector2(cx + 7.0, cy - 4.0), ic, 1.5, true)
-	draw_line(Vector2(cx - 7.0, cy - 4.0), Vector2(cx + 7.0, cy + 4.0), ic, 1.5, true)
+	UnitIcon.draw(self, icon, Vector2(r.end.x - 4.0, r.position.y + 3.5), 14.0, ic, true)
 	# Squad index pill (top-left) for player squads
 	if is_ally:
 		var tag := Rect2(r.position.x - 9.0, r.position.y - 5.0, 13.0, 13.0)
@@ -772,8 +770,8 @@ func _draw_squad_badge(p: Vector2, font: Font, sq_num: int, count: int, hp_f: fl
 	draw_rect(Rect2(bx, by, bw * hp_f, 2.5), bcol, true)
 
 
-func _draw_tank_badge(p: Vector2, font: Font, label_txt: String, crew_f: float, is_ally: bool, is_sel: bool) -> void:
-	var w := 25.0 + font.get_string_size(label_txt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+func _draw_tank_badge(p: Vector2, font: Font, icon: String, label_txt: String, crew_f: float, is_ally: bool, is_sel: bool) -> void:
+	var w := 43.0 + font.get_string_size(label_txt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 	var h := 22.0
 	var r := Rect2(p.x - w * 0.5, p.y - h - 6.0, w, h)
 	var bg := Color(0.07, 0.08, 0.09, 0.86) if is_ally else Color(0.24, 0.25, 0.27, 0.78)
@@ -782,9 +780,8 @@ func _draw_tank_badge(p: Vector2, font: Font, label_txt: String, crew_f: float, 
 	draw_rect(r, bg, true)
 	draw_rect(r, border, false, 1.2)
 	var ic := Color(0.94, 0.93, 0.90, 0.95)
-	# Compact NATO armor oval + short label
-	draw_rect(Rect2(r.position.x + 4.0, r.position.y + 4.0, 12.0, 7.0), ic, false, 1.2)
-	draw_string(font, Vector2(r.position.x + 19.0, r.position.y + 12.0), label_txt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ic)
+	UnitIcon.draw(self, icon, r.position + Vector2(3.0, 2.0), 13.0, ic)
+	draw_string(font, Vector2(r.position.x + 39.0, r.position.y + 12.0), label_txt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ic)
 	var bx := r.position.x + 4.0
 	var bw := w - 8.0
 	var by := r.end.y - 5.0

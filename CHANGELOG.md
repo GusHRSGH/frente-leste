@@ -2,10 +2,31 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Stories between the fights, new icons
+
+- The men now tell each other whole stories, with one who tells and one who listens: 30 of them, for both sides or
+  for one. If shooting breaks a story off, he picks it up again when it is quiet.
+- They also talk about what has just happened: a comrade's bandage, a good shot, a captured flag, a burning tank,
+  the wait before the first shot.
+- The speech bubbles are frosted glass: grey with the Iron Cross for the Germans, red with the hammer and sickle
+  for the Soviets.
+- New icons on the unit cards and over the squads and tanks: the real outline of every tank and of the weapon
+  the squad carries. The men on a card are little figures, and STAND, CROUCH, PRONE and GRENADE were redrawn.
+- What a card or button does is written above the bar and no longer covers the cards beside it.
+
+## Tourniquets and bandages
+
+- A soldier hit in an arm or a leg ties it off himself once he is out of the line of fire: he sits down, winds the strip round the limb, pulls it tight and twists it closed. It takes about six seconds.
+- The white strip stays on that arm or leg for the rest of the battle, with a little blood coming through. Medics and comrades leave one too, also round the chest.
+- If he has to run before the knot holds, he starts again later.
+- Shell and grenade fragments can now hit arms and legs, not only the body.
+- Fingers close properly round weapons and tools.
+
 ## New soldiers
 
 - Eighteen new bodies: every role on both sides now has two appearances (see [soldier models](docs/MODDDIF_SOLDIERS.md)).
 - Chins no longer stretch and shoulders no longer rise into a hump when a man turns his head or aims.
+- Repainted backs, helmets and napes: no more jacket fronts, faces or white smears where they do not belong. Medics wear clean, straight red-cross armbands.
 - Every soldier was modelled again: twice the detail, and a real face under the helmet instead of a smudge. Riflemen of both sides come with two different faces.
 - Wool, leather, steel and skin now react to light in their own way. Folds, pockets and straps hold shadow and dirt.
 - Uniforms are in the colours of 1941 and no two men look the same: faded or dark cloth, mud, rolled groundsheets, spades, gas-mask tins, ammunition belts, leaves on the helmet.

@@ -6,8 +6,9 @@ extends Control
 ## Card: click selects, double click also brings the camera, Shift adds.
 ## Man in the list: click selects only him.
 
-const CARD_H := 42.0
+const CARD_H := 46.0
 const GAP := 4.0
+const ICON_H := 18.0
 const EDGE := 10.0
 const BTN := Vector2(64, 43)
 const C_CARD := Color(0.055, 0.062, 0.072, 0.84)
@@ -59,6 +60,7 @@ func _init(b) -> void:
 func _ready() -> void:
 	_sans = UiKit.sans()
 	_mono = UiKit.mono()
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -97,9 +99,22 @@ func _has_point(p: Vector2) -> bool:
 	return _hit(p) != null
 
 
-func _get_tooltip(at: Vector2) -> String:
+## What the thing under the mouse is or does, written above the bar: the engine's own tooltip would open at the
+## mouse and cover the cards next to it.
+func _draw_tip(vs: Vector2, at: Vector2) -> void:
 	var h = _hit(at)
-	return str(h[2]) if h != null else ""
+	if h == null or str(h[2]) == "":
+		return
+	var r: Rect2 = h[0]
+	var t := L.sentence(str(h[2]))
+	var ts := _sans.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, 300.0, 13)
+	var b := Rect2(clampf(r.position.x, EDGE, maxf(EDGE, vs.x - EDGE - ts.x - 20.0)), r.position.y - ts.y - 18.0, ts.x + 20.0, ts.y + 12.0)
+	for o in _hits:  # and above whatever stands over it
+		if (o[0] as Rect2).position.y < r.position.y and (o[0] as Rect2).position.x < b.end.x and (o[0] as Rect2).end.x > b.position.x:
+			b.position.y = minf(b.position.y, (o[0] as Rect2).position.y - ts.y - 18.0)
+	draw_rect(b, Color(0.055, 0.062, 0.072, 0.95))
+	draw_rect(b, C_LINE, false, 1.0)
+	draw_multiline_string(_sans, b.position + Vector2(10, 6 + _sans.get_ascent(13)), t, HORIZONTAL_ALIGNMENT_LEFT, 300.0, 13, -1, C_INK)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -115,29 +130,6 @@ func _gui_input(event: InputEvent) -> void:
 
 
 # ---------------------------------------------------------------- what there is to show
-
-## What a squad is, from what its men carry.
-static func icon_for(men: Array) -> String:
-	var n := {}
-	for s in men:
-		var k: String = str(s.role)
-		if s.has_method("is_mortar") and s.is_mortar():
-			k = "mortar"
-		elif s.is_atr():
-			k = "at"
-		n[k] = int(n.get(k, 0)) + 1
-	if n.has("mortar"):
-		return "mortar"
-	if n.has("at"):
-		return "at"
-	if n.has("sniper") and men.size() <= 3:
-		return "sniper"
-	if int(n.get("medic", 0)) * 2 >= men.size():
-		return "medic"
-	if n.has("mg") and men.size() <= 5:
-		return "nest"
-	return "rifle"
-
 
 func _collect() -> void:
 	_units.clear()
@@ -184,6 +176,7 @@ func _draw() -> void:
 		var sel: Array = battle.selected.filter(func(u): return is_instance_valid(u) and u.is_active())
 		if not sel.is_empty() and not battle.game_over:
 			_selection(sel, vs)
+	_draw_tip(vs, get_local_mouse_position())
 
 
 func _text(p: Vector2, s: String, size: int, c: Color, width := -1.0, f: Font = null) -> void:
@@ -230,6 +223,10 @@ func _card(r: Rect2, u: Dictionary) -> void:
 		_text(Vector2(x, r.position.y + 16), str(int(u["key"]) + 1), 13, C_SEL if sel else C_DIM, -1, _mono)
 		x += 12.0
 	var name_w := r.end.x - x - 6.0
+	# The silhouette stands at the right of the name; on a narrow card it takes the name's place.
+	var ih := minf(ICON_H, name_w / UnitIcon.ASPECT)
+	var ip := Vector2(r.end.x - 6.0, r.position.y + 5.0)
+	var ic := C_SEL.lightened(0.25) if sel else C_INK
 	var tip := ""
 	match str(u["kind"]):
 		"group":
@@ -239,9 +236,9 @@ func _card(r: Rect2, u: Dictionary) -> void:
 		"squad":
 			var men: Array = u["men"]
 			var full: String = L.w(battle.squad_name(battle.player_team, int(u["i"])))
-			icon(icon_for(men), Rect2(x, r.position.y + 5, 18, 14), C_INK)
+			UnitIcon.draw(self, UnitIcon.for_men(men, battle.player_team), ip, ih, ic, true)
 			if not narrow:
-				_text(Vector2(x + 23, r.position.y + 16), full, 12, C_INK, name_w - 23)
+				_text(Vector2(x, r.position.y + 17), full, 12, C_INK, name_w - ih * UnitIcon.ASPECT)
 			_men_dots(r, men)
 			var st := _squad_state(units)
 			tip = "%s: %d / %d, %s" % [full, units.size(), men.size(), L.w(st[0])]
@@ -253,13 +250,13 @@ func _card(r: Rect2, u: Dictionary) -> void:
 			draw_rect(mb, Color(1, 1, 1, 0.12))
 			draw_rect(Rect2(mb.position, Vector2(mb.size.x * clampf(mor, 0.0, 1.0), 2)), C_GOOD if mor > 0.55 else (C_WARN if mor > 0.3 else C_BAD))
 			if not narrow:
-				_state_mark(Vector2(r.end.x - 11, r.position.y + 28), st)
+				_state_mark(Vector2(r.end.x - 12, r.position.y + 31), st)
 		"tank":
 			var t = u["tank"]
-			icon("med_tank", Rect2(x, r.position.y + 5, 20, 14), C_INK)
+			UnitIcon.draw(self, UnitIcon.for_tank(t), ip, ih, ic, true)
 			if not narrow:
-				_text(Vector2(x + 25, r.position.y + 16), str(t.short_name), 12, C_INK, name_w - 25)
-			var cx := r.position.x + 9.0
+				_text(Vector2(x, r.position.y + 17), str(t.short_name), 12, C_INK, name_w - ih * UnitIcon.ASPECT)
+			var cx := r.position.x + 9.5
 			for c in t.crew:
 				var cc := C_INK
 				if not c["alive"]:
@@ -268,14 +265,14 @@ func _card(r: Rect2, u: Dictionary) -> void:
 					cc = C_DIM
 				elif float(c["health"]) < 60.0:
 					cc = C_WARN
-				draw_rect(Rect2(cx - 2.5, r.position.y + 25, 5, 5), cc)
-				cx += 8.0
+				_man(Vector2(cx, r.position.y + 27), cc)
+				cx += 9.0
 			var trouble: bool = t.status_text() != "" and (t.on_fire or t.track_broken[0] or t.track_broken[1] or t.gun_state == 2 or t.module_state("engine") == 2)
 			if trouble:
-				_text(Vector2(r.end.x - 12, r.position.y + 32), "!", 14, C_BAD, -1, _mono)
+				_text(Vector2(r.end.x - 12, r.position.y + 37), "!", 14, C_BAD, -1, _mono)
 			elif not narrow:
 				var am := str(int(t.ammo.get("AP", 0)) + int(t.ammo.get("HE", 0)))
-				_text(Vector2(r.end.x - 8 - _width(am, 11, _mono), r.position.y + 32), am, 11, C_DIM, -1, _mono)
+				_text(Vector2(r.end.x - 8 - _width(am, 11, _mono), r.position.y + 37), am, 11, C_DIM, -1, _mono)
 			tip = "%s: %s" % [t.display_name, L.parts(t.status_text(), ", ")]
 	var i: int = u["i"]
 	var kind: String = u["kind"]
@@ -294,9 +291,15 @@ func _card(r: Rect2, u: Dictionary) -> void:
 			battle._last_number = i if kind != "tank" else -1, tip])
 
 
+## One man: a head and shoulders, 6 x 11 pixels, `p` is the top.
+func _man(p: Vector2, c: Color) -> void:
+	draw_circle(p + Vector2(0, 2.0), 2.0, c, true, -1.0, true)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(-2.9, 10), p + Vector2(-2.9, 6.4), p + Vector2(-1.6, 4.9), p + Vector2(1.6, 4.9), p + Vector2(2.9, 6.4), p + Vector2(2.9, 10)]), c)
+
+
 func _men_dots(r: Rect2, men: Array) -> void:
 	var x := r.position.x + 9.0
-	var step := minf(7.0, (r.size.x - 30.0) / maxf(1.0, men.size() - 1))
+	var step := minf(8.0, (r.size.x - 30.0) / maxf(1.0, men.size() - 1))
 	for s in men:
 		var c := C_INK
 		if s.is_down():
@@ -305,7 +308,7 @@ func _men_dots(r: Rect2, men: Array) -> void:
 			c = Color(0.28, 0.29, 0.31)
 		elif s.is_pinned():
 			c = C_WARN
-		draw_rect(Rect2(x - 1.75, r.position.y + 23, 3.5, 9), c)
+		_man(Vector2(x, r.position.y + 27), c)
 		x += step
 
 
@@ -344,34 +347,6 @@ func _squad_state(men: Array) -> Array:
 func _state_mark(p: Vector2, st: Array) -> void:
 	if st[1] != "":
 		OrderCursor.glyph(self, st[1], p, 5.5, st[2])
-
-
-func icon(id: String, r: Rect2, c: Color) -> void:
-	var m := r.get_center()
-	match id:
-		"med_tank":
-			draw_rect(Rect2(r.position.x, m.y - 1, r.size.x * 0.8, r.size.y * 0.45), c)
-			draw_rect(Rect2(r.position.x + r.size.x * 0.18, m.y - r.size.y * 0.42, r.size.x * 0.38, r.size.y * 0.36), c)
-			draw_line(Vector2(m.x, m.y - r.size.y * 0.25), Vector2(r.end.x, m.y - r.size.y * 0.25), c, 1.5)
-		"mortar":
-			draw_line(Vector2(m.x - 5, r.end.y - 1), Vector2(m.x + 4, r.position.y), c, 3.0)
-			draw_line(Vector2(m.x + 1, m.y), Vector2(m.x + 6, r.end.y - 1), c, 1.3)
-		"at":
-			draw_polyline(PackedVector2Array([Vector2(m.x - 8, r.end.y - 1), Vector2(m.x, r.position.y + 1), Vector2(m.x + 8, r.end.y - 1)]), c, 1.6)
-		"nest":
-			draw_line(Vector2(m.x - 8, m.y - 1), Vector2(m.x + 9, m.y - 1), c, 2.2)
-			draw_line(Vector2(m.x + 3, m.y), Vector2(m.x, r.end.y), c, 1.3)
-			draw_line(Vector2(m.x + 3, m.y), Vector2(m.x + 6, r.end.y), c, 1.3)
-		"sniper":
-			draw_arc(m, 5.5, 0, TAU, 18, c, 1.3)
-			draw_line(m - Vector2(8, 0), m + Vector2(8, 0), c, 1.0)
-			draw_line(m - Vector2(0, 7), m + Vector2(0, 7), c, 1.0)
-		"medic":
-			draw_rect(Rect2(m.x - 1.8, m.y - 6, 3.6, 12), c)
-			draw_rect(Rect2(m.x - 6, m.y - 1.8, 12, 3.6), c)
-		_:
-			draw_line(Vector2(m.x - 8, m.y + 5), Vector2(m.x + 8, m.y - 5), c, 1.6)
-			draw_line(Vector2(m.x - 8, m.y - 5), Vector2(m.x + 8, m.y + 5), c, 1.6)
 
 
 func _reinforce_button(vs: Vector2) -> void:

@@ -627,6 +627,16 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 		using = [true, true]
 		m._ik_arms = [true, true]
 		return
+	var doing := String(p.get("act", ""))
+	if m._tie_u >= 0.0 and doing.begins_with("tie_"):
+		using = [doing != "tie_arm_l", doing != "tie_arm_r"]  # he cannot use the arm he is tying
+		for side in range(2):
+			var on: Array = m.tie_hand(side, doing)
+			hands[side] = _ease_wrist(side, fist(side, on[0], on[2], on[3], 0.010), on[0], on[2], 0.9)
+			curl[side] = bend(0.010)
+			thumb[side] = Vector3(0.5, 0.0, 1.0)
+		m._ik_arms = using.duplicate()
+		return
 	if m._spade_u >= 0.0 and String(p.get("act", "")) == "dig":
 		# Left hand low on the shaft, right hand on the grip at its end.
 		var sp: Transform3D = m.spade_xf()
@@ -1064,7 +1074,7 @@ func fingers(dt: float) -> void:
 				b = Vector3(0.0, 0.0, -sx * t.z * 0.6)
 			else:
 				var c: Vector2 = curl[side] if own else Vector2(0.75 * g, 0.85 * g) * (0.85 + 0.08 * f)
-				if own and f == 1 and side == 1 and mode not in ["trail", "hip", "sling", "shoulder"]:
+				if own and f == 1 and side == 1 and mode not in ["trail", "hip", "sling", "shoulder"] and m._tie_u < 0.0:
 					c = Vector2(0.35, 0.30).lerp(Vector2(0.62, 1.05), finger).lerp(c, _bolt_hand)
 				a = Vector3((f - 2.5) * -0.03, 0.0, -sx * c.x)
 				b = Vector3(0.0, 0.0, -sx * c.y)

@@ -158,6 +158,13 @@ static func pointer(kind: String) -> ImageTexture:
 	return tex
 
 
+static func _pts(c: Vector2, r: float, xy: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in range(0, xy.size(), 2):
+		out.append(c + Vector2(xy[i], xy[i + 1]) * r)
+	return out
+
+
 ## Small symbols for buttons and cards, drawn on any canvas.
 static func glyph(on: CanvasItem, kind: String, c: Vector2, r: float, col: Color) -> void:
 	var w := maxf(1.3, r * 0.22)
@@ -178,10 +185,9 @@ static func glyph(on: CanvasItem, kind: String, c: Vector2, r: float, col: Color
 			on.draw_arc(c + Vector2(r * 0.1, r * 0.35), r * 0.75, -PI * 0.5, PI * 0.5, 12, col, w, true)
 			on.draw_line(c + Vector2(r * 0.1, -r * 0.4), c + Vector2(-r, -r * 0.4), col, w, true)
 			on.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.5, -r), c + Vector2(-r, -r * 0.4), c + Vector2(-r * 0.5, r * 0.2)]), col, w, true)
-		"grenade":
-			on.draw_circle(c + Vector2(-r * 0.1, r * 0.3), r * 0.62, col)
-			on.draw_line(c + Vector2(-r * 0.1, -r * 0.2), c + Vector2(-r * 0.1, -r * 0.85), col, w * 1.5, true)
-			on.draw_line(c + Vector2(-r * 0.1, -r * 0.85), c + Vector2(r * 0.7, -r * 0.35), col, w, true)
+		"grenade":  # a stick grenade
+			on.draw_line(c + Vector2(-r * 0.85, r * 0.85), c + Vector2(r * 0.25, -r * 0.25), col, w * 1.3, true)
+			on.draw_line(c + Vector2(r * 0.1, -r * 0.1), c + Vector2(r * 0.85, -r * 0.85), col, r * 0.72, true)
 		"hold":
 			on.draw_rect(Rect2(c - Vector2(r, r) * 0.65, Vector2(r, r) * 1.3), col, true)
 		"flag_up", "flag":
@@ -191,14 +197,15 @@ static func glyph(on: CanvasItem, kind: String, c: Vector2, r: float, col: Color
 			on.draw_line(c + Vector2(r * 0.9, -r * 0.9), c + Vector2(-r * 0.1, r * 0.1), col, w, true)
 			on.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.5, -r * 0.3), c + Vector2(r * 0.3, r * 0.5), c + Vector2(-r * 0.4, r), c + Vector2(-r, r * 0.4)]), col)
 		"stand":
-			on.draw_circle(c + Vector2(0, -r * 0.75), r * 0.28, col)
-			on.draw_line(c + Vector2(0, -r * 0.4), c + Vector2(0, r), col, w * 1.6, true)
+			on.draw_circle(c + Vector2(0, -r * 0.8), r * 0.27, col, true, -1.0, true)
+			on.draw_colored_polygon(_pts(c, r, [-0.42, -0.42, 0.42, -0.42, 0.42, 0.22, 0.26, 0.22, 0.24, 1.1, 0.05, 1.1, 0.0, 0.4, -0.05, 1.1, -0.24, 1.1, -0.26, 0.22, -0.42, 0.22]), col)
 		"crouch":
-			on.draw_circle(c + Vector2(r * 0.1, -r * 0.4), r * 0.28, col)
-			on.draw_polyline(PackedVector2Array([c + Vector2(0, -r * 0.05), c + Vector2(-r * 0.4, r * 0.45), c + Vector2(r * 0.4, r * 0.45), c + Vector2(r * 0.2, r)]), col, w * 1.3, true)
+			on.draw_circle(c + Vector2(0, -r * 0.55), r * 0.27, col, true, -1.0, true)
+			on.draw_colored_polygon(_pts(c, r, [-0.38, -0.18, 0.32, -0.18, 0.28, 0.28, 0.82, 0.28, 0.82, 1.05, 0.55, 1.05, 0.55, 0.58, 0.05, 0.58, -0.25, 1.05, -0.95, 1.05, -0.95, 0.8, -0.42, 0.8, -0.3, 0.4]), col)
 		"prone":
-			on.draw_circle(c + Vector2(r * 0.75, r * 0.25), r * 0.28, col)
-			on.draw_line(c + Vector2(-r, r * 0.6), c + Vector2(r * 0.4, r * 0.45), col, w * 1.6, true)
+			on.draw_circle(c + Vector2(r * 0.42, -r * 0.02), r * 0.27, col, true, -1.0, true)
+			on.draw_colored_polygon(_pts(c, r, [0.2, 0.18, 0.3, 0.42, 0.62, 0.62, 0.55, 0.8, -1.15, 0.8, -1.15, 0.56, -0.3, 0.42]), col)
+			on.draw_line(c + Vector2(r * 0.45, r * 0.42), c + Vector2(r * 1.2, r * 0.36), col, w * 0.9, true)
 		"auto_posture":
 			on.draw_arc(c, r * 0.75, -PI * 0.3, PI * 1.35, 18, col, w, true)
 			on.draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.05, -r * 0.95), c + Vector2(r * 0.85, -r * 0.75), c + Vector2(r * 0.4, -r * 0.1)]), col)

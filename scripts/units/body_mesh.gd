@@ -140,10 +140,20 @@ instance uniform vec4 skin_tint = vec4(1.0, 1.0, 1.0, 0.0);
 instance uniform vec4 weather = vec4(0.0);
 instance uniform vec4 marks = vec4(0.0);
 instance uniform vec4 wound = vec4(0.0);
+instance uniform vec4 bands = vec4(0.0);
+instance uniform float chest_band = 0.0;
 varying vec3 at;
+varying float arm;
 
 void vertex() {
 	at = vec3(COLOR.r * 2.0 - 1.0, COLOR.g * 2.0, COLOR.b - 0.5);
+	arm = COLOR.a;
+}
+
+// A strip of linen wound round a limb: how much of it is on, from 0 to 1.
+float strip(float y, float half_w, vec2 out_of_axis, float on) {
+	float turn = atan(out_of_axis.y, out_of_axis.x) / 6.2832 + 0.5;
+	return smoothstep(half_w + 0.003, half_w - 0.001, abs(y)) * step(0.001, on) * smoothstep(on * 1.05, on * 1.05 - 0.04, turn);
 }
 
 float h3(vec3 p) {
@@ -197,6 +207,28 @@ void fragment() {
 
 	float rough = clamp(aux.g + (fine - 0.5) * 0.12, 0.05, 1.0);
 	float spec = mix(mix(0.2, 0.42, aux.b), 0.4, skin);
+	// Tourniquets and bandages (SoldierModel.set_band): left arm, right arm, left leg, right leg, chest.
+	float band = 0.0;
+	if (bands.x + bands.y + bands.z + bands.w + chest_band > 0.0) {
+		float is_arm = smoothstep(0.42, 0.58, arm);
+		float side = sign(at.x);
+		float edge_y = 0.0;
+		float on_arm = strip(at.y - 1.18, 0.024, vec2(at.x - side * 0.185, at.z), side < 0.0 ? bands.x : bands.y) * is_arm;
+		float on_leg = strip(at.y - 0.655, 0.029, vec2(at.x - side * 0.095, at.z), side < 0.0 ? bands.z : bands.w) * (1.0 - is_arm);
+		float on_chest = strip(at.y - 1.2, 0.05, at.xz, chest_band) * (1.0 - is_arm);
+		edge_y = on_arm > 0.0 ? abs(at.y - 1.18) / 0.024 : (on_leg > 0.0 ? abs(at.y - 0.655) / 0.029 : abs(at.y - 1.2) / 0.05);
+		band = max(max(on_arm, on_leg), on_chest);
+		// Three turns lying over each other, drawn tight, a little blood coming through.
+		float lay = 0.5 + 0.5 * cos((at.y + (at.x + at.z) * 0.12) * 6.2832 / 0.0165);
+		vec3 linen = vec3(0.70, 0.67, 0.59) * (0.72 + 0.28 * smoothstep(0.0, 0.45, lay)) * (0.9 + 0.2 * fine);
+		linen = mix(linen, vec3(0.20, 0.025, 0.018), smoothstep(0.60, 0.80, big) * smoothstep(1.0, 0.2, edge_y) * 0.75);
+		c = mix(c, linen, band);
+		nt = mix(nt, vec3(0.5, 0.5, 1.0), band * 0.7);
+		cloth *= 1.0 - band;
+		skin *= 1.0 - band;
+		rough = mix(rough, 0.95, band);
+		spec = mix(spec, 0.15, band);
+	}
 	// Mud climbs the boots and trousers as the battle goes on, and sticks to knees and elbows.
 	float edge = weather.x * 0.72 + (fine - 0.5) * 0.16 + (big - 0.5) * 0.22 * weather.x;
 	float mud = (1.0 - smoothstep(edge - 0.1, edge + 0.04, at.y)) * step(0.01, weather.x);
@@ -213,7 +245,13 @@ void fragment() {
 	spec = mix(spec, 0.42, weather.y);
 	if (wound.w > 0.0) {
 		float d = distance(at, wound.xyz) / wound.w + (fine - 0.5) * 0.7 + (big - 0.5) * 0.5;
-		float stain = 1.0 - smoothstep(0.62, 1.0, d);
+		float stain = (1.0 - smoothstep(0.62, 1.0, d)) * (1.0 - band * 0.92);
+		if (abs(wound.x) > 0.05) {
+			stain *= smoothstep(-0.01, 0.015, at.x * sign(wound.x));  // nor does one leg on the other
+		}
+		if (abs(wound.x) > 0.17) {
+			stain *= smoothstep(0.3, 0.6, arm);  // a hit arm does not bleed on the tunic beside it
+		}
 		c = mix(c, vec3(0.085, 0.012, 0.009), stain * 0.88);
 		rough = mix(rough, 0.5, stain);
 	}
@@ -244,6 +282,8 @@ instance uniform vec4 skin_tint = vec4(1.0, 1.0, 1.0, 0.0);
 instance uniform vec4 weather = vec4(0.0);
 instance uniform vec4 marks = vec4(0.0);
 instance uniform vec4 wound = vec4(0.0);
+instance uniform vec4 bands = vec4(0.0);
+instance uniform float chest_band = 0.0;
 void fragment() {
 	vec3 c = pow(COLOR.rgb, vec3(2.2)) * mix(vec3(1.0), cloth_tint.rgb, 0.5) * (0.85 + UV2.x * 0.3);
 	int id = int(UV.x + 0.5);
@@ -503,8 +543,14 @@ static func _merge_skinned(root: Node) -> ArrayMesh:
 				var at: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 				var pc := PackedColorArray()
 				pc.resize(at.size())
+				var bw: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+				var per := bo.size() / at.size()
 				for k in range(at.size()):
-					pc[k] = Color(at[k].x * 0.5 + 0.5, at[k].y * 0.5, at[k].z + 0.5)
+					var arm := 0.0  # and whether it is an arm, which hangs right beside the tunic
+					for j in range(k * per, (k + 1) * per):
+						if (bo[j] >= UA_L and bo[j] <= HA_R) or bo[j] >= FINGER_BASE[0]:
+							arm += bw[j]
+					pc[k] = Color(at[k].x * 0.5 + 0.5, at[k].y * 0.5, at[k].z + 0.5, arm)
 				arr[Mesh.ARRAY_COLOR] = pc
 			var flags: int = m.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
 			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, flags)
