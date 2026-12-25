@@ -4,7 +4,9 @@
 
 ## New soldiers
 
-- Every soldier was modelled again: eleven bodies, twice the detail, and a real face under the helmet instead of a smudge. Riflemen of both sides come with two different faces.
+- Eighteen new bodies: every role on both sides now has two appearances (see [soldier models](docs/MODDDIF_SOLDIERS.md)).
+- Chins no longer stretch and shoulders no longer rise into a hump when a man turns his head or aims.
+- Every soldier was modelled again: twice the detail, and a real face under the helmet instead of a smudge. Riflemen of both sides come with two different faces.
 - Wool, leather, steel and skin now react to light in their own way. Folds, pockets and straps hold shadow and dirt.
 - Uniforms are in the colours of 1941 and no two men look the same: faded or dark cloth, mud, rolled groundsheets, spades, gas-mask tins, ammunition belts, leaves on the helmet.
 
