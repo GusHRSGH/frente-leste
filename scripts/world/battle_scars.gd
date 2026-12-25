@@ -121,6 +121,13 @@ func stamp_crater(world_pos: Vector3, caliber: String = "artillery", custom_radi
 		_dirty = true
 
 
+## Only the burnt, broken earth of a burst: the hole itself is dug by Structures.crater().
+func burn_ground(p: Vector3, rad: float) -> void:
+	_paint_crater_splat(p, rad, randf() * TAU, _compute_urban_rubble_weight(p, rad), 4)
+	_clear_vegetation_in_radius(p, rad * 0.9)
+	_dirty = true
+
+
 func _compute_urban_rubble_weight(world_pos: Vector3, rad: float) -> float:
 	var par := get_parent()
 	if par == null:

@@ -149,7 +149,7 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 			return
 		c.take_hit(400.0, false, shooter)
-		battle.fx.blood_spray(p, dir)
+		battle.fx.blood_spray(p, dir, true)
 		_excl.append(c.get_rid())
 		global_position = p + dir * 0.3
 		velocity *= 0.9

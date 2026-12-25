@@ -356,6 +356,7 @@ func _ready() -> void:
 	world_root.add_child(units_root)
 	fx = Fx.new()
 	fx.name = "Fx"
+	fx.battle = self
 	world_root.add_child(fx)
 	Scenery.new().build(world_root, terrain, weather.preset, fx, structures)
 	sound = Sound.new()
@@ -3125,14 +3126,17 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 	var sup_r := float(gd.get("suppress_radius", 16.0))
 	var thrower = source if source != null and is_instance_valid(source) else null
 	var out := [0, 0]
-	fx.explosion(p)
+	var power := float(gd.get("struct_power", float(gd.get("damage", 180.0)) * 0.9))
+	if not gd.get("own_fx", false):
+		fx.explosion(p, "artillery", clampf(pow(power / 1365.0, 0.8), 0.36, 1.25))
+		if p.y - terrain.h(p) < 0.8:
+			battle_scars.burn_ground(p, clampf(power / 420.0, 0.8, 3.4))
 	if not gd.get("own_audio", false):
 		sound.explosion(p, radius >= 12.0)
 	# Walls, fences and roofs; a crater in open ground.
-	var spow := float(gd.get("struct_power", float(gd.get("damage", 180.0)) * 0.9))
-	structures.blast(p, spow, float(gd.get("struct_radius", radius * 0.4)), float(gd.get("fire", 0.04)))
+	structures.blast(p, power, float(gd.get("struct_radius", radius * 0.4)), float(gd.get("fire", 0.04)))
 	if p.y - terrain.h(p) < 0.8:
-		structures.crater(p, spow)
+		structures.crater(p, power)
 	for t in tanks:
 		if t != skip_tank:
 			t.blast_hit(p, gd, thrower)
@@ -3172,7 +3176,7 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 
 func on_tank_fired(t, muzzle: Vector3, dir: Vector3) -> void:
 	stats["tank_shots"][t.team] += 1
-	fx.muzzle_blast(muzzle, dir)
+	fx.muzzle_blast(muzzle, dir, clampf(pow(float(t.def.get("gun", {}).get("caliber", 45.0)) / 75.0, 0.7), 0.35, 1.2))
 	sound.cannon(float(t.def.get("gun", {}).get("caliber", 45.0)), muzzle)
 	# The flash and the bang give the tank away to everyone nearby.
 	for s in active_soldiers(1 - t.team):
@@ -3293,6 +3297,8 @@ func spawn_crewman(t, c: Dictionary, pos: Vector3, wait := 0.0) -> void:
 	soldiers.append(s)
 	if t.on_fire:
 		s.model.set_burning(randf_range(0.4, 0.8))  # scorched by the fire he climbed out of
+		if randf() < 0.4:
+			vfx.man_alight(s, randf_range(3.0, 6.0))
 	if s.health < 25.0:
 		s._go_down(null)
 	else:

@@ -124,6 +124,11 @@ var _rev_speed := 0.0
 var _audio_heading := 0.0
 var fire_fx: Node3D
 var smoke_fx: Node3D
+var _cook_in := -1.0  # seconds until the burning charges set off the shells
+var _cook_by = null
+var turret_fate := ""  # what the explosion did to it
+var force_fate := ""  # for tests
+var _charred := 0.0  # how far the paint has burnt
 var _track_dist := 0.0
 
 
@@ -432,6 +437,7 @@ func _physics_process(delta: float) -> void:
 	if battle == null or not battle.ready_done or battle.get_tree().paused:
 		return
 	_update_crew(delta)
+	_update_cook(delta)
 	_update_fire(delta)
 	if state != "active":
 		speed = move_toward(speed, 0.0, 6.0 * delta)
@@ -1817,27 +1823,55 @@ func _cook_off(by) -> void:
 			c["alive"] = false
 			c["health"] = 0.0
 			battle.stats["crew_killed"][team] += 1
-	var p: Vector3 = global_transform * (_turret_pivot_local() + Vector3(0, 0.4, 0))
-	battle.fx.explosion(p)
-	battle.fx.explosion(p + Vector3(0.0, 0.8, 0.0))
-	battle.sound.tank_destroyed(p, true)
-	battle.blast(p, {"damage": 120.0, "radius": 8.0, "suppress_radius": 25.0, "own_audio": true}, team, null, self)
-	if turret_shape != null:
-		turret_shape.disabled = true
-	battle.fx.throw_turret(model, self)
+	# Either the shells go off with the hit, or the powder burns first and roars out of the hatch.
+	_cook_by = by
+	_cook_in = 0.0 if randf() < 0.4 else randf_range(0.9, 2.6)
 	on_fire = true
 	fire_left = randf_range(60.0, 120.0)
-	if fire_fx == null:
-		fire_fx = battle.fx.fire(self, Vector3(0.0, float(def["hull_height"]) + 0.2, 0.0))
+	if _cook_in > 0.0:
+		battle.vfx.hatch_jets(self, _cook_in)
 	if state != "knocked_out":
 		_knock_out("ammunition explosion", by)
+	fate = "ammunition explosion"
+
+
+func _update_cook(delta: float) -> void:
+	if _cook_in < 0.0:
+		return
+	_cook_in -= delta
+	if _cook_in > 0.0:
+		return
+	_cook_in = -1.0
+	var p: Vector3 = global_transform * (_turret_pivot_local() + Vector3(0, 0.4, 0))
+	battle.sound.tank_destroyed(p, true)
+	battle.blast(p, {"damage": 120.0, "radius": 8.0, "suppress_radius": 25.0, "own_audio": true, "own_fx": true}, team, null, self)
+	var luck := randf()
+	turret_fate = "thrown" if luck < 0.35 else ("askew" if luck < 0.7 else "stays")
+	if force_fate != "":
+		turret_fate = force_fate
+	if turret_shape != null:
+		turret_shape.disabled = turret_fate == "thrown"
+	battle.vfx.detonate_tank(self, turret_fate)
+	_charred = maxf(_charred, 0.45)
+	if not (track_broken[0] or track_broken[1]) and randf() < 0.6:
+		var side := randi() % 2
+		track_broken[side] = true
+		model.break_track(side)
+	if fire_fx != null:
+		fire_fx.queue_free()
+	var flames := _turret_pivot_local() - Vector3(0.0, 0.25, 0.0)  # out of the empty turret ring
+	if turret_fate != "thrown":  # or out of the open hatch
+		flames = to_local(model.hatch_place()) - Vector3(0.0, 0.15, 0.0)
+	fire_fx = battle.fx.fire(self, flames)
+	fire_fx.scale = Vector3.ONE * 1.3
 
 
 func _update_fire(delta: float) -> void:
 	if not on_fire:
 		return
 	fire_left -= delta
-	model.scorch(clampf(1.0 - fire_left / 60.0, 0.0, 0.85) + 0.1)
+	_charred = minf(0.95, _charred + delta / 38.0)
+	model.scorch(_charred, minf(1.0, fire_left / 20.0))
 	for c in crew:
 		if c["alive"] and not c["out"]:
 			c["health"] -= 12.0 * delta
@@ -1850,6 +1884,7 @@ func _update_fire(delta: float) -> void:
 		return
 	if fire_left <= 0.0:
 		on_fire = false
+		model.scorch(_charred, 0.0)
 		if fire_fx != null:
 			fire_fx.queue_free()
 			fire_fx = null
@@ -2052,12 +2087,14 @@ func _knock_out(reason: String, by) -> void:
 	battle.log_event("%s KNOCKED OUT (%s)" % [display_name, reason])
 	if was_active:
 		battle.on_tank_lost(self, by)
-	if battle != null and "vfx" in battle and battle.vfx != null:
-		battle.vfx.on_tank_destroyed(self)
-	else:
-		model.scorch(0.35)
-		if smoke_fx == null and not on_fire:
-			smoke_fx = battle.fx.smoke_column(self, Vector3(0.0, float(def["hull_height"]), 0.0))
+	model.set_hatch_open(true, false)  # nobody stands in it any more
+	battle.vfx.on_tank_destroyed(self)
+	if not on_fire:
+		_charred = maxf(_charred, 0.12)
+		model.scorch(_charred)
+		if smoke_fx == null:
+			smoke_fx = battle.fx.smoke_column(self, Vector3(0.0, float(def["hull_height"]) * 0.9, 0.0))
+
 
 
 ## For the armour test range: put everything back as new.

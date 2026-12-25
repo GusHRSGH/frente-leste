@@ -2,6 +2,15 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Volumetric smoke, fire and blood; tanks die properly (25 Dec 2026)
+
+- **Smoke, dust, fire and blood mist are real volumes**, lit by the sun of the hour, cut from our own 3D noise. Shell bursts throw dark earth up in a fan with dust rolling out over the ground; clods fall and lie there. Low quality uses fewer steps and no self-shadow.
+- **A man who is hit**: a short dark mist, the dust beaten out of his coat, and drops that mark the ground.
+- **Tanks**: when the charges catch, fire roars out of the turret hatch before the shells go up. The turret flies about one time in three, and tumbles, lands with its weight and stays there; otherwise it is knocked askew or burns out where it is. Below it there is a real turret ring and a burnt-out hull instead of a smooth deck. The paint burns away gradually, and a broken track lies on the ground.
+- Fixed: the new explosions and craters of the battle never ran, and an old stand-in was shown in their place.
+- Fixed: a thrown turret was turned upright again every frame; knocked-out tanks went coal black at once, with the commander still standing in the hatch.
+- Fixed: breath and muzzle flashes were drawn a metre wide.
+
 ## The command post rebuilt, darker battlefields (25 Dec 2026)
 
 - **Main menu**: the opening shot lies low in the wheat, against a real sky (cloud, a low sun, stars at night) with something burning behind the horizon. At the table the officer leans on his hands and follows the front with his finger, the others look where he points, and they turn to whoever is speaking.

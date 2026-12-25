@@ -616,13 +616,5 @@ func _far_smoke(root: Node3D, fx) -> void:
 		var holder := Node3D.new()
 		root.add_child(holder)
 		holder.position = p * (H / 150.0)
-		var col: CPUParticles3D = fx._smoke(Color(0.16, 0.15, 0.14, 0.6), 2.2)
-		col.scale_amount_min = 6.0
-		col.scale_amount_max = 10.0
-		col.lifetime = 24.0
-		col.initial_velocity_min = 3.0
-		col.initial_velocity_max = 5.0
-		col.gravity = Vector3(1.2, 0.4, 0.3)
-		col.emission_sphere_radius = 4.0
-		col.preprocess = 24.0
-		holder.add_child(col)
+		holder.position.y = fx.battle.terrain.height_at(clampf(holder.position.x, 1.0 - H, H - 1.0), clampf(holder.position.z, 1.0 - H, H - 1.0)) - 4.0
+		fx.battle.vfx.carry(holder, Vector2(48.0, 85.0) * (H / 150.0), Color(0.44, 0.42, 0.40), 1.0, 0.0, true)

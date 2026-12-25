@@ -1,156 +1,258 @@
 class_name VfxManager
 extends Node3D
-## Centralized pooled combat VFX manager:
-## - Pre-allocated object pools for billboard puffs/sparks/debris/rings & transient OmniLight3D
-## - Ring buffer for charred oil/scorch & ricochet decals
-## - Shared global wind vector synced with weather/flags/foliage
-## - Camera-distance LOD for persistent smoke columns
-## - Fully pauses when SceneTree is PAUSED (PROCESS_MODE_PAUSABLE)
+## Everything in the battle that smokes, burns, bursts or flies off.
+## - Clouds are real volumes (assets/shaders/volume_fx.gdshader): boxes the view ray is walked through,
+##   lit by the battle's own sun. Two pools: small ones with few steps, big ones with many.
+## - Sparks and flashes are glowing cards; clods, splinters and tank parts are solid pieces that fall.
+## - carry() hangs a lasting column of fire or smoke on a node: free the node to put it out.
+## Stands still while the battle is paused.
 
-const TEX_SMOKE := "res://assets/textures/vfx/vfx_smoke.png"
+const PUFF := 0.0
+const BURST := 1.0
+const COLUMN := 2.0
+const SCREEN := 3.0
+const JET := 4.0
 const TEX_SPARK := "res://assets/textures/vfx/vfx_spark.png"
-const TEX_DEBRIS := "res://assets/textures/vfx/vfx_debris.png"
-const TEX_RING := "res://assets/textures/vfx/vfx_dust_ring.png"
 const TEX_SCORCH := "res://assets/textures/vfx/vfx_scorch_oil.png"
+const TEX_NOISE := "res://assets/textures/vfx/volume_noise.png"
+const TEX_BLOOD := "res://assets/textures/fx/blood_pool.png"
+const SHADER := preload("res://assets/shaders/volume_fx.gdshader")
+const STEPS := [[5, 10], [8, 28], [10, 36]]  # small and big clouds, by quality
+const TAPS := [[0, 0], [1, 1], [1, 2]]
+const FALL := 9.8
+
+static var _noise: ImageTexture3D
+static var _rocks: Array = []
 
 var battle = null
-var _quad: QuadMesh
-var _ring_quad: QuadMesh
-var _tex_smoke: Texture2D
-var _tex_spark: Texture2D
-var _tex_debris: Texture2D
-var _tex_ring: Texture2D
-var _tex_scorch: Texture2D
-
-# Pooled particles (ring buffer — zero runtime node allocation!)
-var _puffs: Array = []   # Array of Dictionaries {mi, mat, active, life, life0, vel, drag, gravity, grow, rot_v, col0, col1, wind_k, flat}
-var _puff_cursor := 0
-
-# Pooled transient OmniLight3D
-var _lights: Array = []  # Array of {light, active, life, life0, energy0}
+var _mats: Array = []  # small, big
+var _small: Array = []
+var _big: Array = []
+var _cursor := [0, 0]
+var _sparks: Array = []
+var _spark_cursor := 0
+var _lights: Array = []
 var _light_cursor := 0
-
-# Persistent ground decals ring buffer
 var _decals: Array = []
-
-# Persistent smoke & ember columns
-var _columns: Array = []  # Array of {pos, age, intense_dur, emit_acc, ember_acc, active}
+var _spots: Array = []
+var _carried: Array = []  # [{holder, mi, light, size, fire, seed}]
+var _bits: Array = []  # clods and splinters
+var _bit_cursor := 0
+var _thrown: Array = []  # tank parts in the air
+var _clock := 0.0
+var _light_check := 0.0
+var _tex_scorch: Texture2D
+var _spot_mat: StandardMaterial3D
+var _earth: StandardMaterial3D
+var _steel: StandardMaterial3D
+var _wet: StandardMaterial3D
 
 
 func _ready() -> void:
 	name = "VfxManager"
 	process_mode = Node.PROCESS_MODE_PAUSABLE
-	_load_textures()
-	_quad = QuadMesh.new()
-	_quad.size = Vector2(1.0, 1.0)
-	_ring_quad = QuadMesh.new()
-	_ring_quad.size = Vector2(1.0, 1.0)
-	_ring_quad.orientation = PlaneMesh.FACE_Y
-	_init_pools()
-
-
-func _load_textures() -> void:
-	_tex_smoke = load(TEX_SMOKE) if ResourceLoader.exists(TEX_SMOKE) else null
-	_tex_spark = load(TEX_SPARK) if ResourceLoader.exists(TEX_SPARK) else null
-	_tex_debris = load(TEX_DEBRIS) if ResourceLoader.exists(TEX_DEBRIS) else null
-	_tex_ring = load(TEX_RING) if ResourceLoader.exists(TEX_RING) else null
-	_tex_scorch = load(TEX_SCORCH) if ResourceLoader.exists(TEX_SCORCH) else null
-
-
-func _init_pools() -> void:
-	for _i in range(VfxConfig.POOL_PUFFS):
+	_tex_scorch = load(TEX_SCORCH)
+	if _noise == null:
+		_noise = _cube()
+	var q := clampi(int(Settings.video.get("quality", 1)), 0, 2)
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE
+	for k in 2:
+		var m := ShaderMaterial.new()
+		m.shader = SHADER
+		m.render_priority = 2  # after the fog of war, which paints by what stands behind the smoke
+		m.set_shader_parameter("noise", _noise)
+		m.set_shader_parameter("steps", STEPS[q][k])
+		m.set_shader_parameter("taps", TAPS[q][k])
+		_mats.append(m)
+		for _i in [VfxConfig.POOL_SMALL, VfxConfig.POOL_BIG][k]:
+			(_small if k == 0 else _big).append({"mi": _box(box, m), "on": false})
+	var quad := QuadMesh.new()
+	for _i in VfxConfig.POOL_SPARKS:
 		var mi := MeshInstance3D.new()
-		mi.mesh = _quad
+		mi.mesh = quad
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visible = false
 		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = load(TEX_SPARK)
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		mat.roughness = 0.96
-		mat.disable_receive_shadows = true
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.billboard_keep_scale = true
+		mat.render_priority = 3
 		mi.material_override = mat
 		add_child(mi)
-		_puffs.append({
-			"mi": mi, "mat": mat, "active": false,
-			"life": 0.0, "life0": 1.0, "vel": Vector3.ZERO,
-			"drag": 1.0, "gravity": 0.0, "grow": 0.0, "rot_v": 0.0,
-			"col0": Color.WHITE, "col1": Color.WHITE, "wind_k": 0.0, "flat": false,
-		})
-	for _j in range(VfxConfig.POOL_LIGHTS):
+		_sparks.append({"mi": mi, "mat": mat, "on": false})
+	for _i in VfxConfig.POOL_LIGHTS:
 		var l := OmniLight3D.new()
 		l.shadow_enabled = false
 		l.visible = false
 		add_child(l)
-		_lights.append({"light": l, "active": false, "life": 0.0, "life0": 0.1, "energy0": 3.0})
+		_lights.append({"light": l, "on": false})
+	_earth = _solid(Color(0.13, 0.095, 0.062), 1.0)
+	_steel = _solid(Color(0.10, 0.10, 0.10), 0.6)
+	_wet = _solid(Color(0.20, 0.012, 0.010), 0.25)
+	if _rocks.is_empty():
+		for k in 4:
+			_rocks.append(_clod(k))
+	for _i in VfxConfig.POOL_BITS:
+		var mi := MeshInstance3D.new()
+		mi.visible = false
+		add_child(mi)
+		_bits.append({"mi": mi, "on": false})
+	_spot_mat = StandardMaterial3D.new()
+	_spot_mat.albedo_texture = load(TEX_BLOOD)
+	_spot_mat.albedo_color = Color(0.75, 0.66, 0.66, 0.9)
+	_spot_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_spot_mat.roughness = 0.5
+
+
+static func _solid(c: Color, rough: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	return m
+
+
+static func _cube() -> ImageTexture3D:
+	var sheet: Image = (load(TEX_NOISE) as Texture2D).get_image()
+	if sheet.is_compressed():
+		sheet.decompress()
+	sheet.convert(Image.FORMAT_RG8)
+	var slices: Array[Image] = []
+	for z in 64:
+		slices.append(sheet.get_region(Rect2i(z % 8 * 64, z / 8 * 64, 64, 64)))
+	var t := ImageTexture3D.new()
+	t.create(Image.FORMAT_RG8, 64, 64, 64, false, slices)
+	return t
+
+
+## A lump of earth: a ball knocked out of shape.
+static func _clod(k: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77 + k
+	var ball := SphereMesh.new()
+	ball.radius = 0.5
+	ball.height = 1.0
+	ball.radial_segments = 7
+	ball.rings = 4
+	var arr := ball.get_mesh_arrays()
+	var pts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var dent := {}
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for i in idx:
+		var key := pts[i].snapped(Vector3.ONE * 0.02)
+		if not dent.has(key):
+			dent[key] = rng.randf_range(0.6, 1.15)
+		st.add_vertex(pts[i] * dent[key] * Vector3(1.0, 0.75, 1.1))
+	st.generate_normals()
+	return st.commit()
+
+
+func _box(mesh: Mesh, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	add_child(mi)
+	return mi
 
 
 func get_wind_vector() -> Vector3:
-	if battle != null and "weather" in battle and battle.weather != null:
-		var w := VfxConfig.DEFAULT_WIND_DIR.normalized() * VfxConfig.DEFAULT_WIND_STRENGTH
-		if battle.weather.raining:
-			w *= 1.45
-		return w
-	return VfxConfig.DEFAULT_WIND_DIR.normalized() * VfxConfig.DEFAULT_WIND_STRENGTH
+	var w := VfxConfig.DEFAULT_WIND_DIR.normalized() * VfxConfig.DEFAULT_WIND_STRENGTH
+	if battle != null and battle.weather != null and battle.weather.raining:
+		w *= 1.45
+	return w
 
 
-func _cam_pos() -> Vector3:
+func _far(p: Vector3) -> float:
 	var cam := get_viewport().get_camera_3d()
-	return cam.global_position if cam != null else Vector3.ZERO
+	return cam.global_position.distance_to(p) if cam != null else 0.0
 
 
-func _spawn_puff(pos: Vector3, tex: Texture2D, col0: Color, col1: Color, size0: float, grow: float,
-		life: float, vel: Vector3, drag: float = 1.2, gravity: float = 0.0,
-		wind_k: float = 0.0, glow: bool = false, flat: bool = false) -> void:
-	if _puffs.is_empty():
-		return
-	var slot: Dictionary = _puffs[_puff_cursor]
-	_puff_cursor = (_puff_cursor + 1) % _puffs.size()
+func _ground(p: Vector3) -> float:
+	return battle.terrain.height_at(p.x, p.z) if battle != null and battle.terrain != null else 0.0
+
+
+# ---------------------------------------------------------------- the building blocks
+
+## A cloud. at: its middle, or its foot for everything but a puff. size: in metres.
+## more: life, col, dense, grain (noise per metre), fire, boil, vel, drag, wind, grow (final size), lean, dir (of a jet).
+func cloud(kind: float, at: Vector3, size: Vector3, more := {}) -> Dictionary:
+	var k := 1 if size.y > (2.4 if kind == PUFF else 1.0) else 0
+	var pool: Array = _small if k == 0 else _big
+	var slot: Dictionary = pool[_cursor[k]]
+	for _i in 12:  # one that is free, or else the oldest
+		if not slot["on"]:
+			break
+		_cursor[k] = (_cursor[k] + 1) % pool.size()
+		slot = pool[_cursor[k]]
+	_cursor[k] = (_cursor[k] + 1) % pool.size()
+	var col: Color = more.get("col", Color(0.3, 0.28, 0.25))
+	slot.merge({"on": true, "kind": kind, "at": at, "size": size, "age": 0.0, "life": more.get("life", 1.0), "dense": more.get("dense", 4.0),
+		"vel": more.get("vel", Vector3.ZERO), "drag": more.get("drag", 1.6), "wind": more.get("wind", 0.0), "grow": more.get("grow", 1.0), "seed": randf() * 10.0,
+		"turn": Basis(Quaternion(Vector3.UP, (more["dir"] as Vector3).normalized())) if more.has("dir") else Basis()}, true)
 	var mi: MeshInstance3D = slot["mi"]
-	var mat: StandardMaterial3D = slot["mat"]
-	mi.mesh = _ring_quad if flat else _quad
-	mat.albedo_texture = tex
-	mat.albedo_color = col0
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED if flat else BaseMaterial3D.BILLBOARD_PARTICLES
-	if glow:
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	else:
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-		mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-	mi.global_position = pos
-	mi.scale = Vector3.ONE * size0
-	mi.rotation = Vector3(0.0, randf() * TAU, 0.0) if flat else Vector3(0.0, 0.0, randf() * TAU)
+	var c := col.srgb_to_linear()
+	mi.set_instance_shader_parameter("tint", Vector4(c.r, c.g, c.b, more.get("grain", 0.55 / maxf(0.3, size.x))))
+	var lean: Vector2 = more.get("lean", Vector2.ZERO)
+	mi.set_instance_shader_parameter("b", Vector4(lean.x, lean.y, more.get("fire", 0.0), more.get("boil", 0.6)))
+	_place(slot)
 	mi.visible = true
-	slot["active"] = true
-	slot["life"] = life
-	slot["life0"] = maxf(0.01, life)
-	slot["vel"] = vel
-	slot["drag"] = drag
-	slot["gravity"] = gravity
-	slot["grow"] = grow
-	slot["rot_v"] = randf_range(-0.65, 0.65)
-	slot["col0"] = col0
-	slot["col1"] = col1
-	slot["wind_k"] = wind_k
-	slot["flat"] = flat
+	return slot
 
 
-func _spawn_light(pos: Vector3, col: Color, energy: float, rng_m: float, life: float) -> void:
-	if _lights.is_empty():
-		return
-	var slot: Dictionary = _lights[_light_cursor]
+func _place(slot: Dictionary) -> void:
+	var u: float = slot["age"] / slot["life"]
+	var size: Vector3 = slot["size"] * lerpf(1.0, slot["grow"], 1.0 - (1.0 - u) * (1.0 - u))
+	var foot: Vector3 = Vector3.ZERO if slot["kind"] == PUFF else slot["turn"] * Vector3(0.0, size.y * 0.5, 0.0)
+	var mi: MeshInstance3D = slot["mi"]
+	mi.global_transform = Transform3D((slot["turn"] as Basis) * Basis.from_scale(size), slot["at"] + foot)
+	var fade := minf(1.0, slot["age"] / 0.03) * (1.0 - smoothstep(0.45, 1.0, u))
+	mi.set_instance_shader_parameter("a", Vector4(slot["kind"], u, slot["seed"], slot["dense"] * fade))
+
+
+func spark(at: Vector3, size: float, life: float, vel: Vector3, col := Color(1.0, 0.80, 0.38), fall := FALL) -> void:
+	var s: Dictionary = _sparks[_spark_cursor]
+	_spark_cursor = (_spark_cursor + 1) % _sparks.size()
+	s.merge({"on": true, "life": life, "life0": life, "vel": vel, "col": col, "fall": fall}, true)
+	s["mi"].global_position = at
+	s["mi"].scale = Vector3.ONE * size
+	s["mat"].albedo_color = col
+	s["mi"].visible = true
+
+
+func flash(at: Vector3, col: Color, energy: float, reach: float, life: float) -> void:
+	var s: Dictionary = _lights[_light_cursor]
 	_light_cursor = (_light_cursor + 1) % _lights.size()
-	var l: OmniLight3D = slot["light"]
-	l.global_position = pos
+	var l: OmniLight3D = s["light"]
+	l.global_position = at
 	l.light_color = col
 	l.light_energy = energy
-	l.omni_range = rng_m
+	l.omni_range = reach
 	l.visible = true
-	slot["active"] = true
-	slot["life"] = life
-	slot["life0"] = maxf(0.01, life)
-	slot["energy0"] = energy
+	s.merge({"on": true, "life": life, "life0": life, "energy": energy}, true)
+
+
+## Something solid thrown up: it falls, lies there for a while and is gone.
+## what: "earth", "steel" or "blood" (which leaves a spot).
+func bit(at: Vector3, size: float, vel: Vector3, what := "earth", stay := 6.0) -> void:
+	var s: Dictionary = _bits[_bit_cursor]
+	_bit_cursor = (_bit_cursor + 1) % _bits.size()
+	var mi: MeshInstance3D = s["mi"]
+	mi.mesh = _rocks[randi() % _rocks.size()]
+	mi.material_override = {"earth": _earth, "steel": _steel, "blood": _wet}[what]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if size > 0.1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.global_position = at
+	mi.rotation = Vector3(randf(), randf(), randf()) * TAU
+	mi.scale = Vector3.ONE * size
+	mi.visible = true
+	s.merge({"on": true, "vel": vel, "spin": Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9)), "what": what, "stay": stay, "down": false, "size": size}, true)
 
 
 func _spawn_ground_decal(pos: Vector3, normal: Vector3, sz: float, tex: Texture2D, col: Color) -> void:
@@ -164,7 +266,6 @@ func _spawn_ground_decal(pos: Vector3, normal: Vector3, sz: float, tex: Texture2
 	mat.albedo_texture = tex
 	mat.albedo_color = col
 	mat.roughness = 0.88
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
@@ -173,338 +274,491 @@ func _spawn_ground_decal(pos: Vector3, normal: Vector3, sz: float, tex: Texture2
 	mi.basis = Basis(Quaternion(Vector3.UP, n)) * Basis(Vector3.UP, randf() * TAU)
 	_decals.append(mi)
 	if _decals.size() > VfxConfig.POOL_DECALS:
-		var old: Node = _decals.pop_front()
-		if is_instance_valid(old):
-			old.queue_free()
+		_decals.pop_front().queue_free()
 
 
-# =========================================================================
-# 2. PERSISTENT SMOKE COLUMNS & EMBERS (WIND-TILTED + DISTANCE LOD)
-# =========================================================================
+func _spot(p: Vector3, size: float) -> void:
+	if battle.river != null and battle.river.water_state_at(p.x, p.z) in ["deep", "ford"]:
+		return
+	var mi := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(size, size * randf_range(0.6, 1.0))
+	qm.orientation = PlaneMesh.FACE_Y
+	mi.mesh = qm
+	mi.material_override = _spot_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	var n: Vector3 = battle.terrain.normal_at(p.x, p.z)
+	mi.global_position = Vector3(p.x, _ground(p), p.z) + n * 0.012
+	mi.basis = Basis(Quaternion(Vector3.UP, n)) * Basis(Vector3.UP, randf() * TAU)
+	_spots.append(mi)
+	if _spots.size() > VfxConfig.POOL_SPOTS:
+		_spots.pop_front().queue_free()
 
-func spawn_smoke_column(pos: Vector3, intense_dur: float = -1.0) -> Dictionary:
-	var dur := intense_dur if intense_dur > 0.0 else randf_range(VfxConfig.WRECK_INTENSE_BURN_MIN_S, VfxConfig.WRECK_INTENSE_BURN_MAX_S)
-	var entry := {
-		"pos": pos, "age": 0.0, "intense_dur": dur,
-		"emit_acc": 0.0, "ember_acc": 0.0, "active": true,
-	}
-	_columns.append(entry)
-	if _columns.size() > VfxConfig.MAX_SMOKE_COLUMNS:
-		_columns.pop_front()
-	# Pre-seed an immediate rising wind-tilted column so it reads instantly
+
+# ---------------------------------------------------------------- lasting fire and smoke
+
+## Hangs a column on holder. size: width and height in metres. fire: 0 only smoke, 1 a blaze.
+func carry(holder: Node3D, size: Vector2, col: Color, dense: float, fire: float, horizon := false) -> void:
+	var mi := _box(_big[0]["mi"].mesh, _mats[1])
+	var c := col.srgb_to_linear()
+	mi.set_instance_shader_parameter("tint", Vector4(c.r, c.g, c.b, 0.62 / size.x))
+	var light: OmniLight3D = null
+	if fire > 0.0:
+		light = OmniLight3D.new()
+		light.light_color = Color(1.0, 0.52, 0.18)
+		light.omni_range = size.x * 1.7
+		add_child(light)
+	_carried.append({"holder": holder, "mi": mi, "light": light, "size": size, "fire": fire, "dense": dense, "seed": randf() * 10.0, "age": 60.0 if horizon else 0.0, "horizon": horizon, "ember": 0.0, "out": 0.0, "at": holder.global_position})
+	if _carried.size() > VfxConfig.MAX_SMOKE_COLUMNS:
+		for i in _carried.size():
+			if not _carried[i]["horizon"]:
+				_drop(_carried[i])
+				_carried.remove_at(i)
+				break
+
+
+func _drop(e: Dictionary) -> void:
+	e["mi"].queue_free()
+	if e["light"] != null:
+		e["light"].queue_free()
+
+
+func _burn(dt: float) -> void:
 	var wind := get_wind_vector()
-	for k in range(7):
-		var h := float(k) * 1.35 + 0.5
-		var p := pos + Vector3(0.0, h, 0.0) + wind * (float(k) * 0.36)
-		var dark := Color(0.09, 0.085, 0.08, 0.86).lerp(Color(0.28, 0.27, 0.25, 0.58), float(k) / 7.0)
-		_spawn_puff(p, _tex_smoke, dark, Color(0.36, 0.35, 0.33, 0.0), 1.3 + float(k) * 0.45, 0.75,
-			randf_range(4.2, 6.2), Vector3(0.0, 2.2, 0.0) + wind * 0.55, 0.25, 0.0, 0.85, false)
-	return entry
+	var blow := wind.normalized() * minf(0.36, wind.length() * 0.25)
+	var keep: Array = []
+	for e in _carried:
+		e["age"] += dt
+		if is_instance_valid(e["holder"]):
+			e["at"] = e["holder"].global_position
+		else:
+			e["out"] += dt / 3.0  # put out: the rest of the smoke drifts off
+			if e["out"] >= 1.0:
+				_drop(e)
+				continue
+		var k: float = e["holder"].scale.x if is_instance_valid(e["holder"]) else e.get("k", 1.0)
+		e["k"] = k
+		var up := minf(1.0, 0.35 + e["age"] / 5.0)  # it has to rise first
+		var size := Vector3(e["size"].x, e["size"].y * up, e["size"].x) * k
+		var mi: MeshInstance3D = e["mi"]
+		mi.visible = true
+		mi.global_transform = Transform3D(Basis.from_scale(size), e["at"] + Vector3(0.0, size.y * 0.5 - 0.15, 0.0))
+		var alive: float = 1.0 - e["out"]
+		var fire: float = e["fire"] * alive * alive * minf(1.0, 0.3 + e["age"] * 0.6)
+		mi.set_instance_shader_parameter("a", Vector4(COLUMN, 0.0, e["seed"], e["dense"] * alive))
+		mi.set_instance_shader_parameter("b", Vector4(blow.x, blow.z, fire, size.y * 0.16))
+		if e["light"] != null:
+			var l: OmniLight3D = e["light"]
+			l.global_position = e["at"] + Vector3(0.0, size.x * 0.22, 0.0)
+			l.light_energy = fire * (2.0 + 0.7 * sin(_clock * 11.0 + e["seed"] * 9.0) + 0.5 * sin(_clock * 23.0 + e["seed"]))
+		e["ember"] -= dt
+		if fire > 0.4 and e["ember"] <= 0.0:
+			e["ember"] = randf_range(0.12, 0.45)
+			if _far(e["at"]) < VfxConfig.LOD_DIST_MEDIUM:
+				var w := size.x * 0.10
+				spark(e["at"] + Vector3(randf_range(-w, w), 0.3, randf_range(-w, w)), randf_range(0.05, 0.10), randf_range(1.0, 2.2),
+					Vector3(randf_range(-0.5, 0.5), randf_range(1.6, 3.4), randf_range(-0.5, 0.5)) + wind * 0.35, Color(1.0, 0.55, 0.18), -0.3)
+		keep.append(e)
+	_carried = keep
 
 
-# =========================================================================
-# 3. TANK TRACK DUST (SPEED + SURFACE-AWARE)
-# =========================================================================
+# ---------------------------------------------------------------- shells, mortars and grenades
+
+func contextual_explosion(pos: Vector3, caliber: String = "artillery", k := -1.0) -> void:
+	if battle.river != null and battle.river.water_state_at(pos.x, pos.z) in ["deep", "ford"]:
+		water_splash(pos, caliber)
+		return
+	if k < 0.0:
+		k = VfxConfig.BURST_SIZE.get(caliber, 0.8)
+	var ground := _ground(pos)
+	var wind := get_wind_vector()
+	var surf := _classify_surface(pos)
+	var dirt := Color(0.36, 0.29, 0.215)
+	var dust := Color(0.42, 0.355, 0.27)
+	if surf == "urban":
+		dirt = Color(0.42, 0.37, 0.32)
+		dust = Color(0.55, 0.51, 0.46)
+	elif surf == "winter":
+		dirt = Color(0.50, 0.50, 0.52)
+		dust = Color(0.78, 0.80, 0.84)
+	flash(pos + Vector3(0.0, 0.7 * k, 0.0), Color(1.0, 0.70, 0.36), 7.0 * k, 12.0 * k, 0.12)
+	var lean := Vector2(wind.x, wind.z) * 0.10
+	if pos.y - ground < 1.0:  # in the ground: the earth goes up in a fan
+		var foot := Vector3(pos.x, ground - 0.1, pos.z)
+		cloud(BURST, foot, Vector3(8.4, 9.0, 8.4) * k, {"life": 3.6 + 1.6 * k, "col": dirt, "dense": 9.0, "fire": 1.0, "lean": lean, "boil": 1.2, "grain": 0.115 / k})
+		cloud(PUFF, foot + Vector3(0.0, 1.0 * k, 0.0), Vector3(5.6, 2.4, 5.6) * k, {"life": 6.0 + 3.0 * k, "col": dust, "dense": 2.4, "grow": 1.9, "vel": Vector3(0.0, 0.9, 0.0), "wind": 0.35, "boil": 0.5, "grain": 0.32 / k})
+		for _i in int(16 * k) + 4:
+			var a := randf() * TAU
+			var out := randf_range(0.6, 3.4) * k
+			bit(foot + Vector3(0.0, 0.3, 0.0), randf_range(0.05, 0.22) * minf(1.0, k + 0.3), Vector3(cos(a) * out, randf_range(4.0, 10.5) * sqrt(k), sin(a) * out), "earth", randf_range(5.0, 14.0))
+	else:  # against a wall, a roof or a tank
+		cloud(PUFF, pos, Vector3.ONE * 2.2 * k, {"life": 0.22, "col": Color(0.3, 0.2, 0.1), "dense": 3.0, "fire": 1.6, "grow": 1.7, "boil": 6.0})
+		cloud(PUFF, pos, Vector3(3.6, 3.2, 3.6) * k, {"life": 4.5, "col": dust.lerp(Color(0.16, 0.15, 0.14), 0.5), "dense": 6.0, "grow": 1.8, "vel": Vector3(0.0, 1.8, 0.0), "wind": 0.4, "boil": 1.2})
+		for _i in int(12 * k):
+			bit(pos, randf_range(0.04, 0.12), Vector3(randf_range(-5, 5), randf_range(1.0, 6.0), randf_range(-5, 5)) * k, "steel", randf_range(4.0, 9.0))
+	for _i in int(9 * k):
+		spark(pos, randf_range(0.06, 0.13), randf_range(0.2, 0.55), Vector3(randf_range(-7, 7), randf_range(3.0, 11.0), randf_range(-7, 7)) * k, Color(1.0, 0.62, 0.25))
+	_trigger_shake(pos, clampf(0.78 * k, 0.2, 0.9))
+
+
+func water_splash(pos: Vector3, caliber: String = "artillery") -> void:
+	var k: float = VfxConfig.BURST_SIZE.get(caliber, 0.8)
+	var at := Vector3(pos.x, battle.river.water_y, pos.z)
+	cloud(BURST, at, Vector3(6.0, 9.5, 6.0) * k, {"life": 2.4, "col": Color(0.80, 0.84, 0.86), "dense": 6.0, "boil": -2.0, "grain": 0.16 / k})
+	cloud(PUFF, at + Vector3(0.0, 0.8, 0.0), Vector3(4.0, 1.8, 4.0) * k, {"life": 3.0, "col": Color(0.82, 0.86, 0.88), "dense": 1.6, "grow": 1.8, "wind": 0.4})
+	_trigger_shake(pos, float(VfxConfig.CALIBER_TRAUMA.get(caliber, 0.35)) * 0.7)
+
+
+## Solid shot that goes into the ground.
+func dirt_burst(p: Vector3) -> void:
+	cloud(BURST, p - Vector3(0.0, 0.1, 0.0), Vector3(2.2, 2.7, 2.2), {"life": 1.8, "col": Color(0.27, 0.21, 0.15), "dense": 7.0, "boil": 0.8, "grain": 0.42})
+	for _i in 7:
+		bit(p, randf_range(0.04, 0.11), Vector3(randf_range(-1.8, 1.8), randf_range(2.0, 5.5), randf_range(-1.8, 1.8)))
+
+
+## A bullet in the ground: a spurt of dust.
+func bullet_dirt(p: Vector3) -> void:
+	var far := _far(p)
+	if far > 110.0:
+		return
+	cloud(PUFF, p + Vector3(0.0, 0.14, 0.0), Vector3(0.28, 0.42, 0.28), {"life": randf_range(0.5, 0.9), "col": Color(0.40, 0.33, 0.24), "dense": 5.0, "grow": 2.1, "vel": Vector3(0.0, 1.1, 0.0), "wind": 0.12, "boil": 0.6})
+	if far < 45.0:
+		for _i in 2:
+			bit(p, randf_range(0.015, 0.035), Vector3(randf_range(-0.8, 0.8), randf_range(1.0, 2.4), randf_range(-0.8, 0.8)), "earth", 1.5)
+
+
+func dust(p: Vector3, size: float, life := 1.1, vel := Vector3(0.0, 0.3, 0.0)) -> void:
+	if _far(p) > 150.0:
+		return
+	cloud(PUFF, p + Vector3(0.0, size * 0.25, 0.0), Vector3(size, size * 0.6, size) * 0.8, {"life": life, "col": Color(0.44, 0.37, 0.28), "dense": 2.6, "grow": 1.9, "vel": vel, "wind": 0.15})
+
+
+# ---------------------------------------------------------------- a man is hit
+
+## A dark mist out of his back, the dust beaten out of his coat, and a few drops that mark the ground.
+func flesh_hit(p: Vector3, dir: Vector3, heavy := false) -> void:
+	var far := _far(p)
+	if far > 130.0:
+		return
+	var k := 1.5 if heavy else 1.0
+	cloud(PUFF, p - dir * 0.06, Vector3.ONE * 0.22 * k, {"life": randf_range(0.7, 1.0), "col": Color(0.47, 0.42, 0.34), "dense": 4.2, "grow": 2.5, "vel": -dir * 0.7 + Vector3(0.0, 0.25, 0.0), "wind": 0.12, "boil": 0.5})
+	cloud(PUFF, p + dir * 0.08, Vector3(0.10, 0.22, 0.10) * k, {"life": randf_range(0.18, 0.26), "col": Color(0.40, 0.035, 0.03), "dense": 4.0, "grow": 2.0, "dir": dir, "grain": 7.0, "vel": dir * randf_range(2.0, 3.0), "drag": 5.0})
+	cloud(PUFF, p + dir * 0.12, Vector3(0.16, 0.30, 0.16) * k, {"life": randf_range(0.6, 0.85), "col": Color(0.44, 0.06, 0.05), "dense": 1.7, "grow": 2.7, "dir": dir, "grain": 4.5, "vel": dir * randf_range(1.0, 1.6) + Vector3(0.0, 0.15, 0.0), "drag": 3.5, "wind": 0.1})
+	if far < 70.0:
+		for _i in randi_range(4, 6) + (4 if heavy else 0):
+			bit(p + dir * 0.08, randf_range(0.012, 0.028), dir * randf_range(0.6, 2.4) + Vector3(randf_range(-0.5, 0.5), randf_range(0.2, 1.3), randf_range(-0.5, 0.5)), "blood", 0.0)
+
+
+## A man who came out of a burning tank with his clothes alight, until he has beaten it out.
+func man_alight(man: Node3D, secs: float) -> void:
+	var root := Node3D.new()
+	man.add_child(root)
+	root.position = Vector3(0.0, 0.35, 0.0)
+	carry(root, Vector2(1.5, 2.6), Color(0.12, 0.11, 0.10), 3.0, 1.0)
+	var tw := root.create_tween()
+	tw.tween_interval(secs)
+	tw.tween_callback(root.queue_free)
+
+
+# ---------------------------------------------------------------- guns and armour
+
+## Tank and anti-tank guns: a tongue of flame, the smoke behind it, and the dust it lifts off the ground.
+func gun_blast(p: Vector3, dir: Vector3, k := 1.0) -> void:
+	flash(p + dir * 0.4, Color(1.0, 0.72, 0.38), 5.0 * k, 9.0 * k, 0.09)
+	cloud(JET, p, Vector3(1.1, 2.6, 1.1) * k, {"life": 0.13, "col": Color(0.4, 0.3, 0.2), "dense": 5.0, "fire": 1.3, "dir": dir, "boil": 9.0})
+	cloud(JET, p + dir * 0.2, Vector3(1.9, 3.8, 1.9) * k, {"life": 2.4, "col": Color(0.50, 0.48, 0.45), "dense": 4.2, "grow": 1.5, "dir": dir, "vel": dir * 1.6 + Vector3(0.0, 0.35, 0.0), "wind": 0.3, "boil": 1.2})
+	var under := p + dir * 1.2
+	var g := _ground(under)
+	if p.y - g < 2.2:
+		dust(Vector3(under.x, g, under.z), 2.6 * k, 2.2, dir * 0.8)
+
+
+func armor_ricochet(pos: Vector3, normal: Vector3, bounce_dir: Vector3) -> void:
+	var out := bounce_dir.normalized() if bounce_dir.length_squared() > 0.01 else normal.normalized()
+	flash(pos + normal * 0.25, Color(1.0, 0.82, 0.42), 2.8, 4.5, 0.08)
+	for _i in 14:
+		spark(pos + normal * 0.08, randf_range(0.06, 0.13), randf_range(0.18, 0.45), (out + Vector3(randf_range(-0.4, 0.4), randf_range(-0.25, 0.5), randf_range(-0.4, 0.4))).normalized() * randf_range(5.0, 12.0))
+	cloud(PUFF, pos + normal * 0.12, Vector3.ONE * 0.4, {"life": 0.9, "col": Color(0.55, 0.53, 0.50), "dense": 3.0, "grow": 2.0, "vel": normal * 1.2, "wind": 0.2})
+
+
+func armor_penetration(pos: Vector3, normal: Vector3, in_dir: Vector3) -> void:
+	var out := normal.normalized() if normal.length_squared() > 0.01 else -in_dir.normalized()
+	flash(pos + out * 0.2, Color(1.0, 0.58, 0.22), 4.0, 6.0, 0.12)
+	cloud(JET, pos, Vector3(1.0, 2.0, 1.0), {"life": 2.2, "col": Color(0.13, 0.125, 0.12), "dense": 6.0, "grow": 1.6, "dir": (out + Vector3(0.0, 0.5, 0.0)).normalized(), "vel": Vector3(0.0, 0.5, 0.0), "wind": 0.3, "boil": 1.8})
+	for _i in 9:
+		spark(pos + out * 0.1, randf_range(0.06, 0.12), randf_range(0.22, 0.5), (out + Vector3(randf_range(-0.6, 0.6), randf_range(0.1, 0.8), randf_range(-0.6, 0.6))).normalized() * randf_range(3.0, 8.0), Color(1.0, 0.66, 0.26))
+	for _i in 3:
+		bit(pos + out * 0.1, randf_range(0.03, 0.07), (out + Vector3(randf_range(-0.5, 0.5), randf_range(0.1, 0.8), randf_range(-0.5, 0.5))) * randf_range(1.5, 4.0), "steel")
+	_trigger_shake(pos, 0.22)
+
+
+func cordite_puff(pos: Vector3, dir: Vector3) -> void:
+	if _far(pos) > 55.0 or randf() < 0.35:
+		return
+	cloud(PUFF, pos + dir * 0.12, Vector3.ONE * 0.13, {"life": randf_range(0.5, 0.9), "col": Color(0.62, 0.61, 0.59), "dense": 1.7, "grow": 2.8, "vel": dir * 0.9 + Vector3(0.0, 0.25, 0.0), "wind": 0.18})
+
 
 func emit_track_dust(pos: Vector3, fwd: Vector3, half_w: float, speed: float) -> void:
-	var spd := absf(speed)
-	if spd < VfxConfig.TRACK_DUST_MIN_SPEED:
+	if absf(speed) < VfxConfig.TRACK_DUST_MIN_SPEED or _far(pos) > 170.0 or battle.weather.raining:
 		return
 	var surf := _classify_surface(pos)
 	if surf == "asphalt" and randf() > 0.35:
 		return
 	var right := Vector3(-fwd.z, 0.0, fwd.x).normalized()
-	var back := -fwd.normalized() * signf(speed) * 1.65
-	var intensity := clampf(spd / 8.0, 0.25, 1.0)
-	var col0: Color
-	var col1: Color
-	if surf == "winter":
-		col0 = Color(0.84, 0.86, 0.90, 0.42 * intensity)
-		col1 = Color(0.88, 0.90, 0.94, 0.0)
-	elif surf == "asphalt":
-		col0 = Color(0.55, 0.54, 0.52, 0.22 * intensity)
-		col1 = Color(0.62, 0.61, 0.60, 0.0)
-	else:
-		# Dry field / dirt road: low ochre-brown dust plumes behind each track
-		col0 = Color(0.54, 0.46, 0.33, 0.48 * intensity)
-		col1 = Color(0.60, 0.53, 0.40, 0.0)
-	for side_v in [-1.0, 1.0]:
-		var side: float = float(side_v)
-		var p: Vector3 = pos + right * (side * half_w) + back + Vector3(randf_range(-0.2, 0.2), 0.24, randf_range(-0.2, 0.2))
-		var v := back * 0.45 + Vector3(randf_range(-0.3, 0.3), randf_range(0.45, 0.95) * intensity, randf_range(-0.3, 0.3))
-		_spawn_puff(p, _tex_smoke, col0, col1, 0.65 * intensity + 0.35, 1.05, randf_range(0.85, 1.45), v, 1.4, 0.0, 0.35, false)
+	var back := -fwd.normalized() * signf(speed) * 1.5
+	var k := clampf(absf(speed) / 6.0, 0.3, 1.0)
+	for side in [-1.0, 1.0]:
+		cloud(PUFF, pos + right * side * half_w + back + Vector3(0.0, 0.22, 0.0), Vector3(0.75, 0.5, 0.75) * (0.7 + 0.5 * k), {"life": randf_range(1.6, 2.6), "col": Color(0.84, 0.86, 0.9) if surf == "winter" else Color(0.46, 0.385, 0.28),
+			"dense": 2.4 * k, "grow": 2.4, "vel": back * 0.35 + Vector3(0.0, 0.35 * k, 0.0), "wind": 0.16})
 
 
-# =========================================================================
-# 4. CONTEXTUAL MORTAR & ARTILLERY EXPLOSIONS
-# =========================================================================
+# ---------------------------------------------------------------- the end of a tank
 
-func contextual_explosion(pos: Vector3, caliber: String = "artillery") -> void:
-	# Water impact: tall white water column & foam rings (NEVER dirt crater!)
-	if battle != null and "river" in battle and battle.river != null:
-		var ws: String = battle.river.water_state_at(pos.x, pos.z)
-		if ws == "deep" or ws == "ford":
-			water_splash(pos, caliber)
-			return
-	var surf := _classify_surface(pos)
-	var scale_k := 1.25 if caliber == "artillery" or caliber == "cookoff" else (0.95 if caliber == "tank_he" else 0.78)
-
-	# 1. Fast warm orange core flash + restrained pooled OmniLight3D (0.09..0.13s, no ACES blowout)
-	_spawn_light(pos + Vector3(0.0, 0.9, 0.0), Color(1.0, 0.68, 0.32), 4.2 * scale_k, 11.0 * scale_k, randf_range(0.09, 0.13))
-	for _f in range(3):
-		var fp := pos + Vector3(randf_range(-0.4, 0.4), randf_range(0.35, 1.0), randf_range(-0.4, 0.4))
-		_spawn_puff(fp, _tex_smoke, Color(1.0, 0.62, 0.18, 0.92), Color(0.85, 0.22, 0.05, 0.0),
-			1.2 * scale_k, 6.0 * scale_k, randf_range(0.16, 0.26), Vector3(0.0, 2.8, 0.0), 2.5, 0.0, 0.1, true)
-
-	# 2. Horizontal ground-skimming shockwave dust ring
-	var ring_col := Color(0.82, 0.84, 0.88, 0.55) if surf == "winter" else (
-		Color(0.76, 0.74, 0.70, 0.62) if surf == "urban" else Color(0.50, 0.42, 0.30, 0.62))
-	_spawn_puff(pos + Vector3(0.0, 0.14, 0.0), _tex_ring, ring_col, Color(ring_col.r, ring_col.g, ring_col.b, 0.0),
-		1.4 * scale_k, 7.8 * scale_k, 0.72, Vector3.ZERO, 0.5, 0.0, 0.0, false, true)
-
-	# 3. Surface-contextual vertical debris cone & billowing smoke cloud
-	var dirt_col := Color(0.20, 0.15, 0.10, 0.92)
-	var cloud_col := Color(0.38, 0.32, 0.24, 0.78)
-	if surf == "urban":
-		dirt_col = Color(0.62, 0.54, 0.46, 0.92)   # plaster/brick/concrete dust
-		cloud_col = Color(0.68, 0.65, 0.60, 0.76)
-	elif surf == "asphalt":
-		dirt_col = Color(0.24, 0.24, 0.25, 0.92)
-		cloud_col = Color(0.34, 0.35, 0.37, 0.76)
-	elif surf == "winter":
-		dirt_col = Color(0.76, 0.78, 0.82, 0.90)
-		cloud_col = Color(0.84, 0.86, 0.90, 0.72)
-
-	# Vertical cone of dark soil clods / brick splinters / snow chunks
-	for _c in range(10):
-		var a := randf() * TAU
-		var sp := randf_range(1.2, 3.8) * scale_k
-		var vy := randf_range(5.5, 11.5) * scale_k
-		_spawn_puff(pos + Vector3(0.0, 0.2, 0.0), _tex_debris, dirt_col, Color(dirt_col.r, dirt_col.g, dirt_col.b, 0.0),
-			randf_range(0.28, 0.62) * scale_k, 0.15, randf_range(0.75, 1.35),
-			Vector3(cos(a) * sp, vy, sin(a) * sp), 0.35, 12.5, 0.15, false)
-
-	# Rising billowing dust/smoke plume carried by shared wind
-	for _s in range(8):
-		var v := Vector3(randf_range(-1.6, 1.6), randf_range(2.4, 5.8) * scale_k, randf_range(-1.6, 1.6))
-		_spawn_puff(pos + Vector3(randf_range(-0.7, 0.7), 0.5, randf_range(-0.7, 0.7)), _tex_smoke,
-			cloud_col, Color(cloud_col.r * 1.1, cloud_col.g * 1.1, cloud_col.b * 1.1, 0.0),
-			randf_range(1.6, 2.8) * scale_k, 1.6 * scale_k, randf_range(2.6, 4.4), v, 0.8, 0.0, 0.65, false)
-
-	# 4. Trigger subtle distance-attenuated trauma camera shake
-	_trigger_shake(pos, float(VfxConfig.CALIBER_TRAUMA.get(caliber, 0.45)))
-
-
-# =========================================================================
-# 5. ARMOR RICOCHET vs. PENETRATION + INFANTRY CORDITE
-# =========================================================================
-
-func water_splash(pos: Vector3, caliber: String = "artillery") -> void:
-	var scale_k := 1.25 if caliber == "artillery" else 0.90
-	var wy := pos.y
-	if battle != null and "river" in battle and battle.river != null:
-		wy = battle.river.water_y
-	var wp := Vector3(pos.x, wy + 0.1, pos.z)
-	# Expanding white foam ring on the river surface
-	_spawn_puff(wp, _tex_ring, Color(0.88, 0.94, 0.96, 0.80), Color(0.92, 0.96, 0.98, 0.0),
-		1.2 * scale_k, 7.2 * scale_k, 1.05, Vector3.ZERO, 0.4, 0.0, 0.0, false, true)
-	# Tall vertical water plume + spray droplets
-	for _i in range(10):
-		var a := randf() * TAU
-		var sp := randf_range(0.5, 2.2) * scale_k
-		var vy := randf_range(6.0, 12.5) * scale_k
-		_spawn_puff(wp + Vector3(randf_range(-0.4, 0.4), 0.2, randf_range(-0.4, 0.4)), _tex_smoke,
-			Color(0.84, 0.90, 0.94, 0.82), Color(0.92, 0.95, 0.98, 0.0),
-			randf_range(0.8, 1.5) * scale_k, 1.4, randf_range(0.85, 1.45),
-			Vector3(cos(a) * sp, vy, sin(a) * sp), 0.5, 13.5, 0.3, false)
-	_trigger_shake(pos, float(VfxConfig.CALIBER_TRAUMA.get(caliber, 0.35)) * 0.7)
-
-
-func armor_ricochet(pos: Vector3, normal: Vector3, bounce_dir: Vector3) -> void:
-	var ref_dir := bounce_dir.normalized() if bounce_dir.length_squared() > 0.01 else normal.normalized()
-	_spawn_light(pos + normal * 0.25, Color(1.0, 0.82, 0.42), 2.8, 4.5, 0.08)
-	# Directional fan of incandescent sparks shooting along the reflection vector
-	for _i in range(12):
-		var spread := Vector3(randf_range(-0.45, 0.45), randf_range(-0.25, 0.55), randf_range(-0.45, 0.45))
-		var v := (ref_dir + spread).normalized() * randf_range(5.5, 12.0)
-		_spawn_puff(pos + normal * 0.08, _tex_spark, Color(1.0, 0.86, 0.42, 1.0), Color(1.0, 0.35, 0.08, 0.0),
-			randf_range(0.18, 0.34), -0.15, randf_range(0.18, 0.42), v, 1.6, 9.8, 0.05, true)
-	# Small dry metallic dust/smoke puff
-	_spawn_puff(pos + normal * 0.12, _tex_smoke, Color(0.68, 0.66, 0.62, 0.52), Color(0.72, 0.72, 0.70, 0.0),
-		0.45, 1.4, 0.75, normal * 1.4, 2.0, 0.0, 0.3, false)
-
-
-func armor_penetration(pos: Vector3, normal: Vector3, in_dir: Vector3) -> void:
-	var out_dir := normal.normalized() if normal.length_squared() > 0.01 else -in_dir.normalized()
-	# Hot concentrated penetration flash + pooled light
-	_spawn_light(pos + out_dir * 0.2, Color(1.0, 0.58, 0.22), 3.6, 6.0, 0.11)
-	_spawn_puff(pos + out_dir * 0.08, _tex_smoke, Color(1.0, 0.68, 0.24, 0.95), Color(0.85, 0.20, 0.05, 0.0),
-		0.65, 2.8, 0.16, out_dir * 0.8, 3.0, 0.0, 0.0, true)
-	# Short dark oily smoke jet + hot ember sparks ejecting from hull/turret
-	for _s in range(5):
-		_spawn_puff(pos + out_dir * 0.12, _tex_smoke, Color(0.12, 0.11, 0.10, 0.82), Color(0.24, 0.22, 0.20, 0.0),
-			0.52, 1.6, randf_range(1.1, 2.0), out_dir * randf_range(1.5, 3.2) + Vector3(0, 1.0, 0), 1.3, 0.0, 0.5, false)
-	for _k in range(7):
-		var v := (out_dir + Vector3(randf_range(-0.6, 0.6), randf_range(0.1, 0.8), randf_range(-0.6, 0.6))).normalized() * randf_range(3.0, 7.0)
-		_spawn_puff(pos + out_dir * 0.1, _tex_spark, Color(1.0, 0.72, 0.28, 1.0), Color(0.9, 0.25, 0.05, 0.0),
-			randf_range(0.14, 0.26), -0.1, randf_range(0.22, 0.45), v, 1.4, 9.8, 0.1, true)
-	_trigger_shake(pos, 0.22)
-
-
-func cordite_puff(pos: Vector3, dir: Vector3) -> void:
-	# Subtle gunsmoke wisp lingering slightly longer than the selective muzzle flash
-	_spawn_puff(pos + dir * 0.12, _tex_smoke, Color(0.76, 0.74, 0.70, 0.22), Color(0.80, 0.78, 0.75, 0.0),
-		0.18, 0.55, randf_range(0.32, 0.52), dir * 0.9 + Vector3(0.0, 0.35, 0.0), 2.4, 0.0, 0.45, false)
-
-
-# =========================================================================
-# 6. DESTROYED BURNING WRECKS AS PERMANENT HEAVY COVER
-# =========================================================================
-
+## Knocked out: the wreck is cover from now on. What burns is up to the tank itself.
 func on_tank_destroyed(tank) -> void:
 	if tank == null or not is_instance_valid(tank):
 		return
 	var pos: Vector3 = tank.global_position
-	var ground_y := pos.y
-	var ground_n := Vector3.UP
-	if battle != null and "terrain" in battle and battle.terrain != null:
-		ground_y = battle.terrain.height_at(pos.x, pos.z)
-		ground_n = battle.terrain.normal_at(pos.x, pos.z)
-	# 1. Charred steel & soot look + slight damaged suspension tilt + irregular turret angle
-	if "model" in tank and tank.model != null:
-		tank.model.scorch(0.92)
-		tank.model.rotation.z = randf_range(-0.07, 0.07)
-		tank.model.rotation.x = randf_range(-0.05, 0.05)
-	# 2. Dark charred oil & soot ground decal under the wreck
-	var w_len := float(tank.def.get("length", 5.0)) if "def" in tank else 5.0
-	_spawn_ground_decal(Vector3(pos.x, ground_y, pos.z), ground_n, w_len * 1.15, _tex_scorch, Color(0.95, 0.95, 0.95, 0.88))
-	# 3. Persistent intense fire + thick black smoke column transitioning after 25..60s to thin smoke/embers
-	var h_top := float(tank.def.get("hull_height", 1.5)) * WorldMetrics.VEHICLE_SCALE if "def" in tank else 1.2
-	spawn_smoke_column(Vector3(pos.x, ground_y + h_top, pos.z))
-	# 4. Register wreck into NavGrid & CoverMap as permanent heavy infantry cover
-	if battle != null and "grid" in battle and battle.grid != null and battle.grid.has_method("block_box"):
-		var lw := float(tank.def.get("width", 2.4)) * WorldMetrics.VEHICLE_SCALE
-		var ll := float(tank.def.get("length", 5.0)) * WorldMetrics.VEHICLE_SCALE
+	var ground_y := _ground(pos)
+	var lw := float(tank.def.get("width", 2.4)) * WorldMetrics.VEHICLE_SCALE
+	var ll := float(tank.def.get("length", 5.0)) * WorldMetrics.VEHICLE_SCALE
+	if battle.grid != null:
 		battle.grid.block_box(Vector3(pos.x, ground_y + 1.0, pos.z), Vector3(lw, 2.0, ll))
 		tank.set_meta("wreck_fx", [Vector3(pos.x, ground_y + 1.0, pos.z), Vector3(lw, 2.0, ll)])
-	if battle != null and "cover" in battle and battle.cover != null and battle.cover.has_method("rebuild_around"):
+	if battle.cover != null and battle.cover.has_method("rebuild_around"):
 		battle.cover.rebuild_around(pos, 6.0)
-	_trigger_shake(pos, float(VfxConfig.CALIBER_TRAUMA["cookoff"]))
 
 
-# =========================================================================
-# HELPERS & MAIN POOL UPDATE LOOP
-# =========================================================================
+## The charges catch: fire comes out of the hatch under pressure until the shells go up.
+func hatch_jets(tank, secs: float) -> void:
+	# Only out of the turret hatch: a flame from anywhere else looks as if it came out of nowhere.
+	var hole: Vector3 = tank.model.hatch.global_position if tank.model.hatch != null else tank.global_transform * Vector3(0.0, float(tank.def["hull_height"]) + 0.6, 0.0)
+	var up := (Vector3.UP + Vector3(randf_range(-0.08, 0.08), 0.0, randf_range(-0.08, 0.08))).normalized()
+	cloud(JET, hole - Vector3(0.0, 0.1, 0.0), Vector3(1.7, 3.4, 1.7), {"life": secs * 1.05, "col": Color(0.25, 0.2, 0.15), "dense": 5.0, "fire": 1.5, "dir": up, "boil": 9.0, "grow": 1.25})
+	flash(hole + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.55, 0.2), 6.0, 11.0, secs * 1.5)
+	for _i in 10:
+		spark(hole, randf_range(0.06, 0.12), randf_range(0.5, 1.1), Vector3(randf_range(-1.2, 1.2), randf_range(4.0, 9.0), randf_range(-1.2, 1.2)), Color(1.0, 0.6, 0.22))
+
+
+## The shells go up all at once: hatch and tools fly, sometimes the turret.
+## fate: "thrown", "askew" or "stays".
+func detonate_tank(tank, fate: String) -> void:
+	var at: Vector3 = tank.global_transform * Vector3(0.0, float(tank.def["hull_height"]) * 0.8, 0.0)
+	var ground := Vector3(at.x, _ground(at), at.z)
+	var wind := get_wind_vector()
+	flash(at + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.62, 0.28), 11.0, 18.0, 0.22)
+	cloud(PUFF, at + Vector3(0.0, 0.5, 0.0), Vector3(3.2, 3.0, 3.2), {"life": 0.55, "col": Color(0.28, 0.2, 0.13), "dense": 5.0, "fire": 1.6, "grow": 1.7, "vel": Vector3(0.0, 3.0, 0.0), "boil": 5.0})
+	cloud(BURST, ground, Vector3(9.5, 8.5, 9.5), {"life": 6.0, "col": Color(0.31, 0.27, 0.23), "dense": 8.0, "lean": Vector2(wind.x, wind.z) * 0.1, "boil": 1.4, "grain": 0.10})
+	cloud(PUFF, at + Vector3(0.0, 2.6, 0.0), Vector3(4.6, 4.2, 4.6), {"life": 9.0, "col": Color(0.30, 0.285, 0.27), "dense": 4.4, "grow": 2.1, "vel": Vector3(0.0, 2.2, 0.0), "drag": 0.5, "wind": 0.45, "boil": 1.2, "grain": 0.13})
+	for _i in 22:
+		spark(at, randf_range(0.07, 0.17), randf_range(0.5, 1.5), Vector3(randf_range(-6, 6), randf_range(3.0, 13.0), randf_range(-6, 6)), Color(1.0, 0.58, 0.2))
+	for _i in 16:
+		bit(at, randf_range(0.04, 0.16), Vector3(randf_range(-5, 5), randf_range(3.0, 9.0), randf_range(-5, 5)), "steel", randf_range(20.0, 60.0))
+	var n: Vector3 = battle.terrain.normal_at(at.x, at.z)
+	_spawn_ground_decal(ground, n, float(tank.def.get("length", 5.0)) * 1.25, _tex_scorch, Color(0.95, 0.95, 0.95, 0.9))
+	_trigger_shake(at, float(VfxConfig.CALIBER_TRAUMA["cookoff"]))
+	# The hatch always goes. The turret flies now and then; more often it is knocked askew, or just burns out where it is.
+	var m = tank.model
+	if m.turret != null and not m.turret_off:
+		if m.hatch != null:
+			m._hatch_rest = m.hatch.position
+			throw(m.hatch, Vector3(randf_range(-3, 3), randf_range(8.0, 11.0), randf_range(-3, 3)), 9.0)
+		if fate == "thrown":
+			m.open_well()
+			m.turret_off = true
+			var a := randf() * TAU
+			var far := float(tank.def.get("length", 5.0)) * randf_range(0.55, 1.0)
+			var up := randf_range(7.0, 9.5)
+			throw(m.turret, Vector3(cos(a), 0.0, sin(a)) * far / (2.0 * up / FALL) + Vector3(0.0, up, 0.0), randf_range(1.5, 2.6))
+		else:
+			m.wreck_turret(fate == "askew")
+	for piece in m.loose:
+		if is_instance_valid(piece) and piece.visible and randf() < 0.75:
+			throw(piece, (piece.global_position - at).normalized() * randf_range(1.5, 4.0) + Vector3(0.0, randf_range(3.0, 7.0), 0.0), 8.0)
+	m.loose = []
+
+
+## Tears a part off its tank and lets it fly. It lands with its weight and stays where it lies.
+func throw(part: Node3D, vel: Vector3, spin: float) -> void:
+	var hull := AABB()
+	var first := true
+	var inv := part.global_transform.affine_inverse()
+	for mi in part.find_children("*", "MeshInstance3D", true, false) + ([part] if part is MeshInstance3D else []):
+		if mi.mesh == null or not mi.is_visible_in_tree():
+			continue
+		var box: AABB = (inv * mi.global_transform) * mi.get_aabb()
+		hull = box if first else hull.merge(box)
+		first = false
+	part.reparent(self, true)
+	var axis := Vector3(randf_range(-1, 1), randf_range(-0.35, 0.35), randf_range(-1, 1)).normalized()
+	_thrown.append({"node": part, "box": hull, "at": part.global_transform * hull.get_center(), "turn": part.global_basis.orthonormalized(), "scale": part.global_basis.get_scale(),
+		"vel": vel, "axis": axis, "spin": spin, "hits": 0, "trail": 0.0, "big": hull.size.length() * part.global_basis.get_scale().x > 1.6})
+
+
+func _low(e: Dictionary) -> float:
+	var lowest := INF
+	var b: AABB = e["box"]
+	for k in 8:
+		lowest = minf(lowest, ((e["turn"] as Basis) * ((b.get_endpoint(k) - b.get_center()) * e["scale"])).y)
+	return lowest
+
+
+func _fly(dt: float) -> void:
+	var keep: Array = []
+	for e in _thrown:
+		var node: Node3D = e["node"]
+		if not is_instance_valid(node):
+			continue
+		e["vel"].y -= FALL * dt
+		e["at"] += e["vel"] * dt
+		var ground := _ground(e["at"])
+		if e["hits"] == 0:
+			e["turn"] = Basis(e["axis"], e["spin"] * dt) * (e["turn"] as Basis)
+			e["trail"] -= dt
+			if e["big"] and e["trail"] <= 0.0:
+				e["trail"] = 0.035  # close together, or the trail turns into a string of balls
+				cloud(PUFF, e["at"] + Vector3(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2), randf_range(-0.2, 0.2)), Vector3.ONE * randf_range(0.8, 1.2), {"life": 1.1, "col": Color(0.27, 0.26, 0.25), "dense": 0.9, "grow": 1.8, "wind": 0.3, "grain": 0.9})
+		else:  # it rolls over onto the nearest side that will hold it
+			var up: Vector3 = (e["turn"] as Basis).inverse() * Vector3.UP
+			var side := Vector3.ZERO
+			var flat: Vector3 = (e["box"] as AABB).size
+			for k in 3:
+				var w := absf(up[k]) / maxf(0.15, flat[k] / flat[flat.max_axis_index()])
+				if k == 1 and up.y > 0.0 and e["big"]:
+					w *= 0.45  # a turret seldom comes down on its ring
+				if w > absf(side[side.abs().max_axis_index()]):
+					side = Vector3.ZERO
+					side[k] = signf(up[k]) * w
+			var want: Vector3 = battle.terrain.normal_at(e["at"].x, e["at"].z)
+			var have: Vector3 = ((e["turn"] as Basis) * side.normalized()).normalized()
+			if have.dot(want) < 0.9999:
+				var fix := Quaternion(have, want)
+				e["turn"] = Basis(Quaternion.IDENTITY.slerp(fix, minf(1.0, dt * 7.0))) * (e["turn"] as Basis)
+		var low := _low(e)
+		var sunk := 0.06 if e["big"] else 0.01
+		if e["at"].y + low < ground - sunk:
+			e["at"].y = ground - sunk - low
+			if e["vel"].y < -1.5:
+				e["hits"] += 1
+				var weight := 1.0 if e["big"] else 0.3
+				if e["hits"] == 1:
+					dust(Vector3(e["at"].x, ground, e["at"].z), 3.4 * weight, 2.4)
+					for _i in int(8 * weight):
+						bit(Vector3(e["at"].x, ground + 0.1, e["at"].z), randf_range(0.04, 0.12), Vector3(randf_range(-2.5, 2.5), randf_range(1.5, 4.0), randf_range(-2.5, 2.5)))
+					if e["big"]:
+						battle.sound.impact("hard", e["at"], 6.0)
+						_trigger_shake(e["at"], 0.35)
+				e["vel"] = Vector3(e["vel"].x * 0.35, -e["vel"].y * (0.16 if e["big"] else 0.3), e["vel"].z * 0.35)
+			else:
+				e["vel"] = Vector3(e["vel"].x, 0.0, e["vel"].z) * exp(-dt * 6.0)
+				e["rest"] = e.get("rest", 0.0) + dt
+		var b := (e["turn"] as Basis) * Basis.from_scale(e["scale"])
+		node.global_transform = Transform3D(b, e["at"] - b * (e["box"] as AABB).get_center())
+		if e.get("rest", 0.0) < 1.6:
+			keep.append(e)
+	_thrown = keep
+
+
+# ---------------------------------------------------------------- helpers and the clock
 
 func _classify_surface(pos: Vector3) -> String:
-	if battle == null or not ("terrain" in battle) or battle.terrain == null:
+	if battle == null or battle.terrain == null:
 		return "field"
 	var terr = battle.terrain
 	if terr.blueprint != null and str(terr.blueprint.params.get("biome", "")).to_upper() == "WINTER":
 		return "winter"
-	if "battle_scars" in battle and battle.battle_scars != null and battle.battle_scars.has_method("_compute_urban_rubble_weight"):
-		if float(battle.battle_scars._compute_urban_rubble_weight(pos, 2.2)) > 0.22:
-			return "urban"
+	if battle.battle_scars != null and float(battle.battle_scars._compute_urban_rubble_weight(pos, 2.2)) > 0.22:
+		return "urban"
 	if terr.road_net != null and terr.road_net.road_weight(pos.x, pos.z) > 0.35:
 		return "asphalt"
 	return "field"
 
 
 func _trigger_shake(world_pos: Vector3, base_trauma: float) -> void:
-	if not VfxConfig.shake_enabled or battle == null or not ("camera_rig" in battle) or battle.camera_rig == null:
-		return
-	if battle.camera_rig.has_method("add_trauma"):
+	if VfxConfig.shake_enabled and battle != null and battle.camera_rig != null:
 		battle.camera_rig.add_trauma(base_trauma * VfxConfig.shake_intensity, world_pos)
 
 
+## The clouds take the light of the hour and the weather.
+func _see_light() -> void:
+	if battle == null or battle.weather == null or battle.weather.sun == null:
+		return
+	var sun: DirectionalLight3D = battle.weather.sun
+	var env: Environment = battle.weather.env
+	var s := sun.light_color.srgb_to_linear() * sun.light_energy
+	var amb := env.ambient_light_color.srgb_to_linear() * env.ambient_light_energy
+	for m in _mats:
+		m.set_shader_parameter("sun_dir", sun.global_basis.z.normalized())
+		m.set_shader_parameter("sun_col", Vector3(s.r, s.g, s.b) * 0.85)
+		m.set_shader_parameter("sky_col", Vector3(amb.r, amb.g, amb.b) * 0.9 + Vector3.ONE * 0.05)
+
+
 func _process(delta: float) -> void:
-	var dt := minf(delta, 0.05)
+	var dt := minf(delta, 0.06)
+	_clock += dt
+	for m in _mats:
+		m.set_shader_parameter("clock", _clock)
+	_light_check -= delta
+	if _light_check <= 0.0:
+		_light_check = 1.0
+		_see_light()
 	var wind := get_wind_vector()
-	var cam_p := _cam_pos()
-
-	# 1. Update pooled particles
-	for slot in _puffs:
-		if not bool(slot["active"]):
+	for pool in [_small, _big]:
+		for s in pool:
+			if not s["on"]:
+				continue
+			s["age"] += dt
+			if s["age"] >= s["life"]:
+				s["on"] = false
+				s["mi"].visible = false
+				continue
+			s["vel"] = (s["vel"] as Vector3).lerp(wind * s["wind"] + Vector3(0.0, s["vel"].y * 0.6, 0.0), minf(1.0, dt * s["drag"]))
+			s["at"] += s["vel"] * dt
+			_place(s)
+	for s in _sparks:
+		if not s["on"]:
 			continue
-		slot["life"] = float(slot["life"]) - dt
-		var mi: MeshInstance3D = slot["mi"]
-		if float(slot["life"]) <= 0.0:
-			slot["active"] = false
-			mi.visible = false
+		s["life"] -= dt
+		if s["life"] <= 0.0:
+			s["on"] = false
+			s["mi"].visible = false
 			continue
-		var age := 1.0 - float(slot["life"]) / float(slot["life0"])
-		var v: Vector3 = slot["vel"]
-		v.y -= float(slot["gravity"]) * dt
-		v = v.lerp(wind * float(slot["wind_k"]) + Vector3(0.0, v.y, 0.0), clampf(dt * float(slot["drag"]), 0.0, 1.0))
-		slot["vel"] = v
-		mi.global_position += v * dt
-		var g := float(slot["grow"])
-		if g != 0.0:
-			var ns := maxf(0.05, mi.scale.x + g * dt)
-			mi.scale = Vector3(ns, ns, ns)
-		if not bool(slot["flat"]):
-			mi.rotation.z += float(slot["rot_v"]) * dt
-		var mat: StandardMaterial3D = slot["mat"]
-		var c0: Color = slot["col0"]
-		var c1: Color = slot["col1"]
-		mat.albedo_color = c0.lerp(c1, age)
-
-	# 2. Update pooled transient OmniLight3D
-	for ls in _lights:
-		if not bool(ls["active"]):
+		s["vel"].y -= s["fall"] * dt
+		s["mi"].global_position += s["vel"] * dt
+		var k: float = s["life"] / s["life0"]
+		s["mat"].albedo_color = Color(s["col"].r * 2.0, s["col"].g * (0.6 + 1.4 * k), s["col"].b * 2.0 * k, minf(1.0, k * 2.0))
+	for s in _lights:
+		if not s["on"]:
 			continue
-		ls["life"] = float(ls["life"]) - dt
-		var l: OmniLight3D = ls["light"]
-		if float(ls["life"]) <= 0.0:
-			ls["active"] = false
-			l.visible = false
+		s["life"] -= dt
+		var k: float = maxf(0.0, s["life"] / s["life0"])
+		s["light"].light_energy = s["energy"] * k * k
+		if k <= 0.0:
+			s["on"] = false
+			s["light"].visible = false
+	for s in _bits:
+		if not s["on"]:
 			continue
-		var k := float(ls["life"]) / float(ls["life0"])
-		l.light_energy = float(ls["energy0"]) * k * k
-
-	# 3. Update persistent smoke columns with camera-distance LOD & wind tilt
-	for col in _columns:
-		if not bool(col["active"]):
+		var mi: MeshInstance3D = s["mi"]
+		if s["down"]:
+			s["stay"] -= dt
+			if s["stay"] < 0.0:
+				s["on"] = false
+				mi.visible = false
+			elif s["stay"] < 1.0:
+				mi.scale = Vector3.ONE * s["size"] * maxf(0.02, s["stay"])
 			continue
-		col["age"] = float(col["age"]) + dt
-		var cpos: Vector3 = col["pos"]
-		var dist := cam_p.distance_to(cpos)
-		var intense := float(col["age"]) < float(col["intense_dur"])
-		var interval := VfxConfig.SMOKE_EMIT_INTERVAL_CLOSE
-		var sz_mul := 1.0
-		if dist > VfxConfig.LOD_DIST_FAR:
-			interval = VfxConfig.SMOKE_EMIT_INTERVAL_FAR
-			sz_mul = 1.65
-		elif dist > VfxConfig.LOD_DIST_MEDIUM:
-			interval = VfxConfig.SMOKE_EMIT_INTERVAL_MED
-			sz_mul = 1.28
-		if not intense:
-			interval *= 1.85
-
-		col["emit_acc"] = float(col["emit_acc"]) + dt
-		if float(col["emit_acc"]) >= interval:
-			col["emit_acc"] = 0.0
-			# Dense dark base plume expanding, lightening & tilting with global wind
-			var c_start := Color(0.08, 0.075, 0.07, 0.85) if intense else Color(0.24, 0.23, 0.22, 0.42)
-			var c_end := Color(0.32, 0.31, 0.29, 0.0) if intense else Color(0.40, 0.39, 0.37, 0.0)
-			var up_spd := randf_range(2.2, 3.4) if intense else randf_range(1.4, 2.2)
-			_spawn_puff(cpos + Vector3(randf_range(-0.35, 0.35), 0.2, randf_range(-0.35, 0.35)), _tex_smoke,
-				c_start, c_end, randf_range(1.0, 1.5) * sz_mul, 1.05 * sz_mul, randf_range(4.2, 6.2),
-				Vector3(randf_range(-0.3, 0.3), up_spd, randf_range(-0.3, 0.3)) + wind * 0.45,
-				0.45, 0.0, 0.92, false)
-			# Bright orange inner flame core while intensely burning
-			if intense and dist < VfxConfig.LOD_DIST_FAR:
-				_spawn_puff(cpos + Vector3(randf_range(-0.25, 0.25), 0.15, randf_range(-0.25, 0.25)), _tex_smoke,
-					Color(1.0, 0.56, 0.16, 0.85), Color(0.85, 0.18, 0.04, 0.0),
-					0.85, 0.65, randf_range(0.35, 0.65), Vector3(0.0, 1.6, 0.0) + wind * 0.2, 0.6, 0.0, 0.3, true)
-
-		# Occasional rising embers while burning (skipped at strategic far LOD)
-		if intense and dist < VfxConfig.LOD_DIST_MEDIUM:
-			col["ember_acc"] = float(col["ember_acc"]) + dt
-			if float(col["ember_acc"]) >= 0.38:
-				col["ember_acc"] = 0.0
-				_spawn_puff(cpos + Vector3(randf_range(-0.5, 0.5), 0.3, randf_range(-0.5, 0.5)), _tex_spark,
-					Color(1.0, 0.72, 0.25, 0.95), Color(0.95, 0.28, 0.05, 0.0),
-					randf_range(0.10, 0.18), -0.02, randf_range(1.2, 2.2),
-					Vector3(randf_range(-0.6, 0.6), randf_range(2.4, 4.2), randf_range(-0.6, 0.6)) + wind * 0.6,
-					0.4, 0.0, 0.95, true)
+		s["vel"].y -= FALL * dt
+		var p: Vector3 = mi.global_position + s["vel"] * dt
+		mi.rotation += s["spin"] * dt
+		var ground := _ground(p)
+		if p.y < ground:
+			p.y = ground
+			s["down"] = true
+			if s["what"] == "blood":
+				_spot(p, randf_range(0.05, 0.14))
+				s["stay"] = 0.0
+		mi.global_position = p
+	_burn(dt)
+	_fly(dt)

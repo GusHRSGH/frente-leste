@@ -5,7 +5,11 @@ extends RefCounted
 ## burning wrecks, LOD thresholds and trauma-based camera shake.
 
 # --- 1. Object Pool & Ring Buffer Caps (RTX 4050 Forward+ Stable Frame Time) ---
-const POOL_PUFFS := 260           # recycled billboard particles (smoke, dust, sparks, debris, rings)
+const POOL_SMALL := 190             # small clouds: bullet dust, mist, track dust
+const POOL_BIG := 40                # shell bursts, gun smoke, burning tanks
+const POOL_SPARKS := 140
+const POOL_BITS := 170              # clods, splinters and drops
+const POOL_SPOTS := 160             # drops of blood on the ground
 const POOL_LIGHTS := 12           # recycled transient OmniLight3D flashes (0.08..0.14s)
 const POOL_DECALS := 96           # ring buffer for scorch/oil & armor gouge decals
 const MAX_SMOKE_COLUMNS := 24     # cap on active persistent smoke/fire columns
@@ -14,20 +18,12 @@ const MAX_SMOKE_COLUMNS := 24     # cap on active persistent smoke/fire columns
 const DEFAULT_WIND_DIR := Vector3(0.82, 0.0, 0.57)
 const DEFAULT_WIND_STRENGTH := 3.4
 
-# --- 3. Persistent Burning Wreck & Smoke Column Timings ---
-const WRECK_INTENSE_BURN_MIN_S := 25.0
-const WRECK_INTENSE_BURN_MAX_S := 60.0
-const SMOKE_EMIT_INTERVAL_CLOSE := 0.22
-const SMOKE_EMIT_INTERVAL_MED := 0.42
-const SMOKE_EMIT_INTERVAL_FAR := 0.78
-
 # --- 4. Camera-Distance LOD Thresholds ---
 const LOD_DIST_MEDIUM := 95.0
 const LOD_DIST_FAR := 190.0
 
 # --- 5. Track Dust Tuning ---
 const TRACK_DUST_MIN_SPEED := 0.45
-const TRACK_DUST_INTERVAL := 0.14
 
 # --- 6. Trauma-Based Camera Shake (shake = trauma^2) ---
 static var shake_enabled := true
@@ -44,3 +40,6 @@ const CALIBER_TRAUMA := {
 	"artillery": 0.78,
 	"cookoff": 0.85,
 }
+
+## How big a burst is, against a 105 mm shell.
+const BURST_SIZE := {"grenade": 0.36, "mortar": 0.55, "tank_he": 0.68, "artillery": 1.0, "cookoff": 1.0}

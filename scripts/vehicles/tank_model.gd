@@ -20,6 +20,12 @@ var _recoil_offset := 0.0
 var _gun_rest_z := 0.0
 var turret_parts: Array = []  # meshes that fly off with the turret when the ammo goes up
 var wheels: Array = []
+var loose: Array = []  # stowage that flies off when the tank blows up
+var turret_off := false  # torn off or wrecked: it is no longer aimed
+var _well: Node3D
+var _well_at: Array = []
+var _hatch_rest := Vector3(0.0, 0.8, 0.0)
+var _shed := [false, false]  # tracks lying on the ground
 var track_nodes := [null, null]  # left, right
 var mats: Array = []
 var number_labels: Array = []
@@ -435,6 +441,7 @@ uniform sampler2D orm : hint_default_white, filter_linear_mipmap_anisotropic;
 uniform vec3 tint = vec3(1.0);
 uniform float dust = 0.3;
 uniform float scorch = 0.0;
+uniform float heat = 0.0;  // embers glowing in the seams
 uniform float fill = 0.0;  // light bounced into the shaded side, as on the soldiers
 uniform float gain = 1.0;
 instance uniform float base_y = 0.0;
@@ -464,9 +471,12 @@ void fragment() {
 	c = mix(c, vec3(0.135, 0.105, 0.07), clamp(mud, 0.0, 0.7));
 	float lum = dot(c, vec3(0.33));
 	vec3 burnt = mix(vec3(0.03, 0.027, 0.025), vec3(0.13, 0.066, 0.036), clamp(lum * 1.6 * smoothstep(0.35, 0.7, big * 0.6 + grit * 0.4), 0.0, 1.0));
-	c = mix(c, burnt, scorch);
+	// The burn spreads in patches, first where the flames lick up, and blisters the paint at its edge.
+	float char_ = smoothstep(0.0, 0.30, scorch * 1.45 - (1.0 - (big * 0.6 + grit * 0.4)) * 0.85 - (0.5 - 0.5 * up) * 0.2);
+	c = mix(c, c * vec3(0.55, 0.42, 0.34), smoothstep(0.0, 0.25, char_) * (1.0 - char_));
+	c = mix(c, burnt, char_);
 	ALBEDO = c * mix(0.72, 1.0, o.r);
-	EMISSION = c * fill * (1.0 - scorch * 0.7) * mix(0.25, 1.0, o.r);
+	EMISSION = c * fill * (1.0 - scorch * 0.7) * mix(0.25, 1.0, o.r) + vec3(1.0, 0.24, 0.04) * heat * char_ * smoothstep(0.45, 0.9, 1.0 - o.r) * grit * 0.35;
 	NORMAL_MAP = texture(nrm, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.0;
 	METALLIC = o.b * (1.0 - scorch) * (1.0 - clamp(d + mud, 0.0, 1.0));
@@ -495,11 +505,12 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 	var hname: String = def.get("hull_model", "Hull")
 	var tname: String = def.get("turret_model", "Turret")
 	var htname: String = def.get("hatch_model", "Hatch")
-	_part(body, parts, hname, Vector3.ZERO, cache, dust, tint)
+	var hull := _part(body, parts, hname, Vector3.ZERO, cache, dust, tint)
 	turret = Node3D.new()
 	turret.position = parts[tname].position
 	body.add_child(turret)
 	turret_parts.append(_part(turret, parts, tname, Vector3.ZERO, cache, dust, tint, turret.position.y))
+	_measure_ring(hull, turret_parts[-1], kind + tname)
 	var gname := "Gun_" + String(def.get("gun_model", "f34"))
 	if not parts.has(gname):
 		for k in parts.keys():
@@ -517,7 +528,7 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 	# Stowage: each tank carries its own mix.
 	for k in parts.keys():
 		if String(k).begins_with("Opt_") and rng.randf() < 0.5:
-			_part(body, parts, k, Vector3.ZERO, cache, dust, tint)
+			loose.append(_part(body, parts, k, Vector3.ZERO, cache, dust, tint))
 		elif String(k).begins_with("TOpt_") and rng.randf() < 0.5 or String(k).begins_with("TVar_") and String(k).substr(5) in def.get("show", []):
 			var tmi := _part(turret, parts, k, Vector3.ZERO, cache, dust, tint, turret.position.y)
 			tmi.position = parts[k].position - turret.position
@@ -659,8 +670,7 @@ func tick(delta: float, speed: float) -> void:
 
 
 func track_broken_hq(si: int) -> bool:
-	var mmi: MultiMeshInstance3D = _links[si][0]
-	return mmi != null and not mmi.visible
+	return _shed[si]
 
 
 func _update_gear(delta: float, first: bool) -> void:
@@ -699,7 +709,8 @@ func _update_gear(delta: float, first: bool) -> void:
 			Vector3(side * tx, spd[1], spd[0]))
 		ends[1].transform = Transform3D(base * Basis(Vector3.RIGHT, (_wheel_a[si] / float(idl[2])) * (1.0 if si == 0 else -1.0)),
 			Vector3(side * tx, idl[1], idl[0]))
-		_lay_links(si, circles)
+		if not _shed[si]:
+			_lay_links(si, circles)
 
 
 ## Lay the links around the convex outline of the wheels (the track is under tension).
@@ -784,6 +795,8 @@ func kick_recoil(amount: float = 0.24) -> void:
 
 
 func set_aim(yaw: float, pitch: float) -> void:
+	if turret_off:
+		return
 	turret.rotation = Vector3(0.0, yaw, 0.0)
 	if gun != null:
 		gun.rotation = Vector3(pitch, 0.0, 0.0)
@@ -792,6 +805,133 @@ func set_aim(yaw: float, pitch: float) -> void:
 			gun.position.z = _gun_rest_z + _recoil_offset
 		else:
 			gun.position.z = _gun_rest_z
+
+
+## Where the hatch is, or was.
+func hatch_place() -> Vector3:
+	return turret.global_transform * _hatch_rest
+
+
+## The explosion lifts the turret off its ring and drops it back crooked, or leaves it with the gun hanging.
+func wreck_turret(askew: bool) -> void:
+	turret_off = true
+	var tw := create_tween()
+	if askew:
+		open_well()
+		var side := Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)).normalized()
+		var rest := turret.position + side * randf_range(0.22, 0.4) + Vector3(0.0, 0.10, 0.0)
+		var tilt := Basis(side.cross(Vector3.UP).normalized(), -randf_range(0.12, 0.22)) * Basis(Vector3.UP, randf_range(-0.7, 0.7)) * turret.basis
+		tw.tween_property(turret, "position", rest + Vector3(0.0, 0.55, 0.0), 0.20).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.parallel().tween_property(turret, "basis", tilt, 0.40)
+		tw.tween_property(turret, "position", rest, 0.24).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	if gun != null:
+		tw.parallel().tween_property(gun, "rotation:x", -0.13, 0.5)
+
+
+## Height of the deck around the turret ring, or of the turret's underside: the outermost surface that a ring of
+## points of radius r meets. Going through every triangle takes a while, so it is done once per model.
+static func _face_height(mesh: Mesh, r: float, centre: Vector2, down: bool) -> float:
+	var at: Array[Vector2] = []
+	for k in 6:
+		at.append(centre + Vector2.from_angle(k * TAU / 6.0 + 0.2) * r * 0.8)
+	var lo := centre - Vector2(r, r)
+	var hi := centre + Vector2(r, r)
+	var f := mesh.get_faces()
+	var got: Array[float] = []
+	for k in 6:
+		got.append(INF if down else -INF)
+	for i in range(0, f.size() - 2, 3):
+		var a := f[i]
+		if a.x < lo.x - 2.0 or a.x > hi.x + 2.0:
+			continue
+		var b := f[i + 1]
+		var c := f[i + 2]
+		if maxf(a.x, maxf(b.x, c.x)) < lo.x or minf(a.x, minf(b.x, c.x)) > hi.x or maxf(a.z, maxf(b.z, c.z)) < lo.y or minf(a.z, minf(b.z, c.z)) > hi.y:
+			continue
+		var d := (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)
+		if absf(d) < 1e-7:
+			continue
+		for k in 6:
+			var p := at[k]
+			var u := ((p.x - a.x) * (c.z - a.z) - (c.x - a.x) * (p.y - a.z)) / d
+			var v := ((b.x - a.x) * (p.y - a.z) - (p.x - a.x) * (b.z - a.z)) / d
+			if u < 0.0 or v < 0.0 or u + v > 1.0:
+				continue
+			var y := a.y + u * (b.y - a.y) + v * (c.y - a.y)
+			got[k] = minf(got[k], y) if down else maxf(got[k], y)
+	got.sort()
+	return got[3]
+
+
+static var _ring_cache := {}  # model -> [deck height, underside, radius]
+
+
+func _measure_ring(hull: MeshInstance3D, shell: MeshInstance3D, key: String) -> void:
+	if not _ring_cache.has(key) and DisplayServer.get_name() != "headless":
+		var box := shell.get_aabb()
+		var r := clampf(minf(box.size.x, box.size.z) * 0.40, 0.45, 1.0)
+		var o := turret.position - hull.position
+		var deck := _face_height(hull.mesh, r, Vector2(o.x, o.z), false) + hull.position.y
+		var under := _face_height(shell.mesh, r, Vector2(-shell.position.x, -shell.position.z), true) + shell.position.y
+		_ring_cache[key] = [deck if is_finite(deck) else turret.position.y, under if is_finite(under) else 0.0, r]
+	_well_at = _ring_cache.get(key, [turret.position.y, 0.0, 0.7])
+
+
+## Under the turret there is no smooth deck but a hole with its ball race, and the turret is open below.
+func open_well() -> void:
+	if _well != null or turret == null or _well_at.is_empty():
+		return
+	_well = _ring(body, Vector3(turret.position.x, _well_at[0], turret.position.z), _well_at[2], false)
+	_ring(turret, Vector3(0.0, _well_at[1], 0.0), _well_at[2] * 0.97, true)
+
+
+func _ring(parent: Node3D, at: Vector3, r: float, below: bool) -> Node3D:
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.position = at
+	if below:
+		root.rotation.x = PI
+	var disc := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(2.0, 2.0)
+	disc.mesh = pm
+	disc.scale = Vector3(r * 0.93, r * 0.93, r * 0.93)
+	disc.position.y = 0.012
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://assets/shaders/turret_well.gdshader")
+	m.set_shader_parameter("depth", 0.55 if below else 1.1)
+	m.set_shader_parameter("glow", 0.0 if below else 1.0)
+	disc.material_override = m
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(disc)
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.135, 0.10, 0.08)
+	steel.metallic = 0.5
+	steel.roughness = 0.62
+	var race := MeshInstance3D.new()  # the race the turret turned on
+	var tor := TorusMesh.new()
+	tor.inner_radius = r * 0.90
+	tor.outer_radius = r * 1.03
+	tor.rings = 40
+	tor.ring_segments = 8
+	race.mesh = tor
+	race.scale.y = 0.9
+	race.material_override = steel
+	root.add_child(race)
+	var teeth := MultiMesh.new()
+	teeth.transform_format = MultiMesh.TRANSFORM_3D
+	var tooth := BoxMesh.new()
+	tooth.size = Vector3(0.045, 0.035, 0.035)
+	teeth.mesh = tooth
+	teeth.instance_count = 56
+	for k in 56:
+		var a := k * TAU / 56.0
+		teeth.set_instance_transform(k, Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a), 0.0, sin(a)) * r * 0.90 + Vector3(0.0, 0.02, 0.0)))
+	var tm := MultiMeshInstance3D.new()
+	tm.multimesh = teeth
+	tm.material_override = steel
+	root.add_child(tm)
+	return root
 
 
 func roll_wheels(dist: float) -> void:
@@ -804,28 +944,70 @@ func break_track(side: int) -> void:
 	if tn == null:
 		return
 	if hq:
-		for mmi in _links[side]:
-			mmi.visible = false
+		_shed[side] = true
+		_lay_down(side)
 		return
 	for ch in tn.get_children():
 		if ch is MeshInstance3D and ch.material_override == _track:
 			ch.visible = false
 
 
+## The broken track runs off its wheels and lies flat behind them, a little askew.
+func _lay_down(si: int) -> void:
+	var n: int = int(_gear.get("links", 72))
+	var r: float = _gear["wheel_r"]
+	var front := 0.0
+	var back := 0.0
+	for wd in _wheels_hq[si]:
+		front = minf(front, wd["z"])
+		back = maxf(back, wd["z"])
+	var spd: Array = _gear["sprocket"]
+	var idl: Array = _gear["idler"]
+	var pitch: float = (2.0 * absf(float(spd[0]) - float(idl[0])) + PI * (float(spd[2]) + float(idl[2]))) / n
+	var out := (-1.0 if si == 0 else 1.0) * randf_range(0.25, 0.6)
+	var node: Node3D = _links[si][0].get_parent()
+	var frame := node.global_transform
+	var inv := frame.affine_inverse()
+	var z := front - r * 0.4
+	var x := 0.0
+	for j in n:
+		var past := maxf(0.0, z - back)
+		var slope := out * smoothstep(0.0, 2.2, past) * 0.55 + sin(past * 2.1) * 0.10 * minf(1.0, past)
+		var dir := Vector3(slope, 0.0, 1.0).normalized()
+		z += dir.z * pitch
+		x += dir.x * pitch
+		var g := frame * Vector3(x, 0.0, z)
+		if height_fn.is_valid():
+			g.y = height_fn.call(g)
+		var p := inv * g + Vector3(0.0, float(_gear["link_t"]) * 0.6, 0.0)
+		var mm: MultiMesh = _links[si][j % 2].multimesh
+		if j / 2 < mm.instance_count:
+			mm.set_instance_transform(j / 2, Transform3D(Basis(Vector3.UP.cross(dir), Vector3.UP, dir), p))
+	for mmi in _links[si]:  # it stays there, even if the tank is still turning
+		mmi.top_level = true
+		mmi.global_transform = frame
+		mmi.visible = true
+
+
 func repair_track(side: int) -> void:
 	var tn: Node3D = track_nodes[side]
 	if tn == null:
 		return
+	_shed[side] = false
 	for ch in tn.get_children():
 		ch.visible = true
+		if ch is MultiMeshInstance3D and ch.top_level:
+			ch.top_level = false
+			ch.transform = Transform3D()
 
 
 ## Burnt-out or knocked-out look.
-func scorch(amount: float) -> void:
+func scorch(amount: float, heat := 0.0) -> void:
 	for l in number_labels:  # the paint of the number burns too
 		l.modulate = Color(0.92, 0.86, 0.66).lerp(Color(0.1, 0.085, 0.07), amount)
 	for sm in _paint_mats:
 		sm.set_shader_parameter("scorch", amount)
+		sm.set_shader_parameter("heat", heat)
 	for m in mats:
 		var base: Color = m.get_meta("base")
 		m.albedo_color = base.lerp(Color(0.13, 0.1, 0.08), amount)

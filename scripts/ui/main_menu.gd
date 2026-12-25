@@ -971,6 +971,7 @@ func _page_patch_notes() -> void:
 	_modal_body.add_child(UiKit.label("PATCH NOTES %s (25 DEC)" % VERSION, 20, UiKit.C_ACCENT))
 	var notes := "\n".join([
 		"- The command post rebuilt: men who lean over the map and follow the front with a finger, a storm lantern, a field set, a camera that travels from paper to paper.",
+		"- Smoke, fire, dust and blood with real volume. Tanks blow up properly: sometimes the turret flies.",
 		"- Darker battlefields: heavy skies, a weak low sun, washed-out colour.",
 		"- Nine new battles: Hold the Line, Last Stand, Breakthrough, Defence in Depth, The Crossing, Meeting Engagement, Encircled, Raid and Armour Clash.",
 		"- Battle speed: half, normal, 2x and 4x, with the buttons at the top left or the keys - and =. It drops back to normal when the enemy shows up.",
