@@ -4,9 +4,11 @@ extends CanvasLayer
 ## back, out of ammunition, pinned, suppressed or reloading; nothing over a man who is fine.
 ## His name shows with the mouse on him, when he is the only one selected, or from very close.
 
+const TacticalIcons = preload("res://scripts/ui/tactical_icons.gd")
+
 const NAME_DIST := 32.0
-const C_BAD := Color(0.94, 0.30, 0.25)
-const C_WARN := Color(0.95, 0.68, 0.26)
+const C_BAD := Color(0.94, 0.34, 0.28)
+const C_WARN := Color(0.95, 0.70, 0.28)
 
 var battle = null
 var _canvas: Control
@@ -65,30 +67,17 @@ static func trouble(s) -> Dictionary:
 	return {}
 
 
-## The symbol, on a dark disc so that it reads over any ground.
+## Clean military-tactical SVG symbol inside a soft frosted-glass medallion.
 static func draw_mark(on: CanvasItem, c: Vector2, r: float, mark: Dictionary, a: float, disc := true) -> void:
 	var col: Color = Color(mark["color"], a)
 	if disc:
-		on.draw_circle(c, r * 1.6, Color(0.05, 0.055, 0.065, 0.78 * a))
-		on.draw_arc(c, r * 1.6, 0.0, TAU, 20, Color(col, 0.75 * a), 1.0, true)
-	var w := maxf(1.2, r * 0.3)
-	match str(mark["id"]):
-		"wounded":
-			on.draw_rect(Rect2(c.x - r * 0.28, c.y - r * 0.9, r * 0.56, r * 1.8), col)
-			on.draw_rect(Rect2(c.x - r * 0.9, c.y - r * 0.28, r * 1.8, r * 0.56), col)
-		"panic":
-			on.draw_line(c + Vector2(0, -r), c + Vector2(0, r * 0.25), col, w * 1.3)
-			on.draw_circle(c + Vector2(0, r * 0.8), w * 0.75, col)
-		"ammo":
-			# A cartridge, struck out.
-			on.draw_rect(Rect2(c.x - r * 0.3, c.y - r * 0.35, r * 0.6, r * 1.2), col)
-			on.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.3, -r * 0.4), c + Vector2(0, -r), c + Vector2(r * 0.3, -r * 0.4)]), col)
-			on.draw_line(c + Vector2(-r * 0.95, r * 0.8), c + Vector2(r * 0.95, -r * 0.8), Color(1, 1, 1, a), w)
-		"reload":
-			on.draw_arc(c, r * 0.72, -PI * 0.35, PI * 1.25, 14, col, w, true)
-			on.draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.0, -r * 0.95), c + Vector2(r * 0.85, -r * 0.8), c + Vector2(r * 0.35, -r * 0.1)]), col)
-		_:
-			OrderCursor.glyph(on, str(mark["id"]), c, r * 0.85, col)
+		var rad := r * 1.65
+		on.draw_circle(c + Vector2(0, 1.4), rad, Color(0.0, 0.0, 0.0, 0.42 * a))
+		on.draw_circle(c, rad, Color(0.055, 0.064, 0.076, 0.84 * a))
+		on.draw_arc(c, rad, 0.0, TAU, 24, Color(col, 0.82 * a), 1.15, true)
+	var id := str(mark["id"])
+	if not TacticalIcons.draw(on, id, c, r * 0.92, col, true):
+		OrderCursor.glyph(on, id, c, r * 0.85, col)
 
 
 func _on_draw() -> void:
@@ -120,16 +109,20 @@ func _on_draw() -> void:
 		if not vp.has_point(p):
 			continue
 		if hostile:
-			# Downward hollow chevron. Do not reveal identity, injuries or ammo.
+			# Crisp downward hostile chevron with dark outline
 			var tip := p - Vector2(0, 8)
-			var chevron := PackedVector2Array([tip + Vector2(-5, -5), tip, tip + Vector2(5, -5)])
-			_canvas.draw_polyline(chevron, Color(0.07, 0.03, 0.02, a), 4.5, true)
-			_canvas.draw_polyline(chevron, Color(1.0, 0.39, 0.28, a), 2.5, true)
+			var chevron := PackedVector2Array([tip + Vector2(-4.8, -4.6), tip, tip + Vector2(4.8, -4.6)])
+			_canvas.draw_polyline(chevron, Color(0.05, 0.025, 0.02, 0.85 * a), 4.0, true)
+			_canvas.draw_polyline(chevron, Color(0.96, 0.38, 0.30, a), 2.0, true)
 			continue
 		if s.selected or cam_dist < 65.0:
 			var pos := p - Vector2(0, 4)
-			_canvas.draw_circle(pos, 4.3 if s.selected else 3.0, Color(0.03,0.05,0.07,a))
-			_canvas.draw_circle(pos, 2.8 if s.selected else 1.7, Color(1.0,0.76,0.29,a) if s.selected else Color(0.44,0.82,1.0,a))
+			var rad_o := 4.4 if s.selected else 3.0
+			var core_c := Color(0.95, 0.72, 0.28, a) if s.selected else Color(0.56, 0.84, 0.98, 0.92 * a)
+			_canvas.draw_circle(pos + Vector2(0, 0.8), rad_o, Color(0.02, 0.03, 0.04, 0.75 * a))
+			_canvas.draw_circle(pos, rad_o - 1.4, core_c)
+			if s.selected:
+				_canvas.draw_arc(pos, rad_o + 1.4, 0.0, TAU, 16, Color(0.95, 0.72, 0.28, 0.55 * a), 1.0, true)
 		men.append([s, p])
 		var d := p.distance_to(mouse)
 		if d < best and not on_ui:
@@ -152,5 +145,7 @@ func _on_draw() -> void:
 		if s != hovered and taken.any(func(q): return (q as Rect2).intersects(box)):
 			continue
 		taken.append(box)
-		_canvas.draw_rect(box, Color(0.05, 0.055, 0.065, 0.74))
-		_canvas.draw_string(font, Vector2(box.position.x + 5, box.end.y - 4), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.94, 0.63, 0.25) if s.selected else Color(0.92, 0.91, 0.89))
+		_canvas.draw_rect(Rect2(box.position + Vector2(0, 1.5), box.size), Color(0.0, 0.0, 0.0, 0.36))
+		_canvas.draw_rect(box, Color(0.055, 0.064, 0.076, 0.84))
+		_canvas.draw_rect(box, Color(0.94, 0.63, 0.25, 0.65) if s.selected else Color(1.0, 1.0, 1.0, 0.16), false, 1.0)
+		_canvas.draw_string(font, Vector2(box.position.x + 5, box.end.y - 4), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.95, 0.68, 0.28) if s.selected else Color(0.93, 0.92, 0.89))

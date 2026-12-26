@@ -741,50 +741,76 @@ func _draw_settlement_labels(cam: Camera3D, vp: Rect2, font: Font) -> void:
 
 
 func _draw_squad_badge(p: Vector2, font: Font, icon: String, sq_num: int, count: int, hp_f: float, is_ally: bool, is_sel: bool) -> void:
-	var w := 62.0
+	var w := 72.0 if is_ally else 62.0
 	var h := 26.0
 	var r := Rect2(p.x - w * 0.5, p.y - h - 6.0, w, h)
-	var bg := Color(0.07, 0.08, 0.09, 0.86) if is_ally else Color(0.24, 0.25, 0.27, 0.78)
-	var border := Color(0.95, 0.62, 0.30, 0.95) if is_sel else (Color(0.90, 0.89, 0.86, 0.72) if is_ally else Color(0.75, 0.76, 0.78, 0.55))
-	# Drop shadow + dark chamfered card
-	draw_rect(Rect2(r.position + Vector2(1.5, 1.5), r.size), Color(0, 0, 0, 0.45), true)
+	var accent := Color(0.94, 0.64, 0.26) if is_sel else (Color(0.50, 0.74, 0.94) if is_ally else Color(0.90, 0.38, 0.32))
+	var bg := Color(0.058, 0.068, 0.080, 0.88) if is_ally else Color(0.14, 0.08, 0.08, 0.84)
+	if is_sel:
+		bg = Color(0.11, 0.095, 0.075, 0.94)
+	var border := Color(accent, 0.95) if is_sel else Color(1.0, 1.0, 1.0, 0.20 if is_ally else 0.18)
+
+	# Soft drop shadow + frosted plate + subtle top glass sheen + faction accent bar
+	draw_rect(Rect2(r.position + Vector2(0, 2.0), r.size), Color(0.0, 0.0, 0.0, 0.44), true)
 	draw_rect(r, bg, true)
-	draw_rect(r, border, false, 1.2)
-	var ic := Color(0.94, 0.93, 0.90, 0.95)
-	UnitIcon.draw(self, icon, Vector2(r.end.x - 4.0, r.position.y + 3.5), 14.0, ic, true)
-	# Squad index pill (top-left) for player squads
+	draw_line(r.position + Vector2(1.0, 1.0), Vector2(r.end.x - 1.0, r.position.y + 1.0), Color(1.0, 1.0, 1.0, 0.08), 1.0)
+	draw_rect(Rect2(r.position, Vector2(2.5, r.size.y)), accent, true)
+	draw_rect(r, border, false, 1.3 if is_sel else 1.0)
+
+	var ic := Color(0.95, 0.94, 0.90, 0.96)
+	var left_x := r.position.x + 5.0
+	# Integrated squad number chip for player squads (clean, never pokes outside the plate)
 	if is_ally:
-		var tag := Rect2(r.position.x - 9.0, r.position.y - 5.0, 13.0, 13.0)
-		draw_rect(tag, Color(0.10, 0.11, 0.13, 0.95), true)
-		draw_rect(tag, border, false, 1.0)
-		draw_string(font, tag.position + Vector2(3.5, 10.0), str(sq_num), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ic)
-	# How many are left
+		var chip := Rect2(r.position.x + 3.0, r.position.y + 2.0, 14.0, r.size.y - 8.0)
+		draw_rect(chip, Color(1.0, 1.0, 1.0, 0.07), true)
+		var sqs := str(sq_num)
+		var sqw := font.get_string_size(sqs, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		draw_string(font, Vector2(chip.position.x + (chip.size.x - sqw) * 0.5, r.position.y + 14.5), sqs, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, accent if is_sel else Color(0.76, 0.80, 0.85))
+		left_x = chip.end.x + 3.0
+
+	# Soldier count
 	var ns := str(count)
-	draw_string(font, Vector2(r.position.x + 13.0 - font.get_string_size(ns, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x * 0.5, r.position.y + 16.0), ns, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ic)
-	# Thin health/morale bar along bottom
-	var bx := r.position.x + 4.0
-	var bw := w - 8.0
-	var by := r.end.y - 5.5
-	draw_rect(Rect2(bx, by, bw, 2.5), Color(1, 1, 1, 0.16), true)
-	var bcol := (Color(0.40, 0.76, 0.47, 0.95) if hp_f > 0.6 else Color(0.95, 0.66, 0.28, 0.95)) if is_ally else Color(0.88, 0.42, 0.36, 0.9)
-	draw_rect(Rect2(bx, by, bw * hp_f, 2.5), bcol, true)
+	draw_string(font, Vector2(left_x + 2.0, r.position.y + 15.0), ns, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ic)
+	# Crisp weapon silhouette with subtle drop shadow
+	var icon_p := Vector2(r.end.x - 4.0, r.position.y + 3.2)
+	UnitIcon.draw(self, icon, icon_p + Vector2(0, 1.0), 13.5, Color(0, 0, 0, 0.55), true)
+	UnitIcon.draw(self, icon, icon_p, 13.5, accent.lightened(0.25) if is_sel else ic, true)
+
+	# Clean health bar along the bottom
+	var bx := r.position.x + 4.5
+	var bw := w - 8.5
+	var by := r.end.y - 4.5
+	draw_rect(Rect2(bx, by, bw, 2.2), Color(1, 1, 1, 0.14), true)
+	var bcol := (Color(0.42, 0.78, 0.50, 0.95) if hp_f > 0.6 else Color(0.95, 0.68, 0.28, 0.95)) if is_ally else Color(0.90, 0.40, 0.34, 0.92)
+	draw_rect(Rect2(bx, by, bw * hp_f, 2.2), bcol, true)
 
 
 func _draw_tank_badge(p: Vector2, font: Font, icon: String, label_txt: String, crew_f: float, is_ally: bool, is_sel: bool) -> void:
-	var w := 43.0 + font.get_string_size(label_txt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-	var h := 22.0
+	var txt_u := label_txt.to_upper()
+	var w := 46.0 + font.get_string_size(txt_u, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	var h := 23.0
 	var r := Rect2(p.x - w * 0.5, p.y - h - 6.0, w, h)
-	var bg := Color(0.07, 0.08, 0.09, 0.86) if is_ally else Color(0.24, 0.25, 0.27, 0.78)
-	var border := Color(0.95, 0.62, 0.30, 0.95) if is_sel else (Color(0.90, 0.89, 0.86, 0.72) if is_ally else Color(0.75, 0.76, 0.78, 0.55))
-	draw_rect(Rect2(r.position + Vector2(1.5, 1.5), r.size), Color(0, 0, 0, 0.45), true)
+	var accent := Color(0.94, 0.64, 0.26) if is_sel else (Color(0.50, 0.74, 0.94) if is_ally else Color(0.90, 0.38, 0.32))
+	var bg := Color(0.058, 0.068, 0.080, 0.88) if is_ally else Color(0.14, 0.08, 0.08, 0.84)
+	if is_sel:
+		bg = Color(0.11, 0.095, 0.075, 0.94)
+	var border := Color(accent, 0.95) if is_sel else Color(1.0, 1.0, 1.0, 0.20 if is_ally else 0.18)
+
+	draw_rect(Rect2(r.position + Vector2(0, 2.0), r.size), Color(0.0, 0.0, 0.0, 0.44), true)
 	draw_rect(r, bg, true)
-	draw_rect(r, border, false, 1.2)
-	var ic := Color(0.94, 0.93, 0.90, 0.95)
-	UnitIcon.draw(self, icon, r.position + Vector2(3.0, 2.0), 13.0, ic)
-	draw_string(font, Vector2(r.position.x + 39.0, r.position.y + 12.0), label_txt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ic)
-	var bx := r.position.x + 4.0
-	var bw := w - 8.0
-	var by := r.end.y - 5.0
-	draw_rect(Rect2(bx, by, bw, 2.5), Color(1, 1, 1, 0.16), true)
-	var bcol := Color(0.35, 0.76, 0.45, 0.95) if is_ally else Color(0.84, 0.34, 0.30, 0.95)
-	draw_rect(Rect2(bx, by, bw * crew_f, 2.5), bcol, true)
+	draw_line(r.position + Vector2(1.0, 1.0), Vector2(r.end.x - 1.0, r.position.y + 1.0), Color(1.0, 1.0, 1.0, 0.08), 1.0)
+	draw_rect(Rect2(r.position, Vector2(2.5, r.size.y)), accent, true)
+	draw_rect(r, border, false, 1.3 if is_sel else 1.0)
+
+	var ic := Color(0.95, 0.94, 0.90, 0.96)
+	var icon_p := r.position + Vector2(5.0, 2.2)
+	UnitIcon.draw(self, icon, icon_p + Vector2(0, 1.0), 13.0, Color(0, 0, 0, 0.55))
+	UnitIcon.draw(self, icon, icon_p, 13.0, accent.lightened(0.25) if is_sel else ic)
+	draw_string(font, Vector2(r.position.x + 41.0, r.position.y + 13.0), txt_u, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ic)
+
+	var bx := r.position.x + 4.5
+	var bw := w - 8.5
+	var by := r.end.y - 4.5
+	draw_rect(Rect2(bx, by, bw, 2.2), Color(1, 1, 1, 0.14), true)
+	var bcol := Color(0.42, 0.78, 0.50, 0.95) if is_ally else Color(0.90, 0.38, 0.32, 0.95)
+	draw_rect(Rect2(bx, by, bw * crew_f, 2.2), bcol, true)

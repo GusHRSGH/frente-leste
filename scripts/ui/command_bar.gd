@@ -6,20 +6,22 @@ extends Control
 ## Card: click selects, double click also brings the camera, Shift adds.
 ## Man in the list: click selects only him.
 
+const TacticalIcons = preload("res://scripts/ui/tactical_icons.gd")
+
 const CARD_H := 68.0
-const GAP := 4.0
+const GAP := 5.0
 const FACE_W := 48.0
 const TANK_H := 25.0
 const EDGE := 10.0
-const BTN := Vector2(64, 43)
-const C_CARD := Color(0.052, 0.067, 0.078, 0.94)
-const C_LINE := Color(1.0, 1.0, 1.0, 0.16)
-const C_INK := Color(0.918, 0.910, 0.886)
-const C_DIM := Color(0.60, 0.62, 0.65)
-const C_SEL := Color(0.878, 0.569, 0.220)
-const C_GOOD := Color(0.42, 0.74, 0.47)
+const BTN := Vector2(68, 46)
+const C_CARD := Color(0.056, 0.068, 0.080, 0.92)
+const C_LINE := Color(1.0, 1.0, 1.0, 0.14)
+const C_INK := Color(0.935, 0.922, 0.892)
+const C_DIM := Color(0.62, 0.64, 0.67)
+const C_SEL := Color(0.90, 0.60, 0.24)
+const C_GOOD := Color(0.42, 0.78, 0.50)
 const C_WARN := Color(0.95, 0.74, 0.30)
-const C_BAD := Color(0.88, 0.36, 0.28)
+const C_BAD := Color(0.90, 0.36, 0.28)
 
 ## [id, label, key action, needs a point on the ground, what it does]
 const ORDERS := [
@@ -215,8 +217,12 @@ func _card(r: Rect2, u: Dictionary) -> void:
 		if is_instance_valid(m) and "last_suppressed_time" in m and battle.sim_time - m.last_suppressed_time < 1.5:
 			under_fire = true
 			break
-	draw_rect(r, Color(0.13, 0.115, 0.09, 0.92) if sel else (Color(0.10, 0.11, 0.125, 0.92) if _hover(r) else C_CARD))
-	var line := C_SEL if sel else C_LINE
+	var hov := _hover(r)
+	# Subtle drop shadow + clean glass card surface
+	draw_rect(Rect2(r.position + Vector2(0, 2), r.size), Color(0.0, 0.0, 0.0, 0.38))
+	draw_rect(r, Color(0.135, 0.120, 0.095, 0.94) if sel else (Color(0.095, 0.108, 0.122, 0.94) if hov else C_CARD))
+	draw_line(r.position + Vector2(1, 1), Vector2(r.end.x - 1, r.position.y + 1), Color(1.0, 1.0, 1.0, 0.07), 1.0)
+	var line := C_SEL if sel else (Color(1.0, 1.0, 1.0, 0.26) if hov else C_LINE)
 	if under_fire and fmod(_blink, 0.8) < 0.45:
 		line = C_BAD
 	draw_rect(r, line, false, 1.5 if sel or under_fire else 1.0)
@@ -225,12 +231,15 @@ func _card(r: Rect2, u: Dictionary) -> void:
 	if str(u["kind"]) == "squad":
 		_face(r, u["men"], narrow)
 		if not narrow:
+			draw_line(Vector2(r.position.x + FACE_W + 1.0, r.position.y + 2.0), Vector2(r.position.x + FACE_W + 1.0, r.end.y - 2.0), Color(1.0, 1.0, 1.0, 0.10), 1.0)
 			x = r.position.x + FACE_W + 8.0
 	if str(u["kind"]) == "tank":
-		# Broadside on, as large as the card takes it
+		# Broadside on, as large as the card takes it, with crisp drop shadow
 		var iw := minf(TANK_H * UnitIcon.ASPECT, r.size.x - 8.0)
 		var ih := iw / UnitIcon.ASPECT
-		UnitIcon.draw(self, UnitIcon.for_tank(u["tank"]), Vector2(r.position.x + 5.0, r.end.y - 5.0 - ih), ih, C_SEL.lightened(0.25) if sel else C_INK)
+		var tp := Vector2(r.position.x + 5.0, r.end.y - 5.0 - ih)
+		UnitIcon.draw(self, UnitIcon.for_tank(u["tank"]), tp + Vector2(0, 1.5), ih, Color(0, 0, 0, 0.55))
+		UnitIcon.draw(self, UnitIcon.for_tank(u["tank"]), tp, ih, C_SEL.lightened(0.22) if sel else C_INK)
 	if int(u["key"]) >= 0 and int(u["key"]) < 9:
 		_text(Vector2(x, r.position.y + 16), str(int(u["key"]) + 1), 13, C_SEL if sel else C_DIM, -1, _mono)
 		x += 12.0
@@ -378,7 +387,10 @@ func _squad_state(men: Array) -> Array:
 
 func _state_mark(p: Vector2, st: Array) -> void:
 	if st[1] != "":
-		OrderCursor.glyph(self, st[1], p, 5.5, st[2])
+		var col: Color = st[2]
+		draw_circle(p, 8.5, Color(0.03, 0.036, 0.045, 0.72))
+		draw_arc(p, 8.5, 0.0, TAU, 20, Color(col, 0.45), 1.0, true)
+		TacticalIcons.draw(self, st[1], p, 6.2, col, true)
 
 
 func _reinforce_button(vs: Vector2) -> void:
@@ -400,11 +412,15 @@ func _reinforce_button(vs: Vector2) -> void:
 	_hits.append([r, func(_d): hud.toggle_build(0 if troops else 2), L.t("Call for troops, tanks, artillery and smoke")])
 
 
-func _keycap(p: Vector2, k: String) -> void:
+func _keycap(p: Vector2, k: String, active := false) -> void:
 	k = k.to_upper()
-	var w := maxf(15.0, _width(k, 10, _mono) + 7.0)
-	draw_rect(Rect2(p, Vector2(w, 15)), Color(0.918, 0.910, 0.886, 0.92))
-	_text(p + Vector2((w - _width(k, 10, _mono)) * 0.5, 11.5), k, 10, Color(0.08, 0.08, 0.09), -1, _mono)
+	var w := maxf(15.0, _width(k, 9, _mono) + 7.0)
+	var bg := Color(0.08, 0.085, 0.095, 0.78) if active else Color(0.13, 0.145, 0.165, 0.86)
+	var bd := Color(0.08, 0.085, 0.095, 0.95) if active else Color(1.0, 1.0, 1.0, 0.20)
+	var tc := C_INK if active else Color(0.86, 0.85, 0.82, 0.92)
+	draw_rect(Rect2(p, Vector2(w, 14)), bg)
+	draw_rect(Rect2(p, Vector2(w, 14)), bd, false, 1.0)
+	_text(p + Vector2((w - _width(k, 9, _mono)) * 0.5, 10.5), k, 9, tc, -1, _mono)
 
 
 # ---------------------------------------------------------------- the selection
@@ -466,21 +482,43 @@ func _on(id: String, men: Array, veh: Array) -> bool:
 
 
 func _order_button(r: Rect2, o: Array, men: Array, veh: Array) -> void:
-	var armed: bool = battle.armed_order == o[0]
-	var on := _on(o[0], men, veh)
-	var off: bool = o[0] == "grenade" and not men.any(func(s): return s.grenades > 0 or s.is_mortar())
-	draw_rect(r, C_SEL if armed else (Color(0.19, 0.17, 0.13, 0.94) if _hover(r) else C_CARD))
-	draw_rect(r, C_SEL if on or armed else C_LINE, false, 1.5 if on else 1.0)
-	var ink := Color(0.07, 0.07, 0.08) if armed else (C_INK if not off else Color(0.42, 0.43, 0.45))
-	OrderCursor.glyph(self, o[0], Vector2(r.position.x + r.size.x - 17, r.position.y + 14), 8.0, ink)
-	_keycap(r.position + Vector2(4, 4), Settings.key_name(o[2]))
+	var id: String = o[0]
+	var armed: bool = battle.armed_order == id
+	var on := _on(id, men, veh)
+	var off: bool = id == "grenade" and not men.any(func(s): return s.grenades > 0 or s.is_mortar())
+	var hov := _hover(r) and not off
+	var accent: Color = TacticalIcons.accent_for(id, C_SEL)
+
+	# Soft drop shadow + clean glass button surface
+	draw_rect(Rect2(r.position + Vector2(0, 1.5), r.size), Color(0.0, 0.0, 0.0, 0.36))
+	var bg := C_CARD
+	if armed:
+		bg = accent
+	elif on:
+		bg = Color(0.11, 0.125, 0.14, 0.94).lerp(accent, 0.16)
+	elif hov:
+		bg = Color(0.105, 0.12, 0.135, 0.95).lerp(accent, 0.12)
+	draw_rect(r, bg)
+	# Crisp subtle top glass sheen + tactical border
+	if not armed:
+		draw_line(r.position + Vector2(1, 1), Vector2(r.end.x - 1, r.position.y + 1), Color(1.0, 1.0, 1.0, 0.10 if hov else 0.05), 1.0)
+	var border_col := accent if (armed or on) else (Color(accent, 0.72) if hov else C_LINE)
+	draw_rect(r, border_col, false, 1.5 if (on or armed) else 1.0)
+	if on and not armed:
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 2.5)), accent)
+
+	# Monochrome cream icon at rest; subtle tactical accent on hover/active; dark ink when armed
+	var icon_col := Color(0.06, 0.065, 0.075) if armed else (Color(0.38, 0.40, 0.43, 0.7) if off else (accent.lightened(0.12) if (hov or on) else C_INK))
+	var txt_col := Color(0.06, 0.065, 0.075) if armed else (Color(0.42, 0.43, 0.45) if off else (Color.WHITE if hov else C_INK))
+	TacticalIcons.draw(self, id, Vector2(r.position.x + r.size.x * 0.5 + 5.0, r.position.y + 16.5), 9.6, icon_col, not armed)
+	_keycap(r.position + Vector2(4, 4), Settings.key_name(o[2]), armed)
 	var label := L.t(o[1])
-	var fs := 11
-	_text(Vector2(r.position.x + (r.size.x - minf(_width(label, fs), r.size.x - 4)) * 0.5, r.end.y - 5), label, fs, ink, r.size.x - 4)
+	var fs := 10
+	_text(Vector2(r.position.x + (r.size.x - minf(_width(label, fs), r.size.x - 6)) * 0.5, r.end.y - 5.5), label, fs, txt_col, r.size.x - 6)
 	var tip := "%s (%s)\n%s" % [label, Settings.key_name(o[2]).to_upper(), L.t(o[4])]
 	if o[3]:
 		tip += "\n" + L.t("Then click the place. Right click cancels.")
-	_hits.append([r, func(_d): battle.give_order(o[0]), tip])
+	_hits.append([r, func(_d): battle.give_order(id), tip])
 
 
 ## Who is selected. Returns the width it took.

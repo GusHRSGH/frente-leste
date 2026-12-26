@@ -7,6 +7,7 @@ extends CanvasLayer
 signal order_chosen(order_id: String, world_pos: Vector3)
 signal cancelled()
 
+const TacticalIcons = preload("res://scripts/ui/tactical_icons.gd")
 const BASE_SLICES := StringsEN.RADIAL_ORDERS
 
 var is_open := false
@@ -133,45 +134,54 @@ func _on_draw() -> void:
 	var r_in := SoldierMoveConfig.RADIAL_INNER_RADIUS * ease_k
 	var r_out := SoldierMoveConfig.RADIAL_OUTER_RADIUS * ease_k
 	var slices := _active_slices()
-	var font := ThemeDB.fallback_font
+	var font: Font = UiKit.sans()
 	var step := TAU / slices.size()
 
-	# Draw the frosted dark-glass radial wedges
+	# Soft outer halo shadow behind the wheel for clean contrast on bright maps
+	_canvas.draw_circle(center_screen + Vector2(0, 2.0), r_out + 4.0, Color(0.0, 0.0, 0.0, 0.28 * ease_k))
+
+	# Draw the frosted dark-glass radial wedges with clean tactical SVG icons
 	for i in range(slices.size()):
 		var a0 := -PI * 0.5 - step * 0.5 + float(i) * step
 		var a1 := a0 + step
 		var is_hov := (i == hovered_idx)
+		var sid: String = str(slices[i]["id"])
 		var accent: Color = slices[i]["accent"]
-		var bg := Color(0.067, 0.075, 0.086, 0.82)
+		var bg := Color(0.058, 0.068, 0.080, 0.86)
 		if is_hov:
-			bg = Color(0.12, 0.14, 0.16, 0.92).lerp(accent, 0.24)
+			bg = Color(0.11, 0.13, 0.15, 0.95).lerp(accent, 0.22)
 		var pts := PackedVector2Array()
-		var segs := 10
+		var segs := 12
+		var ro := r_out + (6.0 if is_hov else 0.0)
 		for k in range(segs + 1):
-			var a := lerpf(a0 + 0.025, a1 - 0.025, float(k) / float(segs))
-			pts.append(center_screen + Vector2(cos(a), sin(a)) * (r_out + (6.0 if is_hov else 0.0)))
+			var a := lerpf(a0 + 0.022, a1 - 0.022, float(k) / float(segs))
+			pts.append(center_screen + Vector2(cos(a), sin(a)) * ro)
 		for k in range(segs, -1, -1):
-			var a := lerpf(a0 + 0.025, a1 - 0.025, float(k) / float(segs))
+			var a := lerpf(a0 + 0.022, a1 - 0.022, float(k) / float(segs))
 			pts.append(center_screen + Vector2(cos(a), sin(a)) * (r_in + 3.0))
 		_canvas.draw_colored_polygon(pts, bg)
-		var border_col := accent if is_hov else Color(1.0, 1.0, 1.0, 0.18)
+		var border_col := accent if is_hov else Color(1.0, 1.0, 1.0, 0.16)
 		_canvas.draw_polyline(pts, border_col, 1.8 if is_hov else 1.0, true)
 
-		# Slice label + sub-label
+		# Crisp SVG icon + label + sub-label centered in the wedge
 		var amid := (a0 + a1) * 0.5
-		var r_txt := (r_in + r_out) * 0.52
-		var p_txt := center_screen + Vector2(cos(amid), sin(amid)) * r_txt
+		var r_mid := (r_in + ro) * 0.52
+		var p_mid := center_screen + Vector2(cos(amid), sin(amid)) * r_mid
+		var icon_col := accent.lightened(0.15) if is_hov else Color(0.92, 0.91, 0.88, 0.94)
+		TacticalIcons.draw(_canvas, sid, p_mid + Vector2(0.0, -13.0), 9.5 if is_hov else 8.5, icon_col, true)
+
 		var lbl: String = str(slices[i]["label"])
 		var sub: String = str(slices[i]["sub"])
-		var sz := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, 11)
-		var sub_sz := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_CENTER, -1, 9)
-		var txt_col := Color(0.98, 0.97, 0.94) if is_hov else Color(0.86, 0.85, 0.82, 0.92)
-		_canvas.draw_string(font, p_txt - Vector2(sz.x * 0.5, 0.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, txt_col)
-		_canvas.draw_string(font, p_txt - Vector2(sub_sz.x * 0.5, -12.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, accent if is_hov else Color(0.58, 0.60, 0.64, 0.85))
+		var sz := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
+		var sub_sz := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_CENTER, -1, 8)
+		var txt_col := Color(0.98, 0.97, 0.94) if is_hov else Color(0.88, 0.87, 0.84, 0.92)
+		_canvas.draw_string(font, p_mid + Vector2(-sz.x * 0.5, 7.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, txt_col)
+		_canvas.draw_string(font, p_mid + Vector2(-sub_sz.x * 0.5, 17.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, accent if is_hov else Color(0.58, 0.61, 0.65, 0.86))
 
-	# Center cancel hub
-	_canvas.draw_circle(center_screen, r_in, Color(0.055, 0.062, 0.072, 0.88))
-	_canvas.draw_arc(center_screen, r_in, 0.0, TAU, 32, Color(1.0, 1.0, 1.0, 0.22), 1.2, true)
+	# Center cancel / active-preview hub
+	_canvas.draw_circle(center_screen, r_in, Color(0.052, 0.060, 0.070, 0.92))
+	var hub_border: Color = slices[hovered_idx]["accent"] if hovered_idx >= 0 else Color(1.0, 1.0, 1.0, 0.22)
+	_canvas.draw_arc(center_screen, r_in, 0.0, TAU, 32, hub_border, 1.3, true)
 	var c_txt := StringsEN.RADIAL_CANCEL if hovered_idx < 0 else str(slices[hovered_idx]["label"])
 	var c_sz := font.get_string_size(c_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 9)
-	_canvas.draw_string(font, center_screen - Vector2(c_sz.x * 0.5, -3.5), c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.72, 0.74, 0.78))
+	_canvas.draw_string(font, center_screen - Vector2(c_sz.x * 0.5, -3.5), c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, hub_border.lightened(0.2) if hovered_idx >= 0 else Color(0.72, 0.74, 0.78))

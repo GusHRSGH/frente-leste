@@ -5,6 +5,7 @@ extends Control
 ## - An order given: a ring on every man's place and a line from him to it, until they set off.
 ## - Line of fire of the selected men, and brackets round the enemy under the mouse.
 
+const TacticalIcons = preload("res://scripts/ui/tactical_icons.gd")
 const INK := Color(0.93, 0.92, 0.89)
 const AMBER := Color(0.94, 0.63, 0.25)
 const RED := Color(0.95, 0.30, 0.22)
@@ -127,104 +128,22 @@ func _set_pointer() -> void:
 	Input.set_custom_mouse_cursor(pointer(want), Input.CURSOR_ARROW, Vector2(20, 20))
 
 
-## The pointers, drawn once each as small vector pictures.
+## The pointers, drawn once each as crisp 40x40 vector icons.
 static func pointer(kind: String) -> ImageTexture:
 	if _cursors.has(kind):
 		return _cursors[kind]
-	var shapes := {
-		"move": "<path d='M20 5v20M12 18l8 9 8-9'/><path d='M12 33h16'/>",
-		"cover": "<path d='M20 5l12 4v9c0 8-5 13-12 16-7-3-12-8-12-16V9z'/><path d='M14 19l5 5 8-9'/>",
-		"aim": "<circle cx='20' cy='20' r='11'/><path d='M20 3v10M20 27v10M3 20h10M27 20h10'/>",
-		"attack": "<path d='M8 32L28 12M32 8l-9 2 7 7zM32 32L22 22M8 8l10 10'/>",
-		"sprint": "<path d='M7 9l11 11L7 31M20 9l11 11-11 11'/>",
-		"tactical": "<path d='M13 9l11 11-11 11'/><path d='M8 35h4M18 35h4M28 35h4'/>",
-		"defend": "<path d='M20 5l12 4v9c0 8-5 13-12 16-7-3-12-8-12-16V9z'/>",
-		"retreat": "<path d='M32 31V19c0-5-4-8-8-8H8M15 4l-7 7 7 7'/>",
-		"grenade": "<ellipse cx='18' cy='25' rx='8' ry='10'/><path d='M18 15V9h6M24 9l7 5'/>",
-		"dig": "<path d='M31 9L19 21M14 18l8 8-7 8c-4 1-7-2-6-6z'/>",
-		"occupy": "<path d='M6 19L20 7l14 12M10 17v16h20V17M17 33v-9h6v9'/>",
-		"flag": "<path d='M11 36V5M11 7c7-4 12 4 21 0v13c-9 4-14-4-21 0'/>",
-		"no": "<circle cx='20' cy='20' r='11'/><path d='M12 12l16 16'/>",
-	}
 	var col: Color = COLOURS.get(kind, AMBER)
-	var body: String = shapes.get(kind, shapes["move"])
-	var svg := "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' fill='none' stroke-linecap='round' stroke-linejoin='round'>" \
-		+ "<g stroke='#0b0c0e' stroke-width='6.5'>%s</g><g stroke='#%s' stroke-width='3'>%s</g></svg>" % [body, col.to_html(false), body]
-	var img := Image.new()
-	if img.load_svg_from_string(svg) != OK:
-		return null
-	var tex := ImageTexture.create_from_image(img)
-	_cursors[kind] = tex
+	var tex: ImageTexture = TacticalIcons.pointer(kind, col)
+	if tex != null:
+		_cursors[kind] = tex
 	return tex
 
 
-static func _pts(c: Vector2, r: float, xy: Array) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for i in range(0, xy.size(), 2):
-		out.append(c + Vector2(xy[i], xy[i + 1]) * r)
-	return out
-
-
-## Small symbols for buttons and cards, drawn on any canvas.
-static func glyph(on: CanvasItem, kind: String, c: Vector2, r: float, col: Color) -> void:
-	var w := maxf(1.3, r * 0.22)
-	match kind:
-		"kit":  # a pack with its flap
-			on.draw_rect(Rect2(c + Vector2(-r * 0.75, -r * 0.6), Vector2(r * 1.5, r * 1.5)), col, false, w)
-			on.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.75, 0.05 * r), c + Vector2(0, r * 0.35), c + Vector2(r * 0.75, 0.05 * r)]), col, w, true)
-			on.draw_line(c + Vector2(-r * 0.35, -r), c + Vector2(r * 0.35, -r), col, w, true)
-		"attack", "fight":
-			on.draw_line(c + Vector2(-r, r), c + Vector2(r, -r), col, w, true)
-			on.draw_line(c + Vector2(-r, -r), c + Vector2(r, r), col, w, true)
-			on.draw_colored_polygon(PackedVector2Array([c + Vector2(r, -r), c + Vector2(r * 0.2, -r * 0.8), c + Vector2(r * 0.8, -r * 0.2)]), col)
-		"sprint":
-			for k in [-0.7, 0.2]:
-				on.draw_polyline(PackedVector2Array([c + Vector2(r * k, -r * 0.8), c + Vector2(r * (k + 0.7), 0), c + Vector2(r * k, r * 0.8)]), col, w, true)
-		"move", "tactical":
-			on.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.4, -r * 0.8), c + Vector2(r * 0.4, 0), c + Vector2(-r * 0.4, r * 0.8)]), col, w, true)
-		"defend", "cover":
-			on.draw_polyline(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.85, -r * 0.6), c + Vector2(r * 0.7, r * 0.3), c + Vector2(0, r),
-				c + Vector2(-r * 0.7, r * 0.3), c + Vector2(-r * 0.85, -r * 0.6), c + Vector2(0, -r)]), col, w, true)
-		"retreat":
-			on.draw_arc(c + Vector2(r * 0.1, r * 0.35), r * 0.75, -PI * 0.5, PI * 0.5, 12, col, w, true)
-			on.draw_line(c + Vector2(r * 0.1, -r * 0.4), c + Vector2(-r, -r * 0.4), col, w, true)
-			on.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.5, -r), c + Vector2(-r, -r * 0.4), c + Vector2(-r * 0.5, r * 0.2)]), col, w, true)
-		"grenade":  # a stick grenade
-			on.draw_line(c + Vector2(-r * 0.85, r * 0.85), c + Vector2(r * 0.25, -r * 0.25), col, w * 1.3, true)
-			on.draw_line(c + Vector2(r * 0.1, -r * 0.1), c + Vector2(r * 0.85, -r * 0.85), col, r * 0.72, true)
-		"hold":
-			on.draw_rect(Rect2(c - Vector2(r, r) * 0.65, Vector2(r, r) * 1.3), col, true)
-		"flag_up", "flag":
-			on.draw_line(c + Vector2(-r * 0.7, -r), c + Vector2(-r * 0.7, r), col, w, true)
-			on.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.7, -r), c + Vector2(r * 0.9, -r * 0.8), c + Vector2(r * 0.9, r * 0.15), c + Vector2(-r * 0.7, 0)]), col)
-		"dig_now", "dig":
-			on.draw_line(c + Vector2(r * 0.9, -r * 0.9), c + Vector2(-r * 0.1, r * 0.1), col, w, true)
-			on.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.5, -r * 0.3), c + Vector2(r * 0.3, r * 0.5), c + Vector2(-r * 0.4, r), c + Vector2(-r, r * 0.4)]), col)
-		"stand":
-			on.draw_circle(c + Vector2(0, -r * 0.8), r * 0.27, col, true, -1.0, true)
-			on.draw_colored_polygon(_pts(c, r, [-0.42, -0.42, 0.42, -0.42, 0.42, 0.22, 0.26, 0.22, 0.24, 1.1, 0.05, 1.1, 0.0, 0.4, -0.05, 1.1, -0.24, 1.1, -0.26, 0.22, -0.42, 0.22]), col)
-		"crouch":
-			on.draw_circle(c + Vector2(0, -r * 0.55), r * 0.27, col, true, -1.0, true)
-			on.draw_colored_polygon(_pts(c, r, [-0.38, -0.18, 0.32, -0.18, 0.28, 0.28, 0.82, 0.28, 0.82, 1.05, 0.55, 1.05, 0.55, 0.58, 0.05, 0.58, -0.25, 1.05, -0.95, 1.05, -0.95, 0.8, -0.42, 0.8, -0.3, 0.4]), col)
-		"prone":
-			on.draw_circle(c + Vector2(r * 0.42, -r * 0.02), r * 0.27, col, true, -1.0, true)
-			on.draw_colored_polygon(_pts(c, r, [0.2, 0.18, 0.3, 0.42, 0.62, 0.62, 0.55, 0.8, -1.15, 0.8, -1.15, 0.56, -0.3, 0.42]), col)
-			on.draw_line(c + Vector2(r * 0.45, r * 0.42), c + Vector2(r * 1.2, r * 0.36), col, w * 0.9, true)
-		"auto_posture":
-			on.draw_arc(c, r * 0.75, -PI * 0.3, PI * 1.35, 18, col, w, true)
-			on.draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.05, -r * 0.95), c + Vector2(r * 0.85, -r * 0.75), c + Vector2(r * 0.4, -r * 0.1)]), col)
-		"pinned":
-			for k in [-0.7, 0.1]:
-				on.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.8, r * k), c + Vector2(0, r * (k + 0.6)), c + Vector2(r * 0.8, r * k)]), col, w, true)
-		"drive":
-			on.draw_arc(c, r * 0.85, 0, TAU, 20, col, w, true)
-			on.draw_circle(c, r * 0.25, col)
-			for a in [0.0, PI, PI * 0.5]:
-				on.draw_line(c, c + Vector2(cos(a), sin(a)) * r * 0.85, col, w, true)
-		"follow":
-			on.draw_arc(c, r * 0.35, 0, TAU, 12, col, w, true)
-			on.draw_arc(c + Vector2(0, r * 0.9), r * 1.3, -PI * 0.85, -PI * 0.15, 12, col, w, true)
-			on.draw_arc(c - Vector2(0, r * 0.9), r * 1.3, PI * 0.15, PI * 0.85, 12, col, w, true)
+## Clean military-tactical SVG icons for buttons, cards and status marks.
+static func glyph(on: CanvasItem, kind: String, c: Vector2, r: float, col: Color, shadow := true) -> void:
+	if TacticalIcons.draw(on, kind, c, r, col, shadow):
+		return
+	on.draw_circle(c, maxf(2.0, r * 0.45), col)
 
 
 # ---------------------------------------------------------------- drawing
