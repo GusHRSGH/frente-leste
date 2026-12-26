@@ -52,7 +52,7 @@ var keys := {}
 var records := {"last_stand": 0}
 ## The battle the menu sets up: read by main.gd when it starts.
 var battle := {"mode": "platoon", "map": "eastern_sector_1941", "side": 0, "difficulty": 1, "tanks": true, "squads": 3, "weather": 0, "spectator": false,
-	"tank_roster": {}, "roster": {}}  # {side: {unit id: how many}}, the army picked for a platoon battle
+	"blueprint_code": "", "seed": -1, "tank_roster": {}, "roster": {}}  # {side: {unit id: how many}}, the army picked for a platoon battle
 ## True while the main menu runs a battle in the background.
 var background := false
 

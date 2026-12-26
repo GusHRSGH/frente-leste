@@ -150,6 +150,12 @@ func _playable(b: Dictionary) -> Dictionary:
 	for k in ["dev", "sandbox", "blue_roster", "red_roster", "blue_faction", "red_faction"]:
 		f.erase(k)
 	f["spectator"] = false
+	if f.get("map") == "blueprint":
+		var params := MapCode.decode(str(f.get("blueprint_code", "")))
+		if params.is_empty():
+			f["map"] = "eastern_sector_1941"
+		else:
+			MapBlueprint.active_blueprint = MapBlueprintGen.generate(params)
 	var e := MapCatalog.get_by_id(str(f.get("map", "")))
 	if e.is_empty() or str(e.get("status", "")) != MapCatalog.STATUS_AVAILABLE or bool(e.get("is_generator", false)):
 		f["map"] = "eastern_sector_1941"
@@ -161,7 +167,25 @@ func _playable(b: Dictionary) -> Dictionary:
 	return f
 
 
-func _wordmark(width: float) -> TextureRect:
+func _wordmark(width: float) -> VBoxContainer:
+	var series := VBoxContainer.new()
+	series.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	series.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	series.add_theme_constant_override("separation", roundi(width * 0.024))
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", roundi(width * 0.04))
+	series.add_child(row)
+	for side in 2:
+		var bar := ColorRect.new()
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.color = Color("ce5538")
+		bar.custom_minimum_size.y = maxf(2.0, width * 0.008)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(bar)
+		if side == 0:
+			row.add_child(_pale("U N D E R   O R D E R S", roundi(width * 0.05)))
 	var mark := TextureRect.new()
 	mark.texture = preload("res://assets/branding/wordmark.png")
 	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -169,7 +193,8 @@ func _wordmark(width: float) -> TextureRect:
 	mark.custom_minimum_size = Vector2(width, width * 0.16835)
 	mark.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return mark
+	series.add_child(mark)
+	return series
 
 
 func _pale(text: String, size: int, col := PALE, font: Font = null) -> Label:
@@ -378,12 +403,11 @@ func _build_choose_map_layout() -> void:
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_theme_constant_override("separation", 4)
 	_choose_box.add_child(top)
-	top.add_child(UiKit.title("OSTFRONT", 36))
+	top.add_child(UiKit.title("UNDER ORDERS   /   OSTFRONT", 32))
 	var sub_row := HBoxContainer.new()
 	sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub_row.add_theme_constant_override("separation", 12)
-	sub_row.add_child(UiKit.label("1 9 4 1", 12, UiKit.C_ACCENT, true))
-	sub_row.add_child(UiKit.label("·  CHOOSE A MAP", 14, UiKit.C_TEXT, true))
+	sub_row.add_child(UiKit.label("CHOOSE A BATTLEFIELD", 14, UiKit.C_TEXT, true))
 	top.add_child(sub_row)
 
 	# Responsive 2-column area anchored between header and footer (safe at 1280x720, 1600x900, 1920x1080)
@@ -447,7 +471,7 @@ func _build_choose_map_layout() -> void:
 	foot.add_theme_constant_override("separation", 2)
 	_choose_box.add_child(foot)
 	foot.add_child(UiKit.label("↑↓←→ / MOUSE choose   ·   ENTER / CLICK select   ·   ESC back   ·   F11 fullscreen", 11, UiKit.C_DIM, true))
-	foot.add_child(UiKit.label("EARLY ACCESS · %s · OSTFRONT" % VERSION, 10, UiKit.C_DIM, true))
+	foot.add_child(UiKit.label("EARLY ACCESS · %s · UNDER ORDERS: OSTFRONT" % VERSION, 10, UiKit.C_DIM, true))
 
 
 func _make_map_entry(entry: Dictionary, idx: int) -> Dictionary:
@@ -586,6 +610,8 @@ func _move_choose_selection(step: int) -> void:
 func _pick_preset_map(map_id: String) -> void:
 	MapBlueprint.active_blueprint = null
 	var entry := MapCatalog.get_by_id(map_id)
+	if _form.get("map") == "blueprint":
+		_form["seed"] = -1
 	_form["map"] = map_id
 	_form["blueprint_code"] = ""
 	if entry.has("default_weather"):
@@ -764,7 +790,7 @@ func _page_battle(watch: bool) -> void:
 	var summary := MapCatalog.get_summary(map_id, _form)
 	var is_gen := bool(summary.get("is_generated", false))
 
-	var title_s := "WATCH BATTLE: AI AGAINST AI" if watch else "CUSTOMIZE BATTLE"
+	var title_s := "WATCH BATTLE" if watch else "CUSTOMIZE BATTLE"
 	_modal_body.add_child(UiKit.label(title_s, 18, UiKit.C_TEXT, false))
 
 	# Compact Selected Map Summary Card (REPLACES duplicated Map selection grid!)
@@ -927,7 +953,7 @@ func _page_wiki() -> void:
 
 func _page_credits() -> void:
 	_modal_body.add_child(UiKit.label("CREDITS", 20, UiKit.C_TEXT))
-	_modal_body.add_child(UiKit.label("OSTFRONT\nCreator and project lead: Gustavo Henrique Rodrigues Santana\nEngine: Godot 4.3\nSoldiers and props: 3D AI and our own Blender scripts\nFlora: Poly Haven, CC0\nCampaign map: War Office GSGS 4464 (1944), scans IGiPZ PAN / RCIN, public domain\nForests: HILDA+, Winkler et al. 2020, doi.org/10.1594/PANGAEA.921846, CC BY 4.0, adapted\nField audio: YleArkisto, Lubini, juskiddink, nicStage and others\nCC BY 4.0 and CC0 | github.com/GusHRSGH/frente-leste/blob/master/docs/FIELD_AUDIO.md", 13, UiKit.C_DIM, true))
+	_modal_body.add_child(UiKit.label("UNDER ORDERS: OSTFRONT\nCreator and project lead: Gustavo Henrique Rodrigues Santana\nEngine: Godot 4.3\nVoices: The Shtooka Project, Jeuwre, Church of emacs, Longbow4u, qubodup,\nboomerangquest, marc3122 and Thogarma via balloonhead\nFlora: Poly Haven, CC0\nCampaign map: War Office GSGS 4464 (1944), scans IGiPZ PAN / RCIN, public domain\nForests: HILDA+, Winkler et al. 2020, doi.org/10.1594/PANGAEA.921846, CC BY 4.0, adapted\nField audio: YleArkisto, Lubini, juskiddink, nicStage and others\nVoice licenses: CC BY, CC BY-SA, CC0 and public domain. Edits and sources\nat github.com/GusHRSGH/frente-leste/blob/prototype/eastern-front/docs/FIELD_AUDIO.md", 13, UiKit.C_DIM, true))
 	var back := UiKit.button("BACK", 14, 120.0)
 	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.pressed.connect(func(): _open_page("home"))
@@ -956,7 +982,7 @@ func _page_dev() -> void:
 	_modal_body.add_child(back)
 
 
-const DEV_MAPS := [["OPEN FIELD", "sandbox_flat"], ["EASTERN SECTOR 1941", "eastern_sector_1941"]]
+const DEV_MAPS := [["OPEN FIELD", "sandbox_flat"], ["EASTERN SECTOR", "eastern_sector_1941"]]
 var _dev_map := 0
 
 

@@ -69,7 +69,7 @@ func build(parent: Node3D, terrain, weather_preset: int, fx, structures = null) 
 			var wf := GrassField.new()
 			root.add_child(wf)
 			wf.build(terrain, clampi(int(Settings.video.get("quality", 1)), 0, 2), windy, true)
-	else:
+	elif biome != "WINTER":
 		_grass(root, terrain, windy, wet, weather_preset)
 	_verges(root, terrain)
 	_gardens(root, terrain)

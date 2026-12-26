@@ -2451,6 +2451,32 @@ func _own_cover_clear(from: Vector3, at: Vector3) -> bool:
 	return battle.has_los_solid(from, from + (at - from).limit_length(4.0))
 
 
+var _reroute_after := 0.0
+
+
+## Facing can drift off a smoothed route. Try the route tangent before
+## replanning. Retain the order, queued moves and cover reservation.
+func _advance(step: Vector3, tgt: Vector3) -> bool:
+	var at := global_position
+	var next := at + step
+	if battle.grid.permits_step(at, next, tgt):
+		global_position = next
+		return true
+	var direct := Vector3(tgt.x - at.x, 0.0, tgt.z - at.z).limit_length(step.length())
+	if battle.grid.permits_step(at, at + direct, tgt):
+		global_position = at + direct
+		return true
+	_once = ""
+	_cur_vel_speed = 0.0
+	if battle.sim_time >= _reroute_after and not path.is_empty():
+		_reroute_after = battle.sim_time + 0.6 + float(get_instance_id() % 8) * 0.05
+		var revised: PackedVector3Array = battle.grid.find_path(at, path[-1])
+		if not revised.is_empty():
+			path = revised
+			path_index = 0
+	return false
+
+
 func _move(delta: float) -> void:
 	_gait = []
 	if not is_moving() or dazed_timer > 0.0:
@@ -2529,8 +2555,8 @@ func _move(delta: float) -> void:
 			_gait_step(2.4, delta * 1.3)
 	# Between the points of the route it is enough to pass close by.
 	if dist_to_wp <= maxf(step, 0.03 if is_final else 0.22):
-		if is_final:
-			global_position = Vector3(tgt.x, 0.0, tgt.z)
+		if not _advance(to, tgt):
+			return
 		path_index += 1
 		if path_index >= path.size():
 			_cur_vel_speed = 0.0
@@ -2544,7 +2570,7 @@ func _move(delta: float) -> void:
 		var ahead := facing * maxf(step, 0.2)
 		if battle.grid.is_walkable_world(global_position + ahead):
 			way = facing
-	global_position += way * step
+	_advance(way * step, tgt)
 
 
 ## Told to stop while on the move: he runs out in a step or two.
@@ -2655,7 +2681,8 @@ func _captured(delta: float, tgt: Vector3, left: float, is_final: bool, dir: Vec
 	_turn_to(dir, SoldierMoveConfig.TURN_RUN, delta)
 	var step := _once_step(delta)
 	if _once_u >= 1.0 or left <= step:
-		global_position = Vector3(tgt.x, 0.0, tgt.z)
+		if not _advance(dir * left, tgt):
+			return true
 		_once = ""
 		path_index += 1
 		_cur_vel_speed = 0.0
@@ -2663,7 +2690,7 @@ func _captured(delta: float, tgt: Vector3, left: float, is_final: bool, dir: Vec
 			facing = watch_dir.normalized()
 		_arrived()
 		return true
-	global_position += dir * step
+	_advance(dir * step, tgt)
 	return true
 
 

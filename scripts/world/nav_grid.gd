@@ -97,6 +97,30 @@ func is_walkable_world(p: Vector3) -> bool:
 	return is_walkable(world_to_cell(p))
 
 
+## A low wall permits transit but not standing. Rooms are intentionally solid
+## to the outdoor grid. A room route can cross that mask only at its door.
+func permits_step(a: Vector3, b: Vector3, target: Vector3) -> bool:
+	var src := world_to_cell(a)
+	var dst := world_to_cell(b)
+	if not in_bounds(dst):
+		return false
+	if not astar.is_point_solid(dst):
+		if src.x != dst.x and src.y != dst.y and in_bounds(src) and not astar.is_point_solid(src):
+			return not astar.is_point_solid(Vector2i(src.x, dst.y)) and not astar.is_point_solid(Vector2i(dst.x, src.y))
+		return true
+	# A crater can close the cell under a man. Let him walk out.
+	if src == dst:
+		return true
+	for room in rooms:
+		if room.contains(a) and room.contains(b):
+			return true
+		for door in room.doors:
+			for end in door:
+				if absf(target.x - end.x) < 0.01 and absf(target.z - end.z) < 0.01 and a.distance_squared_to(end) < 16.0:
+					return true
+	return false
+
+
 ## The cells a box footprint overlaps.
 func box_cells(center: Vector3, size: Vector3) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
@@ -171,10 +195,10 @@ func unvault_box(center: Vector3, size: Vector3) -> void:
 
 
 ## Steep ground: cliffs block, slopes cost extra (climbing out of the ravine is slow).
-func apply_terrain(terrain) -> void:
+func apply_terrain(terrain, slopes := PackedFloat64Array()) -> void:
 	for x in range(SIZE.x):
 		for y in range(SIZE.y):
-			apply_terrain_cell(terrain, Vector2i(x, y))
+			apply_terrain_cell(terrain, Vector2i(x, y), slopes[y * SIZE.x + x] if not slopes.is_empty() else -1.0)
 
 
 ## The ground changed here (a new crater): redo the slope rules for these cells.
@@ -196,11 +220,11 @@ func apply_terrain_area(terrain, center: Vector3, radius: float) -> void:
 			apply_terrain_cell(terrain, c)
 
 
-func apply_terrain_cell(terrain, c: Vector2i) -> void:
+func apply_terrain_cell(terrain, c: Vector2i, slope := -1.0) -> void:
 	if astar.is_point_solid(c):
 		return
 	var p := cell_to_world(c)
-	var s: float = terrain.slope_at(p.x, p.z)
+	var s: float = slope if slope >= 0.0 else terrain.slope_at(p.x, p.z)
 	if not terrain.SWAMPS.is_empty() and terrain.zone_at(p.x, p.z) == "swamp":
 		s = maxf(s, 0.5)  # the bog is slow: paths go round it when they can
 	if s > 1.25:
@@ -212,8 +236,8 @@ func apply_terrain_cell(terrain, c: Vector2i) -> void:
 			astar.set_point_weight_scale(c, 1.0 + s * 2.5)
 
 
-func nearest_walkable(c: Vector2i) -> Vector2i:
-	if is_walkable(c):
+func nearest_walkable(c: Vector2i, reserved := {}) -> Vector2i:
+	if is_walkable(c) and not reserved.has(c):
 		return c
 	for r in range(1, 10):
 		var best := Vector2i(-1, -1)
@@ -223,7 +247,7 @@ func nearest_walkable(c: Vector2i) -> Vector2i:
 				if maxi(absi(dx), absi(dy)) != r:
 					continue
 				var n := c + Vector2i(dx, dy)
-				if is_walkable(n):
+				if is_walkable(n) and not reserved.has(n):
 					var d := float(dx * dx + dy * dy)
 					if d < best_d:
 						best_d = d
@@ -283,6 +307,10 @@ func _open_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var b := nearest_walkable(world_to_cell(to))
 	if a.x < 0 or b.x < 0:
 		return out
+	# Only shortcut adjacent steps. Longer routes must still account for
+	# the cost of slopes, marshes and vaulting.
+	if a == b and a == world_to_cell(from) and b == world_to_cell(to):
+		return PackedVector3Array([Vector3(to.x, 0.0, to.z)])
 	var ids: Array[Vector2i] = astar.get_id_path(a, b)
 	if ids.is_empty():
 		return out
@@ -296,8 +324,17 @@ func _open_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var i := 0
 	while i < pts.size():
 		var j := mini(pts.size() - 1, i + 40)  # look-ahead window keeps long paths cheap
-		while j > i and not segment_clear(cur, pts[j]):
-			j -= 1
+		# Bracket the obstruction instead of ray marching forty overlapping
+		# segments at every turn in a village.
+		if j > i and not segment_clear(cur, pts[j]):
+			var high := j
+			j = i
+			while high - j > 1:
+				var mid := (high + j) / 2
+				if segment_clear(cur, pts[mid]):
+					j = mid
+				else:
+					high = mid
 		out.append(pts[j])
 		cur = pts[j]
 		i = j + 1

@@ -37,15 +37,8 @@ static func to_layout(bp: MapBlueprint) -> Dictionary:
 		if str(s["kind"]) != "city":
 			farms_out.append(s["center"])
 
-	# Convert blueprint buildings into standard building entries for Village
+	# Terrain stores the actual house footprints here before navigation is built.
 	var bld_out: Array = []
-	for b in bp.buildings:
-		bld_out.append({
-			"pos": b["pos"],
-			"yaw": float(b["yaw"]),
-			"size": b["size"],
-			"kind": str(b["kind"]),
-		})
 
 	var spawn_x := bp.half_m * 0.78
 	if not bp.spawns.is_empty():

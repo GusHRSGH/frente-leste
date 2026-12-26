@@ -11,6 +11,8 @@ var n := 0
 var vil := Vector2.ZERO
 var run := []
 var inside := 0
+var vaults := 0
+var rooms := 0
 var samples := 0
 var where := {}
 
@@ -153,8 +155,16 @@ func _watch() -> void:
 		for s in _men():
 			samples += 1
 			if not b.grid.is_walkable_world(s.global_position):
-				inside += 1
 				var c: Vector2i = b.grid.world_to_cell(s.global_position)
+				if b.grid.is_vault(c):
+					vaults += 1
+					continue
+				if b.grid.room_at(s.global_position) != null:
+					rooms += 1
+					continue
+				inside += 1
+				if inside <= 10:
+					print("[blocked] ", n, " ", s.name, " ", s.global_position, " cell ", c, " state ", s.state)
 				where[c] = int(where.get(c, 0)) + 1
 	if n % 300 == 0 and mode == "move":
 		for r in run:
@@ -167,6 +177,7 @@ func _watch() -> void:
 
 
 func _report() -> void:
+	print("[check] excluded vaultable cells %d and rooms %d" % [vaults, rooms])
 	print("[check] %d s simulated; soldier samples on blocked cells %d of %d, worst cells %s" % [n / 30, inside, samples, where.values().max() if where.size() > 0 else 0])
 	if mode == "move":
 		for tank in [false, true]:

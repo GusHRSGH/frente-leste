@@ -7,8 +7,12 @@ extends Node3D
 ## When the view is close to a fight and nobody has asked, the men there find something to shout themselves.
 ## What the player's own order or selection brings back (`answer`) goes ahead of the battlefield.
 ##
-## Files: assets/audio/voices/<de|ru>/<man>/<event>_NN.ogg. Lines and cutter: tools/voice_lines.py.
-## A man keeps one voice and one pitch for the whole battle.
+## The recorded takes and their licenses are listed in docs/FIELD_AUDIO.md.
+## Map cues to recordings before applying cooldowns, so synonyms cannot bypass them.
+const CUES := {
+	"de": {"fear": "panic", "steady": "order", "medic": "pain"},
+	"ru": {"fear": "panic", "contact": "attack", "medic": "pain", "tank": "attack"},
+}
 
 ## How pressing each line is. From URGENT up it cuts short small talk (CASUAL or less).
 const PRESSING := {
@@ -25,9 +29,9 @@ const AGAIN := {"pain": 4.0, "grenade_in": 3.0, "medic": 7.0, "reload": 7.0, "hi
 	"fear": 7.0, "order": 7.0, "steady": 6.0, "low_ammo": 15.0, "tank": 12.0, "attack": 12.0, "panic": 6.0, "retreat": 14.0}
 ## Line -> what a comrade may answer, and how often he does.
 const REPLIES := {
-	"reload": [["cover"], 0.75], "medic": [["medic_answer"], 0.8], "pain": [["casualty", "medic_answer"], 0.6],
-	"fear": [["steady"], 0.8], "casualty": [["steady", "fear"], 0.6], "low_ammo": [["ammo_answer"], 0.85],
-	"contact": [["order"], 0.6], "tank": [["fear", "order"], 0.5], "panic": [["steady"], 0.5],
+	"reload": [["attack"], 0.75], "pain": [["order"], 0.45],
+	"contact": [["order", "attack"], 0.8], "tank": [["attack"], 0.65],
+	"panic": [["steady"], 0.65], "order": [["attack"], 0.55],
 }
 const REACH := 62.0  # from the middle of the view: further off a voice is lost in the battle
 const HIGH := 150.0  # camera distance above which nobody is overheard
@@ -89,16 +93,19 @@ func _process(delta: float) -> void:
 		return
 	for i in range(_wanted.size() - 1, -1, -1):
 		var w: Dictionary = _wanted[i]
-		if _clock > float(w["until"]) or (not w["reply"] and _clock < float(_again.get(_side_of(w["man"]) + w["ev"], -1.0))) or not _can_speak(w["man"], w["ev"]):
+		if _clock > float(w["until"]) or (float(w["due"]) < float(_again.get(_side_of(w["man"]) + w["ev"], -1.0))) or not _can_speak(w["man"], w["ev"]):
 			_wanted.remove_at(i)
 	_give_floor()
 
 
 ## A man wants to shout `ev`. He may not get to: somebody else is talking, or he is out of earshot.
 func man(ev: String, who, wait := 0.0) -> void:
-	if battle == null or focus == null or battle.background or not _can_speak(who, ev) or _far(who) > _reach():
+	if battle == null or focus == null or battle.background or not is_instance_valid(who) or focus.distance > HIGH:
 		return
-	if wait <= 0.0 and _clock < float(_again.get(_side(who) + ev, -1.0)):
+	ev = CUES[_side(who)].get(ev, ev)
+	if not _can_speak(who, ev) or _far(who) > _reach():
+		return
+	if _clock + wait < float(_again.get(_side(who) + ev, -1.0)):
 		return
 	for w in _wanted:
 		if w["man"] == who and w["ev"] == ev:
@@ -122,15 +129,16 @@ func answer(ev: String, units: Array) -> void:
 	for u in men:  # rather not the voice that spoke last
 		if _voice(u, ev) != _last_voice and _voice(who, ev) == _last_voice:
 			who = u
-	if calm and _under_fire(who) and bank.has_key(_key(who, "select_fire")):
-		ev = "select_fire"
+	# Acknowledge hold, dig and withdrawal without calling out an unrelated order.
+	if not bank.has_key(_key(who, ev)):
+		ev = "select"
 	var st := bank.pick_stream(_key(who, ev))
 	if st == null:
 		return
 	_hush()
 	_reply.stream = st
 	_reply.pitch_scale = _pitch(who)
-	_reply.volume_db = 0.0
+	_reply.volume_db = 1.0
 	_reply.play()
 	_last_answer = "select" if calm else ev
 	_answer_at = _clock
@@ -151,18 +159,17 @@ func announce(lang: String, ev: String) -> void:
 			return
 
 
-## The man on the field breaks off, without a click.
+## Stop on the same frame. A delayed stop can cut the next field line short.
 func _hush() -> void:
-	if _field.playing:
-		var t := create_tween()
-		t.tween_property(_field, "volume_db", -40.0, 0.06 * Engine.time_scale)
-		t.tween_callback(_field.stop)
+	_field.stop()
+	_reply.stop()
+	_wanted.clear()
 
 
 # ---------------------------------------------------------------- the floor
 
 func _give_floor() -> void:
-	if _reply.playing:
+	if _reply.playing or focus.distance > HIGH:
 		return
 	var best := {}
 	var top := -INF
@@ -203,7 +210,7 @@ func _speak(ev: String, who, reply := false) -> void:
 	_field.pitch_scale = _pitch(who)
 	# The ear is where the view points, not up where the camera hangs.
 	_field.unit_size = clampf(up, 12.0, 170.0)
-	_field.volume_db = 2.0 - maxf(0.0, up - 45.0) * 0.07 - far * 0.09
+	_field.volume_db = 3.0 - maxf(0.0, up - 45.0) * 0.07 - far * 0.09
 	_field.global_position = who.global_position + Vector3(0.0, 1.5, 0.0)
 	_field.play()
 	_man = who
@@ -234,8 +241,8 @@ func _call_reply(choices: Array, to, after: float) -> void:
 		if d > 32.0:
 			continue
 		var score := -d / 10.0 + _rng.randf() * 1.5
-		if _voice(s, ev) != _voice(to, ev):
-			score += 6.0  # a question and its answer never come from the same throat
+		if _voice(s, ev) != _last_voice:
+			score += 6.0
 		if ev in ["steady", "order"] and _leads(s):
 			score += 2.5
 		if score > top:
@@ -256,7 +263,8 @@ func _chatter() -> void:
 	for s in battle.soldiers:
 		if not s.is_alive() or _far(s) > _reach() or _clock < float(_man_again.get(s.get_instance_id(), -1.0)):
 			continue
-		var ev := _mind(s)
+		var thought := _mind(s)
+		var ev: String = CUES[_side(s)].get(thought, thought)
 		if ev == "" or not _can_speak(s, ev) or _clock < float(_again.get(_side(s) + ev, -1.0)):
 			continue
 		var score := 3.0 - _far(s) / 25.0 + _rng.randf() * 2.0 - (1.0 if _voice(s, ev) == _last_voice else 0.0)
@@ -280,7 +288,7 @@ func _mind(s) -> String:
 		return ""
 	if _leads(s):
 		return "steady" if s.suppression > 45.0 else "order"
-	if s.suppression > 40.0 or s.morale < 45.0:
+	if (s.suppression > 40.0 or s.morale < 45.0) and (s.target == null or _rng.randf() < 0.45):
 		return "fear"
 	if s.target != null:
 		return "contact" if _rng.randf() < 0.5 else "order"
@@ -303,8 +311,6 @@ func _can_speak(who, ev: String) -> bool:
 	if not who.has_method("is_tank"):
 		if ev in ["pain", "medic"]:
 			return who.is_alive() and bank.has_key(_key(who, ev))
-		if ev == "surrender":
-			return who.is_alive()
 		if not who.is_active():
 			return false
 	return bank.has_key(_key(who, ev))
@@ -345,7 +351,7 @@ func _key(who, ev: String) -> String:
 
 
 func _pitch(who) -> float:
-	return 0.94 + float(who.get_instance_id() / 11 % 13) * 0.01
+	return 0.99 + float(who.get_instance_id() / 11 % 3) * 0.01
 
 
 ## Metres across the ground from the middle of the view.

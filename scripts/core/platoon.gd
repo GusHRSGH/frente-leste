@@ -40,7 +40,7 @@ static func random_roster(cat: Array, points: int, with_tanks: bool) -> Dictiona
 	var men := 0
 	var armour := 0
 	var left := points
-	var weights := {"rifle": 3.0, "assault": 2.0, "mg": 2.0, "atr": 1.0, "mortar": 1.0, "sniper": 0.8, "medics": 0.7}
+	var weights := {"rifle": 3.0, "patrol": 0.8, "assault": 2.0, "mg": 2.0, "atr": 1.0, "mortar": 1.0, "sniper": 0.8, "medics": 0.7}
 	while true:
 		var pool: Array = []
 		var total := 0.0

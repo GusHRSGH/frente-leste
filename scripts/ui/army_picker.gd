@@ -123,6 +123,12 @@ func _card(item: Dictionary) -> Button:
 
 
 static func thumb(for_team: int, id: String) -> Texture2D:
+	if id == "t60":
+		return preload("res://assets/ui/unit_thumbs/light_tank.png")
+	if id == "patrol":
+		return preload("res://assets/ui/unit_thumbs/smg.png")
+	if id == "pz3_f":
+		id = "pz3"
 	var p := "res://assets/ui/unit_thumbs/%s_%s.png" % [["de", "su"][for_team], id]
 	return load(p) as Texture2D if ResourceLoader.exists(p) else null
 

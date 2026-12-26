@@ -1,6 +1,6 @@
 class_name MapCatalog
 extends RefCounted
-## Single source of truth for all playable and upcoming maps in Frente Leste 1941.
+## Single source of truth for all playable and upcoming maps in Under Orders: Ostfront.
 ## Used by CHOOSE A MAP, MATCH RULES & DEPLOYMENT, MapGeneratorModal and battle setup.
 ## Eliminates all duplicated hardcoded map lists and language mismatches across menus.
 
@@ -10,8 +10,8 @@ const STATUS_COMING_SOON := "COMING_SOON"
 const ENTRIES: Array[Dictionary] = [
 	{
 		"id": "eastern_sector_1941",
-		"display_name": "EASTERN SECTOR 1941",
-		"subtitle": "Flagship 1.2 km Eastern Front battlefield: river watershed, TRELLIS 2 villages, continuous fields & autumn hedgerows.",
+		"display_name": "EASTERN SECTOR",
+		"subtitle": "Seize the central bridge. Autumn fields conceal infantry along the roads.",
 		"size_m": 1200,
 		"biome": "COMBINED ARMS",
 		"default_weather": 1,
@@ -22,6 +22,14 @@ const ENTRIES: Array[Dictionary] = [
 		"is_generator": false,
 	},
 	{
+		"id": "summer_forest",
+		"display_name": "PINE RIDGE",
+		"subtitle": "Summer woodland. Flank through the trees or risk the shorter road through the village.",
+		"size_m": 540, "biome": "SUMMER", "default_weather": 1,
+		"preset_config": {"mode": "capture"}, "status": STATUS_AVAILABLE,
+		"show_in_choose_map": true, "column": 0, "is_generator": false,
+	},
+	{
 		"id": "map_gen",
 		"display_name": "MAP GENERATOR",
 		"subtitle": "A map made for this match. Its size, season, towns, rivers and hills are yours.",
@@ -29,7 +37,7 @@ const ENTRIES: Array[Dictionary] = [
 		"biome": "CUSTOM",
 		"default_weather": 1,
 		"preset_config": {"mode": "capture"},
-		"status": STATUS_COMING_SOON,
+		"status": STATUS_AVAILABLE,
 		"show_in_choose_map": true,
 		"column": 0,
 		"is_generator": true,
@@ -37,12 +45,12 @@ const ENTRIES: Array[Dictionary] = [
 	{
 		"id": "winter_steppe",
 		"display_name": "WINTER STEPPE",
-		"subtitle": "Snow-covered expanse, frozen creeks and wind-swept ridges.",
-		"size_m": 800,
+		"subtitle": "Snowfields and isolated farms. Use the folds in the ground to cover the approach.",
+		"size_m": 760,
 		"biome": "WINTER",
 		"default_weather": 2,
 		"preset_config": {"mode": "capture"},
-		"status": STATUS_COMING_SOON,
+		"status": STATUS_AVAILABLE,
 		"show_in_choose_map": true,
 		"column": 1,
 		"is_generator": false,
@@ -89,7 +97,7 @@ static func get_summary(map_id: String, form: Dictionary) -> Dictionary:
 		if bp != null:
 			if code == "":
 				code = str(bp.code)
-			sz_m = int(roundf(float(bp.half) * 2.0))
+			sz_m = int(roundf(bp.size_m))
 			biome = str(bp.params.get("biome", "AUTUMN")).to_upper()
 		return {
 			"display_name": "GENERATED MAP",

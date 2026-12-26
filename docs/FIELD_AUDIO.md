@@ -31,13 +31,15 @@ The same source manifest linked above supplies the additional rifle reports, Max
 
 ## Soldier voices
 
-Most lines are synthetic voices generated with [ElevenLabs](https://elevenlabs.io) (Eleven v4) from the script in `tools/voice_lines.py`, which also cuts the takes and lists the voice of each man. They are 193 clips in `voices/de/a`, `voices/de/b`, `voices/de/c`, `voices/ru/a`, `voices/ru/b` and `voices/ru/c`.
+The game uses 36 edited human takes. Actors d, e and f are grouped by cue type. The six historical folders a, b and c contain 193 ElevenLabs free-plan takes for reference only. They require attribution, are restricted to noncommercial use and are excluded from the sound bank and Windows export.
 
-**They were made on the ElevenLabs free plan: attribution is required and commercial use is not allowed.** Before the game is sold, generate them again on a paid plan or replace them.
-
-### Recorded performances
-
-The folders `voices/de/d` and `voices/ru/d` hold eight human performances edited for the game. The source takes were excerpted, converted to mono, filtered, trimmed, faded, levelled and re-encoded as Ogg Vorbis. The original delivery and pitch are retained.
+The edits use mono conversion, cuts, filtering, fades, level matching and Ogg Vorbis encoding. Each edited recording retains its source license. German and Russian acknowledgements play over the command channel. Field calls come from nearby units.
 
 - German / boomerangquest, [German Orders](https://freesound.org/people/boomerangquest/packs/14543/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Movement and advance use [Los, los, los](https://freesound.org/s/237290/), [Los](https://freesound.org/s/237291/) and [Schnell, schnell](https://freesound.org/s/237294/). Crews leaving a vehicle use [Raus, raus](https://freesound.org/s/237293/).
-- Russian / qubodup, [Russian Cheeky Soldier Voice](https://freesound.org/people/qubodup/sounds/212429/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Four cuts cover a move order, two fire commands and victory.
+- Russian / qubodup, [Russian Cheeky Soldier Voice](https://freesound.org/people/qubodup/sounds/212429/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Five cuts cover a move order, two fire commands, a response to panic and victory.
+- Thogarma, uploaded by balloonhead, [sighting](https://freesound.org/s/443433/), [quickly](https://freesound.org/s/443434/) and [get him](https://freesound.org/s/443436/). [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+- qubodup, [Grunts of pain by military soldiers](https://freesound.org/s/166944/), and marc3122, [Male Screams](https://freesound.org/s/556976/). [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+- Jeuwre, [bereit](https://commons.wikimedia.org/wiki/File:De-bereit.ogg), [Feind](https://commons.wikimedia.org/wiki/File:De-Feind.ogg), [Nachladen](https://commons.wikimedia.org/wiki/File:De-Nachladen.ogg). [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- Church of emacs, [Jawohl](https://commons.wikimedia.org/wiki/File:De-Jawohl.ogg). [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+- Longbow4u, [Panzer](https://commons.wikimedia.org/wiki/File:De-Panzer.ogg). Public domain.
+- The Shtooka Project, [да](https://commons.wikimedia.org/wiki/File:Ru-да.ogg), [есть](https://commons.wikimedia.org/wiki/File:Ru-есть.ogg), [огонь](https://commons.wikimedia.org/wiki/File:Ru-огонь.ogg). [CC BY 2.0 France](https://creativecommons.org/licenses/by/2.0/fr/).

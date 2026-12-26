@@ -266,8 +266,8 @@ func _regenerate(auto_validate: bool) -> void:
 		_code_status.text = "VALIDATED (BFS OK)" if blueprint.valid else "FALLBACK LAYOUT"
 
 	# Sync all clickable parameter labels
-	var km := float(MapGenConfig.SIZE_KM.get(str(params["size"]), 1.5))
-	(_val_btns["size"] as Button).text = "%s (%.1f KM)" % [str(params["size"]), km]
+	var meters := int(blueprint.size_m)
+	(_val_btns["size"] as Button).text = "%s (%d M)" % [str(params["size"]), meters]
 	(_val_btns["biome"] as Button).text = str(params["biome"])
 	(_val_btns["ground"] as Button).text = str(params["ground"])
 	(_val_btns["time"] as Button).text = str(params["time"])

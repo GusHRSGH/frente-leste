@@ -108,7 +108,10 @@ func _on_draw() -> void:
 	var best := 24.0
 	var men: Array = []
 	for s in battle.soldiers:
-		if not is_instance_valid(s) or s.team != battle.player_team or not (s.is_active() or s.is_down()):
+		if not is_instance_valid(s) or not (s.is_active() or s.is_down()):
+			continue
+		var hostile: bool = s.team != battle.player_team
+		if hostile and (not s.seen or not s.visible or not s.is_active() or cam_dist > 85.0):
 			continue
 		var head: Vector3 = s.global_position + Vector3(0.0, SoldierMoveConfig.HEAD_TAG_HEIGHT_OFFSET, 0.0)
 		if cam.is_position_behind(head):
@@ -116,6 +119,17 @@ func _on_draw() -> void:
 		var p := cam.unproject_position(head)
 		if not vp.has_point(p):
 			continue
+		if hostile:
+			# Downward hollow chevron. Do not reveal identity, injuries or ammo.
+			var tip := p - Vector2(0, 8)
+			var chevron := PackedVector2Array([tip + Vector2(-5, -5), tip, tip + Vector2(5, -5)])
+			_canvas.draw_polyline(chevron, Color(0.07, 0.03, 0.02, a), 4.5, true)
+			_canvas.draw_polyline(chevron, Color(1.0, 0.39, 0.28, a), 2.5, true)
+			continue
+		if s.selected or cam_dist < 65.0:
+			var pos := p - Vector2(0, 4)
+			_canvas.draw_circle(pos, 4.3 if s.selected else 3.0, Color(0.03,0.05,0.07,a))
+			_canvas.draw_circle(pos, 2.8 if s.selected else 1.7, Color(1.0,0.76,0.29,a) if s.selected else Color(0.44,0.82,1.0,a))
 		men.append([s, p])
 		var d := p.distance_to(mouse)
 		if d < best and not on_ui:
@@ -124,7 +138,7 @@ func _on_draw() -> void:
 	var taken: Array = []
 	for m in men:
 		var s = m[0]
-		var top: Vector2 = m[1] - Vector2(0, 6)
+		var top: Vector2 = m[1] - Vector2(0, 11)
 		var mark := trouble(s)
 		# Seen from higher up, only the serious things, or those of the men selected.
 		if not mark.is_empty() and (cam_dist < 60.0 or s.selected or not mark.has("minor")):
