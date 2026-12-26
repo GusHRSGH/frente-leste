@@ -711,7 +711,7 @@ var _pic_gun := [Transform3D.IDENTITY, Transform3D.IDENTITY]
 
 
 func _keep_picture() -> void:
-	if lod != 0 or not is_inside_tree() or _cam == null or global_position.distance_to(_cam_pos) > BETWEEN_DIST or _headless:
+	if near_always or lod != 0 or not is_inside_tree() or _cam == null or global_position.distance_to(_cam_pos) > BETWEEN_DIST or _headless:
 		_between = false
 		return
 	var now: Array = []
@@ -759,6 +759,11 @@ func _process(_delta: float) -> void:
 ## Picks the mesh detail and how often to animate, by distance to the camera.
 func _choose_lod() -> int:
 	if near_always:
+		if lod != 0:
+			lod = 0
+			for i in range(3):
+				if i < meshes.size():
+					meshes[i].visible = (i == 0)
 		return 1
 	var f := Engine.get_physics_frames()
 	if f != _cam_frame:
@@ -1567,7 +1572,7 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 			_fk(0, NMAIN)
 	if p.has("eyes"):
 		_eyes_on(p["eyes"], dt, first)
-	var cam_d := global_position.distance_to(_cam_pos) if _cam != null else 999.0
+	var cam_d := 0.0 if near_always else (global_position.distance_to(_cam_pos) if _cam != null else 999.0)
 	if _rd_w < 0.05 and not _rd_dead:
 		if lod < 2 and cam_d < FEET_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"] and (_act_whole.is_empty() or _pelvis_cur.y > 0.75):
 			_feet(dt, p)

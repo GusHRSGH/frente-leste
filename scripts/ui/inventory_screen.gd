@@ -40,9 +40,10 @@ var _note := ""
 var _note_t := 0.0
 var _view: SubViewport
 var _cam: Camera3D
-var _turn := 0.0
+var _turn := 0.44
 var _turning := false
 var _model = null
+var _floor_disc: MeshInstance3D = null
 var _font: Font
 var _mono: Font
 var _t := 0.0
@@ -73,17 +74,37 @@ func _ready() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0, 0, 0, 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.62, 0.68, 0.78)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color(0.56, 0.62, 0.72)
+	env.ambient_light_energy = 0.50
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	_cam.environment = env
-	for l in [[Vector3(-32, 28, 0), 1.35, Color(1.0, 0.94, 0.84)], [Vector3(-12, -140, 0), 0.75, Color(0.7, 0.8, 1.0)]]:
+	# 3-point museum studio lighting (warm front-left key, cool fill, crisp rim backlight)
+	for l in [
+		[Vector3(-28, 32, 0), 1.45, Color(1.0, 0.94, 0.85), true],
+		[Vector3(-12, -135, 0), 0.72, Color(0.68, 0.78, 0.98), false],
+		[Vector3(-20, 165, 0), 0.85, Color(0.95, 0.86, 0.72), false],
+	]:
 		var d := DirectionalLight3D.new()
 		d.rotation_degrees = Vector3(l[0].x, l[0].y + 180.0, 0.0)
 		d.light_energy = l[1]
 		d.light_color = l[2]
-		d.shadow_enabled = l[1] > 1.0
+		d.shadow_enabled = l[3]
 		_view.add_child(d)
+	# Subtle grounded shadow disc beneath the soldier's boots
+	_floor_disc = MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.42
+	cm.bottom_radius = 0.42
+	cm.height = 0.008
+	cm.radial_segments = 32
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = Color(0.02, 0.025, 0.03, 0.55)
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmat.roughness = 0.95
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cm.material = fmat
+	_floor_disc.mesh = cm
+	_view.add_child(_floor_disc)
 
 
 func open(s) -> void:
@@ -105,10 +126,64 @@ func _show(s) -> void:
 	_model.build(s.faction, String(s.weapon.get("type", "rifle")), s.role, {"weapon_name": String(s.weapon.get("name", "")), "rank": s.look_rank(),
 		"seed": s.model._seed, "head": s.inv.worn["head"].id if s.inv.worn.has("head") else "", "pieces": s.inv.pieces()})
 	var k: float = _model.scale.y
-	_cam.position = Vector3(0.0, 0.93 * k, -4.5 * k)
-	_cam.look_at(Vector3(0.0, 0.93 * k, 0.0))
+	if _floor_disc != null:
+		_floor_disc.scale = Vector3.ONE * k
+		_floor_disc.position = Vector3(0.0, -0.004 * k, 0.0)
+	_turn = 0.44
+	_model.rotation.y = _turn
+	_model._home = _model.transform
+	_cam.position = Vector3(0.0, 0.94 * k, -4.45 * k)
+	_cam.look_at(Vector3(0.0, 0.92 * k, 0.0))
 	_redress()
+	# Settle into natural standing mocap idle + two-hand weapon grip immediately before first draw
+	var wp := _idle_pose()
+	for _i in range(28):
+		_model.animate(0.04, wp)
+	_refine_inventory_stance()
 	_look_round()
+
+
+func _idle_pose() -> Dictionary:
+	var has_gun: bool = man != null and man.inv.worn.has("primary")
+	var k: float = _model.scale.y if _model != null else 1.0
+	# Subtle organic glance in front of the soldier so he feels alive while inspecting kit
+	var look_x := -0.25 + sin(_t * 0.42) * 0.48 + sin(_t * 0.17) * 0.20
+	var look_y := 1.54 * k + sin(_t * 0.31) * 0.06 * k
+	return {
+		"pose": "stand",
+		"gun": "low" if has_gun else "none",
+		"moving": false,
+		"speed": 0.0,
+		"reload_t": 0.0,
+		"edge": 0.5,
+		"suppression": 0.0,
+		"morale": float(man.morale) if man != null else 80.0,
+		"eyes": Vector3(look_x, look_y, -3.5 * k),
+	}
+
+
+## Brings the combat-wide A-pose legs into a natural relaxed military stance while keeping
+## live mocap breathing, subtle weight shift and full two-hand weapon IK intact.
+func _refine_inventory_stance() -> void:
+	if _model == null or _model.skel == null:
+		return
+	var sk: Skeleton3D = _model.skel
+	var sway := sin(_t * 0.55) * 0.018
+	var breath := sin(_t * 1.45) * 0.012
+	# Narrow wide-splayed thighs into natural standing posture & subtle hip weight-shift
+	var q_th_l := Quaternion.from_euler(Vector3(-0.04 + sway, -0.05, 0.14))
+	var q_th_r := Quaternion.from_euler(Vector3(0.05 - sway, 0.06, -0.14))
+	var q_sh_l := Quaternion.from_euler(Vector3(0.08, 0.0, -0.04))
+	var q_sh_r := Quaternion.from_euler(Vector3(0.04, 0.0, 0.04))
+	var q_ft_l := Quaternion.from_euler(Vector3(-0.04, 0.0, -0.10))
+	var q_ft_r := Quaternion.from_euler(Vector3(-0.06, 0.0, 0.10))
+	sk.set_bone_pose_rotation(_model.TH_L, (sk.get_bone_pose_rotation(_model.TH_L) * q_th_l).normalized())
+	sk.set_bone_pose_rotation(_model.TH_R, (sk.get_bone_pose_rotation(_model.TH_R) * q_th_r).normalized())
+	sk.set_bone_pose_rotation(_model.SH_L, (sk.get_bone_pose_rotation(_model.SH_L) * q_sh_l).normalized())
+	sk.set_bone_pose_rotation(_model.SH_R, (sk.get_bone_pose_rotation(_model.SH_R) * q_sh_r).normalized())
+	sk.set_bone_pose_rotation(_model.FT_L, (sk.get_bone_pose_rotation(_model.FT_L) * q_ft_l).normalized())
+	sk.set_bone_pose_rotation(_model.FT_R, (sk.get_bone_pose_rotation(_model.FT_R) * q_ft_r).normalized())
+	sk.set_bone_pose_rotation(_model.CHEST, (sk.get_bone_pose_rotation(_model.CHEST) * Quaternion.from_euler(Vector3(breath, 0.0, sway * 0.6))).normalized())
 
 
 func _redress() -> void:
@@ -425,8 +500,8 @@ func _process(delta: float) -> void:
 	if _model != null:
 		_model.rotation.y = _turn
 		_model._home = _model.transform
-		var p := {"pose": "stand", "gun": "low", "moving": false, "speed": 0.0, "reload_t": 0.0, "edge": 0.5, "suppression": 0.0, "morale": 80.0}
-		_model.animate(delta, p)
+		_model.animate(delta, _idle_pose())
+		_refine_inventory_stance()
 	_over = _thing_at(_mouse) if _held == null else {}
 	queue_redraw()
 
