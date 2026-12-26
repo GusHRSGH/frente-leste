@@ -199,24 +199,70 @@ def reduce(ob, tris):
     return n
 
 
-def unwrap(ob):
+def unwrap(ob, part=None):
+    """part: a number for every vertex (sleeve, trunk, head); pieces with different numbers get their own charts."""
     _only(ob)
     while ob.data.uv_layers:
         ob.data.uv_layers.remove(ob.data.uv_layers[0])
     ob.data.uv_layers.new(name="UVMap")
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.object.mode_set(mode="OBJECT")
     _cut_charts(ob)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.unwrap(method="ANGLE_BASED", margin=0.0)
-    bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.average_islands_scale()
-    bpy.ops.object.mode_set(mode="OBJECT")
+    if part is not None:
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bm.faces.ensure_lookup_table()
+        own = [max(part[v.index] for v in f.verts) for f in bm.faces]
+        for e in bm.edges:
+            if len(e.link_faces) == 2 and own[e.link_faces[0].index] != own[e.link_faces[1].index]:
+                e.seam = True
+        bm.to_mesh(ob.data)
+        bm.free()
+    for i in range(1 if part is None else 5):
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.unwrap(method="ANGLE_BASED", margin=0.0)
+        bpy.ops.uv.select_all(action="SELECT")
+        bpy.ops.uv.average_islands_scale()
+        bpy.ops.object.mode_set(mode="OBJECT")
+        if part is not None and not _free_starved(ob, i == 4):
+            break
     _enlarge_head(ob)
     for l in ob.data.uv_layers[0].data:
         l.uv = (l.uv[0], l.uv[1] * (1.0 - ATLAS_FREE))
+
+
+def _free_starved(ob, last):
+    """Where a chart had to be squeezed flat its cloth gets a chart of its own. How many faces were freed."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.faces.ensure_lookup_table()
+    uvl = bm.loops.layers.uv.active
+    real = np.array([f.calc_area() for f in bm.faces])
+    flat = np.zeros(len(real))
+    for i, f in enumerate(bm.faces):
+        u = [l[uvl].uv for l in f.loops]
+        flat[i] = abs(sum((u[k] - u[0]).cross(u[k + 1] - u[0]) for k in range(1, len(u) - 1))) / 2
+    r = flat / np.maximum(real, 1e-12)
+    r /= np.average(r, weights=real)
+    ed = np.array([(e.link_faces[0].index, e.link_faces[1].index) for e in bm.edges if len(e.link_faces) == 2 and not e.seam])
+    poor = (r < 0.28).astype(float)
+    print("STARVED %.1f%% of the cloth" % (100 * real[r < 0.28].sum() / real.sum()), flush=True)
+    if last or real[r < 0.28].sum() < real.sum() * 0.006:
+        bm.free()
+        return 0
+    # whole patches, not single triangles
+    for _ in range(4):
+        n, w = np.zeros(len(real)), np.zeros(len(real))
+        for i, j in ((0, 1), (1, 0)):
+            np.add.at(n, ed[:, i], poor[ed[:, j]])
+            np.add.at(w, ed[:, i], 1)
+        poor = 0.5 * poor + 0.5 * n / np.maximum(w, 1)
+    out = poor > 0.33
+    for e in bm.edges:
+        if len(e.link_faces) == 2 and out[e.link_faces[0].index] != out[e.link_faces[1].index]:
+            e.seam = True
+    bm.to_mesh(ob.data)
+    bm.free()
+    return int(out.sum())
 
 
 def _cut_charts(ob, rounds=40):

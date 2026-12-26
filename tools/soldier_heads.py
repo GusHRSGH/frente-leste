@@ -85,7 +85,13 @@ def queue(img, out, seed, res, remesh, faces):
     p['241']['inputs']['mesh'] = ['92', 0]
     p['241']['inputs']['resolution'] = remesh
     p['186']['inputs']['target_face_count'] = faces
-    p['94']['inputs']['target_resolution'] = res
+    if res == 512:  # without the second, big pass: enough for a bag, and a third of the memory
+        p['92']['inputs']['samples'] = ['18', 0]
+        p['98']['inputs'] = {'positive': ['91', 0], 'negative': ['91', 1], 'shape_latent': ['18', 0]}
+        p.pop('94')
+        p.pop('23')
+    else:
+        p['94']['inputs']['target_resolution'] = res
     p['324'] = {'class_type': 'LoadImage', 'inputs': {'image': img}}
     p['327']['inputs'] = {'seed': seed, 'SeedState': '{"runSeed":%d}' % seed}
     p['335']['inputs']['filename_prefix'] = '3d/' + out

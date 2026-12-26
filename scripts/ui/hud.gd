@@ -22,6 +22,7 @@ var _dim: ColorRect
 var _pause_menu: PanelContainer
 var _options: OptionsPanel
 var _report: Control
+var _kit: InventoryScreen
 var _pause_text := ""
 var _lang := ""
 var _was_driving := false
@@ -164,10 +165,32 @@ func dim_to_front() -> void:
 
 func menu_open() -> bool:
 	return (_pause_menu != null and _pause_menu.visible) or (_options != null and _options.visible) \
-		or (_report != null and _report.visible)
+		or (_report != null and _report.visible) or _kit != null
+
+
+## What one of our men wears and carries. The battle waits meanwhile.
+func open_inventory(s) -> void:
+	if menu_open() or not InventoryScreen.can_open(s):
+		return
+	_kit = InventoryScreen.new()
+	_kit.battle = battle
+	add_child(_kit)
+	_kit.closed.connect(close_inventory)
+	_kit.open(s)
+	get_tree().paused = true
+
+
+func close_inventory() -> void:
+	if _kit != null:
+		_kit.queue_free()
+		_kit = null
+	get_tree().paused = battle._user_paused
 
 
 func toggle_pause_menu() -> void:
+	if _kit != null:
+		close_inventory()
+		return
 	if _options != null and _options.visible:
 		_close_options()
 		return

@@ -39,8 +39,21 @@ var last_hit_time := -100.0
 var _open: Array = []  # known enemies his cover does nothing against, see _open_to
 var _flat_until := -1.0  # nowhere better to go: lying flat
 var last_fired_time := -100.0
-var ammo_mag := 0
-var ammo_reserve := 0
+## What he wears and carries; the counters below only read it.
+var inv := Inventory.new()
+var ammo_mag: int:
+	get:
+		return inv.worn["primary"].rounds if inv.worn.has("primary") else 0
+	set(v):
+		if inv.worn.has("primary"):
+			inv.worn["primary"].rounds = maxi(v, 0)
+var _feed := ""  # the ItemDb id of what goes into his weapon
+var ammo_reserve: int:
+	get:
+		return inv.count(_feed) if _feed != "" else 0
+	set(v):
+		if _feed != "":
+			inv.set_count(_feed, maxi(v, 0))
 var posture: int = Posture.STAND
 var forced_posture := -1
 var state: int = State.IDLE
@@ -98,9 +111,15 @@ var _blind_since := 0.0    # in cover without a shot since then
 var _lean_choice := Vector3.ZERO
 var _stand_choice := false
 var facing := Vector3(0, 0, -1)
+var scavenged := false
 var scavenge_from = null
 # Grenades
-var grenades := 0
+var grenades: int:
+	get:
+		return inv.count("m24") + inv.count("rgd33")
+	set(v):
+		while grenades > maxi(v, 0):
+			inv.take(grenade_kind())
 var throw_cooldown := 0.0
 var throw_windup := 0.0
 var throw_target := Vector3.ZERO
@@ -121,8 +140,19 @@ var rescue_phase := ""
 var treat_left := 0.0
 var rescue_kind := "down"  # "down": drag and save a downed man; "patch": bandage a walking wounded
 # Sniper
-var at_item := ""  # anti-tank: "bundle_de", "bundle_su" or "molotov"
-var at_count := 0
+var at_item: String:  # anti-tank: "bundle_de", "bundle_su" or "molotov"
+	get:
+		for k in ["bundle_de", "bundle_su", "molotov"]:
+			if inv.count(k) > 0:
+				return k
+		return ""
+var at_count: int:
+	get:
+		return inv.count(at_item) if at_item != "" else 0
+	set(v):
+		var k := at_item
+		if k != "":
+			inv.set_count(k, maxi(v, 0))
 var throw_item := ""
 var at_target = null
 var hunt_crawl := false
@@ -236,17 +266,24 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 		experience = randf_range(0.6, 0.9)
 	base_morale = 55.0 + experience * 35.0
 	morale = base_morale
-	ammo_mag = int(w["mag"])
-	ammo_reserve = int(w["reserve"])
 	burst_left = int(w["burst"])
-	grenades = int(f.get("grenades_per_man", 1))
+	var bombs := int(f.get("grenades_per_man", 1))
 	if role == "mg" or role == "sniper":
-		grenades = mini(grenades, 1)
+		bombs = mini(bombs, 1)
 	if role == "medic" or role == "crew":
-		grenades = 0
+		bombs = 0
+	var at := []
 	if slot.has("at"):
-		at_item = slot["at"]["item"]
-		at_count = int(slot["at"]["count"])
+		at = [slot["at"]["item"], int(slot["at"]["count"])]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = randi()
+	var side := "su" if String(f.get("id", "germany")) != "germany" else "de"
+	var gun_id := String(battle.weapons.find_key(w))
+	inv.issue(side, role, _rank_kind(), gun_id, int(w["reserve"]), bombs, String(f.get("grenade", "m24")), at, rng)
+	inv.worn["primary"].rounds = int(w["mag"])
+	_feed = ItemDb.load_for(gun_id)
+	load_free = maxf(30.0, inv.kg() + 5.0)
+	inv.changed.connect(_kit_changed)
 	throw_cooldown = randf_range(5.0, 15.0)
 	global_position = pos
 	home_x = pos.x
@@ -254,6 +291,146 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 	facing = Vector3(1, 0, 0) if team == 0 else Vector3(-1, 0, 0)
 	think_timer = randf() * 0.4
 	_build()
+
+
+# ---------------------------------------------------------------- what he carries
+
+func grenade_kind() -> String:
+	var own := String(faction.get("grenade", "m24"))
+	if inv.count(own) > 0:
+		return own
+	return "m24" if inv.count("m24") > 0 else ("rgd33" if inv.count("rgd33") > 0 else own)
+
+
+## Something was put on, taken off or used up: it shows on him.
+func _kit_changed() -> void:
+	if model != null and not _kit_stale:
+		_kit_stale = true
+		_show_kit.call_deferred()
+
+
+var _kit_stale := false
+
+
+func _show_kit() -> void:
+	_kit_stale = false
+	if is_instance_valid(model):
+		model.wear(inv.pieces())
+		model.sling(inv.worn["sling"].id if inv.worn.has("sling") else "")
+
+
+## The weapon in the "primary" slot is another one now.
+func take_up_gun() -> void:
+	if not inv.worn.has("primary"):
+		return
+	var id := String(ItemDb.T[inv.worn["primary"].id]["gun"])
+	weapon = battle.weapons[id]
+	_feed = ItemDb.load_for(id)
+	burst_left = int(weapon["burst"])
+	reload_timer = 0.0
+	mortar_setup = 0.0
+	fire_cooldown = maxf(fire_cooldown, 1.6)  # until it is at his shoulder
+	aim_timer = maxf(aim_timer, 1.2)
+	model.set_weapon(String(weapon.get("name", "")), String(weapon.get("type", "rifle")))
+
+
+## Out of rounds: the weapon on his back or the pistol in its holster, if there is something in it.
+func draw_spare() -> bool:
+	for from in ["sling", "holster"]:
+		var it: Inventory.Item = null
+		if from == "sling":
+			it = inv.worn.get("sling")
+		elif inv.worn.has("holster"):
+			for i in inv.worn["holster"].inside.items:
+				if ItemDb.T[i.id].has("gun"):
+					it = i
+		if it == null or it.rounds + inv.count(ItemDb.load_for(ItemDb.T[it.id]["gun"])) <= 0:
+			continue
+		swap_gun(it)
+		return true
+	return false
+
+
+## Into his hands with it; what he held goes over the shoulder, or to the ground when that is taken.
+func swap_gun(it: Inventory.Item) -> void:
+	inv.lift(it)
+	var old: Inventory.Item = inv.worn.get("primary")
+	inv.worn["primary"] = it
+	if old != null:
+		if inv.worn.has("sling"):
+			battle.lay_down(old, global_position)
+		else:
+			inv.worn["sling"] = old
+	inv.touch()
+	take_up_gun()
+
+
+## Something must be in his hands: false when there is nothing left to take up.
+func ensure_gun() -> bool:
+	if inv.worn.has("primary"):
+		return true
+	var it: Inventory.Item = inv.worn.get("sling")
+	if it == null:
+		for i in inv.all_items():
+			if ItemDb.T[i.id].has("gun"):
+				it = i
+				break
+	if it == null:
+		return false
+	swap_gun(it)
+	return true
+
+
+## Eats, drinks, smokes or patches himself up. Returns why not, or "".
+func use_item(it: Inventory.Item) -> String:
+	if not is_active() or is_pinned():
+		return "Not under this fire"
+	var kind := String(ItemDb.T[it.id].get("use", "bandage" if it.id == "bandage" else ""))
+	match kind:
+		"bandage":
+			if open_wounds.is_empty():
+				return "He has no open wound"
+			_bind(open_wounds[0])
+			return ""
+		"heal":
+			if health >= max_health and not wounded:
+				return "He is not hurt"
+			for r in open_wounds.duplicate():
+				bandaged = true
+				open_wounds.erase(r)
+				model.set_band(r, 1.0)
+			health = maxf(health, max_health)
+			wounded = false
+		"eat":
+			stamina = 1.0
+			morale = minf(100.0, morale + 6.0)
+		"smoke":
+			morale = minf(100.0, morale + 9.0)
+			suppression = maxf(0.0, suppression - 12.0)
+		"drink":
+			if it.rounds <= 0:
+				return "The canteen is empty"
+			it.rounds -= 1
+			stamina = 1.0
+			inv.touch()
+			return ""
+		_:
+			return "Nothing to do with it"
+	inv.lift(it)
+	return ""
+
+
+## More than a soldier's load slows him down; it does nothing up to load_free.
+var load_free := 30.0  # what he was issued with never slows him, a machine gun with all its belts included
+const LOAD_MORE := 18.0  # so much above it and he is at his slowest
+
+
+func burden() -> float:
+	return clampf((inv.kg() - load_free) / LOAD_MORE, 0.0, 1.0)
+
+
+func has_helmet() -> bool:
+	return inv.worn.has("head") and String(inv.worn["head"].id).ends_with("helmet")
 
 
 # ---------------------------------------------------------------- queries
@@ -333,7 +510,7 @@ func busy() -> bool:
 
 func _update_act(delta: float) -> void:
 	if _move_speed > SoldierMoveConfig.SPEED_JOG * 0.9:
-		stamina = maxf(0.0, stamina - delta / 22.0)
+		stamina = maxf(0.0, stamina - delta / 22.0 * (1.0 + burden()))
 	else:
 		stamina = minf(1.0, stamina + delta / 30.0)
 	if act == "":
@@ -361,7 +538,7 @@ func _open_wound(region: String) -> void:
 func _tend_wound(threats: Array, now: float) -> bool:
 	if open_wounds.is_empty() or is_moving() or suppression > 35.0 or now - last_suppressed_time < 2.0 or now - last_hit_time < 2.5 \
 			or throw_windup > 0.0 or reload_timer > 0.0 or digging or hauling or flag_job != null or rescue_phase != "" or rescuer != null \
-			or posture == Posture.PRONE or not (act == "" or act in RESTING):
+			or posture == Posture.PRONE or not (act == "" or act in RESTING) or inv.count("bandage") <= 0:
 		return false
 	if not threats.is_empty() and (_nearest_dist(threats) < 25.0 or not (hidden_by_cover() or _open_to(threats).is_empty())):
 		return false
@@ -397,7 +574,9 @@ func _stop_tying() -> void:
 	act = ""
 
 
-func _bind(region: String) -> void:
+func _bind(region: String, by = null) -> void:
+	if by == null or by.inv.take("bandage") == 0:
+		inv.take("bandage")
 	bandaged = true
 	open_wounds.erase(region)
 	model.set_band(region, 1.0)
@@ -739,7 +918,7 @@ func _update_dig(delta: float) -> void:
 	_spading = true
 	_turn_to(hole.face, 2.0, delta)
 	var before := fposmod(_dig_t / DIG_STROKE, 1.0)
-	_dig_t += delta * (0.85 + 0.3 * experience) * (0.75 if wounded else 1.0)
+	_dig_t += delta * (0.85 + 0.3 * experience) * (0.75 if wounded else 1.0) * (1.0 if inv.worn.has("tool") else 0.55)  # with a borrowed plank it takes longer
 	var u := fposmod(_dig_t / DIG_STROKE, 1.0)
 	if before < 0.18 and u >= 0.18:
 		battle.sound.foley("dig", global_position, -4.0)
@@ -910,6 +1089,8 @@ func on_friend_died(dead) -> void:
 func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
 	if not is_alive():
 		return
+	if not has_helmet():
+		dmg *= 1.1
 	health -= dmg
 	last_hit_time = battle.sim_time
 	_hit_region = "torso"
@@ -1171,6 +1352,8 @@ func _begin_treatment() -> void:
 		treat_left = randf_range(4.0, 6.0)
 	if role == "medic":
 		treat_left *= 0.5  # trained, with a proper kit
+	if inv.count("bandage") + rescuing.inv.count("bandage") <= 0:
+		treat_left *= 2.0  # with strips torn from a shirt
 	_treat_len = maxf(treat_left, 0.1)
 
 
@@ -1209,7 +1392,7 @@ func _update_rescue(delta: float) -> void:
 			rescuing.model.set_band(region, smoothstep(0.15, 0.85, 1.0 - treat_left / _treat_len))
 		if treat_left <= 0.0:
 			for region in rescuing.open_wounds.duplicate():
-				rescuing._bind(region)
+				rescuing._bind(region, self)
 			if rescue_kind == "patch":
 				rescuing.health = rescuing.max_health
 				rescuing.wounded = false
@@ -1348,6 +1531,8 @@ func _think(now: float) -> void:
 		_enter_retreat(threats)
 	elif state == State.RETREATING and morale >= 45.0:
 		state = State.IDLE
+	if total_ammo() <= 0 and draw_spare():
+		battle.log_event("%s is out of rounds and draws the %s" % [display_name, weapon["name"]])
 	if state == State.PANIC or state == State.RETREATING:
 		if rescuing != null:
 			_end_rescue()
@@ -1949,10 +2134,14 @@ func _take_ammo(body) -> void:
 	var take := mini(cap, body.total_ammo())
 	if take <= 0:
 		return
+	# The same cartridge may come in another magazine: the rounds are pressed out and loaded anew.
+	take -= inv.add(_feed, take)
+	if take <= 0:
+		body.scavenged = true  # no room for any of it
+		return
 	var from_reserve := mini(take, body.ammo_reserve)
 	body.ammo_reserve -= from_reserve
 	body.ammo_mag -= take - from_reserve
-	ammo_reserve += take
 	battle.log_event("%s takes %d rounds from %s" % [display_name, take, body.display_name])
 
 
@@ -2560,7 +2749,7 @@ func _speed() -> float:
 		v = SoldierMoveConfig.SPEED_SLOW_TACTICAL
 	else:
 		v = minf(v, SoldierMoveConfig.SPEED_JOG)
-	v *= _speed_jitter
+	v *= _speed_jitter * (1.0 - 0.35 * burden())
 	if wounded:
 		v *= 0.6
 	if not battle.terrain.SWAMPS.is_empty() and battle.terrain.zone_at(global_position.x, global_position.z) == "swamp":
@@ -3189,7 +3378,8 @@ func _build() -> void:
 	model.on_landed = _blood_under
 	model.on_settled = _on_settled
 	model.build(faction, String(weapon.get("type", "rifle")), role,
-		{"weapon_name": String(weapon.get("name", "")), "rank": _rank_kind(), "seed": randi()})
+		{"weapon_name": String(weapon.get("name", "")), "rank": _rank_kind(), "seed": randi(),
+			"head": inv.worn["head"].id, "pieces": inv.pieces()})
 	_env_timer = randf() * 2.0
 
 	ring = MeshInstance3D.new()

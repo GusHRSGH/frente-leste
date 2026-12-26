@@ -46,7 +46,12 @@ const SHIN := 0.41
 const LOD_NEAR := WorldMetrics.SOLDIER_LOD_NEAR
 const LOD_MID := WorldMetrics.SOLDIER_LOD_MID
 ## Miniature diorama tactical scale: keeps infantry proportional to vehicles, trees and vast map.
-var kit := 0  # what he carries, FieldKit bits
+var gears: Array = []  # what hangs on him, one mesh for each level of detail (Gear)
+var body_id := ""
+var pieces := PackedStringArray()
+var _sling_mi: MeshInstance3D
+var near_always := false  # in the inventory's window: always the full body
+var _fallen_gun: Node3D = null
 const TACTICAL_SCALE := WorldMetrics.SOLDIER_SCALE
 ## 1 normally; below 1 at low soldier detail (LOD distances shrink).
 var _lod_k := 1.0
@@ -230,6 +235,7 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	# ALWAYS use HQ AI soldier meshes across ALL LODs (LOD0 full 22k-tri, LOD1 & LOD2 lightweight 3k-tri).
 	# Never silently fall back to the primitive thin-box body!
 	look["other_face"] = (_seed >> 3) % 2 == 1
+	look["face"] = (_seed >> 4) % 2
 	var hid := BodyMesh.hq_id(look)
 	var hq_body: ArrayMesh = BodyMesh.hq_body(hid) if hid != "" else null
 	var hq_lod1: ArrayMesh = BodyMesh.hq_body_lod1(hid) if hid != "" else null
@@ -237,9 +243,8 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		hq_body = hq_lod1
 	if hq_lod1 == null and hq_body != null:
 		hq_lod1 = hq_body
-	kit = FieldKit.pick(look, _rng)
-	hq_body = BodyMesh.with_kit(hq_body, hid, false, kit)
-	hq_lod1 = BodyMesh.with_kit(hq_lod1, hid, true, kit)
+	body_id = hid
+	_rng.randi()
 	if hq_body == null:
 		push_error("[SoldierModel] Missing HQ AI soldier mesh for hid='%s' (role=%s, faction=%s)" % [hid, role, str(faction.get("id", ""))])
 	for l in range(3):
@@ -261,6 +266,19 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		mi.skeleton = NodePath("..")
 		mi.visible = l == 0
 		meshes.append(mi)
+		var gm := MeshInstance3D.new()
+		gm.skin = _skin
+		gm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.add_child(gm)
+		gm.skeleton = NodePath("../..")
+		gears.append(gm)
+	if extra.has("pieces"):
+		wear(extra["pieces"])
+	else:  # nobody issued him anything: the usual kit of his job (menus, ghosts)
+		var std := Inventory.new()
+		var gun_id := Gear.gun_id(String(extra.get("weapon_name", "")))
+		std.issue("de" if _german else "su", role, rank, gun_id, 0, 0 if role in ["crew", "medic"] else 1, "m24" if _german else "rgd33", [], _rng)
+		wear(std.pieces())
 	lod = 0
 	# Canonical WeaponSocket_R node (weapons are NEVER skinned to arm/spine weights)
 	var weapon_socket := Node3D.new()
@@ -308,6 +326,8 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 			continue
 		mi.set_instance_shader_parameter("cloth_tint", cloth)
 		mi.set_instance_shader_parameter("skin_tint", skin)
+	for gm in gears:
+		gm.set_instance_shader_parameter("cloth_tint", hq_cloth)
 	_apply_env()
 	_tgt.resize(NB)
 	_cur.resize(NB)
@@ -353,6 +373,56 @@ func add_mud(amount: float) -> void:
 	_mud = clampf(_mud + amount, 0.0, 1.0)
 
 
+## Shows exactly these pieces on him (Inventory.pieces).
+func wear(what: PackedStringArray) -> void:
+	pieces = what
+	for l in range(gears.size()):
+		gears[l].mesh = Gear.mesh(body_id, what, l > 0)
+		if meshes[l].has_meta("hq"):
+			meshes[l].set_instance_shader_parameter("tuck", Gear.tuck(body_id, what))
+
+
+## A second weapon across the back, "" = none.
+func sling(item: String) -> void:
+	if item == "":
+		if _sling_mi != null:
+			_sling_mi.visible = false
+		return
+	if _sling_mi == null:
+		var at := BoneAttachment3D.new()
+		at.bone_idx = CHEST
+		skel.add_child(at)
+		_sling_mi = MeshInstance3D.new()
+		_sling_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		at.add_child(_sling_mi)
+	var def := Gear.gun_def(item)
+	_sling_mi.visible = true
+	_sling_mi.mesh = def["mesh"]
+	_sling_mi.material_override = null if def.get("hq", false) else BodyMesh.material()
+	_sling_mi.transform = Gear.sling_place(body_id, pieces, def)
+
+
+## Another weapon in his hands.
+func set_weapon(wname: String, type: String) -> void:
+	gun_def = WeaponMesh.get_weapon(wname, type)
+	gun_mi.mesh = gun_def["mesh"]
+	gun_mi.material_override = null if gun_def.get("hq", false) else BodyMesh.material()
+	hold = WeaponHold.new()
+	for c in gun_mi.get_children():
+		gun_mi.remove_child(c)
+		c.queue_free()
+	hold.setup(self, gun_def)
+	look["weapon"] = type
+
+
+## Somebody took the weapon that lies beside him.
+func take_fallen_gun() -> void:
+	if is_instance_valid(_fallen_gun):
+		_fallen_gun.queue_free()
+	gun_mi.visible = false
+	_gun_vis = false
+
+
 func add_dust(amount: float) -> void:
 	_dust = clampf(_dust + amount, 0.0, 1.0)
 	_apply_env()
@@ -367,13 +437,17 @@ func _apply_env() -> void:
 	for mi in meshes:
 		if mi.has_meta("hq"):
 			mi.set_instance_shader_parameter("weather", Vector4(_mud, _wet, _dust, _burn))
-			mi.set_instance_shader_parameter("marks", Vector4(_dark, _helmet_mud, fposmod(_seed * 0.0137, 1.0), _fade * 0.6))
+			mi.set_instance_shader_parameter("marks", Vector4(_dark, 0.0, fposmod(_seed * 0.0137, 1.0), _fade * 0.6))
 			continue
 		mi.set_instance_shader_parameter("dark", _dark)
 		mi.set_instance_shader_parameter("mud", _mud)
 		mi.set_instance_shader_parameter("wet", _wet)
 		mi.set_instance_shader_parameter("dust", _dust)
 		mi.set_instance_shader_parameter("burn", _burn)
+	for gm in gears:
+		gm.set_instance_shader_parameter("weather", Vector4(_mud, _wet, _dust, _burn))
+		gm.set_instance_shader_parameter("dark", _dark)
+		gm.set_instance_shader_parameter("smear", _helmet_mud)
 	if gun_mi != null and gun_mi.material_override != null:
 		gun_mi.set_instance_shader_parameter("dark", _dark * 0.6)
 		gun_mi.set_instance_shader_parameter("wet", _wet * 0.5)
@@ -591,6 +665,7 @@ func _drop_gun(vel := Vector3.ZERO) -> void:
 	if g.material_override != null:
 		g.set_instance_shader_parameter("dark", 0.15)
 	g.start(global_transform * gun_mi.transform, gun_def, vel, _height_scale, height_fn, _blocked, sound)
+	_fallen_gun = g
 	if not _rd_dead:
 		if is_instance_valid(_lying_gun):
 			_lying_gun.queue_free()
@@ -685,6 +760,8 @@ func _process(_delta: float) -> void:
 
 ## Picks the mesh detail and how often to animate, by distance to the camera.
 func _choose_lod() -> int:
+	if near_always:
+		return 1
 	var f := Engine.get_physics_frames()
 	if f != _cam_frame:
 		_cam_frame = f

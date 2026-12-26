@@ -15,6 +15,10 @@ Some movements were captured from videos made with Google Flow.
 - *Europe 1:2,000,000*, GSGS 4464, War Office, London 1944, public domain. Scans: Institute of Geography and Spatial Organization, Polish Academy of Sciences (RCIN), by way of the Internet Archive: [Central Europe](https://archive.org/details/rcin.org.pl.WA51_166411_PANC218-5-r1944_Europe-1-2-000-000-_155273), [West Central Russia](https://archive.org/details/rcin.org.pl.WA51_166644_PANC218-6-r1944_Europe-1-2-000-000-_155278), [Scandinavia](https://archive.org/details/rcin.org.pl.WA51_166311_PANC218-2-r1944_Europe-1-2-000-000-_154849), [North West Russia](https://archive.org/details/rcin.org.pl.WA51_166356_PANC218-3-r1944_Europe-1-2-000-000-_155268). Joined, coloured and overprinted by us.
 - Forests and fields: Winkler, Karina; Fuchs, Richard; Rounsevell, Mark D A; Herold, Martin (2020): *HILDA+ Global Land Use Change between 1960 and 2019*. PANGAEA, <https://doi.org/10.1594/PANGAEA.921846>, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Year 1960, cut out and generalised by us.
 
+## Soldiers, equipment and weapon finish
+
+Pictures edited with [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) by Black Forest Labs (Apache License 2.0), cut out with BiRefNet and turned into models with TRELLIS 2, all on our own machine. Bodies, fitting, rig and textures by our own tools.
+
 ## Models and audio
 
 - [Models, vegetation and individual licences](../assets/models/tanks/CREDITS.md)

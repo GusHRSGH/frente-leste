@@ -2,6 +2,15 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## New bodies, separate equipment and an inventory (25 Dec 2026)
+
+- **All 18 soldiers are new.** The old models had belts, pouches and bags melted into the cloth, so everything stretched with every movement. Now there is a clean body in uniform, with the tunic cut loose from the trousers, and each man has a face of his own.
+- **Every piece of equipment is a model of its own**: helmets and caps, pouches, bread bags, canteens, spades, bayonets, holsters, map cases, packs, shelter quarters, greatcoats, grenades, bundles, bottles, belts and straps. They sit on the body and do not bend with it.
+- **An inventory for every man** (key L): slots, bags with a grid, stacks, weight, things on the ground, searching the fallen, handing over to comrades. More pack, more room.
+- **What he has is what you see.** Take the pack away and it is gone from his back. A second weapon hangs over the shoulder. Grenades thrown disappear from the belt.
+- Weapons and ammunition can be taken from friend and enemy. A man out of rounds changes to his second weapon or draws his pistol.
+- Overweight men are slower and tire sooner; digging without a spade takes longer.
+
 ## The grand campaign on a real map, in real time (25 Dec 2026)
 
 - **A real map of 1944** lies on the table: War Office sheets with every railway, road, river and border, and the forests drawn over them in green. The rules read the same map.

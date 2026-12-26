@@ -101,6 +101,7 @@ static func _load_hq(id: String) -> Dictionary:
 	var root := ps.instantiate()
 	var bins := {"all": {}, "Body": {}}
 	var at := {}
+	var skin := _photo(id, root)
 	var stack: Array = [[root, Transform3D()]]
 	while not stack.is_empty():
 		var e: Array = stack.pop_back()
@@ -118,8 +119,8 @@ static func _load_hq(id: String) -> Dictionary:
 				at[part] = xf.origin
 			var m: Mesh = (node as MeshInstance3D).mesh
 			for s in range(m.get_surface_count()):
-				_pour(bins["all"], m, s, xf)
-				_pour(bins[part], m, s, xf if part == "Body" else Transform3D(xf.basis, Vector3.ZERO))
+				_pour(bins["all"], m, s, xf, xf, skin)
+				_pour(bins[part], m, s, xf if part == "Body" else Transform3D(xf.basis, Vector3.ZERO), xf, skin)
 		for c in node.get_children():
 			stack.append([c, xf])
 	root.free()
@@ -142,10 +143,42 @@ static func _load_hq(id: String) -> Dictionary:
 	return out if out.has("all") else {}
 
 
+## The photograph laid over the weapon from both sides (tools/gun_skins.py): [material, middle, height of the
+## picture in metres], empty when there is none. The picture was taken as tools/gun_icons.gd stands its camera.
+static func _photo(id: String, root: Node) -> Array:
+	var path := "res://assets/textures/weapons/%s.webp" % id
+	if not ResourceLoader.exists(path):
+		return []
+	var box := AABB()
+	var stack: Array = [[root, Transform3D()]]
+	while not stack.is_empty():
+		var e: Array = stack.pop_back()
+		var xf: Transform3D = e[1]
+		if e[0] is Node3D:
+			xf = xf * (e[0] as Node3D).transform
+		if e[0] is MeshInstance3D and (e[0] as MeshInstance3D).mesh != null:
+			for v: Vector3 in (e[0] as MeshInstance3D).mesh.get_faces():
+				box = AABB(xf * v, Vector3.ZERO) if box == AABB() else box.expand(xf * v)
+		for c in e[0].get_children():
+			stack.append([c, xf])
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(path)
+	m.vertex_color_use_as_albedo = true
+	var aux: Texture2D = load("res://assets/textures/weapons/%s_aux.webp" % id)
+	m.roughness_texture = aux
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	m.metallic = 1.0
+	m.metallic_texture = aux
+	m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return [m, box.get_center(), maxf(box.size.y * 1.2, box.size.z / 2.4 * 1.08)]
+
+
 static var _plain_mats := {}
 
 
-static func _pour(bin: Dictionary, m: Mesh, s: int, xf: Transform3D) -> void:
+static func _pour(bin: Dictionary, m: Mesh, s: int, xf: Transform3D, whole := Transform3D(), skin := []) -> void:
 	var mat := m.surface_get_material(s) as BaseMaterial3D
 	var key := "plain"
 	var tint := Color.WHITE
@@ -154,9 +187,14 @@ static func _pour(bin: Dictionary, m: Mesh, s: int, xf: Transform3D) -> void:
 	elif mat != null:
 		key = "metal" if mat.metallic > 0.5 else "plain"
 		tint = mat.albedo_color
+	var photo: bool = not skin.is_empty() and (mat == null or not mat.resource_name.begins_with("Leather"))
+	if photo:
+		key = "photo"
 	if not bin.has(key):
 		var use: Material = mat
-		if key != "tex":
+		if photo:
+			use = skin[0]
+		elif key != "tex":
 			if not _plain_mats.has(key):
 				var pm := StandardMaterial3D.new()
 				pm.vertex_color_use_as_albedo = true
@@ -182,6 +220,15 @@ static func _pour(bin: Dictionary, m: Mesh, s: int, xf: Transform3D) -> void:
 	if uv == null or (uv as PackedVector2Array).size() != vs.size():
 		uv = PackedVector2Array()
 		uv.resize(vs.size())
+	if photo:
+		var src: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var mid: Vector3 = skin[1]
+		for i in range(src.size()):
+			var q := whole * src[i]
+			uv[i] = Vector2(0.5 + (mid.z - q.z) / (skin[2] * 2.4), 0.5 - (q.y - mid.y) / skin[2])
+			# What faces along the barrel shows only a streak of the picture: muzzles and butt plates go dark.
+			var k := 1.0 - 0.88 * smoothstep(0.6, 0.9, absf(ns[i].z))
+			cs[i] = Color(k, k, k)
 	var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
 	for i in range(ix.size()):
 		ix[i] += from

@@ -1,5 +1,31 @@
 import json
 ui = {
+# inventory
+"KIT": "EQUIP.", "Inventory": "Inventário", "What this man wears and carries, and what lies within his reach": "O que este soldado veste e carrega, e o que está ao alcance dele",
+"VICINITY": "AO REDOR", "CARRIED": "COM ELE", "On the ground": "No chão", "fallen": "morto", "wounded": "ferido", "prisoner": "prisioneiro", "comrade": "companheiro",
+"Nothing within reach. Drop things here.": "Nada ao alcance. Solte coisas aqui.", "He keeps his last weapon": "Ele não larga a última arma", "No room for it there": "Ali não cabe",
+"No room for it": "Não tem espaço", "Empty it first": "Esvazie antes", "That does not go there": "Isso não vai aí", "Not under this fire": "Não debaixo desse fogo",
+"He has no open wound": "Ele não tem ferida aberta", "He is not hurt": "Ele não está ferido", "The canteen is empty": "O cantil está vazio", "Nothing to do with it": "Não serve para usar",
+"Drag to move   double click: send across   right click: use   R: turn   Ctrl + drag: half   Tab: next man   Esc: close": "Arraste para mover   dois cliques: passar   botão direito: usar   R: girar   Ctrl + arrastar: metade   Tab: próximo   Esc: fechar",
+"Breath": "Fôlego", "%.1f kg": "%.1f kg", "%d%% slower": "%d%% mais lento", "For the %s": "Para %s", "%s   %d rounds   range %d m": "%s   %d tiros   alcance %d m", "Room for %d x %d": "Espaço de %d x %d",
+"Head": "Cabeça", "Neck": "Pescoço", "Uniform": "Uniforme", "In hands": "Nas mãos", "Slung": "Nas costas", "Holster": "Coldre", "Belt": "Cinto", "Pouches": "Cartucheiras",
+"Shoulder bag": "Bolsa", "Back": "Mochila", "Bottle": "Cantil", "Tool": "Ferramenta", "Blade": "Baioneta", "Tin": "Lata",
+"M35 steel helmet": "Capacete M35", "M35 helmet, medical": "Capacete M35 de médico", "M38 field cap": "Bibico M38", "Officer's peaked cap": "Quepe de oficial", "Panzer beret": "Boina Panzer",
+"SSh-40 steel helmet": "Capacete SSh-40", "SSh-40 helmet, medical": "Capacete SSh-40 de médico", "Pilotka": "Pilotka", "Tanker's helmet": "Capacete de tanquista",
+"Stops splinters and glancing rounds.": "Segura estilhaços e tiros de raspão.", "White discs with a red cross.": "Discos brancos com a cruz vermelha.",
+"M36 field tunic": "Túnica M36", "Black Panzer jacket": "Jaqueta Panzer preta", "M35 gymnastyorka": "Gimnastiorka M35", "Tanker's overalls": "Macacão de tanquista",
+"Belt and Y-straps": "Cinto e suspensório", "Leather belt": "Cinto de couro", "Grenades are pushed behind the belt.": "As granadas vão enfiadas no cinto.", "Grenades and bottles hang from the belt.": "Granadas e garrafas vão no cinto.",
+"Rifle cartridge pouches": "Cartucheiras de fuzil", "Six pockets, ten rounds in each.": "Seis bolsos, dez tiros em cada.", "Submachine gun pouches": "Porta-carregadores de submetralhadora",
+"Each of the pockets holds three clips.": "Cada bolso leva três clipes.", "Drum pouch": "Bolsa de tambor", "DP pan bag": "Bolsa de discos da DP", "Three pans.": "Três discos.", "MG ammunition box": "Caixa de munição da MG",
+"P08 holster": "Coldre da P08", "TT holster": "Coldre da TT", "Canteen": "Cantil", "Drink: he gets his breath back.": "Beba: ele recupera o fôlego.", "Entrenching spade": "Pá de trincheira",
+"Digs in faster than with bare hands.": "Cava mais rápido do que com as mãos.", "S84/98 bayonet": "Baioneta S84/98", "Gas mask tin": "Lata da máscara de gás", "Most men keep something else in it.": "Quase todo mundo guarda outra coisa nela.",
+"6x30 binoculars": "Binóculo 6x30", "Bread bag": "Bornal", "Map case": "Porta-mapas", "Medic's bag": "Bolsa de médico", "Gas mask bag": "Bolsa da máscara de gás", "The mask itself was often thrown away.": "A máscara muitas vezes ia para o lixo.",
+"Tornister knapsack": "Mochila Tornister", "Much room, much weight.": "Muito espaço, muito peso.", "Assault pack": "Mochila de assalto", "Rolled shelter quarter": "Lona enrolada", "Sidor backpack": "Mochila sidor", "Rolled greatcoat": "Capote enrolado",
+"7.92 mm on clips": "7,92 mm em clipes", "7.62 mm on clips": "7,62 mm em clipes", "MP 40 magazine": "Carregador da MP 40", "PPSh drum": "Tambor da PPSh", "SVT magazine": "Carregador da SVT", "P08 magazine": "Carregador da P08", "TT magazine": "Carregador da TT",
+"MG 34 belt": "Fita da MG 34", "DP pan magazine": "Disco da DP", "7.92 mm anti-tank rounds": "Tiros antitanque 7,92 mm", "14.5 mm rounds": "Tiros 14,5 mm", "5 cm mortar bombs": "Granadas de morteiro 5 cm", "50 mm mortar bombs": "Granadas de morteiro 50 mm",
+"M24 stick grenade": "Granada M24", "RGD-33 grenade": "Granada RGD-33", "Seven charges in one: for tanks.": "Sete cargas em uma: contra tanques.", "RGD-33 bundle": "Feixe de RGD-33", "Five grenades tied together: for tanks.": "Cinco granadas amarradas: contra tanques.",
+"KS bottle": "Garrafa KS", "Burns by itself when it breaks.": "Pega fogo sozinha quando quebra.", "Field dressing": "Curativo", "Stops the bleeding. One for each wound.": "Estanca o sangue. Um para cada ferida.",
+"First aid tin": "Estojo de primeiros socorros", "Patches up a man who has a minute's peace.": "Remenda quem tem um minuto de paz.", "Army bread": "Pão do exército", "Tinned meat": "Carne enlatada", "Tobacco": "Tabaco", "Letters from home": "Cartas de casa", "Not to be thrown away.": "Isso não se joga fora.",
 # battle bar and orders
 "GROUP": "GRUPO", "Your group %d (Ctrl + %d replaces it)": "Seu grupo %d (Ctrl + %d troca)", "REINFORCEMENTS": "REFORÇOS",
 "Call for troops, tanks, artillery and smoke": "Pedir tropas, tanques, artilharia e fumaça",
@@ -217,6 +243,7 @@ ui = {
 "KNOCKED OUT": "DESTRUÍDO",
 }
 log = {
+"%s is out of rounds and draws the %s": "{0} ficou sem tiros e saca a {1}",
 "%s: %s on the way": "{0}: {1} a caminho",
 "%s lost flag %s": "{0} perdeu a bandeira {1}",
 "%s captured flag %s": "{0} tomou a bandeira {1}",

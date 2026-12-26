@@ -31,6 +31,7 @@ const ACTIONS := {
 	"hold": [KEY_H, "Hold position"],
 	"dig": [KEY_J, "Dig in"],
 	"raise_flag": [KEY_K, "Raise the flag"],
+	"inventory": [KEY_L, "Inventory"],
 	"grenade": [KEY_G, "Throw grenade"],
 	"select_all": [KEY_QUOTELEFT, "Select all"],
 	"reinforce": [KEY_B, "Reinforcements"],

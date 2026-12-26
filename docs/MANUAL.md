@@ -127,7 +127,27 @@ A soldier behind cover has to look over or around it to spot targets. Incoming r
 
 Motion capture drives stride length. Soldiers turn before moving through sharp angles, brace heavy weapons and adjust their posture to fire from cover. Use J to dig individual fighting positions. A low stone wall can be vaulted if that route is faster than going around.
 
-Soldiers can recover compatible ammunition from casualties. German riflemen can use 7.92 mm ammunition from an MG 34 and Soviet riflemen can use 7.62 mm from a DP-28. Automatic weapons conserve their last ammunition by switching to aimed single shots. A full inventory and enemy weapon recovery remain planned.
+Soldiers can recover compatible ammunition from casualties. German riflemen can use 7.92 mm ammunition from an MG 34 and Soviet riflemen can use 7.62 mm from a DP-28. Automatic weapons conserve their last ammunition by switching to aimed single shots. When a man has nothing left to fire, he takes the weapon from his back or draws the pistol from its holster.
+
+### Inventory
+
+Select a soldier and press L, or click **KIT** in the order bar. The battle waits while the inventory is open. On the left is everything within three metres: things on the ground, the fallen of both sides and comrades. In the middle is the man himself, with a slot for everything he wears. On the right is what he carries, bag by bag.
+
+| Input | Action |
+| --- | --- |
+| Drag | Move an item to a grid, a slot, another man or the ground |
+| R while dragging | Turn the item |
+| Ctrl + drag | Take half of a stack |
+| Double-click | Send it across: from him to the ground, or from anywhere else to him |
+| Right-click | Use it: bandage, first-aid kit, food, water, tobacco, or take a weapon in hand |
+| Tab or the numbers on top | Next man of the squad |
+| L or Esc | Close |
+
+- **Bags give room.** A Tornister or a sidor holds far more than a bread bag. Without a bag there are only pockets, belt and pouches. A bag that is taken off keeps what is in it.
+- **What you see is what he has.** Pack, pouches, canteen, spade, helmet, grenades behind the belt and a second weapon over the shoulder are separate pieces on the man. Take one away and it is gone from him; hand it to another and he wears it.
+- **Ammunition is real.** Each weapon needs its own clips, magazines, drums or belts, and they take up space. Weapons of the enemy can be picked up and used as long as their ammunition lasts.
+- **Weight counts.** What a man was issued with never slows him. Beyond that he runs slower and tires sooner, up to 35 % slower.
+- Without a spade, digging takes almost twice as long.
 
 ## Armour
 

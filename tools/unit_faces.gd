@@ -51,15 +51,10 @@ func _run() -> void:
 			if not weapons.has(id):
 				id = weapons.keys().filter(func(k): return str(weapons[k].get("type", "")) == "pistol")[0]
 			var w: Dictionary = weapons[id]
-			var man = null
-			for luck in range(MEN.find(m) * 7 + 1, 99):  # bare helmet: leaves are only noise this small
-				man = Man3D.new()
-				man.height_fn = func(_x: float, _z: float) -> float: return 0.0
-				stage.add_child(man)
-				man.build(f, String(w["type"]), String(m[3]), {"weapon_name": w["name"], "rank": "private", "seed": luck})
-				if not man.kit & FieldKit.LEAVES:
-					break
-				man.free()
+			var man := Man3D.new()
+			man.height_fn = func(_x: float, _z: float) -> float: return 0.0
+			stage.add_child(man)
+			man.build(f, String(w["type"]), String(m[3]), {"weapon_name": w["name"], "rank": "private", "seed": MEN.find(m) * 7 + 1})
 			man.scale = Vector3.ONE
 			man.rotation.y = 0.45
 			man._home = man.transform

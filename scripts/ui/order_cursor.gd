@@ -169,6 +169,10 @@ static func _pts(c: Vector2, r: float, xy: Array) -> PackedVector2Array:
 static func glyph(on: CanvasItem, kind: String, c: Vector2, r: float, col: Color) -> void:
 	var w := maxf(1.3, r * 0.22)
 	match kind:
+		"kit":  # a pack with its flap
+			on.draw_rect(Rect2(c + Vector2(-r * 0.75, -r * 0.6), Vector2(r * 1.5, r * 1.5)), col, false, w)
+			on.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.75, 0.05 * r), c + Vector2(0, r * 0.35), c + Vector2(r * 0.75, 0.05 * r)]), col, w, true)
+			on.draw_line(c + Vector2(-r * 0.35, -r), c + Vector2(r * 0.35, -r), col, w, true)
 		"attack", "fight":
 			on.draw_line(c + Vector2(-r, r), c + Vector2(r, -r), col, w, true)
 			on.draw_line(c + Vector2(-r, -r), c + Vector2(r, r), col, w, true)

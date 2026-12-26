@@ -12,3 +12,5 @@ assets/animations/cmu_raw/
 
 # source scans of the campaign map, see tools/campaign_map.py
 /raw/
+
+assets/models/gear/raw/

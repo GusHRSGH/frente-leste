@@ -1159,13 +1159,42 @@ func find_ammo_body(s, r: float):
 	var best = null
 	var best_d := r
 	for o in soldiers:
-		if not o.is_dead() or o.total_ammo() <= 0 or o.ammo_type() != s.ammo_type():
+		if not o.is_dead() or o.scavenged or o.total_ammo() <= 0 or o.ammo_type() != s.ammo_type():
 			continue
 		var d: float = o.global_position.distance_to(s.global_position)
 		if d < best_d:
 			best_d = d
 			best = o
 	return best
+
+
+## Heaps of things laid down on the ground (Inventory.heap), each with its little model.
+var heaps: Array = []
+
+
+func heap_near(at: Vector3, make := true):
+	for h in heaps:
+		if h.where.distance_to(at) < 2.0:
+			return h
+	if not make:
+		return null
+	var h := Inventory.heap(terrain.on_ground(at))
+	heaps.append(h)
+	var n := GroundHeap.new()
+	world_root.add_child(n)
+	n.setup(h)
+	return h
+
+
+func lay_down(it, at: Vector3) -> void:
+	var h: Inventory = heap_near(at + Vector3(0.4, 0.0, 0.3))
+	if not h.stow(it):
+		h = Inventory.heap(terrain.on_ground(at + Vector3(randf_range(-0.8, 0.8), 0.0, randf_range(-0.8, 0.8))))
+		heaps.append(h)
+		var n := GroundHeap.new()
+		world_root.add_child(n)
+		n.setup(h)
+		h.stow(it)
 
 
 func friend_near(s, pos: Vector3, r: float) -> bool:
@@ -2482,6 +2511,11 @@ func give_order(id: String, from_key := false) -> void:
 			_take_tank()
 		"follow":
 			follow_view.toggle()
+		"kit":
+			for u in selected:
+				if InventoryScreen.can_open(u):
+					hud.open_inventory(u)
+					return
 		_:
 			if not selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank")):
 				return
@@ -3099,7 +3133,7 @@ func _order_origin(u, queue: bool) -> Vector3:
 func grenade_def_for(s) -> Dictionary:
 	if s.get("throw_item") != null and s.throw_item != "":
 		return grenade_defs.get(s.throw_item, {})
-	return grenade_defs.get(s.faction.get("grenade", ""), {})
+	return grenade_defs.get(s.grenade_kind(), {})
 
 
 ## A team throws at most one grenade every few seconds (squad discipline,

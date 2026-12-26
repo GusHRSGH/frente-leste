@@ -142,6 +142,8 @@ instance uniform vec4 marks = vec4(0.0);
 instance uniform vec4 wound = vec4(0.0);
 instance uniform vec4 bands = vec4(0.0);
 instance uniform float chest_band = 0.0;
+// Under a hat there is no hair: how low the hat comes at his brow, his temple, his ear and his nape, 0 = bareheaded.
+instance uniform vec4 tuck = vec4(0.0);
 varying vec3 at;
 varying float arm;
 
@@ -170,6 +172,13 @@ float n3(vec3 p) {
 }
 
 void fragment() {
+	if (tuck.x > 0.0 && at.y > 1.5) {
+		float turn = degrees(atan(abs(at.x), -(at.z + 0.065)));
+		float edge = turn < 45.0 ? mix(tuck.x, tuck.y, turn / 45.0) : (turn < 90.0 ? mix(tuck.y, tuck.z, turn / 45.0 - 1.0) : mix(tuck.z, tuck.w, turn / 90.0 - 1.0));
+		if (at.y > edge) {
+			discard;
+		}
+	}
 	vec3 c = texture(col_tex, UV).rgb;
 	vec3 m = texture(mask_tex, UV).rgb;
 	vec3 nt = texture(nrm_tex, UV).rgb;
@@ -273,31 +282,6 @@ void fragment() {
 """
 ## What hangs over the uniform (field_kit.gd): coloured per vertex. The instance uniforms are those of
 ## the uniform, in the same order, because both are drawn by one mesh.
-const KIT_SHADER := """
-shader_type spatial;
-render_mode cull_back, depth_draw_opaque;
-uniform float fill = 0.5;
-instance uniform vec4 cloth_tint = vec4(1.0, 1.0, 1.0, 0.0);
-instance uniform vec4 skin_tint = vec4(1.0, 1.0, 1.0, 0.0);
-instance uniform vec4 weather = vec4(0.0);
-instance uniform vec4 marks = vec4(0.0);
-instance uniform vec4 wound = vec4(0.0);
-instance uniform vec4 bands = vec4(0.0);
-instance uniform float chest_band = 0.0;
-void fragment() {
-	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2)) * mix(vec3(1.0), cloth_tint.rgb, 0.5) * (0.85 + UV2.x * 0.3);
-	int id = int(UV.x + 0.5);
-	float mud = (1.0 - smoothstep(weather.x * 0.72 - 0.1, weather.x * 0.72 + 0.1, UV.y)) * step(0.01, weather.x);
-	c = mix(c, vec3(0.105, 0.078, 0.05), mud * 0.8);
-	c = mix(c, vec3(0.32, 0.27, 0.19), weather.z * 0.3);
-	c *= mix(1.0, 0.62, weather.y);
-	c = mix(c, vec3(0.018, 0.016, 0.014), weather.w * 0.8) * (1.0 - marks.x);
-	ALBEDO = c;
-	ROUGHNESS = mix(id == 3 ? 0.55 : 0.9, 0.42, weather.y);
-	SPECULAR = id == 3 ? 0.4 : 0.2;
-	EMISSION = c * fill * (1.0 - weather.w * 0.7);
-}
-"""
 const UNIFORM_DIR := "res://assets/textures/soldiers/"
 static var _mesh_cache := {}
 static var _material: ShaderMaterial
@@ -359,8 +343,8 @@ static func hq_id(lk: Dictionary) -> String:
 		cand = side + "_medic"
 	elif role == "officer" and String(lk.get("rank", "")) == "officer":
 		cand = side + "_officer"
-	elif side == "su" and head == "pilotka":
-		cand = "su_rifleman_pilotka"
+	elif side == "su" and int(lk.get("face", 0)) == 1:
+		cand = "su_rifleman_pilotka"  # two more faces; what is on the head is a piece of its own (Gear)
 	else:
 		cand = side + "_rifleman"
 	if lk.get("other_face", false) and ResourceLoader.exists(HQ_DIR + cand + "_b.glb"):
@@ -408,34 +392,6 @@ static func hq_body_lod1(id: String) -> ArrayMesh:
 	return out
 
 
-static var _kits := {}
-static var _kit_mat: ShaderMaterial
-
-
-## A body with this kit over it (FieldKit.pick). Men who carry the same share one mesh.
-static func with_kit(body: ArrayMesh, id: String, far: bool, kit: int) -> ArrayMesh:
-	if kit == 0 or body == null or body.surface_get_material(0) is BaseMaterial3D:
-		return body
-	var key := "%s|%s|%d" % [id, far, kit]
-	if _kits.has(key):
-		return _kits[key]
-	if _kit_mat == null:
-		var sh := Shader.new()
-		sh.code = KIT_SHADER
-		_kit_mat = ShaderMaterial.new()
-		_kit_mat.shader = sh
-		_kit_mat.set_shader_parameter("fill", _fill)
-		_uniforms.append(_kit_mat)
-	var mb := MB.new()
-	FieldKit.build(mb, kit, id.begins_with("su_"))
-	var extra := mb.commit()
-	var out := ArrayMesh.new()
-	for m: ArrayMesh in [body, extra]:
-		for s in range(m.get_surface_count()):
-			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(s), [], {}, m.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
-			out.surface_set_material(out.get_surface_count() - 1, _kit_mat if m == extra else m.surface_get_material(s))
-	_kits[key] = out
-	return out
 
 
 ## Puts the uniform shader on a body; the plain material stays if its pictures are missing.
@@ -1344,3 +1300,9 @@ static func _insignia(mb: MB, lod: int, lk: Dictionary, tunic: Color, silver: Co
 		var ys := [1.42, 1.33, 1.24, 1.14] if not soviet else [1.45, 1.41, 1.37]
 		for y: float in ys:
 			mb.box(Transform3D(I, Vector3(0.0, y, -0.114 if y > 1.2 else -0.108)), Vector3(0.012, 0.012, 0.008), bc, METAL, CHEST if y > 1.2 else SPINE)
+
+
+## A shader with a "fill" of its own that follows the hour like the uniforms' does.
+static func add_filled(sm: ShaderMaterial) -> void:
+	sm.set_shader_parameter("fill", _fill)
+	_uniforms.append(sm)

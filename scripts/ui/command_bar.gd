@@ -37,6 +37,7 @@ const ORDERS := [
 	["auto_posture", "AUTO", "auto_posture", false, "Each man chooses his own posture"],
 	["flag_up", "FLAG", "raise_flag", false, "One or two men lower the enemy flag at the nearest pole and raise ours; again to stop"],
 	["follow", "FOLLOW", "follow", false, "The camera goes down behind them and stays with them; again to stop"],
+	["kit", "KIT", "inventory", false, "What this man wears and carries, and what lies within his reach"],
 ]
 const TANK_ORDERS := [
 	["hold", "HOLD", "hold", false, "Stop and stay put"],
