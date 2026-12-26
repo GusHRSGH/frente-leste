@@ -44,8 +44,9 @@ BELTED = {
 }
 BACK = {'de_pack': 1.235, 'de_aframe': 1.235, 'de_tent': 1.115, 'su_sidor': 1.235, 'su_coat': 1.33}
 # headgear: how far its top stands over the skull, how far forward it sits, degrees it is tipped back
-HEAD = {'de_helmet': (0.022, 0.0, 0), 'de_medhelmet': (0.022, 0.0, 0), 'de_fieldcap': (0.028, 0.0, 4), 'de_cap': (0.045, 0.0, 4), 'de_beret': (0.03, 0.005, 6),
-        'su_helmet': (0.022, 0.0, 0), 'su_medhelmet': (0.022, 0.0, 0), 'su_pilotka': (0.03, 0.0, 3), 'su_cap': (0.045, 0.0, 4), 'su_tanker': (0.018, -0.022, 0)}
+# (steel: how high its front edge lies over the tip of his nose, just clear of the brows)
+HEAD = {'de_helmet': (0.053, 0.0, 0), 'de_medhelmet': (0.053, 0.0, 0), 'de_fieldcap': (0.028, 0.0, 4), 'de_cap': (0.045, 0.0, 4), 'de_beret': (0.03, 0.005, 6),
+        'su_helmet': (0.055, 0.0, 0), 'su_medhelmet': (0.055, 0.0, 0), 'su_pilotka': (0.022, 0.0, 3), 'su_cap': (0.045, 0.0, 4), 'su_tanker': (0.018, -0.022, 0)}
 
 
 class Body:
@@ -72,12 +73,14 @@ class Body:
         trunk = self.t[(self.arm[self.t].max(1) < 0.55) & (self.p[self.t][:, :, 1].min(1) > 0.5)
                        & (self.w[self.t][:, :, 5].max(1) < 0.3)]
         self.trunk = self.p[trunk]
+        self.skull = self.p[self.t[self.w[self.t][:, :, 5].min(1) > 0.4]]
         k = (self.arm < 0.3) & (self.p[:, 1] > 0.75)
         self.vp, self.vw = self.p[k], self.w[k]
 
-    def hit(self, a, d):
-        """The farthest point of the trunk along the ray from a in direction d, or None."""
-        v0, v1, v2 = self.trunk[:, 0], self.trunk[:, 1], self.trunk[:, 2]
+    def hit(self, a, d, of=None):
+        """The farthest point of the trunk (or of other triangles) along the ray from a in direction d, or None."""
+        of = self.trunk if of is None else of
+        v0, v1, v2 = of[:, 0], of[:, 1], of[:, 2]
         e1, e2 = v1 - v0, v2 - v0
         h = np.cross(d, e2)
         det = (e1 * h).sum(1)
@@ -229,7 +232,7 @@ def fit(name, sizes):
     # Straps
     if side == 'de':
         f['de_ystrap'] = {'path': [strap(b, over(s * 0.088, BELT_Y, 1.165, 40, s * 0.105, s * 0.012)) for s in (-1, 1)] + [strap(b, [((0, y, 0), (0, 0, 1)) for y in np.linspace(1.17, BELT_Y, 6)])],
-                          'w': 0.027, 't': 0.003, 'uv': strip_of('de_strap'), 'rep': 0.5}
+                          'w': 0.023, 't': 0.003, 'uv': strip_of('de_strap'), 'rep': 0.5}
         f['de_mgbelts'] = {'path': [strap(b, [((s * (0.085 - 0.12 * t), 1.36 - 0.25 * t, 0), (0, 0, -1)) for t in np.linspace(1, 0, 8)] + [((s * 0.085, 1.33, 0), (0, math.sin(a), -math.cos(a))) for a in np.linspace(0.3, 2.4, 7)], 0.010) for s in (-1, 1)],
                             'w': 0.058, 't': 0.008, 'uv': strip_of('mg_belt'), 'rep': 0.25}
     cross = 1 if side == 'su' else -1  # the shoulder it lies on; the bag hangs on the other side
@@ -271,21 +274,62 @@ def fit(name, sizes):
         if m[:2] != side or m not in sizes:
             continue
         s = sizes[m]
-        steel = 'helmet' in m or m == 'su_tanker'
+        real = 'helmet' in m  # modelled in its true size round a head of 185 by 225 mm, hair and all
+        steel = real or m == 'su_tanker'
         k = float(np.clip(max((wide - 0.036 + (0.05 if steel else 0.018)) / s[0], (deep - 0.036 + (0.055 if steel else 0.022)) / s[2]), 0.92, 1.15)) * (1.07 if m == 'su_tanker' else 1.0)
+        if real:
+            at_brow = h[np.abs(h[:, 1] - nose - 0.075) < 0.012]
+            mid = (at_brow.max(0) + at_brow.min(0)) / 2
+            k = float(np.clip(max(np.ptp(at_brow[:, 0]) / 0.187, np.ptp(at_brow[:, 2]) / 0.226), 0.96, 1.07))
         c, sn = math.cos(math.radians(tip)), math.sin(math.radians(tip))
         ax = np.array([[1, 0, 0], [0, c, sn], [0, -sn, c]]) * k
+        if m[3:] in ('pilotka', 'fieldcap'):  # drawn over the hair, however wide that is
+            at_rim = h[np.abs(h[:, 1] - nose - 0.080) < 0.014]
+            mid = (at_rim.max(0) + at_rim.min(0)) / 2
+            wide_k, deep_k = ((np.ptp(at_rim[:, i]) + 0.007) / s[i] for i in (0, 2))
+            ax = ax / k * np.clip([wide_k, k, deep_k], 0.92, 1.28)[:, None]
         at = np.array([mid[0], top - 0.018 + clear - s[1] * k, mid[2] - fwd])
         low = [edge(lib_points(m), a) for a in (0, 45, 90, 180)]
-        if steel:  # its rim lies just over his brows, whatever hair he has
+        if real:
+            at[1] = nose + clear - low[0] * k
+        elif steel:  # its rim lies just over his brows, whatever hair he has
             at[1] = nose + 0.066 - low[0] * k
         # what is higher than its edge is hidden: hair would stick out through it (BodyMesh, "tuck")
-        cut = [round(float(at[1] + low[i] * k + (0.012 if steel else 0.010 if m[3:] == 'cap' else (0.02, 0.014, 0.012, 0.012)[i])), 3) for i in range(4)]
+        cut = [round(float(at[1] + low[i] * k + (0.034 if real else 0.012 if steel else 0.010 if m[3:] == 'cap' else 0.004)), 3) for i in range(4)]
         if m == 'su_tanker':  # its flaps hang far below the brow; the face between them stays
             cut = [cut[0]] * 3 + cut[3:]
         f[m] = {'m': m, 'xf': rows(ax, at), 'b': [5, 1.0], 'cut': cut}
+        if real:
+            f[m].update(also=[side + '_chinstrap'], steel=True)
+            f[side + '_chinstrap'] = {'path': [chin_strap(b, mid, nose, nose + clear)], 'w': 0.0135, 't': 0.0022, 'uv': strip_of(side + '_strap'), 'rep': 0.5}
     print('%-22s waist %.3f..%.3f  skull %.3f x %.3f top %.3f' % (name, r.min(), r.max(), wide, deep, top), flush=True)
     return f
+
+
+def chin_strap(b, mid, nose, rim):
+    """From inside the helmet down before the ear, under the jaw behind the chin, and up the other side."""
+    low = b.skull.reshape(-1, 3)
+    front = low[(np.abs(low[:, 0]) < 0.02) & (low[:, 1] < nose - 0.045) & (low[:, 1] > nose - 0.12)]
+    chin = float(front[:, 2].min()) if len(front) else mid[2] - 0.11
+    o = np.array([mid[0], rim + 0.004, mid[2] - 0.020])
+    under = np.array([mid[0], nose - 0.085, chin + 0.022]) - o
+    under /= np.linalg.norm(under)
+    p, d = [], []
+    for a in np.radians(np.linspace(-96, 96, 33)):
+        w = np.array([math.sin(a), 0, 0]) + under * math.cos(a)
+        r = [np.dot(q - o, w) for s in (-0.006, 0.0, 0.006) if (q := b.hit(o + [0, 0, s], w, b.skull)) is not None]
+        p.append(max(r) if r else np.nan)
+        d.append(w)
+    r = np.array(p)
+    r = np.interp(np.arange(len(r)), np.nonzero(~np.isnan(r))[0], r[~np.isnan(r)])
+    d = np.array(d)
+    q = o + d * r[:, None]
+    for _ in range(6):  # drawn tight: it bridges the hollow of the cheek
+        m = q.copy()
+        m[1:-1] = 0.5 * (q[:-2] + q[2:])
+        q = q + d * np.maximum(((m - q) * d).sum(1), 0)[:, None]
+    q = q + d * 0.0015
+    return [[round(float(v), 4) for v in np.concatenate([a, n])] + [5, 1.0, 0, 0.0] for a, n in zip(q, d)]
 
 
 def lib_points(name):

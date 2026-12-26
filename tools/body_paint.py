@@ -23,9 +23,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(ROOT, 'assets/models/soldiers/raw/bare/rigged/')
 OUT = os.path.join(ROOT, 'assets/textures/soldiers/')
 # Everybody's cloth as the depot issued it (sRGB, 0..1): tunic, trousers.
-CLOTH = {'de': ((0.268, 0.282, 0.246), (0.272, 0.277, 0.268)), 'su': ((0.385, 0.35, 0.255), (0.355, 0.32, 0.23)),
+CLOTH = {'de': ((0.284, 0.287, 0.247), (0.274, 0.275, 0.256)), 'su': ((0.380, 0.338, 0.250), (0.350, 0.312, 0.232)),
          'de_crew': ((0.105, 0.105, 0.11), (0.105, 0.105, 0.11)), 'su_crew': ((0.22, 0.24, 0.285), (0.21, 0.23, 0.27)),
          'de_officer': ((0.30, 0.318, 0.268), (0.285, 0.30, 0.265)), 'su_officer': ((0.385, 0.34, 0.235), (0.165, 0.18, 0.24))}
+
+
+FACE_TONE = (0.465, 0.345, 0.272)  # and everybody's skin, before the game tints each man
 
 
 def sheet_of(b):
@@ -277,6 +280,105 @@ def tidy_head(c, q, nv, skin, hair, hand, seen, mid_y):
     return c, skin, hair
 
 
+def new_face(body, c, q, nv, skin, hair, want, mid_y):
+    """His face from the pictures made on his own head (tools/face_paint.py), in the skin tone of his neck and hands."""
+    from face_paint import wear
+    lw = np.array([0.3, 0.59, 0.11])
+    a = np.nonzero((q[:, 8] > 0.05) & (q[:, 11] > 1.44) & (np.abs(q[:, 10]) < 0.13))[0]
+    p, n = q[a, 10:13].astype(float), np.stack([nv[a, 0], nv[a, 2], -nv[a, 1]], 1)
+    got, sure = wear(body.replace('_lod1', ''), p, n)
+    ry, z = q[a, 1] - mid_y, q[a, 2]
+    chin = np.percentile(z[(ry > 0.062) & (np.abs(q[a, 0]) < 0.02) & (z > 1.47)], 1)
+    jaw = chin + 0.004 + 0.60 * np.clip(0.070 - ry, 0, 0.09)
+    front = (sure > 0.9) & (n[:, 2] < -0.6) & (z > jaw + 0.01) & (z < q[:, 2].max() - 0.10)
+    tone = np.median(got[front], 0)
+    gain = (want / tone) ** 0.85
+    got = got * gain
+    tone = tone * gain
+    # the light of the pictures: wide shade and gloss are none of his
+    l = np.log(np.maximum(got @ lw, 3))
+    flesh = ss(0.55, 0.75, (got @ lw) / (tone @ lw)) + 1e-4
+    rest = Around(p, np.zeros(len(a)), 0.003)
+    wide = rest.mean(l, flesh, 0.018)[0]
+    one0 = np.ones(len(a))
+    lt = np.log(tone @ lw)
+    l2 = l - 0.75 * np.clip(wide - lt, -0.7, 0.5) * np.maximum(flesh, 0.8 * (rest.mean(flesh, one0, 0.02)[0] > 0.6))
+    l2 = np.where(l2 > lt + 0.10, lt + 0.10 + 0.22 * np.tanh((l2 - lt - 0.10) * 2.5), l2)
+    got = got * np.exp(l2 - l)[:, None]
+    # Painted like the rest of the game: shade in the hollows, weather on nose, cheeks and ears, a beard of some days,
+    # and eyes that do not shine out of the face.
+    from face_paint import EYES, SPAN, Head, shape
+    who = body.replace('_lod1', '')
+    man = Head(who)
+    deep = shape(man, p) * ss(0.0, 0.5, -n[:, 2])
+    got = got * np.exp(-0.62 * np.clip(deep, -0.12, 0.9) * (0.35 + 0.65 * flesh))[:, None]
+    x0, x1, ey = EYES[who]
+    eye_y = man.mid[1] + (0.5 - ey / 1000) * SPAN
+    ex = [(0.5 - x / 1000) * SPAN for x in (x0, x1)]  # the picture's left is his right
+    dx = np.minimum(abs(p[:, 0] - ex[0]), abs(p[:, 0] - ex[1]))
+    dy = p[:, 1] - eye_y
+    ahead = ss(0.1, 0.5, -n[:, 2])
+    ball = np.exp(-((dx / 0.0125) ** 4 + (dy / 0.0058) ** 4)) * ahead
+    lum = np.maximum(got @ lw, 1)
+    top = (tone @ lw) * 0.60
+    got = got * (1 + (np.minimum(1, top / lum) - 1) * ball)[:, None]
+    socket = np.exp(-((dx / 0.024) ** 2 + ((dy - 0.003) / 0.013) ** 2)) * ahead * (1 - ball)
+    got = got * (1 - socket[:, None] * [0.20, 0.25, 0.25])
+    r = np.random.default_rng(sum(map(ord, who)))
+    nose = eye_y - 0.036
+    red = np.exp(-((p[:, 0] / 0.014) ** 2 + ((p[:, 1] - nose) / 0.014) ** 2)) * ahead + 0.65 * np.exp(-(((abs(p[:, 0]) - 0.043) / 0.017) ** 2 + ((p[:, 1] - nose - 0.002) / 0.017) ** 2)) + 0.6 * (abs(p[:, 0]) > 0.078) * (z > jaw)
+    got = got * (1 + (red * flesh * r.uniform(0.5, 1.0))[:, None] * [0.05, -0.13, -0.15])
+    mouth = nose - 0.030
+    edge = nose - 0.014 + 0.028 * ss(0.030, 0.075, abs(p[:, 0]))  # from the lip in a curve up to the ear
+    beard = ss(edge + 0.012, edge - 0.012, p[:, 1]) * ss(-0.030, 0.010, ry) * ss(-0.03, 0.0, z - jaw) * (1 - np.exp(-((p[:, 0] / 0.027) ** 4 + ((p[:, 1] - mouth) / 0.0085) ** 4)))
+    dots = np.random.default_rng(3).standard_normal(len(a))
+    speck = np.exp(0.16 * dots)
+    # weather: patches a finger wide, redder or paler, none of them with an edge
+    blot = rest.mean(dots, one0, 0.0045)[0]
+    blot = np.clip(blot / max(blot.std(), 1e-6), -2.2, 2.2) * flesh * (1 - ball)
+    got = got * (1 + blot[:, None] * [0.020, 0.045, 0.050])
+    days = {'su_medic_b': 0.0, 'de_crew': 0.05, 'su_rifleman_pilotka': 0.05}.get(who, r.uniform(0.10, 0.42))
+    grey = (got @ lw)[:, None] * [0.92, 0.88, 0.84]
+    got = got + (grey * 0.62 * speck[:, None] - got) * (beard * days * flesh)[:, None]
+    k = sure * ss(-0.012, 0.008, z - jaw)
+    # what no picture saw of his hair takes its colour from what they did
+    mane = hair[a] & (k > 0.8) & (l < lt - 0.25)
+    old = c[a].copy()
+    dark = hair[a] & (z > 1.55)
+    if mane.sum() > 200 and dark.sum() > 200:
+        old = np.where(dark[:, None], old * np.clip(np.median(got[mane], 0) / np.maximum(np.median(old[dark], 0), 3), 0.3, 2.5), old)
+    # his neck, one skin with the face
+    low = np.nonzero((skin > 0.6) & (q[:, 6] < 0.5) & (q[:, 11] > 1.38) & (np.abs(q[:, 10]) < 0.13))[0]
+    c = c.copy()
+    nk = q[low, 2] < chin
+    if nk.sum() > 200:
+        fix = np.clip(tone * 0.86 / np.maximum(np.median(c[low][nk], 0), 4), 0.6, 1.6)
+        c[low] = c[low] * (1 + (fix - 1) * skin[low][:, None])
+        under = skin[a] > 0.6
+        old = np.where((under & ~dark)[:, None], old * fix, old)
+    c[a] = old + (got - old) * k[:, None]
+    # One clean line where the collar begins: no torn rim, no speck of cloth on his throat, and the shade in there.
+    j = np.nonzero((q[:, 6] < 0.5) & (q[:, 2] > 1.38) & (q[:, 2] < 1.60) & (np.abs(q[:, 10]) < 0.12))[0]
+    skin = skin.copy()
+    s0 = skin[j]
+    man = Around(q[j, 10:13].astype(float), np.zeros(len(j)), 0.003)
+    one = np.ones(len(j))
+    zone = ss(0.20, 0.45, q[j, 13]) * ss(1.60, 1.57, q[j, 2]) * ~hair[j]
+    s1 = ss(0.42, 0.62, man.mean(s0, one, 0.0125)[0]) - s0
+    s1 = s0 + s1 * np.where(s1 > 0, ss(1.60, 1.57, q[j, 2]) * (~hair[j] | (q[j, 2] < 1.53)), zone)  # an island of cloth in skin is skin
+    more, less = np.clip(s1 - s0, 0, 1)[:, None], np.clip(s0 - s1, 0, 1)[:, None]
+    dye = np.median(c[j][(s0 < 0.1) & (q[j, 2] < 1.47)], 0)
+    grain = np.exp(np.clip(np.log(np.maximum(c[j] @ lw, 3)) - man.mean(np.log(np.maximum(c[j] @ lw, 3)), one, 0.006)[0], -0.08, 0.08))[:, None]
+    cj = c[j] * (1 - more) + tone * 0.80 * grain * more
+    cj = cj * (1 - less) + dye * 0.8 * grain * less
+    calm = np.stack([man.mean(cj[:, i], s1 + 1e-4, 0.006)[0] for i in range(3)], 1)
+    cj = cj + (calm - cj) * (0.75 * s1 * ss(1.53, 1.50, q[j, 2]))[:, None]
+    deep = man.mean(1 - s1, one, 0.013)[0] * s1 * zone
+    c[j] = cj * (1 - 0.75 * np.clip(deep, 0, 0.6))[:, None]
+    skin[j] = s1
+    return c, skin
+
+
 def paint(body):
     g = Glb(RAW + body + '.glb')
     pr = [p for m in g.doc['meshes'] for p in m['primitives']][0]
@@ -478,7 +580,7 @@ def paint(body):
         c = c + (hide - c) * boots[:, None]
     face = (skin > 0.9) & (head > 0.5) & (seen > 0.6)
     if face.any():
-        gain = np.array([0.49, 0.355, 0.28]) * 255 / np.median(c[face], 0)
+        gain = np.array(FACE_TONE) * 255 / np.median(c[face], 0)
         gain = 1 + (gain - 1) * 0.9
         c = c * (1 - skin[:, None]) + c * gain * skin[:, None]
         shine = np.maximum(c @ lw, 1.0) / max(np.median(c[face] @ lw), 5.0)  # the lamps' gloss is no part of him
@@ -503,6 +605,9 @@ def paint(body):
         k3 = skin * ~hand * (1 - ss(0.3, 0.8, seen)) * (z < z.max() - 0.18)
         c = c + (have * np.clip((c @ lw) / (have @ lw), 0.86, 1.05)[:, None] - c) * k3[:, None]
     c, skin, hair = tidy_head(c, q, nv, skin, hair, hand, seen, mid_y)
+    want = np.array(FACE_TONE) * 255
+    c, skin = new_face(body, c, q, nv, skin, hair, want, mid_y)
+    cloth = cloth * (1 - skin)
     c = np.clip(c, 0, 250)
     out = np.zeros((n, n, 3), np.float32)
     out[k] = c

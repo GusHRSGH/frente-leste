@@ -45,10 +45,10 @@ def strap(name):
                     col[-6:, x % w] = np.array([0.33, 0.20, 0.13]) * (0.45 + 0.6 * r)  # the bullets' tips
                     col[8:12, x % w] = np.array([0.13, 0.13, 0.12]) * (0.6 + 0.5 * r)  # the link
         return col, sh, hgt * 3
-    base = {'de_belt': (0.085, 0.072, 0.062), 'de_strap': (0.095, 0.08, 0.068), 'su_belt': (0.215, 0.145, 0.09), 'su_strap': (0.33, 0.29, 0.19)}[name]
+    base = {'de_belt': (0.130, 0.102, 0.079), 'de_strap': (0.165, 0.127, 0.095), 'su_belt': (0.215, 0.145, 0.09), 'su_strap': (0.33, 0.29, 0.19)}[name]
     g = noise(h, w, 3) * 0.25 + noise(h, w, 24) * 0.35
     col = np.array(base, np.float32) * (1 + g[..., None])
-    col = col * (1 + 0.25 * np.clip((v - 0.72) / 0.28, 0, 1) * (1 if 'belt' in name else 0.4))[..., None]  # rubbed pale at the edges
+    col = col * (1 + 0.25 * np.clip((v - 0.72) / 0.28, 0, 1) * (1.6 if name[:2] == 'de' else 1 if 'belt' in name else 0.4))[..., None]  # rubbed pale at the edges
     stitch = (np.abs(v - 0.74) < 0.06) & ((np.arange(w)[None] // 4) % 2 == 0)
     col = np.where(stitch[..., None], col * 1.14 + 0.006, col)
     return col, np.full((h, w), 0.32 if name != 'su_strap' else 0.0, np.float32), g * 0.7 - stitch * 0.3
@@ -113,7 +113,7 @@ def atlas():
             f = f * calm[..., None]
             if n in STEEL:
                 want = np.array(STEEL[n]) * 255
-                f = want * (1 + 0.45 * (f @ [0.3, 0.59, 0.11] / max(mid @ [0.3, 0.59, 0.11], 1) - 1))[..., None]
+                f = want * (1 + 0.80 * (f @ [0.3, 0.59, 0.11] / max(mid @ [0.3, 0.59, 0.11], 1) - 1))[..., None]
             c = np.where(on[..., None], np.clip(f, 0, 255), 0).astype(np.uint8)
         on, top = covered(g, n, (x, y), s)
         if n == 'de_cap':  # field-grey cloth, dull silver cords, a black peak

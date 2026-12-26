@@ -13,16 +13,33 @@ Os corpos antigos vinham da IA com cinto, porta-cartuchos, bornal e mochila **fu
 | 1 | `tools/bare_sheets.py` (Python do ComfyUI) | Tira o equipamento das fichas de `assets/refs/soldiers/` com o FLUX.2 klein: frente, costas e lado em `assets/refs/bare/`, com recorte. `FACE` dá rosto, idade e cabelo de cada um |
 | 2 | `tools/bare_men.py` | TRELLIS 2 → `assets/models/soldiers/raw/bare/` (fora do Git) |
 | 3 | `tools/blender/rig_bare_soldiers.py -- corpo [--lod=0\|1]` | Fecha a malha, corta a barra da túnica, separa mangas, troca as mãos, pesa os ossos → `assets/models/soldiers/` |
+| 3b | `tools/face_paint.py corpo` (Python do ComfyUI, com o ComfyUI ligado) | Fotografa o rosto em cima do relevo da própria cabeça: frente e dois lados em `assets/refs/faces/` |
 | 4 | `tools/body_paint.py corpo` (Python do ComfyUI) | Projeta as três fotos, tinge o pano na cor de época, escreve `_col/_mask/_nrm/_aux.webp` |
 | 5 | `tools/kit_pictures.py` | Foto de cada peça em `assets/refs/kit/` |
 | 6 | `tools/kit_models.py` | TRELLIS 2 → `assets/models/gear/raw/` (fora do Git). Bolsas saem sem a segunda passada (em 1024 elas estouram os 6 GB da placa) |
-| 6b | `tools/blender/kit_handmade.py` | As 22 peças exatas (cantil, pá, granadas, bibico...) feitas à mão no Blender; se existe o `.blend` em `raw/`, ele vence o do TRELLIS |
-| 7 | `tools/blender/kit_pieces.py` | Bolsas ocas são preenchidas e recebem a foto por cima da frente. Tamanho real, malha leve (+ `_far`), textura. `-- gather` junta tudo em `assets/models/gear/gear.glb` e tira forro e jugular dos capacetes (atravessavam o rosto) |
+| 6b | `tools/blender/kit_handmade.py` | As peças exatas (capacetes, cantil, pá, granadas, bibico...) feitas à mão no Blender; se existe o `.blend` em `raw/`, ele vence o do TRELLIS |
+| 7 | `tools/blender/kit_pieces.py` | Bolsas ocas são preenchidas e recebem a foto por cima da frente. Tamanho real, malha leve (+ `_far`), textura. `-- gather` junta tudo em `assets/models/gear/gear.glb` |
 | 8 | `tools/kit_atlas.py` | Uma imagem para todas as peças, correias desenhadas e os ícones de `assets/ui/items/` |
 | 9 | `tools/gear_fit.py` | Mede cada corpo e escreve onde cada peça assenta: `data/gear_fit.json` |
 | Armas | `gun_icons.gd -- shapes` → `gun_pictures.py` → `gun_skins.py` → `gun_icons.gd` | Foto no contorno exato do modelo, usada como textura dos dois lados; depois o ícone |
 
 Quase todas aceitam `--missing`. Tamanhos e ladrilhos em `tools/kit_table.py`. **Mudou um corpo? Rode 9 de novo.** Depois de tudo, `--import`.
+
+### Rostos (26/dez/2026)
+
+Ele reclamou de "4 olhos e afins". A foto de um rosto colada de frente numa cabeça nunca casa com o relevo: pálpebra, nariz e boca da foto caem ao lado dos esculpidos. Agora o caminho é o contrário:
+
+- `tools/face_paint.py` desenha o relevo cinza da cabeça já com a íris no lugar do olho esculpido (`EYES`, medido à mão em milésimos da imagem) e o FLUX.2 klein transforma **esse desenho** em foto. Só entra uma imagem: com uma segunda foto de referência ele muda os olhos de lugar.
+- `settled()` acerta os últimos milímetros da pupila; `lay()` mostra ao modelo o perfil já com a frente pintada, para os lados combinarem.
+- `wear()` projeta as três fotos; olhos, nariz e boca vêm só da frente. `new_face()` no `body_paint.py` tira a luz da foto, iguala o tom ao pescoço e limpa a linha da gola. Tom de pele de todos: `FACE_TONE`.
+- **Nada de hiper-realismo** (pedido dele: "perde a sensação de jogo e cai no vale da estranheza"): `plain()` tira poro e fio de cabelo e reforça as linhas; `shape()` + `new_face()` pintam sombra nas órbitas, vermelho de nariz e bochecha, barba de dias e apagam o branco do olho.
+- Corpo novo: meça `EYES` antes. Saiu com o olho fora do lugar? Troque a semente em `SEED`.
+
+### Capacetes (26/dez/2026)
+
+- `steel_hat()` no `kit_handmade.py`: casco, espessura, borda enrolada, forro de couro. No `kit_table.py`, `exact=True` pula o voxel e o recálculo de normais.
+- `gear_fit.py` mede o crânio de cada um (escala), põe a borda na sobrancelha (altura acima do nariz) e desenha a jugular no rosto (`chin_strap`). A peça extra vai em `also`.
+- `tuck.w` negativo = aço: o shader escurece a testa sob a aba (`shade`) e só o aço recebe lama.
 
 ### Acabamento (26/dez/2026)
 
@@ -34,7 +51,6 @@ Quase todas aceitam `--missing`. Tamanhos e ladrilhos em `tools/kit_table.py`. *
 - Axila: `sleeves()` espalha o peso por um palmo (`soft`) e `iron()` alisa as dobras amassadas.
 - `body_paint.py`: iguala manchas largas e mantém dobra e costura; tinge o pano com `CLOTH`; pescoço, gola, mãos, botas e cabelo têm máscara própria. Mudou uma máscara? Olhe as mãos, a gola **de trás** e a nuca.
 - `kit_atlas.py`: cor do capacete em `STEEL`, lascas de tinta mais fracas. Roda com o Python comum; o `body_paint.py`, com o do ComfyUI.
-- **Rosto:** só a foto da frente pinta a cara; a de lado entra da orelha para trás. Misturar as duas dava duas bocas.
 - **Calça sob a túnica:** a parte que sobe por dentro usa o pano de baixo dela (`cloth` em `raise_legs`) e é pintada antes, para não apagar o pano certo.
 - **Costura da textura:** em `raise_legs` cada aresta guarda a própria posição na textura. Por vértice, um pedaço de pano cruzava o mapa e caía no rosto, no peito e na braçadeira.
 - **Gola:** `settle_collar()` (no `body_paint.py`) tira da cabeça o peso do que é pano; parte sempre dos pesos do modelo cru.

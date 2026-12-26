@@ -2,6 +2,14 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## New faces, helmets that fit (26 Dec 2026)
+
+- **All 18 faces made anew.** Every face is now photographed on the shape of that man's own head, so painted eyes, nose and mouth lie exactly on the modelled ones: no more doubled lids, smeared temples or painted gloss. They are painted like a game, not like a photograph: broad planes, shade in the sockets, weather on nose and cheeks, a few days' beard, quiet eyes. Clean necks and collar lines.
+- **Steel helmets modelled anew** (M35 and SSh-40): real shape and thickness, rolled edge, leather liner, a chin strap measured on every face. They sit at the brow and cover the skull instead of floating above it. Side caps fit each head too.
+- **The brim throws its shade** on the brow.
+- **Cloth looks like wool** from close by instead of a flat colour; field grey is less blue; leather straps are worn brown instead of flat black; skin is less red and less dark against the light.
+- **Wheat redrawn**: ears of single grains with hair-thin beards on thin stalks. Potato and cabbage plants have real leaves.
+
 ## Every man runs his own way (26 Dec 2026)
 
 - **Many ways to run**: seven captured runs and four sprints instead of one of each, shared out among the men, and six manners on top: driving forward, upright, heavy, hunched, winding from the shoulders.

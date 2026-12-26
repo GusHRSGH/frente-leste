@@ -45,7 +45,7 @@ void fragment() {
 	float mud = 1.0 - smoothstep(weather.x * 0.62 - 0.12, weather.x * 0.62 + 0.12, up * 1.8);
 	c = mix(c, vec3(0.105, 0.078, 0.05), mud * 0.7 * step(0.01, weather.x));
 	float worn = 0.0;
-	if (smear > 0.0 && up > 0.88) {  // dried mud, thin where the sleeve wiped it, thick in the corner of the rim
+	if (smear > 0.0 && up > 0.88 && metal > 0.37) {  // dried mud, thin where the sleeve wiped it, thick in the corner of the rim
 		float rub = n3(at * 26.0) * 0.5 + n3(at * 70.0) * 0.3 + n3(at * 190.0) * 0.2;
 		worn = smear * smoothstep(0.34, 0.72, rub + 0.25 * smoothstep(0.945, 0.91, up));
 		c = mix(c, vec3(0.092, 0.073, 0.050) * (0.75 + 0.5 * n3(at * 240.0)), worn * 0.72);
@@ -112,7 +112,10 @@ static func mesh(body: String, pieces: PackedStringArray, far: bool) -> ArrayMes
 	var bo := PackedInt32Array()
 	var we := PackedFloat32Array()
 	var ix := PackedInt32Array()
-	for p in pieces:
+	var all := Array(pieces)
+	for p in pieces:  # a helmet has its chin strap
+		all.append_array(_fit.get(body, {}).get(p, {}).get("also", []))
+	for p: String in all:
 		var a: Array = _place(body, p, far)
 		if a.is_empty():
 			continue
@@ -149,6 +152,7 @@ static func mesh(body: String, pieces: PackedStringArray, far: bool) -> ArrayMes
 
 
 ## How low his hat comes (on the body at rest) at brow, temple, ear and nape, 0 = bareheaded.
+## The last is negative under steel, which stands off from the head and throws more shade.
 static func tuck(body: String, pieces: PackedStringArray) -> Vector4:
 	if not _loaded:
 		_load()
@@ -156,7 +160,7 @@ static func tuck(body: String, pieces: PackedStringArray) -> Vector4:
 		var f: Dictionary = _fit.get(body, {}).get(p, {})
 		if f.has("cut"):
 			var c: Array = f["cut"]
-			return Vector4(c[0], c[1], c[2], c[3])
+			return Vector4(c[0], c[1], c[2], -c[3] if f.has("steel") else c[3])
 	return Vector4.ZERO
 
 

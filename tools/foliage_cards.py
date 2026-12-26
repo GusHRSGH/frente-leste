@@ -122,13 +122,13 @@ def reeds(name, seed, head):
     finish(im, name)
 
 
-def finish(im, name):
+def finish(im, name, n=N):
     if name not in ("card_reeds", "card_grass", "card_wheat", "card_hay", "card_weeds_white", "card_weeds_mixed", "card_sunflower", "card_potato", "card_cabbage"):
         im = im.crop(im.getchannel("A").getbbox()).resize((N * SS - 24, N * SS - 24), Image.LANCZOS)
         full = Image.new("RGBA", (N * SS, N * SS), (150, 150, 135, 0))
         full.paste(im, (12, 12))
         im = full
-    im = im.resize((N, N), Image.LANCZOS)
+    im = im.resize((n, n), Image.LANCZOS)
     a = np.asarray(im).astype(float)
     al = a[..., 3]
     # Spread the leaf colour into the clear pixels so far mip levels do not go dark at the rims.
@@ -168,37 +168,86 @@ def grass(name, seed):
 
 
 def wheat(name, seed):
-    """A strip of standing wheat: stalks across the whole width, ears nearly level at the top."""
+    """A strip of standing wheat, a metre wide: thin stalks, and ears of single grains in two rows with
+    hair-thin beards. An ear drawn as one blob looked like a paper hand from close by."""
     r = random.Random(seed)
-    S = N * SS
+    n = 1024
+    S = n * SS
     im = Image.new("RGBA", (S, S), (150, 150, 135, 0))
-    for layer in range(3):
+    for layer in range(4):
         d = ImageDraw.Draw(im)
-        for i in range(26):
-            x = (i + r.uniform(0.1, 0.9)) / 26 * S
-            L = S * (r.uniform(0.7, 0.86) + layer * 0.03)
-            bend = r.uniform(-0.08, 0.08) * S
-            g = (0.62 + layer * 0.15) * r.uniform(0.88, 1.08)
-            pts = [(x + bend * (k / 12) ** 2, S - L * k / 12) for k in range(13)]
-            for k, (a, b) in enumerate(zip(pts, pts[1:])):
-                c = int(min(255, 255 * g * (0.55 + 0.35 * k / 12)))
-                d.line([a, b], fill=(c, c, int(c * 0.84), 255), width=13)
-            if i % 2 == 0:  # a dry leaf folded over
-                q, s = pts[r.randrange(4, 9)], r.choice((-1, 1))
-                c = int(200 * g)
-                d.polygon([q, (q[0] + s * 50, q[1] - 70), (q[0] + s * 105, q[1] + 10), (q[0] + s * 48, q[1] - 45)], fill=(c, c, int(c * 0.82), 255))
-            nod = r.uniform(-34, 34)
-            top = pts[-1]
-            for k in range(13):
-                t = k / 12
-                ex, ey = top[0] + nod * t * t, top[1] - 118 * t + abs(nod) * 0.8 * t * t
-                c = int(min(255, 262 * g * r.uniform(0.9, 1.06)))
-                w = 15 * (1 - 0.5 * t)
-                for s in (-1, 1):
-                    d.ellipse([ex + s * w * 0.7 - 11, ey - 15, ex + s * w * 0.7 + 11, ey + 15], fill=(c, int(c * 0.96), int(c * 0.8), 255))
-                    if k % 2:
-                        d.line([(ex, ey), (ex + s * 30 + nod * 0.5, ey - 78)], fill=(c, c, int(c * 0.82), 255), width=5)
-    finish(im, name)
+        for i in range(34):
+            x = (i + r.uniform(0.05, 0.95)) / 34 * S
+            L = S * (r.uniform(0.70, 0.87) + layer * 0.018)
+            bend = r.uniform(-0.07, 0.07) * S
+            g = (0.50 + layer * 0.145) * r.uniform(0.86, 1.08)
+            warm = r.uniform(0.70, 0.84)
+            pts = [(x + bend * (k / 16) ** 2, S - L * k / 16) for k in range(17)]
+            for k, (p, q) in enumerate(zip(pts, pts[1:])):
+                c = 240 * g * (0.50 + 0.40 * k / 16)
+                w = 13 - 0.35 * k
+                d.line([p, q], fill=(int(c), int(c * 0.97), int(c * warm), 255), width=int(w))
+                d.line([(p[0] - w * 0.25, p[1]), (q[0] - w * 0.25, q[1])], fill=(int(c * 1.13), int(c * 1.1), int(c * warm * 1.1), 255), width=4)
+            if i % 3 == 0:  # a dry leaf, curling down
+                q, side = pts[r.randrange(5, 11)], r.choice((-1, 1))
+                ln, c = S * r.uniform(0.05, 0.085), 205 * g
+                arc = [(q[0] + side * ln * t, q[1] - ln * (1.5 * t - 2.1 * t * t), 9 * (1 - t) + 1) for t in [k / 9 for k in range(10)]]
+                for p, e in zip(arc, arc[1:]):
+                    d.line([p[:2], e[:2]], fill=(int(c), int(c * 0.95), int(c * 0.72), 255), width=int(p[2] * 2))
+            top, long = pts[-1], S * r.uniform(0.075, 0.105)
+            nod = r.uniform(-0.55, 0.55)
+            spine = [(top[0] + math.sin(nod * t) * long * t, top[1] - math.cos(nod * t) * long * t, nod * t * 1.6) for t in [k / 10 for k in range(11)]]
+            for k in range(11):  # beards first, behind the grains
+                x0, y0, a = spine[k]
+                for side in (-1, 1):
+                    b = a + side * r.uniform(0.10, 0.34)
+                    ln = long * r.uniform(0.55, 0.95)
+                    c = 235 * g * r.uniform(0.9, 1.1)
+                    d.line([(x0, y0), (x0 + math.sin(b) * ln, y0 - math.cos(b) * ln)], fill=(int(min(c, 255)), int(min(c, 255) * 0.95), int(min(c, 255) * 0.74), 255), width=4)
+            for k in range(11):
+                x0, y0, a = spine[k]
+                fat = (15 if 1 < k < 8 else 11) * (S / 3072)
+                for side in (-1, 1):
+                    b = a + side * 0.42
+                    gx, gy = x0 + side * fat * 0.75, y0
+                    ln = long * 0.135
+                    c = min(250, 252 * g * r.uniform(0.86, 1.08) * (1.0 if side < 0 else 0.84))
+                    tip = (gx + math.sin(b) * ln, gy - math.cos(b) * ln)
+                    foot = (gx - math.sin(b) * ln * 0.45, gy + math.cos(b) * ln * 0.45)
+                    nx, ny = math.cos(b) * fat * 0.62, math.sin(b) * fat * 0.62
+                    d.polygon([foot, (gx - nx * 1.15, gy - ny * 1.15), tip, (gx + nx * 1.15, gy + ny * 1.15)], fill=(int(c * 0.62), int(c * 0.56), int(c * 0.40), 255))
+                    d.polygon([foot, (gx - nx, gy - ny), tip, (gx + nx * 0.7, gy + ny * 0.7)], fill=(int(c), int(c * 0.92), int(c * 0.69), 255))
+    finish(im, name, n)
+
+
+def broad_leaf(d, r, x, y, a, L, W, col, dark=0.55, ruffle=0.05, veins=6):
+    """A round leaf with a wavy rim, darker towards the stalk and the rim, with pale veins."""
+    ca, sa = math.cos(a), math.sin(a)
+    n, ph = 26, r.uniform(0, 6.28)
+    rim = []
+    for i in range(n * 2):
+        t = i / (n * 2 - 1) * 2
+        s = 1 if t <= 1 else -1
+        u = t if t <= 1 else 2 - t
+        w = W * math.sin(math.pi * min(1, u ** 0.72)) ** 0.75 * (1 + ruffle * math.sin(i * 1.9 + ph) + ruffle * 0.6 * math.sin(i * 0.8 + ph))
+        rim.append((L * u * (1 + ruffle * 0.3 * math.sin(i * 1.3 + ph)), s * w))
+    put = lambda u, v: (x + ca * u - sa * v, y + sa * u + ca * v)  # noqa: E731
+    cu = L * 0.55
+    for k in range(9):
+        f = 1 - k / 9 * 0.92
+        lit = dark + (1 - dark) * min(1.0, k / 3.5) if k < 5 else 1.0 + 0.02 * (k - 4)
+        for half, m in ((1, 1.05), (-1, 0.86)):
+            pts = [(cu + (u - cu) * f, v * f) for u, v in rim if v * half > 0]
+            pts = [put(cu - cu * f, 0)] + [put(*q) for q in (pts if half > 0 else pts[::-1])] + [put(cu + (L * 0.99 - cu) * f, 0)]
+            if len(pts) > 2:
+                d.polygon(pts, fill=tuple(int(min(255, c * lit * m)) for c in col) + (255,))
+    pale = tuple(int(min(255, c * 1.32 + 14)) for c in col) + (255,)
+    d.line([put(0, 0), put(L * 0.93, 0)], fill=pale, width=max(3, int(W * 0.045)))
+    for i in range(veins):
+        u = L * (0.12 + 0.70 * i / veins)
+        for side in (-1, 1):
+            v = W * 0.80 * math.sin(math.pi * min(1, (u / L + 0.12) ** 0.72)) ** 0.75
+            d.line([put(u, 0), put(u + L * 0.09, side * v * 0.55), put(u + L * 0.13, side * v * 0.92)], fill=tuple(int(min(255, c * 1.14 + 6)) for c in col) + (255,), width=max(2, int(W * 0.018)))
 
 
 def hay(name, seed):
@@ -280,26 +329,32 @@ def bed_plant(name, seed, kind):
             d.ellipse([x - 42, top - 62, x + 82, top + 62], fill=(66, 42, 24, 255))
     else:
         big = kind == "cabbage"
-        for layer in range(4):
-            for i in range(12 if big else 26):
+        if big:  # outer leaves lying open, the inner ones closed round the head
+            for i in range(9):
+                t = i / 8 * 2 - 1
+                t = t * (1 if i % 2 else -1)
+                broad_leaf(d, r, S * 0.5 + t * 60, S * 0.97, -math.pi / 2 + t * 1.32, S * r.uniform(0.40, 0.47), S * r.uniform(0.15, 0.18), [c * r.uniform(0.80, 0.98) for c in (86, 112, 78)], 0.5, 0.07)
+            for i in range(6):
+                t = (i / 5 * 2 - 1) * (1 if i % 2 else -1)
+                broad_leaf(d, r, S * 0.5 + t * 110, S * 0.95, -math.pi / 2 + t * 0.62, S * r.uniform(0.34, 0.40), S * 0.145, [c * r.uniform(0.92, 1.08) for c in (106, 134, 92)], 0.52, 0.05)
+            for i in range(4):
+                t = (-0.6, 0.6, -0.15, 0.2)[i]
+                broad_leaf(d, r, S * 0.5 + t * 120, S * 0.93, -math.pi / 2 + t * 0.35, S * (0.33 - 0.02 * i), S * 0.15, (132 + i * 5, 158 + i * 5, 110 + i * 4), 0.55, 0.025)
+        for layer in range(0 if big else 5):
+            for i in range(24):
                 a = -math.pi / 2 + r.uniform(-1.45, 1.45)
-                L = S * r.uniform(0.3, 0.47) * (1.0 - layer * (0.17 if big else 0.08))
+                L = S * r.uniform(0.28, 0.47) * (1.0 - layer * 0.08)
                 x, y = S * 0.5 + r.uniform(-60, 60), S * 0.97
-                g = r.uniform(74, 100) + layer * 17
-                if big:
-                    for w, k in ((230, 0.8), (190, 1.0)):
-                        leaf(d, x, y, a, L * (1.0 if w == 230 else 0.94), w, g * k, (0.78, 1.0, 0.66))
-                    d.line([(x, y), (x + math.cos(a) * L * 0.8, y + math.sin(a) * L * 0.8)], fill=(150, 168, 118, 255), width=12)
-                else:
-                    ex, ey = x + math.cos(a) * L, y + math.sin(a) * L * 1.35
-                    d.line([(x, y), (ex, ey)], fill=(84, 100, 46, 255), width=13)
-                    for k in range(7):
-                        t = 0.35 + k * 0.1
-                        leaf(d, x + (ex - x) * t, y + (ey - y) * t, a + (1.0 if k % 2 else -1.0) * 0.95, 185, 62, g + r.uniform(-10, 14), (0.72, 1.0, 0.44))
-                    leaf(d, ex, ey, a, 170, 60, g + 14, (0.72, 1.0, 0.44))
+                g = r.uniform(0.60, 0.82) + layer * 0.12
+                ex, ey = x + math.cos(a) * L, y + math.sin(a) * L * 1.35
+                d.line([(x, y), (ex, ey)], fill=(70, 84, 40, 255), width=9)
+                for k in range(7):
+                    t = 0.35 + k * 0.1
+                    broad_leaf(d, r, x + (ex - x) * t, y + (ey - y) * t, a + (1.0 if k % 2 else -1.0) * 0.95, r.uniform(105, 140), 40, [c * g * r.uniform(0.9, 1.1) for c in (74, 100, 46)], 0.6, 0.03, 3)
+                broad_leaf(d, r, ex, ey, a, 135, 48, [c * g * 1.06 for c in (74, 100, 46)], 0.6, 0.03, 3)
             if kind == "potato" and layer == 3:
                 for i in range(7):
-                    x, y = S * r.uniform(0.25, 0.75), S * r.uniform(0.2, 0.45)
+                    x, y = S * r.uniform(0.32, 0.68), S * r.uniform(0.36, 0.52)
                     for q in range(5):
                         leaf(d, x, y, q / 5 * math.tau, 38, 18, 225, (1.0, 0.96, 1.0))
     finish(im, name)

@@ -24,7 +24,7 @@ LOOKS = {
     "wool_de": ((0.105, 0.118, 0.092), (0.150, 0.158, 0.128), 0.45, 0.95, 0, "wool"),
     "wool_black": ((0.016, 0.016, 0.018), (0.034, 0.033, 0.034), 0.35, 0.95, 0, "wool"),
     "wool_coat": ((0.135, 0.108, 0.078), (0.190, 0.158, 0.120), 0.45, 0.95, 0, "wool"),
-    "cotton_su": ((0.215, 0.180, 0.098), (0.300, 0.262, 0.162), 0.45, 0.92, 0, "weave"),
+    "cotton_su": ((0.112, 0.092, 0.048), (0.165, 0.140, 0.078), 0.45, 0.92, 0, "weave"),
     "canvas_su": ((0.190, 0.168, 0.098), (0.285, 0.255, 0.165), 0.45, 0.92, 0, "weave"),
     "canvas_de": ((0.120, 0.118, 0.080), (0.200, 0.195, 0.145), 0.45, 0.92, 0, "weave"),
     "camo": ((0.150, 0.148, 0.085), (0.150, 0.148, 0.085), 0.0, 0.92, 0, "splinter"),
@@ -35,6 +35,10 @@ LOOKS = {
     "wood_dark": ((0.090, 0.045, 0.022), (0.160, 0.090, 0.048), 0.4, 0.55, 0, "wood"),
     "paint_de": ((0.075, 0.088, 0.072), (0.200, 0.195, 0.180), 0.16, 0.55, 0, "none"),
     "paint_grey": ((0.062, 0.068, 0.070), (0.200, 0.195, 0.185), 0.16, 0.55, 0, "none"),
+    "helm_de": ((0.075, 0.088, 0.072), (0.112, 0.122, 0.104), 0.40, 0.7, 0, "paint"),
+    "helm_su": ((0.080, 0.092, 0.042), (0.118, 0.124, 0.066), 0.40, 0.7, 0, "paint"),
+    "inside": ((0.020, 0.021, 0.019), (0.045, 0.043, 0.038), 0.30, 0.8, 0, "none"),
+    "liner": ((0.150, 0.082, 0.040), (0.255, 0.155, 0.085), 0.40, 0.6, 0, "grain"),
     "paint_su": ((0.080, 0.092, 0.042), (0.190, 0.180, 0.150), 0.18, 0.55, 0, "none"),
     "steel": ((0.200, 0.200, 0.195), (0.110, 0.080, 0.058), 0.30, 0.45, 1, "none"),
     "blade": ((0.060, 0.062, 0.060), (0.150, 0.145, 0.135), 0.25, 0.45, 1, "none"),
@@ -116,9 +120,9 @@ def look(name):
     nt.links.new(c, b.inputs["Base Color"])
     if kind != "none":
         bump = nt.nodes.new("ShaderNodeBump")
-        bump.inputs["Distance"].default_value = {"grain": 0.0006, "wood": 0.0004}.get(kind, 0.0008)
+        bump.inputs["Distance"].default_value = {"grain": 0.0006, "wood": 0.0004, "paint": 0.00022}.get(kind, 0.0008)
         bump.inputs["Strength"].default_value = 0.6
-        nt.links.new(noise({"grain": 420, "wood": 60}.get(kind, 480), 3), bump.inputs["Height"])
+        nt.links.new(noise({"grain": 420, "wood": 60, "paint": 700}.get(kind, 480), 3), bump.inputs["Height"])
         nt.links.new(bump.outputs[0], b.inputs["Normal"])
     _mats[name] = m
     return m
@@ -230,8 +234,114 @@ def star(at, r, mat="red", tip=0.0):
     lathe("brass", [(r * 0.24, 0), (r * 0.24, 0.0015)], (at[0], at[1] - 0.0028, at[2]), "Y", 12)
 
 
+def _between(x, pts):
+    for (a, p), (b, q) in zip(pts, pts[1:]):
+        if x <= b:
+            t = max(0.0, (x - a) / (b - a))
+            return p + (q - p) * t * t * (3 - 2 * t)
+    return pts[-1][1]
+
+
+def steel_hat(paint, ax, ay, high, wall, rim, flare, n=52, square=2.0, visor=2.4):
+    """A helmet as it was pressed: a dome, a wall under it drawn out to the brim, the edge rolled in, the
+    inside dark and a leather liner a finger's breadth from the steel. ax, ay: half its width and depth;
+    wall: where the dome ends; rim, flare: height of the edge and how far it stands out, by degrees from
+    the front. The front edge is at z = 0."""
+    dome = [math.radians(d) for d in (9, 22, 36, 50, 64, 77, 90)]
+    skirt = (0.3, 0.55, 0.8, 1.0)
+
+    def at(th, row, off):
+        d = (math.sin(th), -math.cos(th))
+        deg = abs(math.degrees(math.atan2(d[0], -d[1])))
+        zr, out = _between(deg, rim), _between(deg, flare)
+        if row < len(dome):
+            s, z = math.sin(dome[row]) ** (2 / square), wall + (high - wall) * math.cos(dome[row]) ** (2 / square)
+            up = math.cos(dome[row])
+            side = math.sin(dome[row])
+        else:
+            t = skirt[row - len(dome)]
+            s, z, up, side = 1.0, wall + (zr - wall) * t, 0.0, 1.0
+            off = off - out * t ** visor
+        return ((ax * s - off * side) * d[0], (ay * s - off * side) * d[1], z - off * up)
+
+    ths = [TAU * i / n for i in range(n)]
+    last = len(dome) + len(skirt) - 1
+
+    def skin(mat, rows, top=None):
+        bm = bmesh.new()
+        vs = [[bm.verts.new(p) for p in row] for row in rows]
+        for a, b in zip(vs, vs[1:]):
+            for i in range(n):
+                bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+        if top is not None:
+            c = bm.verts.new(top)
+            for i in range(n):
+                bm.faces.new((c, vs[0][(i + 1) % n], vs[0][i]))
+        return bm
+
+    def finish(bm, mat, inward=False):
+        ob = add(bm, mat)
+        want = -1 if inward else 1
+        me = ob.data
+        f = min(me.polygons, key=lambda q: abs(q.center.z - wall - 0.02) - (0.5 if q.center.y < -ay * 0.7 else 0))
+        if (f.normal.x * f.center.x + f.normal.y * f.center.y) * want < 0:
+            me.flip_normals()
+        return ob
+
+    rows = [[at(th, r, 0.0) for th in ths] for r in range(last + 1)]
+    edge = []
+    for off, dz in ((-0.0016, -0.0014), (-0.0004, -0.0032), (0.0024, -0.0022)):  # the rolled edge
+        edge.append([(x, y, z + dz) for x, y, z in (at(th, last, off) for th in ths)])
+    finish(skin(paint, rows + edge, (0, 0, high)), paint)
+    finish(skin("inside", [[at(th, r, 0.0024) for th in ths] for r in (3, 5, 6, 7, 9)] + [edge[-1]]), "inside", True)
+    band_ = []
+    for z, off in ((0.055, 0.007), (0.034, 0.0085), (0.009, 0.0095), (0.0065, 0.008)):
+        band_.append([((ax - off) * math.sin(th), -(ay - off) * math.cos(th), z) for th in ths])
+    finish(skin("liner", band_), "liner", True)
+
+    def rivet(deg, z, r, h=0.0016):
+        th = math.radians(deg)
+        for k in range(200):  # on the steel, wherever it stands at that height
+            row = k / 199 * last
+            i, f = int(min(row, last - 1)), row - int(min(row, last - 1))
+            a, b = Vector(at(th, i, 0.0)), Vector(at(th, i + 1, 0.0))
+            p = a.lerp(b, f)
+            if p.z <= z:
+                break
+        m = Matrix.Translation(p) @ Vector((math.sin(th), -math.cos(th), 0.25)).to_track_quat("Z", "Y").to_matrix().to_4x4()
+        bm = bmesh.new()
+        c = bm.verts.new((0, 0, h))
+        ring = [[bm.verts.new((q * math.cos(TAU * i / 10), q * math.sin(TAU * i / 10), hh)) for i in range(10)] for q, hh in ((r * 0.65, h * 0.8), (r, -0.0008))]
+        for i in range(10):
+            bm.faces.new((c, ring[0][i], ring[0][(i + 1) % 10]))
+            bm.faces.new((ring[0][i], ring[1][i], ring[1][(i + 1) % 10], ring[0][(i + 1) % 10]))
+        add(bm, paint, m)
+
+    return rivet
+
+
+def de_helmet():
+    """Stahlhelm M35: short visor, sides drawn down over the ears, neck guard, rolled edge."""
+    rivet = steel_hat("helm_de", 0.1035, 0.1285, 0.121, 0.030,
+                      ((0, 0.0), (30, -0.001), (62, -0.034), (86, -0.052), (180, -0.054)),
+                      ((0, 0.024), (32, 0.018), (60, 0.006), (95, 0.011), (140, 0.024), (180, 0.031)), square=2.15)
+    for d in (-52, 52, 180):
+        rivet(d, 0.024, 0.0042)
+    for d in (-78, 78):  # the airing holes, with their collars
+        rivet(d, 0.046, 0.0048, 0.0024)
+
+
+def su_helmet():
+    """SSh-40: a rounder dome, a narrow brim all round, six rivets low on the wall."""
+    rivet = steel_hat("helm_su", 0.1030, 0.1270, 0.124, 0.036,
+                      ((0, 0.0), (30, -0.002), (80, -0.022), (120, -0.028), (180, -0.030)),
+                      ((0, 0.019), (40, 0.012), (80, 0.007), (130, 0.010), (180, 0.013)), visor=2.0)
+    for d in (-140, -88, -36, 36, 88, 140):
+        rivet(d, 0.020, 0.0040)
+
+
 def side_cap(cloth, german):
-    a, b, top, n = 0.080, 0.131, 0.108, 72
+    a, b, top, n = 0.080, 0.131, 0.108, 44
     shape = lambda t: ((1 - t ** 2.1) ** 0.62 * 0.92 + 0.08, 1.0 - 0.10 * t ** 2)  # noqa: E731
 
     def ridge(y):  # the top line sinks between front and back
@@ -257,12 +367,12 @@ def side_cap(cloth, german):
         bm.faces.new(vs[-1])
         return add(bm, cloth)
 
-    shell([(lambda th, k=k: k / 11) for k in range(12)], 0.0, True)
+    shell([(lambda th, k=k: k / 8) for k in range(9)], 0.0, True)
     if german:  # low scoop over the forehead
         edge = lambda th: 0.62 - 0.30 * math.exp(-((math.sin(th) + 1) / 0.16) ** 2)  # noqa: E731
     else:  # rises to a point before and behind
         edge = lambda th: 0.56 + 0.20 * abs(math.sin(th)) ** 6  # noqa: E731
-    shell([(lambda th, k=k: edge(th) * k / 7) for k in range(8)] + [edge], 0.0045, None)
+    shell([(lambda th, k=k: edge(th) * k / 4) for k in range(5)] + [edge], 0.0045, None)
     if german:
         eagle((0, -0.1255, 0.077), 0.036, "silver", -0.25)
         for r, m, d in ((0.0095, "black", 0), (0.0068, "white", 0.0012), (0.0040, "red", 0.0024)):
@@ -561,9 +671,9 @@ def su_bottle():
         band("cord", 0.0355, 0.0395, z, 0.006, 0.0015, 36)
 
 
-PIECES = [de_aframe, de_fieldcap, su_pilotka, de_beret, de_spade, su_spade, de_mask, de_tent, su_coat, de_binoc, su_binoc, de_ammobox, de_canteen,
+PIECES = [de_helmet, su_helmet, de_aframe, de_fieldcap, su_pilotka, de_beret, de_spade, su_spade, de_mask, de_tent, su_coat, de_binoc, su_binoc, de_ammobox, de_canteen,
           su_canteen, de_holster, su_holster, de_bayonet, de_m24, de_bundle, su_rgd33, su_bundle, su_bottle]
-ASKEW = {"de_aframe": 24, "de_fieldcap": 38, "su_pilotka": 38, "de_beret": 20, "de_ammobox": 35, "de_mask": 18, "de_tent": 14, "su_coat": 14}
+ASKEW = {"de_helmet": 38, "su_helmet": 38, "de_aframe": 24, "de_fieldcap": 38, "su_pilotka": 38, "de_beret": 20, "de_ammobox": 35, "de_mask": 18, "de_tent": 14, "su_coat": 14}
 
 
 def shot(name):

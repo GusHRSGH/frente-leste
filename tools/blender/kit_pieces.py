@@ -108,7 +108,7 @@ def make(name):
     size = hi - lo
     want = d["size"]  # wide, high, deep in metres; 0 = follows
     k = [want[0] / size[0] if want[0] else 0, want[2] / size[1] if want[2] else 0, want[1] / size[2] if want[1] else 0]
-    base = next(v for v in k if v)
+    base = next((v for v in k if v), 1.0)  # no size given: modelled as large as it is
     k = [v or base for v in k]
     mid = (lo + hi) / 2
     at = Vector((mid[0], lo[1], mid[2]))  # the middle of its back
@@ -128,8 +128,9 @@ def make(name):
     if solid:  # a generated bag is hollow, with doubled walls that come out torn: it is filled first
         _core(raw, big / 90).select_set(True)
         bpy.ops.object.join()
-    ob.data.remesh_voxel_size = big / d.get("vox", 110)
-    bpy.ops.object.voxel_remesh()
+    if not d.get("exact"):  # what was modelled light and clean stays as it is
+        ob.data.remesh_voxel_size = big / d.get("vox", 110)
+        bpy.ops.object.voxel_remesh()
     if solid:
         biggest_only(ob)
     decimate(ob, d["tris"])
@@ -138,14 +139,15 @@ def make(name):
     only(ob)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.normals_make_consistent(inside=False)
+    if not d.get("exact"):
+        bpy.ops.mesh.normals_make_consistent(inside=False)
     bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=0.012, scale_to_bounds=False)
     bpy.ops.uv.pack_islands(rotate=True, scale=True, margin=0.012)
     bpy.ops.object.mode_set(mode="OBJECT")
     if solid:
         lay_photo(raw, name)
     if name.endswith("medhelmet"):
-        lay_cross(raw, up=0.16 if name[:2] == "de" else 0.105)
+        lay_cross(raw, up=0.122 if name[:2] == "de" else 0.100)
     bake(raw, ob, name, tile_of(name)[2], big)
     bpy.data.objects.remove(raw, do_unlink=True)
     far = ob.copy()
@@ -289,6 +291,8 @@ def bake(raw, ob, name, size, big):
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     kw = dict(use_selected_to_active=True, cage_extrusion=big * 0.03, max_ray_distance=big * 0.08, margin=6)
+    if PIECES[name].get("exact"):  # onto itself: a longer reach would print the badge on the cloth behind it
+        kw.update(cage_extrusion=0.0006, max_ray_distance=0.0045)
     TILES.mkdir(parents=True, exist_ok=True)
     for im, kind in ((col, "EMIT"), (nrm, "NORMAL")):
         node.image = im
@@ -361,7 +365,7 @@ def gather():
                 dst.objects = [o for o in src.objects if o in (n, n + "_far")]
             for o in dst.objects:
                 bpy.context.scene.collection.objects.link(o)
-                if "helmet" in n or n == "su_tanker":
+                if n == "su_tanker":
                     strip_lining(o)
                 if n == "su_tanker":  # the flaps lie beside his face; as they came they closed over his eyes
                     for v in o.data.vertices:

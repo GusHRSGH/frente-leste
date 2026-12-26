@@ -311,8 +311,8 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	var warm := _rng.randf_range(-0.05, 0.06)
 	var hq_cloth := Color(lerpf(0.84, 1.2, fade) * (1.0 + warm), lerpf(0.86, 1.18, fade), lerpf(0.86, 1.08, fade) * (1.0 - warm),
 		_rng.randf_range(0.55, 1.0) if _rng.randf() < 0.45 else _rng.randf_range(0.0, 0.2))
-	var tan_k := _rng.randf_range(0.72, 1.02)
-	var hq_skin := Color(tan_k, tan_k * _rng.randf_range(0.93, 0.99), tan_k * _rng.randf_range(0.86, 0.97), _rng.randf_range(0.25, 0.75) if _rng.randf() < 0.5 else 0.0)
+	var tan_k := _rng.randf_range(0.84, 1.06)
+	var hq_skin := Color(tan_k, tan_k * _rng.randf_range(0.955, 1.0), tan_k * _rng.randf_range(0.92, 1.0), _rng.randf_range(0.25, 0.75) if _rng.randf() < 0.5 else 0.0)
 	_helmet_mud = _rng.randf_range(0.5, 0.9) if _rng.randf() < 0.3 else 0.0
 	if not String(look.get("head", "")).begins_with("helmet") or role == "medic":
 		_helmet_mud = 0.0  # steel shines, cloth does not

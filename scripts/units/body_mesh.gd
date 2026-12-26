@@ -172,12 +172,15 @@ float n3(vec3 p) {
 }
 
 void fragment() {
+	float shade = 0.0;
 	if (tuck.x > 0.0 && at.y > 1.5) {
 		float turn = degrees(atan(abs(at.x), -(at.z + 0.065)));
-		float edge = turn < 45.0 ? mix(tuck.x, tuck.y, turn / 45.0) : (turn < 90.0 ? mix(tuck.y, tuck.z, turn / 45.0 - 1.0) : mix(tuck.z, tuck.w, turn / 90.0 - 1.0));
+		float edge = turn < 45.0 ? mix(tuck.x, tuck.y, turn / 45.0) : (turn < 90.0 ? mix(tuck.y, tuck.z, turn / 45.0 - 1.0) : mix(tuck.z, abs(tuck.w), turn / 90.0 - 1.0));
 		if (at.y > edge) {
 			discard;
 		}
+		// Under the brim it is dark, whatever the hour.
+		shade = tuck.w < 0.0 ? 0.80 * smoothstep(0.074, 0.030, edge - at.y) : 0.55 * smoothstep(0.030, 0.008, edge - at.y);
 	}
 	vec3 c = texture(col_tex, UV).rgb;
 	vec3 m = texture(mask_tex, UV).rgb;
@@ -204,13 +207,20 @@ void fragment() {
 	c = mix(c, c * 1.16 + 0.008, cloth * top * (0.4 + marks.w));
 	// The weave, only from close by.
 	float px = max(length(dFdx(UV)), length(dFdy(UV))) * 2048.0;
-	float near = 1.0 - smoothstep(0.25, 0.9, px);
-	if (near > 0.0 && cloth > 0.05) {
-		vec2 w = UV * 2048.0 * 1.2;
-		c *= 1.0 + near * cloth * (sin(w.x + w.y) * sin(w.x - w.y) * 0.13 + (fine - 0.5) * 0.14);
+	float near = 1.0 - smoothstep(0.35, 1.5, px);
+	if (near > 0.0 && cloth > 0.05) {  // wool: a nap of short fibres over the twill, no printed grid
+		vec3 q = at * vec3(620.0, 260.0, 620.0);
+		float nap = n3(q);
+		float nap2 = n3(at * 1450.0);
+		float twill = sin((at.y + (at.x + at.z) * 0.8) * 3400.0) * smoothstep(0.7, 0.2, px);
+		c *= 1.0 + near * cloth * ((nap - 0.5) * 0.34 + (nap2 - 0.5) * 0.26 + twill * 0.05 + (fine - 0.5) * 0.12);
+		nt.xy += near * cloth * vec2(nap - 0.5, nap2 - 0.5) * 0.16;
 	}
 	// Skin: each his own, tanned by a summer of marching, some unshaven.
-	c = mix(c, c * skin_tint.rgb, skin);
+	c = mix(c, c * skin_tint.rgb * vec3(1.20, 1.27, 1.30), skin);
+	// Weeks without washing: grime in the hollows, smudges on cheek, brow and knuckles.
+	float grime = smoothstep(0.42, 0.78, big * 0.45 + fine * 0.35 + 0.35 * (1.0 - ao)) * (0.45 + 0.75 * weather.z + 0.4 * weather.x);
+	c = mix(c, c * vec3(0.60, 0.53, 0.45), skin * clamp(grime, 0.0, 0.8));
 	float jaw = smoothstep(1.555, 1.525, at.y) * smoothstep(1.44, 1.47, at.y) * step(at.z, 0.02);
 	c = mix(c, c * vec3(0.5, 0.5, 0.52), skin * jaw * skin_tint.a * (0.6 + 0.4 * fine));
 
@@ -268,7 +278,7 @@ void fragment() {
 		rough = mix(rough, 0.5, stain);
 	}
 	c = mix(c, vec3(0.018, 0.016, 0.014), weather.w * (0.4 + 0.6 * big));
-	c *= 1.0 - marks.x;
+	c *= (1.0 - marks.x) * (1.0 - shade * 0.5);
 	ALBEDO = c;
 	NORMAL_MAP = nt;
 	NORMAL_MAP_DEPTH = 1.35;
@@ -280,7 +290,7 @@ void fragment() {
 	RIM = cloth * 0.35 * (1.0 - weather.y);
 	RIM_TINT = 0.8;
 	BACKLIGHT = vec3(0.16, 0.05, 0.03) * skin;
-	EMISSION = c * fill * 1.15 * ao * ao * (1.0 - weather.w * 0.7);
+	EMISSION = c * fill * mix(1.15, 1.6, skin) * ao * ao * (1.0 - shade) * (1.0 - weather.w * 0.7);
 }
 """
 ## What hangs over the uniform (field_kit.gd): coloured per vertex. The instance uniforms are those of
