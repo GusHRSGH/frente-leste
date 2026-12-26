@@ -605,9 +605,9 @@ func _draw() -> void:
 		var hp_avg := clampf(float(g["hp"]) / float(n), 0.0, 1.0)
 		if near < 0.05:
 			continue
-		sp = _free_spot(sp, Vector2(72, 32))
+		sp = _free_spot(sp, Vector2(86, 30))
 		_draw_squad_badge(sp, font, UnitIcon.for_men(g["men"], int(g["team"])), int(g["sq"]) + 1, n, hp_avg, is_ally, is_sel)
-		_badges.append([Rect2(sp - Vector2(36, 36), Vector2(72, 32)), int(g["team"]), int(g["sq"])])
+		_badges.append([Rect2(sp - Vector2(43, 34), Vector2(86, 30)), int(g["team"]), int(g["sq"])])
 
 	# 2. Active & visible tanks
 	for tk in battle.tanks:
@@ -770,14 +770,14 @@ func _draw_settlement_labels(cam: Camera3D, vp: Rect2, font: Font) -> void:
 
 
 func _draw_squad_badge(p: Vector2, font: Font, icon: String, sq_num: int, count: int, hp_f: float, is_ally: bool, is_sel: bool) -> void:
-	var w := 72.0 if is_ally else 62.0
+	var w := 86.0 if is_ally else 72.0
 	var h := 26.0
 	var r := Rect2(p.x - w * 0.5, p.y - h - 6.0, w, h)
 	var accent := Color(0.94, 0.64, 0.26) if is_sel else (Color(0.50, 0.74, 0.94) if is_ally else Color(0.90, 0.38, 0.32))
-	var bg := Color(0.058, 0.068, 0.080, 0.88) if is_ally else Color(0.14, 0.08, 0.08, 0.84)
+	var bg := Color(0.058, 0.068, 0.080, 0.90) if is_ally else Color(0.14, 0.08, 0.08, 0.86)
 	if is_sel:
-		bg = Color(0.11, 0.095, 0.075, 0.94)
-	var border := Color(accent, 0.95) if is_sel else Color(1.0, 1.0, 1.0, 0.20 if is_ally else 0.18)
+		bg = Color(0.11, 0.095, 0.075, 0.95)
+	var border := Color(accent, 0.95) if is_sel else Color(1.0, 1.0, 1.0, 0.22 if is_ally else 0.18)
 
 	# Soft drop shadow + frosted plate + subtle top glass sheen + faction accent bar
 	draw_rect(Rect2(r.position + Vector2(0, 2.0), r.size), Color(0.0, 0.0, 0.0, 0.44), true)
@@ -797,13 +797,18 @@ func _draw_squad_badge(p: Vector2, font: Font, icon: String, sq_num: int, count:
 		draw_string(font, Vector2(chip.position.x + (chip.size.x - sqw) * 0.5, r.position.y + 14.5), sqs, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, accent if is_sel else Color(0.76, 0.80, 0.85))
 		left_x = chip.end.x + 3.0
 
-	# Soldier count
+	# Soldier count centered cleanly in its own dedicated slot (zero overlap with weapon icon!)
 	var ns := str(count)
-	draw_string(font, Vector2(left_x + 2.0, r.position.y + 15.0), ns, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ic)
-	# Crisp weapon silhouette with subtle drop shadow
-	var icon_p := Vector2(r.end.x - 4.0, r.position.y + 3.2)
-	UnitIcon.draw(self, icon, icon_p + Vector2(0, 1.0), 13.5, Color(0, 0, 0, 0.55), true)
-	UnitIcon.draw(self, icon, icon_p, 13.5, accent.lightened(0.25) if is_sel else ic, true)
+	var nw := font.get_string_size(ns, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	var num_box_w := 18.0
+	draw_string(font, Vector2(left_x + (num_box_w - nw) * 0.5, r.position.y + 15.0), ns, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ic)
+	# Crisp subtle divider separating count and weapon silhouette
+	var div_x := left_x + num_box_w + 2.0
+	draw_line(Vector2(div_x, r.position.y + 4.0), Vector2(div_x, r.end.y - 7.5), Color(1.0, 1.0, 1.0, 0.14), 1.0)
+	# Crisp technical weapon silhouette with soft drop shadow
+	var icon_p := Vector2(r.end.x - 4.0, r.position.y + 3.0)
+	UnitIcon.draw(self, icon, icon_p + Vector2(0, 1.0), 14.5, Color(0, 0, 0, 0.55), true)
+	UnitIcon.draw(self, icon, icon_p, 14.5, accent.lightened(0.25) if is_sel else ic, true)
 
 	# Clean health bar along the bottom
 	var bx := r.position.x + 4.5
