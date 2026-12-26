@@ -8,9 +8,10 @@ extends Control
 
 const TacticalIcons = preload("res://scripts/ui/tactical_icons.gd")
 
-const CARD_H := 68.0
+const CARD_H := 72.0
 const GAP := 5.0
-const FACE_W := 48.0
+const FACE_W := 60.0
+const TANK_W := 66.0
 const TANK_H := 25.0
 const EDGE := 10.0
 const BTN := Vector2(68, 46)
@@ -231,15 +232,13 @@ func _card(r: Rect2, u: Dictionary) -> void:
 	if str(u["kind"]) == "squad":
 		_face(r, u["men"], narrow)
 		if not narrow:
-			draw_line(Vector2(r.position.x + FACE_W + 1.0, r.position.y + 2.0), Vector2(r.position.x + FACE_W + 1.0, r.end.y - 2.0), Color(1.0, 1.0, 1.0, 0.10), 1.0)
+			draw_line(Vector2(r.position.x + FACE_W + 1.0, r.position.y + 2.0), Vector2(r.position.x + FACE_W + 1.0, r.end.y - 2.0), Color(1.0, 1.0, 1.0, 0.12), 1.0)
 			x = r.position.x + FACE_W + 8.0
 	if str(u["kind"]) == "tank":
-		# Broadside on, as large as the card takes it, with crisp drop shadow
-		var iw := minf(TANK_H * UnitIcon.ASPECT, r.size.x - 8.0)
-		var ih := iw / UnitIcon.ASPECT
-		var tp := Vector2(r.position.x + 5.0, r.end.y - 5.0 - ih)
-		UnitIcon.draw(self, UnitIcon.for_tank(u["tank"]), tp + Vector2(0, 1.5), ih, Color(0, 0, 0, 0.55))
-		UnitIcon.draw(self, UnitIcon.for_tank(u["tank"]), tp, ih, C_SEL.lightened(0.22) if sel else C_INK)
+		_tank_face(r, u["tank"], narrow, sel)
+		if not narrow:
+			draw_line(Vector2(r.position.x + TANK_W + 1.0, r.position.y + 2.0), Vector2(r.position.x + TANK_W + 1.0, r.end.y - 2.0), Color(1.0, 1.0, 1.0, 0.12), 1.0)
+			x = r.position.x + TANK_W + 8.0
 	if int(u["key"]) >= 0 and int(u["key"]) < 9:
 		_text(Vector2(x, r.position.y + 16), str(int(u["key"]) + 1), 13, C_SEL if sel else C_DIM, -1, _mono)
 		x += 12.0
@@ -280,7 +279,7 @@ func _card(r: Rect2, u: Dictionary) -> void:
 			var t = u["tank"]
 			if not narrow:
 				_text(Vector2(x, r.position.y + 17), str(t.short_name), 12, C_INK, name_w)
-			var cx := r.position.x + 5.0 + TANK_H * UnitIcon.ASPECT + 9.0
+			var cx := r.position.x + TANK_W + 10.0
 			for c in (t.crew if not narrow else []):
 				var cc := C_INK
 				if not c["alive"]:
@@ -289,14 +288,20 @@ func _card(r: Rect2, u: Dictionary) -> void:
 					cc = C_DIM
 				elif float(c["health"]) < 60.0:
 					cc = C_WARN
-				_man(Vector2(cx, r.end.y - 18), cc)
-				cx += 8.0
+				_man(Vector2(cx, r.position.y + 29), cc)
+				cx += 9.0
 			var trouble: bool = t.status_text() != "" and (t.on_fire or t.track_broken[0] or t.track_broken[1] or t.gun_state == 2 or t.module_state("engine") == 2)
 			if trouble:
-				_text(Vector2(r.end.x - 13, r.position.y + 17), "!", 14, C_BAD, -1, _mono)
+				TacticalIcons.draw(self, "panic", Vector2(r.end.x - 12, r.position.y + 13), 6.0, C_BAD, true)
 			elif not narrow:
-				var am := str(int(t.ammo.get("AP", 0)) + int(t.ammo.get("HE", 0)))
-				_text(Vector2(r.end.x - 8 - _width(am, 11, _mono), r.position.y + 17), am, 11, C_DIM, -1, _mono)
+				var am := "%d SH" % (int(t.ammo.get("AP", 0)) + int(t.ammo.get("HE", 0)))
+				_text(Vector2(r.position.x + TANK_W + 8.0, r.end.y - 13.0), "ARMOR" if not t.on_fire else "BURNING", 10, C_BAD if t.on_fire else C_DIM, -1, _mono)
+				_text(Vector2(r.end.x - 6.0 - _width(am, 10, _mono), r.end.y - 13.0), am, 10, C_INK, -1, _mono)
+			var crew_f := float(t.crew_alive()) / maxf(1.0, float(t.crew.size()))
+			var tx := r.position.x + (4.0 if narrow else TANK_W + 8.0)
+			var tb := Rect2(tx, r.end.y - 6, r.end.x - 6 - tx, 2)
+			draw_rect(tb, Color(1, 1, 1, 0.12))
+			draw_rect(Rect2(tb.position, Vector2(tb.size.x * clampf(crew_f, 0.0, 1.0), 2)), C_GOOD if crew_f > 0.6 else (C_WARN if crew_f > 0.3 else C_BAD))
 			tip = "%s: %s" % [t.display_name, L.parts(t.status_text(), ", ")]
 	if sel or under_fire:
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 3)), C_BAD if under_fire else C_SEL)
@@ -323,19 +328,73 @@ func _man(p: Vector2, c: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p + Vector2(-2.9, 10), p + Vector2(-2.9, 6.4), p + Vector2(-1.6, 4.9), p + Vector2(1.6, 4.9), p + Vector2(2.9, 6.4), p + Vector2(2.9, 10)]), c)
 
 
-## The portrait at the left of a squad card, on a ground of his army's colour. Grey when nobody is left on his feet.
+## Dark 2D chiaroscuro portrait on the left of a squad card, with Conquest-style corner class diamond.
 func _face(r: Rect2, men: Array, narrow: bool) -> void:
 	var h := r.size.y - 2.0
 	var box := Rect2(r.position + Vector2(1, 1), Vector2(minf(FACE_W, r.size.x - 2.0) if not narrow else r.size.x - 2.0, h))
-	var ground := Color(0.33, 0.37, 0.36) if battle.player_team == 0 else Color(0.42, 0.27, 0.20)
-	draw_polygon(PackedVector2Array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]),
-		PackedColorArray([ground, ground, ground.darkened(0.6), ground.darkened(0.6)]))
+	draw_rect(box, Color(0.05, 0.055, 0.062, 1.0))
 	var t := UnitIcon.face_for(men, battle.player_team)
-	if t == null:
-		return
-	var up: bool = men.any(func(s): return is_instance_valid(s) and s.is_active())
-	var side := t.get_height() * box.size.x / box.size.y  # as much of the picture as the box is wide
-	draw_texture_rect_region(t, box, Rect2((t.get_width() - side) * 0.5, 0, side, t.get_height()), Color.WHITE if up else Color(0.35, 0.35, 0.37))
+	if t != null:
+		var up: bool = men.any(func(s): return is_instance_valid(s) and s.is_active())
+		var side := minf(float(t.get_width()), float(t.get_height()) * box.size.x / box.size.y)
+		var sh := side * box.size.y / box.size.x
+		var src := Rect2((t.get_width() - side) * 0.5, maxf(0.0, (t.get_height() - sh) * 0.25), side, sh)
+		draw_texture_rect_region(t, box, src, Color(1.0, 0.99, 0.96) if up else Color(0.35, 0.35, 0.38))
+	# Subtle bottom shadow vignette + faction accent stripe on left edge
+	var vig := Rect2(box.position.x, box.end.y - 16.0, box.size.x, 16.0)
+	draw_polygon(PackedVector2Array([vig.position, Vector2(vig.end.x, vig.position.y), vig.end, Vector2(vig.position.x, vig.end.y)]),
+		PackedColorArray([Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.0), Color(0.02, 0.025, 0.03, 0.78), Color(0.02, 0.025, 0.03, 0.78)]))
+	var fac_c := Color(0.54, 0.62, 0.68, 0.85) if battle.player_team == 0 else Color(0.76, 0.34, 0.26, 0.88)
+	draw_rect(Rect2(box.position, Vector2(2.0, box.size.y)), fac_c)
+	# Compact Conquest-style corner class diamond (top-left of portrait)
+	var role_id := UnitIcon.for_men(men, battle.player_team)
+	_class_diamond(box.position + Vector2(11.0, 11.0), role_id)
+
+
+## Dark 2D chiaroscuro portrait on the left of a tank card (replaces raw flat silhouette).
+func _tank_face(r: Rect2, tank, narrow: bool, sel: bool) -> void:
+	var h := r.size.y - 2.0
+	var box := Rect2(r.position + Vector2(1, 1), Vector2(minf(TANK_W, r.size.x - 2.0) if not narrow else r.size.x - 2.0, h))
+	draw_rect(box, Color(0.05, 0.055, 0.062, 1.0))
+	var t := UnitIcon.portrait_for_tank(tank)
+	if t != null:
+		var side := minf(float(t.get_width()), float(t.get_height()) * box.size.x / box.size.y)
+		var sh := side * box.size.y / box.size.x
+		var src := Rect2((t.get_width() - side) * 0.5, (t.get_height() - sh) * 0.5, side, sh)
+		draw_texture_rect_region(t, box, src, Color(1.06, 1.02, 0.96) if sel else Color(0.96, 0.96, 0.94))
+	else:
+		var iw := minf(TANK_H * UnitIcon.ASPECT, box.size.x - 6.0)
+		var ih := iw / UnitIcon.ASPECT
+		UnitIcon.draw(self, UnitIcon.for_tank(tank), Vector2(box.position.x + 3.0, box.end.y - 5.0 - ih), ih, C_INK)
+	var vig := Rect2(box.position.x, box.end.y - 14.0, box.size.x, 14.0)
+	draw_polygon(PackedVector2Array([vig.position, Vector2(vig.end.x, vig.position.y), vig.end, Vector2(vig.position.x, vig.end.y)]),
+		PackedColorArray([Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.0), Color(0.02, 0.025, 0.03, 0.72), Color(0.02, 0.025, 0.03, 0.72)]))
+	var fac_c := Color(0.54, 0.62, 0.68, 0.85) if battle.player_team == 0 else Color(0.76, 0.34, 0.26, 0.88)
+	draw_rect(Rect2(box.position, Vector2(2.0, box.size.y)), fac_c)
+	_class_diamond(box.position + Vector2(11.0, 11.0), "armor")
+
+
+func _class_diamond(c: Vector2, role_id: String) -> void:
+	var d := 8.0
+	var pts := PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0), c + Vector2(0, -d)])
+	draw_colored_polygon(pts.slice(0, 4), Color(0.06, 0.07, 0.08, 0.86))
+	draw_polyline(pts, Color(0.86, 0.84, 0.78, 0.65), 1.0, true)
+	var g := "attack"
+	if role_id == "armor":
+		g = "drive"
+	elif role_id.ends_with("medic") or role_id == "medic":
+		g = "wounded"
+	elif role_id.ends_with("sniper"):
+		g = "aim"
+	elif role_id.ends_with("mg"):
+		g = "defend"
+	elif role_id.ends_with("smg") or role_id.ends_with("assault"):
+		g = "sprint"
+	elif role_id.ends_with("at") or role_id.ends_with("atr"):
+		g = "grenade"
+	elif role_id.ends_with("mortar"):
+		g = "dig"
+	TacticalIcons.draw(self, g, c, 4.4, Color(0.93, 0.91, 0.86, 0.94), false)
 
 
 func _men_dots(r: Rect2, men: Array) -> void:

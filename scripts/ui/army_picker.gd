@@ -74,7 +74,23 @@ func _card(item: Dictionary) -> Button:
 	for s in [["normal", st], ["hover", hi], ["pressed", hi]]:
 		b.add_theme_stylebox_override(s[0], s[1])
 	b.tooltip_text = describe(team, item)
-	if item.has("tank"):
+	var pic := thumb(team, item["id"])
+	if pic != null:
+		var tr := TextureRect.new()
+		tr.texture = pic
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.offset_left = 1; tr.offset_right = -1; tr.offset_top = 1; tr.offset_bottom = -1
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tr)
+		var bot_scrim := ColorRect.new()
+		bot_scrim.color = Color(0.03, 0.035, 0.042, 0.80)
+		bot_scrim.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		bot_scrim.offset_left = 1; bot_scrim.offset_right = -1; bot_scrim.offset_top = -30; bot_scrim.offset_bottom = -1
+		bot_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(bot_scrim)
+	elif item.has("tank"):
 		var ic := TacticalCardIcon.new()
 		ic.icon_id = "med_tank"
 		ic.tint = UiKit.C_TEXT
@@ -83,16 +99,6 @@ func _card(item: Dictionary) -> Button:
 		ic.offset_top = 14
 		ic.offset_bottom = -30
 		b.add_child(ic)
-	else:
-		var tr := TextureRect.new()
-		tr.texture = thumb(team, item["id"])
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
-		tr.offset_top = 3
-		tr.offset_bottom = -29
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(tr)
 	var nm := UiKit.label(L.w(str(item["name"])).to_upper(), 10, UiKit.C_TEXT, false)
 	nm.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	nm.offset_top = -29
@@ -123,14 +129,19 @@ func _card(item: Dictionary) -> Button:
 
 
 static func thumb(for_team: int, id: String) -> Texture2D:
-	if id == "t60":
-		return preload("res://assets/ui/unit_thumbs/light_tank.png")
-	if id == "patrol":
-		return preload("res://assets/ui/unit_thumbs/smg.png")
-	if id == "pz3_f":
-		id = "pz3"
-	var p := "res://assets/ui/unit_thumbs/%s_%s.png" % [["de", "su"][for_team], id]
-	return load(p) as Texture2D if ResourceLoader.exists(p) else null
+	var key := id
+	if key == "pz3_f":
+		key = "pz3"
+	var side: String = ["de", "su"][for_team]
+	# Prefer the dark 2D chiaroscuro unit portraits (both infantry & tanks)
+	for p in [
+		"res://assets/ui/unit_portraits/%s_%s.png" % [side, key],
+		"res://assets/ui/unit_portraits/%s.png" % key,
+	]:
+		if ResourceLoader.exists(p):
+			return load(p) as Texture2D
+	var fb := "res://assets/ui/unit_thumbs/%s_%s.png" % [side, key]
+	return load(fb) as Texture2D if ResourceLoader.exists(fb) else null
 
 
 ## What comes with a card, for its tooltip: "Assault squad: 6 men, 4x MP 40, 2x Kar98k".

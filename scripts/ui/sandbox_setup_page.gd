@@ -11,18 +11,18 @@ signal open_map_generator
 signal launch_sandbox(config: Dictionary)
 
 const INFANTRY_CARDS := [
-	{"id": "rifle_sq", "label": "RIFLE SQUAD", "men": 6, "thumb": "res://assets/ui/unit_thumbs/rifle.png"},
-	{"id": "smg_sq", "label": "SMG SQUAD", "men": 5, "thumb": "res://assets/ui/unit_thumbs/smg.png"},
-	{"id": "mg_team", "label": "MG TEAM", "men": 3, "thumb": "res://assets/ui/unit_thumbs/at.png"},
-	{"id": "sniper", "label": "SNIPER TEAM", "men": 2, "thumb": "res://assets/ui/unit_thumbs/sniper.png"},
-	{"id": "mortar", "label": "MORTAR TEAM", "men": 3, "thumb": "res://assets/ui/unit_thumbs/mortar.png"},
+	{"id": "rifle_sq", "label": "RIFLE SQUAD", "men": 6, "thumb": "res://assets/ui/unit_portraits/de_rifle.png"},
+	{"id": "smg_sq", "label": "SMG SQUAD", "men": 5, "thumb": "res://assets/ui/unit_portraits/de_assault.png"},
+	{"id": "mg_team", "label": "MG TEAM", "men": 3, "thumb": "res://assets/ui/unit_portraits/de_mg.png"},
+	{"id": "sniper", "label": "SNIPER TEAM", "men": 2, "thumb": "res://assets/ui/unit_portraits/de_sniper.png"},
+	{"id": "mortar", "label": "MORTAR TEAM", "men": 3, "thumb": "res://assets/ui/unit_portraits/de_mortar.png"},
 ]
 
 const VEHICLE_CARDS := [
-	{"id": "pz38t", "label": "PZ 38(T)", "thumb": "res://assets/ui/unit_thumbs/light_tank.png"},
-	{"id": "pz4", "label": "PANZER IV", "thumb": "res://assets/ui/unit_thumbs/med_tank.png"},
-	{"id": "t26", "label": "T-26", "thumb": "res://assets/ui/unit_thumbs/light_tank.png"},
-	{"id": "t34", "label": "T-34/76", "thumb": "res://assets/ui/unit_thumbs/heavy_tank.png"},
+	{"id": "pz38t", "label": "PZ 38(T)", "thumb": "res://assets/ui/unit_portraits/pz38t.png"},
+	{"id": "pz4", "label": "PANZER IV", "thumb": "res://assets/ui/unit_portraits/pz4.png"},
+	{"id": "t26", "label": "T-26", "thumb": "res://assets/ui/unit_portraits/t26.png"},
+	{"id": "t34", "label": "T-34/76", "thumb": "res://assets/ui/unit_portraits/t34.png"},
 ]
 
 const MAP_OPTIONS := [

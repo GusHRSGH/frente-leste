@@ -4,9 +4,11 @@ class_name UnitIcon
 ## (tools/unit_faces.gd).
 
 const DIR := "res://assets/ui/unit_icons/"
+const PORTRAIT_DIR := "res://assets/ui/unit_portraits/"
 const ASPECT := 2.6
 
 static var _cache := {}
+static var _portrait_cache := {}
 
 
 static func tex(id: String) -> Texture2D:
@@ -14,6 +16,40 @@ static func tex(id: String) -> Texture2D:
 		var p := DIR + id + ".png"
 		_cache[id] = load(p) if ResourceLoader.exists(p) else null
 	return _cache[id]
+
+
+static func _base_tank_id(id: String) -> String:
+	for pref in ["pz38t", "pz2", "pz3", "pz4", "t26", "bt7", "t40", "t60", "t34", "kv1"]:
+		if id == pref or id.begins_with(pref + "_"):
+			return pref
+	if id.begins_with("kv1"):
+		return "kv1"
+	return id
+
+
+## Dark 2D chiaroscuro portrait for any infantry class or tank (replaces raw 3D renders on cards).
+static func portrait(id: String) -> Texture2D:
+	var key := id
+	if _portrait_cache.has(key):
+		return _portrait_cache[key]
+	var candidates := [PORTRAIT_DIR + key + ".png"]
+	var bt := _base_tank_id(key)
+	if bt != key:
+		candidates.append(PORTRAIT_DIR + bt + ".png")
+	for p in candidates:
+		if ResourceLoader.exists(p):
+			var t := load(p) as Texture2D
+			_portrait_cache[key] = t
+			return t
+	_portrait_cache[key] = null
+	return null
+
+
+static func portrait_for_tank(tank) -> Texture2D:
+	var t := portrait(str(tank.kind))
+	if t == null:
+		t = portrait(str(tank.def.get("model", "")))
+	return t
 
 
 static func for_tank(tank) -> String:
@@ -48,10 +84,14 @@ static func for_men(men: Array, team: int) -> String:
 	return side + "rifle"
 
 
-## The man who stands for the squad: face_de_rifle, face_su_medic...
+## Dark 2D shadowed portrait representing the squad: de_rifle, su_medic, de_sniper...
 static func face_for(men: Array, team: int) -> Texture2D:
 	var id := for_men(men, team)
-	return tex("face_" + (("de_" if team == 0 else "su_") + "medic" if id == "medic" else id))
+	var pid := (("de_" if team == 0 else "su_") + "medic") if id == "medic" else id
+	var p := portrait(pid)
+	if p != null:
+		return p
+	return tex("face_" + pid)
 
 
 ## Drawn into the height given, from `at` to the right (or to the left of it).

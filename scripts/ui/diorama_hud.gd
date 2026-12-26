@@ -249,10 +249,10 @@ func _build_right_menu() -> void:
 	var wrap := VBoxContainer.new()
 	_build_panel = wrap
 	wrap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	wrap.offset_left = -284
-	wrap.offset_top = -100
+	wrap.offset_left = -298
+	wrap.offset_top = -132
 	wrap.offset_right = -10
-	wrap.offset_bottom = -96
+	wrap.offset_bottom = -124
 	wrap.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	wrap.visible = false
 	wrap.add_theme_constant_override("separation", 6)
@@ -304,10 +304,11 @@ func _rebuild_build_grid() -> void:
 
 func _buy_card(it: Dictionary, team: int) -> Button:
 	var card := Button.new()
-	card.custom_minimum_size = Vector2(82, 86)
+	card.custom_minimum_size = Vector2(88, 96)
 	card.focus_mode = Control.FOCUS_NONE
-	var st := UiKit.glass_style(0.86, 4, 1)
-	st.bg_color = Color(0.11, 0.12, 0.13, 0.92)
+	var st := UiKit.glass_style(0.90, 0, 1)
+	st.bg_color = Color(0.055, 0.062, 0.072, 0.96)
+	st.border_color = Color(1.0, 1.0, 1.0, 0.16)
 	var hov := st.duplicate() as StyleBoxFlat
 	hov.border_color = UiKit.C_ACCENT
 	card.add_theme_stylebox_override("normal", st)
@@ -318,28 +319,45 @@ func _buy_card(it: Dictionary, team: int) -> Button:
 		var tr := TextureRect.new()
 		tr.texture = pic
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
-		tr.offset_top = 4
-		tr.offset_bottom = -15
+		tr.offset_left = 1; tr.offset_right = -1; tr.offset_top = 1; tr.offset_bottom = -1
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(tr)
+		# Dark bottom plate for crisp card title over portrait
+		var bot := ColorRect.new()
+		bot.color = Color(0.03, 0.036, 0.044, 0.82)
+		bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		bot.offset_left = 1; bot.offset_right = -1; bot.offset_top = -18; bot.offset_bottom = -1
+		bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(bot)
 	else:
 		var mid := TacticalCardIcon.new()
 		mid.icon_id = "smoke" if it.has("smoke") else ("mortar_barrage" if str(it["id"]).contains("mortar") else "artillery")
 		mid.set_anchors_preset(Control.PRESET_FULL_RECT)
 		mid.offset_top = 14
-		mid.offset_bottom = -16
+		mid.offset_bottom = -18
 		card.add_child(mid)
-	var cost_l := UiKit.label(str(int(it["cost"])), 11, UiKit.C_ACCENT, true)
-	cost_l.position = Vector2(5, 2)
+	# Compact dark pill behind point cost (top-left)
+	var cost_bg := ColorRect.new()
+	cost_bg.color = Color(0.03, 0.035, 0.042, 0.80)
+	cost_bg.position = Vector2(3, 3)
+	cost_bg.size = Vector2(30, 15)
+	cost_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(cost_bg)
+	var cost_l := UiKit.label(str(int(it["cost"])), 10, UiKit.C_ACCENT, true)
+	cost_l.position = Vector2(6, 3)
+	cost_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(cost_l)
 	var nm := UiKit.label(str(it["name"]).to_upper(), 9, UiKit.C_TEXT, true)
 	nm.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	nm.offset_left = 4
-	nm.offset_top = -15
+	nm.offset_right = -4
+	nm.offset_top = -16
 	nm.offset_bottom = -2
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.clip_text = true
+	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(nm)
 	card.tooltip_text = str(it["name"]) if _build_tab == 2 else ArmyPicker.describe(team, it)
 	var tab := _build_tab
