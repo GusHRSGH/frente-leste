@@ -314,7 +314,14 @@ func _buy_card(it: Dictionary, team: int) -> Button:
 	card.add_theme_stylebox_override("normal", st)
 	card.add_theme_stylebox_override("hover", hov)
 	card.add_theme_stylebox_override("pressed", hov)
-	var pic := ArmyPicker.thumb(team, it["id"]) if _build_tab != 2 else null
+	var pic: Texture2D = null
+	if _build_tab != 2:
+		pic = ArmyPicker.thumb(team, it["id"])
+	else:
+		var sid := "support_smoke" if it.has("smoke") else ("support_mortar" if str(it["id"]).contains("mortar") else "support_howitzer")
+		pic = UnitIcon.portrait(sid)
+		if pic == null:
+			pic = UnitIcon.portrait("support_barrage")
 	if pic != null:
 		var tr := TextureRect.new()
 		tr.texture = pic
@@ -349,13 +356,17 @@ func _buy_card(it: Dictionary, team: int) -> Button:
 	cost_l.position = Vector2(6, 3)
 	cost_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(cost_l)
-	var nm := UiKit.label(str(it["name"]).to_upper(), 9, UiKit.C_TEXT, true)
+	var label_txt := str(it["name"]).to_upper()
+	if _build_tab == 2:
+		label_txt = label_txt.replace(" MM ", "MM ").replace(" CM ", "CM ").replace(" MORTAR BARRAGE", " MORTAR")
+	var nm := UiKit.label(label_txt, 9, UiKit.C_TEXT, true)
 	nm.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	nm.offset_left = 4
-	nm.offset_right = -4
+	nm.offset_left = 3
+	nm.offset_right = -3
 	nm.offset_top = -16
 	nm.offset_bottom = -2
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nm.clip_text = true
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(nm)

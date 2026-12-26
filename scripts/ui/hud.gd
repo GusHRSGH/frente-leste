@@ -23,6 +23,8 @@ var _pause_menu: PanelContainer
 var _options: OptionsPanel
 var _report: Control
 var _kit: InventoryScreen
+var _kit_was_hud := true
+var _kit_was_bar := true
 var _pause_text := ""
 var _lang := ""
 var _was_driving := false
@@ -177,6 +179,12 @@ func open_inventory(s) -> void:
 	add_child(_kit)
 	_kit.closed.connect(close_inventory)
 	_kit.open(s)
+	if diorama_hud != null:
+		_kit_was_hud = diorama_hud.visible
+		diorama_hud.visible = false
+	if bar != null:
+		_kit_was_bar = bar.visible
+		bar.visible = false
 	get_tree().paused = true
 
 
@@ -184,6 +192,10 @@ func close_inventory() -> void:
 	if _kit != null:
 		_kit.queue_free()
 		_kit = null
+	if diorama_hud != null:
+		diorama_hud.visible = _kit_was_hud
+	if bar != null:
+		bar.visible = _kit_was_bar
 	get_tree().paused = battle._user_paused
 
 

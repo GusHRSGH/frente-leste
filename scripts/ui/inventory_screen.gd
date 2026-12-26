@@ -7,11 +7,11 @@ extends Control
 
 const REACH := 3.0
 const CELL := 36.0
-const C_CELL := Color(0.0, 0.0, 0.0, 0.34)
-const C_LINE := Color(1.0, 1.0, 1.0, 0.09)
-const C_EDGE := Color(1.0, 1.0, 1.0, 0.2)
-const C_ITEM := Color(0.24, 0.235, 0.21, 0.72)
-const C_HOVER := Color(0.42, 0.39, 0.32, 0.8)
+const C_CELL := Color(0.032, 0.038, 0.046, 0.72)
+const C_LINE := Color(1.0, 1.0, 1.0, 0.07)
+const C_EDGE := Color(1.0, 1.0, 1.0, 0.18)
+const C_ITEM := Color(0.115, 0.130, 0.148, 0.86)
+const C_HOVER := Color(0.19, 0.175, 0.145, 0.94)
 const C_YES := Color(0.35, 0.68, 0.38, 0.45)
 const C_NO := Color(0.75, 0.25, 0.2, 0.45)
 ## Slots left and right of the man, from the top: [slot, wide, high] in half cells.
@@ -608,7 +608,8 @@ func _draw_slot(inv: Inventory, who, slot: String, r: Rect2, named: bool) -> voi
 
 func _draw_item(it: Inventory.Item, r: Rect2, lit: bool) -> void:
 	draw_rect(r, C_HOVER if lit else C_ITEM)
-	draw_rect(r, Color(1, 1, 1, 0.13), false, 1.0)
+	draw_line(r.position + Vector2(1, 1), Vector2(r.end.x - 1, r.position.y + 1), Color(1.0, 1.0, 1.0, 0.10 if lit else 0.06), 1.0)
+	draw_rect(r, UiKit.C_ACCENT if lit else Color(1, 1, 1, 0.15), false, 1.2 if lit else 1.0)
 	_draw_icon(it, r)
 	var d: Dictionary = ItemDb.T[it.id]
 	if ItemDb.stack_of(it.id) > 1 or it.n > 1:
@@ -622,7 +623,9 @@ func _draw_item(it: Inventory.Item, r: Rect2, lit: bool) -> void:
 func _count(r: Rect2, s: String) -> void:
 	var w := _mono.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	var p := Vector2(r.end.x - w - 4.0, r.end.y - 4.0)
-	draw_rect(Rect2(p.x - 2.0, p.y - 11.0, w + 5.0, 14.0), Color(0, 0, 0, 0.55))
+	var pill := Rect2(p.x - 3.0, p.y - 11.5, w + 6.0, 14.5)
+	draw_rect(pill, Color(0.03, 0.035, 0.042, 0.84))
+	draw_rect(pill, Color(1.0, 1.0, 1.0, 0.14), false, 1.0)
 	_text(p, s, 11, UiKit.C_TEXT, -1.0, true)
 
 
@@ -633,11 +636,14 @@ func _draw_icon(it: Inventory.Item, r: Rect2) -> void:
 		return
 	var t := tex.get_size()
 	var turned := it.turned
-	var room := r.size - Vector2(6, 6)
+	var room := r.size - Vector2(7, 7)
 	if turned:
 		room = Vector2(room.y, room.x)
 	var k := minf(room.x / t.x, room.y / t.y)
 	var s := t * k
+	# Soft drop shadow under equipment/weapon icon for crisp depth inside dark cells
+	draw_set_transform(r.get_center() + Vector2(0.0, 2.0), PI * 0.5 if turned else 0.0)
+	draw_texture_rect(tex, Rect2(-s * 0.5, s), false, Color(0.0, 0.0, 0.0, 0.52))
 	draw_set_transform(r.get_center(), PI * 0.5 if turned else 0.0)
 	draw_texture_rect(tex, Rect2(-s * 0.5, s), false)
 	draw_set_transform(Vector2.ZERO)
@@ -685,16 +691,26 @@ func _draw_weight(c: Rect2) -> void:
 func _draw_tabs() -> void:
 	var c := _col(1)
 	var name: String = man.display_name
-	_text(Vector2(c.get_center().x - _wide(name, 20) * 0.5, 30), name, 20)
+	var nw := _wide(name, 20)
+	var pt := UnitIcon.face_for([man], man.team)
+	var name_x := c.get_center().x - nw * 0.5
+	if pt != null:
+		var pr := Rect2(name_x - 34.0, 9.0, 26.0, 26.0)
+		draw_rect(pr, Color(0.04, 0.045, 0.052, 1.0))
+		draw_texture_rect(pt, pr, false)
+		draw_rect(pr, UiKit.C_ACCENT, false, 1.0)
+	_text(Vector2(name_x, 30), name, 20)
 	var n := _men.size()
-	var w := minf(26.0, c.size.x / maxf(n, 1.0))
+	var w := minf(28.0, c.size.x / maxf(n, 1.0))
 	var x := c.get_center().x - w * n * 0.5
 	for i in range(n):
-		var r := Rect2(x + i * w, 40, w - 4.0, 18)
+		var r := Rect2(x + i * w, 40, w - 4.0, 19)
 		var on: bool = _men[i] == man
-		draw_rect(r, UiKit.C_ACCENT if on else Color(1, 1, 1, 0.16 if r.has_point(_mouse) else 0.07))
+		var hov := r.has_point(_mouse)
+		draw_rect(r, UiKit.C_ACCENT if on else Color(0.12, 0.135, 0.155, 0.90 if hov else 0.70))
+		draw_rect(r, UiKit.C_ACCENT if (on or hov) else Color(1, 1, 1, 0.14), false, 1.0)
 		var s := str(i + 1)
-		_text(Vector2(r.get_center().x - _wide(s, 12) * 0.5, 54), s, 12, Color(0.08, 0.07, 0.05) if on else UiKit.C_DIM)
+		_text(Vector2(r.get_center().x - _wide(s, 12) * 0.5, 54), s, 12, Color(0.06, 0.06, 0.07) if on else UiKit.C_TEXT)
 		var who = _men[i]
 		_buttons.append([r, func(): _show(who)])
 
@@ -728,7 +744,9 @@ func _draw_tip(t: Dictionary) -> void:
 	var r := Rect2(_mouse + Vector2(18, 14), Vector2(w + 22.0, 14.0 + 18.0 * lines.size()))
 	r.position.x = minf(r.position.x, size.x - r.size.x - 6.0)
 	r.position.y = minf(r.position.y, size.y - r.size.y - 6.0)
-	draw_rect(r, Color(0.05, 0.055, 0.06, 0.97))
+	draw_rect(Rect2(r.position + Vector2(0, 2), r.size), Color(0.0, 0.0, 0.0, 0.45))
+	draw_rect(r, Color(0.052, 0.060, 0.070, 0.97))
+	draw_rect(Rect2(r.position, Vector2(r.size.x, 2.0)), UiKit.C_ACCENT)
 	draw_rect(r, C_EDGE, false, 1.0)
 	for i in range(lines.size()):
 		_text(r.position + Vector2(11, 21 + 18 * i), lines[i], 15 if i == 0 else 12, UiKit.C_TEXT if i == 0 else UiKit.C_DIM)
