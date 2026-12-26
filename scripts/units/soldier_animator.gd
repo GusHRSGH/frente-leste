@@ -435,10 +435,10 @@ func _update_springs(dt: float, velocity: Vector3) -> void:
 func _update_locomotion_lean(dt: float, velocity: Vector3) -> void:
 	var accel := (velocity - _prev_vel) / maxf(0.005, dt)
 	_prev_vel = velocity
-	var fwd_lean := clampf(accel.length() * config.accel_lean_gain, -0.18, 0.22)
+	var fwd_lean := -clampf(accel.length() * config.accel_lean_gain, 0.0, 0.14)  # below 0 = forward
 	if velocity.length() > 0.2 and accel.dot(velocity) < 0.0:
 		fwd_lean = -fwd_lean * 0.6  # braking leans slightly back
-	var lat_lean := clampf((accel.x - accel.z) * config.bank_lean_gain * 0.25, -0.14, 0.14)
+	var lat_lean := clampf(accel.x * config.bank_lean_gain * 0.25, -0.14, 0.14)
 	var r_lf := _spring_damp(_lean_fwd, _lean_fwd_v, fwd_lean, config.lean_spring_omega, dt)
 	_lean_fwd = r_lf.x; _lean_fwd_v = r_lf.y
 	var r_ll := _spring_damp(_lean_lat, _lean_lat_v, lat_lean, config.lean_spring_omega, dt)

@@ -24,6 +24,20 @@ Os corpos antigos vinham da IA com cinto, porta-cartuchos, bornal e mochila **fu
 
 Quase todas aceitam `--missing`. Tamanhos e ladrilhos em `tools/kit_table.py`. **Mudou um corpo? Rode 9 de novo.** Depois de tudo, `--import`.
 
+### Acabamento (26/dez/2026)
+
+- `soldier_shell.wrap()` não apaga mais as faces escondidas na axila e entre as pernas: era isso que deixava farrapos.
+- `split_legs` fecha cada perna da calça como um tubo; `weigh(..., apart)` dá cada uma só ao seu lado (menos no macacão do `su_crew`).
+- Axila: `sleeves()` espalha o peso por um palmo (`soft`) e `iron()` alisa as dobras amassadas.
+- `body_paint.py`: iguala manchas largas e mantém dobra e costura; tinge o pano com `CLOTH`; pescoço, gola, mãos, botas e cabelo têm máscara própria. Mudou uma máscara? Olhe as mãos, a gola **de trás** e a nuca.
+- `kit_atlas.py`: cor do capacete em `STEEL`, lascas de tinta mais fracas. Roda com o Python comum; o `body_paint.py`, com o do ComfyUI.
+- **Rosto:** só a foto da frente pinta a cara; a de lado entra da orelha para trás. Misturar as duas dava duas bocas.
+- **Calça sob a túnica:** a parte que sobe por dentro usa o pano de baixo dela (`cloth` em `raise_legs`) e é pintada antes, para não apagar o pano certo.
+- **Costura da textura:** em `raise_legs` cada aresta guarda a própria posição na textura. Por vértice, um pedaço de pano cruzava o mapa e caía no rosto, no peito e na braçadeira.
+- **Gola:** `settle_collar()` (no `body_paint.py`) tira da cabeça o peso do que é pano; parte sempre dos pesos do modelo cru.
+- **Preto não é vazio:** `covered()` no `kit_atlas.py` diz onde a peça existe no ladrilho; antes a pala preta do quepe virava cinza.
+- **Corte da cabeça sob o chapéu (`cut` no `gear_fit.py`):** no capacete de tanquista vale a altura da testa, não a das abas, senão o rosto some até o olho.
+
 ## No jogo
 
 - `scripts/data/item_db.gd`: cada item: nome, tamanho na grade, peso, vaga, grade interna, pilha, `show` (peças visíveis), `hang` (presa no cinto).

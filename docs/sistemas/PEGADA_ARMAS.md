@@ -82,6 +82,18 @@ O que saiu daí:
 - Custo: +8% no pior caso (240 homens a 25 m: 34,0 → 36,7 ms por quadro no `model_bench`).
 - Ainda aparece, raro: tranco de braço de um quadro ao trocar recarga por outra ação, e pé ~10 cm dentro da borda de um buraco ao mirar inclinado.
 
+## Peso no movimento (26/dez/2026)
+
+- **Corrida numa mão não aparecia:** `choose()` ainda usava os limites de quando o soldado corria a 3,35 m/s; o sprint de hoje é 2,40. Limites novos: 1,35 (trote, diagonal) e 2,13 (sprint, uma mão). Mudou `SoldierMoveConfig`? Confira esses dois números.
+- `_clip_weight` (`soldier_model.gd`): o que a captura não traz. Quadril que cai e gira a cada passo, ombro ao contrário, corpo inclinado na corrida. As coxas desfazem o giro do quadril, então os pés continuam onde a captura pôs.
+- `_hips_up`: andando, a perna de apoio quase estica. `toes` (em `_feet`): o pé da frente desce pelo calcanhar.
+- `_leopard`: rastejar com um joelho puxado de lado, depois o outro. As pernas da captura só arrastavam.
+- `_heavy_hands`: a arma chega um instante depois do corpo a cada passo e balança um pouco.
+- `_worn_sling`: com o fuzil pendurado, a tira passa pelo ombro e a mão segura nela. A tira solta (peça `sling` do glb) some.
+- `_ease_arms` tem um teto de giro por passo: os trancos de braço da bancada (`limb jumps`) foram de 43 para 0. Deixe em 0.
+- Ao arrancar, `soldier_animator.gd` inclinava para trás e para o lado; agora é para a frente.
+- Para ver um ciclo de passos fora da batalha, o modelo precisa de `gait` **e** de andar de verdade; parado no lugar, `_feet` segura os pés e tudo parece errado.
+
 ## Fraco ou de fora
 
 - Resolvido (23/dez/2026): a mão do ferrolho vem de baixo e pelo lado, a cabeça sai da coronha e o fuzil desce um pouco; ela passa a 22–30 cm do rosto (era 13–19).

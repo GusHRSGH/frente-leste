@@ -241,6 +241,9 @@ void fragment() {
 	// Mud climbs the boots and trousers as the battle goes on, and sticks to knees and elbows.
 	float edge = weather.x * 0.72 + (fine - 0.5) * 0.16 + (big - 0.5) * 0.22 * weather.x;
 	float mud = (1.0 - smoothstep(edge - 0.1, edge + 0.04, at.y)) * step(0.01, weather.x);
+	// Splashes and crumbs, not a wash of paint: thick at the sole, broken up higher.
+	float crumb = n3(at * 85.0 + far) * 0.6 + n3(at * 210.0) * 0.4;
+	mud *= smoothstep(0.30, 0.62, crumb * 0.75 + 0.45 * (1.0 - at.y / max(edge, 0.05)));
 	float knee = smoothstep(0.17, 0.05, abs(at.y - 0.52)) * step(at.z, 0.0) + smoothstep(0.1, 0.03, abs(at.y - 1.13)) * step(0.17, abs(at.x));
 	mud = max(mud, knee * smoothstep(0.35, 0.8, weather.x + fine * 0.35) * 0.8);
 	float smear = smoothstep(1.58, 1.62, at.y) * marks.y * smoothstep(0.38, 0.62, big * 0.7 + fine * 0.3);

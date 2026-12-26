@@ -120,6 +120,57 @@ def split_hem(ob, z):
     bm.free()
 
 
+def split_legs(ob):
+    """Each trouser leg a tube of its own up to its rim, with an inner side: as one piece, the cloth between
+    them was drawn out like gum when he knelt."""
+    legs = part_of(ob)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    faces = [f for f in bm.faces if all(legs[v.index] > 0.5 for v in f.verts)]
+    geom = faces + list({e for f in faces for e in f.edges}) + list({v for f in faces for v in f.verts})
+    cut = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, 0), plane_no=(1, 0, 0), dist=1e-4)["geom_cut"]
+    line = [e for e in cut if isinstance(e, bmesh.types.BMEdge)]
+    if line:
+        bmesh.ops.split_edges(bm, edges=line)
+    n = 0
+    for sx in (-1, 1):
+        rim = [e for e in bm.edges if e.is_boundary and all(abs(v.co.x) < 1.5e-4 and v.co.z < 0.95 for v in e.verts)
+               and e.link_faces[0].calc_center_median().x * sx > 0]
+        todo = set(rim)
+        while todo:
+            st, loop = [todo.pop()], []
+            while st:
+                e = st.pop()
+                loop.append(e)
+                for v in e.verts:
+                    for g in v.link_edges:
+                        if g in todo:
+                            todo.discard(g)
+                            st.append(g)
+            deg = {}
+            for e in loop:
+                for v in e.verts:
+                    deg[v] = deg.get(v, 0) + 1
+            ends = [v for v, k in deg.items() if k == 1]
+            if len(ends) == 2:  # open at the waist: closed straight across
+                loop.append(bm.edges.get(ends) or bm.edges.new(ends))
+            if len(loop) < 3:
+                continue
+            new = [f for f in bmesh.ops.triangle_fill(bm, edges=loop, use_beauty=True, normal=(-sx, 0, 0))["geom"] if isinstance(f, bmesh.types.BMFace)]
+            for f in new:
+                f.normal_update()
+                if f.normal.x * sx > 0:
+                    f.normal_flip()
+                f.smooth = True
+            n += len(new)
+            for v in deg:
+                v.co.x = sx * 0.004
+    crumbs(bm)
+    bm.to_mesh(ob.data)
+    bm.free()
+    print("LEGS parted,", n, "faces inside", flush=True)
+
+
 def part_of(ob):
     """1 for every vertex of the legs' piece, 0 for the tunic's and what is above it."""
     n = len(ob.data.vertices)
@@ -169,6 +220,7 @@ def sleeves(ob, line):
     whole = pieces(9.0)[1]
     size = np.bincount(whole, minlength=n) * (np.bincount(whole, co[:, 2] > 1.2, n) > 0)
     off = np.where(whole == size.argmax(), 0.0, 9.0)
+    soft = np.zeros(n)  # the armpit itself: there the cloth gives over a hand's breadth, not in one fold
     for sx in (-1, 1):
         cuff = int(np.argmin(np.linalg.norm(co - line[2] * [sx, 1, 1], axis=1) + off))
         belly = int(np.argmin(np.linalg.norm(co - [0.0, 0.14, 1.12], axis=1) + off))
@@ -186,12 +238,39 @@ def sleeves(ob, line):
         share[ok & side & ~his] = 0.0
         share[his] = np.maximum(share[his], ss(-0.03, 0.05, pit - co[his, 2]))
         print("PIT %.2f" % pit, flush=True)
+        top = his & (co[:, 2] > pit - 0.03)
+        if top.sum() > 4:
+            near = np.sort(np.abs(co[top, 0]))[: max(3, int(top.sum()) // 5)].mean()
+            soft = np.maximum(soft, ss(0.105, 0.045, np.hypot(co[:, 0] * sx - near, (co[:, 2] - pit) * 0.8)))
     deg = np.bincount(ed.ravel(), minlength=n)
     for _ in range(4 if n > 3500 else 2):
         acc = np.bincount(ed[:, 0], share[ed[:, 1]], n) + np.bincount(ed[:, 1], share[ed[:, 0]], n)
         share = 0.5 * share + 0.5 * acc / np.maximum(deg, 1)
+    wide = share.copy()
+    for _ in range(36 if n > 3500 else 12):
+        acc = np.bincount(ed[:, 0], wide[ed[:, 1]], n) + np.bincount(ed[:, 1], wide[ed[:, 0]], n)
+        wide = wide + soft * (0.6 * (acc / np.maximum(deg, 1) - wide))
+    share = wide
+    ob["soft"] = soft.tolist()
     share[share < 0.02] = 0.0
     return share, np.where(share > 0, fore, 0.0), co
+
+
+def iron(ob):
+    """The crumpled folds in the armpit are smoothed: raised, they stood out as shreds."""
+    soft = np.array(ob["soft"])
+    del ob["soft"]
+    p = arms.coords(ob.data)
+    n = len(p)
+    ed = np.empty(len(ob.data.edges) * 2, "i")
+    ob.data.edges.foreach_get("vertices", ed)
+    ed = ed.reshape(-1, 2)
+    deg = np.maximum(np.bincount(ed.ravel(), minlength=n), 1)[:, None]
+    for _ in range(14 if n > 3500 else 5):
+        m = np.stack([np.bincount(ed[:, 0], p[ed[:, 1], k], n) + np.bincount(ed[:, 1], p[ed[:, 0], k], n) for k in range(3)], 1) / deg
+        p = p + (soft * 0.55)[:, None] * (m - p)
+    ob.data.vertices.foreach_set("co", p.astype("f").ravel())
+    ob.data.update()
 
 
 def raise_legs(ob, up=0.15):
@@ -206,8 +285,34 @@ def raise_legs(ob, up=0.15):
     uv = {}
     for e in rim:
         for lp in e.link_faces[0].loops:
-            if lp.vert in e.verts:
-                uv[lp.vert] = lp[uvl].uv.copy()
+            if lp.vert in e.verts:  # by edge too: where two pieces of the picture meet, each side keeps its own
+                uv[lp.vert, e] = lp[uvl].uv.copy()
+    # The cloth below the rim goes on above it, there and back: the rim's own row alone was drawn out into bars.
+    path = {}
+    for (v, e), start in uv.items():
+        way, w, at = [(0.0, start)], v, start
+        for _ in range(12):
+            best = None
+            for f in w.link_faces:
+                here = {lp.vert: lp[uvl].uv for lp in f.loops}
+                if (here[w] - at).length > 1e-4:
+                    continue
+                for o, q in here.items():
+                    if o is not w and w.co.z - o.co.z > 0.002 and (best is None or o.co.z < best[0].co.z):
+                        best = (o, q.copy())
+            if best is None or v.co.z - best[0].co.z > 0.10:
+                break
+            w, at = best
+            way.append((v.co.z - w.co.z, at))
+        path[v, e] = way
+
+    def cloth(v, e, row):
+        way = path[v, e]
+        h = min((0.0, 0.012, 0.07, 0.0)[row], way[-1][0])
+        for (h0, q0), (h1, q1) in zip(way, way[1:]):
+            if h <= h1:
+                return q0.lerp(q1, (h - h0) / max(h1 - h0, 1e-6))
+        return way[-1][1]
     last = {v: v for e in rim for v in e.verts}
     src = dict(last)
     for r in range(rows):
@@ -227,19 +332,19 @@ def raise_legs(ob, up=0.15):
                 a, b = b, a
             f = bm.faces.new((last[a], last[b], now[b], now[a]))
             f.smooth = True
-            for lp, q in zip(f.loops, (a, b, b, a)):
-                lp[uvl].uv = uv[q]
+            for lp, q, h in zip(f.loops, (a, b, b, a), (r, r, r + 1, r + 1)):
+                lp[uvl].uv = cloth(q, e, h)
         last = now
     bm.to_mesh(ob.data)
     bm.free()
 
 
 def ss(a, b, x):
-    t = np.clip((x - a) / (b - a), 0.0, 1.0)
+    t = np.clip((x - a) / (b - a), 0.0, 1.0)  # a > b runs downwards
     return t * t * (3 - 2 * t)
 
 
-def weigh(ob, arm, arm_share, fore_share, hem, legs):
+def weigh(ob, arm, arm_share, fore_share, hem, legs, apart):
     """Bones by place on the body; the skirt of the tunic follows both thighs, less the nearer the belt."""
     ob.vertex_groups.clear()
     vg = {b.name: ob.vertex_groups.new(name=b.name) for b in arm.data.bones}
@@ -257,7 +362,7 @@ def weigh(ob, arm, arm_share, fore_share, hem, legs):
     foot = 1.0 - ss(0.075, 0.15, z)
     knee = ss(0.415, 0.565, z)
     for s, w in (("_l", 1.0 - right), ("_r", right)):
-        w = np.where(z < 0.70, (x > 0) == (s == "_r"), w).astype(float) * hip
+        w = np.where(in_leg & apart | (z < 0.70), (x > 0) == (s == "_r"), w).astype(float) * hip
         add("foot" + s, w * foot)
         add("shin" + s, w * (1 - foot) * (1 - knee))
         add("thigh" + s, w * (1 - foot) * knee)
@@ -338,6 +443,7 @@ def build(body, lod, tris, tex):
     if body not in OVERALLS:
         hem, much = find_hem(ob)
         split_hem(ob, hem)
+        split_legs(ob)
     else:
         bm = bmesh.new()
         bm.from_mesh(ob.data)
@@ -368,8 +474,9 @@ def build(body, lod, tris, tex):
         if o not in (ob, arm):
             bpy.data.objects.remove(o, do_unlink=True)
     share, fore, co = sleeves(ob, line)
-    weigh(ob, arm, share, fore, hem, legs)
+    weigh(ob, arm, share, fore, hem, legs, body not in OVERALLS)
     arms.straighten(ob, line, share, fore, co)
+    iron(ob)
     arms.add_hands(ob, patch, lod, [g.name for g in ob.vertex_groups])
     for pb in arm.pose.bones:
         pb.rotation_mode = "XYZ"

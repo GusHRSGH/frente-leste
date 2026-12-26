@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(ROOT, 'assets/models/soldiers/raw/bare/rigged/')
 OUT = os.path.join(ROOT, 'assets/textures/soldiers/')
 # Everybody's cloth as the depot issued it (sRGB, 0..1): tunic, trousers.
-CLOTH = {'de': ((0.275, 0.295, 0.245), (0.285, 0.29, 0.28)), 'su': ((0.385, 0.35, 0.255), (0.355, 0.32, 0.23)),
+CLOTH = {'de': ((0.268, 0.282, 0.246), (0.272, 0.277, 0.268)), 'su': ((0.385, 0.35, 0.255), (0.355, 0.32, 0.23)),
          'de_crew': ((0.105, 0.105, 0.11), (0.105, 0.105, 0.11)), 'su_crew': ((0.22, 0.24, 0.285), (0.21, 0.23, 0.27)),
          'de_officer': ((0.30, 0.318, 0.268), (0.285, 0.30, 0.265)), 'su_officer': ((0.385, 0.34, 0.235), (0.165, 0.18, 0.24))}
 
@@ -67,6 +67,30 @@ class View:
         return c, ndimage.map_coordinates(self.inner, [v, u], order=1, mode='constant')
 
 
+class Around:
+    """Averages over the man's surface itself, not over his picture, so that no seam of the unwrapping shows.
+    The sleeves, the tunic and each trouser leg are kept apart although they touch."""
+
+    def __init__(self, rest, part, cell):
+        at = (rest - rest.min(0)) / cell + 4
+        at[:, 0] += part * (int(at[:, 0].max()) + 8)
+        i = np.floor(at).astype(int)
+        self.shape = tuple(i.max(0) + 5)
+        self.i = np.ravel_multi_index(i.T, self.shape)
+        self.at = (at - 0.5).T
+        self.cell = cell
+
+    def mean(self, val, weight, metres):
+        """val averaged with weight over so many metres (gaussian), at every point."""
+        n = int(np.prod(self.shape))
+        a = np.bincount(self.i, val * weight, n).reshape(self.shape)
+        w = np.bincount(self.i, weight, n).reshape(self.shape)
+        s = metres / self.cell
+        a, w = (ndimage.gaussian_filter(g, s, mode='constant') for g in (a, w))
+        a, w = (ndimage.map_coordinates(g, self.at, order=1, mode='nearest') for g in (a, w))
+        return a / np.maximum(w, 1e-9), w
+
+
 def register(v, u, t, z, c, ok):
     """How far the picture lies off the model, height by height, in pixels: the raw model took its colours from
     that very picture, so its buttons, eyes and seams say where they belong."""
@@ -101,6 +125,43 @@ def register(v, u, t, z, c, ok):
     return (hs, du, dt) if hs else ([0.0], [0.0], [0.0])
 
 
+def settle_collar(body, mask):
+    """The collar stays on the shoulders when he turns his head: what is painted as cloth is not moved by the skull."""
+    path = os.path.join(ROOT, 'assets/models/soldiers', body + '.glb')
+    g = Glb(path)
+    pr = [p for m in g.doc['meshes'] for p in m['primitives']][0]
+    at = {k: g.view(i) for k, i in pr['attributes'].items()}
+    first = Glb(RAW + body + '.glb')  # from the weights as they were made, however often this runs
+    fr = [p for m in first.doc['meshes'] for p in m['primitives']][0]['attributes']
+    assert np.allclose(first.view(fr['POSITION']), at['POSITION'], atol=1e-5), 'rig it again: ' + body
+    for k in ('JOINTS_0', 'WEIGHTS_0'):
+        at[k][:] = first.view(fr[k])
+    names = [g.doc['nodes'][i]['name'] for i in g.doc['skins'][0]['joints']]
+    head, neck = names.index('head'), names.index('neck')
+    p, n = np.array(at['POSITION']), len(mask)
+    px = np.clip(np.array(at['TEXCOORD_0']) * n, 0, n - 1).astype(int)
+    cloth = mask[px[:, 1], px[:, 0], 1:].max(1) / 255.0 * (p[:, 1] < 1.57)  # never the face
+    same = np.unique(np.round(p * 5000).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
+    most = np.zeros(same.max() + 1)
+    np.maximum.at(most, same, cloth)  # both sides of a seam alike
+    cloth = most[same]
+    js, ws = at['JOINTS_0'], at['WEIGHTS_0']
+    moved = 0
+    for i in np.nonzero(cloth > 0.3)[0]:
+        a = [k for k in range(4) if js[i, k] == head and ws[i, k] > 0]
+        if not a:
+            continue
+        b = [k for k in range(4) if js[i, k] == neck and ws[i, k] > 0]
+        moved += 1
+        if b:
+            ws[i, b[0]] += ws[i, a[0]]
+            ws[i, a[0]] = 0
+        else:
+            js[i, a[0]] = neck
+    g.save(path)
+    print('   collar', moved, flush=True)
+
+
 def paint(body):
     g = Glb(RAW + body + '.glb')
     pr = [p for m in g.doc['meshes'] for p in m['primitives']][0]
@@ -124,6 +185,7 @@ def paint(body):
     arm = share(lambda b: 'arm' in b)
     head = share(lambda b: b == 'head')
     foot = share(lambda b: b[:4] == 'foot')
+    neck = share(lambda b: b in ('neck', 'head'))
     # glTF turns v round
     p = np.stack([at['TEXCOORD_1'][:, 0], at['TEXCOORD_2'][:, 0], 1.0 - at['TEXCOORD_1'][:, 1]], 1).astype(float)
     nn = np.zeros_like(p)
@@ -136,13 +198,15 @@ def paint(body):
     nn = tot[key]
     nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-12)
     rest = at['POSITION'].astype(float)
-    vals = np.concatenate([p, nn, np.stack([hand, arm, head, foot], 1), rest], 1).astype(np.float32)
-    tx, hit = raster(at['TEXCOORD_0'], tri, vals, n)
+    vals = np.concatenate([p, nn, np.stack([hand, arm, head, foot], 1), rest, neck[:, None]], 1).astype(np.float32)
+    # The trousers under the tunic wear the same paint as the cloth below them: that cloth has the last word.
+    tx, hit = raster(at['TEXCOORD_0'], tri[np.argsort(-p[tri, 2].mean(1), kind='stable')], vals, n)
     k = hit > 0
     q = tx[k]
     x, y, z = q[:, 0], q[:, 1], q[:, 2]
     nv = q[:, 3:6] / np.maximum(np.linalg.norm(q[:, 3:6], axis=1, keepdims=True), 1e-6)
     hand, arm, head, foot = q[:, 6] > 0.5, q[:, 7], q[:, 8], q[:, 9]
+    throat = q[:, 13]
     c = raw[k]
     cell = 0.006
     dark = c.max(1) < 9
@@ -160,6 +224,10 @@ def paint(body):
         s = ss(0.10, 0.75, n3) ** 2 * (1 - ss(0.02, 0.045, far[ia, iz] - d)) * ~hand
         if side == 'side':  # there the sleeve lies over the tunic from the armpit to the hip
             s = s * np.where(is_head, 1.0, np.where(z < 0.80, 0.7, 0.0) * (arm < 0.1))
+        if side == 'side':  # on his face the front picture speaks alone: two mixed give him two mouths
+            s = s * np.where(is_head, 1 - ss(0.12, 0.45, nv[:, 1]), 1.0)
+        elif side == 'front':
+            s = np.where(is_head & (z > z.max() - 0.26), np.maximum(s, ss(0.16, 0.36, n3) * (1 - ss(0.02, 0.045, far[ia, iz] - d))), s)
         u, t = v.at(x, y, z, mid_y)
         if side == 'front':
             slip = register(v, u, t, z, c, (s > 0.3) & ~dark)
@@ -173,6 +241,12 @@ def paint(body):
         elif dye is not None and leg.sum() > 200:
             r = np.clip(dye / np.maximum(np.median(got[leg], 0), 4), 0.4, 2.2)
             got = got * (1 + (r - 1) * (ss(0.36, 0.40, z) * (1 - ss(0.78, 0.84, z)) * (arm < 0.3))[:, None])
+        # and the same skin and hair under all three lamps
+        for w, lo, hi in ((is_head & (z < z.max() - 0.13), 0.6, 1.6), (is_head & (z > z.max() - 0.13), 0.75, 1.1)):
+            both = w & (s > 0.03) & (total > 0.03)
+            if side != 'front' and both.sum() > 300:
+                r = np.median(new[both] / total[both][:, None], 0) / np.maximum(np.median(got[both], 0), 4)
+                got = np.where(w[:, None], got * np.clip(r, lo, hi), got)
         s = s * inside + 1e-9
         new += got * s[:, None]
         total += s
@@ -208,21 +282,22 @@ def paint(body):
     skinny = (c[:, 0] > c[:, 1] * 1.10) & (hue > 22) & (lum > 60)
     tone = np.median(lum[is_head & skinny & (nv[:, 1] > 0.3)]) if (is_head & skinny).any() else 130
     crown = z > z.max() - 0.20 + 0.05 * ss(0.0, -0.06, y - mid_y)  # hair grows lower at the nape
-    hair = is_head & crown & ((lum < tone * 0.62) | (hue < 20) | (nv[:, 1] < -0.1) & (hue < 60) & (lum < tone * 0.95) | (nv[:, 2] > 0.75) & (z > z.max() - 0.06) | (y < mid_y - 0.035) & (z > z.max() - 0.165))
+    hair = is_head & crown & ((lum < tone * 0.62) | (hue < 20) & ((y < mid_y + 0.02) | (lum < tone * 0.9)) | (nv[:, 1] < -0.1) & (hue < 60) & (lum < tone * 0.95) | (nv[:, 2] > 0.75) & (z > z.max() - 0.06) | (y < mid_y - 0.035) & (z > z.max() - 0.165))
     hair = is_head & (solid(hair, 5.0) > 0.5)
-    skin = (is_head & ~hair) | hand | (skinny & (z > 1.44) & (np.abs(x) < 0.09))
+    own = np.median(c[(z > 1.0) & (z < 1.35) & (arm < 0.1)], 0)
+    pinker = (c[:, 0] > c[:, 1] * max(1.12, 1.16 * own[0] / own[1])) & (hue > 24)  # than his own cloth: a khaki collar is no neck
+    skin = (is_head & ~hair) | hand | ((throat > 0.3) & (q[:, 11] > 1.475) & (nv[:, 2] < -0.35)) | (skinny & pinker & (z > 1.44) & (np.abs(x) < 0.09) & ((throat > 0.5) | (nv[:, 1] > 0.0) & (np.abs(x) < 0.055))) | ((throat > 0.6) & ~hair & (nv[:, 1] > 0.1) & (np.abs(x) < 0.06))
     # the first hands left a pink stump inside the cuffs
     # (told from warm khaki by the man's own cloth, and only near the hand)
-    own = np.median(c[(z > 1.0) & (z < 1.35) & (arm < 0.1)], 0)
     wrist = q[:, 11] < (q[hand, 11].max() if hand.any() else 0.0) + 0.07
     stump = (arm > 0.3) & ~hand & wrist & (c[:, 0] > c[:, 1] * max(1.12, 1.10 * own[0] / own[1])) & (c[:, 0] - c[:, 2] > 14)
-    boots = (z < (0.17 if kind == 'de_crew' else 0.37)) & (lum < 78) | (foot > 0.5)
-    skin = np.where(hand, 1.0, ss(0.4, 0.6, solid(skin, 2.0)))
+    boots = (z < (0.17 if kind == 'de_crew' else 0.37)) & (lum < 78) | (z < (0.12 if kind == 'de_crew' else 0.31)) & ~hand & (arm < 0.3) | (foot > 0.5)
+    skin = np.where(hand, 1.0, np.where(is_head, ss(0.2, 0.8, solid(skin, 5.0)), ss(0.4, 0.6, solid(skin, 7.0))))
     boots = ss(0.4, 0.6, solid(boots, 3.0)) * (z < 0.45)
     stump = ss(0.15, 0.4, solid(stump, 5.0)) * (arm > 0.3) * ~hand
     sleeve = (arm > 0.5) & (stump < 0.05) & ~hand
     c = c + (np.median(c[sleeve], 0) * 0.92 - c) * stump[:, None]
-    cloth = (1 - skin) * (1 - boots) * ~hair
+    cloth = (1 - skin) * (1 - boots) * ~hair * ~is_head
     hem = {'de_crew': 0.98, 'su_crew': 0.98}.get(kind, 0.0)
     if not hem:  # the tunic ends where the cloth's piece ends: the legs carry no weight above
         hem = 0.80
@@ -237,17 +312,65 @@ def paint(body):
         want = np.array(want) * 255
         even = (c @ lw)[:, None] * now / (now @ lw)
         off = np.abs(c / np.maximum(c @ lw, 6)[:, None] - now / (now @ lw)).max(1)
+        if kind[:2] == 'su' and kind != 'su_officer':  # nothing on these but khaki; what looked redder was the light
+            off = np.where(c[:, 0] > c[:, 1] * 1.7, off, 0.0)
         plain = (1 - ss(0.16, 0.34, off)) * ss(0.35, 0.6, (c @ lw) / (now @ lw))  # not the collar, badges, buttons
         k2 = (cloth * sel * plain)[:, None]
-        dyed = (c * 0.45 + even * 0.55) * want / now
+        dyed = (c * 0.12 + even * 0.88) * want / now
         c = c * (1 - k2) + dyed * k2
         rest_k = (cloth * sel * (1 - plain))[:, None]
         c = c * (1 - rest_k) + c * (want @ lw) / (now @ lw) * rest_k
+    # The pictures were lit from above: their shadows and blotches lay on the cloth like camouflage, wherever the
+    # man turned. What is wider than a fold is evened out, seams, pockets, buttons and fine creases stay.
+    piece = np.where(arm > 0.5, np.where(q[:, 10] < 0, 1, 2), np.where(low, np.where(q[:, 10] < 0, 3, 4), 0))
+    skin3 = Around(q[:, 10:13].astype(float), piece, 0.005)
+    lum = np.maximum(c @ lw, 3.0)
+    good = cloth * (0.08 + seen) * (lum > 14)
+    wide = np.maximum(skin3.mean(np.log(lum), good, 0.045)[0], 0.5)
+    fold = skin3.mean(np.log(lum), good, 0.010)[0]
+    mean = np.zeros(len(c))
+    for i in range(5):
+        a = (piece == i) & (cloth > 0.9) & (seen > 0.4)
+        a = a if a.sum() > 200 else (cloth > 0.9) & (low == (i > 2))
+        mean[piece == i] = np.median(np.log(lum[a])) if a.any() else 4.0
+    for one, two in ((1, 2), (3, 4)):  # both sleeves and both legs alike
+        m = 0.5 * (mean[piece == one][:1].sum() + mean[piece == two][:1].sum())
+        mean[(piece == one) | (piece == two)] = m
+    known = ss(0.18, 0.60, total)  # where a picture only grazed him, its folds are smears
+    even = mean + 0.16 * np.clip(wide - mean, -0.8, 0.8) + (0.22 + 0.33 * known) * np.clip(fold - wide, -0.7, 0.5) + (0.12 + 0.83 * known) * np.clip(np.log(lum) - fold, -1.2, 0.8)
+    for _ in range(2):  # and no side of him darker than another
+        even -= 0.85 * (skin3.mean(even, cloth + 1e-6, 0.05)[0] - mean)
+    c = c * np.exp((even - np.log(lum)) * cloth)[:, None]
+    for sel, want in ((~low, dyes[0]), (low, dyes[1])):  # one vat of dye, badges and collars left out
+        want = np.array(want)
+        l = np.maximum(c @ lw, 1.0)[:, None]
+        off = np.abs(c / l - want / (want @ lw)).max(1)
+        c = c + (want / (want @ lw) * l - c) * (0.85 * cloth * sel * (1 - ss(0.22, 0.36, off)))[:, None]
+    # Between the legs and under the tunic no picture reaches: plain cloth, a shade darker, not smears
+    inside = (cloth * low * ss(0.60, 0.66, z) * (1 - ss(0.02, 0.10, total)))[:, None]
+    c = c + (np.array(dyes[1]) * 255 * 0.72 - c) * inside
+    # Boots: the lamps' reflections are no part of the leather, and the foot is of the same hide as the shaft.
+    leather = boots > 0.5
+    if leather.sum() > 500:
+        lb = np.maximum(c @ lw, 3.0)
+        calf = leather & (z > 0.20)
+        base = np.median(c[calf if calf.sum() > 300 else leather], 0)
+        wide, _ = skin3.mean(np.log(lb), boots * (lb < np.median(lb[leather]) * 2.0) + 1e-6, 0.03)
+        d = np.log(lb) - wide
+        d = np.where(d > 0.25, 0.25 + 0.25 * np.tanh((d - 0.25) * 1.5), np.maximum(d, -0.9))
+        tone = np.log(base @ lw) + 0.25 * np.clip(wide - np.log(base @ lw), -0.6, 0.6) + d * (0.35 + 0.5 * known)
+        hide = (c / lb[:, None] * 0.35 + base / (base @ lw) * 0.65) * np.exp(tone)[:, None]
+        c = c + (hide - c) * boots[:, None]
     face = (skin > 0.9) & (head > 0.5) & (seen > 0.6)
     if face.any():
-        gain = np.array([0.54, 0.40, 0.32]) * 255 / np.median(c[face], 0)
-        gain = 1 + (gain - 1) * 0.8
+        gain = np.array([0.49, 0.355, 0.28]) * 255 / np.median(c[face], 0)
+        gain = 1 + (gain - 1) * 0.9
         c = c * (1 - skin[:, None]) + c * gain * skin[:, None]
+        shine = np.maximum(c @ lw, 1.0) / max(np.median(c[face] @ lw), 5.0)  # the lamps' gloss is no part of him
+        dull = np.where(shine > 1.05, (1.05 + 0.2 * np.tanh((shine - 1.05) * 2.0)) / shine, 1.0)
+        c = c * np.where(skin > 0.5, dull, 1.0)[:, None]
+        crop = hair * (1 - skin)  # the same lamps shone on his hair
+        c = c * (1 - crop[:, None]) + c * gain * np.array([0.92, 1.0, 1.04]) * crop[:, None]
         tone = np.median(c[face], 0) * 0.93
         h = np.median(c[hand], 0) if hand.any() else tone
         c = np.where(hand[:, None], c * tone / np.maximum(h, 4), c)
@@ -257,19 +380,21 @@ def paint(body):
         if good.sum() > 200:
             want = np.median(c[good], 0)
             odd = hair & ~good
-            c[odd] = want * np.clip((c[odd] @ lw) / max(np.median(c[odd] @ lw), 5), 0.7, 1.35)[:, None]
+            want = want * min(1.0, np.median(c[hair] @ lw) / max(want @ lw, 5))
+            new = want * np.clip((c @ lw) / max(np.median(c[odd] @ lw), 5), 0.75, 1.15)[:, None]
+            c = c + (new - c) * (solid(odd, 9.0) * hair * 0.8)[:, None]  # no line between the pictures
     if face.any():  # the raw skin inside the collar is too pale
         have = np.median(c[face], 0) * 0.82
         k3 = skin * ~hand * (1 - ss(0.3, 0.8, seen)) * (z < z.max() - 0.18)
-        c = c + (have * np.clip((c @ lw) / (have @ lw), 0.6, 1.05)[:, None] - c) * k3[:, None]
+        c = c + (have * np.clip((c @ lw) / (have @ lw), 0.86, 1.05)[:, None] - c) * k3[:, None]
     c = np.clip(c, 0, 250)
     out = np.zeros((n, n, 3), np.float32)
     out[k] = c
     if 'medic' in body:  # the Geneva armband, on his left arm at rest
         rx, ry, rz = q[:, 10], q[:, 11], q[:, 12]
-        on = ((arm > 0.6) & (rx < 0) & ~hand) * ss(0.050, 0.046, np.abs(ry - 1.215))
+        on = ((arm > 0.6) & (rx < 0) & ~hand) * ss(0.050, 0.046, np.abs(ry - 1.262))
         turn = np.abs(rz) + 9 * (rx > -0.185)
-        cross = ((turn < 0.0105) & (np.abs(ry - 1.215) < 0.032)) | ((turn < 0.032) & (np.abs(ry - 1.215) < 0.0105))
+        cross = ((turn < 0.0105) & (np.abs(ry - 1.262) < 0.032)) | ((turn < 0.032) & (np.abs(ry - 1.262) < 0.0105))
         fold = np.clip(c @ lw / max(np.median(c[arm > 0.6] @ lw), 5), 0.7, 1.25)[:, None]
         linen = np.where(cross[:, None], [142.0, 24.0, 22.0], [196.0, 190.0, 174.0]) * fold
         c = np.clip(c + (linen - c) * on[:, None], 0, 250)
@@ -278,13 +403,16 @@ def paint(body):
     ao = np.asarray(Image.open(RAW + body + '_ao.png').convert('L').resize((n, n), Image.BICUBIC), np.float32)[k] / 255
     mask = np.zeros((n, n, 3), np.float32)
     mask[k] = np.stack([skin, cloth * ~low, cloth * low], 1) * 255
-    ao = np.where(hand, 0.92, np.maximum(ao, 0.25))
-    rough = 0.94 * cloth + 0.55 * skin + (0.5 + lum / 600) * boots + 0.8 * hair
+    settled = np.zeros((n, n, 3), np.float32)
+    settled[k] = mask[k]
+    ao = np.where(hand, 0.92, np.maximum(ao, np.where(z > 1.42, 0.6, 0.25)))
+    rough = 0.94 * cloth + 0.70 * skin + 0.56 * boots + 0.8 * hair
     aux = np.ones((n, n, 3), np.float32) * 255
     aux[k] = np.stack([ao, np.clip(rough, 0.3, 1), boots], 1) * 255
     # No black line round the pieces from afar
     near = ndimage.distance_transform_edt(~k, return_distances=False, return_indices=True)
     out, mask, aux = (a[near[0], near[1]] for a in (out, mask, aux))
+    settle_collar(body, mask)
     # Fine relief of the weave and folds, from the picture itself
     base = np.asarray(nrm.resize((n, n), Image.LANCZOS), np.float32) / 127.5 - 1
     zz = out @ lw / 255

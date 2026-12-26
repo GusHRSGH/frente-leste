@@ -29,13 +29,13 @@ BELTED = {
     'de_breadbag': ('de_breadbag', 118, -0.135, 0, 0), 'de_canteen': ('de_canteen', 138, -0.145, 4, 0.045),
     'de_mask': ('de_mask', 196, -0.075, 12, 0), 'de_spade': ('de_spade', -112, -0.215, 3, 0),
     'de_bayonet': ('de_bayonet', -96, -0.185, 3, 0.03), 'de_holster': ('de_holster', -66, -0.085, 4, 0),
-    'de_mapcase': ('de_mapcase', 108, -0.165, 0, 0), 'de_medbag': ('de_medbag', 104, -0.17, 0, 0),
+    'de_mapcase': ('de_mapcase', 108, -0.165, 0, 0.026), 'de_medbag': ('de_medbag', 104, -0.17, 0, 0),
     'de_ammobox': ('de_ammobox', 62, -0.15, 0, 0),
     'su_pouch_l': ('su_pouch', -37, -0.02, 0, 0), 'su_pouch_r': ('su_pouch', 37, -0.02, 0, 0),
     'su_drumpouch': ('su_drumpouch', 58, -0.075, 0, 0), 'su_panbag': ('su_panbag', 168, -0.17, 0, 0),
     'su_gasbag': ('su_gasbag', -108, -0.175, 0, 0), 'su_canteen': ('su_canteen', 136, -0.125, 0, 0),
     'su_spade': ('su_spade', 104, -0.205, -3, 0), 'su_holster': ('su_holster', 68, -0.085, -4, 0),
-    'su_mapcase': ('su_mapcase', -108, -0.175, 0, 0), 'su_medbag': ('su_medbag', -106, -0.175, 0, 0),
+    'su_mapcase': ('su_mapcase', -108, -0.175, 0, 0.026), 'su_medbag': ('su_medbag', -106, -0.175, 0, 0),
     'de_m24_1': ('de_m24', -13, 0.035, 14, -0.018), 'de_m24_2': ('de_m24', 12, 0.03, 10, -0.018),
     'de_bundle_1': ('de_bundle', 16, 0.03, 0, -0.05), 'de_bundle_2': ('de_bundle', -18, 0.03, 0, -0.05),
     'su_rgd33_1': ('su_rgd33', -13, -0.045, 5, -0.006), 'su_rgd33_2': ('su_rgd33', 13, -0.045, -4, -0.006),
@@ -45,7 +45,7 @@ BELTED = {
 BACK = {'de_pack': 1.235, 'de_aframe': 1.235, 'de_tent': 1.115, 'su_sidor': 1.235, 'su_coat': 1.33}
 # headgear: how far its top stands over the skull, how far forward it sits, degrees it is tipped back
 HEAD = {'de_helmet': (0.022, 0.0, 0), 'de_medhelmet': (0.022, 0.0, 0), 'de_fieldcap': (0.028, 0.0, 4), 'de_cap': (0.045, 0.0, 4), 'de_beret': (0.03, 0.005, 6),
-        'su_helmet': (0.022, 0.0, 0), 'su_medhelmet': (0.022, 0.0, 0), 'su_pilotka': (0.03, 0.0, 3), 'su_cap': (0.045, 0.0, 4), 'su_tanker': (0.018, 0.0, 0)}
+        'su_helmet': (0.022, 0.0, 0), 'su_medhelmet': (0.022, 0.0, 0), 'su_pilotka': (0.03, 0.0, 3), 'su_cap': (0.045, 0.0, 4), 'su_tanker': (0.018, -0.022, 0)}
 
 
 class Body:
@@ -151,7 +151,7 @@ def rows(ax, at):
     return [round(float(v), 5) for v in np.concatenate([ax[0], ax[1], ax[2], at])]
 
 
-def strap(b, guide, off=0.005):
+def strap(b, guide, off=0.0075):
     """Lays a line of [origin, way] on the body; bones by the cloth beneath."""
     pts = []
     for o, d in guide:
@@ -172,7 +172,7 @@ def strap(b, guide, off=0.005):
     return [[round(float(v), 4) for v in np.concatenate([a, n])] + b.carried(a) for a, n in zip(p, d)]
 
 
-def over(x, front_y, back_y, n=22, x_front=None, x_back=None):
+def over(x, front_y, back_y, n=34, x_front=None, x_back=None):
     """From the front of the trunk over the shoulder and down the back."""
     xf, xb = x if x_front is None else x_front, x if x_back is None else x_back
     g = []
@@ -228,7 +228,7 @@ def fit(name, sizes):
     f['sling'] = {'z': round(float(back[2]), 3)}
     # Straps
     if side == 'de':
-        f['de_ystrap'] = {'path': [strap(b, over(s * 0.088, BELT_Y, 1.165, 26, s * 0.105, s * 0.012)) for s in (-1, 1)] + [strap(b, [((0, y, 0), (0, 0, 1)) for y in np.linspace(1.17, BELT_Y, 6)])],
+        f['de_ystrap'] = {'path': [strap(b, over(s * 0.088, BELT_Y, 1.165, 40, s * 0.105, s * 0.012)) for s in (-1, 1)] + [strap(b, [((0, y, 0), (0, 0, 1)) for y in np.linspace(1.17, BELT_Y, 6)])],
                           'w': 0.027, 't': 0.003, 'uv': strip_of('de_strap'), 'rep': 0.5}
         f['de_mgbelts'] = {'path': [strap(b, [((s * (0.085 - 0.12 * t), 1.36 - 0.25 * t, 0), (0, 0, -1)) for t in np.linspace(1, 0, 8)] + [((s * 0.085, 1.33, 0), (0, math.sin(a), -math.cos(a))) for a in np.linspace(0.3, 2.4, 7)], 0.010) for s in (-1, 1)],
                             'w': 0.058, 't': 0.008, 'uv': strip_of('mg_belt'), 'rep': 0.25}
@@ -253,9 +253,12 @@ def fit(name, sizes):
             at = np.array([0.0, 1.235, 0.0])
             at = at + [0, 0, -pushed(b, at, ax, sizes[m], 0.002)]
             f[m] = {'m': m, 'xf': rows(ax, at), 'b': [3, 1.0]}
-            g = [((s * (0.05 + 0.03 * t), 1.27 + 0.10 * t, 0), (0, 0, -1)) for s, ts in ((-1, np.linspace(0, 1, 5)), ) for t in ts]
-            arc = [((-0.082 * math.cos(a), 1.40 + 0.03 * math.sin(a), 0), (-math.cos(a) * 0.8, 0.5, math.sin(a) * 0.9)) for a in np.linspace(0.15, math.pi - 0.15, 9)]
-            f[side + '_neckstrap'] = {'path': [strap(b, g + arc + [((-q[0][0], q[0][1], 0), q[1]) for q in g[::-1]])], 'w': 0.014, 't': 0.002, 'uv': strip_of(side + '_strap'), 'rep': 0.5}
+            both = []
+            for s in (-1, 1):  # up from the glasses, and in under the collar
+                q = [((s * (0.045 + 0.030 * t), 1.27 + 0.05 * t, 0), (0, 0, -1)) for t in np.linspace(0, 1, 6)]
+                q += [((s * (0.078 - 0.022 * t), 1.32, 0), (0, math.sin(a), -math.cos(a))) for t, a in zip(np.linspace(0, 1, 9), np.linspace(0.25, 1.75, 9))]
+                both.append(strap(b, q, 0.010))
+            f[side + '_neckstrap'] = {'path': both, 'w': 0.014, 't': 0.002, 'uv': strip_of(side + '_strap'), 'rep': 0.5}
     # Head
     h = b.p[(b.w[:, 5] > 0.95) & (b.p[:, 1] > 1.6)]
     top = float(np.percentile(h[:, 1], 99.8))
@@ -277,7 +280,9 @@ def fit(name, sizes):
         if steel:  # its rim lies just over his brows, whatever hair he has
             at[1] = nose + 0.066 - low[0] * k
         # what is higher than its edge is hidden: hair would stick out through it (BodyMesh, "tuck")
-        cut = [round(float(at[1] + low[i] * k + (0.012 if steel else (0.02, 0.014, 0.012, 0.012)[i])), 3) for i in range(4)]
+        cut = [round(float(at[1] + low[i] * k + (0.012 if steel else 0.010 if m[3:] == 'cap' else (0.02, 0.014, 0.012, 0.012)[i])), 3) for i in range(4)]
+        if m == 'su_tanker':  # its flaps hang far below the brow; the face between them stays
+            cut = [cut[0]] * 3 + cut[3:]
         f[m] = {'m': m, 'xf': rows(ax, at), 'b': [5, 1.0], 'cut': cut}
     print('%-22s waist %.3f..%.3f  skull %.3f x %.3f top %.3f' % (name, r.min(), r.max(), wide, deep, top), flush=True)
     return f

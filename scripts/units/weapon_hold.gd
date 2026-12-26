@@ -54,7 +54,8 @@ func setup(model, def: Dictionary) -> void:
 		_mis[k].queue_free()
 	_mis = {}
 	var parts: Dictionary = d.get("parts", {})
-	for k in ["Bolt", "Mag", "Bipod"]:
+	_strap = null
+	for k in ["Bolt", "Mag", "Bipod", "sling"]:
 		if parts.has(k):
 			var mi := MeshInstance3D.new()
 			mi.name = k
@@ -133,6 +134,10 @@ var far := false     # too far away for the arms to be solved at all
 
 
 ## From what the soldier wants (aim, carry, low, ...) to the hold itself.
+var _lag := Vector3.ZERO
+var _swing := 0.0
+
+
 func choose(want: String, p: Dictionary) -> String:
 	var speed: float = m._speed_s
 	var pose: String = p.get("pose", "stand")
@@ -154,10 +159,11 @@ func choose(want: String, p: Dictionary) -> String:
 	if pose in ["prone", "crawl"]:
 		return "prone_carry"
 	# pace, with a margin so that he does not change hands at every step
-	var up := [1.75, 3.35]
-	if _pace < 2 and speed > float(up[1]) + 0.12:
+	# (SoldierMoveConfig: walk 0.82, trot 1.90, sprint 2.40)
+	var up := [1.35, 2.13]
+	if _pace < 2 and speed > float(up[1]) + 0.06:
 		_pace = 2
-	elif _pace == 2 and speed < float(up[1]) - 0.12:
+	elif _pace == 2 and speed < float(up[1]) - 0.06:
 		_pace = 1
 	if _pace < 1 and speed > float(up[0]) + 0.12:
 		_pace = 1
@@ -243,7 +249,8 @@ func target(p: Dictionary) -> Transform3D:
 			if type == "pistol":
 				return Transform3D(Basis(Vector3.UP, 0.2), Vector3(0.16, 0.10, sh3.z - 0.36))
 			# Laid across the crooks of the arms while he crawls
-			return Transform3D(Basis.looking_at(Vector3(-0.62, 0.10, -0.8).normalized(), Vector3(0.2, 1.0, 0.0)), Vector3(0.20, 0.13, sh3.z - 0.20))
+			var reach := cos(m._phase) * smoothstep(0.05, 0.25, m._speed_s)
+			return Transform3D(Basis.looking_at(Vector3(-0.62 + 0.16 * reach, 0.10, -0.8).normalized(), Vector3(0.2, 1.0, 0.0)), Vector3(0.20, 0.13, sh3.z - 0.20 - 0.05 * reach))
 		"port":
 			var close := 0.03 * fear
 			var dir := Vector3(-0.60, 0.70, -0.30).normalized()
@@ -351,7 +358,7 @@ func place(dt: float, p: Dictionary, first: bool) -> void:
 		tgt = _from_act(want, p)
 		glued = true
 	elif vis:
-		tgt = target(p)
+		tgt = _heavy_hands(target(p), dt, first)
 		if mode in ["aim", "ready", "rest_aim", "prone_aim", "assault"]:
 			tgt = _shot_kick(tgt)
 	if glued and _since > 0.45:
@@ -405,6 +412,73 @@ func place(dt: float, p: Dictionary, first: bool) -> void:
 		if not far:
 			_work_hands(p)  # a holstered pistol does not keep him from hauling, digging or tying
 	_parts(dt, p, vis)
+
+
+static var _slings := {}
+var _strap: MeshInstance3D
+
+
+## The sling as it lies when the rifle hangs from it: from the band over the shoulder, down before
+## it and back under the arm to the butt. In the weapon's own space; it hangs still on his chest.
+func _worn_sling(part: Array) -> Mesh:
+	var id := String(d.get("id", ""))
+	if _slings.has(id):
+		return _slings[id]
+	var loose: Mesh = part[0]
+	var fore := Vector3(0, 0, 9)
+	var rear := Vector3(0, 0, -9)
+	for v: Vector3 in loose.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		fore = v if v.z < fore.z else fore
+		rear = v if v.z > rear.z else rear
+	var hang := Transform3D(Basis.looking_at(Vector3(0.12, 1.0, 0.10).normalized(), Vector3(0.35, 0.0, 1.0)), Vector3(0.18, -0.045, 0.135))
+	var c := Curve3D.new()
+	c.bake_interval = 0.02
+	var pts: Array = [hang * (fore + (part[1] as Vector3)), Vector3(0.140, 0.228, 0.050), Vector3(0.136, 0.232, -0.010), Vector3(0.136, 0.190, -0.085),
+		Vector3(0.136, 0.120, -0.128), Vector3(0.136, 0.050, -0.142), Vector3(0.146, -0.025, -0.130), Vector3(0.176, -0.085, -0.060), Vector3(0.196, -0.110, 0.030), hang * (rear + (part[1] as Vector3))]
+	for i in range(pts.size()):
+		var t: Vector3 = ((pts[mini(i + 1, pts.size() - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)) / 6.0
+		c.add_point(pts[i], -t, t)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var back := hang.affine_inverse()
+	var line := c.get_baked_points()
+	for i in range(line.size()):
+		var way := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized()
+		var out := (line[i] - Vector3(0.07, 0.06, 0.0)).normalized()
+		var wide := way.cross(out).normalized() * 0.013
+		out = wide.cross(way).normalized()
+		for s in [-1.0, 1.0]:
+			st.set_normal((back.basis * out).normalized())
+			st.set_uv(Vector2(s, i * 0.02))
+			st.add_vertex(back * (line[i] + wide * s))
+		if i > 0:
+			for k in [-2, -1, 0, 0, -1, 1]:
+				st.add_index(i * 2 + k)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.235, 0.155, 0.10)
+	mat.roughness = 0.62
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	_slings[id] = st.commit()
+	return _slings[id]
+
+
+## On the march the weapon has a weight of its own: it comes a moment after the body at every step,
+## and dips and rolls a little with it.
+func _heavy_hands(tgt: Transform3D, dt: float, first: bool) -> Transform3D:
+	var at: Vector3 = (m._glob[m.CHEST] as Transform3D).origin
+	_lag = at if first or _lag.distance_to(at) > 0.4 else _lag.lerp(at, 1.0 - exp(-dt * 11.0))
+	var go: float = smoothstep(0.2, 1.2, m._speed_s)
+	_swing = move_toward(_swing, go if mode in ["port", "lowready", "belly", "low"] else 0.0, dt * 3.0)
+	if _swing < 0.01 or far:
+		return tgt
+	var off := (_lag - at).limit_length(0.035) * 0.7 * _swing
+	var u: float = m._phase
+	var run: float = smoothstep(1.2, 1.9, m._speed_s)
+	var by := Vector3(sin(u * 2.0 - 0.6) * lerpf(0.022, 0.045, run), sin(u - 0.4) * lerpf(0.030, 0.060, run), sin(u - 0.9) * lerpf(0.030, 0.055, run)) * _swing
+	tgt.basis = Basis.from_euler(by) * tgt.basis
+	tgt.origin += off + Vector3(sin(u) * lerpf(0.004, 0.010, run) * _swing, 0.0, 0.0)
+	return tgt
 
 
 ## On its way from one place to another the weapon goes round his head, not through it, and an end
@@ -641,7 +715,7 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 	elif mode == "sling" and m._act_w < 0.05:
 		# Thumb hooked in the sling before the shoulder
 		var ch: Transform3D = m._glob[m.CHEST]
-		hands[1] = fist(1, ch * Vector3(0.135, 0.055, -0.150), ch.basis * Vector3(0.1, -1.0, 0.1), ch.basis * Vector3(-0.8, 0.0, 0.6), 0.006)
+		hands[1] = fist(1, ch * Vector3(0.137, 0.045, -0.150), ch.basis * Vector3(0.1, -1.0, 0.1), ch.basis * Vector3(-0.8, 0.0, 0.6), 0.006)
 		curl[1] = bend(0.008)
 		thumb[1] = Vector3(0.5, 0.0, 0.9)
 		using[1] = true
@@ -1109,6 +1183,16 @@ func _parts(dt: float, _p: Dictionary, vis: bool) -> void:
 			_mis[k].visible = false
 	if not split:
 		return
+	if _mis.has("sling"):
+		var on_him: bool = mode in ["sling", "slung"] and type == "rifle"
+		if on_him and _strap == null:
+			_strap = MeshInstance3D.new()
+			_strap.mesh = _worn_sling(parts["sling"])
+			m.gun_mi.add_child(_strap)
+			_mis["worn"] = _strap
+		_mis["sling"].visible = not on_him
+		if _strap != null:
+			_strap.visible = on_him and _since > 0.25
 	if _mis.has("Bolt"):
 		var o: Vector3 = parts["Bolt"][1]
 		var up := 1.15 * _bolt_up
@@ -1178,6 +1262,20 @@ func _ease_arms(dt: float) -> void:
 			for i in range(3):
 				m._q[ua + i] = (_arm_q[side][i] as Quaternion).slerp((m._q[ua + i] as Quaternion).normalized(), e)
 			m._fk(ua, ua + 3)
+		if not fresh:
+			# However the goal moved, an arm has only so much speed in it.
+			var held := false
+			for i in range(3):
+				var was: Quaternion = _arm_q[side][i]
+				var now := (m._q[ua + i] as Quaternion).normalized()
+				var by := was.angle_to(now)
+				var most := (0.42 if i < 2 else 0.60) * maxf(1.0, dt * 30.0)
+				if by > most:
+					m._q[ua + i] = was.slerp(now, most / by)
+					held = true
+			if held:
+				_arm_t[side] = minf(_arm_t[side], 0.5)
+				m._fk(ua, ua + 3)
 		_arm_q[side] = [(m._q[ua] as Quaternion).normalized(), (m._q[ua + 1] as Quaternion).normalized(), (m._q[ua + 2] as Quaternion).normalized()]
 
 

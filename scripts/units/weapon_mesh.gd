@@ -111,7 +111,7 @@ static func _load_hq(id: String) -> Dictionary:
 			xf = xf * (node as Node3D).transform
 		if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
 			var part := "Body"
-			for k in ["Bolt", "Mag", "Bipod"]:
+			for k in ["Bolt", "Mag", "Bipod", "sling"]:
 				if String(node.name).begins_with(k):
 					part = k
 			if part != "Body":

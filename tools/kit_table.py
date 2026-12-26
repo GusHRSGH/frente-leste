@@ -5,13 +5,13 @@ STRIP_Y = 1920  # below this line: the straps, one strip of 32 pixels each
 
 # size: wide, high, deep in metres (0 = in proportion). shine: 0 cloth, 0.3 leather, 0.5 painted steel, 0.9 bare metal.
 PIECES = {
-    'de_helmet': dict(size=(0.246, 0, 0), tris=900, tile=512, shine=0.42, origin='rim'),
-    'de_medhelmet': dict(size=(0.246, 0, 0), tris=900, tile=512, shine=0.42, origin='rim'),
+    'de_helmet': dict(size=(0.246, 0, 0), tris=2600, vox=170, tile=512, shine=0.42, origin='rim'),
+    'de_medhelmet': dict(size=(0.246, 0, 0), tris=2600, vox=170, tile=512, shine=0.42, origin='rim'),
     'de_fieldcap': dict(size=(0, 0, 0.262), tris=600, tile=256, shine=0.0, origin='rim'),
     'de_cap': dict(size=(0.262, 0, 0), tris=900, tile=512, shine=0.05, origin='rim'),
     'de_beret': dict(size=(0.262, 0, 0), tris=600, tile=256, shine=0.0, origin='rim'),
-    'su_helmet': dict(size=(0.242, 0, 0), tris=800, tile=512, shine=0.42, origin='rim'),
-    'su_medhelmet': dict(size=(0.242, 0, 0), tris=800, tile=512, shine=0.42, origin='rim'),
+    'su_helmet': dict(size=(0.242, 0, 0), tris=2400, vox=170, tile=512, shine=0.42, origin='rim'),
+    'su_medhelmet': dict(size=(0.242, 0, 0), tris=2400, vox=170, tile=512, shine=0.42, origin='rim'),
     'su_pilotka': dict(size=(0, 0, 0.262), tris=600, tile=256, shine=0.0, origin='rim'),
     'su_cap': dict(size=(0.262, 0, 0), tris=900, tile=512, shine=0.05, origin='rim'),
     'su_tanker': dict(size=(0.232, 0, 0), tris=900, tile=512, shine=0.1, origin='rim'),

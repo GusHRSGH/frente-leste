@@ -20,8 +20,22 @@ instance uniform vec4 weather = vec4(0.0);
 instance uniform float dark = 0.0;
 instance uniform float smear = 0.0;  // mud rubbed on the helmet against the shine
 varying float up;
+varying vec3 at;
 void vertex() {
 	up = clamp(COLOR.r, 0.0, 1.0);
+	at = vec3(COLOR.g, COLOR.r * 1.8, COLOR.b);
+}
+float h3(vec3 p) {
+	p = fract(p * vec3(0.1031, 0.11369, 0.13787));
+	p += dot(p, p.yzx + 19.19);
+	return fract((p.x + p.y) * p.z);
+}
+float n3(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+			mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 void fragment() {
 	vec4 t = texture(col_tex, UV);
@@ -30,9 +44,12 @@ void fragment() {
 	vec3 c = t.rgb * mix(mix(vec3(1.0), cloth_tint.rgb, 0.45), vec3(1.0), smoothstep(0.3, 0.6, metal));
 	float mud = 1.0 - smoothstep(weather.x * 0.62 - 0.12, weather.x * 0.62 + 0.12, up * 1.8);
 	c = mix(c, vec3(0.105, 0.078, 0.05), mud * 0.7 * step(0.01, weather.x));
-	float rub = sin(UV.x * 410.0) * sin(UV.y * 530.0) * 0.5 + sin(UV.x * 170.0 + UV.y * 230.0) * 0.5;
-	float worn = smear * step(0.88, up) * smoothstep(-0.5, 0.4, rub);
-	c = mix(c, vec3(0.085, 0.064, 0.042), worn * 0.8);
+	float worn = 0.0;
+	if (smear > 0.0 && up > 0.88) {  // dried mud, thin where the sleeve wiped it, thick in the corner of the rim
+		float rub = n3(at * 26.0) * 0.5 + n3(at * 70.0) * 0.3 + n3(at * 190.0) * 0.2;
+		worn = smear * smoothstep(0.34, 0.72, rub + 0.25 * smoothstep(0.945, 0.91, up));
+		c = mix(c, vec3(0.092, 0.073, 0.050) * (0.75 + 0.5 * n3(at * 240.0)), worn * 0.72);
+	}
 	metal *= 1.0 - worn * 0.8;
 	c = mix(c, vec3(0.32, 0.27, 0.19), weather.z * 0.28);
 	c *= mix(1.0, 0.62, weather.y);
@@ -187,7 +204,7 @@ static func _place(body: String, piece: String, far: bool) -> Array:
 				tg[i * 4] = t.x
 				tg[i * 4 + 1] = t.y
 				tg[i * 4 + 2] = t.z
-				cl[i] = Color(vv[i].y / 1.8, 0.0, 0.0)
+				cl[i] = Color(vv[i].y / 1.8, vv[i].x + 0.5, vv[i].z + 0.5)
 				bo.append_array(b)
 				we.append_array(w)
 			out = [vv, nn, tg, src[Mesh.ARRAY_TEX_UV], cl, bo, we, src[Mesh.ARRAY_INDEX]]
@@ -244,8 +261,8 @@ static func _strap(f: Dictionary, far: bool) -> Array:
 					v.append(at + side * s + (-th if low else th))
 					n.append((out + side.normalized() * s * (1.2 if low else 0.25)).normalized())
 					tg.append_array([d.x, d.y, d.z, 1.0])
-					uv.append(Vector2(lerpf(strip[0], strip[2], u0 if e == 0 else u1), lerpf(strip[1], strip[3], [0.0, 0.06, 0.94, 1.0][k])))
-					cl.append(Color(at.y / 1.8, 0.0, 0.0))
+					uv.append(Vector2(lerpf(strip[0], strip[2], u0 if e == 0 else u1), lerpf(strip[1], strip[3], [0.09, 0.13, 0.87, 0.91][k])))
+					cl.append(Color(at.y / 1.8, at.x + 0.5, at.z + 0.5))
 					bo.append_array([int(q[6]), int(q[8]), 0, 0])
 					we.append_array([float(q[7]), float(q[9]), 0.0, 0.0])
 			for k in range(3):

@@ -2,6 +2,19 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Cloth without stains, steps with weight (26 Dec 2026)
+
+- **Uniforms repainted.** No more blotches, baked shadows and smears that looked like camouflage; folds and stitching stay. Field grey is grey again, collars are cloth to the edge, boots have no white patches, and hair fades into the neck.
+- **No more torn cloth** under the arms or between the legs: each trouser leg is a closed tube, and the armpit gives over a hand's breadth.
+- **Faces painted from one picture**: no doubled mouths, no scraps of cloth across nose, chest and armband, skin less glossy. Collars stay on the shoulders when a man turns his head.
+- **Headgear**: officers' caps have black peaks again, and the Soviet tank helmet no longer covers the eyes. Binocular straps go in under the collar.
+- Rounder helmets with dried mud instead of a painted pattern; calmer belts, straps and tin.
+- **Steps have weight**: hips drop and turn, shoulders go against them, heels land first, and a man leans into a run. The weapon follows a moment later.
+- **Sprinting men carry the rifle in one hand**, as intended; an old speed limit kept that from ever showing.
+- **A real leopard crawl**: one knee drawn up beside him, then the other.
+- A slung rifle hangs from a sling over the shoulder, with the hand on it.
+- Arms no longer snap when an action is interrupted.
+
 ## Hands and movements that make sense (25 Dec 2026)
 
 - Machine guns carried on the shoulder lie clear of the helmet; the drum and the pan no longer go through the face. Kneeling, the gun passes beside the knee and the ammunition box.

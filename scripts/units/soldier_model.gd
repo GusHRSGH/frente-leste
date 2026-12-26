@@ -1542,9 +1542,9 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(-0.22 * flinch, 0.0, 0.0))
 		if bool(p.get("suppressed", false)):
 			# Soldier ducks lower and tightens shoulders under sustained fire
-			_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(0.26, 0.0, 0.0))
-			_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(0.22, 0.0, 0.0))
-			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(-0.18, 0.0, 0.0))
+			_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-0.16, 0.0, 0.0))
+			_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-0.12, 0.0, 0.0))
+			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(0.14, 0.0, 0.0))
 			_q[UA_L] = (_q[UA_L] as Quaternion) * Quaternion.from_euler(Vector3(0.18, 0.0, 0.12))
 			_q[UA_R] = (_q[UA_R] as Quaternion) * Quaternion.from_euler(Vector3(0.18, 0.0, -0.12))
 	if p.has("bend"):  # leaning over something
@@ -1841,6 +1841,72 @@ func _clip_steps(loops: Array, smooth: bool, legs_only: bool) -> void:
 		_clip_write(ClipLibrary.move("idle_a"), 0.0, true, 1.0 - amp, smooth, legs_only)
 	elif amp < 0.98 and loops[0] == "crouch_walk":
 		_clip_write(ClipLibrary.move("squat"), 0.0, true, 1.0 - amp, smooth, legs_only)
+	if not legs_only:
+		_clip_weight(loops, w, amp)
+
+
+## Crawling flat: one knee drawn up beside him along the ground, then pushed straight, and the
+## other; hips and shoulders wind from side to side. The captured legs only trail.
+func _leopard(amp: float) -> void:
+	var c := cos(_phase) * amp
+	var hip := Quaternion.from_euler(Vector3(0.0, -0.14 * c, 0.10 * c))
+	_q[PELVIS] = (_q[PELVIS] as Quaternion) * hip
+	# from the hip joint down to where a boot lies
+	var fall := asin(clampf((_pelvis_cur.y - 0.075) / (THIGH + SHIN), 0.0, 0.4))
+	for side in range(2):
+		var sg := -1.0 if side == 0 else 1.0
+		var th := TH_L if side == 0 else TH_R
+		var k := smoothstep(-0.55, 0.9, c if side == 0 else -c)
+		var leg := Quaternion(Vector3.BACK, sg * (0.10 + 0.85 * k)) * Quaternion(Vector3.UP, -sg * (0.45 + 1.12 * k))
+		var level := (_q[PELVIS] as Quaternion).inverse() * Quaternion(Vector3.RIGHT, fall - PI * 0.5)
+		_q[th] = level * leg
+		_q[th + 1] = Quaternion(Vector3.RIGHT, -(0.03 + 1.50 * k))
+		_q[th + 2] = (_q[th + 2] as Quaternion).slerp(Quaternion(Vector3.RIGHT, -0.9), 0.8)
+	_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(0.0, 0.10 * c, -0.13 * c))
+	_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(0.0, 0.14 * c, -0.10 * c))
+	_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(0.0, -0.08 * c, 0.10 * c))
+
+
+## What the captures leave out: the hips dropping and turning with each step, the shoulders going
+## against them, and the whole man leaning into a run. The legs stay where the capture has them.
+func _clip_weight(loops: Array, w: float, amp: float) -> void:
+	var lean := 0.0
+	var roll := 0.0
+	var yaw := 0.0
+	var run := 0.0
+	match String(loops[0]):
+		"walk":
+			run = w
+			lean = lerpf(0.10, 0.17, w)
+			roll = lerpf(0.055, 0.050, w)
+			yaw = lerpf(0.060, 0.095, w)
+			_hips_up = 0.014 * (1.0 - w) * amp
+		"run":
+			run = 1.0
+			lean = lerpf(0.17, 0.26, w)
+			roll = 0.050
+			yaw = lerpf(0.095, 0.12, w)
+		"crouch_walk":
+			lean = -0.22  # bent low, but looking where he goes
+			roll = 0.045
+			yaw = 0.05
+		"crawl":
+			_leopard(amp)
+			return
+		_:
+			return
+	# At phase 0 the left foot comes down in front: its hip is ahead, and drops when the other leg carries.
+	var c := cos(_phase) * amp
+	var s := sin(_phase) * amp
+	var hip := Quaternion.from_euler(Vector3(-lean * 0.35 * amp, -yaw * c, -roll * s))
+	var back := hip.inverse()
+	_q[PELVIS] = (_q[PELVIS] as Quaternion) * hip
+	_q[TH_L] = back * (_q[TH_L] as Quaternion)
+	_q[TH_R] = back * (_q[TH_R] as Quaternion)
+	_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-lean * 0.35 * amp, yaw * c * 1.1, roll * s * 0.9))
+	_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-lean * 0.30 * amp, yaw * c * 1.0, roll * s * 0.5))
+	_q[NECK] = (_q[NECK] as Quaternion) * Quaternion.from_euler(Vector3(lean * 0.40 * amp, -yaw * c * 0.6, 0.0))
+	_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(lean * 0.45 * amp, -yaw * c * 0.5, -roll * s * 0.4))
 
 
 ## Which frame of an act to show: t is 0..1, or below 0 for something that goes on and on.
@@ -2175,6 +2241,8 @@ var _foot_off_yaw := [0.0, 0.0]
 var _foot_last := Vector3.ZERO
 var _foot_vel := Vector3.ZERO
 var _foot_drop := 0.0
+var _hips_up := 0.0
+var _hips_now := 0.0
 
 
 # Kneeling or sitting on a slope: the ground under a knee or a foot may be higher than under him.
@@ -2270,6 +2338,11 @@ func _feet(dt: float, p: Dictionary) -> void:
 	_foot_last = root
 	_foot_vel = _foot_vel.lerp(moved / maxf(dt, 0.001), 0.4)
 	var gait: Array = p.get("gait", [])
+	_hips_now = lerpf(_hips_now, _hips_up, 1.0 - exp(-dt * 8.0))
+	_hips_up = 0.0
+	if _hips_now > 0.001:  # a man who walks nearly straightens the leg he stands on
+		_pelvis_cur.y += _hips_now
+		_fk(PELVIS, NMAIN)
 	var walking: bool = not gait.is_empty() and _act_whole.is_empty() and _clip_shot == ""
 	var standing: bool = gait.is_empty() and _clip_shot == "" and (_act_whole.is_empty() or _clip_src in WALL_ACTS) and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel"]
 	var loop := {}
@@ -2281,7 +2354,7 @@ func _feet(dt: float, p: Dictionary) -> void:
 	var way := [yaw, yaw]  # where each foot points in the movement itself
 	for side in range(2):
 		var ft := (TH_L if side == 0 else TH_R) + 2
-		want[side] = xf * (_glob[ft] as Transform3D).origin
+		want[side] = xf * ((_glob[ft] as Transform3D).origin - Vector3(0.0, _hips_now, 0.0))
 		var toe: Vector3 = -(_glob[ft] as Transform3D).basis.z
 		if Vector2(toe.x, toe.z).length() > 0.3:
 			way[side] = yaw + atan2(-toe.x, -toe.z)
@@ -2351,6 +2424,13 @@ func _feet(dt: float, p: Dictionary) -> void:
 		var h: float = height_fn.call(t.x, t.z) - gy
 		t.y = w.y + h + lift * _height_scale
 		target[side] = inv * t
+	# A foot swung out in front comes down on its heel, toes up.
+	var toes := [0.0, 0.0]
+	if walking and loop.has("con") and String(gait[0]) in ["walk", "run"]:
+		for side in range(2):
+			var hip := (_glob[TH_L if side == 0 else TH_R] as Transform3D).origin
+			toes[side] = smoothstep(0.10, 0.30, hip.z - (target[side] as Vector3).z) * 0.34 * (float(gait[4]) if gait.size() > 4 else 1.0)
+			target[side] = (target[side] as Vector3) + Vector3(0.0, 0.055 * toes[side], 0.0)
 	# The hips come down as far as the longer leg needs.
 	var drop := 0.0
 	for side in range(2):
@@ -2379,6 +2459,8 @@ func _feet(dt: float, p: Dictionary) -> void:
 		var res := _two_bone(hip, target[side], THIGH, SHIN, pole, true)
 		_set_ik(th, th + 1, -1, res[0], res[1], true)
 		var sole := Basis(Vector3.UP, clampf(turn[side], -1.0, 1.0)) * (soles[side] as Basis)
+		if toes[side] > 0.01:
+			sole = Basis(fwd.cross(Vector3.UP).normalized(), toes[side]) * sole
 		var at: Vector3 = xf * (target[side] as Vector3)
 		var n := Vector3(height_fn.call(at.x - 0.14, at.z) - height_fn.call(at.x + 0.14, at.z), 0.28, height_fn.call(at.x, at.z - 0.14) - height_fn.call(at.x, at.z + 0.14)).normalized()
 		if n.y < 0.999:

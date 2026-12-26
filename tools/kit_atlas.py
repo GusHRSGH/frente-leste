@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from kit_pictures import LOOSE, WORN
 from kit_table import ATLAS, PIECES, STRAPS, STRIP_Y, tile_of
 from picture_edit import ROOT, cutout
+from soldier_weights import Glb
 
 TILES = os.path.join(ROOT, 'assets/models/gear/raw/tiles')
 OUT = os.path.join(ROOT, 'assets/textures/gear')
@@ -44,12 +45,12 @@ def strap(name):
                     col[-6:, x % w] = np.array([0.33, 0.20, 0.13]) * (0.45 + 0.6 * r)  # the bullets' tips
                     col[8:12, x % w] = np.array([0.13, 0.13, 0.12]) * (0.6 + 0.5 * r)  # the link
         return col, sh, hgt * 3
-    base = {'de_belt': (0.085, 0.072, 0.062), 'de_strap': (0.095, 0.08, 0.068), 'su_belt': (0.27, 0.165, 0.085), 'su_strap': (0.33, 0.29, 0.19)}[name]
+    base = {'de_belt': (0.085, 0.072, 0.062), 'de_strap': (0.095, 0.08, 0.068), 'su_belt': (0.215, 0.145, 0.09), 'su_strap': (0.33, 0.29, 0.19)}[name]
     g = noise(h, w, 3) * 0.25 + noise(h, w, 24) * 0.35
     col = np.array(base, np.float32) * (1 + g[..., None])
-    col = col * (1 + 0.5 * np.clip((v - 0.72) / 0.28, 0, 1) * (1 if 'belt' in name else 0.4))[..., None]  # rubbed pale at the edges
+    col = col * (1 + 0.25 * np.clip((v - 0.72) / 0.28, 0, 1) * (1 if 'belt' in name else 0.4))[..., None]  # rubbed pale at the edges
     stitch = (np.abs(v - 0.74) < 0.06) & ((np.arange(w)[None] // 4) % 2 == 0)
-    col = np.where(stitch[..., None], col * 1.55 + 0.02, col)
+    col = np.where(stitch[..., None], col * 1.14 + 0.006, col)
     return col, np.full((h, w), 0.32 if name != 'su_strap' else 0.0, np.float32), g * 0.7 - stitch * 0.3
 
 
@@ -59,7 +60,32 @@ def bumps(z):
     return (n / np.linalg.norm(n, axis=2, keepdims=True) * 0.5 + 0.5) * 255
 
 
+STEEL = {'de_helmet': (0.232, 0.245, 0.228), 'su_helmet': (0.222, 0.234, 0.168)}  # as they were painted
+
+
+def covered(g, name, box, s):
+    """Where the piece itself lies on its tile, and where its flat top does. Black there is paint, not emptiness."""
+    out = []
+    pr = g.doc['meshes'][next(n for n in g.doc['nodes'] if n['name'] == name)['mesh']]['primitives'][0]
+    at = {k: np.array(g.view(i)) for k, i in pr['attributes'].items()}
+    px = at['TEXCOORD_0'] * np.array(ATLAS) - np.array(box)
+    tri = np.array(g.view(pr['indices'])).reshape(-1, 3).astype(int)
+    p = at['POSITION'][tri].astype(float)
+    up = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    top = (up[:, 1] / np.maximum(np.linalg.norm(up, axis=1), 1e-12) > 0.7) & (p[:, :, 1].mean(1) > at['POSITION'][:, 1].max() * 0.6)
+    for sel in (tri, tri[top]):
+        m = Image.new('L', (s, s))
+        d = ImageDraw.Draw(m)
+        for f in sel:
+            q = [tuple(map(float, a)) for a in px[f]]
+            d.polygon(q, fill=255)
+            d.line(q + q[:1], fill=255, width=5)
+        out.append(np.asarray(m) > 0)
+    return out
+
+
 def atlas():
+    g = Glb(os.path.join(ROOT, 'assets/models/gear/gear.glb'))
     col = np.zeros((ATLAS[1], ATLAS[0], 4), np.uint8)
     nrm = np.zeros((ATLAS[1], ATLAS[0], 3), np.uint8) + np.array([128, 128, 255], np.uint8)
     for n, d in PIECES.items():
@@ -76,8 +102,33 @@ def atlas():
             mid = np.median(f[f.sum(2) > 30], 0)
             k = min(1.0, (0.29 if n[:2] == 'de' else 0.345) * 255 / max(mid @ [0.3, 0.59, 0.11], 1))
             c = np.where(f.sum(2, keepdims=True) > 30, np.clip((mid + (f - mid) * 0.8) * k, 0, 255), 0).astype(np.uint8)
+        elif 'med' not in n or 'helmet' not in n:  # chips and glints: fewer and duller than in the photo
+            f = c.astype(np.float32)
+            on = f.sum(2) > 30
+            mid = np.median(f[on], 0)
+            over = np.maximum((f @ [0.3, 0.59, 0.11]) / max(mid @ [0.3, 0.59, 0.11], 1) - 1.0, 0)
+            grey = f.max(2) - f.min(2) < 26 + 0.25 * f.max(2)
+            most = 0.14 if n in ('de_mask', 'de_m24', 'de_bundle', 'de_spade', 'su_rgd33', 'su_bundle', 'su_spade', 'de_ammobox') else 0.45  # painted tin
+            calm = np.where(grey, (1 + most * np.tanh(over / most)) / (1 + over), 1.0)
+            f = f * calm[..., None]
+            if n in STEEL:
+                want = np.array(STEEL[n]) * 255
+                f = want * (1 + 0.45 * (f @ [0.3, 0.59, 0.11] / max(mid @ [0.3, 0.59, 0.11], 1) - 1))[..., None]
+            c = np.where(on[..., None], np.clip(f, 0, 255), 0).astype(np.uint8)
+        on, top = covered(g, n, (x, y), s)
+        if n == 'de_cap':  # field-grey cloth, dull silver cords, a black peak
+            f = c.astype(np.float32)
+            l = f @ [0.3, 0.59, 0.11] / 255
+            plain = f.max(2) - f.min(2) < 22
+            felt = np.array([0.262, 0.278, 0.242]) * 255
+            cloth = plain & (l > 0.17) & (l < 0.62)
+            mid = np.median(l[cloth])
+            f = np.where(cloth[..., None], felt * (1 + 0.5 * np.clip(l / mid - 1, -0.6, 0.4))[..., None], f)
+            f = np.where((plain & (l >= 0.62))[..., None], np.array([0.47, 0.47, 0.44]) * 255 * (l / 0.8)[..., None], f)
+            f = np.where((top[o:o + i, o:o + i] & plain & (l > 0.62))[..., None], felt, f)
+            c = np.clip(f, 0, 255).astype(np.uint8)
         im = np.zeros((s, s, 3), np.uint8) + np.median(c[c.sum(2) > 12], 0).astype(np.uint8)
-        im[o:o + i, o:o + i] = np.where(c.sum(2, keepdims=True) > 6, c, im[o:o + i, o:o + i])
+        im[o:o + i, o:o + i] = np.where(on[o:o + i, o:o + i, None] | (c.sum(2, keepdims=True) > 6), c, im[o:o + i, o:o + i])
         col[y:y + s, x:x + s, :3] = im
         lum = im.astype(np.float32) @ [0.3, 0.59, 0.11] / 255
         sat = (im.max(2).astype(np.float32) - im.min(2)) / np.maximum(im.max(2), 1)

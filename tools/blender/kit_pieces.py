@@ -363,6 +363,13 @@ def gather():
                 bpy.context.scene.collection.objects.link(o)
                 if "helmet" in n or n == "su_tanker":
                     strip_lining(o)
+                if n == "su_tanker":  # the flaps lie beside his face; as they came they closed over his eyes
+                    for v in o.data.vertices:
+                        x, y, z = v.co  # he looks to +y
+                        k = min(max((y + 0.02) / 0.05, 0.0), 1.0) * min(max((0.175 - z) / 0.03, 0.0), 1.0)
+                        wide = 0.078 + (abs(x) - 0.04) * 0.55
+                        if abs(x) > 0.035 and wide > abs(x):
+                            v.co.x += (math.copysign(wide, x) - x) * k
     bpy.ops.export_scene.gltf(filepath=str(ROOT / "assets/models/gear/gear.glb"), export_format="GLB", export_materials="NONE",
                               export_tangents=True, export_animations=False)
 

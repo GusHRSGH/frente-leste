@@ -153,7 +153,25 @@ def wrap(raw):
                 break
     for _ in range(2):  # a rim around what is seen, so that folds stay closed
         seen |= {g for f in list(seen) for e in f.edges for g in e.link_faces}
-    hidden = [f for f in bm.faces if f not in seen]
+    # Under the arms and between the legs nothing is seen from afar either, but there it is his own cloth: taken
+    # away, it left holes with torn edges that opened as soon as he raised an arm.
+    todo, best = set(bm.faces), set()
+    while todo:
+        st = [todo.pop()]
+        comp = set(st)
+        while st:
+            for e in st.pop().edges:
+                for g in e.link_faces:
+                    if g in todo:
+                        todo.discard(g)
+                        comp.add(g)
+                        st.append(g)
+        if len(comp) > len(best):
+            best = comp
+
+    def nook(c):
+        return 0.07 < abs(c.x) < 0.32 and 1.00 < c.z < 1.42 or abs(c.x) < 0.13 and 0.45 < c.z < 0.86
+    hidden = [f for f in bm.faces if f not in seen and not (f in best and nook(f.calc_center_median()))]
     bmesh.ops.delete(bm, geom=hidden, context="FACES")
     # crumbs
     todo = set(bm.verts)
