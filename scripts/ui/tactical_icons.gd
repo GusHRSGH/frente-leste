@@ -6,7 +6,7 @@ extends RefCounted
 ## All icons are authored in white (#FFFFFF) on a 48x48 viewBox so any tint & soft drop shadow
 ## can be applied at draw time without extra texture variants.
 
-const RENDER_SIZE := 64
+const RENDER_SIZE := 128
 const CURSOR_SIZE := 40
 
 ## Category accent colours used for subtle hover/active feedback and status alerts.
@@ -28,12 +28,12 @@ const ACCENT := {
 	"hold": Color(0.88, 0.66, 0.32),
 	"dig_now": Color(0.84, 0.68, 0.44),
 	"dig": Color(0.84, 0.68, 0.44),
-	"stand": Color(0.90, 0.88, 0.82),
-	"crouch": Color(0.90, 0.88, 0.82),
-	"prone": Color(0.90, 0.88, 0.82),
-	"auto_posture": Color(0.74, 0.84, 0.92),
-	"follow": Color(0.62, 0.82, 0.96),
-	"kit": Color(0.88, 0.76, 0.54),
+	"stand": Color(0.90, 0.64, 0.28),
+	"crouch": Color(0.90, 0.64, 0.28),
+	"prone": Color(0.90, 0.64, 0.28),
+	"auto_posture": Color(0.90, 0.64, 0.28),
+	"follow": Color(0.64, 0.82, 0.94),
+	"kit": Color(0.88, 0.72, 0.44),
 	"drive": Color(0.92, 0.66, 0.28),
 	"wounded": Color(0.94, 0.34, 0.28),
 	"panic": Color(0.95, 0.32, 0.26),
@@ -63,23 +63,23 @@ const GLYPHS := {
 	# Entrenching spade (Klappspaten)
 	"dig_now": "<path fill='none' stroke='#fff' stroke-width='3.8' stroke-linecap='round' d='M37 11L21 27'/><path fill='none' stroke='#fff' stroke-width='3.6' stroke-linecap='round' d='M33 7l8 8'/><path fill='#fff' d='M19 21l8 8-8.5 9.5c-2.6 2.6-7.6 1.8-9.2-0.1-1.7-1.9-2.4-6.8 0.2-9.4L19 21z'/>",
 	"dig": "<path fill='none' stroke='#fff' stroke-width='3.8' stroke-linecap='round' d='M37 11L21 27'/><path fill='none' stroke='#fff' stroke-width='3.6' stroke-linecap='round' d='M33 7l8 8'/><path fill='#fff' d='M19 21l8 8-8.5 9.5c-2.6 2.6-7.6 1.8-9.2-0.1-1.7-1.9-2.4-6.8 0.2-9.4L19 21z'/>",
-	# Waving campaign flag on pole
-	"flag_up": "<path fill='none' stroke='#fff' stroke-width='3.4' stroke-linecap='round' d='M13 41V8'/><path fill='#fff' d='M15 9.5c6-3 11 2.8 22-0.5v15.5c-11 3.3-16-2.5-22 0.5V9.5z'/><rect x='8.5' y='39' width='9' height='3' rx='1.2' fill='#fff'/>",
-	"flag": "<path fill='none' stroke='#fff' stroke-width='3.4' stroke-linecap='round' d='M13 41V8'/><path fill='#fff' d='M15 9.5c6-3 11 2.8 22-0.5v15.5c-11 3.3-16-2.5-22 0.5V9.5z'/><rect x='8.5' y='39' width='9' height='3' rx='1.2' fill='#fff'/>",
+	# Dynamic WWII waving battle guidon/pennant with shadowed fold & ground mound
+	"flag_up": "<path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' d='M12 41V8.5'/><circle cx='12' cy='7' r='2.1' fill='#fff'/><path fill='#fff' opacity='0.58' d='M30.5 11.8c3.6 1.2 6.8.6 10-.9v13.8c-3.4 1.6-6.8 2.1-10 .8V11.8z'/><path fill='#fff' d='M14 9.5c5.8-2.6 10.6 1.8 18 0v14.8c-7.4 1.8-12.2-2.6-18 0V9.5z'/><path fill='#fff' opacity='0.82' d='M7 41.5c1.5-2.6 3.2-3.6 5-3.6s3.5 1 5 3.6H7z'/>",
+	"flag": "<path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' d='M12 41V8.5'/><circle cx='12' cy='7' r='2.1' fill='#fff'/><path fill='#fff' opacity='0.58' d='M30.5 11.8c3.6 1.2 6.8.6 10-.9v13.8c-3.4 1.6-6.8 2.1-10 .8V11.8z'/><path fill='#fff' d='M14 9.5c5.8-2.6 10.6 1.8 18 0v14.8c-7.4 1.8-12.2-2.6-18 0V9.5z'/><path fill='#fff' opacity='0.82' d='M7 41.5c1.5-2.6 3.2-3.6 5-3.6s3.5 1 5 3.6H7z'/>",
 	# House silhouette for occupy
 	"occupy": "<path fill='#fff' d='M24 7L6 22h5v17h9.5V28h7v11H37V22h5L24 7z'/>",
-	# Tactical field pack (Tornister) with flap & straps
-	"kit": "<path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' d='M18 12V9.5c0-1.6 1.3-2.5 3-2.5h6c1.7 0 3 .9 3 2.5V12'/><path fill='#fff' d='M12 13h24c2.2 0 4 1.8 4 4v5.5L24 27 8 22.5V17c0-2.2 1.8-4 4-4z'/><path fill='#fff' opacity='0.86' d='M9 25.2L24 29.5l15-4.3V36c0 2.5-2 4.5-4.5 4.5h-21C11 40.5 9 38.5 9 36V25.2z'/><rect x='15.5' y='24.5' width='3.2' height='7' rx='1' fill='#111' opacity='0.45'/><rect x='29.3' y='24.5' width='3.2' height='7' rx='1' fill='#111' opacity='0.45'/>",
-	# Tactical camera / observation eye
-	"follow": "<path fill='none' stroke='#fff' stroke-width='3.4' stroke-linejoin='round' d='M5 24c4.5-8.5 11.5-12.5 19-12.5S38.5 15.5 43 24c-4.5 8.5-11.5 12.5-19 12.5S9.5 32.5 5 24z'/><circle cx='24' cy='24' r='6.2' fill='#fff'/><circle cx='24' cy='24' r='2.4' fill='#111' opacity='0.5'/>",
+	# WWII Infantry Field Rucksack (Tornister) with top bedroll, storm flap, buckle straps & side canteen
+	"kit": "<rect x='11' y='7.5' width='26' height='6.8' rx='3.4' fill='#fff'/><rect x='15.8' y='7.2' width='2.6' height='7.4' fill='#111' opacity='0.55'/><rect x='29.6' y='7.2' width='2.6' height='7.4' fill='#111' opacity='0.55'/><path fill='#fff' d='M11.5 16h25c1.2 0 2.2 1 2.2 2.2v6.2L24 27.8 9.3 24.4v-6.2c0-1.2 1-2.2 2.2-2.2z'/><path fill='#fff' opacity='0.78' d='M10.5 26.8L24 30l13.5-3.2V37c0 2.2-1.8 4-4 4h-19c-2.2 0-4-1.8-4-4V26.8z'/><rect x='15.5' y='21.5' width='3.2' height='10.2' rx='1' fill='#111' opacity='0.52'/><rect x='29.3' y='21.5' width='3.2' height='10.2' rx='1' fill='#111' opacity='0.52'/><rect x='16.1' y='25.2' width='2' height='2.2' fill='#fff'/><rect x='29.9' y='25.2' width='2' height='2.2' fill='#fff'/><path fill='#fff' opacity='0.72' d='M39.5 24.5h2c1.4 0 2.5 1.1 2.5 2.5v7.5c0 1.4-1.1 2.5-2.5 2.5h-2V24.5z'/>",
+	# Tactical Camera Viewfinder / Lock-on Tracker (replaces generic eye)
+	"follow": "<path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round' d='M7.5 16V9.5c0-1.1.9-2 2-2H16M32 7.5h6.5c1.1 0 2 .9 2 2V16M40.5 32v6.5c0 1.1-.9 2-2 2H32M16 40.5H9.5c-1.1 0-2-.9-2-2V32'/><circle cx='24' cy='24' r='8.4' fill='none' stroke='#fff' stroke-width='3.0'/><circle cx='24' cy='24' r='3.1' fill='#fff'/><path stroke='#fff' stroke-width='2.4' stroke-linecap='round' d='M24 12.2v3.2M24 32.6v3.2M12.2 24h3.2M32.6 24h3.2'/>",
 	# Steering wheel for tank direct drive
 	"drive": "<circle cx='24' cy='24' r='15.5' fill='none' stroke='#fff' stroke-width='4'/><circle cx='24' cy='24' r='4.2' fill='#fff'/><path stroke='#fff' stroke-width='3.6' stroke-linecap='round' d='M10 22h28M24 24v15'/>",
 
-	# --- POSTURES (smooth anatomical silhouettes) ---
-	"stand": "<circle cx='24' cy='9.2' r='4.3' fill='#fff'/><path fill='#fff' d='M17.5 15.5c0-1.4 1.2-2.3 2.8-2.3h7.4c1.6 0 2.8.9 2.8 2.3l1.2 10.2c.2 1.2-.6 2.1-1.8 2.1h-1.4l-.8 13.5c-.1 1.1-.9 1.7-2 1.7s-1.8-.6-1.9-1.7L24 31l-.8 10.3c-.1 1.1-.8 1.7-1.9 1.7s-1.9-.6-2-1.7l-.8-13.5h-1.4c-1.2 0-2-.9-1.8-2.1l1.2-10.2z'/>",
-	"crouch": "<circle cx='23.5' cy='11.5' r='4.2' fill='#fff'/><path fill='#fff' d='M18 18c.5-1.5 2-2.2 3.8-2.2h4.2c1.8 0 3 .9 3.6 2.5l1.4 3.7 7.5-.4c1 0 1.7.7 1.7 1.6s-.7 1.6-1.7 1.6l-9.2.6-2.4-2.8-1 4.2 6.8 1.4c1.3.3 2.1 1.3 2.1 2.7v9.2c0 1.2-.9 2-2.1 2s-2.1-.8-2.1-2v-7.2l-6.4-1.2-3.4 8c-.5 1.1-1.5 1.7-2.6 1.5l-6.5-.9c-1.1-.2-1.8-1-1.7-2.1.1-1 .9-1.7 2-1.6l4.6.6 2.6-7.6-1.8-5.5c-.3-1.2-.2-2.4.4-3.3z'/>",
-	"prone": "<circle cx='32' cy='21.5' r='4' fill='#fff'/><path fill='#fff' d='M28.5 26.8c2.2.2 4.3 1.4 5.5 3.2h6.8c1 0 1.7.7 1.7 1.5S41.8 33 40.8 33H29l-18.8.4c-1.4 0-2.5-1-2.5-2.3 0-1.1.8-2 1.9-2.2l14.6-2.2c1.4-.2 2.9-.1 4.3.1z'/><path stroke='#fff' stroke-width='2.4' stroke-linecap='round' d='M33 27.6l10.5-.8'/>",
-	"auto_posture": "<path fill='none' stroke='#fff' stroke-width='3.6' stroke-linecap='round' d='M36 16.5A13.5 13.5 0 1 0 37.5 26'/><path fill='#fff' d='M38.5 9.5l1.5 10.5-10.2-2.2z'/>",
+	# --- POSTURES (authentic side-profile WWII soldier silhouettes with Stahlhelm & rifle) ---
+	"stand": "<path fill='#fff' d='M15.2 9.4c.3-3.5 3.1-5.2 6.6-5.0 3.0.2 5.0 1.9 5.5 4.2l1.4.6-.2 1.2H14.2v-1z'/><path fill='#fff' opacity='0.86' d='M18.0 10.7h7.3l-.5 3.0c-.5 1.1-1.8 1.6-3.4 1.5l-2.8-.6-.6-3.9z'/><path fill='#fff' d='M15.6 16.0c1.0-.7 2.5-.9 4.5-.8l3.6.3c1.6.2 2.7 1.2 3.0 2.7l.6 4.0-1.6 1.6-.6 4.8 4.4 12.4h2.5c.8 0 1.3.6 1.3 1.4s-.5 1.4-1.3 1.4h-5.0c-.9 0-1.5-.5-1.8-1.4L21.5 31.2l-3.7 10.6c-.3.9-.9 1.4-1.8 1.4h-3.8c-.8 0-1.4-.6-1.4-1.4s.6-1.4 1.4-1.4h1.7l3.2-11.8-.9-3.6h-1.6c-.8 0-1.4-.7-1.3-1.6l.9-5.8c.2-.8.6-1.3 1.4-1.6z'/><path fill='#fff' d='M14.4 25.0l15.4-6.9 10.8-5.0c.7-.3 1.4 0 1.7.6.2.6 0 1.3-.7 1.6l-10.3 4.8-1.1 1.4-14.4 6.5c-.8.4-1.7 0-2-.8-.3-.8 0-1.8.6-2.2z'/><path stroke='#fff' stroke-width='1.8' stroke-linecap='round' opacity='0.34' d='M9 44.2h26'/>",
+	"crouch": "<path fill='#fff' d='M14.4 14.8c.3-3.4 3.0-5.0 6.4-4.8 2.9.2 4.8 1.8 5.2 4.0l1.3.6-.2 1.2H13.4v-1z'/><path fill='#fff' opacity='0.86' d='M17.0 16.0h7.0l-.5 2.7c-.5 1.0-1.7 1.4-3.2 1.3l-2.6-.5-.7-3.5z'/><path fill='#fff' d='M13.8 20.4c1.2-.8 3.0-1.0 5.0-.8l3.8.5c1.5.2 2.6 1.2 2.8 2.6l.4 2.4 3.6 1.4c1.5.6 2.3 1.8 2.3 3.4v9.6h2.2c.8 0 1.3.6 1.3 1.4s-.5 1.4-1.3 1.4h-4.6c-1.0 0-1.7-.7-1.7-1.7v-8.8l-5.6-1.4-3.4 8.0c-.5 1.1-1.3 1.8-2.5 1.8H8.6c-.9 0-1.5-.6-1.5-1.5s.6-1.5 1.5-1.5h5.2l2.4-7.0-2.6-3.0-1.8.2c-.8 0-1.4-.7-1.3-1.6l1.0-4.4c.3-1.0 1.0-1.7 2.3-1.0z'/><path fill='#fff' d='M19.8 21.6l12.2-.5 11.4-.3c.8 0 1.3.5 1.3 1.2s-.5 1.2-1.3 1.2l-11.0.3-1.4 1.3-11.2.4c-1.0 0-1.7-.7-1.7-1.7 0-1.1.7-1.9 1.7-1.9z'/><path stroke='#fff' stroke-width='1.8' stroke-linecap='round' opacity='0.34' d='M6 43.2h30'/>",
+	"prone": "<path fill='#fff' d='M21.4 24.4c.3-3.2 2.8-4.6 5.9-4.4 2.7.2 4.5 1.6 4.9 3.6l1.2.5-.2 1.1H20.6v-.8z'/><path fill='#fff' opacity='0.86' d='M23.8 25.5h6.5l-.5 2.4c-.5.9-1.6 1.2-2.9 1.1l-2.4-.4-.7-3.1z'/><path fill='#fff' d='M6.2 31.2c.9 0 1.6.7 1.6 1.6v2.0l11.2-2.2c1.8-.4 3.4-1.6 5.4-1.8l4.4-.2c1.8 0 3.2 1.0 3.8 2.6l1.3 3.2h2.2c.8 0 1.4.6 1.4 1.4s-.6 1.4-1.4 1.4H31.8c-1.0 0-1.7-.5-2.1-1.4l-.8-1.8-18.8 3.0c-.9.1-1.8-.1-2.5-.6l-1.9.1c-1.0 0-1.7-.7-1.7-1.7v-4.0c0-.9.7-1.6 1.6-1.6h.6z'/><path fill='#fff' d='M26.8 28.4l8.8-.6 9.0-.4c.8 0 1.3.5 1.3 1.1s-.5 1.1-1.3 1.1l-8.6.4-1.4 1.2-7.8.5c-.9.1-1.6-.6-1.6-1.5 0-1.0.7-1.7 1.6-1.8z'/><path stroke='#fff' stroke-width='1.8' stroke-linecap='round' opacity='0.38' d='M4 40.4h40'/>",
+	"auto_posture": "<path fill='none' stroke='#fff' stroke-width='3.0' stroke-linecap='round' d='M10.4 18.6A14.8 14.8 0 0 1 35.8 14.4'/><path fill='#fff' d='M37.4 8.6l1.6 8.8-8.6-2.2z'/><path fill='none' stroke='#fff' stroke-width='3.0' stroke-linecap='round' d='M37.6 29.4A14.8 14.8 0 0 1 12.2 33.6'/><path fill='#fff' d='M10.6 39.4L9.0 30.6l8.6 2.2z'/><path fill='#fff' d='M16.2 25.8c.4-4.7 4.0-7.4 8.2-7.2 4.0.2 6.8 2.6 7.5 6.0l1.8.8-.2 1.8H14.8v-1.4h1.4z'/><path fill='#fff' opacity='0.65' d='M19.0 27.6h10.2l-.6 2.2c-1.0 1.0-2.6 1.5-4.5 1.5-1.9 0-3.5-.5-4.5-1.5l-.6-2.2z'/>",
 
 	# --- STATUS & HEAD-TAG ALERTS ---
 	"wounded": "<rect x='19.5' y='7.5' width='9' height='33' rx='2.4' fill='#fff'/><rect x='7.5' y='19.5' width='33' height='9' rx='2.4' fill='#fff'/>",

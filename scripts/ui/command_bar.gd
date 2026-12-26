@@ -554,23 +554,23 @@ func _order_button(r: Rect2, o: Array, men: Array, veh: Array) -> void:
 	if armed:
 		bg = accent
 	elif on:
-		bg = Color(0.11, 0.125, 0.14, 0.94).lerp(accent, 0.16)
+		bg = Color(0.095, 0.105, 0.118, 0.94).lerp(accent, 0.11)
 	elif hov:
 		bg = Color(0.105, 0.12, 0.135, 0.95).lerp(accent, 0.12)
 	draw_rect(r, bg)
 	# Crisp subtle top glass sheen + tactical border
 	if not armed:
 		draw_line(r.position + Vector2(1, 1), Vector2(r.end.x - 1, r.position.y + 1), Color(1.0, 1.0, 1.0, 0.10 if hov else 0.05), 1.0)
-	var border_col := accent if (armed or on) else (Color(accent, 0.72) if hov else C_LINE)
-	draw_rect(r, border_col, false, 1.5 if (on or armed) else 1.0)
+	var border_col := accent if armed else (Color(accent, 0.78) if on else (Color(accent, 0.68) if hov else C_LINE))
+	draw_rect(r, border_col, false, 1.3 if (on or armed) else 1.0)
 	if on and not armed:
-		draw_rect(Rect2(r.position, Vector2(r.size.x, 2.5)), accent)
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 2.2)), accent)
 
 	# Monochrome cream icon at rest; subtle tactical accent on hover/active; dark ink when armed
-	var icon_col := Color(0.06, 0.065, 0.075) if armed else (Color(0.38, 0.40, 0.43, 0.7) if off else (accent.lightened(0.12) if (hov or on) else C_INK))
-	var txt_col := Color(0.06, 0.065, 0.075) if armed else (Color(0.42, 0.43, 0.45) if off else (Color.WHITE if hov else C_INK))
-	TacticalIcons.draw(self, id, Vector2(r.position.x + r.size.x * 0.5 + 5.0, r.position.y + 16.5), 9.6, icon_col, not armed)
-	_keycap(r.position + Vector2(4, 4), Settings.key_name(o[2]), armed)
+	var icon_col := Color(0.06, 0.065, 0.075) if armed else (Color(0.38, 0.40, 0.43, 0.7) if off else (accent.lightened(0.16) if (hov or on) else C_INK))
+	var txt_col := Color(0.06, 0.065, 0.075) if armed else (Color(0.42, 0.43, 0.45) if off else (Color.WHITE if (hov or on) else C_INK))
+	TacticalIcons.draw(self, id, Vector2(r.position.x + r.size.x * 0.5 + 3.5, r.position.y + 17.5), 10.6, icon_col, not armed)
+	_keycap(r.position + Vector2(3.5, 3.5), Settings.key_name(o[2]), armed)
 	var label := L.t(o[1])
 	var fs := 10
 	_text(Vector2(r.position.x + (r.size.x - minf(_width(label, fs), r.size.x - 6)) * 0.5, r.end.y - 5.5), label, fs, txt_col, r.size.x - 6)
