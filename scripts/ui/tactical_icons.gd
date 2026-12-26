@@ -75,11 +75,11 @@ const GLYPHS := {
 	# Steering wheel for tank direct drive
 	"drive": "<circle cx='24' cy='24' r='15.5' fill='none' stroke='#fff' stroke-width='4'/><circle cx='24' cy='24' r='4.2' fill='#fff'/><path stroke='#fff' stroke-width='3.6' stroke-linecap='round' d='M10 22h28M24 24v15'/>",
 
-	# --- POSTURES (authentic side-profile WWII soldier silhouettes with Stahlhelm & rifle) ---
-	"stand": "<path fill='#fff' d='M15.2 9.4c.3-3.5 3.1-5.2 6.6-5.0 3.0.2 5.0 1.9 5.5 4.2l1.4.6-.2 1.2H14.2v-1z'/><path fill='#fff' opacity='0.86' d='M18.0 10.7h7.3l-.5 3.0c-.5 1.1-1.8 1.6-3.4 1.5l-2.8-.6-.6-3.9z'/><path fill='#fff' d='M15.6 16.0c1.0-.7 2.5-.9 4.5-.8l3.6.3c1.6.2 2.7 1.2 3.0 2.7l.6 4.0-1.6 1.6-.6 4.8 4.4 12.4h2.5c.8 0 1.3.6 1.3 1.4s-.5 1.4-1.3 1.4h-5.0c-.9 0-1.5-.5-1.8-1.4L21.5 31.2l-3.7 10.6c-.3.9-.9 1.4-1.8 1.4h-3.8c-.8 0-1.4-.6-1.4-1.4s.6-1.4 1.4-1.4h1.7l3.2-11.8-.9-3.6h-1.6c-.8 0-1.4-.7-1.3-1.6l.9-5.8c.2-.8.6-1.3 1.4-1.6z'/><path fill='#fff' d='M14.4 25.0l15.4-6.9 10.8-5.0c.7-.3 1.4 0 1.7.6.2.6 0 1.3-.7 1.6l-10.3 4.8-1.1 1.4-14.4 6.5c-.8.4-1.7 0-2-.8-.3-.8 0-1.8.6-2.2z'/><path stroke='#fff' stroke-width='1.8' stroke-linecap='round' opacity='0.34' d='M9 44.2h26'/>",
-	"crouch": "<path fill='#fff' d='M14.4 14.8c.3-3.4 3.0-5.0 6.4-4.8 2.9.2 4.8 1.8 5.2 4.0l1.3.6-.2 1.2H13.4v-1z'/><path fill='#fff' opacity='0.86' d='M17.0 16.0h7.0l-.5 2.7c-.5 1.0-1.7 1.4-3.2 1.3l-2.6-.5-.7-3.5z'/><path fill='#fff' d='M13.8 20.4c1.2-.8 3.0-1.0 5.0-.8l3.8.5c1.5.2 2.6 1.2 2.8 2.6l.4 2.4 3.6 1.4c1.5.6 2.3 1.8 2.3 3.4v9.6h2.2c.8 0 1.3.6 1.3 1.4s-.5 1.4-1.3 1.4h-4.6c-1.0 0-1.7-.7-1.7-1.7v-8.8l-5.6-1.4-3.4 8.0c-.5 1.1-1.3 1.8-2.5 1.8H8.6c-.9 0-1.5-.6-1.5-1.5s.6-1.5 1.5-1.5h5.2l2.4-7.0-2.6-3.0-1.8.2c-.8 0-1.4-.7-1.3-1.6l1.0-4.4c.3-1.0 1.0-1.7 2.3-1.0z'/><path fill='#fff' d='M19.8 21.6l12.2-.5 11.4-.3c.8 0 1.3.5 1.3 1.2s-.5 1.2-1.3 1.2l-11.0.3-1.4 1.3-11.2.4c-1.0 0-1.7-.7-1.7-1.7 0-1.1.7-1.9 1.7-1.9z'/><path stroke='#fff' stroke-width='1.8' stroke-linecap='round' opacity='0.34' d='M6 43.2h30'/>",
-	"prone": "<path fill='#fff' d='M21.4 24.4c.3-3.2 2.8-4.6 5.9-4.4 2.7.2 4.5 1.6 4.9 3.6l1.2.5-.2 1.1H20.6v-.8z'/><path fill='#fff' opacity='0.86' d='M23.8 25.5h6.5l-.5 2.4c-.5.9-1.6 1.2-2.9 1.1l-2.4-.4-.7-3.1z'/><path fill='#fff' d='M6.2 31.2c.9 0 1.6.7 1.6 1.6v2.0l11.2-2.2c1.8-.4 3.4-1.6 5.4-1.8l4.4-.2c1.8 0 3.2 1.0 3.8 2.6l1.3 3.2h2.2c.8 0 1.4.6 1.4 1.4s-.6 1.4-1.4 1.4H31.8c-1.0 0-1.7-.5-2.1-1.4l-.8-1.8-18.8 3.0c-.9.1-1.8-.1-2.5-.6l-1.9.1c-1.0 0-1.7-.7-1.7-1.7v-4.0c0-.9.7-1.6 1.6-1.6h.6z'/><path fill='#fff' d='M26.8 28.4l8.8-.6 9.0-.4c.8 0 1.3.5 1.3 1.1s-.5 1.1-1.3 1.1l-8.6.4-1.4 1.2-7.8.5c-.9.1-1.6-.6-1.6-1.5 0-1.0.7-1.7 1.6-1.8z'/><path stroke='#fff' stroke-width='1.8' stroke-linecap='round' opacity='0.38' d='M4 40.4h40'/>",
-	"auto_posture": "<path fill='none' stroke='#fff' stroke-width='3.0' stroke-linecap='round' d='M10.4 18.6A14.8 14.8 0 0 1 35.8 14.4'/><path fill='#fff' d='M37.4 8.6l1.6 8.8-8.6-2.2z'/><path fill='none' stroke='#fff' stroke-width='3.0' stroke-linecap='round' d='M37.6 29.4A14.8 14.8 0 0 1 12.2 33.6'/><path fill='#fff' d='M10.6 39.4L9.0 30.6l8.6 2.2z'/><path fill='#fff' d='M16.2 25.8c.4-4.7 4.0-7.4 8.2-7.2 4.0.2 6.8 2.6 7.5 6.0l1.8.8-.2 1.8H14.8v-1.4h1.4z'/><path fill='#fff' opacity='0.65' d='M19.0 27.6h10.2l-.6 2.2c-1.0 1.0-2.6 1.5-4.5 1.5-1.9 0-3.5-.5-4.5-1.5l-.6-2.2z'/>",
+	# --- POSTURES (sleek, sharp tactical silhouettes inspired by Arma / Squad / Defilade) ---
+	"stand": "<ellipse cx='20.2' cy='8.8' rx='3.7' ry='4.0' fill='#fff'/><path fill='#fff' d='M16.2 14.8c.9-.9 2.2-1.2 4.0-1.2 2.4 0 3.8.8 4.6 2.4l1.0 2.8-2.2 1.6 1.0 7.0 4.4 14.2h2.2c.8 0 1.4.6 1.4 1.4s-.6 1.4-1.4 1.4h-4.6c-.9 0-1.6-.5-1.9-1.4l-3.7-11.6-3.4 11.6c-.3.9-1.0 1.4-1.9 1.4h-4.2c-.8 0-1.4-.6-1.4-1.4s.6-1.4 1.4-1.4h1.9l3.3-14.2-.6-9.8c0-1.2.3-2.0 1.1-2.8z'/><path fill='none' stroke='#fff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round' d='M18.4 17.8 L21.8 23.6 L29.2 21.0'/><path fill='#fff' d='M18.4 21.6 L30.5 18.0 L30.8 19.2 L42.8 15.4 L43.4 17.2 L31.2 21.2 L29.6 22.8 L19.4 25.0 Z'/>",
+	"crouch": "<ellipse cx='19.8' cy='13.2' rx='3.7' ry='3.9' fill='#fff'/><path fill='#fff' d='M14.6 19.4c1.0-1.2 2.6-1.6 5.0-1.4 2.2.2 3.6 1.0 4.2 2.4l.4 2.2-1.8 6.4 6.8 1.2c1.6.3 2.6 1.4 2.6 3.1v8.8h2.2c.8 0 1.4.6 1.4 1.4s-.6 1.4-1.4 1.4h-4.8c-1.0 0-1.8-.7-1.8-1.8v-8.4l-6.8-1.1-2.8 8.4c-.4 1.2-1.2 1.9-2.5 1.9H7.6c-.9 0-1.5-.6-1.5-1.5s.6-1.5 1.5-1.5h5.4l2.4-8.2-1.5-8.6c-.2-1.1.1-2.0.7-2.7z'/><path fill='none' stroke='#fff' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round' d='M18.5 21.2 L23.8 27.6 L30.4 22.8'/><path fill='#fff' d='M19.8 20.4 L32.2 20.2 L32.4 21.2 L44.4 21.0 L44.4 22.8 L32.4 23.0 L30.8 24.4 L19.8 23.8 Z'/>",
+	"prone": "<ellipse cx='26.8' cy='21.8' rx='3.7' ry='3.8' fill='#fff'/><path fill='#fff' d='M3.4 29.0c1.0 0 1.8.8 1.8 1.8v3.6l13.0-2.0c2.6-.5 4.8-2.2 7.2-2.4l3.0-.1c1.8 0 3.0 1.1 3.4 2.8l1.2 4.6h2.2c.9 0 1.5.7 1.5 1.5s-.6 1.5-1.5 1.5h-4.2c-1.1 0-1.8-.6-2.1-1.6l-1.2-3.4-21.0 3.2c-1.4.2-2.6-.1-3.4-.9-.7-.6-1.1-1.4-1.1-2.5v-4.3c0-1.0.8-1.8 1.8-1.8h-.6z'/><path fill='none' stroke='#fff' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round' d='M25.6 31.2 L30.6 36.8 L34.6 29.0'/><path fill='#fff' d='M25.8 26.8 L35.2 26.4 L35.4 27.4 L46.2 27.0 L46.2 28.9 L35.4 29.3 L34.0 30.6 L25.8 30.2 Z'/>",
+	"auto_posture": "<path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' d='M10.4 18.8A14.6 14.6 0 0 1 35.6 14.4'/><path fill='#fff' d='M37.2 8.4l1.6 8.8-8.6-2.0z'/><path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' d='M37.6 29.2A14.6 14.6 0 0 1 12.4 33.6'/><path fill='#fff' d='M10.8 39.6L9.2 30.8l8.6 2.0z'/><circle cx='24.0' cy='24.0' r='4.2' fill='#fff'/>",
 
 	# --- UNIT CARD SOLDIER & TANK CREW PIPS ---
 	"man_pip": "<path fill='#fff' d='M13.2 15.8c0-7.6 4.4-11.4 10.8-11.4s10.8 3.8 10.8 11.4l2.2 1.8c.4.8-.3 1.7-1.3 1.7H12.3c-1.0 0-1.7-.9-1.3-1.7l2.2-1.8z'/><path fill='#fff' opacity='0.76' d='M17.2 20.4h13.6l-1.3 3.4c-1.2 1.4-3.2 2.0-5.5 2.0s-4.3-.6-5.5-2.0l-1.3-3.4z'/><path fill='#fff' d='M10.0 44.0v-8.8c0-5.0 3.8-8.2 9.4-8.4l4.6 3.6 4.6-3.6c5.6.2 9.4 3.4 9.4 8.4v8.8H10.0z'/>",
@@ -118,15 +118,16 @@ static func tex(id: String) -> ImageTexture:
 	return t
 
 
-## Draws a crisp SVG icon centered at `center` with radius `r` (total box 2r x 2r) and soft drop shadow.
+## Draws a crisp pixel-snapped SVG icon centered at `center` with radius `r` and soft drop shadow.
 static func draw(on: CanvasItem, id: String, center: Vector2, r: float, col: Color, shadow := true) -> bool:
 	var t := tex(id)
 	if t == null:
 		return false
-	var side := r * 2.15
-	var rect := Rect2(center - Vector2(side, side) * 0.5, Vector2(side, side))
+	var side := roundf(r * 2.15)
+	var pos := (center - Vector2(side, side) * 0.5).round()
+	var rect := Rect2(pos, Vector2(side, side))
 	if shadow and col.a > 0.08:
-		var sh_rect := Rect2(rect.position + Vector2(0.0, maxf(1.0, r * 0.12)), rect.size)
+		var sh_rect := Rect2(rect.position + Vector2(0.0, roundf(maxf(1.0, r * 0.12))), rect.size)
 		on.draw_texture_rect(t, sh_rect, false, Color(0.02, 0.025, 0.03, 0.58 * col.a))
 	on.draw_texture_rect(t, rect, false, col)
 	return true
