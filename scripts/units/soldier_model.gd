@@ -1273,7 +1273,7 @@ func _gait(pose: String, p: Dictionary, dt: float) -> void:
 	# Footsteps right at each heel-strike (twice per full cycle)
 	var a0 := int(floor(prev / PI))
 	var a1 := int(floor(_phase / PI))
-	if a0 != a1 and pose in ["stand", "crouch", "drag", "throw"]:
+	if a0 != a1 and _speed_s > 0.12 and pose in ["stand", "crouch", "drag", "throw", "crawl", "prone"]:
 		_footstep(s)
 	var c := sin(_phase)
 	var c2 := sin(_phase + PI)
@@ -1357,7 +1357,7 @@ func _footstep(s: float) -> void:
 		if _rng.randf() < 0.3:
 			sound.foley(_kit_sound(), global_position, -17.0)
 		return
-	sound.footstep(global_position, s, _german, _wet > 0.4)
+	sound.footstep(global_position, s, _german, _wet > 0.4, _last_pose == "crouch")
 
 
 func _kit_sound() -> String:

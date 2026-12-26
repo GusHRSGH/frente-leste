@@ -1349,7 +1349,7 @@ func _color(x: float, z: float) -> Color:
 	return c
 
 
-func _zone_uv(x: float, z: float) -> Vector2:
+func road_coverage(x: float, z: float) -> float:
 	var road_w := 0.0
 	if zone_map == null and absf(z) < 2.2:
 		road_w = 1.0
@@ -1365,6 +1365,11 @@ func _zone_uv(x: float, z: float) -> Vector2:
 		var g := blueprint.world_to_grid(x, z)
 		if (blueprint.exclusion_mask[blueprint.idx(int(round(g.x)), int(round(g.y)))] & 1) != 0:
 			road_w = 1.0
+	return road_w
+
+
+func _zone_uv(x: float, z: float) -> Vector2:
+	var road_w := road_coverage(x, z)
 	var mud_w := 0.0
 	if zone_at(x, z) == "swamp":
 		mud_w = clampf(0.45 + swamp_depth(x, z) * 0.55, 0.0, 1.0)

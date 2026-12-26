@@ -3329,7 +3329,7 @@ func _fire_atr(origin: Vector3, aim_at: Vector3, spread_deg: float) -> void:
 		var tn: String = target.display_name
 		var dd := origin.distance_to(aim_at)
 		s.on_result = func(r): print("[atr] %s -> %s d=%.0f => %s" % [display_name, tn, dd, r.get("result", "?")])
-	battle.sound.shot({"type": "atr"}, origin, 7.0)
+	battle.sound.shot({"type": "atr"}, origin, 7.0, global_position)
 	battle.fx.muzzle_blast(origin + dir * 1.2, dir)
 	# The muzzle blast raises dust and gives the team away.
 	battle.report_heard(1 - team, self)

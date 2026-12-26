@@ -1590,7 +1590,7 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 			sound.impact("dirt", impact, -9.0)
 	elif not hit.is_empty() and hit["collider"].has_method("bullet_hit") and randf() < 0.7:
 		sound.impact("hard" if hit["collider"].has_method("is_tank") else "wood", impact, -7.0)
-	sound.shot(w, origin)
+	sound.shot(w, origin, 0.0, shooter.global_position)
 	# The flash and the tracer start strictly at the weapon's MuzzleSocket when the body is drawn.
 	var flash_at := origin + dir * 0.55
 	if shooter.model != null and shooter.model.has_method("muzzle_world") and (shooter.seen or shooter.team == player_team):

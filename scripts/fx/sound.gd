@@ -16,7 +16,7 @@ const TYPES := {"rifle": "kar98k", "mg": "mg34", "smg": "mp40", "pistol": "pisto
 const FOLEY_REACH := 48.0  # from the middle of the view
 const FOLEY_CAM := 170.0  # higher than this nobody's boots are heard
 ## Least time between two sounds of one kind, so a platoon marching is a texture, not a hundred voices.
-const GAP := {"step": 0.045, "cloth": 0.07, "kit": 0.09, "strap": 0.12, "crawl": 0.10}
+const GAP := {"step": 0.065, "cloth": 0.12, "kit": 0.15, "strap": 0.18, "crawl": 0.18}
 
 var focus: Node3D
 var manager: AudioManager
@@ -34,8 +34,10 @@ var _wrecks: Array = []
 var _rumble: Array = []
 var _echo: Array = []
 var _foley: Array = []
+var _treads: Array = []
 var _turn := {}
-var _late: Array = []  # [seconds left, player pool, stream, place, db, pitch, distance]: sound on its way
+var _late: Array = []  # [seconds left, player pool, stream, place, db, pitch, distance, bus]
+var _rng := RandomNumberGenerator.new()
 var _gaps := {}
 var _crack_cooldown := 0.0
 
@@ -54,6 +56,7 @@ func _ready() -> void:
 	_far = _pool(18, 55.0, 1500.0, 4500.0)
 	_echo = _pool(6, 40.0, 700.0, 4000.0)
 	_foley = _pool(26, 10.0, 260.0, 8000.0)
+	_treads = _pool(10, 38.0, 210.0, 6200.0)
 
 
 func _pool(n: int, unit: float, reach: float, cutoff: float) -> Array:
@@ -91,7 +94,7 @@ func _process(delta: float) -> void:
 		if _late[i][0] <= 0.0:
 			var l: Array = _late[i]
 			_late.remove_at(i)
-			_start(l[1], l[2], l[3], l[4], l[5], l[6])
+			_start(l[1], l[2], l[3], l[4], l[5], l[6], l[7])
 
 
 ## How far off a sound is to the ear: across the ground, and higher up everything is further.
@@ -101,7 +104,7 @@ func _dist(pos: Vector3) -> float:
 	return Vector2(pos.x - focus.global_position.x, pos.z - focus.global_position.z).length() + maxf(0.0, focus.distance - 90.0) * 0.5
 
 
-func _start(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float, distance := -1.0) -> void:
+func _start(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float, distance := -1.0, bus := "SFX") -> void:
 	var id: int = pool[0].get_instance_id()
 	var i: int = _turn.get(id, 0)
 	# Take a silent player if there is one; otherwise the oldest gives way.
@@ -112,6 +115,7 @@ func _start(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float,
 	_turn[id] = (i + 1) % pool.size()
 	var p: AudioStreamPlayer3D = pool[i]
 	p.stream = st
+	p.bus = bus
 	p.global_position = pos
 	p.volume_db = db
 	p.pitch_scale = pitch
@@ -134,15 +138,15 @@ func _field_key(key: String) -> String:
 	return key
 
 
-func _propagate(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float, d: float, extra := 0.0) -> void:
+func _propagate(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float, d: float, extra := 0.0, bus := "SFX") -> void:
 	var delay := (minf(1.3, d / 343.0) if d > 130.0 else 0.0) + extra
 	if delay <= 0.0:
-		_start(pool, st, pos, db, pitch, d)
+		_start(pool, st, pos, db, pitch, d, bus)
 	elif _late.size() < 96 or pool == _wrecks:
-		_late.append([delay, pool, st, pos, db, pitch, d])
+		_late.append([delay, pool, st, pos, db, pitch, d, bus])
 
 
-func _bang(key: String, pos: Vector3, db: float, d: float, spread := 0.05) -> void:
+func _bang(key: String, pos: Vector3, db: float, d: float, spread := 0.05, bus := "SFX") -> void:
 	var st := bank.pick_stream("field/" + _field_key(key))
 	if st == null:
 		st = bank.pick_stream("guns/" + key)
@@ -156,7 +160,7 @@ func _bang(key: String, pos: Vector3, db: float, d: float, spread := 0.05) -> vo
 		pool = _heavy
 	var pitch := randf_range(1.0 - spread, 1.0 + spread)
 	db += randf_range(-1.3, 0.5)
-	_propagate(pool, st, pos, db, pitch, d)
+	_propagate(pool, st, pos, db, pitch, d, 0.0, bus)
 
 
 # A distant recording under the direct report gives large weapons a low, rolling tail.
@@ -169,15 +173,33 @@ func _tail(key: String, pos: Vector3, d: float) -> void:
 		_propagate(_rumble, st, pos, -8.0 - d * 0.025, randf_range(0.91, 0.99), d, 0.105)
 
 
-func _answer(pos: Vector3, d: float, db: float) -> void:
-	if d > MID or _gaps.get("echo", 0.0) > 0.0 or ambience.battle == null:
+func _answer(pos: Vector3, d: float, db: float, where := "") -> void:
+	if d > MID or ambience.battle == null:
 		return
-	_gaps["echo"] = 0.16
-	var where: String = {"tree": "wood", "town": "town"}.get(ambience.place_at(pos.x, pos.z), "open")
+	if where.is_empty():
+		where = _surroundings(pos)
+	var key := "echo_" + where
+	if _gaps.get(key, 0.0) > 0.0:
+		return
+	_gaps[key] = 0.38 if where == "open" else 0.23
 	var st := bank.pick_stream("guns/echo_" + where)
 	if st != null:
 		heard["echo_" + where] = int(heard.get("echo_" + where, 0)) + 1
-		_propagate(_echo, st, pos, db - 3.0, randf_range(0.94, 1.06), d, 0.085)
+		var delay := _rng.randf_range(0.17, 0.26) if where == "open" else 0.065
+		_propagate(_echo, st, pos, db - 3.0, _rng.randf_range(0.94, 1.06), d, delay)
+
+
+func _room_at(pos: Vector3) -> Building:
+	if battle == null:
+		return null
+	# Structures includes the procedural barns as well as the walkable village houses.
+	if battle.structures != null:
+		return battle.structures.building_at(pos)
+	return battle.grid.room_at(pos) if battle.grid != null else null
+
+
+func _surroundings(pos: Vector3) -> String:
+	return {"tree": "wood", "town": "town"}.get(ambience.place_at(pos.x, pos.z), "open")
 
 
 func _stir(d: float, how_much: float) -> void:
@@ -186,13 +208,24 @@ func _stir(d: float, how_much: float) -> void:
 
 
 ## A small arm fired. `w` is its entry in weapons.json.
-func shot(w: Dictionary, pos: Vector3, db := 0.0) -> void:
+func shot(w: Dictionary, pos: Vector3, db := 0.0, shooter_at := Vector3.INF) -> void:
 	var g: String = SETS.get(str(w.get("name", "")), TYPES.get(str(w.get("type", "rifle")), "kar98k"))
 	var d := _dist(pos)
 	var loud := db - (3.5 if g in ["mg34", "dp28", "mp40", "ppsh41"] else 0.0)
-	_bang("%s_%s" % [g, "near" if d < NEAR else ("mid" if d < MID else "far")], pos, loud - (0.0 if d < NEAR else 1.8), d, 0.028)
-	if g != "mortar":
-		_answer(pos, d, loud - 11.0)
+	var bus := "SFX"
+	if g != "mortar" and d < MID:
+		# The muzzle can be outside the window while the shooter is indoors.
+		var at := pos if shooter_at == Vector3.INF else shooter_at
+		var room := _room_at(at)
+		if room != null and not room.roof_gone and not room.burnt:
+			bus = "Interior"
+			loud -= 1.5
+		else:
+			var where := "town" if room != null else _surroundings(at)
+			if where == "open":
+				bus = "OpenField"
+			_answer(pos, d, loud - 12.0, where)
+	_bang("%s_%s" % [g, "near" if d < NEAR else ("mid" if d < MID else "far")], pos, loud - (0.0 if d < NEAR else 1.8), d, 0.028, bus)
 	_stir(d, 0.12)
 
 
@@ -305,22 +338,25 @@ func foley(kind: String, pos: Vector3, volume_db := 0.0) -> void:
 	var unit := clampf(focus.distance * 0.42, 8.0, 60.0)
 	for p in _foley:
 		p.unit_size = unit
-	_start(_foley, st, pos, volume_db + 3.0 - maxf(0.0, focus.distance - 30.0) * 0.06 - minf(6.0, combat * 1.5), randf_range(0.9, 1.1))
+	_start(_foley, st, pos, volume_db + 3.0 - maxf(0.0, focus.distance - 30.0) * 0.06 - minf(6.0, combat * 1.5), _rng.randf_range(0.93, 1.07))
 
 
 ## One boot: the ground, the wool, and what hangs on the belt.
-func footstep(pos: Vector3, speed: float, german: bool, muddy: bool) -> void:
-	if not near_ear(pos):
+func footstep(pos: Vector3, speed: float, german: bool, muddy: bool, crouched := false) -> void:
+	if not near_ear(pos) or _gaps.get("step", 0.0) > 0.0:
 		return
-	var db := -13.0 + clampf(speed, 0.5, 5.0) * 1.6
-	foley("step_" + ground_at(pos, muddy), pos, db)
+	var surface := ground_at(pos, muddy)
+	var db := -8.0 + clampf(speed, 0.5, 5.0) * 1.2 + _rng.randf_range(-1.2, 0.6)
+	if crouched:
+		db -= 5.0
+	foley("step_" + surface, pos, db + (2.0 if surface == "stone" else 0.0))
 	var body := pos + Vector3(0.0, 0.9, 0.0)
-	if randf() < 0.45 + 0.12 * speed:
-		foley("cloth", body, db)
-	if randf() < 0.16 + 0.13 * speed:
-		foley("kit_de" if german else "kit_su", body, db - 5.0)
-	if randf() < 0.14:
-		foley("strap", body, db - 6.0)
+	if _rng.randf() < 0.28 + 0.10 * speed:
+		foley("cloth", body, db - 10.0)
+	if _rng.randf() < 0.12 + 0.10 * speed:
+		foley("kit_de" if german else "kit_su", body, db - 8.0)
+	if _rng.randf() < 0.1:
+		foley("strap", body, db - 10.0)
 
 
 func ground_at(pos: Vector3, muddy := false) -> String:
@@ -331,20 +367,42 @@ func ground_at(pos: Vector3, muddy := false) -> String:
 		return "wood"
 	if battle.river != null and battle.river.water_state_at(pos.x, pos.z) in ["ford", "deep"]:
 		return "water"
-	if battle.grid != null and battle.grid.room_at(pos) != null:
-		return "wood"
-	if muddy:
+	var room := _room_at(pos)
+	if room != null:
+		return "stone" if room.roof_gone or room.burnt else "wood"
+	var zone: int = t.zone_map.zone_at(pos.x, pos.z) if t.zone_map != null else ZoneMap.Zone.OPEN
+	var road: int = t.road_net.contact_level(Vector2(pos.x, pos.z)) if t.road_net != null else 0
+	# Village streets and rubble use the hard sole. Rural highways are packed earth.
+	if road == RoadNetwork.Level.STREET or zone == ZoneMap.Zone.MILITARY:
+		return "stone"
+	if t.road_net == null and t.road_coverage(pos.x, pos.z) > 0.55:
+		return "stone"
+	if muddy or zone == ZoneMap.Zone.SWAMP or t.zone_at(pos.x, pos.z) == "swamp":
 		return "mud"
-	if t.zone_map != null:
-		match t.zone_map.zone_at(pos.x, pos.z):
-			ZoneMap.Zone.ROAD, ZoneMap.Zone.TRENCH, ZoneMap.Zone.MILITARY, ZoneMap.Zone.VILLAGE_CORE: return "dirt"
-			ZoneMap.Zone.SWAMP: return "mud"
-	elif t.zone_at(pos.x, pos.z) == "":
+	if road != 0 or zone in [ZoneMap.Zone.TRENCH, ZoneMap.Zone.FARMSTEAD, ZoneMap.Zone.VILLAGE_CORE]:
+		return "dirt"
+	if t.plan_map != null and t.plan_map.worn_at(pos.x, pos.z) > 0.55:
 		return "dirt"
 	return "grass"
 
 
 # ---------------------------------------------------------------- tanks
+
+## Several links landing together. Share a short budget across nearby vehicles.
+func tread(pos: Vector3, speed: float, turning: float) -> void:
+	if _dist(pos) > 110.0 or _gaps.get("tread", 0.0) > 0.0:
+		return
+	_gaps["tread"] = 0.085
+	var surface := ground_at(pos)
+	var hard := surface in ["stone", "wood"]
+	var db := -13.5 + minf(3.5, speed * 0.5) + turning * 2.0
+	var chain := bank.pick_stream("foley/tread")
+	if chain != null:
+		var pitch := _rng.randf_range(0.88, 1.06) + turning * 0.17
+		_start(_treads, chain, pos, db + (2.0 if hard else -4.0), pitch)
+	var contact := bank.pick_stream("foley/step_" + surface)
+	if contact != null:
+		_start(_treads, contact, pos, db - 4.0, _rng.randf_range(0.53, 0.68))
 
 ## Endless sounds of a tank: "diesel", "petrol", "light" or "tracks".
 func engine_stream(kind: String) -> AudioStream:

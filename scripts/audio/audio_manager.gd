@@ -32,6 +32,10 @@ static func _ensure_audio_buses() -> void:
 			AudioServer.set_bus_name(idx, bus_name)
 			AudioServer.set_bus_send(idx, "Master")
 	# Keep headroom for other buses during concentrated volleys.
+	# Route the report itself through the room, including each round in a burst.
+	# Returning both buses to SFX keeps the volume, limiter and voice ducking intact.
+	_report_bus("Interior", 13.0, 0.28, 0.38, 0.63)
+	_report_bus("OpenField", 156.0, 0.73, 0.64, 0.28)
 	var sfx := AudioServer.get_bus_index("SFX")
 	for i in AudioServer.get_bus_effect_count(sfx):
 		if AudioServer.get_bus_effect(sfx, i) is AudioEffectLimiter:
@@ -49,6 +53,23 @@ static func _ensure_audio_buses() -> void:
 		duck.attack_us = 15000.0
 		duck.release_ms = 280.0
 		AudioServer.add_bus_effect(AudioServer.get_bus_index(pair[0]), duck)
+
+
+static func _report_bus(bus_name: String, delay_ms: float, size: float, damping: float, wet: float) -> void:
+	if AudioServer.get_bus_index(bus_name) >= 0:
+		return
+	var idx := AudioServer.bus_count
+	AudioServer.add_bus(idx)
+	AudioServer.set_bus_name(idx, bus_name)
+	AudioServer.set_bus_send(idx, "SFX")
+	var room := AudioEffectReverb.new()
+	room.predelay_msec = delay_ms
+	room.predelay_feedback = 0.08
+	room.room_size = size
+	room.damping = damping
+	room.dry = 1.0
+	room.wet = wet
+	AudioServer.add_bus_effect(idx, room)
 
 
 func play_ui(event_name: String, db := -6.0) -> bool:

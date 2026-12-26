@@ -27,6 +27,10 @@ Some recordings stand in for other weapons. MP 38 covers MP 40, P 38 covers pist
 
 ## Additional combat edits
 
+The petrol and track loops were recut from the field recordings to avoid background speech. Six short link impacts in `foley/tread_*.ogg` are filtered edits of those same track recordings and retain the Yle and USC credits above. Tank movement layers them with slower ground contacts. The grass and hard-surface boot variations combine the existing sole, earth, wood and grass sounds. Village streets, rubble and legacy paved road masks stand in for hard surfaces. The main and secondary rural roads use earth.
+
+Indoor and open-field reflections are mixed from the actual shot on separate Godot reverb buses feeding SFX. Exterior echoes are rate-limited by environment. The distant rifle recordings already include their own tails.
+
 The same source manifest linked above supplies the additional rifle reports, Maxim and machine-gun takes, and the following layers. Kar98k, Mosin and SVT variants use alternate field and archive rifle transients. The two machine-gun banks use additional separate shots. Armour stops, penetrations and ricochets use different mixes of the USC breech, steel track, gun and explosion cuts with the Yle shell impacts and ricochets. Wrecks and ammunition detonations use separate edits of the USC explosions, Yle shell and artillery recordings and sidohzen's debris recording. These composites are sound design, not recordings of individual vehicle types. The sources containing CC BY material retain their attribution under CC BY 4.0.
 
 ## Soldier voices

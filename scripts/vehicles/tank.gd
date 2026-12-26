@@ -121,6 +121,8 @@ var ring_mat: StandardMaterial3D
 var engine_sound: AudioStreamPlayer3D
 var track_sound: AudioStreamPlayer3D
 var _rev_speed := 0.0
+var _link_travel := 0.0
+var _audio_gear := 0
 var _audio_heading := 0.0
 var fire_fx: Node3D
 var smoke_fx: Node3D
@@ -2172,14 +2174,18 @@ func _build() -> void:
 	status_label.outline_size = 8
 	status_label.position = Vector3(0.0, hh + 1.9, 0.0)
 	add_child(status_label)
+	_setup_drive_audio()
+
+
+func _setup_drive_audio() -> void:
 	_audio_heading = heading
 	engine_sound = AudioStreamPlayer3D.new()
 	engine_sound.bus = "SFX"
 	engine_sound.stream = battle.sound.engine_stream(_engine_kind())
 	engine_sound.unit_size = 32.0
-	engine_sound.max_db = -3.0
+	engine_sound.max_db = -6.0
 	engine_sound.max_distance = 420.0
-	engine_sound.volume_db = -8.0
+	engine_sound.volume_db = -13.0
 	add_child(engine_sound)
 	if engine_sound.stream != null:
 		engine_sound.play(randf() * engine_sound.stream.get_length())
@@ -2187,12 +2193,58 @@ func _build() -> void:
 	track_sound.bus = "SFX"
 	track_sound.stream = battle.sound.engine_stream("tracks")
 	track_sound.unit_size = 36.0
-	track_sound.max_db = -4.0
+	track_sound.max_db = -7.0
 	track_sound.max_distance = 420.0
 	track_sound.volume_db = -60.0
 	add_child(track_sound)
 	if track_sound.stream != null:
 		track_sound.play(randf() * track_sound.stream.get_length())
+
+
+## The engine revs under load and drops on an upshift. Track speed follows
+## actual travel, including a pivot where the hull stays in the same place.
+func _update_drive_audio(delta: float) -> void:
+	if engine_sound == null:
+		return
+	var yaw_rate := absf(angle_difference(_audio_heading, heading)) / maxf(delta, 0.001)
+	_audio_heading = heading
+	if state != "active" or module_state("engine") >= 2 or (not seen and team != battle.player_team):
+		engine_sound.stop()
+		track_sound.stop()
+		_link_travel = 0.0
+		_rev_speed = 0.0
+		_audio_gear = 0
+		return
+	if not engine_sound.playing and engine_sound.stream != null:
+		engine_sound.play()
+	var pivot := minf(2.5, yaw_rate * float(def.get("width", 2.2)) * 0.5)
+	var turning := clampf(pivot / 1.3, 0.0, 1.0)
+	var v := absf(speed) / SCALE + pivot
+	var pull := clampf((v - _rev_speed) * 0.6, 0.0, 1.0)
+	_rev_speed = lerpf(_rev_speed, v, 1.0 - exp(-delta * 1.6))
+	# Hysteresis keeps the motor from hunting between two gears on slopes.
+	var step := maxf(1.8, float(def.get("speed_road", 10.0)) * 0.25)
+	if _audio_gear < 3 and v > step * (_audio_gear + 1):
+		_audio_gear += 1
+	elif _audio_gear > 0 and v < step * (_audio_gear - 0.18):
+		_audio_gear -= 1
+	var revs := 0.86 + minf(0.42, v / step * 0.23 - _audio_gear * 0.14) + pull * 0.16
+	var response := 1.0 - exp(-delta * 8.0)
+	engine_sound.pitch_scale = lerpf(engine_sound.pitch_scale, revs, 1.0 - exp(-delta * 4.2))
+	engine_sound.volume_db = lerpf(engine_sound.volume_db, -13.0 + minf(8.0, v * 1.8 + pull * 4.0 + turning * 2.5), response)
+	if v > 0.15:
+		if not track_sound.playing and track_sound.stream != null:
+			track_sound.play()
+		_link_travel += v * delta
+		if _link_travel >= 0.92:
+			_link_travel = fmod(_link_travel, 0.92)
+			battle.sound.tread(global_position, v, turning)
+	var roll := clampf(v / 2.4, 0.0, 1.0) if v > 0.15 else 0.0
+	track_sound.pitch_scale = lerpf(track_sound.pitch_scale, clampf(0.70 + v * 0.064 + turning * 0.12, 0.70, 1.42), response)
+	var gain := lerpf(db_to_linear(track_sound.volume_db), roll * (0.44 + turning * 0.13), response)
+	track_sound.volume_db = linear_to_db(maxf(gain, 0.001))
+	if roll == 0.0 and track_sound.volume_db < -48.0:
+		track_sound.stop()
 
 
 ## The T-34 and KV ran on diesel; the small tanks had small engines.
@@ -2234,23 +2286,7 @@ func _update_visuals(_delta: float) -> void:
 	if state == "active":
 		model.set_hatch_open(not buttoned, cdr_alive)
 	ring.visible = selected and state == "active" and not manual
-	if engine_sound != null:
-		if state == "active" and module_state("engine") < 2:
-			# Pivoting drives the tracks even at zero forward speed.
-			var yaw_rate := absf(angle_difference(_audio_heading, heading)) / maxf(_delta, 0.001)
-			_audio_heading = heading
-			var v := absf(speed) / SCALE + minf(2.5, yaw_rate * float(def.get("width", 2.2)) * 0.5)
-			# Under load when picking up speed: the engine climbs before the tank does.
-			var pull := clampf((v - _rev_speed) * 2.0, 0.0, 0.25)
-			_rev_speed = lerpf(_rev_speed, v, 1.0 - exp(-_delta * 1.2))
-			engine_sound.pitch_scale = lerpf(engine_sound.pitch_scale, minf(1.38, 0.91 + v * 0.041 + pull * 0.72), 1.0 - exp(-_delta * 4.0))
-			var response := 1.0 - exp(-_delta * 8.0)
-			engine_sound.volume_db = lerpf(engine_sound.volume_db, -11.0 + minf(8.0, v * 1.3 + pull * 10.0), response)
-			track_sound.pitch_scale = lerpf(track_sound.pitch_scale, clampf(0.74 + v * 0.066, 0.74, 1.43), response)
-			track_sound.volume_db = lerpf(track_sound.volume_db, linear_to_db(clampf(v / 3.2, 0.001, 1.0)) - 5.0, response)
-		elif engine_sound.playing:
-			engine_sound.stop()
-			track_sound.stop()
+	_update_drive_audio(_delta)
 	# Tactical world-space badge rendered by DioramaHud
 	status_label.visible = false
 	var col := Color(0.6, 0.9, 1.0) if team == battle.player_team else Color(1.0, 0.55, 0.45)

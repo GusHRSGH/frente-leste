@@ -184,6 +184,19 @@ func road_weight(x: float, z: float) -> float:
 	return best
 
 
+## The exact carriageway under a boot or track. ZoneMap includes the shoulders too.
+func contact_level(p: Vector2) -> int:
+	var cell := Vector2i(floori(p.x / BUCKET), floori(p.y / BUCKET))
+	var level := 0
+	for idx in _grid.get(cell, []):
+		var seg: Dictionary = segments[idx]
+		if _dist_to_seg(p, seg["a"], seg["b"]) <= float(seg["w"]) * 0.5:
+			level = int(seg["level"])
+			if level == Level.STREET:
+				break
+	return level
+
+
 ## Returns minimum distance from point `p` to any road of level <= max_level.
 func distance_to_road(p: Vector2, max_level: int = Level.PATH) -> float:
 	var k := Vector2i(int(floorf(p.x / BUCKET)), int(floorf(p.y / BUCKET)))
