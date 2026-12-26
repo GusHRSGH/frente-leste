@@ -9,6 +9,7 @@ var hatch: Node3D
 var muzzle_socket: Node3D
 var coax_socket: Node3D
 var sight_socket: Node3D
+var hull_mg_socket: Node3D
 const SoldierModel = preload("res://scripts/units/soldier_model.gd")
 var commander_fig: Node3D
 var commander: SoldierModel
@@ -182,6 +183,29 @@ func _attach_gun_sockets(def: Dictionary) -> void:
 			tip = Vector3(sx / float(cnt), sy / float(cnt), min_z)
 		else:
 			tip = Vector3(0.0, 0.0, min_z)
+	# Measure mantlet front face (wider geometry than the barrel tube) so coax MG sits cleanly outside it
+	var mantlet_z := -0.30
+	if found:
+		var m_front := INF
+		var mstack: Array = [gun]
+		while not mstack.is_empty():
+			var mn: Node = mstack.pop_back()
+			if mn is MeshInstance3D and (mn as MeshInstance3D).mesh != null:
+				var mmi := mn as MeshInstance3D
+				var mxf := Transform3D.IDENTITY
+				var mcur: Node = mmi
+				while mcur != null and mcur != gun:
+					if mcur is Node3D:
+						mxf = (mcur as Node3D).transform * mxf
+					mcur = mcur.get_parent()
+				for v in mmi.mesh.get_faces():
+					var p: Vector3 = mxf * v
+					if Vector2(p.x - tip.x, p.y - tip.y).length() > 0.12 and p.z < m_front:
+						m_front = p.z
+			for ch in mn.get_children():
+				mstack.append(ch)
+		if m_front < INF:
+			mantlet_z = m_front
 	if muzzle_socket == null or not is_instance_valid(muzzle_socket):
 		muzzle_socket = Node3D.new()
 		muzzle_socket.name = "MuzzleSocket"
@@ -191,12 +215,68 @@ func _attach_gun_sockets(def: Dictionary) -> void:
 		coax_socket = Node3D.new()
 		coax_socket.name = "CoaxSocket"
 		gun.add_child(coax_socket)
-	coax_socket.position = Vector3(tip.x + 0.16, tip.y, maxf(tip.z * 0.35, -0.55))
+	var coax_z := clampf(mantlet_z - 0.14, minf(tip.z * 0.78, -0.42), -0.38)
+	coax_socket.position = Vector3(tip.x + 0.18, tip.y, coax_z)
 	if sight_socket == null or not is_instance_valid(sight_socket):
 		sight_socket = Node3D.new()
 		sight_socket.name = "SightSocket"
 		gun.add_child(sight_socket)
-	sight_socket.position = Vector3(tip.x - 0.28, tip.y + 0.06, -0.25)
+	sight_socket.position = Vector3(tip.x - 0.28, tip.y + 0.06, clampf(mantlet_z - 0.04, -0.55, -0.20))
+	_attach_hull_mg_socket(def)
+
+
+## Attaches the hull MG ball-mount socket on the exact front glacis plate at the radio
+## operator's side (left -X on Pz 38(t), right +X on T-34 / Pz III / Pz IV / KV-1).
+## Parented to `body` so it follows VEHICLE_SCALE and hull suspension pitch automatically.
+func _attach_hull_mg_socket(def: Dictionary) -> void:
+	if str(def.get("hull_mg", "")) == "":
+		return
+	var host: Node3D = body if body != null else self
+	var hh: float = float(def.get("hull_height", 1.5))
+	var L: float = float(def.get("length", 4.6))
+	var radio_x := -0.48
+	for c in def.get("crew", []):
+		if str(c.get("station", "")) == "radio":
+			var p: Array = c["pos"]
+			radio_x = float(p[0])
+			break
+	# Scan upper front hull / superstructure plate near x = radio_x (skipping turret, tracks, wheels and lower nose lip)
+	var y_lo := hh * 0.78
+	var y_hi := hh * 0.94
+	var best_z := INF
+	var best_y := hh - 0.24
+	var stack: Array = [host]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n == turret:
+			continue
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+			var mi := n as MeshInstance3D
+			var low := mi.name.to_lower()
+			if low.contains("track") or low.contains("wheel") or low.contains("link") or low.contains("sprocket") or low.contains("idler") or low.contains("roller"):
+				continue
+			var rel_xf := Transform3D.IDENTITY
+			var cur: Node = mi
+			while cur != null and cur != host:
+				if cur is Node3D:
+					rel_xf = (cur as Node3D).transform * rel_xf
+				cur = cur.get_parent()
+			for v in mi.mesh.get_faces():
+				var p: Vector3 = rel_xf * v
+				if absf(p.x - radio_x) <= 0.22 and p.y >= y_lo and p.y <= y_hi:
+					if p.z < best_z:
+						best_z = p.z
+						best_y = p.y
+		for ch in n.get_children():
+			stack.append(ch)
+	var mount_pos := Vector3(radio_x, hh - 0.28, -L * 0.42)
+	if best_z < INF:
+		mount_pos = Vector3(radio_x, clampf(best_y, y_lo, hh - 0.12), best_z - 0.08)
+	if hull_mg_socket == null or not is_instance_valid(hull_mg_socket):
+		hull_mg_socket = Node3D.new()
+		hull_mg_socket.name = "HullMGSocket"
+		host.add_child(hull_mg_socket)
+	hull_mg_socket.position = mount_pos
 
 
 ## Exact world position of the 3D barrel muzzle opening (follows scale, hull pitch, turret yaw & gun pitch).
@@ -222,6 +302,25 @@ func coax_world_position() -> Vector3:
 	if coax_socket != null and coax_socket.is_inside_tree():
 		return coax_socket.global_position
 	return muzzle_world_position()
+
+
+## Exact world forward direction of the coaxial MG (parallel to the main gun barrel).
+func coax_world_direction() -> Vector3:
+	return muzzle_world_direction()
+
+
+## Exact world position of the bow/hull MG ball-mount on the front glacis plate.
+func hull_mg_world_position() -> Vector3:
+	if hull_mg_socket != null and hull_mg_socket.is_inside_tree():
+		return hull_mg_socket.global_position
+	return global_position + (-global_transform.basis.z).normalized() * 1.6 + Vector3(0.0, 1.0, 0.0)
+
+
+## Exact world forward direction of the bow/hull MG (follows hull yaw & suspension pitch).
+func hull_mg_world_direction() -> Vector3:
+	if body != null and body.is_inside_tree():
+		return (-body.global_transform.basis.z).normalized()
+	return (-global_transform.basis.z).normalized()
 
 
 ## Exact world position of the gunner's sight on the turret face.

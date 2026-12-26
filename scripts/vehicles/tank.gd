@@ -987,14 +987,15 @@ func _manual_think() -> void:
 	mg_target = null
 	if coax_def.is_empty():
 		return
-	var best_dot := 0.99
-	var fwd := turret_forward()
+	var best_dot := 0.992
+	var coax_pos: Vector3 = model.coax_world_position() if (model != null and model.has_method("coax_world_position") and model.is_inside_tree()) else muzzle_position()
+	var fwd := gun_direction()
 	for e in battle.visible_enemies(team):
-		var to: Vector3 = e.aim_point() - muzzle_position()
+		var to: Vector3 = e.aim_point() - coax_pos
 		if to.length() > float(coax_def["range"]):
 			continue
 		var dot := fwd.dot(to.normalized())
-		if dot > best_dot:
+		if dot > best_dot and battle.has_los(coax_pos, e.aim_point(), [get_rid()]):
 			best_dot = dot
 			mg_target = e
 
@@ -1431,20 +1432,29 @@ func _fire_main(aim_at: Vector3) -> void:
 		want_round = "AP"
 
 
-## Coax MG (follows the turret) and hull MG (follows the hull) against infantry.
+## Coax MG (follows the turret & gun elevation) and hull MG (fixed front glacis ball-mount,
+## ±18° horizontal / ±15° vertical arc) against infantry.
 func _machine_guns(delta: float) -> void:
 	coax_cool -= delta
 	hull_cool -= delta
+	if model != null and not model.turret_off:
+		model.set_aim(turret_yaw, gun_pitch)
 	if not coax_def.is_empty() and mg_target != null and is_instance_valid(mg_target) and mg_target.is_active() \
-			and gun_manned() and battle.is_visible_to(team, mg_target) and coax_ammo > 0:
-		var coax_pos: Vector3 = model.coax_world_position() if (model != null and model.has_method("coax_world_position")) else muzzle_position()
+			and gun_manned() and not (model != null and model.turret_off) \
+			and battle.is_visible_to(team, mg_target) and coax_ammo > 0 and coax_cool <= 0.0:
+		var coax_pos: Vector3 = model.coax_world_position() if (model != null and model.has_method("coax_world_position") and model.is_inside_tree()) else muzzle_position()
 		var to: Vector3 = mg_target.aim_point() - coax_pos
 		var d := to.length()
 		var tf_h := turret_forward()
 		tf_h.y = 0.0
 		var to_h := Vector3(to.x, 0.0, to.z)
-		if d < float(coax_def["range"]) and tf_h.length_squared() > 0.01 and to_h.length_squared() > 0.01 \
-				and tf_h.normalized().dot(to_h.normalized()) > 0.996 and coax_cool <= 0.0:
+		var gdir := gun_direction()
+		# Coaxial MG is rigidly mounted alongside the main cannon: require tight horizontal & barrel alignment + clear LOS
+		if d > 0.5 and d < float(coax_def["range"]) \
+				and tf_h.length_squared() > 0.01 and to_h.length_squared() > 0.01 \
+				and tf_h.normalized().dot(to_h.normalized()) > 0.996 \
+				and gdir.dot(to / d) > 0.985 \
+				and battle.has_los(coax_pos, mg_target.aim_point(), [get_rid()]):
 			_fire_mg(coax_def, coax_pos, mg_target)
 			coax_ammo -= 1
 			coax_burst -= 1
@@ -1455,21 +1465,25 @@ func _machine_guns(delta: float) -> void:
 				coax_cool = float(coax_def["interval"])
 	if hull_def.is_empty() or not manned("radio") or hull_ammo <= 0 or hull_cool > 0.0:
 		return
-	if hull_target == null or not is_instance_valid(hull_target) or not hull_target.is_active() or not battle.is_visible_to(team, hull_target):
-		hull_target = null
+	var hull_pos := _hull_mg_pos()
+	# Validate existing hull_target on EVERY shot (arc, elevation, range & LOS) so the bow MG
+	# never fires sideways or backwards through the hull when the tank turns or targets flank.
+	if hull_target != null:
+		if not is_instance_valid(hull_target) or not hull_target.is_active() \
+				or not battle.is_visible_to(team, hull_target) \
+				or not _in_hull_mg_arc(hull_pos, hull_target.aim_point()):
+			hull_target = null
+	if hull_target == null:
 		var best_d := float(hull_def["range"])
 		for e in battle.visible_enemies(team):
-			var to2: Vector3 = e.global_position - global_position
-			var d2 := to2.length()
-			to2.y = 0.0
-			if d2 < best_d and hull_forward().dot(to2.normalized()) > 0.85 \
-					and battle.has_los(_hull_mg_pos(), e.aim_point(), [get_rid()]):
+			var d2: float = hull_pos.distance_to(e.aim_point())
+			if d2 < best_d and _in_hull_mg_arc(hull_pos, e.aim_point()):
 				best_d = d2
 				hull_target = e
 		if hull_target == null:
-			hull_cool = 0.8
+			hull_cool = 0.5
 			return
-	_fire_mg(hull_def, _hull_mg_pos(), hull_target)
+	_fire_mg(hull_def, hull_pos, hull_target)
 	hull_ammo -= 1
 	hull_burst -= 1
 	if hull_burst <= 0:
@@ -1479,10 +1493,35 @@ func _machine_guns(delta: float) -> void:
 		hull_cool = float(hull_def["interval"])
 
 
+func _in_hull_mg_arc(hull_pos: Vector3, aim_pt: Vector3) -> bool:
+	var to := aim_pt - hull_pos
+	var d := to.length()
+	if d < 1.5 or d > float(hull_def["range"]):
+		return false
+	var hf: Vector3 = model.hull_mg_world_direction() if (model != null and model.has_method("hull_mg_world_direction") and model.is_inside_tree()) else hull_forward()
+	var hf_h := Vector3(hf.x, 0.0, hf.z)
+	var to_h := Vector3(to.x, 0.0, to.z)
+	if hf_h.length_squared() < 0.01 or to_h.length_squared() < 0.01:
+		return false
+	# Realistic WWII ball-mount cone: ±18° horizontal (cos 18° ≈ 0.951) and ±15° vertical
+	if hf_h.normalized().dot(to_h.normalized()) < 0.95:
+		return false
+	if absf(to.y) / maxf(to_h.length(), 0.01) > 0.27:
+		return false
+	return battle.has_los(hull_pos, aim_pt, [get_rid()])
+
+
 func _hull_mg_pos() -> Vector3:
+	if model != null and model.has_method("hull_mg_world_position") and model.is_inside_tree():
+		return model.hull_mg_world_position()
 	var L: float = def["length"]
 	var hh: float = def["hull_height"]
-	return global_transform * (Vector3(-0.48, hh - 0.28, -L * 0.17 - 0.7) * SCALE)
+	var rx := -0.48
+	for c in def.get("crew", []):
+		if str(c.get("station", "")) == "radio":
+			rx = float(c["pos"][0])
+			break
+	return global_transform * (Vector3(rx, hh - 0.28, -L * 0.42) * SCALE)
 
 
 func _fire_mg(w: Dictionary, origin: Vector3, e) -> void:
