@@ -568,7 +568,10 @@ func _order_button(r: Rect2, o: Array, men: Array, veh: Array) -> void:
 	# Monochrome cream icon at rest; subtle tactical accent on hover/active; dark ink when armed
 	var icon_col := Color(0.06, 0.065, 0.075) if armed else (Color(0.38, 0.40, 0.43, 0.7) if off else (accent.lightened(0.16) if (hov or on) else C_INK))
 	var txt_col := Color(0.06, 0.065, 0.075) if armed else (Color(0.42, 0.43, 0.45) if off else (Color.WHITE if (hov or on) else C_INK))
-	TacticalIcons.draw(self, id, Vector2(r.position.x + r.size.x * 0.5 + 3.5, r.position.y + 17.5), 10.6, icon_col, not armed)
+	var icon_r := 9.4 if id == "prone" else 10.6
+	var icon_dx := 8.5 if id == "prone" else 3.5
+	var icon_dy := 18.0 if id == "prone" else 17.5
+	TacticalIcons.draw(self, id, Vector2(r.position.x + r.size.x * 0.5 + icon_dx, r.position.y + icon_dy), icon_r, icon_col, not armed)
 	_keycap(r.position + Vector2(3.5, 3.5), Settings.key_name(o[2]), armed)
 	var label := L.t(o[1])
 	var fs := 10

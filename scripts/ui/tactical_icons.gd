@@ -43,7 +43,14 @@ const ACCENT := {
 	"no": Color(0.70, 0.72, 0.74),
 }
 
-## Vector shapes on a 48x48 viewBox (white fill/stroke so draw_texture_rect modulates cleanly).
+## Optional non-square viewBox sizes for wide horizontal silhouettes (default 48x48).
+const VIEWBOX := {
+	"stand": Vector2i(54, 48),
+	"crouch": Vector2i(58, 48),
+	"prone": Vector2i(78, 40),
+}
+
+## Vector shapes on a 48x48 viewBox (or VIEWBOX[id]) — white fill/stroke so draw_texture_rect modulates cleanly.
 const GLYPHS := {
 	# --- COMBAT & MOVEMENT ORDERS ---
 	"attack": "<path fill='#fff' d='M9 39L26 22l-3.8-3.8L39 9l-9.2 16.8L26 22 9 39z'/><path fill='#fff' d='M9 36.2L24.5 20.7l2.8 2.8L11.8 39H9v-2.8z'/><path fill='#fff' opacity='0.88' d='M9 9h4.6l11 11-3.6 3.6L9 11.6V9zm30 30h-5.6l-10-10 3.6-3.6L39 37.4V39z'/>",
@@ -75,10 +82,10 @@ const GLYPHS := {
 	# Steering wheel for tank direct drive
 	"drive": "<circle cx='24' cy='24' r='15.5' fill='none' stroke='#fff' stroke-width='4'/><circle cx='24' cy='24' r='4.2' fill='#fff'/><path stroke='#fff' stroke-width='3.6' stroke-linecap='round' d='M10 22h28M24 24v15'/>",
 
-	# --- POSTURES (sleek, sharp tactical silhouettes inspired by Arma / Squad / Defilade) ---
-	"stand": "<ellipse cx='20.2' cy='8.8' rx='3.7' ry='4.0' fill='#fff'/><path fill='#fff' d='M16.2 14.8c.9-.9 2.2-1.2 4.0-1.2 2.4 0 3.8.8 4.6 2.4l1.0 2.8-2.2 1.6 1.0 7.0 4.4 14.2h2.2c.8 0 1.4.6 1.4 1.4s-.6 1.4-1.4 1.4h-4.6c-.9 0-1.6-.5-1.9-1.4l-3.7-11.6-3.4 11.6c-.3.9-1.0 1.4-1.9 1.4h-4.2c-.8 0-1.4-.6-1.4-1.4s.6-1.4 1.4-1.4h1.9l3.3-14.2-.6-9.8c0-1.2.3-2.0 1.1-2.8z'/><path fill='none' stroke='#fff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round' d='M18.4 17.8 L21.8 23.6 L29.2 21.0'/><path fill='#fff' d='M18.4 21.6 L30.5 18.0 L30.8 19.2 L42.8 15.4 L43.4 17.2 L31.2 21.2 L29.6 22.8 L19.4 25.0 Z'/>",
-	"crouch": "<ellipse cx='19.8' cy='13.2' rx='3.7' ry='3.9' fill='#fff'/><path fill='#fff' d='M14.6 19.4c1.0-1.2 2.6-1.6 5.0-1.4 2.2.2 3.6 1.0 4.2 2.4l.4 2.2-1.8 6.4 6.8 1.2c1.6.3 2.6 1.4 2.6 3.1v8.8h2.2c.8 0 1.4.6 1.4 1.4s-.6 1.4-1.4 1.4h-4.8c-1.0 0-1.8-.7-1.8-1.8v-8.4l-6.8-1.1-2.8 8.4c-.4 1.2-1.2 1.9-2.5 1.9H7.6c-.9 0-1.5-.6-1.5-1.5s.6-1.5 1.5-1.5h5.4l2.4-8.2-1.5-8.6c-.2-1.1.1-2.0.7-2.7z'/><path fill='none' stroke='#fff' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round' d='M18.5 21.2 L23.8 27.6 L30.4 22.8'/><path fill='#fff' d='M19.8 20.4 L32.2 20.2 L32.4 21.2 L44.4 21.0 L44.4 22.8 L32.4 23.0 L30.8 24.4 L19.8 23.8 Z'/>",
-	"prone": "<ellipse cx='26.8' cy='21.8' rx='3.7' ry='3.8' fill='#fff'/><path fill='#fff' d='M3.4 29.0c1.0 0 1.8.8 1.8 1.8v3.6l13.0-2.0c2.6-.5 4.8-2.2 7.2-2.4l3.0-.1c1.8 0 3.0 1.1 3.4 2.8l1.2 4.6h2.2c.9 0 1.5.7 1.5 1.5s-.6 1.5-1.5 1.5h-4.2c-1.1 0-1.8-.6-2.1-1.6l-1.2-3.4-21.0 3.2c-1.4.2-2.6-.1-3.4-.9-.7-.6-1.1-1.4-1.1-2.5v-4.3c0-1.0.8-1.8 1.8-1.8h-.6z'/><path fill='none' stroke='#fff' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round' d='M25.6 31.2 L30.6 36.8 L34.6 29.0'/><path fill='#fff' d='M25.8 26.8 L35.2 26.4 L35.4 27.4 L46.2 27.0 L46.2 28.9 L35.4 29.3 L34.0 30.6 L25.8 30.2 Z'/>",
+	# --- POSTURES (crisp military stencil silhouettes matching user reference: sleek helmet brow cut, webbing detail & detailed rifle) ---
+	"stand": "<path fill='#fff' d='M16.2 10.6c0-4.2 3.2-6.4 6.8-5.8 2.4.4 4.0 2.0 4.2 4.2l-10.6 2.6c-.3-.3-.4-.6-.4-1.0z'/><circle cx='22.2' cy='11.8' r='3.0' fill='#fff'/><path fill='none' stroke='#111' stroke-width='1.5' d='M16.4 11.4 L27.6 8.8'/><path fill='#fff' d='M16.2 15.6c1.0-1.0 2.4-1.4 4.8-1.4 2.4 0 4.0.8 4.8 2.4l.8 2.6-1.2 8.2 4.8 14.0h2.2c.8 0 1.4.6 1.4 1.4s-.6 1.4-1.4 1.4h-4.8c-.9 0-1.6-.5-1.9-1.4l-3.8-11.2-3.4 11.2c-.3.9-1.0 1.4-1.9 1.4h-4.4c-.8 0-1.4-.6-1.4-1.4s.6-1.4 1.4-1.4h2.0l3.2-13.8-.6-9.2c0-1.0.2-1.8.8-2.4z'/><rect x='17.0' y='24.0' width='8.2' height='2.2' rx='0.6' fill='#111' opacity='0.55'/><path fill='#fff' d='M21.0 21.8 L34.8 17.4 L35.4 18.8 L51.4 13.6 L52.0 15.4 L36.0 20.8 L36.4 24.4 L32.8 25.4 L31.8 22.0 L22.0 25.0 Z'/><path fill='none' stroke='#111' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round' d='M18.6 18.2 L21.8 24.8 L30.2 21.8'/><path fill='none' stroke='#fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' d='M18.6 18.2 L21.8 24.8 L30.2 21.8'/>",
+	"crouch": "<path fill='#fff' d='M15.8 14.4c0-4.2 3.2-6.4 6.8-5.8 2.4.4 4.0 2.0 4.2 4.2l-10.6 2.6c-.3-.3-.4-.6-.4-1.0z'/><circle cx='21.8' cy='15.6' r='3.0' fill='#fff'/><path fill='none' stroke='#111' stroke-width='1.5' d='M16.0 15.2 L27.2 12.6'/><path fill='#fff' d='M15.4 19.6c1.0-1.1 2.5-1.5 5.0-1.3 2.2.2 3.6 1.0 4.2 2.4l.4 2.4-1.6 6.2 7.0 1.2c1.6.3 2.6 1.4 2.6 3.0v8.6h2.2c.8 0 1.4.6 1.4 1.4s-.6 1.4-1.4 1.4h-4.8c-1.0 0-1.8-.7-1.8-1.8v-8.2l-6.8-1.1-2.8 8.2c-.4 1.2-1.2 1.9-2.5 1.9H7.6c-.9 0-1.5-.6-1.5-1.5s.6-1.5 1.5-1.5h5.4l2.4-8.0-1.5-8.6c-.2-1.1.1-2.0.9-2.7z'/><rect x='15.8' y='26.8' width='8.0' height='2.2' rx='0.6' fill='#111' opacity='0.55'/><path fill='#fff' d='M22.2 20.6 L38.6 20.4 L38.8 21.4 L55.4 21.2 L55.4 23.0 L38.8 23.2 L38.0 27.6 L34.2 27.6 L34.6 23.6 L22.2 24.0 Z'/><path fill='none' stroke='#111' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round' d='M18.6 21.6 L24.6 28.0 L32.2 22.8'/><path fill='none' stroke='#fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' d='M18.6 21.6 L24.6 28.0 L32.2 22.8'/>",
+	"prone": "<path fill='#fff' d='M3.2 22.2c0-2.0 1.2-3.4 3.2-3.2l11.0 0.6c2.2 0 4.0-2.2 6.8-2.4l9.6-0.2c2.8 0 4.6 1.8 4.8 4.6l0.2 3.0c0 2.6-2.0 4.4-4.8 4.2l-10.2-0.8c-2.6-0.2-5.2 0.8-8.0 0.8l-9.6-0.6c-1.8-0.2-3.0-1.6-3.0-3.4v-2.6z'/><rect x='20.8' y='16.8' width='8.4' height='12.4' rx='1.2' fill='#111' opacity='0.48'/><rect x='21.8' y='17.6' width='2.8' height='5.0' rx='0.6' fill='#fff'/><rect x='25.4' y='17.6' width='2.8' height='5.0' rx='0.6' fill='#fff'/><rect x='21.8' y='23.4' width='2.8' height='5.0' rx='0.6' fill='#fff'/><rect x='25.4' y='23.4' width='2.8' height='5.0' rx='0.6' fill='#fff'/><path fill='#fff' d='M35.6 16.0c-0.2-5.0 3.6-8.4 8.0-7.6 3.0 0.6 4.8 2.8 4.8 5.6l-12.4 3.4c-0.3-0.4-0.4-0.9-0.4-1.4z'/><circle cx='43.0' cy='17.6' r='3.6' fill='#fff'/><path fill='none' stroke='#111' stroke-width='1.8' d='M35.6 17.2 L49.0 13.6'/><path fill='#fff' d='M45.0 16.2 L59.4 16.0 L60.2 14.8 L63.0 14.8 L63.0 18.8 L60.2 18.8 L59.4 17.8 L45.0 17.8 Z'/><path fill='#fff' d='M43.2 21.6 L48.8 19.6 L61.6 19.6 L62.0 20.6 L75.2 20.4 L75.2 22.4 L62.0 22.6 L60.2 25.4 L54.6 25.4 L54.6 23.4 L58.8 23.4 L59.6 22.4 L53.4 22.4 L52.6 29.4 L47.6 29.4 L47.8 23.6 L43.2 24.0 Z'/><path fill='none' stroke='#fff' stroke-width='2.1' stroke-linecap='round' d='M65.8 22.4 L63.4 33.8 M67.2 22.4 L69.8 34.0'/><path fill='none' stroke='#111' stroke-width='5.2' stroke-linecap='round' stroke-linejoin='round' d='M33.6 22.4 L39.6 28.4 L47.8 26.8'/><path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round' d='M33.6 22.4 L39.6 28.4 L47.8 26.8'/>",
 	"auto_posture": "<path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' d='M10.4 18.8A14.6 14.6 0 0 1 35.6 14.4'/><path fill='#fff' d='M37.2 8.4l1.6 8.8-8.6-2.0z'/><path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' d='M37.6 29.2A14.6 14.6 0 0 1 12.4 33.6'/><path fill='#fff' d='M10.8 39.6L9.2 30.8l8.6 2.0z'/><circle cx='24.0' cy='24.0' r='4.2' fill='#fff'/>",
 
 	# --- UNIT CARD SOLDIER & TANK CREW PIPS ---
@@ -108,7 +115,9 @@ static func tex(id: String) -> ImageTexture:
 	var body: String = GLYPHS.get(id, "")
 	if body == "":
 		return null
-	var svg := "<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d' viewBox='0 0 48 48'>%s</svg>" % [RENDER_SIZE, RENDER_SIZE, body]
+	var vb: Vector2i = VIEWBOX.get(id, Vector2i(48, 48))
+	var rw: int = int(round(float(RENDER_SIZE) * float(vb.x) / float(vb.y)))
+	var svg := "<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d' viewBox='0 0 %d %d'>%s</svg>" % [rw, RENDER_SIZE, vb.x, vb.y, body]
 	var img := Image.new()
 	if img.load_svg_from_string(svg) != OK:
 		return null
@@ -123,9 +132,10 @@ static func draw(on: CanvasItem, id: String, center: Vector2, r: float, col: Col
 	var t := tex(id)
 	if t == null:
 		return false
-	var side := roundf(r * 2.15)
-	var pos := (center - Vector2(side, side) * 0.5).round()
-	var rect := Rect2(pos, Vector2(side, side))
+	var h := roundf(r * 2.15)
+	var w := roundf(h * float(t.get_width()) / maxf(1.0, float(t.get_height())))
+	var pos := (center - Vector2(w, h) * 0.5).round()
+	var rect := Rect2(pos, Vector2(w, h))
 	if shadow and col.a > 0.08:
 		var sh_rect := Rect2(rect.position + Vector2(0.0, roundf(maxf(1.0, r * 0.12))), rect.size)
 		on.draw_texture_rect(t, sh_rect, false, Color(0.02, 0.025, 0.03, 0.58 * col.a))
