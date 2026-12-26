@@ -1,4 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2456" height="400" viewBox="0 0 614 100">
+<svg xmlns="http://www.w3.org/2000/svg" width="2456" height="540" viewBox="0 -35 614 135">
+<title>Under Orders: Ostfront</title>
+<path fill="#d34830" d="M0 -20h67v4H0zm547 0h67v4h-67z"/>
+<text x="307" y="-10" fill="#f3eedb" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="24" textLength="430" lengthAdjust="spacing">UNDER ORDERS</text>
 <g transform="translate(0 0)"><path fill="#f3eedb" fill-rule="evenodd" d="M0 15L15 0H53L68 15V85L53 100H15L0 85ZM21 22V78L25 82H43L47 78V22L43 18H25Z"/><path fill="#d34830" d="M28 60L87 29L68 58L54 52Z"/></g>
 <g transform="translate(92 0)"><path fill="#f3eedb" fill-rule="evenodd" d="M0 15L15 0H65V18H25L21 22V36L65 56V85L50 100H0V82H40L44 78V68L0 48Z"/></g>
 <g transform="translate(166 0)"><path fill="#f3eedb" fill-rule="evenodd" d="M0 0H66V19H44V100H22V19H0Z"/></g>

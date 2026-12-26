@@ -301,6 +301,16 @@ void fragment() {
 		col = mix(col, rock_col, rock_k);
 	}
 
+	// Wind-blown snow thins over roads, rock and footpaths. Tracks and craters cut through it.
+	if (is_winter_biome > 0.5) {
+		float drift = fbm3(wpos.xz * vec2(0.09, 0.23));
+		float flakes = vnoise(wpos.xz * 7.0);
+		float cover = smoothstep(0.08, 0.45, drift + 0.09 * flakes - slope * 0.6);
+		cover *= (1.0 - road_mask * 0.84) * (1.0 - rock_k) * (1.0 - trail * 0.65);
+		vec3 snow = vec3(0.60, 0.68, 0.76) * (0.68 + 0.28 * drift + 0.10 * flakes);
+		col = mix(col, snow, cover * 0.94);
+	}
+
 	// Vehicle tracks (B channel)
 	col = mix(col, vec3(0.17, 0.13, 0.09) * (0.75 + m.r * 0.5), clamp(sc.b * 0.92, 0.0, 0.92));
 
@@ -958,7 +968,9 @@ func _build_blueprint_features(parent: Node3D) -> void:
 			var p: Vector2 = b["pos"]
 			var kind: String = str(b["kind"])
 			var t_kind := "modular_civic" if kind == "civic" else ("modular_barn" if kind == "factory" else "modular_house")
-			ModularBuildingKit.build_entry(root, {"t": t_kind, "c": p, "yaw": -float(b["yaw"]), "style": "plaster", "damage": 0}, self, rng_b)
+			var entry := {"t": t_kind, "c": p, "yaw": -float(b["yaw"]), "style": "plaster", "damage": 0}
+			ModularBuildingKit.build_entry(root, entry, self, rng_b)
+			layout["blueprint_buildings"].append(entry)
 
 	# 4 & 5. Replace geometric hedgerow blocks and sphere forests with GPU-instanced OrganicTrees
 	_build_blueprint_organic_trees(root)

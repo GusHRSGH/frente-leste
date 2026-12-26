@@ -474,7 +474,7 @@ func _ai_buy(team: int) -> void:
 	if cat.is_empty():
 		return
 	if _ai_wish[team] == null:
-		var weights := {"rifle": 3.0, "assault": 2.0, "mg": 2.0, "sniper": 0.8, "medics": 0.8, "mortar": 0.9,
+		var weights := {"rifle": 3.0, "patrol": 0.8, "assault": 2.0, "mg": 2.0, "sniper": 0.8, "medics": 0.8, "mortar": 0.9,
 			"atr": 0.4 + 0.5 * tank_count(1 - team)}
 		var total := 0.0
 		var pick: Array = []
@@ -550,7 +550,12 @@ func plan(team: int) -> void:
 				threatened.append(f)
 		else:
 			targets.append(f)
-	targets.sort_custom(func(a, b): return absf(a.pos.x - home_x) < absf(b.pos.x - home_x))
+	# Both armies should contest the open objective before trying to
+	# outflank each other on wide maps with asymmetric flag positions.
+	targets.sort_custom(func(a, b):
+		if (a.owner < 0) != (b.owner < 0):
+			return a.owner < 0
+		return absf(a.pos.x - home_x) < absf(b.pos.x - home_x))
 	# Only the next line of flags: no running deep behind the enemy while our own are open.
 	if not targets.is_empty():
 		var near: float = absf(targets[0].pos.x - home_x)
@@ -588,6 +593,8 @@ func plan(team: int) -> void:
 			if int(load.get(f.letter, 0)) >= int(cap[f.letter]):
 				continue
 			var score: float = cpos.distance_to(f.pos) + 120.0 * int(load.get(f.letter, 0))
+			if f.owner < 0 and threatened.is_empty() and not load.has(f.letter):
+				score -= battle.MAP_HALF * 2.0
 			if score < best_score:
 				best_score = score
 				best = f

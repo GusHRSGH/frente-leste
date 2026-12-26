@@ -1,4 +1,4 @@
-# Ostfront | Credits
+# Under Orders: Ostfront | Credits
 
 **Creator and project lead**  
 [Gustavo Henrique Rodrigues Santana](https://github.com/GusHRSGH) · @GusHRSGH  

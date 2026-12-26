@@ -3,7 +3,7 @@ extends Node
 ## Captures 6 fixed-camera screenshots into qa_captures/ (and optional --qa-out=DIR)
 ## and prints a structured JSON audit of animation clips, tank GLBs, and RTX 4050 frame time.
 
-var _out_dir := "res://qa_captures"
+var _out_dir := "res://qa_captures" if OS.has_feature("editor") else "user://qa_captures"
 var _extra_dir := ""
 
 
@@ -189,7 +189,7 @@ func _run() -> void:
 
 	# Audit tank GLB availability
 	var tank_audit := {}
-	for tid in ["pz38t", "pz4", "t26", "bt7", "t34", "sherman"]:
+	for tid in ["pz38t", "pz2", "pz3", "pz4", "t26", "bt7", "t34", "kv1", "t40", "t60"]:
 		var p_ov := "res://assets/models/tanks/%s.glb" % tid
 		var p_hq := "res://assets/models/vehicles/%s.glb" % tid
 		if ResourceLoader.exists(p_ov):
@@ -199,6 +199,14 @@ func _run() -> void:
 		else:
 			tank_audit[tid] = "PROCEDURAL_FALLBACK"
 	report["tanks"] = tank_audit
+	var bank := SoundBank.new()
+	var clips := 0
+	for key in bank._index:
+		if str(key).begins_with("voices/"):
+			clips += bank._index[key].size()
+	report["voice_clips"] = clips
+	for lang in ["de", "ru"]:
+		report[lang + "_voices"] = bank.folders("voices/%s/" % lang)
 
 	# 1. Main Menu Trench
 	var menu_sc: PackedScene = load("res://scenes/menu.tscn")
@@ -212,13 +220,16 @@ func _run() -> void:
 	menu_node._open_page("choose_map")
 	for _i in range(8):
 		await get_tree().process_frame
-	if menu_node._choose_entries.size() > 2:
-		var btn: Button = menu_node._choose_entries[2]["btn"]
+	if not menu_node._choose_entries.is_empty():
+		var btn: Button = menu_node._choose_entries[0]["btn"]
 		btn.mouse_entered.emit()
 	await _save_shot("qa_2_choose_map_hover.png")
 
 	# 3. MATCH RULES & DEPLOYMENT
-	menu_node._activate_choose_index(2)
+	menu_node._activate_choose_index(0)
+	for _frame in 28:
+		await get_tree().process_frame
+	assert(menu_node._page == "new")
 	await _save_shot("qa_3_match_rules.png")
 
 	menu_node.queue_free()

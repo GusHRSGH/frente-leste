@@ -304,6 +304,8 @@ func _ready() -> void:
 	foxholes = Foxholes.new()
 	world_root.add_child(foxholes)
 	foxholes.setup(self)
+	for building in map_def.get("blueprint_buildings", []):
+		ModularBuildingKit.block_ground(grid, building)
 	if map_def.has("plan"):
 		structures.dig_craters = true
 		var legacy_plan: Array = []
@@ -350,8 +352,14 @@ func _ready() -> void:
 				str(val.get("ok", false)), int(val.get("attempt", 1)),
 				(val.get("fixes", []) as Array).size(), str(val.get("stats", {}))
 			])
-	vgrid = _build_vehicle_grid()
-	grid.apply_terrain(terrain)
+	# Both navigation grids use the same cell centres. Reuse the first slope
+	# sample during loading only, so crater updates always read live heights.
+	var slopes := PackedFloat64Array()
+	slopes.resize(grid.SIZE.x * grid.SIZE.y)
+	slopes.fill(-1.0)
+	vgrid = _build_vehicle_grid(slopes)
+	grid.apply_terrain(terrain, slopes)
+	slopes.clear()
 	units_root = Node3D.new()
 	units_root.name = "Units"
 	world_root.add_child(units_root)
@@ -590,7 +598,20 @@ func _spawn_team(team: int) -> void:
 	var squad: Array = f["squad"]
 	var x := -SPAWN_X if team == 0 else SPAWN_X
 	for sq in range(team_squads[team]):
-		_place_squad(team, sq, squad, Vector3(x, 0.0, lane_for(team, sq)))
+		var at := Vector3(x, 0.0, lane_for(team, sq))
+		# In large capture battles, the point squad has already marched to
+		# the approaches. The remaining squads and reinforcements use the rear.
+		if mode == "capture" and MAP_HALF >= 500.0 and not get_tree().has_meta("front_battle") and not test_at:
+			var flags: Array = map_def["flags"]
+			var centre: Vector2 = flags[flags.size() / 2][1]
+			var side := -1.0 if team == 0 else 1.0
+			var forward := Vector3(clampf(centre.x, -85.0, 85.0) + side * (146.0 + 120.0 * sq), 0.0, centre.y + clampf(at.z, -60.0, 60.0))
+			var cell: Vector2i = grid.nearest_walkable(grid.world_to_cell(clamp_to_map(forward)))
+			if cell.x >= 0:
+				var spot: Vector3 = grid.cell_to_world(cell)
+				if not grid.find_path(spot, Vector3(centre.x, 0.0, centre.y)).is_empty():
+					at = spot
+		_place_squad(team, sq, squad, at)
 
 
 ## Where each man of a squad stands when it appears at `at` looking along `fwd`: {man: {pos, watch}}.
@@ -874,7 +895,7 @@ func _crew_name(f: Dictionary, station: String, used: Dictionary) -> String:
 
 ## The tanks' own walkability grid: every obstacle grows by ~2 m (half a hull
 ## plus margin), woods are closed (trees), and slopes a tank cannot climb too.
-func _build_vehicle_grid():
+func _build_vehicle_grid(slopes: PackedFloat64Array):
 	var vg = NavGrid.new(MAP_HALF, grid.CELL)
 	var r := 1 if grid.CELL >= 2.0 else 2
 	for x in range(vg.SIZE.x):
@@ -894,7 +915,7 @@ func _build_vehicle_grid():
 			var c := Vector2i(x, y)
 			if vg.astar.is_point_solid(c):
 				continue
-			_vehicle_cell_rules(vg, c)
+			_vehicle_cell_rules(vg, c, slopes)
 	_open_bridges(vg)
 	return vg
 
@@ -925,7 +946,7 @@ func _country_arg() -> Dictionary:
 
 
 ## Map edge, woods and steep slopes, for one cell of the tanks' grid.
-func _vehicle_cell_rules(vg, c: Vector2i) -> void:
+func _vehicle_cell_rules(vg, c: Vector2i, slopes := PackedFloat64Array()) -> void:
 	if c.x < 3 or c.y < 3 or c.x >= vg.SIZE.x - 3 or c.y >= vg.SIZE.y - 3:
 		vg.astar.set_point_solid(c, true)
 		return
@@ -936,6 +957,8 @@ func _vehicle_cell_rules(vg, c: Vector2i) -> void:
 		vg.astar.set_point_solid(c, true)
 		return
 	var sl: float = terrain.slope_at(p.x, p.z)
+	if not slopes.is_empty():
+		slopes[c.y * vg.SIZE.x + c.x] = sl
 	if sl > 0.55:
 		vg.astar.set_point_solid(c, true)
 	elif sl > 0.12:
@@ -3342,6 +3365,17 @@ func open_wreck_ground(units: Array) -> Array:
 func _make_wreck_cover(t) -> void:
 	if not is_instance_valid(t) or t.is_queued_for_deletion():
 		return
+	var footprint := _wreck_footprint(t)
+	var centre: Vector3 = footprint[0]
+	var size: Vector3 = footprint[1]
+	var radius := maxf(t.def["length"], t.def["width"]) + 3.0
+	grid.block_box(centre, size)
+	vgrid.block_box(centre, size + Vector3(2.0, 0.0, 2.0))
+	t.set_meta("wreck", [centre, size, radius])
+	cover.rebuild_area(_space, grid, terrain, centre, radius)
+
+
+func _wreck_footprint(t) -> Array[Vector3]:
 	var L: float = t.def["length"]
 	var W: float = t.def["width"]
 	var corners: Array = []
@@ -3357,10 +3391,7 @@ func _make_wreck_cover(t) -> void:
 	# Footprint of a rotated hull is wider than the hull: shrink a little.
 	var centre := (lo + hi) * 0.5
 	size = Vector3(maxf(W * 0.9, size.x * 0.8), 1.0, maxf(W * 0.9, size.z * 0.8))
-	grid.block_box(centre, size)
-	vgrid.block_box(centre, size + Vector3(2.0, 0.0, 2.0))
-	t.set_meta("wreck", [centre, size, maxf(L, W) + 3.0])
-	cover.rebuild_area(_space, grid, terrain, centre, maxf(L, W) + 3.0)
+	return [centre, size]
 
 
 func spawn_crewman(t, c: Dictionary, pos: Vector3, wait := 0.0) -> void:
@@ -3372,7 +3403,15 @@ func spawn_crewman(t, c: Dictionary, pos: Vector3, wait := 0.0) -> void:
 	s.squad_id = -1
 	units_root.add_child(s)
 	var p := pos
-	var cell: Vector2i = grid.nearest_walkable(grid.world_to_cell(p))
+	# The wreck is registered after the last crewman exits. Reserve it now.
+	var footprint := _wreck_footprint(t)
+	var reserved := {}
+	for occupied in grid.box_cells(footprint[0], footprint[1]):
+		reserved[occupied] = true
+	for other in soldiers:
+		if other.is_alive() and other.role == "crew":
+			reserved[grid.world_to_cell(other.global_position)] = true
+	var cell: Vector2i = grid.nearest_walkable(grid.world_to_cell(p), reserved)
 	if cell.x >= 0:
 		p = grid.cell_to_world(cell)
 	p.y = terrain.h(p)

@@ -27,6 +27,9 @@ func scan_external_audio() -> void:
 
 
 func _scan_dir(abs_dir: String, rel_prefix: String) -> void:
+	# The historical voice folders stay archived, including in source checkouts.
+	if rel_prefix.begins_with("voices/") and rel_prefix.get_slice("/", 2) in ["a", "b", "c"]:
+		return
 	var d := DirAccess.open(abs_dir)
 	if d == null:
 		return

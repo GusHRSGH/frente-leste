@@ -1,6 +1,6 @@
-# Ostfront | Visual identity
+# Under Orders: Ostfront | Visual identity
 
-Use **Ostfront** in running text and **OSTFRONT** in artwork. Keep the title free of dates and subtitles.
+Use **Under Orders: Ostfront** on first mention and **Ostfront** thereafter. In the full logo, center the series name **UNDER ORDERS** above **OSTFRONT**, flanked by red rules. The compact icon keeps the compass needle. Keep dates out of the title.
 
 [Wide banner](../.github/ostfront.png) · [Social preview](../.github/social-preview.jpg)
 

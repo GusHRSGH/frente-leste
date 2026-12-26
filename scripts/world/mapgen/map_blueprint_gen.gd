@@ -68,6 +68,10 @@ static func _build_once(params: Dictionary) -> MapBlueprint:
 	_gen_woods(bp, rng_wood)
 	# 9. Strategic capture objectives (A, B, C)
 	_gen_objectives(bp)
+	# Use the same west-to-east labels in the preview, orders and live battle.
+	bp.objectives.sort_custom(func(a, b): return a["pos"].x < b["pos"].x)
+	for i in bp.objectives.size():
+		bp.objectives[i]["letter"] = "ABCDE"[i]
 	return bp
 
 
@@ -77,12 +81,12 @@ static func _gen_map_name(rng: MapCode.Mulberry32) -> String:
 
 static func _build_summary(p: Dictionary) -> String:
 	var biome_s := str(p.get("biome", "WINTER")).capitalize()
-	var km := float(MapGenConfig.SIZE_KM.get(str(p.get("size", "MEDIUM")), 1.5))
+	var meters := int(MapGenConfig.SIZE_METERS.get(str(p.get("size", "MEDIUM")), 540))
 	var c := int(p.get("cities", 1))
 	var t := int(p.get("towns", 4))
 	var ind := int(p.get("industry", 1))
 	var r_str := str(p.get("rivers", "ONE"))
-	var parts: Array = [biome_s, "%.1f km" % km]
+	var parts: Array = [biome_s, "%d m" % meters]
 	if c > 0:
 		parts.append("%d %s" % [c, "city" if c == 1 else "cities"])
 	if t > 0:

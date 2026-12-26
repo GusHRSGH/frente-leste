@@ -303,6 +303,38 @@
         "tank": "pz2"
       },
       {
+        "id": "patrol",
+        "name": "Scout patrol",
+        "label": "Patrol",
+        "cost": 75,
+        "arrive": 16,
+        "slots": [
+          {
+            "role": "officer",
+            "weapon": "mp40"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mp40"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "kar98k"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "kar98k"
+          }
+        ]
+      },
+      {
+        "id": "pz3_f",
+        "name": "Pz III F",
+        "cost": 285,
+        "arrive": 46,
+        "tank": "pz3_f"
+      },
+      {
         "id": "pz3",
         "name": "Pz III",
         "cost": 340,
@@ -686,6 +718,38 @@
         "cost": 420,
         "arrive": 60,
         "tank": "t34"
+      },
+      {
+        "id": "patrol",
+        "name": "Scout patrol",
+        "label": "Patrol",
+        "cost": 75,
+        "arrive": 16,
+        "slots": [
+          {
+            "role": "officer",
+            "weapon": "ppsh41"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "ppsh41"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          }
+        ]
+      },
+      {
+        "id": "t60",
+        "name": "T-60",
+        "cost": 175,
+        "arrive": 46,
+        "tank": "t60"
       },
       {
         "id": "t40",

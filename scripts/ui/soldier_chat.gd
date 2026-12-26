@@ -318,7 +318,8 @@ func _idle(s) -> bool:
 func _on_screen(s) -> bool:
 	var cam: Camera3D = battle.camera_rig.cam
 	var p: Vector3 = s.global_position + Vector3(0, 1.6, 0)
-	return not cam.is_position_behind(p) and _canvas.get_viewport_rect().grow(-90.0).has_point(cam.unproject_position(p))
+	var view := _canvas.get_viewport_rect()
+	return view.size.x > 180 and view.size.y > 180 and not cam.is_position_behind(p) and view.grow(-90.0).has_point(cam.unproject_position(p))
 
 
 func _draw_bubble() -> void:

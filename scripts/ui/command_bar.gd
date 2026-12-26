@@ -6,13 +6,13 @@ extends Control
 ## Card: click selects, double click also brings the camera, Shift adds.
 ## Man in the list: click selects only him.
 
-const CARD_H := 52.0
+const CARD_H := 68.0
 const GAP := 4.0
 const FACE_W := 48.0
 const TANK_H := 25.0
 const EDGE := 10.0
 const BTN := Vector2(64, 43)
-const C_CARD := Color(0.055, 0.062, 0.072, 0.84)
+const C_CARD := Color(0.052, 0.067, 0.078, 0.94)
 const C_LINE := Color(1.0, 1.0, 1.0, 0.16)
 const C_INK := Color(0.918, 0.910, 0.886)
 const C_DIM := Color(0.60, 0.62, 0.65)
@@ -199,7 +199,7 @@ func _strip(vs: Vector2) -> void:
 	if _units.is_empty():
 		return
 	var room := vs.x - EDGE * 2.0
-	var w := clampf((room - GAP * (_units.size() - 1)) / _units.size(), 48.0, 164.0)
+	var w := clampf((room - GAP * (_units.size() - 1)) / _units.size(), 48.0, 182.0)
 	var x := EDGE
 	for u in _units:
 		var r := Rect2(x, top, w, CARD_H)
@@ -220,7 +220,7 @@ func _card(r: Rect2, u: Dictionary) -> void:
 	if under_fire and fmod(_blink, 0.8) < 0.45:
 		line = C_BAD
 	draw_rect(r, line, false, 1.5 if sel or under_fire else 1.0)
-	var narrow := r.size.x < 118.0
+	var narrow := r.size.x < 140.0
 	var x := r.position.x + 6.0
 	if str(u["kind"]) == "squad":
 		_face(r, u["men"], narrow)
@@ -248,6 +248,14 @@ func _card(r: Rect2, u: Dictionary) -> void:
 				_text(Vector2(x, r.position.y + 17), full, 12, C_INK, name_w)
 				_men_dots(r, men)
 			var st := _squad_state(units)
+			if not narrow:
+				var status: String = "UNDER FIRE" if under_fire else str(st[0]).to_upper()
+				_text(Vector2(r.position.x + FACE_W + 8.0, r.end.y - 13.0), status, 10, C_BAD if under_fire else st[2], r.size.x - FACE_W - 48.0, _mono)
+				var count := "%d/%d" % [units.size(), men.size()]
+				_text(Vector2(r.end.x - 6.0 - _width(count, 10, _mono), r.end.y - 13.0), count, 10, C_INK, -1, _mono)
+			else:
+				draw_rect(Rect2(r.position.x + 1, r.end.y - 23, r.size.x - 2, 15), Color(0.04, 0.05, 0.06, 0.94))
+				_text(Vector2(r.position.x + 5, r.end.y - 11), "%d/%d" % [units.size(), men.size()], 10, C_INK, -1, _mono)
 			tip = "%s: %d / %d, %s" % [full, units.size(), men.size(), L.w(st[0])]
 			var mor := 0.0
 			for s in units:
@@ -281,6 +289,8 @@ func _card(r: Rect2, u: Dictionary) -> void:
 				var am := str(int(t.ammo.get("AP", 0)) + int(t.ammo.get("HE", 0)))
 				_text(Vector2(r.end.x - 8 - _width(am, 11, _mono), r.position.y + 17), am, 11, C_DIM, -1, _mono)
 			tip = "%s: %s" % [t.display_name, L.parts(t.status_text(), ", ")]
+	if sel or under_fire:
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 3)), C_BAD if under_fire else C_SEL)
 	var i: int = u["i"]
 	var kind: String = u["kind"]
 	_hits.append([r, func(dbl: bool):
@@ -411,10 +421,33 @@ func _selection(sel: Array, vs: Vector2) -> void:
 	var y := top - h - GAP * 2.0
 	var info := Rect2(EDGE, y, 0, h)
 	info.size.x = _info(info, men, veh)
+	if not men.is_empty() and info.size.x >= 310.0:
+		_readiness(Rect2(info.position - Vector2(0, 33), Vector2(info.size.x, 30)), men)
 	var ox := info.end.x + GAP * 2.0
 	var oy := y + h - rows * BTN.y - (rows - 1) * GAP
 	for i in range(orders.size()):
 		_order_button(Rect2(Vector2(ox + (i % cols) * (BTN.x + GAP), oy + (i / cols) * (BTN.y + GAP)), BTN), orders[i], men, veh)
+
+
+## The roster gives individual detail. The header answers whether the
+## selected infantry are in shape to push. It never includes hidden enemies.
+func _readiness(r: Rect2, men: Array) -> void:
+	var morale := 0.0
+	var suppressed := 0
+	var empty := 0
+	for s in men:
+		morale += s.morale
+		if s.is_pinned() or s.suppression > 35.0:
+			suppressed += 1
+		if s.role != "medic" and s.total_ammo() <= 0:
+			empty += 1
+	morale /= maxf(1.0, men.size())
+	_panel(r)
+	var x := r.position.x + 9
+	var y := r.position.y + 19
+	_text(Vector2(x,y), "MORALE %d" % roundi(morale), 11, C_GOOD if morale >= 55 else C_WARN, -1, _mono)
+	_text(Vector2(x + 106,y), "SUPPRESSED %d" % suppressed, 11, C_WARN if suppressed else C_DIM, -1, _mono)
+	_text(Vector2(r.end.x - 99,y), "NO AMMO %d" % empty, 11, C_BAD if empty else C_DIM, -1, _mono)
 
 
 ## Is this one already in force for everybody?

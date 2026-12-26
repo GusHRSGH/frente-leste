@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 
-config/name="Ostfront"
+config/name="Under Orders: Ostfront"
 config/icon="res://assets/branding/ostfront.svg"
 config/windows_native_icon="res://assets/branding/ostfront.ico"
 config/use_custom_user_dir.windows=true

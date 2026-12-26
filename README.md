@@ -1,3 +1,5 @@
+# Under Orders: Ostfront
+
 ![Ostfront](.github/ostfront.png)
 
 <p align="center"><strong>Real-time tactics on the Eastern Front</strong><br>Godot 4.3 · In development</p>
@@ -6,7 +8,9 @@
 
 A road cuts through the village. Your infantry can cross in seconds, but the tank covering them has no view past the orchard. Do you split the squad, move the tank or call for smoke?
 
-In **Ostfront**, you command German or Soviet forces in World War II. Plan orders while paused, watch them unfold across a miniature battlefield and take the controls of a tank when the angle of a single shot matters.
+In **Under Orders: Ostfront**, you command German or Soviet forces in World War II. Plan orders while paused, watch them unfold across a miniature battlefield and take the controls of a tank when the angle of a single shot matters.
+
+Choose **Custom Battle** to fight on Winter Steppe or Pine Ridge, or generate a battlefield from a map code. Both sides can field four-man patrols. Germany adds the Panzer III Ausf. F and the Soviet roster adds the T-60.
 
 ## Your first engagement
 
