@@ -134,6 +134,9 @@ uniform sampler2D col_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D mask_tex : filter_linear_mipmap;
 uniform sampler2D nrm_tex : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D aux_tex : hint_default_white, filter_linear_mipmap;
+uniform sampler2D twill_tex : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform bool field_grey = false;
+uniform bool tanker = false;
 uniform float fill = 0.5;
 instance uniform vec4 cloth_tint = vec4(1.0, 1.0, 1.0, 0.0);
 instance uniform vec4 skin_tint = vec4(1.0, 1.0, 1.0, 0.0);
@@ -205,16 +208,57 @@ void fragment() {
 	c *= 1.0 + (big - 0.5) * 0.22 * cloth;
 	float top = smoothstep(1.2, 1.45, at.y) * smoothstep(1.56, 1.48, at.y);
 	c = mix(c, c * 1.16 + 0.008, cloth * top * (0.4 + marks.w));
-	// The weave, only from close by.
+	// Tunic and trousers have separate dye masks. Keep skin, hardware and
+	// the original coloured tabs, buttons and medic markings out of the dye.
+	float fabric = smoothstep(0.12, 0.82, cloth) * (1.0 - skin) * (1.0 - aux.b);
+	float trouser = m.b / max(0.001, m.g + m.b);
+	float lightness = dot(c, vec3(0.2126, 0.7152, 0.0722));
+	fabric *= (1.0 - smoothstep(0.38, 0.64, lightness)) * (1.0 - smoothstep(1.55, 2.0, c.r / max(c.g, 0.012)));
+	vec3 dye = field_grey ? mix(vec3(0.98, 1.035, 0.92), vec3(1.03, 1.0, 0.93), trouser)
+	                      : mix(vec3(1.26, 0.96, 0.63), vec3(1.22, 0.94, 0.66), trouser);
+	float depth = field_grey ? mix(0.74, 0.65, trouser) : mix(0.66, 0.59, trouser);
+	vec3 dyed = mix(c, lightness * dye, 0.58) * depth;
+	if (tanker) {
+		dyed = mix(c, dyed, 0.30);
+	}
+	// Fading follows the rest pose, so elbow and knee wear stays put in motion.
+	float knees = (1.0 - smoothstep(0.035, 0.15, abs(at.y - 0.51))) * trouser;
+	float elbows = (1.0 - smoothstep(0.03, 0.13, abs(at.y - 1.12))) * arm;
+	float cuff = (1.0 - smoothstep(0.32, 0.53, at.y + (big - 0.5) * 0.12)) * trouser;
+	float wear = max(knees, elbows) * (0.24 + 0.76 * fine) * (0.4 + 0.6 * big);
+	dyed *= 0.89 + 0.18 * fine + 0.32 * (big - 0.5);
+	dyed = mix(dyed, dyed * 1.22 + vec3(0.033, 0.026, 0.016), wear);
+	dyed = mix(dyed, vec3(0.095, 0.070, 0.043), cuff * (0.22 + 0.40 * fine));
+	c = mix(c, dyed, fabric);
+
+	// Texture coordinates follow the skinned mesh. Use the same thread density
+	// on both atlases, with filtered height gradients fading at tactical zoom.
+	vec2 weave_uv = UV * (field_grey ? 9.0 : 11.0);
+	vec2 dx = dFdx(weave_uv);
+	vec2 dy = dFdy(weave_uv);
+	vec2 texels = vec2(textureSize(twill_tex, 0));
+	float footprint = max(length(dx * texels), length(dy * texels));
+	float weave = fabric * (1.0 - smoothstep(3.5, 13.0, footprint));
+	float thread = 0.0;
+	if (weave > 0.01) {
+		float h = textureGrad(twill_tex, weave_uv, dx, dy).r;
+		vec2 step_uv = 2.0 / texels;
+		vec2 grad = vec2(textureGrad(twill_tex, weave_uv + vec2(step_uv.x, 0.0), dx, dy).r,
+		                 textureGrad(twill_tex, weave_uv + vec2(0.0, step_uv.y), dx, dy).r) - h;
+		thread = (h - 0.48) * weave;
+		c *= 1.0 + thread * (field_grey ? 1.20 : 0.95);
+		nt.xy = clamp(nt.xy - grad * (0.23 * weave), vec2(0.0), vec2(1.0));
+	}
+	// Preserve the fine wool nap above the woven base for inspection views.
 	float px = max(length(dFdx(UV)), length(dFdy(UV))) * 2048.0;
 	float near = 1.0 - smoothstep(0.35, 1.5, px);
-	if (near > 0.0 && cloth > 0.05) {  // wool: a nap of short fibres over the twill, no printed grid
+	if (near > 0.0 && fabric > 0.05) {  // wool: a nap of short fibres over the twill, no printed grid
 		vec3 q = at * vec3(620.0, 260.0, 620.0);
 		float nap = n3(q);
 		float nap2 = n3(at * 1450.0);
 		float twill = sin((at.y + (at.x + at.z) * 0.8) * 3400.0) * smoothstep(0.7, 0.2, px);
-		c *= 1.0 + near * cloth * ((nap - 0.5) * 0.34 + (nap2 - 0.5) * 0.26 + twill * 0.05 + (fine - 0.5) * 0.12);
-		nt.xy += near * cloth * vec2(nap - 0.5, nap2 - 0.5) * 0.16;
+		c *= 1.0 + near * fabric * ((nap - 0.5) * 0.34 + (nap2 - 0.5) * 0.26 + twill * 0.05 + (fine - 0.5) * 0.12);
+		nt.xy += near * fabric * vec2(nap - 0.5, nap2 - 0.5) * 0.16;
 	}
 	// Skin: each his own, tanned by a summer of marching, some unshaven.
 	c = mix(c, c * skin_tint.rgb * vec3(1.20, 1.27, 1.30), skin);
@@ -226,6 +270,8 @@ void fragment() {
 
 	float rough = clamp(aux.g + (fine - 0.5) * 0.12, 0.05, 1.0);
 	float spec = mix(mix(0.2, 0.42, aux.b), 0.4, skin);
+	rough = mix(rough, clamp(0.92 + thread * 0.32 - wear * 0.09, 0.74, 1.0), fabric);
+	spec = mix(spec, 0.16, fabric);
 	// Tourniquets and bandages (SoldierModel.set_band): left arm, right arm, left leg, right leg, chest.
 	float band = 0.0;
 	if (bands.x + bands.y + bands.z + bands.w + chest_band > 0.0) {
@@ -419,6 +465,9 @@ static func _dress(mesh: ArrayMesh, id: String, pics: String) -> void:
 		_uniform.code = UNIFORM_SHADER
 	var sm := ShaderMaterial.new()
 	sm.shader = _uniform
+	sm.set_shader_parameter("twill_tex", load(UNIFORM_DIR + "field_twill.webp"))
+	sm.set_shader_parameter("field_grey", id.begins_with("de_"))
+	sm.set_shader_parameter("tanker", "_crew" in id)
 	for t in ["col", "mask", "nrm", "aux"]:
 		sm.set_shader_parameter(t + "_tex", load(UNIFORM_DIR + pics + "_" + t + ".webp"))
 	sm.set_shader_parameter("fill", _fill)
