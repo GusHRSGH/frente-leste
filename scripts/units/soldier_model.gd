@@ -2324,6 +2324,9 @@ func _ease_legs(dt: float) -> void:
 ## A foot on the ground stays where it is, in the world, until it is lifted. Walking, the capture
 ## says when that is; standing, he takes a small step whenever the body has moved or turned too far
 ## from his feet. Also fits the feet to slopes and craters.
+var _knee_way := [Vector3.ZERO, Vector3.ZERO]  # where each knee pointed the moment before
+
+
 func _feet(dt: float, p: Dictionary) -> void:
 	var xf := global_transform
 	var inv := xf.affine_inverse()
@@ -2334,6 +2337,7 @@ func _feet(dt: float, p: Dictionary) -> void:
 	moved.y = 0.0
 	if moved.length() > 0.6:  # just placed here
 		_foot_state = [0, 0]
+		_knee_way = [Vector3.ZERO, Vector3.ZERO]
 		moved = Vector3.ZERO
 	_foot_last = root
 	_foot_vel = _foot_vel.lerp(moved / maxf(dt, 0.001), 0.4)
@@ -2457,6 +2461,19 @@ func _feet(dt: float, p: Dictionary) -> void:
 		if bent.length() > 0.05:
 			pole = bent.normalized().rotated(Vector3.UP, clampf(turn[side], -0.8, 0.8) * 0.5)
 		var res := _two_bone(hip, target[side], THIGH, SHIN, pole, true)
+		# Doubled up over his own foot, the knee must not change sides from one moment to the next.
+		var along := (res[1] - hip as Vector3).normalized()
+		var out: Vector3 = (res[0] - hip) - along * along.dot(res[0] - hip)
+		if out.length() > 0.01:
+			var way_out := out.normalized()
+			var before: Vector3 = _knee_way[side]
+			before = (before - along * along.dot(before)).normalized()
+			var most := 14.0 * dt
+			var off := before.signed_angle_to(way_out, along)
+			if before != Vector3.ZERO and absf(off) > most:
+				way_out = before.rotated(along, signf(off) * most)
+				res = _two_bone(hip, target[side], THIGH, SHIN, way_out, true)
+			_knee_way[side] = way_out
 		_set_ik(th, th + 1, -1, res[0], res[1], true)
 		var sole := Basis(Vector3.UP, clampf(turn[side], -1.0, 1.0)) * (soles[side] as Basis)
 		if toes[side] > 0.01:
