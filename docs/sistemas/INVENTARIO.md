@@ -26,6 +26,9 @@ Quase todas aceitam `--missing`. Tamanhos e ladrilhos em `tools/kit_table.py`. *
 
 ### Acabamento (26/dez/2026)
 
+- **Cabeça e pescoço:** `tidy_head` em `tools/body_paint.py` define a linha do cabelo pela forma (não pelas três fotos), uma cor só de cabelo, garganta e bochecha no tom do próprio rosto, gola sem borda branca nem buraco.
+- **Queixo:** `settle_collar` prende queixo e mandíbula inteiros ao osso da cabeça (o rosto olha para −Z no `.glb`). Antes ele ficava meio preso ao pescoço e esticava em ponta quando o homem olhava de lado.
+
 - `soldier_shell.wrap()` não apaga mais as faces escondidas na axila e entre as pernas: era isso que deixava farrapos.
 - `split_legs` fecha cada perna da calça como um tubo; `weigh(..., apart)` dá cada uma só ao seu lado (menos no macacão do `su_crew`).
 - Axila: `sleeves()` espalha o peso por um palmo (`soft`) e `iron()` alisa as dobras amassadas.

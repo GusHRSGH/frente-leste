@@ -253,9 +253,10 @@ func target(p: Dictionary) -> Transform3D:
 			return Transform3D(Basis.looking_at(Vector3(-0.62 + 0.16 * reach, 0.10, -0.8).normalized(), Vector3(0.2, 1.0, 0.0)), Vector3(0.20, 0.13, sh3.z - 0.20 - 0.05 * reach))
 		"port":
 			var close := 0.03 * fear
-			var dir := Vector3(-0.60, 0.70, -0.30).normalized()
+			# Slantwise before the chest, but not everybody at the same slant
+			var dir: Vector3 = [Vector3(-0.60, 0.70, -0.30), Vector3(-0.54, 0.75, -0.36), Vector3(-0.72, 0.54, -0.36)][(int(m._seed) >> 4) % 3].normalized()
 			if type == "smg":
-				dir = Vector3(-0.62, 0.42, -0.62).normalized()
+				dir = [Vector3(-0.62, 0.42, -0.62), Vector3(-0.52, 0.58, -0.62), Vector3(-0.72, 0.26, -0.62)][(int(m._seed) >> 4) % 3].normalized()
 			return Transform3D(ch.basis * Basis.looking_at(dir, Vector3(0.45, 0.45, -0.75)), ch * Vector3(0.150, -0.095 + close, -0.185 + close))
 		"lowready":
 			var drop := 0.10 * tired
@@ -744,6 +745,41 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 		m._ik_arms = [false, using[1]]
 	else:
 		m._ik_arms = [using[0], using[1]]
+	_left_hand(dt, p, wound)
+
+
+## Running with the weapon in one hand the other has nothing to do: it swings, or holds the helmet
+## on his head, or keeps the bread bag from knocking against him. (0 swings, 1 head, 2 bag)
+var _brace := 0
+var _brace_w := 0.0
+var _brace_wait := 0.0
+
+
+func _left_hand(dt: float, p: Dictionary, wound: String) -> void:
+	var may: bool = mode == "trail" and type != "pistol" and float(m._speed_s) > 1.75 and p.has("gait") and not wound.begins_with("arm") \
+		and (m._act_whole as Dictionary).is_empty() and m._act_w <= 0.0 and m._signal_t < 0.0 and m.lod < 2 and not p.get("panic", false)
+	_brace_wait -= dt
+	if may and _brace_wait <= 0.0:
+		var u: float = m._rng.randf()
+		_brace = 0 if u < 0.5 else (1 if u < 0.76 else 2)
+		_brace_wait = m._rng.randf_range(2.5, 6.0)
+	elif not may:
+		_brace_wait = minf(_brace_wait, 0.25)
+	_brace_w = move_toward(_brace_w, 1.0 if may and _brace > 0 and _brace_wait > 0.4 else 0.0, dt * 3.2)
+	if _brace_w <= 0.01 or mode != "trail":
+		return
+	if _brace == 1:
+		var hd: Transform3D = m._glob[m.HEAD]
+		hands[0] = cup(0, hd * Vector3(-0.095, 0.195, -0.045), hd.basis * Vector3(0.80, -0.60, 0.0), hd.basis * Vector3(0.55, 0.70, -0.45))
+		curl[0] = Vector2(0.30, 0.35)
+	else:
+		var hip: Transform3D = m._glob[m.PELVIS]
+		hands[0] = cup(0, hip * Vector3(-0.185, 0.03, 0.02), hip.basis * Vector3(1.0, 0.0, -0.1), hip.basis * Vector3(0.15, -0.75, -0.65))
+		curl[0] = Vector2(0.35, 0.40)
+	thumb[0] = Vector3(0.25, 0.0, 0.4)
+	using[0] = true
+	m._ik_arms[0] = true
+	m._ik_w[0] = smoothstep(0.0, 1.0, _brace_w)
 
 
 ## Hands that have other work than the weapon: lying on a table, at the rope, on a wound, at the spade.

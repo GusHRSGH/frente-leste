@@ -158,8 +158,123 @@ def settle_collar(body, mask):
             ws[i, a[0]] = 0
         else:
             js[i, a[0]] = neck
+    # The chin and the jaw belong to the skull, whole: half bound to the neck they were drawn out to a point.
+    f, up = p[:, 2], p[:, 1]
+    mid = (f[up > 1.6].min() + f[up > 1.6].max()) / 2
+    ahead, bare = mid - f, (cloth < 0.3) & (up > 1.47)  # he looks towards -Z
+    chin = np.percentile(up[bare & (ahead > 0.062) & (np.abs(p[:, 0]) < 0.02)], 2)
+    jaw = chin + 0.004 + 0.60 * np.clip(0.070 - ahead, 0, 0.09)
+    bare = bare | ((ahead > 0.03) & (up > jaw - 0.012) & (up < 1.7))  # no collar reaches there, whatever the mask says
+    hold = ss(-0.042, -0.010, up - jaw) * ss(-0.02, 0.01, ahead) * bare * (np.abs(p[:, 0]) < 0.1)
+    least = np.ones(same.max() + 1)
+    np.minimum.at(least, same, hold)
+    hold = least[same]
+    for i in np.nonzero(hold > 0.01)[0]:
+        full = float(ws[i].sum())
+        has = [k for k in range(4) if js[i, k] == head and ws[i, k] > 0]
+        now = sum(float(ws[i, k]) for k in has) / full
+        if now >= hold[i]:
+            continue
+        s = has[0] if has else int(np.argmin(ws[i]))
+        if not has:
+            js[i, s], ws[i, s] = head, 0
+        rest = [k for k in range(4) if k not in (has or [s])]
+        left = sum(float(ws[i, k]) for k in rest)
+        for k in rest:
+            ws[i, k] = ws[i, k] * (1 - hold[i]) * full / max(left, 1e-6)
+        ws[i, s] = full - sum(float(ws[i, k]) for k in rest)
     g.save(path)
     print('   collar', moved, flush=True)
+
+
+def tidy_head(c, q, nv, skin, hair, hand, seen, mid_y):
+    """Hair, nape and neck in one piece. Three pictures under three lamps left him patched hair with hard edges,
+    a torn collar line and black specks beneath the ear. The front of his face stays as it was painted."""
+    lw = np.array([0.3, 0.59, 0.11])
+    a = np.nonzero((q[:, 2] > 1.38) & ~hand & (np.abs(q[:, 0]) < 0.17))[0]
+    cc, p, n, sk, hr = c[a].copy(), q[a, :3], nv[a], skin[a].copy(), hair[a]
+    x, z, ry = np.abs(p[:, 0]), p[:, 2], p[:, 1] - mid_y
+    dz = q[:, 2].max() - z
+    rest = Around(q[a, 10:13].astype(float), np.zeros(len(a)), 0.003)
+    near = lambda v, w, m: rest.mean(v, w, m)[0]  # noqa: E731
+    # Where the hair ends, seen from the side: brow, temple, over the ear, behind it, nape.
+    ends = np.interp(ry, (-0.10, -0.060, -0.047, -0.036, -0.012, 0.012, 0.030, 0.045), (0.186, 0.180, 0.158, 0.126, 0.112, 0.120, 0.108, 0.085))
+    soft = np.interp(ry, (-0.06, -0.036, 0.0), (0.017, 0.009, 0.007))
+    l = np.log(np.maximum(cc @ lw, 4.0))
+    one = np.ones(len(a))
+    grain = np.clip(l - near(l, one, 0.007), -0.4, 0.4)
+    grown = ss(-1, 1, (ends - dz + 0.010 * grain) / soft)
+    # the ear, wherever it stands on this man: what sticks out beyond the skull beside it
+    ear = ss(1.25, 0.85, np.hypot((ry + 0.015) / 0.027, (dz - 0.147) / 0.034)) * ss(0.071, 0.077, x)
+    grown *= 1 - ear
+    front = ss(0.030, 0.056, ry)  # there the front picture is right
+    face = (sk > 0.9) & (ry > 0.05) & (n[:, 1] > 0.4) & (seen[a] > 0.6) & (z > 1.5)
+    if not face.any() or not hr.any():
+        return c, skin, hair
+    tone = np.median(cc[face], 0)
+    lt = np.log(tone @ lw)
+    pick = lambda m, d: np.median(cc[m], 0) if m.sum() > 300 else d  # noqa: E731
+    all_hair = np.median(cc[hr], 0)
+    top = pick(hr & (n[:, 1] > 0.2) & (ry > 0.04) & (dz < 0.07) & (seen[a] > 0.5), all_hair)
+    nape = pick(hr & (n[:, 1] < -0.3) & (x < 0.04) & (dz > 0.11) & (dz < 0.165), all_hair)
+    nape = nape * np.clip(0.80 * (top @ lw) / (nape @ lw), 0.6, 1.5)  # clipped short: darker, but the same man's
+    g = ss(0.0, 0.15, dz - 0.25 * ry)[:, None]
+    lock = (top * 0.55 + all_hair * 0.45) * (1 - g) + (nape * 0.75 + top * 0.8 * 0.25) * g
+    lock = lock / (lock @ lw)[:, None] * np.minimum(lock @ lw, 0.80 * (tone @ lw))[:, None]
+    mane = lock * np.exp(np.clip(l - near(l, one, 0.008), -0.40, 0.32))[:, None]
+    # Skin beside and below the face: his own colour, the picture gives only its lines.
+    side = 1 - ss(0.015, 0.062, ry) * ss(-0.45, 0.0, n[:, 2])
+    side *= 1 - 0.45 * ear
+    # The throat, from below the jaw to the collar: the pictures meet there with a flat patch and hard borders.
+    chin = np.percentile(z[(ry > 0.062) & (x < 0.02) & (z > 1.47)], 1)
+    jaw = chin + 0.006 + 0.60 * np.clip(0.070 - ry, 0, 0.09)
+    throat = ss(0.006, -0.008, z - jaw)
+    side = np.maximum(side, throat)
+    # Cheeks: no eye, nose or mouth there, so whatever has a hard border or no colour is a fault of the pictures.
+    top_z = q[:, 2].max()
+    cheek = ss(0.038, 0.052, x) * ss(-0.02, 0.0, ry) * ss(-0.004, 0.010, z - jaw) * ss(top_z - 0.122, top_z - 0.140, z) * (1 - ear)
+    under = 1 - 0.30 * ss(0.0, 0.7, -n[:, 2]) - 0.10 * ss(0.17, 0.23, dz)
+    # What is neck and what is collar, by the surface and not by speckles
+    low = ss(1.560, 1.545, z)
+    part = near(sk * (1 - 0.9 * (cc @ lw < 0.33 * (tone @ lw))), one, 0.0105)
+    sk = sk * (1 - low) + ss(0.40, 0.60, part) * low
+    flesh = tone * 0.90 * (under * np.exp(np.clip(0.8 * (l - near(l, sk + 1e-4, 0.016)), -0.22, 0.18)))[:, None]
+    smooth = tone * 0.90 * (under * np.exp(np.clip(0.5 * (l - near(l, sk + 1e-4, 0.010)), -0.07, 0.06)))[:, None]
+    flesh = flesh + (smooth - flesh) * throat[:, None]
+    skin_now = cc + (flesh - cc) * (side * sk)[:, None]
+    sk = np.maximum(sk, ss(0.2, 0.6, cheek))
+    warm = lambda v: np.log(np.maximum(v[..., 0], 4) / np.maximum(v[..., 2], 4))  # noqa: E731
+    good = np.clip(1 - 2.5 * np.abs(warm(cc) - warm(tone)), 0.02, 1) * (z > jaw) * (z < top_z - 0.115) * (ry > -0.01)
+    broad = np.minimum(near(l, good, 0.022), lt + 0.10)
+    broad = broad + 0.5 * (np.maximum(broad, lt - 0.30) - broad)
+    even = tone * np.exp(broad - lt + np.clip(l - near(l, one, 0.006), -0.10, 0.08))[:, None]
+    skin_now = skin_now + (even - skin_now) * (0.85 * cheek)[:, None]
+    # hair that was painted below the hairline becomes skin
+    stray = (hr & (grown < 0.98)) * (1 - front)
+    skin_now = skin_now + (flesh - skin_now) * (stray * side)[:, None]
+    k = (grown * (1 - front) * (dz < 0.21))[:, None]
+    out = skin_now * (1 - k) + mane * k
+    # The collar beside the neck: neither white rim nor black holes
+    cloth = (1 - sk) * (z < 1.56)
+    calm = (cloth > 0.9) & (z < 1.47)
+    dye = np.median(cc[calm], 0)
+    off = np.abs(l - np.log(dye @ lw))
+    edge = ss(0.02, 0.12, near(sk, one, 0.016))
+    tie = (x < 0.045) & (n[:, 1] > 0.1)
+    kc = cloth * edge * ~tie * ss(0.10, 0.32, off)
+    plain = dye * np.exp(np.clip(l - near(l, one, 0.01), -0.2, 0.15))[:, None]
+    out = out + (plain - out) * kc[:, None]
+    if dye @ lw > 35:  # not the tank man's grey shirt: the inside of a collar is no brighter than the rest
+        glare = cloth * edge * tie * ss(1.15, 1.45, (cc @ lw) / (dye @ lw))
+        out = out + (1.12 * plain - out) * glare[:, None]
+    # shade where the one goes into the other
+    line = 4 * near(sk, one, 0.005) * (1 - near(sk, one, 0.005)) * low * (1 - grown)
+    out = out * (1 - 0.28 * line)[:, None]
+    c, skin, hair = c.copy(), skin.copy(), hair.copy()
+    c[a] = out
+    skin[a] = np.where(front > 0.5, sk, np.clip(sk + stray, 0, 1) * (1 - k[:, 0]))
+    hair[a] = np.where(front > 0.5, hr, k[:, 0] > 0.5)
+    return c, skin, hair
 
 
 def paint(body):
@@ -387,6 +502,7 @@ def paint(body):
         have = np.median(c[face], 0) * 0.82
         k3 = skin * ~hand * (1 - ss(0.3, 0.8, seen)) * (z < z.max() - 0.18)
         c = c + (have * np.clip((c @ lw) / (have @ lw), 0.86, 1.05)[:, None] - c) * k3[:, None]
+    c, skin, hair = tidy_head(c, q, nv, skin, hair, hand, seen, mid_y)
     c = np.clip(c, 0, 250)
     out = np.zeros((n, n, 3), np.float32)
     out[k] = c

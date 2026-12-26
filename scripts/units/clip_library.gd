@@ -66,6 +66,11 @@ static func move(name: String) -> Dictionary:
 	return _moves[name]
 
 
+## The kind of movement a clip is: "run:bm" is another man's "run".
+static func kind(name: String) -> String:
+	return name.get_slice(":", 0)
+
+
 ## Metres (for a man of full size) a gait has covered at phase u, counting whole cycles.
 static func way(m: Dictionary, u: float) -> float:
 	var adv: PackedFloat32Array = m["adv"]

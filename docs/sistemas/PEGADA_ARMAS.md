@@ -82,6 +82,15 @@ O que saiu daí:
 - Custo: +8% no pior caso (240 homens a 25 m: 34,0 → 36,7 ms por quadro no `model_bench`).
 - Ainda aparece, raro: tranco de braço de um quadro ao trocar recarga por outra ação, e pé ~10 cm dentro da borda de um buraco ao mirar inclinado.
 
+## Cada um corre do seu jeito (26/dez/2026)
+
+- **Capturas:** variantes com o nome `passo:quem` (`run:b`, `run:bm` = espelhada), cortadas em `OTHERS` de `tools/retarget_clips.py`. `ClipLibrary.kind()` devolve o passo sem o sufixo: compare sempre por ele, nunca `== "run"`.
+- **Quem usa qual:** `GAITS`, `_roll_gaits` e `_own_gait` em `soldier.gd`. O homem tem o dele (semente do modelo) e às vezes sai diferente. Sob fogo (supressão > 22) o sprint vira `sprint:c`, abaixado; MG e fuzil anticarro no ombro não usam esse por sorteio.
+- **Jeito do corpo:** `MANNERS` em `soldier_model.gd` (inclinação, ombro, torção, quadril, queixo). Olhada para trás, tropeço, cansaço: `_run_moods` e `_on_the_run`.
+- **Mão livre:** `_left_hand` em `weapon_hold.gd` (balança, segura o capacete, segura o bornal). Só no sprint com a arma numa mão.
+- **Parado:** 12 posturas (`IDLES_ALL`), troca o peso a cada 9 a 16 s. Homens colocados à mão (menu, estúdio) ficam na sua.
+- Reprovadas por emenda ruim ou pé sem apoio: `69_13`, `22_01`, `91_*`, `17_03`, `77_15`, `77_29`, `77_32` a `77_34`.
+
 ## Peso no movimento (26/dez/2026)
 
 - **Corrida numa mão não aparecia:** `choose()` ainda usava os limites de quando o soldado corria a 3,35 m/s; o sprint de hoje é 2,40. Limites novos: 1,35 (trote, diagonal) e 2,13 (sprint, uma mão). Mudou `SoldierMoveConfig`? Confira esses dois números.

@@ -25,9 +25,19 @@ LOOPS = {
     "walk": ("864640f8", 20, 118, 28, 38), "walk_heavy": ("01e029b3", 10, 95, 30, 42), "run": ("9ea00f4d", 10, 95, 22, 32),
     "sprint": ("a0a1df64", 30, 95, 20, 30), "crouch_walk": ("25ae7ece", 24, 95, 18, 30), "crawl": ("low_crawl", 6, 143, 24, 70),
     "limp": ("d9f67f6c", 5, 95, 30, 44), "panic": ("385a32ad", 5, 95, 13, 20),
+    "walk:d": ("49dc3661", 8, 95, 26, 40), "limp:b": ("394278d3", 8, 95, 30, 48),
 }
 # Gaits from the CMU database, where the man really covers ground: file, frames to search, cycle limits (60 fps).
 TRAVEL = {"walk": ("35_01", 20, 160, 56, 76), "run": ("35_17", 12, 78, 34, 50), "sprint": ("09_01", 14, 66, 30, 46)}
+# Other men's ways of doing the same: "gait:who". Which of them a soldier has: Soldier._own_gait.
+# "even" makes one step like the other where the capture was too short or lopsided, "mirror" adds a copy
+# with left and right swapped (":bm"), so that not everybody swings the same arm higher.
+OTHERS = {
+    "walk:b": ("02_01", 10, 165, 50, 80), "walk:c": ("16_15", 10, 225, 50, 84),
+    "run:b": ("02_03", 8, 86, 34, 56, "mirror"), "run:c": ("16_35", 8, 80, 34, 56, "mirror"), "run:d": ("09_05", 8, 70, 30, 48, "mirror"),
+    "sprint:b": ("09_05", 8, 70, 30, 48, "mirror"), "sprint:c": ("16_55", 14, 90, 28, 50, "even"),
+    "crouch_walk:b": ("77_14", 60, 480, 40, 110, "even"),
+}
 # Braking from a run to a stand, and turning right round on the spot: file, first and last frame (60 fps).
 # The game matches them to the distance and to the angle it needs (Soldier._brake, Soldier._about_turn).
 ONCE = {"stop": ("16_08", 14, 100, "way"), "turn": ("91_26", 478, 566, "yaw")}
@@ -37,13 +47,13 @@ STRIDE = {"crawl": .65}
 HOLDS = {
     "idle_a": ("fdc83a15", 0, 95), "idle_b": ("e682b18e", 0, 95), "idle_c": ("119cfc18", 0, 95), "idle_d": ("db4ebbcb", 0, 95),
     "nervous": ("69c3b45f", 0, 95), "kneel": ("9e1c2894", 0, 95), "squat": ("c6391acf", 0, 95), "duck": ("d659ce79", 0, 95),
-    "stance": ("6dbd066b", 72, 95),
+    "stance": ("6dbd066b", 72, 95), "idle_e": ("64f4e02d", 0, 95), "idle_f": ("4350ab9c", 0, 95),
 }
 # One movement from a pose to another. clip, first and last frame, seconds it takes in the game.
 SHOTS = {
     "stand_kneel": ("2864407d", 8, 32, .5), "kneel_stand": ("a8eb2043", 38, 64, .5), "stand_prone": ("2dbd494d", 28, 60, .85),
     "run_prone": ("bb230489", 54, 95, .95), "kneel_prone": ("0d8ac28e", 32, 60, .7), "prone_kneel": ("0b36fb12", 46, 76, .8),
-    "prone_stand": ("9f4dec53", 34, 80, 1.1), "vault": ("vault_low", 38, 110, 1.0),
+    "prone_stand": ("9f4dec53", 34, 80, 1.1), "vault": ("vault_low", 38, 110, 1.0), "vault:b": ("7ac450ce", 22, 88, 1.0),
 }
 
 # What soldiers do besides moving and shooting (scripts/units/soldier_acts.gd says when and how).
@@ -482,6 +492,20 @@ def mirrored(rot):
     return {other(k): q * [1, -1, -1, 1] for k, q in rot.items()}
 
 
+def evened(rot, y, step, bits):
+    """Both steps of a cycle the same: the mean of the loop and of its mirror image half a cycle later."""
+    n = len(y) // 2 * 2
+    at = np.linspace(0, len(y), n, endpoint=False)
+    i, w = at.astype(int), at - at.astype(int)
+    j = (i + 1) % len(y)
+    rot = {k: slerpish(q[i], q[j], w) for k, q in rot.items()}
+    y, step = y[i] * (1 - w) + y[j] * w, (step[i] * (1 - w) + step[j] * w) * len(y) / n
+    half = lambda a: np.roll(a, n // 2, 0)  # noqa: E731
+    other = {k: half(q) for k, q in mirrored(rot).items()}
+    rot = {k: slerpish(q, other[k], np.full(n, .5)) for k, q in rot.items()}
+    return finish_loop(rot, (y + half(y)) / 2, (step + half(step)) / 2)
+
+
 def cut_act(rot, y, fps, a, b, secs, opt):
     if "swap" in opt:
         rot = mirrored(rot)
@@ -520,7 +544,7 @@ def main():
         print("%-42s %3d fr %4.1f fps  lean %3d..%3d deg  hip %.2f..%.2f  foot %.2f..%.2f" % (
             name[:42].encode("ascii", "replace").decode(), len(y), fps, tilt.min(), tilt.max(), y.min(), y.max(), feet.min(), feet.max()))
     save(OUT, "clips", clips)
-    moves = {}
+    moves, parts_loop = {}, {}
     for name, (cid, a, b, lo, hi) in LOOPS.items():
         rot, y, fps = parts[cid]
         rot, y, stride, note = make_loop(rot, y, a, b, lo, hi)
@@ -528,6 +552,7 @@ def main():
             step, bits = np.full(len(y), STRIDE[name] / len(y)), np.zeros(len(y), int)
         else:
             rot, y, step, bits = finish_loop(rot, y)
+        parts_loop[name] = (rot, y, step, fps)
         moves[name] = gait(rot, y, step, bits, fps)
         print("loop %-12s %s" % (name, note))
     for name, spec in TRAVEL.items():
@@ -535,6 +560,16 @@ def main():
         moves[name] = gait(rot, y, step, bits, fps)
         print("travel %-9s %s, %.2f m in %.2f s = %.2f m/s, on the ground L %.0f%% R %.0f%%" % (name, note, step.sum(), len(y) / fps, step.sum() * fps / len(y),
               100 * np.mean(bits & 1 > 0), 100 * np.mean(bits & 2 > 0)))
+    for name, spec in OTHERS.items():
+        fps, (rot, y, step, bits, note) = travel_loop(*spec[:5])
+        if "even" in spec:
+            rot, y, step, bits = evened(rot, y, step, bits)
+        moves[name] = gait(rot, y, step, bits, fps)
+        if "mirror" in spec:
+            moves[name + "m"] = gait(*finish_loop(mirrored(rot), y, step), fps)
+        print("other %-13s %s, %.2f m, %.2f cycles/s, on the ground L %.0f%% R %.0f%%" % (name, note, step.sum(), fps / len(y), 100 * np.mean(bits & 1 > 0), 100 * np.mean(bits & 2 > 0)))
+    moves["limp:m"] = gait(*finish_loop(mirrored(parts_loop["limp"][0]), *parts_loop["limp"][1:3]), parts_loop["limp"][3])
+    moves["limp:bm"] = gait(*finish_loop(mirrored(parts_loop["limp:b"][0]), *parts_loop["limp:b"][1:3]), parts_loop["limp:b"][3])
     for name, spec in ONCE.items():
         moves[name], moves[name + "_m"] = once(*spec)
         for n in (name, name + "_m") if name == "stop" else ():
@@ -547,6 +582,8 @@ def main():
         # A movement must begin and end facing ahead; a hold only on average.
         rot = turned(rot, np.linspace(yaw[0], yaw[-1], len(y)) if secs else yaw.mean())
         moves[name] = pack(rot, y, fps)
+        if name[:5] == "idle_":
+            moves[name + "m"] = pack(mirrored(rot), y, fps)
         if secs:
             moves[name]["secs"] = secs[0]
         print("%-17s turned %d..%d deg, hip %.2f -> %.2f" % (name, np.degrees(yaw[0]), np.degrees(yaw[-1]), y[0], y[-1]))

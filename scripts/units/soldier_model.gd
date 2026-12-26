@@ -1640,6 +1640,7 @@ var _corner := 0.0  # leaning out: -1 to his left, 1 to his right
 const WALL_ACTS := ["act:wall_hug", "act:peek_side", "act:peek_side_m"]  # turned towards the wall or away from it
 var _clip_was := ""
 const CLIP_IDLES := ["idle_a", "idle_b", "idle_c", "idle_d"]
+const IDLES_ALL := ["idle_a", "idle_dm", "idle_e", "idle_c", "idle_bm", "idle_f", "idle_am", "idle_d", "idle_em", "idle_b", "idle_cm", "idle_fm"]
 ## Fastest believable step rate of each loop, in cycles per second.
 const CLIP_MAX_HZ := {"walk": 1.65, "walk_heavy": 1.5, "run": 1.9, "sprint": 2.05, "crouch_walk": 1.7, "crawl": 1.1, "limp": 1.2, "panic": 2.0}
 
@@ -1688,6 +1689,7 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 	_rise = clampf(_rise + _rise_v * dt, 0.0, 1.0)
 	_corner = lerpf(_corner, float(p.get("corner", 0.0)), 1.0 - exp(-dt * 7.0))
 	_clip_pick_shot(pose, going, p)
+	_run_moods(dt, p)
 	var act: String = p.get("act", "")
 	var info: Dictionary = SoldierActs.T.get(act, {})
 	if String(info.get("part", "all")) != "all" and info.has("legs"):
@@ -1713,7 +1715,12 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 	elif going:
 		loops = gait if not gait.is_empty() else _clip_loops(pose, _speed_s, p)
 		if not loops.is_empty():
-			src = "steps" if loops[0] in ["walk", "run", "sprint"] else loops[0]
+			src = loops[0]
+			if ClipLibrary.kind(src) in ["walk", "run", "sprint"]:
+				# Walking faster into a run is one movement; another man's run is another one.
+				src = "steps:" + String(loops[1] if ClipLibrary.kind(loops[1]) == "run" else loops[0])
+				if loops[1] == "sprint:c":
+					src += "+"
 	elif pose in ["stand", "crouch", "kneel"]:
 		# Aiming and loading keep the calculated upper body: the clip gives the stance.
 		legs_only = _gun_mode in ["aim", "reload"]
@@ -1722,7 +1729,7 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 		if _rise > 0.02 and pose in ["crouch", "kneel"]:
 			hold = "kneel_stand"  # half up over his cover: that far into the rising movement
 		elif pose == "stand":
-			hold = "stance" if legs_only else ("nervous" if _clip_nervous else CLIP_IDLES[_seed % 4])
+			hold = "stance" if legs_only else ("nervous" if _clip_nervous else _stand_idle(p))
 		elif legs_only or pose == "kneel":
 			hold = "kneel"
 		else:
@@ -1732,12 +1739,14 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 		_clip_out = _q.slice(0, NMAIN)
 		_clip_out_pel = _pelvis_cur
 	if src != _clip_src:
+		var was_src := _clip_src
 		_clip_src = src
 		_clip_fade = 0.0
 		var by_wall: bool = src in WALL_ACTS or _clip_was in WALL_ACTS
 		var rolls: bool = src in ["act:lie_hurt", "act:crawl_hurt"] and _clip_was in ["act:lie_hurt", "act:crawl_hurt"]
 		_clip_was = src
-		_clip_fade_len = 0.75 if rolls else 0.65 if by_wall else 0.14 if _clip_shot != "" else (0.2 if going or not _act_whole.is_empty() else 0.32)
+		var shifts: bool = src.begins_with("idle_") and was_src.begins_with("idle_")  # only moves his weight
+		_clip_fade_len = 1.3 if shifts else 0.75 if rolls else 0.65 if by_wall else 0.14 if _clip_shot != "" else (0.2 if going or not _act_whole.is_empty() else 0.32)
 	if src != "":
 		var smooth := lod < 2
 		if not _act_whole.is_empty():
@@ -1779,7 +1788,7 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 		elif _clip_shot != "":
 			var m := ClipLibrary.move(_clip_shot)
 			_clip_write(m, _clip_shot_t * (int(m["frames"]) - 1), false, 1.0, smooth, false)
-			if (_clip_shot in CLIP_FLAT or _clip_shot == "vault") and _clip_shot_t < 0.85 and _gun_mode in ["aim", "carry", "prone_aim", "prone_carry", "reload"]:
+			if (_clip_shot in CLIP_FLAT or _clip_shot.begins_with("vault")) and _clip_shot_t < 0.85 and _gun_mode in ["aim", "carry", "prone_aim", "prone_carry", "reload"]:
 				_gun_mode = "low"  # the weapon stays in his hands until he is settled
 		elif hold != "":
 			var h := ClipLibrary.move(hold)
@@ -1837,9 +1846,9 @@ func _clip_steps(loops: Array, smooth: bool, legs_only: bool) -> void:
 	if w > 0.02:
 		_clip_write(b, u * int(b["frames"]), true, 1.0 if w >= 0.98 else w, smooth, legs_only)
 	var amp: float = loops[4] if loops.size() > 4 else 1.0
-	if amp < 0.98 and loops[0] in ["walk", "run"]:
+	if amp < 0.98 and ClipLibrary.kind(loops[0]) in ["walk", "run"]:
 		_clip_write(ClipLibrary.move("idle_a"), 0.0, true, 1.0 - amp, smooth, legs_only)
-	elif amp < 0.98 and loops[0] == "crouch_walk":
+	elif amp < 0.98 and ClipLibrary.kind(loops[0]) == "crouch_walk":
 		_clip_write(ClipLibrary.move("squat"), 0.0, true, 1.0 - amp, smooth, legs_only)
 	if not legs_only:
 		_clip_weight(loops, w, amp)
@@ -1867,6 +1876,77 @@ func _leopard(amp: float) -> void:
 	_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(0.0, -0.08 * c, 0.10 * c))
 
 
+## How men differ when they run: leaning forward, rolling the shoulders, winding the body, low in the
+## hips, chin down. The captured steps themselves differ too, see Soldier.GAITS.
+const MANNERS := [
+	[0.0, 1.0, 1.0, 0.0, 0.0],       # as the capture has it
+	[0.15, 0.9, 1.15, 0.015, -0.03],  # drives forward, eyes on where he goes
+	[-0.12, 0.6, 0.7, 0.0, -0.02],    # upright, stiff
+	[0.05, 2.0, 1.0, 0.012, 0.05],    # heavy, from one leg to the other
+	[0.20, 1.1, 0.85, 0.042, 0.08],   # hunched, chin on the chest
+	[-0.02, 1.2, 1.8, 0.0, 0.02],    # winds himself from the shoulders
+]
+var _run_low := 0.0      # shot at: bent low
+var _run_worn := 0.0     # out of breath: head hanging, rolling
+var _glance_t := -1.0    # looks round over the shoulder while he runs
+var _glance_to := 0.0
+var _glance_wait := 4.0
+var _trip_t := -1.0      # catches his foot and saves himself
+var _trip_wait := 20.0
+const GLANCE := 1.1
+const TRIP := 0.62
+
+
+## What happens to a man on the way.
+func _run_moods(dt: float, p: Dictionary) -> void:
+	var fear: float = clampf((float(p.get("suppression", 0.0)) - 12.0) / 40.0, 0.0, 1.0)
+	_run_low = move_toward(_run_low, fear, dt * 1.6)
+	_run_worn = move_toward(_run_worn, float(p.get("tired", 0.0)), dt * 0.5)
+	var runs: bool = _speed_s > 1.35 and String(p.get("pose", "")) == "stand" and p.has("gait") and _act_whole.is_empty() and lod < 2
+	if _glance_t >= 0.0:
+		_glance_t += dt / GLANCE
+		if _glance_t >= 1.0:
+			_glance_t = -1.0
+	elif runs:
+		_glance_wait -= dt
+		if _glance_wait <= 0.0:
+			_glance_wait = _rng.randf_range(3.5, 11.0)
+			_glance_t = 0.0
+			_glance_to = _rng.randf_range(0.55, 1.05) * (1.0 if _rng.randf() < 0.5 else -1.0)
+	if _trip_t >= 0.0:
+		_trip_t += dt / TRIP
+		if _trip_t >= 1.0:
+			_trip_t = -1.0
+	elif runs:
+		_trip_wait -= dt * (1.0 + 1.5 * _run_worn + _run_low)
+		if _trip_wait <= 0.0:
+			_trip_wait = _rng.randf_range(18.0, 60.0)
+			_trip_t = 0.0
+
+
+func _on_the_run(amp: float) -> void:
+	if _glance_t >= 0.0:
+		var g := smoothstep(0.0, 0.30, _glance_t) * (1.0 - smoothstep(0.62, 1.0, _glance_t)) * _glance_to * amp
+		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.UP, g * 0.15)
+		_q[NECK] = (_q[NECK] as Quaternion) * Quaternion(Vector3.UP, g * 0.35)
+		_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion(Vector3.UP, g * 0.50)
+	if _trip_t >= 0.0:
+		# Pitches forward at once, comes up again over two steps.
+		var t := smoothstep(0.0, 0.28, _trip_t) * (1.0 - smoothstep(0.40, 1.0, _trip_t)) * amp
+		_hips_up -= 0.060 * t
+		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-0.24 * t, 0.0, 0.10 * t))
+		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-0.16 * t, 0.10 * t, 0.0))
+		_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(0.22 * t, 0.0, 0.0))
+
+
+## How he stands about: every so often he puts his weight on the other leg.
+func _stand_idle(p: Dictionary) -> String:
+	if not p.has("steps"):
+		return CLIP_IDLES[_seed % 4]  # placed by hand: at the table, in the studio
+	var k := int((_t + float(_seed % 23)) / (9.0 + float(_seed % 8)))
+	return IDLES_ALL[posmod(_seed + k * 5, IDLES_ALL.size())]
+
+
 ## What the captures leave out: the hips dropping and turning with each step, the shoulders going
 ## against them, and the whole man leaning into a run. The legs stay where the capture has them.
 func _clip_weight(loops: Array, w: float, amp: float) -> void:
@@ -1874,7 +1954,7 @@ func _clip_weight(loops: Array, w: float, amp: float) -> void:
 	var roll := 0.0
 	var yaw := 0.0
 	var run := 0.0
-	match String(loops[0]):
+	match ClipLibrary.kind(loops[0]):
 		"walk":
 			run = w
 			lean = lerpf(0.10, 0.17, w)
@@ -1895,6 +1975,12 @@ func _clip_weight(loops: Array, w: float, amp: float) -> void:
 			return
 		_:
 			return
+	var own: Array = MANNERS[(_seed >> 2) % MANNERS.size()]
+	var low := _run_low * run
+	lean = lean + (float(own[0]) + 0.03 * sin(_seed * 1.7)) * lerpf(0.35, 1.0, run) + 0.20 * low
+	roll *= float(own[1]) * (1.0 + 0.5 * _run_worn)
+	yaw *= float(own[2])
+	_hips_up -= (float(own[3]) + 0.055 * low) * run * amp
 	# At phase 0 the left foot comes down in front: its hip is ahead, and drops when the other leg carries.
 	var c := cos(_phase) * amp
 	var s := sin(_phase) * amp
@@ -1906,7 +1992,9 @@ func _clip_weight(loops: Array, w: float, amp: float) -> void:
 	_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-lean * 0.35 * amp, yaw * c * 1.1, roll * s * 0.9))
 	_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-lean * 0.30 * amp, yaw * c * 1.0, roll * s * 0.5))
 	_q[NECK] = (_q[NECK] as Quaternion) * Quaternion.from_euler(Vector3(lean * 0.40 * amp, -yaw * c * 0.6, 0.0))
-	_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(lean * 0.45 * amp, -yaw * c * 0.5, -roll * s * 0.4))
+	_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3((lean * 0.45 - float(own[4]) - 0.16 * _run_worn) * amp, -yaw * c * 0.5, -roll * s * 0.4))
+	if run > 0.5:
+		_on_the_run(amp)
 
 
 ## Which frame of an act to show: t is 0..1, or below 0 for something that goes on and on.
@@ -2152,7 +2240,7 @@ func _clip_pick_shot(pose: String, going: bool, p: Dictionary) -> void:
 			level = "prone"
 	var vaulting: bool = p.get("vault", false) and level in ["stand", "kneel"]
 	if vaulting and not _clip_vaulting:
-		_clip_shot = "vault"
+		_clip_shot = "vault" if _rng.randf() < 0.6 else "vault:b"
 		_clip_shot_t = 0.0
 	_clip_vaulting = vaulting
 	if level == _clip_level:
@@ -2344,7 +2432,7 @@ func _feet(dt: float, p: Dictionary) -> void:
 	var gait: Array = p.get("gait", [])
 	_hips_now = lerpf(_hips_now, _hips_up, 1.0 - exp(-dt * 8.0))
 	_hips_up = 0.0
-	if _hips_now > 0.001:  # a man who walks nearly straightens the leg he stands on
+	if absf(_hips_now) > 0.001:  # a man who walks nearly straightens the leg he stands on; low in the hips he bends both
 		_pelvis_cur.y += _hips_now
 		_fk(PELVIS, NMAIN)
 	var walking: bool = not gait.is_empty() and _act_whole.is_empty() and _clip_shot == ""
@@ -2430,7 +2518,7 @@ func _feet(dt: float, p: Dictionary) -> void:
 		target[side] = inv * t
 	# A foot swung out in front comes down on its heel, toes up.
 	var toes := [0.0, 0.0]
-	if walking and loop.has("con") and String(gait[0]) in ["walk", "run"]:
+	if walking and loop.has("con") and ClipLibrary.kind(gait[0]) in ["walk", "run"]:
 		for side in range(2):
 			var hip := (_glob[TH_L if side == 0 else TH_R] as Transform3D).origin
 			toes[side] = smoothstep(0.10, 0.30, hip.z - (target[side] as Vector3).z) * 0.34 * (float(gait[4]) if gait.size() > 4 else 1.0)

@@ -2708,6 +2708,35 @@ func _turn_to(dir: Vector3, rate: float, delta: float) -> void:
 	facing = facing.rotated(Vector3.UP, turn).normalized()
 
 
+## Whose way of walking and running he has (tools/retarget_clips.py, OTHERS). Each man keeps to his own,
+## now and then he sets off differently; shot at, he runs bent low with short quick steps.
+const GAITS := {"walk": ["walk", "walk:b", "walk:c", "walk:d"], "run": ["run", "run:b", "run:bm", "run:c", "run:cm", "run:d", "run:dm"],
+	"sprint": ["sprint", "sprint:b", "sprint:bm", "sprint:c"], "crouch_walk": ["crouch_walk", "crouch_walk:b"]}
+var _own := {}
+var _own_low := false
+var _own_until := 0.0
+
+
+func _roll_gaits() -> void:
+	for k in GAITS:
+		var of: Array = GAITS[k]
+		var n: int = (int(model._seed) >> 5) + k.length() * 3
+		_own[k] = of[posmod(n, of.size())] if randf() < 0.7 else of[randi() % of.size()]
+	if String(weapon.get("type", "")) in ["mg", "atr"] and _own["sprint"] == "sprint:c":
+		_own["sprint"] = "sprint"  # not with that on his shoulder
+
+
+func _own_gait(k: String) -> String:
+	if _own.is_empty():
+		_roll_gaits()
+	if battle.sim_time > _own_until and (suppression > 22.0) != _own_low:
+		_own_low = not _own_low
+		_own_until = battle.sim_time + 2.5
+	if k == "sprint" and (diving or _own_low):
+		return "sprint:c"
+	return _own[k]
+
+
 ## The captured steps he uses at this speed: [slower, faster, share of the faster].
 func _pick_gait(v: float) -> Array:
 	if state == State.DOWN:
@@ -2717,14 +2746,26 @@ func _pick_gait(v: float) -> Array:
 	if posture == Posture.PRONE:
 		return ["crawl", "crawl", 0.0]
 	if wounded and _wound_region.begins_with("leg"):
-		return ["limp", "limp", 0.0]
+		# He spares the leg that is hurt, some of them bent double.
+		var bad: String = ["limp", "limp:bm"][int(model._seed) % 2] if _wound_region == "leg_l" else ["limp:m", "limp:b"][int(model._seed) % 2]
+		return [bad, bad, 0.0]
 	if diving:
-		return ["run", "sprint", 1.0]
+		return [_own_gait("run"), _own_gait("sprint"), 1.0]
 	if posture == Posture.CROUCH and rescue_phase != "drag":
-		return ["crouch_walk", "crouch_walk", 0.0]
+		var low := _own_gait("crouch_walk")
+		return [low, low, 0.0]
 	if v < 1.7:
-		return ["walk", "run", smoothstep(0.88, 1.3, v)]
-	return ["run", "sprint", smoothstep(1.95, 2.3, v)]
+		return [_own_gait("walk"), _own_gait("run"), smoothstep(0.88, 1.3, v)]
+	return [_own_gait("run"), _own_gait("sprint"), smoothstep(1.95, 2.3, v)]
+
+
+## The highest step rate of a gait, compared with its capture. A man with a shorter stride may step faster.
+func _top_rate(name: String) -> float:
+	var k := ClipLibrary.kind(name)
+	var base: float = SoldierMoveConfig.GAIT_RATE[k]
+	if name == k:
+		return base
+	return maxf(base * float(ClipLibrary.move(name)["cycle"]) / float(ClipLibrary.move(k)["cycle"]), 1.25)
 
 
 ## Takes him forward by what his steps cover: the animation moves the man. Returns the metres and
@@ -2732,6 +2773,8 @@ func _pick_gait(v: float) -> Array:
 func _gait_step(v: float, delta: float) -> float:
 	if v < 0.02:
 		return 0.0
+	if _last_gait_time < battle.sim_time - 0.2:
+		_roll_gaits()
 	var g := _pick_gait(v)
 	var a := ClipLibrary.move(g[0])
 	var b := ClipLibrary.move(g[1])
@@ -2739,7 +2782,7 @@ func _gait_step(v: float, delta: float) -> float:
 	var size: float = model.body_scale()
 	var stride := lerpf(a["stride"], b["stride"], w) * size
 	var hz := 1.0 / lerpf(a["cycle"], b["cycle"], w)
-	var most: float = lerpf(SoldierMoveConfig.GAIT_RATE[g[0]], SoldierMoveConfig.GAIT_RATE[g[1]], w)
+	var most: float = lerpf(_top_rate(g[0]), _top_rate(g[1]), w)
 	var rate := clampf(v / (stride * hz), SoldierMoveConfig.GAIT_SLOWEST, most)
 	var amp := clampf(v / (stride * hz * rate), 0.12, 1.0)
 	if _last_gait_time < battle.sim_time - 0.2:

@@ -2,6 +2,16 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Every man runs his own way (26 Dec 2026)
+
+- **Many ways to run**: seven captured runs and four sprints instead of one of each, shared out among the men, and six manners on top: driving forward, upright, heavy, hunched, winding from the shoulders.
+- **Under fire men run bent low** with short quick steps.
+- **The free hand has something to do** when the rifle is carried in one hand: it swings, holds the helmet on, or steadies the bread bag.
+- Running men **glance over the shoulder**, now and then **catch a foot and save themselves**, and hang their heads when they are out of breath.
+- Four walks, two crouched walks, four limps (each man now spares the leg that is really hurt), twelve ways of standing with the weight shifted every few seconds, two ways over a wall, three slants of the rifle before the chest.
+- **Necks and napes cleaned**: one hairline, no patches, no dark hole beneath the ear, no torn collar line, no flat patch under the chin, no grey scraps on the cheeks.
+- **The chin turns with the head** instead of being drawn out to a point.
+
 ## Cloth without stains, steps with weight (26 Dec 2026)
 
 - **Uniforms repainted.** No more blotches, baked shadows and smears that looked like camouflage; folds and stitching stay. Field grey is grey again, collars are cloth to the edge, boots have no white patches, and hair fades into the neck.
