@@ -160,8 +160,6 @@ var _fluid_anim: SoldierAnimator
 # --- captured movement (ClipLibrary.move): replaces the calculated body where there is a clip
 static var use_clips := true
 var _clip_src := ""  # what drives the body now; "" = the calculated pose
-var _clip_from: Array = []  # body and pelvis when the source last changed, to fade from
-var _clip_from_pel := Vector3.ZERO
 var _clip_fade := 1.0
 var _clip_fade_len := 0.2
 var _clip_out: Array = []  # body and pelvis written last
@@ -1559,6 +1557,14 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion(Vector3.RIGHT, -0.24 * bend)
 		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.RIGHT, -0.18 * bend)
 	_fk(0, NMAIN)
+	if _clip_fade < 1.0 and _rd_w <= 0.0:
+		# Between two captured movements a leg may pass under the ground: he is lifted that much.
+		var deep := 0.0
+		for i in [SH_L, SH_R, FT_L, FT_R]:
+			deep = maxf(deep, 0.045 - (_glob[i] as Transform3D).origin.y)
+		if deep > 0.0:
+			_pelvis_cur.y += deep
+			_fk(0, NMAIN)
 	if p.has("eyes"):
 		_eyes_on(p["eyes"], dt, first)
 	var cam_d := global_position.distance_to(_cam_pos) if _cam != null else 999.0
@@ -1567,10 +1573,16 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 			_feet(dt, p)
 		else:
 			_foot_state = [0, 0]
+			if lod < 2 and cam_d < FEET_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel"]:
+				_off_the_bank(dt)
+			else:
+				_bank = 0.0
+		_ease_legs(dt)
 		hold.far = cam_d >= WorldMetrics.SOLDIER_IK_MAX_DIST
 		hold.place(dt, p, first)
+		_ease_head(dt)
 		if cam_d < WorldMetrics.SOLDIER_IK_MAX_DIST:
-			_arm_ik()
+			_arm_ik(dt)
 		if _prop_kind != "":
 			_place_prop(_prop_side)
 		_fingers(dt)
@@ -1718,17 +1730,14 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 		src = hold + ("+" if legs_only else "")
 	if _clip_out.is_empty():
 		_clip_out = _q.slice(0, NMAIN)
-		_clip_from = _clip_out.duplicate()
 		_clip_out_pel = _pelvis_cur
 	if src != _clip_src:
 		_clip_src = src
-		for i in range(NMAIN):
-			_clip_from[i] = _clip_out[i]
-		_clip_from_pel = _clip_out_pel
 		_clip_fade = 0.0
 		var by_wall: bool = src in WALL_ACTS or _clip_was in WALL_ACTS
+		var rolls: bool = src in ["act:lie_hurt", "act:crawl_hurt"] and _clip_was in ["act:lie_hurt", "act:crawl_hurt"]
 		_clip_was = src
-		_clip_fade_len = 0.65 if by_wall else 0.14 if _clip_shot != "" else (0.2 if going or not _act_whole.is_empty() else 0.32)
+		_clip_fade_len = 0.75 if rolls else 0.65 if by_wall else 0.14 if _clip_shot != "" else (0.2 if going or not _act_whole.is_empty() else 0.32)
 	if src != "":
 		var smooth := lod < 2
 		if not _act_whole.is_empty():
@@ -1760,7 +1769,9 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 				var leg := act.begins_with("tie_leg")
 				_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3((-0.30 if leg else -0.08) + 0.12 * tug, -0.10 * sd, 0.0) * bent)
 				_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3((-0.24 if leg else -0.06) + 0.10 * tug, -0.10 * sd, 0.0) * bent)
-				_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(-0.30 + 0.22 * tug, (-0.12 if leg else -0.55) * sd, 0.0) * bent)
+				# He looks at his hands, whichever way the captured man was looking.
+				_q[NECK] = (_q[NECK] as Quaternion).slerp(Quaternion.from_euler(Vector3(-0.12, (-0.05 if leg else -0.30) * sd, 0.0)), bent)
+				_q[HEAD] = (_q[HEAD] as Quaternion).slerp(Quaternion.from_euler(Vector3(-0.35 + 0.22 * tug, (-0.12 if leg else -0.50) * sd, 0.0)), bent)
 				_jaw = maxf(_jaw, 0.7 * tug)
 			if act == "carry_sack" and not gait.is_empty():
 				_clip_steps(gait, smooth, true)  # his load on his back, his own steps under it
@@ -1797,11 +1808,13 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.BACK, -0.08 * _corner)
 		_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion(Vector3.BACK, 0.08 * _corner)
 	if _clip_fade < 1.0:
+		# Each step a part of the way that is left: a goal that goes on moving never makes him spin round.
+		var done := smoothstep(0.0, 1.0, _clip_fade)
 		_clip_fade = minf(1.0, _clip_fade + dt / _clip_fade_len)
-		var e := _clip_fade * _clip_fade * (3.0 - 2.0 * _clip_fade)
+		var e := (smoothstep(0.0, 1.0, _clip_fade) - done) / maxf(1.0 - done, 0.0001)
 		for i in range(1, NMAIN):
-			_q[i] = (_clip_from[i] as Quaternion).slerp(_q[i], e)
-		_pelvis_cur = _clip_from_pel.lerp(_pelvis_cur, e)
+			_q[i] = (_clip_out[i] as Quaternion).slerp(_q[i], e)
+		_pelvis_cur = _clip_out_pel.lerp(_pelvis_cur, e)
 	for i in range(NMAIN):
 		_clip_out[i] = _q[i]
 	_clip_out_pel = _pelvis_cur
@@ -1895,7 +1908,10 @@ func _show_prop(info: Dictionary, t: float) -> void:
 		if _prop != null:
 			_prop.visible = kind != ""
 			if kind != "":
-				_prop.mesh = _prop_mesh(kind)
+				var own: Array = Gear.loose("m24" if _german else "rgd33") if kind == "grenade" else []
+				_prop.mesh = own[0] if not own.is_empty() else _prop_mesh(kind)
+	if kind == "grenade":
+		_grip[_prop_side] = 1.25  # a fist round the handle
 
 
 # At the flagpole the rope hangs straight down before him (metres of a full-size man).
@@ -1954,6 +1970,7 @@ func tie_hand(side: int, act: String) -> Array:
 
 
 var _spade_u := -1.0
+var _spade_off := Vector3.ZERO  # drawn in as far as his arms are too short
 # One spadeful: when, where the edge of the blade is, which way the shaft points up from it,
 # how far he bends (metres of a full-size man, his own axes).
 const SPADE := [
@@ -1983,7 +2000,7 @@ func spade_xf() -> Transform3D:
 	var y: Vector3 = k[1]
 	var x := Vector3.RIGHT
 	x = (x - y * x.dot(y)).normalized()
-	return Transform3D(Basis(x, y, x.cross(y)), k[0])
+	return Transform3D(Basis(x, y, x.cross(y)), (k[0] as Vector3) + _spade_off)
 
 
 func _place_prop(side: int) -> void:
@@ -2002,6 +2019,11 @@ func _place_prop(side: int) -> void:
 		_prop.transform = Transform3D(hb.basis, eyes if mid.distance_to(eyes) < 0.2 else mid)
 	else:
 		var h := r if side == 1 else l
+		if _prop_kind == "grenade":
+			# Across the closed hand, the head on the side of the thumb.
+			var out := (1.0 if side == 0 else -1.0) * 0.031
+			_prop.transform = h * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(out, -0.078, -0.085 if _german else -0.035))
+			return
 		_prop.transform = h * Transform3D(Basis(), Vector3(0.0, -0.09, -0.02))
 
 
@@ -2131,8 +2153,8 @@ func _chest_xf() -> Transform3D:
 
 
 ## The arms onto whatever the hands are doing: the weapon (weapon_hold.gd) or a place of their own.
-func _arm_ik() -> void:
-	hold.arms(_ik_w)
+func _arm_ik(dt: float) -> void:
+	hold.arms(_ik_w, dt)
 
 
 # ---------------------------------------------------------------- feet
@@ -2153,6 +2175,82 @@ var _foot_off_yaw := [0.0, 0.0]
 var _foot_last := Vector3.ZERO
 var _foot_vel := Vector3.ZERO
 var _foot_drop := 0.0
+
+
+# Kneeling or sitting on a slope: the ground under a knee or a foot may be higher than under him.
+var _bank := 0.0
+
+
+func _off_the_bank(dt: float) -> void:
+	var xf := global_transform
+	var size: float = xf.basis.get_scale().y
+	var deep := 0.0
+	for i in [SH_L, SH_R, FT_L, FT_R]:
+		var at: Vector3 = (_glob[i] as Transform3D).origin
+		var w := xf * at
+		var up: float = (float(height_fn.call(w.x, w.z)) - xf.origin.y) / size
+		deep = maxf(deep, minf(up, up + 0.045 - at.y))
+	_bank = lerpf(_bank, clampf(deep, 0.0, 0.4), 1.0 - exp(-dt * 18.0))
+	if _bank > 0.002:
+		_pelvis_cur.y += _bank
+		_fk(0, NMAIN)
+
+
+# The same for neck and head: off the sight again, or suddenly looking elsewhere.
+const HEAD_SECS := 0.22
+var _head_q := []
+var _head_t := 1.0
+var _head_last := -1.0
+
+
+func _ease_head(dt: float) -> void:
+	# No further round than a neck goes.
+	var z := ((_glob[CHEST] as Transform3D).basis.transposed() * (_glob[HEAD] as Transform3D).basis).orthonormalized().z
+	var yaw := atan2(z.x, z.z)
+	if absf(yaw) > 1.25 and absf(z.y) < 0.7:
+		_q[NECK] = Quaternion(Vector3.UP, signf(yaw) * 1.25 - yaw) * (_q[NECK] as Quaternion).normalized()
+		_fk(NECK, JAW + 1)
+	if _head_last < 0.0 or _t < _head_last or _t - _head_last > dt * 1.5 + 0.01:
+		_head_t = 1.0
+	elif _head_t >= 1.0 and maxf((_head_q[0] as Quaternion).angle_to((_q[NECK] as Quaternion).normalized()), (_head_q[1] as Quaternion).angle_to((_q[HEAD] as Quaternion).normalized())) > 0.4 * maxf(1.0, dt * 30.0):
+		_head_t = 0.0
+	_head_last = _t
+	if _head_t < 1.0:
+		var done := smoothstep(0.0, 1.0, _head_t)
+		_head_t = minf(1.0, _head_t + dt / HEAD_SECS)
+		var e := (smoothstep(0.0, 1.0, _head_t) - done) / maxf(1.0 - done, 0.0001)
+		for i in range(2):
+			_q[NECK + i] = (_head_q[i] as Quaternion).slerp((_q[NECK + i] as Quaternion).normalized(), e)
+		_fk(NECK, JAW + 1)
+	_head_q = [(_q[NECK] as Quaternion).normalized(), (_q[HEAD] as Quaternion).normalized()]
+
+
+# A leg that would snap from one place to another in a single step takes a moment instead.
+const LEG_SECS := 0.2
+var _leg_q := [[], []]
+var _leg_t := [1.0, 1.0]
+var _leg_last := -1.0
+
+
+func _ease_legs(dt: float) -> void:
+	var fresh: bool = _leg_last < 0.0 or _t < _leg_last or _t - _leg_last > dt * 1.5 + 0.01
+	_leg_last = _t
+	for side in range(2):
+		var th := TH_L if side == 0 else TH_R
+		if fresh:
+			_leg_t[side] = 1.0
+		elif _leg_t[side] >= 1.0:
+			for i in range(3):
+				if (_leg_q[side][i] as Quaternion).angle_to((_q[th + i] as Quaternion).normalized()) > 0.75 * maxf(1.0, dt * 30.0):
+					_leg_t[side] = 0.0
+		if _leg_t[side] < 1.0:
+			var done := smoothstep(0.0, 1.0, _leg_t[side])
+			_leg_t[side] = minf(1.0, _leg_t[side] + dt / LEG_SECS)
+			var e := (smoothstep(0.0, 1.0, _leg_t[side]) - done) / maxf(1.0 - done, 0.0001)
+			for i in range(3):
+				_q[th + i] = (_leg_q[side][i] as Quaternion).slerp((_q[th + i] as Quaternion).normalized(), e)
+			_fk(th, th + 3)
+		_leg_q[side] = [(_q[th] as Quaternion).normalized(), (_q[th + 1] as Quaternion).normalized(), (_q[th + 2] as Quaternion).normalized()]
 
 
 ## A foot on the ground stays where it is, in the world, until it is lifted. Walking, the capture

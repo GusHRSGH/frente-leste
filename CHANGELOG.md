@@ -2,6 +2,19 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Hands and movements that make sense (25 Dec 2026)
+
+- Machine guns carried on the shoulder lie clear of the helmet; the drum and the pan no longer go through the face. Kneeling, the gun passes beside the knee and the ammunition box.
+- A man who breaks into a run no longer swings his rifle up and down again on the way: the hold changes only when he keeps to a trot.
+- The grenade in the hand is the real one of his army, held by its handle, and it leaves the belt when he takes it.
+- Every animation measured (`tools/anim_check.gd`): 62 acts, 14 to 17 states in every order with four kinds of weapon, 72 ways to fall.
+- Arms and body take a moment to go from one movement to the next instead of snapping, and never turn the long way round.
+- A weapon on its way to the shoulder goes round the head, not through it; legs no longer pass under the ground between two movements.
+- Men with a holstered pistol now put their hands on the flag rope, the spade and the tourniquet.
+- The spade stays within reach of both hands; a man tying his right arm looks at it without twisting his neck; blind fire round a corner comes from the chest; a machine gunner who sits rests the gun on his lap.
+- Measured in close firefights too: men leaning out of a hole are no longer drawn inside its side, knees, feet and muzzles follow the slope, and a man running from a grenade sprints and dives instead of gliding on his knees.
+- Head and legs no longer snap when he leaves the sights or kneels down, and a head turns no further than a neck allows.
+
 ## New bodies, separate equipment and an inventory (25 Dec 2026)
 
 - **All 18 soldiers are new.** The old models had belts, pouches and bags melted into the cloth, so everything stretched with every movement. Now there is a clean body in uniform, with the tunic cut loose from the trousers, and each man has a face of his own.

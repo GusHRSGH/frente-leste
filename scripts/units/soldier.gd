@@ -293,6 +293,19 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 	_build()
 
 
+## What hangs on him now. The grenade he is about to throw is in his hand and no longer at his belt.
+func _shown() -> PackedStringArray:
+	var out := inv.pieces()
+	if throw_windup > 0.0 and throw_item == "" and inv.worn.has("belt"):
+		var kind := grenade_kind()
+		var on_belt: int = inv.worn["belt"].inside.items.filter(func(i): return i.id == kind).size()
+		if on_belt in [1, 2]:
+			var k := out.find("%s_%d" % [ItemDb.T[kind]["hang"], on_belt])
+			if k >= 0:
+				out.remove_at(k)
+	return out
+
+
 # ---------------------------------------------------------------- what he carries
 
 func grenade_kind() -> String:
@@ -315,7 +328,7 @@ var _kit_stale := false
 func _show_kit() -> void:
 	_kit_stale = false
 	if is_instance_valid(model):
-		model.wear(inv.pieces())
+		model.wear(_shown())
 		model.sling(inv.worn["sling"].id if inv.worn.has("sling") else "")
 
 
@@ -1158,7 +1171,10 @@ func _update_speech(delta: float) -> void:
 func _go_down(by) -> void:
 	if throw_windup > 0.0 and throw_windup < 0.6:
 		battle.drop_grenade(self)
-	throw_windup = 0.0
+	if throw_windup > 0.0:
+		throw_windup = 0.0
+		if model != null:
+			model.wear(_shown())
 	_end_rescue()
 	stop_digging()
 	leave_flag()
@@ -1245,7 +1261,10 @@ func _consider_surrender() -> bool:
 	look_t = 0.0
 	_end_rescue()
 	stop()
-	throw_windup = 0.0
+	if throw_windup > 0.0:
+		throw_windup = 0.0
+		if model != null:
+			model.wear(_shown())
 	target = null
 	suppress_pos = null
 	_release(pending_cover)
@@ -1716,6 +1735,8 @@ func start_throw(point: Vector3, from_player: bool) -> bool:
 	throw_target = point
 	throw_windup = 0.9 * (1.2 - experience * 0.4)
 	throw_windup_total = throw_windup
+	if model != null:
+		model.wear(_shown())
 	look_t = 0.0
 	_throw_low = forced_posture == Posture.PRONE
 	var how := "throw_prone" if _throw_low else ("throw_cover" if current_cover() != null else "throw_stand")
@@ -2499,6 +2520,13 @@ func _move(delta: float) -> void:
 	var gain := SoldierMoveConfig.ACCELERATION * (3.0 if free_move else 1.0)
 	_cur_vel_speed = move_toward(_cur_vel_speed, desired, (gain if desired > _cur_vel_speed else SoldierMoveConfig.DECELERATION) * delta)
 	var step := _cur_vel_speed * delta if climbing or diving or act in ON_THE_MOVE else _gait_step(_cur_vel_speed, delta)
+	if diving:  # away from a grenade: he sprints, and throws himself down at the end
+		if is_final and dist_to_wp < 1.6:
+			if act != "dive_cover":
+				do_act("dive_cover", 0.8)
+		elif act not in ON_THE_MOVE:
+			act = ""
+			_gait_step(2.4, delta * 1.3)
 	# Between the points of the route it is enough to pass close by.
 	if dist_to_wp <= maxf(step, 0.03 if is_final else 0.22):
 		if is_final:
@@ -2663,6 +2691,8 @@ func _pick_gait(v: float) -> Array:
 		return ["crawl", "crawl", 0.0]
 	if wounded and _wound_region.begins_with("leg"):
 		return ["limp", "limp", 0.0]
+	if diving:
+		return ["run", "sprint", 1.0]
 	if posture == Posture.CROUCH and rescue_phase != "drag":
 		return ["crouch_walk", "crouch_walk", 0.0]
 	if v < 1.7:
@@ -3294,7 +3324,10 @@ func _spread() -> float:
 func _die(killer) -> void:
 	if throw_windup > 0.0 and throw_windup < 0.6:
 		battle.drop_grenade(self)
-	throw_windup = 0.0
+	if throw_windup > 0.0:
+		throw_windup = 0.0
+		if model != null:
+			model.wear(_shown())
 	_end_rescue()
 	stop_digging()
 	leave_flag()
@@ -3448,7 +3481,16 @@ func _update_visuals() -> void:
 	var clear := 0.0
 	if lean != Vector3.ZERO:
 		clear = (0.12 if lean.dot(facing.cross(Vector3.UP)) > 0.0 else 0.24) * minf(1.0, lean.length() / 0.5)
-	pivot.position = lean + lean.normalized() * clear + Vector3(0.0, lift, 0.0)
+	var out := lean + lean.normalized() * clear
+	if lean != Vector3.ZERO:
+		# Out of a hole or round a bank the ground beside him is higher: only as far as he can lean
+		# without being drawn inside it.
+		var up: float = battle.terrain.h(global_position + out) - global_position.y
+		if up > 0.15:
+			out *= 0.15 / up
+			up = battle.terrain.h(global_position + out) - global_position.y
+		lift += clampf(up, -0.3, 0.3)
+	pivot.position = out + Vector3(0.0, lift, 0.0)
 	if act_from != Vector3.ZERO and act != "":
 		pivot.visible = act_t >= 0.0 and (seen or team == battle.player_team)  # still inside, waiting for his turn at the hatch
 		pivot.position += act_from * (1.0 - smoothstep(0.35, 0.75, act_t / maxf(act_secs, 0.01)))
@@ -3613,7 +3655,7 @@ func _act_pose(p: Dictionary, moving: bool) -> void:
 				p["side"] = -1.0
 				p["act"] = "blind_side"
 			if act != "blind_over":
-				p["edge"] = 0.55
+				p["edge"] = 0.40  # round the side he fires from the chest, his face stays clear
 		return
 	if state == State.DOWN:
 		p["act"] = "crawl_hurt" if moving else "lie_hurt"

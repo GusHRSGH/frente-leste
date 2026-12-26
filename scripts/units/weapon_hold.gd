@@ -29,6 +29,8 @@ var _cheek := 0.0          # 1 = eye behind the sight
 var _shift := Vector3.ZERO
 var _pull := 0.0           # drawn back from a wall or a friend
 var _pace := 0
+var _held := 0             # the pace his hold shows
+var _trot := -1.0          # since when he trots
 var shot := 9.0            # seconds since the last shot
 var _bolt_open := 0.0
 var _bolt_up := 0.0
@@ -164,6 +166,14 @@ func choose(want: String, p: Dictionary) -> String:
 	var gait: Array = p.get("gait", [])
 	if speed < 0.1 and (gait.is_empty() or not String(gait[0]).begins_with("turn")):
 		_pace = 0
+	# Speeding up or slowing down he only passes through a trot: no change of hold for that.
+	if _pace != 1:
+		_trot = -1.0
+		_held = _pace
+	elif _trot < 0.0:
+		_trot = m._t
+	elif m._t - _trot > 0.6 or m._t < _trot:
+		_held = 1
 	var alert: bool = p.get("alert", false)
 	if type == "pistol":
 		return "pistol_low" if alert else "holster"
@@ -171,9 +181,9 @@ func choose(want: String, p: Dictionary) -> String:
 		return "hip" if alert or pose == "crouch" else "shoulder"
 	if String(p.get("wound", "")) == "arm_l":
 		return "trail"
-	if _pace == 2:
+	if _held == 2:
 		return "trail"
-	if _pace == 1:
+	if _held == 1:
 		return "port"
 	if pose == "crouch" or pose == "kneel":
 		return "low"
@@ -272,13 +282,16 @@ func target(p: Dictionary) -> Transform3D:
 			if type in ["smg", "pistol"]:
 				return Transform3D(Basis.looking_at(Vector3(0.7, -0.7, 0.0).normalized(), Vector3(0, 0, -1)), ch * Vector3(-0.08, 0.02, -0.15))
 			# Muzzle up behind the right shoulder
-			return Transform3D(ch.basis * Basis.looking_at(Vector3(0.02, 1.0, 0.10).normalized(), Vector3(0.35, 0.0, 1.0)), ch * Vector3(0.175, -0.045, 0.135))
+			return Transform3D(ch.basis * Basis.looking_at(Vector3(0.12, 1.0, 0.10).normalized(), Vector3(0.35, 0.0, 1.0)), ch * Vector3(0.18, -0.045, 0.135))
 		"shoulder":
 			# Lying on the right shoulder, muzzle forward, a hand on the barrel in front
 			var up := 0.0
 			var dir7 := Vector3(0.02, -0.24, -1.0).normalized()
-			var on := ch * Vector3(0.158, 0.225 + up, 0.0)
-			var b7 := ch.basis * Basis.looking_at(dir7, Vector3(0.25, 1.0, 0.0))
+			# rolled outward and well out on the shoulder: drum and pan stay clear of his helmet
+			var wide := {"mg34": 0.035, "dp28": 0.045}.get(String(d.get("id", "")), 0.01) as float
+			var on := ch * Vector3(0.158 + wide, 0.225 + up, 0.0)
+			var roll := {"mg34": -0.5, "dp28": 1.15}.get(String(d.get("id", "")), 0.25) as float
+			var b7 := ch.basis * Basis.looking_at(dir7, Vector3(sin(roll), cos(roll), 0.0))
 			return Transform3D(b7, on - b7 * Vector3(0.0, -0.030, -0.13 if type == "mg" else -0.30))
 	return Transform3D()
 
@@ -365,7 +378,7 @@ func place(dt: float, p: Dictionary, first: bool) -> void:
 		# Something in front of the muzzle: he draws the weapon in and tips it up.
 		tgt.basis = tgt.basis * Basis(Vector3.RIGHT, 0.95 * _pull)
 		tgt.origin += Vector3(0.03, -0.10, 0.10) * _pull
-	if vis and not far and TWO_HANDS.has(mode):
+	if vis and not far and (TWO_HANDS.has(mode) or mode in ["hands", "act_port"]):
 		_rough = true
 		tgt.origin += _reach(tgt, p)
 		_rough = false
@@ -373,6 +386,8 @@ func place(dt: float, p: Dictionary, first: bool) -> void:
 		m._gun_xf = (m._gun_xf as Transform3D).interpolate_with(tgt, follow)
 	else:
 		m._gun_xf = tgt
+	if vis and not looking and not far:
+		_keep_clear()
 	if looking and vis and _cheek > 0.01:
 		_sight(m._gun_xf, _cheek, true)
 	if vis and m._lying_gun != null:
@@ -387,7 +402,31 @@ func place(dt: float, p: Dictionary, first: bool) -> void:
 		_hands_on(dt, p)
 	else:
 		m._ik_arms = [m._ik_arms[0] and want in ["slung"], m._ik_arms[1] and want in ["slung"]]
+		if not far:
+			_work_hands(p)  # a holstered pistol does not keep him from hauling, digging or tying
 	_parts(dt, p, vis)
+
+
+## On its way from one place to another the weapon goes round his head, not through it, and an end
+## of it never dips into the ground under him.
+func _keep_clear() -> void:
+	var gun: Transform3D = m._gun_xf
+	var a := gun * Vector3(0.0, 0.0, float(d.get("butt", 0.35)))
+	var b := gun * Vector3(0.0, 0.0, -float(m.gun_def.get("muzzle", 0.75)))
+	var head: Vector3 = (m._glob[m.HEAD] as Transform3D) * Vector3(0.0, 0.10, -0.01)
+	var off := Geometry3D.get_closest_point_to_segment(head, a, b) - head
+	if off.length() < 0.135:
+		m._gun_xf.origin += (off.normalized() if off.length() > 0.01 else Vector3.RIGHT) * (0.135 - off.length())
+	var low := minf(a.y, b.y)
+	if low < 0.35 and not m.height_fn.is_null() and m.is_inside_tree():
+		# near the ground, which may slope or be the side of a hole
+		var xf: Transform3D = m.global_transform
+		var size: float = xf.basis.get_scale().y
+		for e: Vector3 in [a, b]:
+			var w := xf * e
+			low = minf(low, (w.y - float(m.height_fn.call(w.x, w.z))) / size)
+	if low < 0.0:
+		m._gun_xf.origin.y += minf(-low, 0.35)
 
 
 ## Brings the right eye to the sight line by bending neck and head. Returns how far it stays off.
@@ -439,7 +478,7 @@ func _reach(tgt: Transform3D, _p: Dictionary) -> Vector3:
 				if mode in ["prone_aim", "rest_aim"]:
 					back.y = 0.0
 				move += back * (1.0 if side == 1 else 0.6)
-	return move.limit_length(0.16)
+	return move.limit_length(0.30 if mode == "blind" else 0.16)
 
 
 ## Each hand where it belongs on the weapon (weapon placed at t).
@@ -489,7 +528,8 @@ func _from_hand() -> Transform3D:
 	# Clear of the thigh; a heavy one hangs steady beside the hip.
 	var w := pel.affine_inverse() * hand.origin
 	if type in ["mg", "atr"]:
-		w = Vector3(0.315, -0.045 + 0.24 * lying, -0.06 + clampf(w.z, -0.12, 0.12) * 0.4 + 0.10 * lying)
+		var kneel: bool = m._last_pose in ["kneel", "crouch"]
+		w = Vector3(0.315 + (0.055 if m.pieces.has("de_ammobox") else 0.0) + (0.03 if kneel else 0.0), -0.045 + 0.24 * lying, -0.06 + clampf(w.z, -0.12, 0.12) * 0.4 + 0.10 * lying)
 	else:
 		w.x = maxf(w.x, 0.285)
 		w.z = clampf(w.z, -0.30, 0.16)
@@ -506,6 +546,8 @@ func _from_hand() -> Transform3D:
 		dir = (fwd - Vector3.UP * 0.9).normalized()
 	elif type in ["mg", "atr"]:
 		dir = (fwd + Vector3.UP * (nod * 0.4 - 0.04)).normalized()
+		if m._last_pose in ["kneel", "crouch"]:
+			dir = Basis(Vector3.UP, -0.22) * dir  # past the knee, not through it
 	var b := Basis.looking_at(dir, Vector3.UP)
 	if type == "pistol":
 		var tp := Transform3D(b, Vector3.ZERO)
@@ -524,6 +566,9 @@ func _grasp_plain(t: Transform3D) -> Transform3D:
 func _from_act(want: String, p: Dictionary) -> Transform3D:
 	var rp: Vector3 = (m._glob[m.HA_R] as Transform3D) * Vector3(0.0, MID, 0.0)
 	var lp: Vector3 = (m._glob[m.HA_L] as Transform3D) * Vector3(0.0, MID, 0.0)
+	if want == "hands" and type in ["mg", "atr"]:  # a heavy one rests on his lap
+		rp.y -= 0.17
+		lp.y -= 0.17
 	var along := Vector3(-0.12, -0.12, -1.0)
 	if want == "hands" and rp.distance_to(lp) > 0.12:
 		along = lp - rp
@@ -538,7 +583,7 @@ func _from_act(want: String, p: Dictionary) -> Transform3D:
 		# Laid over the edge without looking.
 		var level := Basis(Vector3.RIGHT, float(p.get("aim_pitch", 0.0)))
 		var mid := (rp + lp) * 0.5
-		var t := Transform3D(level * Basis(Vector3.UP, sin(m._t * 5.0) * 0.05), Vector3(mid.x + 0.55 * float(p.get("side", 0.0)), float(p.get("edge", mid.y)) / m._height_scale + 0.09, minf(mid.z, -0.25)))
+		var t := Transform3D(level * Basis(Vector3.UP, sin(m._t * 5.0) * 0.05), Vector3(mid.x + 0.48 * float(p.get("side", 0.0)), float(p.get("edge", mid.y)) / m._height_scale + 0.09, minf(mid.z, -0.25)))
 		return _shot_kick(t)
 	if want == "bait":
 		grip = Vector3(0.0, -0.01, -0.16)
@@ -617,9 +662,21 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 		curl = [bend(0.026), bend(0.0165)]
 		thumb = [Vector3(0.5, 0.0, 0.6), Vector3(0.45, 0.0, 1.0)]
 	point = [false, false]
+	if _work_hands(p):
+		return
+	if p.get("officer", false) and m._signal_t >= 0.0:
+		using[0] = false
+	if mode in ["trail", "hip", "sling", "shoulder", "pistol_low"]:
+		m._ik_arms = [false, using[1]]
+	else:
+		m._ik_arms = [using[0], using[1]]
+
+
+## Hands that have other work than the weapon: lying on a table, at the rope, on a wound, at the spade.
+func _work_hands(p: Dictionary) -> bool:
 	if p.has("lay"):
 		_rest_hands(p["lay"])
-		return
+		return true
 	if m._haul_u >= 0.0 and String(p.get("act", "")) == "haul":
 		for side in range(2):
 			var on: Array = m.haul_hand(side)
@@ -630,7 +687,7 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 			thumb[side] = Vector3(0.5, 0.0, 0.9)
 		using = [true, true]
 		m._ik_arms = [true, true]
-		return
+		return true
 	var doing := String(p.get("act", ""))
 	if m._tie_u >= 0.0 and doing.begins_with("tie_"):
 		using = [doing != "tie_arm_l", doing != "tie_arm_r"]  # he cannot use the arm he is tying
@@ -640,23 +697,24 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 			curl[side] = bend(0.010)
 			thumb[side] = Vector3(0.5, 0.0, 1.0)
 		m._ik_arms = using.duplicate()
-		return
+		return true
 	if m._spade_u >= 0.0 and String(p.get("act", "")) == "dig":
 		# Left hand low on the shaft, right hand on the grip at its end.
-		var sp: Transform3D = m.spade_xf()
-		hands[0] = fist(0, sp * Vector3(0.0, 0.33, 0.0), sp.basis.y, sp.basis * Vector3(0.7, 0.0, -0.7), 0.015)
-		hands[1] = fist(1, sp * Vector3(0.0, 0.60, 0.0), sp.basis.y, sp.basis * Vector3(-0.7, 0.0, -0.7), 0.016)
+		m._spade_off = Vector3.ZERO
+		for k in range(4):
+			var sp: Transform3D = m.spade_xf()
+			hands[0] = fist(0, sp * Vector3(0.0, 0.33, 0.0), sp.basis.y, sp.basis * Vector3(0.7, 0.0, -0.7), 0.015)
+			hands[1] = fist(1, sp * Vector3(0.0, 0.60, 0.0), sp.basis.y, sp.basis * Vector3(-0.7, 0.0, -0.7), 0.016)
+			# The spade goes no further than his arms.
+			var v: Vector3 = hands[k % 2].origin - (m._glob[m.UA_L if k % 2 == 0 else m.UA_R] as Transform3D).origin
+			if k < 3 and v.length() > REACH:
+				m._spade_off -= v.normalized() * (v.length() - REACH)
 		curl = [bend(0.016), bend(0.016)]
 		thumb = [Vector3(0.5, 0.0, 0.9), Vector3(0.45, 0.0, 1.0)]
 		using = [true, true]
 		m._ik_arms = [true, true]
-		return
-	if p.get("officer", false) and m._signal_t >= 0.0:
-		using[0] = false
-	if mode in ["trail", "hip", "sling", "shoulder", "pistol_low"]:
-		m._ik_arms = [false, using[1]]
-	else:
-		m._ik_arms = [using[0], using[1]]
+		return true
+	return false
 
 
 ## Hands lying on something, or a finger on a map. For each side: how much of the arm obeys (w),
@@ -1070,7 +1128,7 @@ func _parts(dt: float, _p: Dictionary, vis: bool) -> void:
 # ---------------------------------------------------------------- arms and fingers
 
 ## Solves the arms onto the hands. w: how much of it, per side (an act may keep part of its own).
-func arms(w: Array) -> void:
+func arms(w: Array, dt: float) -> void:
 	for side in range(2):
 		if not m._ik_arms[side] or float(w[side]) < 0.02:
 			continue
@@ -1089,6 +1147,38 @@ func arms(w: Array) -> void:
 			for i in range(3):
 				m._q[ua + i] = (free[i] as Quaternion).slerp(m._q[ua + i], w[side])
 			m._fk(ua, ua + 3)
+	_ease_arms(dt)
+
+
+# A hand that lets go of one thing and takes another needs a moment to get there.
+const ARM_SECS := 0.28
+var _arm_q := [[], []]        # the arms as they were drawn last
+var _arm_t := [1.0, 1.0]
+var _arm_step := -1.0
+
+
+func _ease_arms(dt: float) -> void:
+	var fresh: bool = _arm_step < 0.0 or m._t < _arm_step or m._t - _arm_step > dt * 1.5 + 0.01
+	_arm_step = m._t
+	for side in range(2):
+		var ua: int = m.UA_L if side == 0 else m.UA_R
+		if not fresh and _arm_t[side] >= 1.0:
+			var far_off := 0.0
+			for i in range(3):
+				far_off = maxf(far_off, (_arm_q[side][i] as Quaternion).angle_to((m._q[ua + i] as Quaternion).normalized()))
+			if far_off > 0.55 * maxf(1.0, dt * 30.0):
+				_arm_t[side] = 0.0
+		if fresh:
+			_arm_t[side] = 1.0
+		if _arm_t[side] < 1.0:
+			# Each step goes a part of the way that is left, so a goal that moves is never overrun.
+			var done := smoothstep(0.0, 1.0, _arm_t[side])
+			_arm_t[side] = minf(1.0, _arm_t[side] + dt / ARM_SECS)
+			var e := (smoothstep(0.0, 1.0, _arm_t[side]) - done) / maxf(1.0 - done, 0.0001)
+			for i in range(3):
+				m._q[ua + i] = (_arm_q[side][i] as Quaternion).slerp((m._q[ua + i] as Quaternion).normalized(), e)
+			m._fk(ua, ua + 3)
+		_arm_q[side] = [(m._q[ua] as Quaternion).normalized(), (m._q[ua + 1] as Quaternion).normalized(), (m._q[ua + 2] as Quaternion).normalized()]
 
 
 func fingers(dt: float) -> void:

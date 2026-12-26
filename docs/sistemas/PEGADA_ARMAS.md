@@ -55,6 +55,33 @@ Pedido (23/dez/2026): "melhorar a maneira como os personagens seguram as armas".
 | Mão esquerda ao ponto de apoio | 12–17 cm | menos de 0,5 cm |
 | Olho à linha de mira | 17 cm ao lado, 14 acima | menos de 1 cm (deitado com Mosin e MP40, até 2,3 cm) |
 
+## Revisto com os corpos novos (25/dez/2026)
+
+- `shoulder`: a arma vai mais para fora e girada (`wide`, `roll`), senão o tambor da MG34 e o prato da DP-28 entram no rosto. `hip` afasta da caixa de munição e, de joelhos, aponta para fora do joelho.
+- Trote (`port`) só depois de 0,6 s nesse ritmo (`_held`, `_trot`): quem acelera para a corrida só passa por ele, e o fuzil subia e descia como bastão.
+- Granada na mão: modelo do exército (`Gear.loose`), atravessada no punho fechado; `Soldier._shown()` a tira do cinto enquanto ele arma o braço.
+- O arremesso do jogo é o da captura (`throw_stand`, `throw_cover`, `throw_prone`). `_throw_pose` é só reserva: não julgue por ela.
+
+## Validação geral das animações (25/dez/2026)
+
+Mexeu em animação, pegada ou clipe? Rode `tools/anim_check.gd` (uns 15 s por parte, sem janela):
+- `-- lab acts germany`, `-- lab acts soviet`, `-- lab moves germany`, `-- lab moves soviet`, `-- lab falls`: podem rodar ao mesmo tempo, cada um com seu `APPDATA`.
+- `--fixed-fps 30 ... -- battle --autobattle --seconds=420 --seed=5`: mede os homens de uma batalha.
+- Olhe `BAD`: mão longe da arma, arma na cabeça, pé no chão, junta ao contrário, salto num quadro. Restam casos de 1 a 3 cm e trocas rápidas de braço (até ~0,45 m num passo de 1/30 s).
+- Foto das ações: `tools/act_gallery.gd`.
+
+O que saiu daí:
+- Troca de movimento anda uma parte do que **falta** em cada passo (`_ease_arms`, `_clip_fade`). Interpolar a partir de uma pose fixa fazia o corpo girar pelo lado errado.
+- Mãos com outro trabalho (corda, pá, torniquete, mesa) ficam em `_work_hands` e rodam **mesmo sem arma à vista**; antes, quem tinha pistola no coldre ficava com os braços parados.
+- `_keep_clear`: a arma desvia da cabeça e do chão no caminho entre duas pegadas.
+- `_spade_off`: a pá vem até onde os braços alcançam.
+- **Meça também com `--close`** (os dois lados a ~45 m): o tiroteio de perto mostrou o que a bancada não mostra, porque lá o chão é plano. `ANIM_TRACE=1` imprime cada tranco de perna.
+- Barranco: `_update_visuals` só deixa o homem se inclinar para fora até onde o chão não o engole; `_off_the_bank` sobe quem está ajoelhado ou sentado na encosta; `_keep_clear` olha o terreno sob o cano.
+- `diving` (fuga da granada) usa a corrida e termina em `dive_cover`; antes deslizava ajoelhado a 4,7 m/s.
+- `_ease_legs`, `_ease_head`: o mesmo que `_ease_arms`, para pernas e cabeça. Pescoço vira no máximo 1,25 rad.
+- Custo: +8% no pior caso (240 homens a 25 m: 34,0 → 36,7 ms por quadro no `model_bench`).
+- Ainda aparece, raro: tranco de braço de um quadro ao trocar recarga por outra ação, e pé ~10 cm dentro da borda de um buraco ao mirar inclinado.
+
 ## Fraco ou de fora
 
 - Resolvido (23/dez/2026): a mão do ferrolho vem de baixo e pelo lado, a cabeça sai da coronha e o fuzil desce um pouco; ela passa a 22–30 cm do rosto (era 13–19).
