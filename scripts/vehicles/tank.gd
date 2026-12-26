@@ -260,6 +260,8 @@ func hull_forward() -> Vector3:
 
 
 func turret_forward() -> Vector3:
+	if model != null and model.turret != null and model.turret.is_inside_tree():
+		return (-model.turret.global_transform.basis.z).normalized()
 	return (global_transform.basis * Basis(Vector3.UP, turret_yaw)) * Vector3(0, 0, -1)
 
 
@@ -268,9 +270,17 @@ func _turret_pivot_local() -> Vector3:
 	return Vector3(tp[0], tp[1], tp[2])
 
 
+func _gun_pivot_local() -> Vector3:
+	if model != null and model.has_method("gun_pivot_local_in_tank"):
+		return model.gun_pivot_local_in_tank()
+	return (_turret_pivot_local() + Vector3(0, 0.35, 0)) * SCALE
+
+
 func muzzle_position() -> Vector3:
+	if model != null and model.has_method("muzzle_world_position") and model.is_inside_tree():
+		return model.muzzle_world_position()
 	var gb := Basis(Vector3.UP, turret_yaw) * Basis(Vector3.RIGHT, gun_pitch)
-	var local := _turret_pivot_local() + Basis(Vector3.UP, turret_yaw) * Vector3(0, 0.35, 0) + gb * Vector3(0, 0, -float(def["muzzle"]))
+	var local := (_turret_pivot_local() + Basis(Vector3.UP, turret_yaw) * Vector3(0, 0.35, 0) + gb * Vector3(0, 0, -float(def["muzzle"]))) * SCALE
 	return global_transform * local
 
 
@@ -957,13 +967,17 @@ func select_round(r: String) -> void:
 
 ## The gunner's sight: in the turret face, left of the gun.
 func sight_position() -> Vector3:
+	if model != null and model.has_method("sight_world_position") and model.is_inside_tree():
+		return model.sight_world_position()
 	var ts: Array = def["turret"]["size"]
-	var lp := _turret_pivot_local() + Vector3(-0.32, 0.42, -float(ts[2]) * 0.5 - 0.12)
+	var lp := (_turret_pivot_local() + Vector3(-0.32, 0.42, -float(ts[2]) * 0.5 - 0.12)) * SCALE
 	return global_transform * _rotate_turret(lp)
 
 
 ## Where the gun actually points (it lags behind the crosshair while the turret swings).
 func gun_direction() -> Vector3:
+	if model != null and model.has_method("muzzle_world_direction") and model.is_inside_tree():
+		return model.muzzle_world_direction()
 	return (global_transform.basis * Basis(Vector3.UP, turret_yaw) * Basis(Vector3.RIGHT, gun_pitch)) * Vector3(0, 0, -1)
 
 
@@ -1001,13 +1015,15 @@ func _manual_gun(delta: float) -> void:
 		var t := d / _round_velocity(loaded if loaded != "" else want_round)
 		aim.y += 0.5 * GRAVITY * t * t
 		var local: Vector3 = global_transform.affine_inverse() * aim
-		var rel := local - (_turret_pivot_local() + Vector3(0, 0.35, 0))
+		var rel := local - _gun_pivot_local()
 		var want_yaw := atan2(-rel.x, -rel.z)
 		var want_pitch := clampf(atan2(rel.y, Vector2(rel.x, rel.z).length()), deg_to_rad(-8.0), deg_to_rad(20.0))
 		var dy := wrapf(want_yaw - turret_yaw, -PI, PI)
 		turret_yaw = wrapf(turret_yaw + clampf(dy, -traverse * delta, traverse * delta), -PI, PI)
 		if gun_manned():
 			gun_pitch = move_toward(gun_pitch, want_pitch, deg_to_rad(10.0) * delta)
+	if model != null:
+		model.set_aim(turret_yaw, gun_pitch)
 	if _manual_fire:
 		_manual_fire = false
 		if fire_block() == "":
@@ -1237,7 +1253,7 @@ func _aim_ai(delta: float) -> void:
 		traverse = 0.0
 	if aim_at != null:
 		var local: Vector3 = global_transform.affine_inverse() * aim_at
-		var piv := _turret_pivot_local() + Vector3(0, 0.35, 0)
+		var piv := _gun_pivot_local()
 		var rel := local - piv
 		var want_yaw := atan2(-rel.x, -rel.z)
 		var horiz := Vector2(rel.x, rel.z).length()
@@ -1245,6 +1261,8 @@ func _aim_ai(delta: float) -> void:
 		var dy := wrapf(want_yaw - turret_yaw, -PI, PI)
 		turret_yaw = wrapf(turret_yaw + clampf(dy, -traverse * delta, traverse * delta), -PI, PI)
 		gun_pitch = move_toward(gun_pitch, want_pitch, deg_to_rad(8.0) * delta)
+		if model != null:
+			model.set_aim(turret_yaw, gun_pitch)
 		if turret_jammed and absf(dy) > 0.05 and can_move() and not is_moving():
 			_turn_toward(heading + dy, delta)
 		aim_time -= delta
@@ -1263,6 +1281,8 @@ func _aim_ai(delta: float) -> void:
 		# Nothing to shoot: turret back to the front, slowly.
 		turret_yaw = move_toward(turret_yaw, 0.0, traverse * 0.4 * delta)
 		gun_pitch = move_toward(gun_pitch, 0.0, deg_to_rad(4.0) * delta)
+		if model != null:
+			model.set_aim(turret_yaw, gun_pitch)
 
 
 ## Where to point the gun: the target's centre, plus lead for movement and
@@ -1340,8 +1360,14 @@ func _round_velocity(r: String) -> float:
 
 
 func _fire_main(aim_at: Vector3) -> void:
+	# Ensure the 3D turret & gun barrel transform match turret_yaw/gun_pitch BEFORE sampling muzzle
+	if model != null:
+		model.set_aim(turret_yaw, gun_pitch)
 	var muzzle := muzzle_position()
-	var dir := (aim_at - muzzle).normalized()
+	var barrel_dir := gun_direction()
+	var aim_dir := (aim_at - muzzle).normalized()
+	# Keep shot locked to the visual turret/barrel axis (never fire sideways out of a turning turret)
+	var dir := barrel_dir if barrel_dir.dot(aim_dir) < 0.992 else aim_dir
 	# Dispersion in mrad: the gun itself, the gunner, his state and the sight.
 	var sigma: float = float(def["gun"]["dispersion"]) + 0.3 + (1.0 - experience) * 1.2
 	var g = _crew_at("commander")
@@ -1386,7 +1412,9 @@ func _fire_main(aim_at: Vector3) -> void:
 		var mz := muzzle
 		s.on_result = func(r):
 			print("[manual shot] from=%s aim=%s => %s at %s" % [mz.snapped(Vector3.ONE * 0.1), (aim_dbg as Vector3).snapped(Vector3.ONE * 0.1) if aim_dbg != null else "-", r.get("result", "?"), s.global_position.snapped(Vector3.ONE * 0.1)])
-	battle.on_tank_fired(self, muzzle, dir)
+	battle.on_tank_fired(self, muzzle, barrel_dir)
+	if model != null and model.has_method("kick_recoil"):
+		model.kick_recoil(clampf(float(def["gun"]["caliber"]) / 260.0, 0.14, 0.36))
 	loaded = ""
 	reload_left = float(def["gun"]["reload"])
 	if def["gun"].has("clip"):
@@ -1409,10 +1437,15 @@ func _machine_guns(delta: float) -> void:
 	hull_cool -= delta
 	if not coax_def.is_empty() and mg_target != null and is_instance_valid(mg_target) and mg_target.is_active() \
 			and gun_manned() and battle.is_visible_to(team, mg_target) and coax_ammo > 0:
-		var to: Vector3 = mg_target.aim_point() - global_position
+		var coax_pos: Vector3 = model.coax_world_position() if (model != null and model.has_method("coax_world_position")) else muzzle_position()
+		var to: Vector3 = mg_target.aim_point() - coax_pos
 		var d := to.length()
-		if d < float(coax_def["range"]) and turret_forward().dot(to.normalized()) > 0.995 and coax_cool <= 0.0:
-			_fire_mg(coax_def, muzzle_position() - turret_forward() * float(def["muzzle"]) * 0.6, mg_target)
+		var tf_h := turret_forward()
+		tf_h.y = 0.0
+		var to_h := Vector3(to.x, 0.0, to.z)
+		if d < float(coax_def["range"]) and tf_h.length_squared() > 0.01 and to_h.length_squared() > 0.01 \
+				and tf_h.normalized().dot(to_h.normalized()) > 0.996 and coax_cool <= 0.0:
+			_fire_mg(coax_def, coax_pos, mg_target)
 			coax_ammo -= 1
 			coax_burst -= 1
 			if coax_burst <= 0:
@@ -1449,7 +1482,7 @@ func _machine_guns(delta: float) -> void:
 func _hull_mg_pos() -> Vector3:
 	var L: float = def["length"]
 	var hh: float = def["hull_height"]
-	return global_transform * Vector3(-0.48, hh - 0.28, -L * 0.17 - 0.7)
+	return global_transform * (Vector3(-0.48, hh - 0.28, -L * 0.17 - 0.7) * SCALE)
 
 
 func _fire_mg(w: Dictionary, origin: Vector3, e) -> void:
@@ -2148,7 +2181,6 @@ func _build() -> void:
 	add_child(turret_shape)
 	model = TankModel.new()
 	model.height_fn = func(p: Vector3) -> float: return battle.terrain.h(p)
-	model.scale = Vector3.ONE * 0.78
 	add_child(model)
 	model.build(def, faction, number)
 	_sync_turret_shape()

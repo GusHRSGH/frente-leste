@@ -7,6 +7,8 @@ var turret: Node3D
 var gun: Node3D
 var hatch: Node3D
 var muzzle_socket: Node3D
+var coax_socket: Node3D
+var sight_socket: Node3D
 const SoldierModel = preload("res://scripts/units/soldier_model.gd")
 var commander_fig: Node3D
 var commander: SoldierModel
@@ -89,15 +91,13 @@ func build(def: Dictionary, faction: Dictionary, number: int) -> void:
 		wheels = ext["wheels"]
 		if gun != null:
 			_gun_rest_z = gun.position.z
+			_attach_gun_sockets(def)
 		return
 	if def.has("gear") and ResourceLoader.exists(HQ_DIR + kind + ".glb"):
 		_build_hq(def, faction, number, kind)
 		if gun != null:
 			_gun_rest_z = gun.position.z
-			muzzle_socket = Node3D.new()
-			muzzle_socket.name = "MuzzleSocket"
-			muzzle_socket.position = Vector3(0.0, 0.0, -float(def.get("muzzle", 2.4)) * 0.55)
-			gun.add_child(muzzle_socket)
+			_attach_gun_sockets(def)
 		return
 	push_error("[TankModel] FALLBACK PROCEDURAL ACIONADO para '%s': nenhum .glb encontrado em res://assets/models/tanks/%s.glb nem res://assets/models/vehicles/%s.glb!" % [kind, kind, kind])
 	var L: float = def["length"]
@@ -131,6 +131,114 @@ func build(def: Dictionary, faction: Dictionary, number: int) -> void:
 	_markings(def, faction, number, kind)
 	_commander(faction, def)
 	set_hatch_open(false)
+	if gun != null:
+		_gun_rest_z = gun.position.z
+		_attach_gun_sockets(def)
+
+
+## Computes the exact 3D muzzle tip from the actual gun mesh vertices (frontmost -Z ring)
+## so main gun shells, muzzle blasts, coaxial MG and gunner sight align to the millimetre
+## across every tank variant, turret yaw, gun pitch, suspension pitch and VEHICLE_SCALE.
+func _attach_gun_sockets(def: Dictionary) -> void:
+	if gun == null:
+		return
+	var tip := Vector3(0.0, 0.0, -maxf(0.8, float(def.get("muzzle", 2.2)) * 0.65))
+	var found := false
+	var min_z := INF
+	var tip_pts: Array[Vector3] = []
+	var stack: Array = [gun]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+			var mi := n as MeshInstance3D
+			var rel_xf := Transform3D.IDENTITY
+			var cur: Node = mi
+			while cur != null and cur != gun:
+				if cur is Node3D:
+					rel_xf = (cur as Node3D).transform * rel_xf
+				cur = cur.get_parent()
+			var faces := mi.mesh.get_faces()
+			for v in faces:
+				var p: Vector3 = rel_xf * v
+				if p.z < min_z:
+					min_z = p.z
+					found = true
+			for v in faces:
+				var p: Vector3 = rel_xf * v
+				if p.z <= min_z + 0.06:
+					tip_pts.append(p)
+		for ch in n.get_children():
+			stack.append(ch)
+	if found:
+		var sx := 0.0
+		var sy := 0.0
+		var cnt := 0
+		for p in tip_pts:
+			if p.z <= min_z + 0.06:
+				sx += p.x
+				sy += p.y
+				cnt += 1
+		if cnt > 0:
+			tip = Vector3(sx / float(cnt), sy / float(cnt), min_z)
+		else:
+			tip = Vector3(0.0, 0.0, min_z)
+	if muzzle_socket == null or not is_instance_valid(muzzle_socket):
+		muzzle_socket = Node3D.new()
+		muzzle_socket.name = "MuzzleSocket"
+		gun.add_child(muzzle_socket)
+	muzzle_socket.position = tip
+	if coax_socket == null or not is_instance_valid(coax_socket):
+		coax_socket = Node3D.new()
+		coax_socket.name = "CoaxSocket"
+		gun.add_child(coax_socket)
+	coax_socket.position = Vector3(tip.x + 0.16, tip.y, maxf(tip.z * 0.35, -0.55))
+	if sight_socket == null or not is_instance_valid(sight_socket):
+		sight_socket = Node3D.new()
+		sight_socket.name = "SightSocket"
+		gun.add_child(sight_socket)
+	sight_socket.position = Vector3(tip.x - 0.28, tip.y + 0.06, -0.25)
+
+
+## Exact world position of the 3D barrel muzzle opening (follows scale, hull pitch, turret yaw & gun pitch).
+func muzzle_world_position() -> Vector3:
+	if muzzle_socket != null and muzzle_socket.is_inside_tree():
+		return muzzle_socket.global_position
+	if gun != null and gun.is_inside_tree():
+		return gun.to_global(Vector3(0.0, 0.0, -1.5))
+	return global_position + Vector3(0.0, 1.2, 0.0)
+
+
+## Exact world forward direction of the 3D gun barrel (-Z of gun node).
+func muzzle_world_direction() -> Vector3:
+	if gun != null and gun.is_inside_tree():
+		return (-gun.global_transform.basis.z).normalized()
+	if turret != null and turret.is_inside_tree():
+		return (-turret.global_transform.basis.z).normalized()
+	return (-global_transform.basis.z).normalized()
+
+
+## Exact world position of the coaxial MG mount beside the mantlet.
+func coax_world_position() -> Vector3:
+	if coax_socket != null and coax_socket.is_inside_tree():
+		return coax_socket.global_position
+	return muzzle_world_position()
+
+
+## Exact world position of the gunner's sight on the turret face.
+func sight_world_position() -> Vector3:
+	if sight_socket != null and sight_socket.is_inside_tree():
+		return sight_socket.global_position
+	return muzzle_world_position()
+
+
+## Scaled turret-ring gun height pivot in the parent Tank node's local space (stable yaw/pitch aim center).
+func gun_pivot_local_in_tank() -> Vector3:
+	if gun != null and turret != null:
+		var p_model: Vector3 = turret.position + Vector3(0.0, gun.position.y, 0.0)
+		if body != null:
+			p_model = body.transform * p_model
+		return p_model * scale
+	return Vector3(0.0, 1.2, 0.0)
 
 
 # ---------------------------------------------------------------- parts
@@ -634,9 +742,13 @@ func _hq_mat(kind: String, cache: Dictionary, dust: float, tint: Color) -> Mater
 	return sm
 
 
-## Called every frame by the tank: track travel, wheel spin, suspension, hull pitch.
+## Called every frame by the tank: track travel, wheel spin, suspension, hull pitch, gun recoil decay.
 func tick(delta: float, speed: float) -> void:
 	_tick_commander(delta)
+	if _recoil_offset > 0.0005 and delta > 0.0:
+		_recoil_offset = move_toward(_recoil_offset, 0.0, delta * 0.95)
+		if gun != null:
+			gun.position.z = _gun_rest_z + _recoil_offset
 	if not hq or delta <= 0.0:
 		return
 	var yaw := global_transform.basis.get_euler().y
@@ -800,11 +912,7 @@ func set_aim(yaw: float, pitch: float) -> void:
 	turret.rotation = Vector3(0.0, yaw, 0.0)
 	if gun != null:
 		gun.rotation = Vector3(pitch, 0.0, 0.0)
-		if _recoil_offset > 0.001:
-			_recoil_offset = maxf(0.0, _recoil_offset - 0.018)
-			gun.position.z = _gun_rest_z + _recoil_offset
-		else:
-			gun.position.z = _gun_rest_z
+		gun.position.z = _gun_rest_z + _recoil_offset
 
 
 ## Where the hatch is, or was.
