@@ -279,17 +279,17 @@ func _card(r: Rect2, u: Dictionary) -> void:
 			var t = u["tank"]
 			if not narrow:
 				_text(Vector2(x, r.position.y + 17), str(t.short_name), 12, C_INK, name_w)
-			var cx := r.position.x + TANK_W + 10.0
+			var cx := r.position.x + TANK_W + 13.0
 			for c in (t.crew if not narrow else []):
 				var cc := C_INK
 				if not c["alive"]:
-					cc = Color(0.30, 0.31, 0.33)
+					cc = Color(0.30, 0.31, 0.33, 0.72)
 				elif c["out"]:
 					cc = C_DIM
 				elif float(c["health"]) < 60.0:
 					cc = C_WARN
-				_man(Vector2(cx, r.position.y + 29), cc)
-				cx += 9.0
+				_man(Vector2(cx, r.position.y + 34.0), cc, true)
+				cx += 13.0
 			var trouble: bool = t.status_text() != "" and (t.on_fire or t.track_broken[0] or t.track_broken[1] or t.gun_state == 2 or t.module_state("engine") == 2)
 			if trouble:
 				TacticalIcons.draw(self, "panic", Vector2(r.end.x - 12, r.position.y + 13), 6.0, C_BAD, true)
@@ -322,10 +322,9 @@ func _card(r: Rect2, u: Dictionary) -> void:
 			battle._last_number = i if kind != "tank" else -1, tip])
 
 
-## One man: a head and shoulders, 6 x 11 pixels, `p` is the top.
-func _man(p: Vector2, c: Color) -> void:
-	draw_circle(p + Vector2(0, 2.0), 2.0, c, true, -1.0, true)
-	draw_colored_polygon(PackedVector2Array([p + Vector2(-2.9, 10), p + Vector2(-2.9, 6.4), p + Vector2(-1.6, 4.9), p + Vector2(1.6, 4.9), p + Vector2(2.9, 6.4), p + Vector2(2.9, 10)]), c)
+## One man or tank crewman pip: crisp 128x128 mipmapped WWII helmeted/tanker bust centered at `p`.
+func _man(p: Vector2, c: Color, crew := false) -> void:
+	TacticalIcons.draw(self, "crew_pip" if crew else "man_pip", p, 6.8 if crew else 5.8, c, true)
 
 
 ## Dark 2D chiaroscuro portrait on the left of a squad card, with Conquest-style corner class diamond.
@@ -398,17 +397,17 @@ func _class_diamond(c: Vector2, role_id: String) -> void:
 
 
 func _men_dots(r: Rect2, men: Array) -> void:
-	var x := r.position.x + FACE_W + 11.0
-	var step := minf(8.0, (r.size.x - FACE_W - 32.0) / maxf(1.0, men.size() - 1))
+	var x := r.position.x + FACE_W + 12.0
+	var step := minf(9.2, (r.size.x - FACE_W - 28.0) / maxf(1.0, men.size() - 1))
 	for s in men:
 		var c := C_INK
 		if s.is_down():
 			c = C_BAD
 		elif not s.is_active():
-			c = Color(0.28, 0.29, 0.31)
+			c = Color(0.28, 0.29, 0.31, 0.72)
 		elif s.is_pinned():
 			c = C_WARN
-		_man(Vector2(x, r.position.y + 27), c)
+		_man(Vector2(x, r.position.y + 34.0), c, false)
 		x += step
 
 
