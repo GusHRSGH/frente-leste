@@ -73,6 +73,7 @@ var LANES: Array = [-45.0, 0.0, 45.0]
 var fx
 var sound
 var hud
+var overlay
 var sandbox_ctrl: SandboxController = null
 var is_sandbox := false
 var dev: DevMode = null  # Dev Mode panel, overlays and scenarios
@@ -407,7 +408,7 @@ func _ready() -> void:
 	radial_menu = RadialOrderMenu.new()
 	add_child(radial_menu)
 	radial_menu.order_chosen.connect(_execute_radial_order)
-	var overlay = Overlay.new()
+	overlay = Overlay.new()
 	overlay.battle = self
 	add_child(overlay)
 	if not background:

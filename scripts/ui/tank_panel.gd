@@ -381,13 +381,46 @@ func _reticle(t, vs: Vector2, sight: bool, spec: Dictionary) -> void:
 		draw_line(c + Vector2(0, 4), c + Vector2(0, 12), col, 1.4)
 		_text_mono(c + Vector2(16, 18), "%d M" % int(dist), 11, col)
 
-	# Enemy tank target readout under crosshair
+	# Exact physical ballistic armor & penetration readout under crosshair (Gates of Hell style)
 	var hit_obj = battle.driver.aim_hit
 	if hit_obj != null and is_instance_valid(hit_obj) and hit_obj.has_method("is_tank") and hit_obj.team != t.team:
-		var pen_ok: bool = t._can_penetrate(hit_obj, dist)
-		var tag_txt := "%s · %s" % [hit_obj.display_name.to_upper(), "PEN LIKELY" if pen_ok else "ARMOUR THICK"]
+		var round_k: String = t.loaded if t.loaded != "" else t.want_round
+		var pen_col := C_DEAD
+		var tag_txt := "%s" % hit_obj.display_name.to_upper()
+		if hit_obj.has_method("hit_info") and round_k != "HE" and round_k != "SMOKE":
+			var mpos: Vector3 = t.muzzle_position()
+			var dir_ray: Vector3 = (aim - mpos).normalized()
+			var hi: Dictionary = hit_obj.hit_info(aim, battle.driver.aim_normal, dir_ray)
+			var am_def: Dictionary = t.def.get("gun", {}).get("ammo", {}).get(round_k, {})
+			var pen_mm: float = t.pen_at(am_def, dist)
+			var eff_mm: float = float(hi["thick"]) / maxf(float(hi["cos"]), 0.08)
+			var ang: float = float(hi["angle"])
+			var plate_lbl := ("%s %s" % [str(hi["part"]), str(hi["facet"])]).to_upper()
+			if ang > 72.0:
+				pen_col = C_DEAD
+				tag_txt = "%s · RICOCHET %d° (%s)" % [hit_obj.display_name.to_upper(), roundi(ang), plate_lbl]
+			elif pen_mm >= eff_mm * 1.12 and ang <= 58.0:
+				pen_col = C_OK
+				tag_txt = "%s · PEN %d/%d MM · %s" % [hit_obj.display_name.to_upper(), roundi(pen_mm), roundi(eff_mm), plate_lbl]
+			elif pen_mm >= eff_mm * 0.88:
+				pen_col = C_AMBER
+				tag_txt = "%s · MARGINAL %d/%d MM · %d°" % [hit_obj.display_name.to_upper(), roundi(pen_mm), roundi(eff_mm), roundi(ang)]
+			else:
+				pen_col = C_DEAD
+				tag_txt = "%s · THICK %d/%d MM · %s" % [hit_obj.display_name.to_upper(), roundi(pen_mm), roundi(eff_mm), plate_lbl]
+		else:
+			var pen_ok: bool = t._can_penetrate(hit_obj, dist)
+			pen_col = C_OK if pen_ok else C_AMBER
+			tag_txt = "%s · %s (%d M)" % [hit_obj.display_name.to_upper(), "HE BLAST" if round_k == "HE" else ("PEN LIKELY" if pen_ok else "ARMOUR THICK"), int(dist)]
+		# Crisp translucent tactical pill above crosshair + glowing apex pip right on the aiming tip
 		var tsz := _font_mono.get_string_size(tag_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 11)
-		_text_mono(c + Vector2(-tsz.x * 0.5, -28.0), tag_txt, 11, C_OK if pen_ok else C_DEAD)
+		var pill_r := Rect2(c + Vector2(-tsz.x * 0.5 - 8.0, -44.0), Vector2(tsz.x + 16.0, 20.0))
+		draw_rect(pill_r, Color(0.04, 0.048, 0.056, 0.82))
+		draw_rect(pill_r, Color(pen_col.r, pen_col.g, pen_col.b, 0.72), false, 1.1)
+		_text_mono(c + Vector2(-tsz.x * 0.5, -30.0), tag_txt, 11, pen_col.lightened(0.12))
+		# Subtle penetration indicator dot right at reticle center apex
+		draw_circle(c, 3.2, Color(0.0, 0.0, 0.0, 0.7))
+		draw_circle(c, 2.2, pen_col)
 
 	# Real 3D barrel convergence indicator (subtle & non-intrusive inside real optics)
 	var gp: Vector3 = t.muzzle_position() + t.gun_direction() * maxf(dist, 20.0)

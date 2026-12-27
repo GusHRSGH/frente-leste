@@ -1639,6 +1639,7 @@ func shell_hit(point: Vector3, normal: Vector3, dir: Vector3, shell) -> Dictiona
 	if kind_s != "HE" and randf() < p_rico:
 		res["result"] = "ricochet"
 		battle.log_tank_hit(shell, self, res)
+		_callout(point, "RICOCHET · %d°" % roundi(angle), Color(0.96, 0.78, 0.32), 1.0)
 		_shock(2.0, 3.0)
 		return res
 	var eff := t / maxf(info["cos"], 0.05)
@@ -1648,11 +1649,18 @@ func shell_hit(point: Vector3, normal: Vector3, dir: Vector3, shell) -> Dictiona
 		res["result"] = "pen"
 		pens_taken += 1
 		battle.log_tank_hit(shell, self, res)
+		_callout(point, "PENETRATION · %d MM" % roundi(eff), Color(0.98, 0.56, 0.22), 1.05)
 		_penetration(info, roll - eff, cal, shell)
 	else:
 		battle.log_tank_hit(shell, self, res)
+		_callout(point, "NO PEN · %d/%d MM" % [roundi(pen), roundi(eff)], Color(0.76, 0.80, 0.86), 0.95)
 		_non_penetration(info, kind_s, cal)
 	return res
+
+
+func _callout(world_pos: Vector3, text: String, col: Color, size_mult := 1.0) -> void:
+	if battle != null and "overlay" in battle and battle.overlay != null and battle.overlay.has_method("spawn_callout"):
+		battle.overlay.spawn_callout(world_pos, text, col, size_mult)
 
 
 func _non_penetration(info: Dictionary, kind_s: String, cal: float) -> void:
@@ -1829,11 +1837,13 @@ func _damage_module(m: Dictionary, level: int, fire_mult: float, shell) -> void:
 		"engine":
 			if changed:
 				battle.log_event("%s: engine %s" % [display_name, "destroyed" if m["state"] == 2 else "damaged"])
+				_callout(global_position + Vector3(0, 1.0, 0), "ENGINE DESTROYED" if m["state"] == 2 else "ENGINE HIT", Color(0.95, 0.42, 0.22), 1.05)
 			if randf() < (0.35 if m["state"] == 2 else 0.12) * fire_mult * 1.3:
 				_start_fire("engine", shooter)
 		"fuel":
 			if changed:
 				battle.log_event("%s: fuel tank hit" % display_name)
+				_callout(global_position + Vector3(0, 1.0, 0), "FUEL TANK HIT", Color(0.96, 0.45, 0.20), 1.0)
 			if randf() < 0.65 * fire_mult + 0.15:
 				_start_fire("fuel", shooter)
 		"ammo":
@@ -1841,13 +1851,14 @@ func _damage_module(m: Dictionary, level: int, fire_mult: float, shell) -> void:
 				battle.log_event("%s: ammunition rack hit" % display_name)
 			if state == "knocked_out" and fate == "ammunition explosion":
 				return
-			if randf() < 0.3 * fire_mult + 0.05:
+			if randf() < 0.35 * fire_mult + 0.08:
 				_cook_off(shooter)
 			elif randf() < 0.3:
 				_start_fire("ammunition", shooter)
 		"transmission":
 			if changed:
 				battle.log_event("%s: transmission %s" % [display_name, "wrecked" if m["state"] == 2 else "damaged"])
+				_callout(global_position + Vector3(0, 1.0, 0), "TRANSMISSION HIT", Color(0.92, 0.62, 0.25), 0.98)
 		"gun":
 			_damage_gun(m["state"])
 		"radio_set":
@@ -1863,12 +1874,14 @@ func _damage_gun(level: int) -> void:
 		if m["id"] == "gun":
 			m["state"] = maxi(m["state"], level)
 	battle.log_event("%s: main gun %s" % [display_name, "destroyed" if level >= 2 else "damaged"])
+	_callout(global_position + Vector3(0, 1.2, 0), "MAIN GUN DESTROYED" if level >= 2 else "GUN DAMAGED", Color(0.95, 0.38, 0.24), 1.05)
 	if level >= 2:
 		loaded = ""
 		reload_left = 0.0
 	if randf() < 0.25 and not turret_jammed:
 		turret_jammed = true
 		battle.log_event("%s: turret ring jammed" % display_name)
+		_callout(global_position + Vector3(0, 1.4, 0), "TURRET JAMMED", Color(0.96, 0.54, 0.22), 1.05)
 
 
 func _damage_vision(id: String) -> void:
@@ -1884,6 +1897,7 @@ func _break_track(side: int) -> void:
 	track_repair = 0.0
 	model.break_track(side)
 	battle.log_event("%s: %s track broken - immobilised!" % [display_name, "left" if side == 0 else "right"])
+	_callout(global_position + Vector3(0, 0.6, 0), "TRACK BROKEN · IMMOBILISED", Color(0.95, 0.68, 0.26), 1.0)
 	stop()
 
 
@@ -1907,6 +1921,7 @@ func _cook_off(by) -> void:
 	if fate == "ammunition explosion":
 		return
 	battle.log_event("%s: AMMUNITION COOKS OFF!" % display_name)
+	_callout(global_position + Vector3(0, 1.6, 0), "AMMO RACK · COOK-OFF!", Color(1.0, 0.30, 0.16), 1.28)
 	for c in crew:
 		if c["alive"] and not c["out"]:
 			c["alive"] = false
@@ -1935,7 +1950,7 @@ func _update_cook(delta: float) -> void:
 	battle.sound.tank_destroyed(p, true)
 	battle.blast(p, {"damage": 120.0, "radius": 8.0, "suppress_radius": 25.0, "own_audio": true, "own_fx": true}, team, null, self)
 	var luck := randf()
-	turret_fate = "thrown" if luck < 0.35 else ("askew" if luck < 0.7 else "stays")
+	turret_fate = "thrown" if luck < 0.55 else ("askew" if luck < 0.85 else "stays")
 	if force_fate != "":
 		turret_fate = force_fate
 	if turret_shape != null:

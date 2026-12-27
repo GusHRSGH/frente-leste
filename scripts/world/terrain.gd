@@ -229,12 +229,17 @@ void fragment() {
 	float lum = dot(col, vec3(0.299, 0.587, 0.114));
 	col = mix(vec3(lum), col, mix(0.7, 0.62, clamp(UV.y * 1.5, 0.0, 1.0))) * mix(vec3(0.9, 0.97, 0.88), vec3(0.95, 0.93, 0.9), clamp(road_mask + UV.y, 0.0, 1.0));
 
-	// Open country is not one lawn: grazed, lush and hay-yellow parts, and tufts that still show from far away.
+	// Open country is not one lawn: grazed moss hollows, dry hay-ochre patches, subtle worn-earth trails, and wild steppe texture.
 	float open_k = (1.0 - road_mask) * (1.0 - clamp(UV.y * 1.6, 0.0, 1.0));
-	float patch_a = fbm3(wpos.xz * 0.055);
-	float patch_b = fbm3(wpos.xz * 0.021 + vec2(8.3, 2.9));
-	col *= mix(vec3(1.0), mix(vec3(0.74, 0.84, 0.66), vec3(1.24, 1.13, 0.86), smoothstep(0.3, 0.7, patch_b)), open_k * 0.75);
-	col *= mix(1.0, 0.88 + 0.24 * smoothstep(0.3, 0.7, fbm3(rot37 * wpos.xz * 0.31) * 0.5 + fbm3(wpos.xz * 0.9 + 4.0) * 0.2 + patch_a * 0.3), open_k * far_k);
+	float patch_a = fbm3(wpos.xz * 0.055 + warp * 0.85);
+	float patch_b = fbm3(wpos.xz * 0.019 + warp * 1.45 + vec2(8.3, 2.9));
+	float dry_meadow = smoothstep(0.42, 0.76, patch_b + elev_dry * 0.55);
+	float damp_hollow = smoothstep(0.45, 0.78, fbm3(wpos.xz * 0.028 - warp * 0.9 + vec2(21.4, 14.1)) - elev_dry * 0.65);
+	// Blend real dry grass & forest-floor earth subtly into open steppe to kill flat green lawn look
+	col = mix(col, g_dry * vec3(0.92, 0.84, 0.58) * micro_mod, dry_meadow * open_k * 0.46);
+	col = mix(col, m * vec3(0.78, 0.86, 0.62), damp_hollow * open_k * 0.26);
+	col *= mix(vec3(1.0), mix(vec3(0.72, 0.83, 0.63), vec3(1.22, 1.12, 0.84), smoothstep(0.28, 0.74, patch_b)), open_k * 0.72);
+	col *= mix(1.0, 0.86 + 0.28 * smoothstep(0.28, 0.72, fbm3(rot37 * wpos.xz * 0.31) * 0.5 + fbm3(wpos.xz * 0.9 + 4.0) * 0.2 + patch_a * 0.3), open_k * (0.35 + 0.65 * far_k));
 
 	if (has_plan) {
 		col = mix(col, mix(g_dry * vec3(0.8, 0.72, 0.52), r_base * 0.75, 0.45), verge_k * 0.55 * open_k);
@@ -363,6 +368,12 @@ void fragment() {
 	col = mix(col, vec3(0.2, 0.158, 0.11) * (0.65 + m.g * 0.9), smoothstep(0.8, 1.0, UV.y) * 0.85);
 	float warm = clamp((col.r - col.b) / max(col.r, 0.02) - 0.5, 0.0, 0.5) * 2.0;
 	col = mix(col, dot(col, vec3(0.299, 0.587, 0.114)) * vec3(1.1, 0.98, 0.72), warm);
+	// Drifting soft cloud shadows across the diorama (cinematic depth & cool overcast shade)
+	vec2 cloud_uv = wpos.xz * 0.0054 + vec2(TIME * 0.012, TIME * 0.007);
+	vec2 cloud_w = vec2(fbm3(cloud_uv * 0.85 + vec2(3.1, 1.7)), fbm3(cloud_uv * 0.85 + vec2(8.4, 5.2))) - 0.5;
+	float cloud_n = fbm3(cloud_uv + cloud_w * 0.95);
+	float cloud_shadow = smoothstep(0.45, 0.76, cloud_n);
+	col *= mix(vec3(1.0), vec3(0.68, 0.73, 0.80), cloud_shadow * 0.54);
 	ALBEDO = clamp(col * mix(1.0, 0.85, wet), vec3(0.045), vec3(0.82));
 	// Matte dry earth rim (0.90..0.96) transitioning to slightly damp shaded pit floor (0.58..0.70)
 	float base_rough = clamp(mix(0.94, 0.62, wet) - (1.0 - dry_k) * 0.04 - road_mask * 0.07 + rock_k * 0.03, 0.56, 0.97);

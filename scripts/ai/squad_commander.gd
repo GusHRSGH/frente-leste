@@ -135,16 +135,18 @@ func _march(men: Array) -> bool:
 	dir.y = 0.0
 	dir = dir.normalized()
 	_leg = c + dir * minf(MARCH_LEG, left)
-	var side := dir.cross(Vector3.UP)
-	var i := 0
+	var movers: Array = []
 	for s in men:
 		if s.state == s.State.PANIC or s.state == s.State.RETREATING or s.is_pinned() or s.hold_position or s.rescuing != null or s.digging or s.flag_job != null:
 			continue
-		@warning_ignore("integer_division")
-		var row := i / 2
-		var spot: Vector3 = _leg + side * (2.6 if i % 2 == 0 else -2.6) + dir * (6.0 - row * 3.4)
+		movers.append(s)
+	# Spread in a genuine open-field tactical Wedge / Staggered Skirmish instead of a narrow single file!
+	var fkind: int = FormationManager.Kind.WEDGE if (squad % 2 == 0) else FormationManager.Kind.SKIRMISH
+	var slots: Dictionary = FormationManager.compute_slots(movers, _leg, dir, fkind, 3.3, battle.cover, squad * 97 + team * 31)
+	for s in movers:
+		var slot: Dictionary = slots.get(s, {})
+		var spot: Vector3 = slot.get("pos", _leg)
 		s.order_move(battle.clamp_to_map(spot), false, false)
-		i += 1
 	return true
 
 

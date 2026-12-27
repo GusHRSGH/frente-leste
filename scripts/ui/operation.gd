@@ -37,6 +37,8 @@ var turn_step := 24  # hours executed per turn (6, 12, or 24) in turn-based mode
 var _saved_turn_based := false
 var _saved_turn_step := 24
 var _turn_left := 0
+var _turn_snap: Dictionary = {}
+var _last_turn_summary := ""
 var old_game
 var overwrite := false
 var locked := false
@@ -178,6 +180,8 @@ func refresh() -> void:
 	board.ink.chosen = chosen if screen != "setup" else []
 	board.ink.focus = focus_city if screen in ["map", "city"] else -1
 	board.ink.mode = mode
+	board.ink.turn_based = turn_based
+	board.ink.turn_step = turn_step
 	board.redraw()
 	_write()
 
@@ -222,8 +226,10 @@ func _process(delta: float) -> void:
 			if turn_based and _turn_left <= 0 and speed > 0:
 				speed = 0
 				_t0 = 0.0
+				_finish_turn_summary("")
 				persist()
 				_write_clock()
+				refresh()
 				break
 		if n > 0:
 			_t0 = minf(_t0, 1.0)
@@ -255,8 +261,11 @@ func _hear() -> void:
 			if e.p != null and kind != "event" and board.dist < 1.7 and not _on_map(e.p):
 				board.go_to(e.p)
 	if why != "":
+		var was_turn := turn_based and _turn_left > 0
 		_turn_left = 0
 		set_speed(0)
+		if was_turn:
+			_finish_turn_summary(why)
 	_write_wire()
 
 
@@ -306,6 +315,8 @@ func begin(resume := false) -> void:
 	overwrite = false
 	_t0 = 0.0
 	_turn_left = 0
+	_turn_snap = {}
+	_last_turn_summary = ""
 	speed = 0
 	_read = m.news.size()
 	board.clear()
@@ -431,20 +442,26 @@ func action(id: String) -> void:
 		"tstep":
 			if arg in [6, 12, 24] and _turn_left <= 0:
 				turn_step = arg
+				board.ink.turn_step = turn_step
+				board.redraw()
 				persist()
 				_write_date()
 				_write_clock()
 			return
 		"end_turn":
 			if turn_based and m.result == "" and not _paper_.visible and _turn_left <= 0:
+				_snapshot_turn_start()
 				_turn_left = turn_step
 				set_speed(3)
 				_tick()
 			return
 		"stop_turn":
+			var was_running := _turn_left > 0
 			_turn_left = 0
 			_t0 = 0.0
 			set_speed(0)
+			if was_running:
+				_finish_turn_summary("halted")
 			_tick()
 			return
 		"toggle_pace":
@@ -452,6 +469,7 @@ func action(id: String) -> void:
 			preview_turn_based = turn_based
 			_turn_left = 0
 			_t0 = 0.0
+			_turn_snap = {}
 			set_speed(0)
 			m.note = "Switched to Turn-based command (%dh turns). Plan orders and press END TURN." % turn_step if turn_based else "Switched to Real-time command. Use the clock or SPACE to run."
 			persist()
@@ -910,7 +928,7 @@ func _dial(what: String, value: Callable) -> Control:
 
 ## What the sheet is about. As long as this stays the same it is not written again.
 func _key() -> String:
-	var parts: Array = [screen, chosen, focus_city, tab, mode, m.result, overwrite, preview_s, preview_side, preview_turn_based, turn_based, turn_step, m.stock[m.side] if screen == "city" else 0, m.forming.size(), m.fights.size() if screen == "map" else 0]
+	var parts: Array = [screen, chosen, focus_city, tab, mode, m.result, overwrite, preview_s, preview_side, preview_turn_based, turn_based, turn_step, _last_turn_summary, m.stock[m.side] if screen == "city" else 0, m.forming.size(), m.fights.size() if screen == "map" else 0]
 	for i in chosen:
 		parts.append([m.units[i].pose, m.engaged(i), m.units[i].rout > m.hour, m.depot(i), m.units[i].tanks > 0, m.supplied(m.units[i], m.network(m.side))])
 	if fight != null:
@@ -1183,9 +1201,74 @@ func _goals() -> void:
 	_body.add_child(_rule())
 
 
+## Captures operational baseline at the start of a turn so end-of-turn summary is exact.
+func _snapshot_turn_start() -> void:
+	var our_fell := 0
+	var foe_fell := 0
+	for u in m.units:
+		if int(u.team) == int(m.side):
+			our_fell += int(u.fell)
+		else:
+			foe_fell += int(u.fell)
+	var our_cities := 0
+	for n in 64:
+		if int(m.held(n)) == int(m.side):
+			our_cities += 1
+	_turn_snap = {
+		"hour": int(m.hour),
+		"turn": 1 + int(m.hour / maxi(1, turn_step)),
+		"our_fell": our_fell,
+		"foe_fell": foe_fell,
+		"our_cities": our_cities,
+		"news_n": m.news.size(),
+	}
+
+
+func _finish_turn_summary(halt_why: String) -> void:
+	if _turn_snap.is_empty():
+		return
+	var dh: int = int(m.hour) - int(_turn_snap["hour"])
+	var our_fell := 0
+	var foe_fell := 0
+	for u in m.units:
+		if int(u.team) == int(m.side):
+			our_fell += int(u.fell)
+		else:
+			foe_fell += int(u.fell)
+	var d_our := maxi(0, our_fell - int(_turn_snap["our_fell"]))
+	var d_foe := maxi(0, foe_fell - int(_turn_snap["foe_fell"]))
+	var our_cities := 0
+	for n in 64:
+		if int(m.held(n)) == int(m.side):
+			our_cities += 1
+	var d_city := our_cities - int(_turn_snap["our_cities"])
+	var active_fights := 0
+	for f in m.fights:
+		if int(m.units[f.d].team) == int(m.side) or int(m.units[f.a[0]].team) == int(m.side):
+			active_fights += 1
+	var stop_tag := ""
+	if halt_why != "":
+		var why_map := {"fight": "BATTLE", "contact": "CONTACT", "event": "DESPATCH", "city": "CITY", "arrived": "ARRIVAL", "halted": "HALTED"}
+		stop_tag = " - STOPPED (%s)" % str(why_map.get(halt_why, halt_why.to_upper()))
+	var city_txt := ""
+	if d_city > 0:
+		city_txt = "  |  +%d %s taken" % [d_city, "city" if d_city == 1 else "cities"]
+	elif d_city < 0:
+		city_txt = "  |  %d %s lost" % [-d_city, "city" if d_city == -1 else "cities"]
+	_last_turn_summary = "TURN %d (+%dh%s): %d active %s  |  Losses %d ours / %d enemy%s." % [
+		int(_turn_snap["turn"]), dh, stop_tag, active_fights, "battle" if active_fights == 1 else "battles", d_our, d_foe, city_txt
+	]
+	m.note = _last_turn_summary
+	_turn_snap = {}
+
+
 ## Nobody is chosen: the front as a whole.
 func _front_sheet() -> void:
 	_goals()
+	if turn_based and _last_turn_summary != "":
+		_body.add_child(_t("LAST TURN REPORT", 13, UiKit.C_ACCENT))
+		_body.add_child(_t(_last_turn_summary, 14, UiKit.C_TEXT, true))
+		_body.add_child(_rule())
 	var list: Array = []
 	for k in m.fights.size():
 		var f = m.fights[k]

@@ -304,96 +304,238 @@ func show_report(r: Dictionary) -> void:
 		_close_pause_menu()
 	if _report != null:
 		_report.queue_free()
-	var p := UiKit.panel(0.94)
-	p.process_mode = Node.PROCESS_MODE_ALWAYS
-	_report = p
-	var v := UiKit.vbox(8)
-	p.add_child(v)
+
 	var pt: int = r["player_team"]
 	var w: int = r["winner"]
 	var head := ""
-	var col := UiKit.C_TEXT
+	var col := UiKit.C_ACCENT
 	if w < 0:
 		head = L.t("Draw")
 	elif r["spectator"]:
 		head = L.tf("%s win", [L.w(r["sides"][w]["name"])])
-		col = UiKit.C_ACCENT
 	elif w == pt:
 		head = L.t("Victory")
 		col = UiKit.C_GOOD
 	else:
 		head = L.t("Defeat")
 		col = UiKit.C_BAD
-	var t := UiKit.title(head, 40)
+
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.052, 0.058, 0.068, 0.94)
+	sb.border_color = Color(1.0, 1.0, 1.0, 0.16)
+	sb.set_border_width_all(1)
+	sb.border_width_top = 3
+	sb.set_corner_radius_all(2)
+	sb.set_content_margin_all(18)
+	p.add_theme_stylebox_override("panel", sb)
+	p.custom_minimum_size = Vector2(760, 0)
+	p.process_mode = Node.PROCESS_MODE_ALWAYS
+	_report = p
+
+	var v := UiKit.vbox(10)
+	p.add_child(v)
+
+	# Semantic top rule
+	var top_rule := ColorRect.new()
+	top_rule.color = col
+	top_rule.custom_minimum_size = Vector2(0, 2)
+	v.add_child(top_rule)
+
+	# Header strip: outcome title + reason on left, operation telemetry stamp on right
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 16)
+	v.add_child(hdr)
+	var hleft := UiKit.vbox(2)
+	hleft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(hleft)
+	hleft.add_child(UiKit.label("AFTER-ACTION STAFF REPORT · EASTERN FRONT", 10, UiKit.C_DIM, true))
+	var t := UiKit.title(head.to_upper(), 34)
 	t.add_theme_color_override("font_color", col)
-	v.add_child(t)
+	hleft.add_child(t)
 	if str(r["reason"]) != "":
-		v.add_child(UiKit.label(L.sentence(str(r["reason"])), 17, UiKit.C_TEXT))
-	v.add_child(UiKit.label(L.tf("Battle time %s    Difficulty: %s", [r["time"], L.t(["Easy", "Normal", "Hard"][int(r["difficulty"])])]), 15, UiKit.C_DIM))
-	v.add_child(HSeparator.new())
+		hleft.add_child(UiKit.label(L.sentence(str(r["reason"])), 14, UiKit.C_TEXT))
+
+	var hright := UiKit.vbox(3)
+	hright.alignment = BoxContainer.ALIGNMENT_CENTER
+	hdr.add_child(hright)
+	var diff_lbl := L.t(["Easy", "Normal", "Hard"][clampi(int(r["difficulty"]), 0, 2)]).to_upper()
+	var time_lbl := UiKit.label("DURATION  %s" % str(r["time"]), 13, UiKit.C_ACCENT, true)
+	time_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hright.add_child(time_lbl)
+	var dif_l := UiKit.label("DIFFICULTY  %s" % diff_lbl, 11, UiKit.C_DIM, true)
+	dif_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hright.add_child(dif_l)
+
+	# Side-by-side Faction Executive Summary Cards
+	var a: Dictionary = r["sides"][pt]
+	var b: Dictionary = r["sides"][1 - pt]
+	var cards := HBoxContainer.new()
+	cards.add_theme_constant_override("separation", 12)
+	v.add_child(cards)
+	cards.add_child(_aar_side_card(a, pt == 0, true))
+	cards.add_child(_aar_side_card(b, (1 - pt) == 0, false))
+
+	# Compact Comparative Telemetry Table
+	var tbl_wrap := PanelContainer.new()
+	var tsb := StyleBoxFlat.new()
+	tsb.bg_color = Color(0.036, 0.042, 0.050, 0.90)
+	tsb.border_color = Color(1.0, 1.0, 1.0, 0.10)
+	tsb.set_border_width_all(1)
+	tsb.set_content_margin_all(10)
+	tbl_wrap.add_theme_stylebox_override("panel", tsb)
+	v.add_child(tbl_wrap)
 
 	var grid := GridContainer.new()
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 40)
-	grid.add_theme_constant_override("v_separation", 3)
-	v.add_child(grid)
-	var a: Dictionary = r["sides"][pt]
-	var b: Dictionary = r["sides"][1 - pt]
-	_row(grid, "", L.w(a["name"]), L.w(b["name"]), UiKit.C_ACCENT)
+	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("v_separation", 4)
+	tbl_wrap.add_child(grid)
+	_row(grid, "COMBAT METRIC", L.w(a["name"]).to_upper(), L.w(b["name"]).to_upper(), UiKit.C_ACCENT)
 	if a.has("vp"):
-		_row(grid, L.t("Victory points left"), str(a["vp"]), str(b["vp"]))
-		_row(grid, L.t("Flags held at the end"), str(a["flags"]), str(b["flags"]))
-		_row(grid, L.t("Reinforcements called"), str(a["bought"]), str(b["bought"]))
-		_row(grid, L.t("Men in the battle"), str(a["started"]), str(b["started"]))
-	else:
-		_row(grid, L.t("Riflemen at the start"), str(a["started"]), str(b["started"]))
-	_row(grid, L.t("Still fighting"), str(a["alive"]), str(b["alive"]))
-	_row(grid, L.t("Killed"), str(a["killed"]), str(b["killed"]))
-	_row(grid, L.t("Wounded and down"), str(a["downed"]), str(b["downed"]))
-	_row(grid, L.t("Wounded saved"), str(a["rescued"]), str(b["rescued"]))
-	_row(grid, L.t("Bled to death"), str(a["bled_out"]), str(b["bled_out"]))
-	_row(grid, L.t("Fled / surrendered"), "%d / %d" % [a["fled"], a["surrendered"]], "%d / %d" % [b["fled"], b["surrendered"]])
-	_row(grid, L.t("Rifle and MG accuracy"), _pct(a["hits"], a["shots"]), _pct(b["hits"], b["shots"]))
-	_row(grid, L.t("Grenades / anti-tank throws"), "%d / %d" % [a["grenades"], a["at_throws"]], "%d / %d" % [b["grenades"], b["at_throws"]])
+		_row(grid, L.t("Victory points / Flags held"), "%s VP · %s flags" % [str(a["vp"]), str(a["flags"])], "%s VP · %s flags" % [str(b["vp"]), str(b["flags"])])
+		_row(grid, L.t("Reinforcements deployed"), str(a["bought"]), str(b["bought"]))
+	_row(grid, L.t("Wounded saved / Bled out"), "%d / %d" % [int(a["rescued"]), int(a["bled_out"])], "%d / %d" % [int(b["rescued"]), int(b["bled_out"])])
+	_row(grid, L.t("Fled / Surrendered"), "%d / %d" % [int(a["fled"]), int(a["surrendered"])], "%d / %d" % [int(b["fled"]), int(b["surrendered"])])
+	_row(grid, L.t("Small-arms accuracy"), _pct(int(a["hits"]), int(a["shots"])), _pct(int(b["hits"]), int(b["shots"])))
+	_row(grid, L.t("Grenades / Anti-tank throws"), "%d / %d" % [int(a["grenades"]), int(a["at_throws"])], "%d / %d" % [int(b["grenades"]), int(b["at_throws"])])
 	if not a["tanks"].is_empty() or not b["tanks"].is_empty():
-		_row(grid, L.t("Tank shots: hit / penetrated"), "%d: %d / %d" % [a["tank_shots"], a["tank_hits"], a["pens"]],
-			"%d: %d / %d" % [b["tank_shots"], b["tank_hits"], b["pens"]])
-	_row(grid, L.t("Best soldier"), _mvp(a), _mvp(b))
+		_row(grid, L.t("Tank gunnery (shots: hit / pen)"), "%d: %d / %d" % [int(a["tank_shots"]), int(a["tank_hits"]), int(a["pens"])],
+			"%d: %d / %d" % [int(b["tank_shots"]), int(b["tank_hits"]), int(b["pens"])])
 
-	for side in [a, b]:
-		if side["tanks"].is_empty():
-			continue
-		v.add_child(HSeparator.new())
-		v.add_child(UiKit.label(L.tf("%s tanks", [L.w(side["name"])]), 16, UiKit.C_ACCENT))
-		for tl in side["tanks"]:
-			var kills: int = tl[2]
-			var st := L.parts(str(tl[1]), ", ")
-			v.add_child(UiKit.label("  %-22s %s%s" % [tl[0], st, (L.tf("  - %d kills", [kills]) if kills > 0 else "")], 14, UiKit.C_TEXT, true))
+	# Armored Losses & Kills Ledger (compact side-by-side scrollable ledger if tanks participated)
+	if not a["tanks"].is_empty() or not b["tanks"].is_empty():
+		var sc := ScrollContainer.new()
+		sc.custom_minimum_size = Vector2(0, 88)
+		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(sc)
+		var tcols := HBoxContainer.new()
+		tcols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tcols.add_theme_constant_override("separation", 12)
+		sc.add_child(tcols)
+		for side: Dictionary in [a, b]:
+			var tv := UiKit.vbox(3)
+			tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tcols.add_child(tv)
+			tv.add_child(UiKit.label("%s ARMOR LEDGER" % L.w(side["name"]).to_upper(), 11, UiKit.C_ACCENT, true))
+			if side["tanks"].is_empty():
+				tv.add_child(UiKit.label("No armored units deployed", 11, UiKit.C_DIM, true))
+			else:
+				for tl in side["tanks"]:
+					var kills: int = int(tl[2])
+					var st_raw := str(tl[1])
+					var st_lo := st_raw.to_lower()
+					var st_col := UiKit.C_GOOD
+					if st_lo.contains("knock") or st_lo.contains("burn") or st_lo.contains("ammunition") or st_lo.contains("abandon") or st_lo.contains("killed"):
+						st_col = UiKit.C_BAD
+					elif st_lo.contains("track") or st_lo.contains("gun") or st_lo.contains("engine") or st_lo.contains("fire"):
+						st_col = UiKit.C_ACCENT
+					var tr := HBoxContainer.new()
+					tr.add_theme_constant_override("separation", 6)
+					tv.add_child(tr)
+					var tn := UiKit.label(str(tl[0]), 11, UiKit.C_TEXT, true)
+					tn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					tr.add_child(tn)
+					var ts := UiKit.label(L.parts(st_raw, ", ").to_upper(), 10, st_col, true)
+					tr.add_child(ts)
+					if kills > 0:
+						tr.add_child(UiKit.label("· %d K" % kills, 10, UiKit.C_ACCENT, true))
 
-	v.add_child(HSeparator.new())
+	# Action Footer
+	var sep := ColorRect.new()
+	sep.color = Color(1.0, 1.0, 1.0, 0.12)
+	sep.custom_minimum_size = Vector2(0, 1)
+	v.add_child(sep)
+
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	var again := UiKit.button(L.t("Rematch"), 19, 200.0)
-	again.pressed.connect(func(): battle.restart())
-	var menu := UiKit.button("Return to campaign" if get_tree().has_meta("front_battle") else L.t("Main menu"), 19, 200.0)
-	menu.pressed.connect(func(): battle.go_to_menu())
-	var look := UiKit.button(L.t("Look at the field (ESC)"), 19, 260.0)
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	var again := UiKit.accent_button(L.t("Rematch").to_upper(), 15, 190.0)
+	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	again.pressed.connect(func():
+		if battle.sound != null:
+			battle.sound.play_ui("click", -6.0)
+		battle.restart())
+	var menu := UiKit.button(("Return to campaign" if get_tree().has_meta("front_battle") else L.t("Main menu")).to_upper(), 15, 220.0)
+	menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu.pressed.connect(func():
+		if battle.sound != null:
+			battle.sound.play_ui("click", -6.0)
+		battle.go_to_menu())
+	var look := UiKit.button(L.t("Inspect battlefield (ESC)").to_upper(), 14, 230.0)
+	look.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	look.pressed.connect(func():
+		if battle.sound != null:
+			battle.sound.play_ui("click", -6.0)
 		_report.visible = false
 		_dim.visible = false)
 	row.add_child(again)
 	row.add_child(menu)
 	row.add_child(look)
-	v.add_child(row)
+
 	add_child(p)
 	_dim.visible = true
-	_center(p)
+	_center.call_deferred(p)
+
+
+func _aar_side_card(side: Dictionary, is_german: bool, is_player: bool) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var csb := StyleBoxFlat.new()
+	csb.bg_color = Color(0.042, 0.048, 0.058, 0.94)
+	csb.border_color = Color(0.32, 0.52, 0.72, 0.85) if is_german else Color(0.76, 0.24, 0.20, 0.85)
+	csb.set_border_width_all(1)
+	csb.border_width_left = 3
+	csb.set_content_margin_all(10)
+	card.add_theme_stylebox_override("panel", csb)
+
+	var cv := UiKit.vbox(6)
+	card.add_child(cv)
+	var title_r := HBoxContainer.new()
+	cv.add_child(title_r)
+	var fn := UiKit.label(L.w(side["name"]).to_upper(), 14, UiKit.C_TEXT)
+	fn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_r.add_child(fn)
+	title_r.add_child(UiKit.label("YOUR FORCE" if is_player else "ENEMY FORCE", 10, UiKit.C_ACCENT if is_player else UiKit.C_DIM, true))
+
+	# 4 big headline KPI tiles
+	var kpis := HBoxContainer.new()
+	kpis.add_theme_constant_override("separation", 10)
+	cv.add_child(kpis)
+	var lost_tanks := 0
+	for tl in side["tanks"]:
+		var sl := str(tl[1]).to_lower()
+		if sl.contains("knock") or sl.contains("burn") or sl.contains("ammunition") or sl.contains("abandon") or sl.contains("killed"):
+			lost_tanks += 1
+	var total_tanks: int = side["tanks"].size()
+	var kpi_data := [
+		["FIGHTING", "%d/%d" % [int(side["alive"]), int(side["started"])], UiKit.C_GOOD],
+		["KIA", str(int(side["killed"])), UiKit.C_BAD],
+		["WIA", str(int(side["downed"])), UiKit.C_ACCENT],
+		["ARMOR", "%d/%d" % [total_tanks - lost_tanks, total_tanks], UiKit.C_TEXT],
+	]
+	for kd in kpi_data:
+		var kb := UiKit.vbox(1)
+		kb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		kb.add_child(UiKit.label(str(kd[0]), 9, UiKit.C_DIM, true))
+		kb.add_child(UiKit.label(str(kd[1]), 16, kd[2], true))
+		kpis.add_child(kb)
+
+	var mvp_txt := _mvp(side)
+	cv.add_child(UiKit.label("★ MVP: %s" % mvp_txt, 11, UiKit.C_ACCENT if mvp_txt != "-" else UiKit.C_DIM, true))
+	return card
 
 
 func _row(grid: GridContainer, caption: String, x: String, y: String, col := UiKit.C_TEXT) -> void:
-	grid.add_child(UiKit.label(caption, 15, UiKit.C_DIM))
-	grid.add_child(UiKit.label(x, 15, col, true))
-	grid.add_child(UiKit.label(y, 15, col, true))
+	var c0 := UiKit.label(caption, 12, UiKit.C_DIM)
+	c0.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_child(c0)
+	var c1 := UiKit.label(x, 12, col, true)
+	c1.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	grid.add_child(c1)
+	var c2 := UiKit.label(y, 12, col, true)
+	c2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	grid.add_child(c2)
 
 
 func _pct(hits: int, shots: int) -> String:

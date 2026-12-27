@@ -139,7 +139,37 @@ func _take(u) -> void:
 		var model = u.SoldierModel.new()
 		holder.add_child(model)
 		model.build(u.faction, String(u.weapon.get("type", "rifle")), u.role, {"weapon_name": String(u.weapon.get("name", "")), "rank": u.look_rank(), "seed": 11 + u.role.length()})
-		g = {"holder": holder, "model": model, "key": key, "pose": {}, "parts": [], "settle": 0}
+		# Tactical cover shield badge floating above ghost when taking cover
+		var shield := Label3D.new()
+		shield.font = UiKit.mono()
+		shield.font_size = 24
+		shield.outline_size = 7
+		shield.outline_modulate = Color(0.03, 0.035, 0.04, 0.92)
+		shield.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		shield.no_depth_test = true
+		shield.fixed_size = true
+		shield.pixel_size = 0.00038
+		shield.position = Vector3(0.0, 2.05, 0.0)
+		shield.visible = false
+		holder.add_child(shield)
+		# Crisp ground foot ring under each ghost for instant formation spacing readability
+		var ring := MeshInstance3D.new()
+		var rm := TorusMesh.new()
+		rm.inner_radius = 0.34
+		rm.outer_radius = 0.44
+		rm.rings = 16
+		rm.ring_segments = 6
+		ring.mesh = rm
+		ring.position = Vector3(0.0, 0.06, 0.0)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var rmat := StandardMaterial3D.new()
+		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rmat.no_depth_test = true
+		rmat.albedo_color = Color(1.0, 0.66, 0.24, 0.72)
+		ring.material_override = rmat
+		holder.add_child(ring)
+		g = {"holder": holder, "model": model, "key": key, "pose": {}, "parts": [], "settle": 0, "shield": shield, "ring_mat": rmat}
 		_coat(model, g["parts"])
 	else:
 		g = pool.pop_back()
@@ -186,10 +216,28 @@ func _place(g: Dictionary, plan: Dictionary, strength: float, _real: float) -> v
 	if g["settle"] > 0 or Engine.get_process_frames() % 40 == 0:
 		g["settle"] -= 1
 		g["model"].animate(0.09, plan["pose"].duplicate())
-	var col: Color = COVER if plan["cover"] else MOVE
+	var has_cov := bool(plan.get("cover", false))
+	var high_cov := false
+	if has_cov and battle != null and battle.cover != null and battle.grid != null:
+		var cell: Vector2i = battle.grid.world_to_cell(plan["pos"])
+		if battle.cover.by_cell.has(cell):
+			var cp = battle.cover.by_cell[cell]
+			var threats: Array = battle.threat_positions(battle.player_team)
+			var ref_t: Vector3 = threats[0] if not threats.is_empty() else (plan["pos"] + f * 30.0)
+			high_cov = battle.cover.is_high_against(cp, ref_t)
+	var col: Color = (COVER if high_cov else Color(0.95, 0.80, 0.24)) if has_cov else MOVE
 	var v := Vector4(col.r, col.g, col.b, strength)
 	if g.get("tint") != v:
 		g["tint"] = v
 		for p in g["parts"]:
 			if is_instance_valid(p):
 				p.set_instance_shader_parameter("ghost", v)
+	var rmat: StandardMaterial3D = g.get("ring_mat")
+	if rmat != null:
+		rmat.albedo_color = Color(col.r, col.g, col.b, strength * 0.85)
+	var shield: Label3D = g.get("shield")
+	if shield != null:
+		shield.visible = has_cov
+		if has_cov:
+			shield.text = "FULL COVER" if high_cov else "HALF COVER"
+			shield.modulate = Color(col.r, col.g, col.b, clampf(strength + 0.15, 0.0, 1.0))

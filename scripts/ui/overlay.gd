@@ -15,23 +15,25 @@ var _cover_mats := {}
 var _low_mesh: BoxMesh
 var _high_mesh: BoxMesh
 var _threat_labels := {}
+var _callouts: Array = []  # floating world-space ballistic / combat callout badges
 var _debug_gen := false
 var _debug_node: MeshInstance3D = null
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Crisp tactical shield markers: low horizontal bunker bar (half cover) vs tall vertical shield post (full cover)
 	_low_mesh = BoxMesh.new()
-	_low_mesh.size = Vector3(0.35, 0.08, 0.35)
+	_low_mesh.size = Vector3(0.42, 0.14, 0.14)
 	_high_mesh = BoxMesh.new()
-	_high_mesh.size = Vector3(0.35, 0.35, 0.35)
+	_high_mesh.size = Vector3(0.42, 0.44, 0.14)
 	for key in ["good", "partial", "none"]:
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.no_depth_test = true
-		m.albedo_color = {"good": Color(0.35, 0.95, 0.4, 0.85), "partial": Color(1.0, 0.85, 0.25, 0.8),
-			"none": Color(0.7, 0.7, 0.7, 0.35)}[key]
+		m.albedo_color = {"good": Color(0.28, 0.94, 0.46, 0.90), "partial": Color(0.98, 0.80, 0.24, 0.86),
+			"none": Color(0.68, 0.72, 0.76, 0.34)}[key]
 		_cover_mats[key] = m
 	for i in range(POOL):
 		var mi := MeshInstance3D.new()
@@ -123,13 +125,66 @@ func _add_debug_quad(st: SurfaceTool, a: Vector2, b: Vector2, c: Vector2, d: Vec
 	_add_debug_tri(st, a, c, d, col)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if battle == null or not battle.ready_done:
 		return
 	if _debug_gen and _debug_node == null:
 		_build_debug_zones()
 	_update_cover_preview()
 	_update_threat_markers()
+	_update_callouts(delta)
+
+
+## Spawns a crisp Gates-of-Hell-style floating combat callout above a world impact point.
+func spawn_callout(world_pos: Vector3, text: String, col: Color, size_mult := 1.0, life := 2.3) -> void:
+	if battle == null or battle.autobattle:
+		return
+	var l := Label3D.new()
+	l.text = text.to_upper()
+	l.font = UiKit.mono()
+	l.font_size = roundi(28.0 * size_mult)
+	l.outline_size = 7
+	l.outline_modulate = Color(0.03, 0.035, 0.04, 0.94)
+	l.modulate = col
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.00024
+	# Stagger slightly if another callout just spawned near the same vehicle
+	var offset_y := 1.45
+	for c in _callouts:
+		if is_instance_valid(c["node"]) and (c["node"] as Label3D).global_position.distance_to(world_pos + Vector3(0.0, offset_y, 0.0)) < 1.3:
+			offset_y += 0.55
+	l.position = world_pos + Vector3(randf_range(-0.35, 0.35), offset_y, randf_range(-0.35, 0.35))
+	add_child(l)
+	_callouts.append({"node": l, "age": 0.0, "life": life, "rise": 0.95})
+	while _callouts.size() > 28:
+		var old: Dictionary = _callouts.pop_front()
+		if is_instance_valid(old["node"]):
+			old["node"].queue_free()
+
+
+func _update_callouts(delta: float) -> void:
+	if _callouts.is_empty():
+		return
+	var paused := get_tree().paused
+	var kept: Array = []
+	for c in _callouts:
+		var l: Label3D = c["node"]
+		if not is_instance_valid(l):
+			continue
+		if not paused:
+			c["age"] = float(c["age"]) + delta
+			l.position.y += float(c["rise"]) * delta * maxf(0.25, 1.0 - float(c["age"]) / float(c["life"]))
+		var frac := float(c["age"]) / maxf(float(c["life"]), 0.01)
+		if frac >= 1.0:
+			l.queue_free()
+			continue
+		var alpha := 1.0 if frac < 0.62 else clampf(1.0 - (frac - 0.62) / 0.38, 0.0, 1.0)
+		l.modulate.a = alpha
+		l.outline_modulate.a = alpha * 0.94
+		kept.append(c)
+	_callouts = kept
 
 
 func _mouse_ground():

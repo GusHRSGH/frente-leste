@@ -13,6 +13,7 @@ const MASK := 1 | 2 | 4
 var battle
 var tank = null
 var aim_point := Vector3.ZERO
+var aim_normal := Vector3.UP
 var aim_hit = null  # what the crosshair is on (a tank, a soldier or null)
 ## --test-drive: the test sets throttle, steering and the view itself.
 var scripted := false
@@ -114,9 +115,11 @@ func _update_aim() -> void:
 	var hit: Dictionary = tank.get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		aim_point = from + dir * 1200.0
+		aim_normal = Vector3.UP
 		aim_hit = null
 	else:
 		aim_point = hit["position"]
+		aim_normal = hit["normal"]
 		var col = hit["collider"]
 		aim_hit = col if col != null and (col.has_method("is_tank") or col.has_method("take_hit")) else null
 	tank.manual_aim = aim_point

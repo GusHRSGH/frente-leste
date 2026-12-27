@@ -598,6 +598,8 @@ void fragment() {
 	var chosen: Array = []
 	var focus := -1
 	var mode := ""
+	var turn_based := false
+	var turn_step := 24
 	var trail := PackedVector2Array()  # the way being drawn by hand
 	var aimed := -1  # the enemy the mouse is on, with somebody chosen to attack him
 	var k := 2.0  # pixels for one unit of the campaign
@@ -694,7 +696,12 @@ void fragment() {
 			if u.team != m.side or u.men <= 0 or u.route.is_empty():
 				continue
 			var on: bool = i in chosen
-			_way(u.p, u.route, fire if u.aim >= 0 and on else (black if on else Color(ours, 0.72)), 4.0 if on else 2.4)
+			var rcol: Color = fire if u.aim >= 0 and on else (black if on else Color(ours, 0.88))
+			var rw := 4.2 if on else 3.0
+			if turn_based:
+				_turn_way(m, i, u.p, u.route, rcol, rw, float(turn_step))
+			else:
+				_way(u.p, u.route, rcol, rw)
 		if chosen.size() == 1:  # what feeds it
 			var u = m.units[chosen[0]]
 			if u.men > 0 and m.supplied(u, m.network(u.team)):
@@ -715,6 +722,60 @@ void fragment() {
 			_ring(m.units[aimed].p + Vector2(0.0, -8.0), 40.0, fire, 4.0)
 		if trail.size() > 1:
 			_line(trail, black, 4.0)
+
+	## Turn-based route visualization: solid bold ink for the exact stretch reachable THIS turn
+	## (with an end-of-turn stop diamond), and lighter dashed ink for subsequent turns.
+	func _turn_way(m, idx: int, here: Vector2, route: PackedVector2Array, col: Color, w: float, budget_h: float) -> void:
+		var u = m.units[idx]
+		var pace_v: float = maxf(0.1, float(m.pace(idx)) * (0.93 if int(u.pose) != m.FORCED else 1.0))
+		var now_pts := PackedVector2Array([here])
+		var later_pts := PackedVector2Array()
+		var used_h := 0.0
+		var last := here
+		var capped := false
+		var stop_pt := here
+		var stop_dir := Vector2.RIGHT
+		for k in route.size():
+			var wp: Vector2 = route[k]
+			var seg_d := last.distance_to(wp)
+			if seg_d < 0.01:
+				continue
+			var tough: float = float(m._toughness(u, m.cell(wp)))
+			var seg_h := (seg_d * tough) / pace_v
+			if not capped:
+				if used_h + seg_h <= budget_h:
+					now_pts.append(wp)
+					used_h += seg_h
+					stop_pt = wp
+					stop_dir = (wp - last).normalized()
+				else:
+					var frac := clampf((budget_h - used_h) / maxf(seg_h, 0.001), 0.0, 1.0)
+					stop_pt = last.lerp(wp, frac)
+					stop_dir = (wp - last).normalized()
+					now_pts.append(stop_pt)
+					later_pts.append(wp)
+					capped = true
+			else:
+				later_pts.append(wp)
+			last = wp
+		if now_pts.size() >= 2:
+			_line(now_pts, col, w)
+			if not capped:
+				_head(stop_pt, stop_dir, col, w)
+			else:
+				# Crisp end-of-turn stop marker (bar + diamond) right at the turn boundary
+				var perp := stop_dir.orthogonal() * (6.0 + w)
+				_line(PackedVector2Array([stop_pt - perp, stop_pt + perp]), col, w * 0.95)
+				var d_pts := PackedVector2Array([
+					at(stop_pt + stop_dir * 5.5),
+					at(stop_pt + stop_dir.orthogonal() * 4.5),
+					at(stop_pt - stop_dir * 5.5),
+					at(stop_pt - stop_dir.orthogonal() * 4.5),
+				])
+				draw_colored_polygon(d_pts, Color(0.95, 0.90, 0.76, 0.95))
+				draw_polyline(PackedVector2Array([d_pts[0], d_pts[1], d_pts[2], d_pts[3], d_pts[0]]), col, w * k * 0.65, true)
+		if capped and not later_pts.is_empty():
+			_way(stop_pt, later_pts, Color(col.r, col.g, col.b, 0.48), w * 0.75, 10.0, true)
 
 	## Dashes along a way, counted from its end so that they lie still while it is marched.
 	func _way(here: Vector2, line: PackedVector2Array, col: Color, w: float, dash := 11.0, head := true) -> void:
