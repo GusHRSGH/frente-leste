@@ -1,5 +1,5 @@
 shader_type sky;
-// The sky over the command post: torn cloud lit from below by a low sun, stars at night.
+// The sky over the road: torn cloud lit from below by a low sun, stars at night.
 uniform vec3 top : source_color;
 uniform vec3 horizon : source_color;
 uniform vec3 glow : source_color;
@@ -7,15 +7,23 @@ uniform vec3 cloud_dark : source_color;
 uniform float cover = 0.5;
 uniform float stars = 0.0;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Whole numbers: a sine here comes out a little different on the two sides of a cell, and the clouds
+// break into shards.
+float hash(vec2 p) {
+	uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u);
+	uint n = (q.x ^ q.y) * 1597334673u;
+	n ^= n >> 15u;
+	n *= 2246822519u;
+	return float((n ^ (n >> 13u)) & 0xffffffu) / 16777215.0;
+}
 float noise(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
+	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 float fbm(vec2 p) {
 	float a = 0.5, s = 0.0;
-	for (int i = 0; i < 6; i++) { s += a * noise(p); p = p * 2.03 + vec2(17.0, 9.2); a *= 0.5; }
+	for (int i = 0; i < 6; i++) { s += a * noise(p); p = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * p * 2.03 + vec2(17.0, 9.2); a *= 0.5; }
 	return s;
 }
 void sky() {

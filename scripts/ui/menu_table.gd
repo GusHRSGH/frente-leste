@@ -11,8 +11,8 @@ const AT := Vector3(0.40, 0.0, 0.62)  # x and z of the table; y comes from TOP
 const SIZE := Vector2(2.02, 1.24)
 const TOP := 0.0  # height of the table's face: the men stand on the floor below
 const EYE := Vector3(0.36, 1.16, 2.06)
-const LOOK := Vector3(0.38, 0.20, 0.24)
-const FOV := 52.0
+const LOOK := Vector3(0.38, 0.319, 0.24)  # over the table one sees the whole column go by
+const FOV := 58.0
 const PX := 1500.0  # texture pixels per metre of paper
 
 ## id, middle on the table (x right, y towards the camera), size, turn (degrees), kind of paper

@@ -1,13 +1,15 @@
 class_name MenuDiorama
 extends Node3D
-## The command post behind the main menu, in our own trench: MenuCrew are the men in it, MenuTable
-## the map table with the papers that are the menu. The camera begins high above the post and comes
-## down to the table (descend). Every start draws one of three hours: evening, night, dawn.
+## The picture behind the main menu: a road along a crest, the company marching over it against the
+## sky (MenuColumn), and beside the road a halt where the orders are given: MenuCrew are the men there,
+## MenuTable the map table with the papers that are the menu. The camera begins low in the grass and
+## comes up to the table (descend). Every start draws one of three hours: evening, night, dawn.
+## No trench, no ring of sandbags, no mast: that picture belongs to another game.
 
 enum {EVENING, NIGHT, DAWN}
 ## Sky (top, horizon, glow round the sun, cloud), how much cloud, stars; sun colour, energy and height;
 ## ambient colour and energy; fog colour, start and end; lantern, lamp over the table, fill in the
-## dugout, exposure, haze in the air (what makes the beams).
+## shadows, exposure, haze in the air (what makes the beams).
 const HOURS := [
 	{"top": Color(0.13, 0.19, 0.30), "hor": Color(0.58, 0.42, 0.32), "glow": Color(1.0, 0.60, 0.32), "cloud": Color(0.16, 0.14, 0.17), "cover": 0.54, "stars": 0.0,
 		"sun": Color(1.0, 0.70, 0.44), "sun_e": 2.4, "sun_h": -11.0, "amb": Color(0.40, 0.46, 0.60), "amb_e": 0.85,
@@ -28,16 +30,15 @@ const HOURS := [
 @export_file("*.png", "*.webp") var external_grass_texture := "res://assets/textures/grass_dry_cards.png"
 ## ----------------------------------------------------------------
 
-const TRENCH_CENTER := Vector2(0.6, 0.2)
-const TRENCH_INNER_RADIUS := 2.25
-const TRENCH_WALL_THICKNESS := 0.85
-const TRENCH_SAFETY_MARGIN := 0.55
-const TRENCH_EXCLUSION_RADIUS := TRENCH_INNER_RADIUS + TRENCH_WALL_THICKNESS + TRENCH_SAFETY_MARGIN  # 3.65 m
-const TRENCH_TRANSITION_WIDTH := 1.0  # 3.65 m -> 4.65 m smooth height/density ramp
+const POST_AT := Vector2(0.6, 0.2)  # the trodden yard of the halt
+const POST_R := 3.0
+const POST_Y := -0.76  # the men and the table are built for this floor
+const ROAD_HALF := 2.5  # half the road's width
+const SHELTER_AT := Vector2(3.15, -1.75)  # canvas between two poles and the cart
 
-## The camera: high over the post, and at the table.
-const HIGH_POS := Vector3(-4.7, 2.0, 6.2)
-const HIGH_AT := Vector3(-0.35, 0.88, -0.6)
+## The camera: low beside the road, and at the table.
+const HIGH_POS := Vector3(-4.3, 0.12, 7.3)
+const HIGH_AT := Vector3(-1.15, 1.42, -1.0)
 const HIGH_FOV := 36.0
 const DESCENT := 4.2  # seconds
 const TRIP := 1.25  # seconds from one place at the table to the next
@@ -62,6 +63,7 @@ const LANTERN_ASIDE := Vector3(-0.90, 0.0, -0.46)  # while the campaign map lies
 var hour := EVENING
 var table: MenuTable
 var crew: MenuCrew
+var column: MenuColumn
 var _cam: Camera3D
 var _attr: CameraAttributesPractical
 var _lantern: OmniLight3D
@@ -69,7 +71,7 @@ var _lamp: SpotLight3D
 var _horizon_flash: OmniLight3D
 var _flag_rig: FlagPoleRig
 var _t := 0.0
-var _down := 0.0  # 0 high over the post, 1 at the table
+var _down := 0.0  # 0 low beside the road, 1 at the table
 var _down_to := 0.0
 var _parallax := Vector2.ZERO
 var _flash_life := 0.0
@@ -139,12 +141,16 @@ func _ready() -> void:
 		if a.begins_with("--menu-hour="):
 			hour = clampi(int(a.get_slice("=", 1)), 0, 2)
 	_setup_env_and_lights()
-	_build_ground_and_trench()
-	_build_sandbags_and_mast()
+	_build_ground()
+	_build_roadside()
+	_build_shelter()
 	_build_command_post_interior()
 	crew = MenuCrew.new()
 	add_child(crew)
-	crew.setup(_is_german_side(), _floor_height)
+	crew.setup(_is_german_side(), _ground_height)
+	column = MenuColumn.new()
+	add_child(column)
+	column.setup(_is_german_side(), _ground_height, _road_z)
 	_build_grass_and_trees()
 	_build_living_atmosphere()
 	_setup_camera()
@@ -171,7 +177,7 @@ func _setup_env_and_lights() -> void:
 	# Low grazing golden-hour sun casting long cool shadows (centralized via EnvironmentController)
 	var sun := DirectionalLight3D.new()
 	add_child(sun)
-	EnvironmentController.apply_menu_trench(env, sm, sun)
+	EnvironmentController.apply_menu(env, sm, sun)
 	sun.light_color = h["sun"]
 	sun.light_energy = h["sun_e"]
 	sun.rotation_degrees = Vector3(h["sun_h"], 154.0, 0.0)  # behind the men, so that their edges catch it
@@ -204,7 +210,7 @@ func _setup_env_and_lights() -> void:
 	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = 0.90
 
-	# Warm localized lantern inside the horseshoe trench edge (soft amber illuminating map table & duckboards)
+	# The lantern on the table
 	_lantern = OmniLight3D.new()
 	_lantern.light_color = Color(1.0, 0.58, 0.22)
 	_lantern.light_energy = h["lantern"]
@@ -243,14 +249,14 @@ func _setup_env_and_lights() -> void:
 	add_child(_reading)
 	_reading.look_at_from_position(MenuTable.AT + Vector3(-0.55, 2.3, -0.55), MenuTable.AT + Vector3(0.10, 0.0, 0.05), Vector3.UP)
 
-	# Soft cool twilight sky-fill inside dugout & comm trench so shadowed left walls stay rich & readable (never crushed #000000!)
+	# The light of the sky from the side of the viewer, so that faces do not go black
 	var cool_fill := OmniLight3D.new()
 	cool_fill.light_color = Color(0.46, 0.60, 0.84)
 	cool_fill.light_energy = h["fill"]
-	cool_fill.omni_range = 15.0
+	cool_fill.omni_range = 6.5  # not as far as the column: that stays black against the sky
 	cool_fill.omni_attenuation = 1.25
 	cool_fill.shadow_enabled = false
-	cool_fill.position = Vector3(TRENCH_CENTER.x - 1.8, 2.4, TRENCH_CENTER.y + 0.8)
+	cool_fill.position = Vector3(POST_AT.x - 1.8, 2.4, POST_AT.y + 0.8)
 	add_child(cool_fill)
 
 	# Distant subtle horizon artillery flash glow (pulses softly far away in bokeh background)
@@ -263,321 +269,276 @@ func _setup_env_and_lights() -> void:
 	add_child(_horizon_flash)
 
 
-## Returns 0.0 inside trench/sandbags/comm-trench, ramps 0..1 across transition band, 1.0 outside.
+## 0 where nothing grows (yard, road), 1 in the open meadow.
 func _vegetation_mask(x: float, z: float) -> float:
-	var d_pit := Vector2(x - TRENCH_CENTER.x, z - TRENCH_CENTER.y).length()
-	if d_pit < TRENCH_EXCLUSION_RADIUS:
-		return 0.0
-	var pit_m := clampf((d_pit - TRENCH_EXCLUSION_RADIUS) / TRENCH_TRANSITION_WIDTH, 0.0, 1.0)
-	if Vector2(x, z).distance_to(MenuCrew.PIT_AT) < 1.35:
-		return 0.0
-	# Communication trench exclusion + transition
-	var comm_m := 1.0
-	if z < -1.0 and z > -26.5:
-		var tx := 0.6 + sin(z * 0.22) * 2.8 + (z + 1.2) * 0.18
-		var dt := absf(x - tx)
-		if dt < 2.05:
-			return 0.0
-		comm_m = clampf((dt - 2.05) / 0.85, 0.0, 1.0)
-	return minf(pit_m, comm_m)
+	var yard := smoothstep(POST_R - 0.5, POST_R + 1.3, Vector2(x, z).distance_to(POST_AT))
+	var under := smoothstep(1.3, 2.3, Vector2(x, z).distance_to(SHELTER_AT))
+	var road := smoothstep(ROAD_HALF - 0.1, ROAD_HALF + 1.1, absf(z - _road_z(x)))
+	var path := smoothstep(0.35, 0.95, absf(x - _path_x(z))) if z < POST_AT.y and z > _road_z(x) else 1.0
+	return minf(minf(yard, under), minf(road, path))
 
 
-## X of the communication-trench centerline at depth z (single source shared by terrain, mask & props).
-func _comm_x(z: float) -> float:
-	return 0.6 + sin(z * 0.22) * 2.8 + (z + 1.2) * 0.18
+## The middle of the road at x.
+func _road_z(x: float) -> float:
+	return -8.6 + sin(x * 0.11 + 0.6) * 0.9
 
 
-## Angle (around TRENCH_CENTER) where the communication trench crosses the pit ring.
-func _comm_gap_angle() -> float:
-	var z := -1.2
-	while z > -8.0:
-		var d := Vector2(_comm_x(z) - TRENCH_CENTER.x, z - TRENCH_CENTER.y)
-		if d.length() >= 2.3:
-			return atan2(d.y, d.x)
-		z -= 0.05
-	return -1.74
+## The way trodden from the road down to the halt, at depth z.
+func _path_x(z: float) -> float:
+	return lerpf(-1.5, -4.6, clampf(z / -7.0, 0.0, 1.0)) + sin(z * 0.9) * 0.25
 
 
 func _ground_height(x: float, z: float) -> float:
-	var y := sin(x * 0.12) * 0.28 + cos(z * 0.15) * 0.22
-	var d_pit := Vector2(x - TRENCH_CENTER.x, z - TRENCH_CENTER.y).length()
-	if d_pit < 3.1:
-		y -= 1.05 * (1.0 - smoothstep(1.9, 3.1, d_pit))
-	elif d_pit < 4.5:
-		y += 0.28 * (1.0 - absf(d_pit - 3.7) / 0.8)
-	var dig := Vector2(x, z).distance_to(MenuCrew.PIT_AT)
-	if dig < 1.5:  # the hole somebody is digging, and the earth round it
-		y += 0.16 * exp(-pow((dig - 0.95) / 0.28, 2.0)) - 0.42 * (1.0 - smoothstep(0.35, 0.80, dig))
-	if z < -1.2 and z > -26.0:
-		var tx := 0.6 + sin(z * 0.22) * 2.8 + (z + 1.2) * 0.18
-		var dt := absf(x - tx)
-		if dt < 1.35:
-			y -= 0.95 * (1.0 - smoothstep(0.6, 1.35, dt))
-		elif dt < 2.4:
-			y += 0.22 * (1.0 - absf(dt - 1.85) / 0.55)
-	return y
+	var rz := _road_z(x)
+	var y := POST_Y + sin(x * 0.16 + z * 0.07) * 0.16 + cos(z * 0.21 - x * 0.05) * 0.10
+	y = lerpf(POST_Y + 0.68 + sin(x * 0.13) * 0.10, y, smoothstep(rz + ROAD_HALF, rz + ROAD_HALF + 3.4, z))  # up to the crest
+	if z < rz - ROAD_HALF:  # and down behind it: past the road there is only sky
+		y -= pow(rz - ROAD_HALF - z, 1.25) * 0.16
+	var d := absf(z - rz)
+	y -= 0.05 * (1.0 - smoothstep(0.16, 0.34, absf(d - 0.72)))  # ruts
+	y -= 0.10 * exp(-pow((d - ROAD_HALF - 0.35) / 0.32, 2.0))  # a shallow ditch
+	return lerpf(POST_Y, y, smoothstep(POST_R - 0.5, POST_R + 1.6, Vector2(x, z).distance_to(POST_AT)))
 
 
-## Where a man stands: on the duckboards inside the post, on the ground elsewhere.
-func _floor_height(x: float, z: float) -> float:
-	var y := _ground_height(x, z)
-	return y + 0.06 if Vector2(x, z).distance_to(TRENCH_CENTER) < 1.9 else y
+const GROUND := """
+shader_type spatial;
+uniform sampler2D meadow : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D earth : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+varying float bare;
+void vertex() { bare = COLOR.r; }
+void fragment() {
+	vec3 a = texture(meadow, UV * 0.22).rgb * vec3(0.52, 0.50, 0.34);
+	vec3 b = mix(texture(earth, UV * 0.31).rgb, texture(earth, UV.yx * 0.83 + 0.37).rgb, 0.4) * vec3(0.62, 0.54, 0.44);
+	float torn = dot(texture(earth, UV * 1.3).rgb, vec3(0.33)) - 0.4;
+	float k = smoothstep(0.35, 0.65, bare + torn * 0.5);
+	ALBEDO = mix(a, b, k);
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.15;
+}
+"""
 
 
-func _build_ground_and_trench() -> void:
+func _build_ground() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 160
-	var half := 32.0
-	var step := (half * 2.0) / float(n)
-	var verts: Array = []
-	for iz in range(n + 1):
-		var row: Array = []
-		var wz := -half + float(iz) * step
-		for ix in range(n + 1):
-			var wx := -half + float(ix) * step
-			row.append(Vector3(wx, _ground_height(wx, wz), wz))
-		verts.append(row)
-
-	for iz in range(n):
-		for ix in range(n):
-			var v00: Vector3 = verts[iz][ix]
-			var v10: Vector3 = verts[iz][ix + 1]
-			var v01: Vector3 = verts[iz + 1][ix]
-			var v11: Vector3 = verts[iz + 1][ix + 1]
-			for tri in [[v00, v10, v11], [v00, v11, v01]]:
-				for v: Vector3 in tri:
-					var dirt := maxf(clampf((-v.y + 0.05) * 1.1, 0.0, 1.0), 1.0 - smoothstep(1.0, 1.4, Vector2(v.x, v.z).distance_to(MenuCrew.PIT_AT)))
-					var col := Color(0.28, 0.30, 0.16).lerp(Color(0.14, 0.11, 0.08), dirt)
-					st.set_color(col)
-					st.set_uv(Vector2(v.x * 0.2, v.z * 0.2))
-					st.add_vertex(v)
+	var nx := 260
+	var nz := 220
+	for iz in range(nz + 1):
+		# Close rows where the eye is, wide ones far out.
+		var wz := lerpf(-26.0, 14.0, float(iz) / nz)
+		for ix in range(nx + 1):
+			var wx := lerpf(-32.0, 32.0, float(ix) / nx)
+			st.set_color(Color(1.0 - _vegetation_mask(wx, wz), 0.0, 0.0))
+			st.set_uv(Vector2(wx, wz))
+			st.add_vertex(Vector3(wx, _ground_height(wx, wz), wz))
+	for iz in range(nz):
+		for ix in range(nx):
+			var i := iz * (nx + 1) + ix
+			for k in [i, i + 1, i + nx + 2, i, i + nx + 2, i + nx + 1]:
+				st.add_index(k)
 	st.generate_normals()
-
-	var gmat := StandardMaterial3D.new()
-	gmat.vertex_color_use_as_albedo = true
-	gmat.roughness = 0.96
-	if ResourceLoader.exists("res://assets/textures/world/steppe_meadow_01.jpg"):
-		gmat.albedo_texture = load("res://assets/textures/world/steppe_meadow_01.jpg")
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = GROUND
+	mat.set_shader_parameter("meadow", load("res://assets/textures/world/steppe_meadow_01.jpg"))
+	mat.set_shader_parameter("earth", load("res://assets/textures/world/dirt_road_01.jpg"))
 	var gmi := MeshInstance3D.new()
 	gmi.mesh = st.commit()
-	gmi.material_override = gmat
+	gmi.material_override = mat
 	add_child(gmi)
 
-	# Dense rustic horizontal timber/log revetment lining the circular command dugout
-	# Opening gap centered directly at the communication trench mouth (angle ~ -1.72 rad, going -Z/-X)
-	var wood_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.56, 0.44, 0.32), 0.75)
-	var post_mesh := CylinderMesh.new()
-	post_mesh.top_radius = 0.09
-	post_mesh.bottom_radius = 0.11
-	post_mesh.height = 1.32
-	post_mesh.radial_segments = 7
-	var plank_mesh := BoxMesh.new()
-	plank_mesh.size = Vector3(0.64, 0.25, 0.10)
-	var pit_c := Vector3(TRENCH_CENTER.x, -0.52, TRENCH_CENTER.y)
-	# Gap angle computed from the REAL communication-trench path (was hardcoded & ~0.4 rad off -> blocked mouth)
-	var GAP_CENTER := _comm_gap_angle()
-	const GAP_HALF := 0.42
-	var arc_start := GAP_CENTER + GAP_HALF
-	var arc_span := TAU - GAP_HALF * 2.0
-	for k in range(28):
-		var ang := arc_start + arc_span * float(k) / 27.0
-		var pos := pit_c + Vector3(cos(ang) * 2.22, 0.0, sin(ang) * 2.22)
-		var post := MeshInstance3D.new()
-		post.mesh = post_mesh
-		post.material_override = wood_mat
-		post.position = pos
-		post.rotation.y = -ang
-		add_child(post)
-		for row in range(4):
-			var pl := MeshInstance3D.new()
-			pl.mesh = plank_mesh
-			pl.material_override = wood_mat
-			pl.position = pit_c + Vector3(cos(ang) * 2.30, -0.44 + row * 0.26, sin(ang) * 2.30)
-			pl.rotation.y = -ang + PI * 0.5
-			add_child(pl)
 
-	# Timber revetment walls & wooden duckboards continuing straight into the communication trench (open walkway!)
-	var comm_plank := BoxMesh.new()
-	comm_plank.size = Vector3(0.98, 0.22, 0.08)
-	var comm_slat := BoxMesh.new()
-	comm_slat.size = Vector3(1.05, 0.05, 0.30)
-	var comm_post := CylinderMesh.new()
-	comm_post.top_radius = 0.07
-	comm_post.bottom_radius = 0.085
-	comm_post.height = 0.98
-	comm_post.radial_segments = 6
-	var ci := 0
-	var cz := -1.2
-	# Start exactly where the corridor leaves the round pit (just outside the ring revetment)
-	while cz > -6.0 and Vector2(_comm_x(cz) - TRENCH_CENTER.x, cz - TRENCH_CENTER.y).length() < 2.45:
-		cz -= 0.05
-	while ci < 18:
-		ci += 1
-		var cx := _comm_x(cz)
-		var cz2 := cz - 0.4
-		var cx2 := _comm_x(cz2)
-		var ctan := Vector2(cx2 - cx, cz2 - cz).normalized()
-		var cperp := Vector2(-ctan.y, ctan.x)
-		var cyaw := atan2(-ctan.x, -ctan.y)
-		var gy := _ground_height(cx, cz)
-		# Duckboard floor plank
-		var cfl := MeshInstance3D.new()
-		cfl.mesh = comm_slat
-		cfl.material_override = wood_mat
-		cfl.position = Vector3(cx, gy + 0.03, cz)
-		cfl.rotation.y = cyaw
-		add_child(cfl)
-		# Left & right timber revetment walls
-		# Revetment sits INSIDE the cut (below the rim) so it never reads as a floating fence
-		for side_v in [-1.0, 1.0]:
-			var sv: float = float(side_v)
-			var wx := cx + cperp.x * sv * 0.62
-			var wz := cz + cperp.y * sv * 0.62
-			var wpost := MeshInstance3D.new()
-			wpost.mesh = comm_post
-			wpost.material_override = wood_mat
-			wpost.position = Vector3(wx, gy + 0.40, wz)
-			add_child(wpost)
-			for row in range(3):
-				var cpl := MeshInstance3D.new()
-				cpl.mesh = comm_plank
-				cpl.material_override = wood_mat
-				cpl.position = Vector3(wx - cperp.x * sv * 0.05, gy + 0.14 + float(row) * 0.23, wz - cperp.y * sv * 0.05)
-				cpl.rotation.y = cyaw + PI * 0.5
-				add_child(cpl)
-		cz -= 0.95
-
-	# Subtle warm lantern glow inside the communication trench bend so the corridor reads with depth (never pure black!)
-	var comm_light := OmniLight3D.new()
-	comm_light.light_color = Color(0.86, 0.62, 0.36)
-	comm_light.light_energy = 1.15
-	comm_light.omni_range = 7.5
-	comm_light.omni_attenuation = 1.3
-	comm_light.shadow_enabled = false
-	comm_light.position = Vector3(_comm_x(-4.6), _ground_height(_comm_x(-4.6), -4.6) + 0.75, -4.6)
-	add_child(comm_light)
-
-	# Wooden duckboard floor slats covering the muddy circular trench bottom
-	var slat_m := BoxMesh.new()
-	slat_m.size = Vector3(0.22, 0.06, 2.8)
-	for si in range(-5, 6):
-		var slat := MeshInstance3D.new()
-		slat.mesh = slat_m
-		slat.material_override = wood_mat
-		var sx := float(si) * 0.30
-		var max_z := sqrt(maxf(0.2, 1.85 * 1.85 - sx * sx))
-		slat.scale = Vector3(1.0, 1.0, clampf(max_z / 1.4, 0.35, 1.05))
-		slat.position = Vector3(TRENCH_CENTER.x + sx, _ground_height(TRENCH_CENTER.x + sx, TRENCH_CENTER.y) + 0.03, TRENCH_CENTER.y)
-		add_child(slat)
+func _prop(file: String, x: float, z: float, turn: float, size := 1.0, sink := 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = PropLib.mesh_from("res://assets/models/props/%s.glb" % file)
+	mi.position = Vector3(x, _ground_height(x, z) - sink, z)
+	mi.rotation.y = turn
+	mi.scale = Vector3.ONE * size
+	add_child(mi)
+	return mi
 
 
-func _build_sandbags_and_mast() -> void:
-	# Filled sacks laid like bricks round the pit, header and stretcher, sagging into each other.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1941
-	var gap := _comm_gap_angle()
-	const HALF_GAP := 0.48
-	var bags := [[], [], []]
-	for layer in range(4):
-		var r := 2.60 + layer * 0.035
-		var step := 0.50 / r
-		var a := gap + HALF_GAP + (step * 0.5 if layer % 2 else 0.0)
-		while a < gap + TAU - HALF_GAP:
-			var skip := 0.0 if layer < 2 else (0.10 if layer == 2 else 0.52)
-			if rng.randf() >= skip:
-				for row in range(2 if layer < 2 else 1):
-					var rr := r + row * 0.30 + rng.randf_range(-0.025, 0.025)
-					var aa := a + row * step * 0.5 + rng.randf_range(-0.015, 0.015)
-					var b := Basis.from_euler(Vector3(rng.randf_range(-0.07, 0.07), -aa + PI * 0.5 + rng.randf_range(-0.10, 0.10) + (PI if rng.randf() < 0.5 else 0.0), rng.randf_range(-0.06, 0.06)))
-					b = b.scaled(Vector3.ONE * rng.randf_range(0.94, 1.06))
-					var x := TRENCH_CENTER.x + cos(aa) * rr
-					var z := TRENCH_CENTER.y + sin(aa) * rr
-					bags[rng.randi() % 3].append(Transform3D(b, Vector3(x, _ground_height(x, z) * 0.35 - 0.10 + layer * 0.118 + rng.randf_range(-0.008, 0.008), z)))
-			a += step
-	for k in range(3):
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = MenuTable.post(["sandbag_a", "sandbag_b", "sandbag_c"][k])
-		mm.instance_count = bags[k].size()
-		for i in range(bags[k].size()):
-			mm.set_instance_transform(i, bags[k][i])
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
+## A thin round thing from a to b: wire, rope, pole.
+func _rod(a: Vector3, b: Vector3, r: float, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = a.distance_to(b)
+	cm.radial_segments = 6
+	cm.rings = 1
+	mi.mesh = cm
+	mi.material_override = mat
+	mi.transform = Transform3D(Basis(Quaternion(Vector3.UP, (b - a).normalized())), (a + b) * 0.5)
+	add_child(mi)
+
+
+## Along the road: the telegraph line, a signpost, what is left of a village.
+func _build_roadside() -> void:
+	var wire := StandardMaterial3D.new()
+	wire.albedo_color = Color(0.10, 0.10, 0.10)
+	wire.roughness = 0.7
+	var tops: Array = []
+	for x in [-27.0, -17.5, -8.2, 1.6, 11.0, 20.5, 29.0]:
+		var z: float = _road_z(x) - ROAD_HALF - 0.9
+		var p := _prop("ww2/telegraph_pole", x, z, 0.0, 1.0, 0.1)
+		p.rotation.z = sin(x * 3.7) * 0.05
+		var h: float = p.mesh.get_aabb().end.y
+		tops.append(p.transform * Vector3(0.0, h - 0.28, 0.0))
+	for i in range(tops.size() - 1):
+		for side in [-0.38, 0.38]:
+			var a: Vector3 = tops[i] + Vector3(0.0, 0.0, side)
+			var b: Vector3 = tops[i + 1] + Vector3(0.0, 0.0, side)
+			var last := a
+			for k in range(1, 9):
+				var u := k / 8.0
+				var q := a.lerp(b, u) - Vector3(0.0, 4.0 * u * (1.0 - u) * 0.55, 0.0)
+				_rod(last, q, 0.009, wire)
+				last = q
+	# The stoves and chimneys are what does not burn.
+	_prop("ww2/burnt_house", -15.0, -15.5, 0.5, 1.0)
+	_prop("ww2/burnt_house", 12.5, -16.0, -0.4, 1.0)
+	# The signpost at the turning, in the letters of the country.
+	var wood := MaterialLibrary.get_triplanar_material("wood", Color(0.50, 0.43, 0.34), 0.9)
+	var at := Vector3(-3.3, 0.0, _road_z(-3.3) + ROAD_HALF + 0.75)
+	at.y = _ground_height(at.x, at.z)
+	_rod(at - Vector3(0.0, 0.3, 0.0), at + Vector3(0.03, 2.25, 0.0), 0.05, wood)
+	for s in [["smolensk", 1.98, 1.0], ["minsk", 1.66, -1.0]]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _arrow(s[2])
+		mi.position = at + Vector3(0.0, s[1], 0.055)
+		mi.rotation = Vector3(0.0, 0.10 * s[2], 0.035 * s[2])
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = load("res://assets/textures/signs/%s_col.png" % s[0])
+		mat.normal_enabled = true
+		mat.normal_texture = load("res://assets/textures/signs/%s_nrm.png" % s[0])
+		mat.roughness = 0.94
+		mat.metallic_specular = 0.2
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		mi.material_override = mat
 		add_child(mi)
 
-	# Detailed field radio antenna mast with crossbars, 3 tensioned steel guy wires & radio junction box
-	var mast_xz := Vector2(1.72, -1.62)
-	var metal_mat := StandardMaterial3D.new()
-	metal_mat.albedo_color = Color(0.28, 0.30, 0.28)
-	metal_mat.metallic = 0.45
-	metal_mat.roughness = 0.58
-	var pole := MeshInstance3D.new()
-	var pm := CylinderMesh.new()
-	pm.top_radius = 0.035
-	pm.bottom_radius = 0.062
-	pm.height = 4.8
-	pole.mesh = pm
-	pole.material_override = metal_mat
-	pole.position = Vector3(mast_xz.x, 1.5, mast_xz.y)
-	add_child(pole)
-	for h in [2.35, 2.85, 3.35]:
-		var bar := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.95 if h < 3.0 else 0.65, 0.04, 0.04)
-		bar.mesh = bm
-		bar.material_override = metal_mat
-		bar.position = Vector3(mast_xz.x, h, mast_xz.y)
-		bar.rotation.y = 0.45 + (0.78 if h > 3.0 else 0.0)
-		add_child(bar)
 
-	# 3 tensioned guy wires anchored to wooden stakes outside the sandbag rim
-	var wire_mat := StandardMaterial3D.new()
-	wire_mat.albedo_color = Color(0.20, 0.21, 0.22)
-	wire_mat.metallic = 0.65
-	wire_mat.roughness = 0.45
-	var anchor_top := Vector3(mast_xz.x, 3.15, mast_xz.y)
-	for g_ang in [0.45, 3.35, 4.75]:
-		var gx := mast_xz.x + cos(float(g_ang)) * 3.1
-		var gz := mast_xz.y + sin(float(g_ang)) * 3.1
-		var anchor_bot := Vector3(gx, _ground_height(gx, gz) + 0.08, gz)
-		var seg := anchor_bot - anchor_top
-		var wmi := MeshInstance3D.new()
-		var wm := CylinderMesh.new()
-		wm.top_radius = 0.009
-		wm.bottom_radius = 0.009
-		wm.height = seg.length()
-		wmi.mesh = wm
-		wmi.material_override = wire_mat
-		wmi.position = (anchor_top + anchor_bot) * 0.5
-		wmi.basis = Basis(Quaternion(Vector3.UP, seg.normalized()))
-		add_child(wmi)
+## One board sawn to a point, its blunt end nailed to the post. The painting (tools/sign_paint.py)
+## covers it from end to end; the sides take the colour of the edge.
+func _arrow(way: float) -> ArrayMesh:
+	const LONG := 1.25
+	const HIGH := 0.26
+	const POINT := 0.155
+	var rim := [Vector2(-0.09, 0.5), Vector2(LONG - 0.09 - POINT, 0.5), Vector2(LONG - 0.09, 0.0), Vector2(LONG - 0.09 - POINT, -0.5), Vector2(-0.09, -0.5)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var put := func(q: Vector2, z: float, n: Vector3) -> void:
+		var u := (q.x + 0.09) / LONG
+		st.set_normal(n)
+		st.set_tangent(Plane(1.0, 0.0, 0.0, 1.0))
+		st.set_uv(Vector2(u if way > 0.0 else 1.0 - u, 0.5 - q.y).clamp(Vector2.ONE * 0.008, Vector2.ONE * 0.992))
+		st.add_vertex(Vector3(q.x * way, q.y * HIGH, z))
+	for side in [1.0, -1.0]:
+		for t in [[0, 1, 4], [1, 3, 4], [1, 2, 3]]:
+			var order: Array = t if side * way > 0.0 else [t[0], t[2], t[1]]
+			for k in order:
+				put.call(rim[k], 0.017 * side, Vector3(0.0, 0.0, side))
+	for i in range(5):
+		var a: Vector2 = rim[i]
+		var b: Vector2 = rim[(i + 1) % 5]
+		var d := Vector2((b.x - a.x) * way, (b.y - a.y) * HIGH)
+		var n := Vector3(-d.y, d.x, 0.0).normalized() * way
+		var quad := [[a, 0.017], [a, -0.017], [b, -0.017], [a, 0.017], [b, -0.017], [b, 0.017]]
+		if way < 0.0:
+			quad.reverse()
+		for v in quad:
+			put.call(v[0], v[1], n)
+	return st.commit()
 
-	# Physical Verlet campaign flag hoisted high on the mast with clean clearance above all soldiers
+
+## The halt: a cart drawn off the road, canvas stretched from it to two poles.
+func _build_shelter() -> void:
+	var wood := MaterialLibrary.get_triplanar_material("wood", Color(0.46, 0.38, 0.29), 0.9)
+	var rope := StandardMaterial3D.new()
+	rope.albedo_color = Color(0.40, 0.35, 0.26)
+	_prop("world/cart_a", 3.9, -2.95, 0.12)
+	var y := POST_Y
+	# Corners: front left, front right, back left, back right (the back is tied to the cart).
+	var c := [Vector3(1.75, y + 1.92, -0.85), Vector3(4.75, y + 1.80, -0.70), Vector3(1.95, y + 1.18, -2.95), Vector3(4.85, y + 1.12, -2.90)]
+	for i in range(2):
+		_rod(Vector3(c[i].x, y - 0.2, c[i].z), c[i] + Vector3(0.0, 0.10, 0.0), 0.032, wood)
+		var peg: Vector3 = c[i] + Vector3(-1.0 if i == 0 else 1.0, 0.0, 0.75)
+		peg.y = _ground_height(peg.x, peg.z)
+		_rod(c[i], peg, 0.006, rope)
+	var peg_l := Vector3(1.2, 0.0, -3.7)
+	peg_l.y = _ground_height(peg_l.x, peg_l.z)
+	_rod(c[2], peg_l, 0.006, rope)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 28
+	for iy in range(n + 1):
+		for ix in range(n + 1):
+			var u := float(ix) / n
+			var v := float(iy) / n
+			var p: Vector3 = (c[0] as Vector3).lerp(c[1], u).lerp((c[2] as Vector3).lerp(c[3], u), v)
+			var hang := 4.0 * u * (1.0 - u)
+			p.y -= hang * (0.13 + 0.10 * v) + 4.0 * v * (1.0 - v) * 0.10
+			p.y += sin(u * 21.0 + v * 4.0) * 0.012 * hang + sin(v * 13.0 - u * 7.0) * 0.010
+			p.z -= 0.14 * hang * (1.0 - v) - 0.10 * hang * v  # the edges draw in between the ties
+			st.set_uv(Vector2(u, v))
+			st.add_vertex(p)
+	for iy in range(n):
+		for ix in range(n):
+			var i := iy * (n + 1) + ix
+			for k in [i, i + n + 2, i + 1, i, i + n + 1, i + n + 2]:
+				st.add_index(k)
+	st.generate_normals()
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D dirt : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform vec3 tint : source_color;
+void fragment() {
+	vec2 q = UV * vec2(3.0, 2.0);
+	float seam = smoothstep(0.012, 0.004, min(abs(fract(q.x + 0.5) - 0.5), abs(fract(q.y + 0.5) - 0.5)));
+	float weave = sin(UV.x * 1500.0) * sin(UV.y * 1100.0) * 0.03;
+	float stain = dot(texture(dirt, UV * 1.1).rgb, vec3(0.33));
+	ALBEDO = tint * (0.70 + stain * 0.65 + weave) * (1.0 - seam * 0.35);
+	ROUGHNESS = 0.92;
+	SPECULAR = 0.15;
+	BACKLIGHT = tint * 0.55;
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("dirt", load("res://assets/textures/world/dirt_road_01.jpg"))
+	mat.set_shader_parameter("tint", Color(0.40, 0.40, 0.32) if _is_german_side() else Color(0.43, 0.40, 0.27))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	add_child(mi)
+
+	# The colours, on a lance tied to the cart.
 	var fcfg := FlagConfig.default_config()
-	fcfg.pole_height = 4.8
-	fcfg.hoist_max_y = 4.45
-	fcfg.hoist_min_y = 2.15
-	fcfg.flag_height = 0.96
-	fcfg.pole_radius = 0.062
-	# Across the view and strong enough to hold the cloth open, so that the emblem can be read
+	fcfg.pole_height = 3.5
+	fcfg.hoist_max_y = 3.32
+	fcfg.hoist_min_y = 1.6
+	fcfg.flag_height = 0.72
+	fcfg.pole_radius = 0.03
 	fcfg.wind_base_dir = Vector3(0.98, 0.10, 0.12)
-	fcfg.wind_strength = 21.0
+	fcfg.wind_strength = 15.0
 	fcfg.gust_strength = 6.0
-	fcfg.gravity = -6.0
+	fcfg.gravity = -6.5
 	var menu_fac := "GERMAN" if _is_german_side() else "SOVIET"
 	if fcfg.menu_faction != "LAST_PLAYED" and fcfg.menu_faction != "":
 		menu_fac = fcfg.menu_faction
 	_flag_rig = FlagPoleRig.new()
-	_flag_rig.position = Vector3(mast_xz.x, -0.82, mast_xz.y)
+	_flag_rig.position = Vector3(5.3, _ground_height(5.3, -2.6), -2.6)
+	_flag_rig.rotation.z = -0.05
 	add_child(_flag_rig)
 	_flag_rig.setup(fcfg, menu_fac, 1.0, false, true)
-
-	# Detailed dark-metal caged trench lantern resting on the command map crate
+	_rod(_flag_rig.position - Vector3(0.0, 0.1, 0.0), _flag_rig.transform * Vector3(0.0, 3.5, 0.0), 0.024, wood)
 	_build_lantern_prop(MenuTable.AT + LANTERN_AT)
 
 
-## Builds authentic command-post interior: map table crate, field radio, ammo boxes, jerrycan & tripod MG!
+## The map table and what stands about at a halt.
 func _build_command_post_interior() -> void:
 	var crate_mat := MaterialLibrary.get_triplanar_material("wood", Color(0.58, 0.48, 0.34), 0.95)
 	var olive_mat := StandardMaterial3D.new()
@@ -590,24 +551,17 @@ func _build_command_post_interior() -> void:
 
 	# 1. The map table: what lies on it is the menu
 	table = MenuTable.new()
-	table.floor_y = _floor_height(MenuTable.AT.x, MenuTable.AT.z)
+	table.floor_y = POST_Y
 	table.wood = crate_mat
 	table.metal = gunmetal
 	table.olive = olive_mat
 	add_child(table)
 
-	# What a post like this has standing about
 	for it in [
-		["crate_single", Vector3(2.12, 0.0, -0.05), 1.25, 0.62], ["ammo_crates_de" if _is_german_side() else "ammo_crates_su", Vector3(1.75, 0.0, -1.20), -0.5, 0.72],
-		["crate_single", Vector3(-1.02, 0.0, -1.22), 0.35, 0.60], ["jerrycans", Vector3(-1.25, 0.0, 1.10), 1.9, 0.9],
+		["crate_single", 2.25, -1.15, 1.25, 0.62], ["ammo_crates_de" if _is_german_side() else "ammo_crates_su", 3.05, -2.05, -0.2, 0.72],
+		["crate_single", -1.02, -1.22, 0.35, 0.60], ["jerrycans", 4.55, -1.75, 1.9, 0.9], ["crate_stack", 2.45, -2.35, 0.3, 0.62],
 	]:
-		var mi := MeshInstance3D.new()
-		mi.mesh = PropLib.mesh_from("res://assets/models/props/ww2/%s.glb" % it[0])
-		var at: Vector3 = it[1]
-		mi.position = Vector3(at.x, _floor_height(at.x, at.z), at.z)
-		mi.rotation.y = it[2]
-		mi.scale = Vector3.ONE * float(it[3])
-		add_child(mi)
+		_prop("ww2/%s" % it[0], it[1], it[2], it[3], it[4])
 
 
 ## A storm lantern: the tin and wire come from the prop, the glass and the flame are made here.
@@ -837,17 +791,19 @@ func _build_grass_and_trees() -> void:
 	var xforms: Array = []
 	var colors: Array = []
 
-	# Natural steppe palette: dry gold, burnt straw, muted olive
+	# A meadow in June, dusty beside the road
 	var pal := [
-		Color(0.96, 0.84, 0.56),
-		Color(0.84, 0.72, 0.44),
-		Color(0.70, 0.74, 0.46),
-		Color(0.78, 0.62, 0.36),
+		Color(0.60, 0.62, 0.38),
+		Color(0.50, 0.58, 0.34),
+		Color(0.72, 0.66, 0.42),
+		Color(0.56, 0.56, 0.40),
 	]
 
-	for _i in range(24000):
+	for _i in range(30000):
 		var x := rng.randf_range(-24.0, 24.0)
-		var z := rng.randf_range(-22.0, 18.0)
+		var z := rng.randf_range(-15.0, 10.5)
+		if Vector2(x, z).distance_to(Vector2(HIGH_POS.x, HIGH_POS.z)) < 1.3:
+			continue  # not in the lens
 		var mask := _vegetation_mask(x, z)
 		if mask <= 0.001:
 			continue
@@ -858,7 +814,7 @@ func _build_grass_and_trees() -> void:
 		if rng.randf() > lerpf(0.66, 1.0, clump):
 			continue
 		var y := _ground_height(x, z)
-		var s := rng.randf_range(0.85, 1.55) * lerpf(0.45, 1.0, mask)
+		var s := rng.randf_range(0.42, 0.82) * lerpf(0.45, 1.0, mask) * lerpf(0.62, 1.0, smoothstep(1.5, 6.0, Vector2(x, z).distance_to(Vector2(HIGH_POS.x, HIGH_POS.z))))
 		var h_s := s * rng.randf_range(0.90, 1.48) * lerpf(0.80, 1.22, clump)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, h_s, s))
 		xforms.append(Transform3D(b, Vector3(x, y - 0.03, z)))
@@ -887,19 +843,20 @@ func _build_grass_and_trees() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
-	# Framing dark autumn trees/bushes around the outer edges (Defilade diorama silhouette)
+	# Birches and a few firs on the crest, black against the sky
 	var tree_pls: Array = []
 	for spec in [
-		[Vector3(8.6, 0.0, 4.2), 0.72, "broadleaf_wide", Color(0.24, 0.28, 0.14)],
-		[Vector3(10.8, 0.0, -6.5), 0.95, "broadleaf_wide", Color(0.42, 0.30, 0.12)],
-		[Vector3(-6.2, 0.0, 3.8), 0.65, "broadleaf_slim", Color(0.22, 0.25, 0.13)],
-		[Vector3(-8.8, 0.0, -9.5), 1.05, "conifer", Color(0.14, 0.22, 0.12)],
+		[-12.6, -13.6, 0.80, "broadleaf_slim", Color(0.22, 0.27, 0.14)],
+		[-19.5, -12.8, 0.95, "broadleaf_slim", Color(0.20, 0.25, 0.13)],
+		[8.6, -13.2, 0.85, "broadleaf_slim", Color(0.22, 0.27, 0.14)],
+		[10.4, -14.4, 1.0, "broadleaf_slim", Color(0.21, 0.26, 0.13)],
+		[15.5, -11.9, 0.9, "conifer", Color(0.14, 0.20, 0.12)],
+		[-23.0, -14.5, 1.05, "conifer", Color(0.14, 0.20, 0.12)],
 	]:
-		var tp: Vector3 = spec[0]
-		var sc_t: float = float(spec[1])
-		var xf_t := Transform3D(Basis(Vector3.UP, tp.x).scaled(Vector3.ONE * sc_t), Vector3(tp.x, _ground_height(tp.x, tp.z) - 0.1, tp.z))
-		tree_pls.append({"xf": xf_t, "species": spec[2], "color": spec[3]})
-	OrganicTrees.populate(self, tree_pls, "autumn")
+		var sc_t: float = spec[2]
+		var xf_t := Transform3D(Basis(Vector3.UP, spec[0]).scaled(Vector3.ONE * sc_t), Vector3(spec[0], _ground_height(spec[0], spec[1]) - 0.1, spec[1]))
+		tree_pls.append({"xf": xf_t, "species": spec[3], "color": spec[4]})
+	OrganicTrees.populate(self, tree_pls, "summer")
 
 
 func _build_living_atmosphere() -> void:
@@ -915,9 +872,9 @@ func _build_living_atmosphere() -> void:
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
 	orb_tex.gradient = grad
 
-	# 1. Golden sunbeam dust motes & warm embers drifting slowly over the trench
+	# 1. Golden sunbeam dust motes & warm embers drifting slowly over the halt
 	var dust := CPUParticles3D.new()
-	dust.position = Vector3(TRENCH_CENTER.x, 1.8, TRENCH_CENTER.y)
+	dust.position = Vector3(POST_AT.x, 1.8, POST_AT.y)
 	dust.amount = 42
 	dust.lifetime = 8.5
 	dust.preprocess = 5.0
@@ -989,32 +946,37 @@ func _build_living_atmosphere() -> void:
 	smoke.mesh = sqm
 	add_child(smoke)
 
-	# 3. Occasional drifting dry autumn leaves carried by wind (soft oval leaf mask)
-	var leaves := CPUParticles3D.new()
-	leaves.position = Vector3(-5.0, 3.2, -2.0)
-	leaves.amount = 10
-	leaves.lifetime = 7.0
-	leaves.preprocess = 4.0
-	leaves.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	leaves.emission_box_extents = Vector3(4.0, 2.0, 6.0)
-	leaves.direction = Vector3(1.0, -0.22, 0.25).normalized()
-	leaves.spread = 22.0
-	leaves.gravity = Vector3(0.2, -0.18, 0.05)
-	leaves.initial_velocity_min = 1.4
-	leaves.initial_velocity_max = 2.6
-	leaves.angular_velocity_min = -45.0
-	leaves.angular_velocity_max = 45.0
-	var lqm := QuadMesh.new()
-	lqm.size = Vector2(0.085, 0.048)
-	var lmat := StandardMaterial3D.new()
-	lmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	lmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	lmat.albedo_texture = orb_tex
-	lmat.albedo_color = Color(0.68, 0.42, 0.16, 0.85)
-	lmat.roughness = 0.88
-	lqm.material = lmat
-	leaves.mesh = lqm
-	add_child(leaves)
+	# 3. The dust of the march, hanging over the road
+	var march := CPUParticles3D.new()
+	march.position = Vector3(0.0, POST_Y + 0.95, -8.6)
+	march.amount = 64
+	march.lifetime = 9.0
+	march.preprocess = 9.0
+	march.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	march.emission_box_extents = Vector3(20.0, 0.05, 1.8)
+	march.direction = Vector3(0.3, 1.0, 0.0)
+	march.spread = 40.0
+	march.gravity = Vector3(0.03, 0.0, 0.0)
+	march.initial_velocity_min = 0.03
+	march.initial_velocity_max = 0.14
+	march.angle_max = 360.0
+	march.angular_velocity_min = -6.0
+	march.angular_velocity_max = 6.0
+	march.scale_amount_min = 1.2
+	march.scale_amount_max = 2.6
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.15), Color(1, 1, 1, 0.0)])
+	march.color_ramp = fade
+	var mqm := QuadMesh.new()
+	mqm.size = Vector2.ONE
+	var mamat := smat.duplicate() as StandardMaterial3D
+	mamat.albedo_color = (HOURS[hour]["hor"] as Color).lerp(HOURS[hour]["glow"], 0.35)
+	mamat.proximity_fade_enabled = true
+	mamat.proximity_fade_distance = 0.8
+	mqm.material = mamat
+	march.mesh = mqm
+	add_child(march)
 
 	# Subtle lantern-lit dust motes strictly inside the table focal plane (no near-DOF glare!)
 	var motes := CPUParticles3D.new()
@@ -1073,12 +1035,12 @@ func _place_camera() -> void:
 	var sway := Vector3(sin(_t * 0.28) * 0.10 + sin(_t * 0.71) * 0.03, sin(_t * 0.41) * 0.05, cos(_t * 0.23) * 0.06) * lerpf(1.0, 0.09, u)
 	var par := Vector3(_parallax.x * 0.30, -_parallax.y * 0.12, 0.0) * lerpf(1.0, 0.22, u)
 	var pos := HIGH_POS.lerp(eye, u)
-	pos.y += sin(u * PI) * 0.75  # over the sandbags
+	pos.y += sin(u * PI) * 0.35  # up out of the grass
 	var at := HIGH_AT.lerp(look, u)
 	_cam.fov = lerpf(HIGH_FOV, _now[2], u)
 	_cam.look_at_from_position(pos + sway + par, at + par * 0.35, Vector3.UP)
 	var focus := pos.distance_to(at)
-	_attr.dof_blur_far_distance = focus + lerpf(2.6, 0.85, u)
+	_attr.dof_blur_far_distance = focus + lerpf(9.0, 0.85, u)
 	_attr.dof_blur_far_transition = lerpf(9.0, 3.5, u)
 	_attr.dof_blur_near_distance = maxf(0.12, focus - lerpf(3.2, 0.7, u))
 	_attr.dof_blur_near_transition = lerpf(2.5, 0.3, u)

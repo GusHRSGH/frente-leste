@@ -51,6 +51,7 @@ var body_id := ""
 var pieces := PackedStringArray()
 var _sling_mi: MeshInstance3D
 var near_always := false  # in the inventory's window: always the full body
+var on_stage := false  # in the main menu: never saves steps when half of him is outside the picture
 var _fallen_gun: Node3D = null
 const TACTICAL_SCALE := WorldMetrics.SOLDIER_SCALE
 ## 1 normally; below 1 at low soldier detail (LOD distances shrink).
@@ -756,6 +757,14 @@ func _process(_delta: float) -> void:
 		gun_mi.transform = (_pic_gun[0] as Transform3D).interpolate_with(_pic_gun[1], f)
 
 
+## For the men of the main menu, whom one watches from close by and at the edge of the picture: every
+## step is drawn, and nothing of him is left out while he leans or reaches out of his own box.
+func go_on_stage() -> void:
+	on_stage = true
+	for mi in meshes + gears:
+		(mi as MeshInstance3D).extra_cull_margin = 1.2
+
+
 ## Picks the mesh detail and how often to animate, by distance to the camera.
 func _choose_lod() -> int:
 	if near_always:
@@ -790,7 +799,7 @@ func _choose_lod() -> int:
 		for i in range(3):
 			meshes[i].visible = i == lod
 	var on_screen := _cam.is_position_in_frustum(pos + Vector3(0, 0.9, 0))
-	if not on_screen and d > 4.0:
+	if not on_screen and d > 4.0 and not on_stage:
 		return 8
 	if lod == 0:
 		return 1

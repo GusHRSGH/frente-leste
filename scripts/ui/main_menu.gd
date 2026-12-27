@@ -12,7 +12,7 @@ const AMBER := Color(0.90, 0.60, 0.26)
 
 const VIGNETTE_SHADER := """
 shader_type canvas_item;
-uniform float wide = 1.0;  // 1 over the whole post, 0 at the table
+uniform float wide = 1.0;  // 1 beside the road, 0 at the table
 uniform float page = 0.0;  // 1 behind an open sheet
 void fragment() {
 	vec2 d = (UV - vec2(0.5, 0.5)) * vec2(1.1, 1.25);
@@ -210,11 +210,12 @@ func _pale(text: String, size: int, col := PALE, font: Font = null) -> Label:
 
 
 func _build_home_layout() -> void:
-	# High over the post: the name of the game, and what to press.
+	# Beside the road: the name of the game, and what to press.
 	_title_box = VBoxContainer.new()
 	_title_box.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	_title_box.offset_left = 72
 	_title_box.offset_right = 900
+	_title_box.offset_bottom = -330  # in the sky, clear of the men on the road
 	_title_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_title_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_box.add_theme_constant_override("separation", 2)
@@ -1039,7 +1040,7 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _leaving or _diorama == null:
 		return
-	# High over the post any key or click goes down to the table.
+	# Beside the road any key or click goes down to the table.
 	if _page == "home" and _diorama._down_to == 0.0:
 		if (event is InputEventKey or event is InputEventMouseButton) and event.pressed and not event.is_echo() and not (event is InputEventKey and event.keycode == KEY_F11):
 			_diorama.descend(true)

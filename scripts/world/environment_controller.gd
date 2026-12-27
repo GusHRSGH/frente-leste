@@ -129,8 +129,8 @@ func update_for_camera(cam_dist: float, map_half: float) -> void:
 		env.fog_depth_end = lerpf(env.fog_depth_end, fog_end, 0.25)
 
 
-## Dedicated Main Menu Trench Diorama preset: dramatic golden hour + warm lantern + shared ACES/SSAO.
-static func apply_menu_trench(p_env: Environment, p_sky_mat: ProceduralSkyMaterial, p_sun: DirectionalLight3D) -> void:
+## Main menu preset: dramatic golden hour + warm lantern + shared ACES/SSAO.
+static func apply_menu(p_env: Environment, p_sky_mat: ProceduralSkyMaterial, p_sun: DirectionalLight3D) -> void:
 	p_sky_mat.sky_top_color = Color(0.11, 0.15, 0.22)
 	p_sky_mat.sky_horizon_color = Color(0.46, 0.33, 0.21)
 	p_sky_mat.ground_bottom_color = Color(0.08, 0.09, 0.07)
@@ -156,7 +156,7 @@ static func apply_menu_trench(p_env: Environment, p_sky_mat: ProceduralSkyMateri
 	p_env.ssao_power = 1.50
 	p_env.ssao_detail = 0.55
 
-	# Soft depth fog pushed behind the focal trench into the background horizon
+	# Soft depth fog pushed behind the halt into the background horizon
 	p_env.fog_enabled = true
 	p_env.fog_mode = Environment.FOG_MODE_DEPTH
 	p_env.fog_light_color = Color(0.32, 0.25, 0.18)
@@ -164,7 +164,7 @@ static func apply_menu_trench(p_env: Environment, p_sky_mat: ProceduralSkyMateri
 	p_env.fog_depth_end = 115.0
 	p_env.fog_depth_curve = 1.25
 
-	# Restrained bloom so the caged trench lantern glows warmly without blowing out helmets
+	# Restrained bloom so the lantern glows warmly without blowing out helmets
 	p_env.glow_enabled = true
 	p_env.glow_hdr_threshold = 1.38
 	p_env.glow_intensity = 0.20

@@ -2,6 +2,14 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## The Column: a new opening scene (27 Dec 2026)
+
+- **No more trench on the main menu.** The company marches past without end on a road along the crest, dark against the sky: Germans to the right, Soviets to the left. The command post is now a halt at the roadside, with a cart, a canvas and a runner who comes to report.
+- **A signpost painted by hand**: whitewashed boards with brushed letters. Grain, cracks, flaking and rust run through the writing.
+- The view over the table is wider, so the column stays in sight after pressing a key.
+- Men at the edge of the picture keep moving smoothly, and the man cleaning his rifle now faces the camera.
+- Resting men no longer hold their rifles as if reloading. Clouds no longer break into blocks.
+
 ## Uniforms that have been to the front (26 Dec 2026)
 
 - **All 18 uniforms painted anew**, each on the shape of that man's own clothes: sharp collars, flaps, buttons, seams and creases where the model really has them, instead of smears.
