@@ -97,6 +97,7 @@ func _process(_delta: float) -> void:
 		steer += 1.0
 	tank.drive_throttle = thr
 	tank.drive_steer = steer
+	tank.manual_coax_fire = want_capture and (Input.is_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE))
 	_update_aim()
 
 
@@ -147,6 +148,9 @@ func handle_input(event: InputEvent) -> bool:
 					rig.drive_zoom(-1)
 		return true
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_SPACE:
+			# Space fires coaxial MG manually while driving (do not toggle game pause).
+			return true
 		if event.keycode == KEY_ESCAPE or event.is_action_pressed("drive_tank"):
 			release()
 			return true

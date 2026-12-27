@@ -110,6 +110,7 @@ var drive_throttle := 0.0  # -1 (reverse) .. 1 (full ahead)
 var drive_steer := 0.0  # -1 left .. 1 right
 var manual_aim = null  # the world point under the player's crosshair
 var _manual_fire := false
+var manual_coax_fire := false
 
 # nodes
 var model
@@ -925,6 +926,7 @@ func set_manual(on: bool) -> void:
 	drive_steer = 0.0
 	manual_aim = null
 	_manual_fire = false
+	manual_coax_fire = false
 	stop()
 	order_goal = null
 	waypoints.clear()
@@ -1439,30 +1441,36 @@ func _machine_guns(delta: float) -> void:
 	hull_cool -= delta
 	if model != null and not model.turret_off:
 		model.set_aim(turret_yaw, gun_pitch)
-	if not coax_def.is_empty() and mg_target != null and is_instance_valid(mg_target) and mg_target.is_active() \
-			and gun_manned() and not (model != null and model.turret_off) \
-			and battle.is_visible_to(team, mg_target) and coax_ammo > 0 and coax_cool <= 0.0:
-		var coax_pos: Vector3 = model.coax_world_position() if (model != null and model.has_method("coax_world_position") and model.is_inside_tree()) else muzzle_position()
-		var to: Vector3 = mg_target.aim_point() - coax_pos
-		var d := to.length()
-		var tf_h := turret_forward()
-		tf_h.y = 0.0
-		var to_h := Vector3(to.x, 0.0, to.z)
-		var gdir := gun_direction()
-		# Coaxial MG is rigidly mounted alongside the main cannon: require tight horizontal & barrel alignment + clear LOS
-		if d > 0.5 and d < float(coax_def["range"]) \
-				and tf_h.length_squared() > 0.01 and to_h.length_squared() > 0.01 \
-				and tf_h.normalized().dot(to_h.normalized()) > 0.996 \
-				and gdir.dot(to / d) > 0.985 \
-				and battle.has_los(coax_pos, mg_target.aim_point(), [get_rid()]):
-			_fire_mg(coax_def, coax_pos, mg_target)
+	if not coax_def.is_empty() and gun_manned() and not (model != null and model.turret_off) and coax_ammo > 0 and coax_cool <= 0.0:
+		if manual and manual_coax_fire:
+			var coax_pos_m: Vector3 = model.coax_world_position() if (model != null and model.has_method("coax_world_position") and model.is_inside_tree()) else muzzle_position()
+			var gdir_m := gun_direction()
+			_fire_mg_point(coax_def, coax_pos_m, coax_pos_m + gdir_m * float(coax_def["range"]))
 			coax_ammo -= 1
-			coax_burst -= 1
-			if coax_burst <= 0:
-				coax_burst = int(coax_def["burst"])
-				coax_cool = float(coax_def["burst_pause"]) * randf_range(0.8, 1.5)
-			else:
-				coax_cool = float(coax_def["interval"])
+			coax_cool = float(coax_def["interval"])
+		elif mg_target != null and is_instance_valid(mg_target) and mg_target.is_active() \
+				and battle.is_visible_to(team, mg_target):
+			var coax_pos: Vector3 = model.coax_world_position() if (model != null and model.has_method("coax_world_position") and model.is_inside_tree()) else muzzle_position()
+			var to: Vector3 = mg_target.aim_point() - coax_pos
+			var d := to.length()
+			var tf_h := turret_forward()
+			tf_h.y = 0.0
+			var to_h := Vector3(to.x, 0.0, to.z)
+			var gdir := gun_direction()
+			# Coaxial MG is rigidly mounted alongside the main cannon: require tight horizontal & barrel alignment + clear LOS
+			if d > 0.5 and d < float(coax_def["range"]) \
+					and tf_h.length_squared() > 0.01 and to_h.length_squared() > 0.01 \
+					and tf_h.normalized().dot(to_h.normalized()) > 0.996 \
+					and gdir.dot(to / d) > 0.985 \
+					and battle.has_los(coax_pos, mg_target.aim_point(), [get_rid()]):
+				_fire_mg(coax_def, coax_pos, mg_target)
+				coax_ammo -= 1
+				coax_burst -= 1
+				if coax_burst <= 0:
+					coax_burst = int(coax_def["burst"])
+					coax_cool = float(coax_def["burst_pause"]) * randf_range(0.8, 1.5)
+				else:
+					coax_cool = float(coax_def["interval"])
 	if hull_def.is_empty() or not manned("radio") or hull_ammo <= 0 or hull_cool > 0.0:
 		return
 	var hull_pos := _hull_mg_pos()
@@ -1525,13 +1533,19 @@ func _hull_mg_pos() -> Vector3:
 
 
 func _fire_mg(w: Dictionary, origin: Vector3, e) -> void:
+	_fire_mg_point(w, origin, e.aim_point())
+
+
+func _fire_mg_point(w: Dictionary, origin: Vector3, aim_pt: Vector3) -> void:
 	weapon = w
 	var spread: float = float(w["spread"]) * (1.3 - experience * 0.5)
 	if is_moving():
 		spread *= 2.2
-	if buttoned:
+	if buttoned and not manual:
 		spread *= 2.0  # aiming through a slit or the MG's own small sight
-	battle.fire_shot(self, origin, e.aim_point(), spread)
+	elif manual:
+		spread *= 0.85
+	battle.fire_shot(self, origin, aim_pt, spread)
 	last_fired_time = battle.sim_time
 
 

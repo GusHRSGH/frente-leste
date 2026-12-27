@@ -147,8 +147,15 @@ func _process(delta: float) -> void:
 		var far: float = battle.camera_rig._max_zoom_distance()
 		zf = smoothstep(far * SHOW_FROM, far * SHOW_FULL, float(battle.camera_rig.distance))
 	visible = zf > 0.0
-	if not visible or _headless:
+	if _headless:
+		return
+	if not visible:
+		# Keep solver gently updated (~1.8 Hz) while zoomed in so the diamond minimap stays live
 		_stale += delta
+		if _stale >= 0.55:
+			solver.solve(_collect_emitters(), false)
+			solver.step_temporal(_stale)
+			_stale = 0.0
 		return
 	_mat.set_shader_parameter("zoom_fade", zf)
 	_acc += delta

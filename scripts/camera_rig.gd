@@ -176,6 +176,7 @@ func _drive_cam(delta: float) -> void:
 		cam.near = 0.05
 		var eye: Vector3 = t.sight_position()
 		cam.global_transform = Transform3D(Basis(), eye).looking_at(eye + look, Vector3.UP)
+		_apply_drive_shake(0.35)
 		return
 	cam.fov = 50.0
 	cam.near = 0.1
@@ -185,6 +186,18 @@ func _drive_cam(delta: float) -> void:
 		var g: float = terrain.height_at(eye2.x, eye2.z) + 0.6
 		eye2.y = maxf(eye2.y, g)
 	cam.global_transform = Transform3D(Basis(), eye2).looking_at(eye2 + look, Vector3.UP)
+	_apply_drive_shake(0.75)
+
+
+func _apply_drive_shake(scale_k: float) -> void:
+	if _trauma > 0.001 and not get_tree().paused and VfxConfig.shake_enabled:
+		var sh := _trauma * _trauma * scale_k
+		cam.h_offset = sin(_shake_t * 2.1 + 0.5) * VfxConfig.SHAKE_MAX_OFFSET_M * sh * 0.55
+		cam.v_offset = cos(_shake_t * 2.5 + 1.2) * VfxConfig.SHAKE_MAX_OFFSET_M * sh * 0.55
+		cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(sin(_shake_t * 1.7) * VfxConfig.SHAKE_MAX_ROLL_DEG * sh * 0.7))
+	else:
+		cam.h_offset = 0.0
+		cam.v_offset = 0.0
 
 
 ## Back to the commander's view after driving: same direction, above the tank.

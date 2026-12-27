@@ -61,6 +61,7 @@ var mode := "skirmish"
 var capture: Capture = null
 var squad_labels := [{}, {}]
 var minimap: Minimap
+var frontline_overlay: FrontlineOverlay = null
 var map_def: Dictionary = {}
 const VIEW_RANGE := 90.0
 var weather: Weather
@@ -416,6 +417,7 @@ func _ready() -> void:
 		var frontline := FrontlineOverlay.new()
 		world_root.add_child(frontline)
 		frontline.setup(self, terrain.HALF)
+		frontline_overlay = frontline
 		minimap = Minimap.new(self)
 		hud.add_child(minimap)
 		order_cursor = OrderCursor.new(self)
@@ -3288,8 +3290,15 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 
 func on_tank_fired(t, muzzle: Vector3, dir: Vector3) -> void:
 	stats["tank_shots"][t.team] += 1
-	fx.muzzle_blast(muzzle, dir, clampf(pow(float(t.def.get("gun", {}).get("caliber", 45.0)) / 75.0, 0.7), 0.35, 1.2))
-	sound.cannon(float(t.def.get("gun", {}).get("caliber", 45.0)), muzzle)
+	var cal: float = float(t.def.get("gun", {}).get("caliber", 45.0))
+	fx.muzzle_blast(muzzle, dir, clampf(pow(cal / 75.0, 0.7), 0.35, 1.25))
+	sound.cannon(cal, muzzle)
+	if camera_rig != null:
+		var is_driven: bool = driver != null and driver.active() and driver.tank == t
+		var shake_amt := clampf(cal / 180.0, 0.14, 0.42) * (1.55 if is_driven else 0.75)
+		camera_rig.add_trauma(shake_amt, muzzle)
+	if minimap != null and (t.team == player_team or spectator or is_visible_to(player_team, t)):
+		minimap.ping(muzzle, Color(1.0, 0.80, 0.35, 0.92), 0.65)
 	# The flash and the bang give the tank away to everyone nearby.
 	for s in active_soldiers(1 - t.team):
 		if s.global_position.distance_to(muzzle) < 300.0:
@@ -3308,8 +3317,12 @@ func on_shell_result(shell, t, res: Dictionary, _p: Vector3) -> void:
 	match res["result"]:
 		"pen":
 			stats["pens"][team] += 1
+			if minimap != null and (t.team == player_team or spectator or is_visible_to(player_team, t)):
+				minimap.ping(_p, Color(1.0, 0.36, 0.18, 0.95), 0.95)
 		"ricochet":
 			stats["ricochets"][team] += 1
+			if minimap != null and (t.team == player_team or spectator or is_visible_to(player_team, t)):
+				minimap.ping(_p, Color(1.0, 0.92, 0.55, 0.90), 0.55)
 		"nonpen":
 			stats["nonpens"][team] += 1
 	if is_instance_valid(shell.shooter):
@@ -3330,6 +3343,8 @@ func log_tank_hit(shell, t, res: Dictionary) -> void:
 
 func on_tank_lost(t, by) -> void:
 	stats["tanks_lost"][t.team] += 1
+	if minimap != null:
+		minimap.ping(t.global_position, Color(1.0, 0.22, 0.16, 1.0), 1.45)
 	if capture != null:
 		capture.on_loss(t.team, true)
 	if by != null and is_instance_valid(by) and by.team != t.team:

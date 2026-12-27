@@ -118,15 +118,24 @@ func _physics_process(delta: float) -> void:
 		_report(res)
 		if res["result"] == "ricochet":
 			var n: Vector3 = hit["normal"]
-			velocity = velocity.bounce(n) * 0.55
-			velocity = velocity.rotated(Vector3.UP, randf_range(-0.3, 0.3))
-			pen_factor *= 0.4
-			global_position = p + n * 0.15
+			velocity = velocity.bounce(n) * 0.52
+			# Keep ricochets visible arcing up & away rather than burying into the tank hull
+			velocity = (velocity + Vector3(0.0, randf_range(12.0, 32.0), 0.0)).rotated(Vector3.UP, randf_range(-0.22, 0.22))
+			pen_factor *= 0.35
+			global_position = p + n * 0.18
 			_excl.append(c.get_rid())
+			# Turn the deflected round into a bright glowing incandescent ricochet streak!
+			if _mesh != null and _mesh.mesh is BoxMesh:
+				(_mesh.mesh as BoxMesh).size = Vector3(0.11, 0.11, 3.6)
+				if _mesh.material_override is StandardMaterial3D:
+					var rm := _mesh.material_override as StandardMaterial3D
+					rm.albedo_color = Color(1.0, 0.92, 0.58)
 			if "vfx" in battle and battle.vfx != null:
 				battle.vfx.armor_ricochet(p, n, velocity)
 			else:
 				battle.fx.sparks(p, n)
+			# Crisp short golden tracer arc out of the glancing point
+			battle.fx.tracer(p + n * 0.15, p + velocity.normalized() * 24.0)
 			battle.sound.armor_hit(p, res["result"], caliber)
 			_orient()
 			return

@@ -463,34 +463,56 @@ func man_alight(man: Node3D, secs: float) -> void:
 
 # ---------------------------------------------------------------- guns and armour
 
-## Tank and anti-tank guns: a tongue of flame, the smoke behind it, and the dust it lifts off the ground.
+## Tank and anti-tank guns: a tongue of flame, lateral muzzle-brake smoke, and a radial ground dust shockwave.
 func gun_blast(p: Vector3, dir: Vector3, k := 1.0) -> void:
-	flash(p + dir * 0.4, Color(1.0, 0.72, 0.38), 5.0 * k, 9.0 * k, 0.09)
-	cloud(JET, p, Vector3(1.1, 2.6, 1.1) * k, {"life": 0.13, "col": Color(0.4, 0.3, 0.2), "dense": 5.0, "fire": 1.3, "dir": dir, "boil": 9.0})
-	cloud(JET, p + dir * 0.2, Vector3(1.9, 3.8, 1.9) * k, {"life": 2.4, "col": Color(0.50, 0.48, 0.45), "dense": 4.2, "grow": 1.5, "dir": dir, "vel": dir * 1.6 + Vector3(0.0, 0.35, 0.0), "wind": 0.3, "boil": 1.2})
-	var under := p + dir * 1.2
+	var f := dir.normalized()
+	var right := Vector3(-f.z, 0.0, f.x).normalized()
+	flash(p + f * 0.4, Color(1.0, 0.74, 0.36), 6.2 * k, 11.0 * k, 0.10)
+	cloud(JET, p, Vector3(1.15, 2.9, 1.15) * k, {"life": 0.14, "col": Color(0.42, 0.30, 0.18), "dense": 5.4, "fire": 1.45, "dir": f, "boil": 9.5})
+	cloud(JET, p + f * 0.22, Vector3(2.0, 4.1, 2.0) * k, {"life": 2.6, "col": Color(0.52, 0.50, 0.47), "dense": 4.4, "grow": 1.6, "dir": f, "vel": f * 1.8 + Vector3(0.0, 0.38, 0.0), "wind": 0.32, "boil": 1.25})
+	# Subtle lateral shock-gas puffs from muzzle exit
+	for side in [-1.0, 1.0]:
+		cloud(PUFF, p + f * 0.35 + right * (side * 0.25 * k), Vector3.ONE * (0.65 * k), {
+			"life": 1.15, "col": Color(0.58, 0.56, 0.52), "dense": 2.6, "grow": 2.2,
+			"vel": right * (side * 2.4 * k) + f * (0.8 * k) + Vector3(0.0, 0.25, 0.0), "wind": 0.22
+		})
+	# Radial muzzle-blast dust shockwave kicked off the ground below the barrel!
+	var under := p + f * (1.3 * k)
 	var g := _ground(under)
-	if p.y - g < 2.2:
-		dust(Vector3(under.x, g, under.z), 2.6 * k, 2.2, dir * 0.8)
+	if p.y - g < 3.0:
+		var surf := _classify_surface(under)
+		var dcol := Color(0.84, 0.86, 0.90) if surf == "winter" else Color(0.52, 0.44, 0.33)
+		for ring_i in range(5):
+			var ang := -0.95 + float(ring_i) * 0.475
+			var rdir := f.rotated(Vector3.UP, ang)
+			var rp := Vector3(under.x, g + 0.12, under.z) + rdir * (0.9 * k)
+			cloud(PUFF, rp, Vector3(1.15, 0.48, 1.15) * k, {
+				"life": randf_range(1.8, 2.9), "col": dcol, "dense": 2.8 * k, "grow": 2.3,
+				"vel": rdir * (2.6 * k) + Vector3(0.0, 0.42 * k, 0.0), "wind": 0.18
+			})
 
 
 func armor_ricochet(pos: Vector3, normal: Vector3, bounce_dir: Vector3) -> void:
 	var out := bounce_dir.normalized() if bounce_dir.length_squared() > 0.01 else normal.normalized()
-	flash(pos + normal * 0.25, Color(1.0, 0.82, 0.42), 2.8, 4.5, 0.08)
-	for _i in 14:
-		spark(pos + normal * 0.08, randf_range(0.06, 0.13), randf_range(0.18, 0.45), (out + Vector3(randf_range(-0.4, 0.4), randf_range(-0.25, 0.5), randf_range(-0.4, 0.4))).normalized() * randf_range(5.0, 12.0))
-	cloud(PUFF, pos + normal * 0.12, Vector3.ONE * 0.4, {"life": 0.9, "col": Color(0.55, 0.53, 0.50), "dense": 3.0, "grow": 2.0, "vel": normal * 1.2, "wind": 0.2})
+	flash(pos + normal * 0.25, Color(1.0, 0.88, 0.50), 4.2, 6.5, 0.10)
+	# Intense shower of white-hot sparks streaming along the deflected ricochet trajectory
+	for _i in 22:
+		var spread := Vector3(randf_range(-0.35, 0.35), randf_range(-0.15, 0.48), randf_range(-0.35, 0.35))
+		var col := Color(1.0, 0.94, 0.65) if randf() < 0.45 else Color(1.0, 0.65, 0.22)
+		spark(pos + normal * 0.08, randf_range(0.07, 0.15), randf_range(0.24, 0.58), (out + spread).normalized() * randf_range(6.5, 16.0), col)
+	cloud(PUFF, pos + normal * 0.12, Vector3.ONE * 0.45, {"life": 1.1, "col": Color(0.62, 0.60, 0.56), "dense": 3.4, "grow": 2.2, "vel": out * 1.8 + normal * 0.8, "wind": 0.22})
+	_trigger_shake(pos, 0.16)
 
 
 func armor_penetration(pos: Vector3, normal: Vector3, in_dir: Vector3) -> void:
 	var out := normal.normalized() if normal.length_squared() > 0.01 else -in_dir.normalized()
-	flash(pos + out * 0.2, Color(1.0, 0.58, 0.22), 4.0, 6.0, 0.12)
-	cloud(JET, pos, Vector3(1.0, 2.0, 1.0), {"life": 2.2, "col": Color(0.13, 0.125, 0.12), "dense": 6.0, "grow": 1.6, "dir": (out + Vector3(0.0, 0.5, 0.0)).normalized(), "vel": Vector3(0.0, 0.5, 0.0), "wind": 0.3, "boil": 1.8})
-	for _i in 9:
-		spark(pos + out * 0.1, randf_range(0.06, 0.12), randf_range(0.22, 0.5), (out + Vector3(randf_range(-0.6, 0.6), randf_range(0.1, 0.8), randf_range(-0.6, 0.6))).normalized() * randf_range(3.0, 8.0), Color(1.0, 0.66, 0.26))
-	for _i in 3:
-		bit(pos + out * 0.1, randf_range(0.03, 0.07), (out + Vector3(randf_range(-0.5, 0.5), randf_range(0.1, 0.8), randf_range(-0.5, 0.5))) * randf_range(1.5, 4.0), "steel")
-	_trigger_shake(pos, 0.22)
+	flash(pos + out * 0.22, Color(1.0, 0.60, 0.20), 5.2, 7.5, 0.14)
+	cloud(JET, pos, Vector3(1.15, 2.3, 1.15), {"life": 2.6, "col": Color(0.11, 0.105, 0.10), "dense": 6.4, "grow": 1.7, "dir": (out + Vector3(0.0, 0.55, 0.0)).normalized(), "vel": Vector3(0.0, 0.55, 0.0), "wind": 0.3, "boil": 1.9})
+	for _i in 15:
+		spark(pos + out * 0.1, randf_range(0.07, 0.14), randf_range(0.26, 0.60), (out + Vector3(randf_range(-0.55, 0.55), randf_range(0.15, 0.85), randf_range(-0.55, 0.55))).normalized() * randf_range(4.0, 10.5), Color(1.0, 0.68, 0.24))
+	for _i in 5:
+		bit(pos + out * 0.1, randf_range(0.035, 0.08), (out + Vector3(randf_range(-0.5, 0.5), randf_range(0.15, 0.85), randf_range(-0.5, 0.5))) * randf_range(2.0, 5.2), "steel")
+	_trigger_shake(pos, 0.28)
 
 
 func cordite_puff(pos: Vector3, dir: Vector3) -> void:
@@ -530,15 +552,19 @@ func on_tank_destroyed(tank) -> void:
 		battle.cover.rebuild_around(pos, 6.0)
 
 
-## The charges catch: fire comes out of the hatch under pressure until the shells go up.
+## The charges catch: pressurised incandescent flame jet & ember shower out of the turret hatch until the shells detonate.
 func hatch_jets(tank, secs: float) -> void:
 	# Only out of the turret hatch: a flame from anywhere else looks as if it came out of nowhere.
 	var hole: Vector3 = tank.model.hatch.global_position if tank.model.hatch != null else tank.global_transform * Vector3(0.0, float(tank.def["hull_height"]) + 0.6, 0.0)
 	var up := (Vector3.UP + Vector3(randf_range(-0.08, 0.08), 0.0, randf_range(-0.08, 0.08))).normalized()
-	cloud(JET, hole - Vector3(0.0, 0.1, 0.0), Vector3(1.7, 3.4, 1.7), {"life": secs * 1.05, "col": Color(0.25, 0.2, 0.15), "dense": 5.0, "fire": 1.5, "dir": up, "boil": 9.0, "grow": 1.25})
-	flash(hole + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.55, 0.2), 6.0, 11.0, secs * 1.5)
-	for _i in 10:
-		spark(hole, randf_range(0.06, 0.12), randf_range(0.5, 1.1), Vector3(randf_range(-1.2, 1.2), randf_range(4.0, 9.0), randf_range(-1.2, 1.2)), Color(1.0, 0.6, 0.22))
+	# Bright white-amber pressurised torch column + surrounding dark cook-off smoke plume
+	cloud(JET, hole - Vector3(0.0, 0.08, 0.0), Vector3(1.5, 4.4, 1.5), {"life": secs * 1.05, "col": Color(0.95, 0.72, 0.35), "dense": 6.2, "fire": 2.1, "dir": up, "boil": 11.0, "grow": 1.35})
+	cloud(JET, hole + Vector3(0.0, 0.8, 0.0), Vector3(2.4, 4.8, 2.4), {"life": secs * 1.35, "col": Color(0.18, 0.15, 0.12), "dense": 4.8, "fire": 0.9, "dir": up, "boil": 5.5, "grow": 1.6, "wind": 0.35})
+	flash(hole + Vector3(0.0, 1.2, 0.0), Color(1.0, 0.62, 0.22), 8.5, 14.0, secs * 1.45)
+	for _i in 20:
+		var ecol := Color(1.0, 0.86, 0.45) if randf() < 0.4 else Color(1.0, 0.52, 0.16)
+		spark(hole, randf_range(0.07, 0.15), randf_range(0.65, 1.45), Vector3(randf_range(-1.6, 1.6), randf_range(5.5, 12.5), randf_range(-1.6, 1.6)), ecol)
+	_trigger_shake(hole, 0.18)
 
 
 ## The shells go up all at once: hatch and tools fly, sometimes the turret.
