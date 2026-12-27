@@ -391,7 +391,7 @@ func contextual_explosion(pos: Vector3, caliber: String = "artillery", k := -1.0
 	if pos.y - ground < 1.0:  # in the ground: the earth goes up in a fan + volumetric shockwave dust ring
 		var foot := Vector3(pos.x, ground - 0.1, pos.z)
 		cloud(BURST, foot, Vector3(9.2, 10.2, 9.2) * k, {"life": 4.2 + 1.8 * k, "col": dirt, "dense": 9.4, "fire": 1.35, "lean": lean, "boil": 1.35, "grain": 0.115 / k})
-		cloud(SHOCKWAVE, foot, Vector3(11.5, 3.0, 11.5) * k, {"life": 4.4 + 1.5 * k, "col": dust, "dense": 4.6, "grow": 1.45, "wind": 0.30, "boil": 1.25, "grain": 0.28 / k})
+		cloud(SHOCKWAVE, foot, Vector3(9.5, 2.2, 9.5) * k, {"life": 3.8 + 1.2 * k, "col": dust.lightened(0.18), "dense": 2.1, "grow": 1.40, "wind": 0.24, "boil": 1.2, "grain": 0.36 / k})
 		cloud(PUFF, foot + Vector3(0.0, 1.4 * k, 0.0), Vector3(6.2, 3.0, 6.2) * k, {"life": 6.8 + 3.2 * k, "col": dust, "dense": 2.9, "grow": 2.0, "vel": Vector3(0.0, 1.1, 0.0), "wind": 0.38, "boil": 0.75, "grain": 0.30 / k})
 		for _i in int(18 * k) + 5:
 			var a := randf() * TAU
@@ -468,62 +468,61 @@ func man_alight(man: Node3D, secs: float) -> void:
 
 # ---------------------------------------------------------------- guns and armour
 
-## Tank and anti-tank guns: pressurised blackbody flame tongue, billowing propellant smoke,
-## continuous 3D radial ground shockwave dust ring, lingering barrel smoke & hot powder sparks.
+## Tank and anti-tank guns: pressurised flame tongue, translucent billowing muzzle smoke,
+## softly aligned ground dust veil directly beneath the barrel, wispy cordite & hot powder sparks.
 func gun_blast(p: Vector3, dir: Vector3, k := 1.0) -> void:
 	var f := dir.normalized()
-	var right := Vector3(-f.z, 0.0, f.x).normalized()
-	flash(p + f * 0.45, Color(1.0, 0.76, 0.36), 7.5 * k, 13.0 * k, 0.11)
-	# 1. Pressurised white-amber muzzle flame core
-	cloud(JET, p, Vector3(1.25, 3.2, 1.25) * k, {"life": 0.15, "col": Color(0.45, 0.32, 0.20), "dense": 5.6, "fire": 2.0, "dir": f, "boil": 10.5})
-	# 2. Dense rolling propellant smoke plume expanding forward & drifting in the wind
-	cloud(JET, p + f * 0.18, Vector3(3.2, 5.4, 3.2) * k, {"life": 3.8, "col": Color(0.55, 0.53, 0.49), "dense": 5.0, "grow": 1.95, "dir": f, "vel": f * 1.9 + Vector3(0.0, 0.48, 0.0), "wind": 0.40, "boil": 1.5, "grain": 0.42})
-	# 3. Lingering thin barrel cordite wisp drifting lazily up from the muzzle
-	cloud(PUFF, p + f * 0.15, Vector3(0.55, 0.95, 0.55) * k, {
-		"life": 4.2, "col": Color(0.64, 0.63, 0.60), "dense": 2.0, "grow": 2.8,
-		"vel": f * 0.35 + Vector3(0.0, 0.58, 0.0), "wind": 0.44, "boil": 0.95
+	flash(p + f * 0.40, Color(1.0, 0.76, 0.38), 6.5 * k, 11.5 * k, 0.10)
+	# 1. Pressurised white-amber muzzle flame core strictly along barrel axis
+	cloud(JET, p, Vector3(0.95, 2.6, 0.95) * k, {"life": 0.13, "col": Color(0.55, 0.42, 0.28), "dense": 4.2, "fire": 2.1, "dir": f, "boil": 10.0})
+	# 2. Translucent rolling propellant smoke plume strictly aligned with the muzzle exit
+	cloud(JET, p + f * 0.12, Vector3(2.2, 4.2, 2.2) * k, {"life": 3.0, "col": Color(0.68, 0.66, 0.62), "dense": 2.1, "grow": 1.85, "dir": f, "vel": f * 1.5 + Vector3(0.0, 0.36, 0.0), "wind": 0.28, "boil": 1.35, "grain": 0.55})
+	# 3. Delicate lingering cordite haze rising gently from the exact barrel tip
+	cloud(PUFF, p + f * 0.08, Vector3(0.45, 0.45, 0.45) * k, {
+		"life": 3.0, "col": Color(0.72, 0.71, 0.68), "dense": 0.65, "grow": 3.2,
+		"vel": f * 0.25 + Vector3(0.0, 0.48, 0.0), "wind": 0.30, "boil": 0.85, "grain": 0.95
 	})
 	# 4. Hot unburnt propellant embers blown out of the barrel
-	for _i in 12:
-		spark(p + f * 0.2, randf_range(0.05, 0.10), randf_range(0.18, 0.42),
-			(f + Vector3(randf_range(-0.28, 0.28), randf_range(-0.15, 0.22), randf_range(-0.28, 0.28))).normalized() * randf_range(8.0, 19.0),
-			Color(1.0, 0.88, 0.46))
-	# 5. SINGLE continuous 3D volumetric SHOCKWAVE dust ring sweeping the ground under the cannon!
-	var under := p + f * (1.25 * k)
+	for _i in 10:
+		spark(p + f * 0.18, randf_range(0.045, 0.085), randf_range(0.16, 0.36),
+			(f + Vector3(randf_range(-0.26, 0.26), randf_range(-0.14, 0.20), randf_range(-0.26, 0.26))).normalized() * randf_range(8.0, 18.0),
+			Color(1.0, 0.88, 0.48))
+	# 5. Soft translucent sunlit ground dust veil centered directly beneath the muzzle (aligned with tank & barrel!)
+	var under := p + f * (0.55 * k)
 	var g := _ground(under)
-	if p.y - g < 3.4:
+	if p.y - g < 3.2:
 		var surf := _classify_surface(under)
-		var dcol := Color(0.84, 0.86, 0.90) if surf == "winter" else Color(0.49, 0.41, 0.31)
-		cloud(SHOCKWAVE, Vector3(under.x, g - 0.12, under.z), Vector3(11.2, 3.0, 11.2) * maxf(0.78, k), {
-			"life": 4.2, "col": dcol, "dense": 5.2 * maxf(0.75, k), "grow": 1.42,
-			"vel": f * (0.48 * k) + Vector3(0.0, 0.14, 0.0), "wind": 0.30, "boil": 1.45, "grain": 0.32
+		var dcol := Color(0.86, 0.88, 0.91) if surf == "winter" else Color(0.64, 0.58, 0.48)
+		cloud(SHOCKWAVE, Vector3(under.x, g - 0.06, under.z), Vector3(6.6, 1.55, 6.6) * maxf(0.75, k), {
+			"life": 2.9, "col": dcol, "dense": 1.35 * maxf(0.72, k), "grow": 1.38,
+			"vel": f * (0.32 * k) + Vector3(0.0, 0.08, 0.0), "wind": 0.18, "boil": 1.15, "grain": 0.48
 		})
 
 
-## Continuous volumetric engine exhaust plume trailing from the rear engine deck (subtle blue-grey diesel / light petrol).
+## Subtle translucent engine exhaust haze trailing from the rear exhaust pipes (never obscures the hull).
 func emit_exhaust(pos: Vector3, back_dir: Vector3, engine_kind: String, throttle_load: float) -> void:
-	if _far(pos) > 135.0:
+	if _far(pos) > 125.0:
 		return
 	var diesel := engine_kind == "diesel"
 	var load_k := clampf(throttle_load, 0.15, 1.0)
-	var col := Color(0.34, 0.36, 0.40) if diesel else Color(0.60, 0.61, 0.63)
-	var sz := (0.62 + 0.46 * load_k) if diesel else (0.48 + 0.34 * load_k)
-	var dense := (1.15 + 0.95 * load_k) if diesel else (0.75 + 0.65 * load_k)
+	var col := Color(0.42, 0.45, 0.49) if diesel else Color(0.68, 0.69, 0.71)
+	var sz := (0.34 + 0.24 * load_k) if diesel else (0.26 + 0.18 * load_k)
+	var dense := (0.42 + 0.48 * load_k) if diesel else (0.28 + 0.30 * load_k)
 	cloud(PUFF, pos, Vector3(sz, sz * 0.85, sz), {
-		"life": randf_range(1.6, 2.5), "col": col, "dense": dense, "grow": 2.6,
-		"vel": back_dir * (0.8 + 1.0 * load_k) + Vector3(0.0, 0.72 + 0.48 * load_k, 0.0),
-		"wind": 0.42, "boil": 1.25, "grain": 0.72
+		"life": randf_range(1.4, 2.2), "col": col, "dense": dense, "grow": 3.1,
+		"vel": back_dir * (0.9 + 1.1 * load_k) + Vector3(0.0, 0.55 + 0.40 * load_k, 0.0),
+		"wind": 0.36, "boil": 1.2, "grain": 1.1
 	})
 
 
 func armor_ricochet(pos: Vector3, normal: Vector3, bounce_dir: Vector3) -> void:
 	var out := bounce_dir.normalized() if bounce_dir.length_squared() > 0.01 else normal.normalized()
 	flash(pos + normal * 0.25, Color(1.0, 0.90, 0.52), 5.0, 7.5, 0.11)
-	for _i in 26:
+	for _i in 24:
 		var spread := Vector3(randf_range(-0.34, 0.34), randf_range(-0.12, 0.48), randf_range(-0.34, 0.34))
 		var col := Color(1.0, 0.96, 0.72) if randf() < 0.5 else Color(1.0, 0.64, 0.20)
-		spark(pos + normal * 0.08, randf_range(0.08, 0.16), randf_range(0.26, 0.65), (out + spread).normalized() * randf_range(7.0, 18.0), col)
-	cloud(PUFF, pos + normal * 0.12, Vector3.ONE * 0.65, {"life": 1.4, "col": Color(0.64, 0.62, 0.58), "dense": 3.8, "grow": 2.4, "vel": out * 1.9 + normal * 0.8, "wind": 0.26, "boil": 1.3})
+		spark(pos + normal * 0.08, randf_range(0.07, 0.14), randf_range(0.24, 0.58), (out + spread).normalized() * randf_range(7.0, 18.0), col)
+	cloud(PUFF, pos + normal * 0.12, Vector3.ONE * 0.50, {"life": 1.1, "col": Color(0.70, 0.68, 0.64), "dense": 1.05, "grow": 2.6, "vel": out * 1.8 + normal * 0.6, "wind": 0.26, "boil": 1.2})
 	_trigger_shake(pos, 0.18)
 
 

@@ -2372,16 +2372,25 @@ func _update_visuals(_delta: float) -> void:
 		var is_moving_now := absf(speed) > 0.35 or absf(drive_throttle) > 0.1
 		_exhaust_t -= _delta
 		if _exhaust_t <= 0.0:
-			_exhaust_t = randf_range(0.24, 0.38) if is_moving_now else randf_range(0.55, 0.85)
+			_exhaust_t = randf_range(0.28, 0.44) if is_moving_now else randf_range(0.65, 1.05)
 			var fwd_e := Vector3(-sin(heading), 0.0, -cos(heading))
 			var back_e := -fwd_e
+			var right_e := Vector3(-fwd_e.z, 0.0, fwd_e.x).normalized()
 			var L_e: float = float(def.get("length", 5.0)) * WorldMetrics.VEHICLE_SCALE
+			var W_e: float = float(def.get("width", 2.4)) * WorldMetrics.VEHICLE_SCALE
 			var hh_e: float = float(def.get("hull_height", 1.5)) * WorldMetrics.VEHICLE_SCALE
-			var ex_pos := global_position + back_e * (L_e * 0.44) + Vector3(0.0, hh_e * 0.76, 0.0)
+			var ekind := _engine_kind()
 			var load_e := clampf(absf(speed) / maxf(float(def.get("speed_field", 5.0)) * WorldMetrics.VEHICLE_SCALE, 1.0), 0.18, 1.0)
 			if absf(drive_throttle) > 0.1:
-				load_e = maxf(load_e, 0.75)
-			battle.vfx.emit_exhaust(ex_pos, back_e, _engine_kind(), load_e)
+				load_e = maxf(load_e, 0.72)
+			# Real rear exhaust pipe locations: twin rear pipes on T-34/KV-1 diesel, rear muffler pipe on German/light tanks
+			if ekind == "diesel":
+				for side_e: float in [-1.0, 1.0]:
+					var ex_p := global_position + back_e * (L_e * 0.50) + right_e * (side_e * W_e * 0.24) + Vector3(0.0, hh_e * 0.56, 0.0)
+					battle.vfx.emit_exhaust(ex_p, back_e, ekind, load_e)
+			else:
+				var ex_p2 := global_position + back_e * (L_e * 0.51) + Vector3(0.0, hh_e * 0.50, 0.0)
+				battle.vfx.emit_exhaust(ex_p2, back_e, ekind, load_e)
 	var cdr_alive: bool = _crew_at("commander") != null and _crew_at("commander")["home"] == "commander"
 	if state == "active":
 		model.set_hatch_open(not buttoned, cdr_alive)

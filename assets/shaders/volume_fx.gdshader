@@ -127,22 +127,21 @@ vec2 shape(vec3 p, bool fine) {
 		return vec2(d * mix(1.0, 0.40, clamp(b.z, 0.0, 1.0)), hot);
 	}
 
-	// 5: SHOCKWAVE — continuous rolling ground dust ring kicked up by tank cannon blast & heavy explosions!
-	float open = 1.0 - exp(-age * 6.2);
-	float ring_r = mix(0.14, 0.82, open);
-	float ring_thick = mix(0.24, 0.44, age);
-	float height_cap = mix(0.28, 0.78, open) * (1.0 - 0.18 * age);
-	// Radial outward rolling curl motion
+	// 5: SHOCKWAVE — soft, wispy, irregular ground dust veil swept forward/outward by muzzle blast & explosions (never a hard dark donut!)
+	float open = 1.0 - exp(-age * 5.2);
 	vec2 rdir = rr > 0.001 ? p.xz / rr : vec2(1.0, 0.0);
-	vec3 swirl_w = w - vec3(rdir.x * open * 1.4, boil * 0.65, rdir.y * open * 1.4);
+	vec3 swirl_w = w - vec3(rdir.x * open * 1.15, boil * 0.55, rdir.y * open * 1.15);
 	float v = fbm3(swirl_w, fine);
-	// Toroidal wave crest highest along the expanding front, tapering to ground
-	float radial_band = 1.0 - abs(rr - ring_r) / ring_thick;
-	// Also fill inner wake lightly so it reads as a continuous dust sheet sweeping outward
-	float inner_sheet = smoothstep(ring_r + 0.1, 0.0, rr) * (0.48 - 0.25 * age);
-	float horiz = max(radial_band, inner_sheet);
-	float vert = smoothstep(0.0, 0.10, h) * (1.0 - smoothstep(height_cap * 0.32, height_cap, h + (1.0 - v) * 0.26));
-	float d = smoothstep(0.0, 0.38, horiz * vert - (1.0 - v) * mix(0.30, 0.74, age));
+	// Strongly warp radius with 3D turbulence so the dust veil is completely organic and never circular/donut-like
+	float warped_r = rr + (v - 0.5) * 0.42;
+	float outer_edge = mix(0.28, 0.92, open);
+	float soft_disc = 1.0 - smoothstep(outer_edge * 0.15, outer_edge, warped_r);
+	// Gentle wave crest near the expanding front while keeping the interior softly veiled (no hollow donut hole!)
+	float crest = exp(-pow((warped_r - outer_edge * 0.62) / 0.28, 2.0)) * 0.55;
+	float horiz = clamp(soft_disc * 0.72 + crest, 0.0, 1.0);
+	float height_cap = mix(0.26, 0.68, open) * (1.0 - 0.12 * age);
+	float vert = smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(height_cap * 0.22, height_cap, h + (1.0 - v) * 0.30));
+	float d = smoothstep(0.04, 0.48, horiz * vert - (1.0 - v) * mix(0.32, 0.78, age));
 	return vec2(d, 0.0);
 }
 
@@ -190,18 +189,18 @@ void fragment() {
 		if (s.x + s.y < 0.004) continue;
 		float k = s.x * a.w;
 
-		// Multi-tap self-shadowing towards the sun + Beer-Powder edge brightening
+		// Multi-tap self-shadowing towards the sun + Beer-Powder edge brightening (soft sunlit dust, never muddy black)
 		float shade = 1.0;
 		if (taps > 0 && k > 0.015) {
 			float way = shape(p + sun * 0.16, false).x;
 			if (taps > 1) {
 				way = way * 0.55 + shape(p + sun * 0.44, false).x * 0.85;
 			}
-			float beer = exp(-way * a.w * 0.46);
-			float powder = 1.0 - 0.38 * exp(-k * 2.4);
-			shade = mix(0.14, 1.0, beer * powder);
+			float beer = exp(-way * a.w * 0.30);
+			float powder = 1.0 - 0.28 * exp(-k * 2.0);
+			shade = mix(0.26, 1.0, beer * powder);
 		}
-		float up = 0.56 + 0.44 * clamp(p.y, -1.0, 1.0);
+		float up = 0.62 + 0.38 * clamp(p.y, -1.0, 1.0);
 		vec3 lit = tint.rgb * (sun_col * shade * gleam + sky_col * up);
 
 		// Multi-temperature blackbody fire ramp: ember red -> hot orange -> incandescent white-gold core
@@ -212,7 +211,7 @@ void fragment() {
 		float glow_up = b.z * (1.0 - smoothstep(-1.0, -0.20, p.y)) * (a.x > 1.5 && a.x < 2.5 ? 2.1 : 0.0);
 		vec3 c = mix(lit + tint.rgb * vec3(1.0, 0.38, 0.10) * glow_up, fire, clamp(s.y * 2.2, 0.0, 1.0));
 
-		float cover = 1.0 - exp(-(k * 1.22 + s.y * 2.3) * step_ * 2.0);
+		float cover = 1.0 - exp(-(k * 0.92 + s.y * 2.2) * step_ * 2.0);
 		sum += clear * cover * c;
 		clear *= 1.0 - cover;
 		if (clear < 0.018) break;
