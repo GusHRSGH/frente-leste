@@ -233,13 +233,13 @@ func shell_dirt(p: Vector3) -> void:
 	battle.vfx.dirt_burst(p)
 
 
-## Flames and black smoke on something that burns; free the node to put it out, scale it for size.
+## Flames and sculpted volumetric smoke on something that burns; free the node to put it out, scale it for size.
 func fire(parent: Node3D, offset: Vector3) -> Node3D:
-	return _burner(parent, offset, Vector2(7.2, 11.5), Color(0.215, 0.205, 0.195), 5.0, 1.0)
+	return _burner(parent, offset, Vector2(6.4, 12.0), Color(0.28, 0.265, 0.245), 3.6, 1.15)
 
 
 func smoke_column(parent: Node3D, offset: Vector3) -> Node3D:
-	return _burner(parent, offset, Vector2(3.8, 8.5), Color(0.27, 0.26, 0.25), 2.6, 0.0)
+	return _burner(parent, offset, Vector2(3.8, 8.8), Color(0.36, 0.35, 0.33), 2.2, 0.0)
 
 
 func _burner(parent: Node3D, offset: Vector3, size: Vector2, col: Color, dense: float, blaze: float) -> Node3D:

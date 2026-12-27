@@ -201,6 +201,7 @@ func cloud(kind: float, at: Vector3, size: Vector3, more := {}) -> Dictionary:
 	var col: Color = more.get("col", Color(0.3, 0.28, 0.25))
 	slot.merge({"on": true, "kind": kind, "at": at, "size": size, "age": 0.0, "life": more.get("life", 1.0), "dense": more.get("dense", 4.0),
 		"vel": more.get("vel", Vector3.ZERO), "drag": more.get("drag", 1.6), "wind": more.get("wind", 0.0), "grow": more.get("grow", 1.0), "seed": randf() * 10.0,
+		"anchor": more.get("anchor", null), "anchor_off": more.get("anchor_off", Vector3.ZERO),
 		"turn": Basis(Quaternion(Vector3.UP, (more["dir"] as Vector3).normalized())) if more.has("dir") else Basis()}, true)
 	var mi: MeshInstance3D = slot["mi"]
 	var c := col.srgb_to_linear()
@@ -1003,20 +1004,28 @@ func on_tank_destroyed(tank) -> void:
 		battle.cover.rebuild_around(pos, 6.0)
 
 
-## The charges catch: pressurised incandescent flame jet & ember shower out of the turret hatch until the shells detonate.
+## The charges catch: pressurised incandescent flame jet & ember shower LOCKED directly to the turret hatch!
 func hatch_jets(tank, secs: float) -> void:
-	# Center strictly on the turret roof / cupola so the pressurized cook-off torch rises right out of the hatch!
-	var hole: Vector3 = tank.global_transform * Vector3(0.0, float(tank.def["hull_height"]) + 0.62, 0.0)
+	var anchor: Node3D = tank
+	var a_off := Vector3(0.0, float(tank.def["hull_height"]) + 0.42, 0.0)
 	if tank.model != null and tank.model.turret != null:
-		hole = tank.model.turret.global_position + Vector3(0.0, 0.52, 0.0)
-	var up := (Vector3.UP + Vector3(randf_range(-0.08, 0.08), 0.0, randf_range(-0.08, 0.08))).normalized()
-	# Bright white-amber pressurised torch column + surrounding dark cook-off smoke plume
-	cloud(JET, hole - Vector3(0.0, 0.14, 0.0), Vector3(1.4, 4.4, 1.4), {"life": secs * 1.05, "col": Color(0.95, 0.72, 0.35), "dense": 6.2, "fire": 2.1, "dir": up, "boil": 11.0, "grow": 1.35})
-	cloud(JET, hole + Vector3(0.0, 0.8, 0.0), Vector3(2.4, 4.8, 2.4), {"life": secs * 1.35, "col": Color(0.18, 0.15, 0.12), "dense": 4.8, "fire": 0.9, "dir": up, "boil": 5.5, "grow": 1.6, "wind": 0.35})
-	flash(hole + Vector3(0.0, 1.2, 0.0), Color(1.0, 0.62, 0.22), 8.5, 14.0, secs * 1.45)
-	for _i in 20:
+		anchor = tank.model.turret
+		a_off = Vector3(0.0, 0.34, 0.0)
+	var hole: Vector3 = anchor.global_transform * a_off
+	var up := (Vector3.UP + Vector3(randf_range(-0.06, 0.06), 0.0, randf_range(-0.06, 0.06))).normalized()
+	# Physically anchored directly inside the open cupola so it NEVER floats detached even if the tank is rolling!
+	cloud(JET, hole, Vector3(1.15, 3.8, 1.15), {
+		"life": secs * 1.05, "col": Color(0.95, 0.66, 0.28), "dense": 5.2, "fire": 2.15,
+		"dir": up, "boil": 11.5, "grow": 1.25, "anchor": anchor, "anchor_off": a_off,
+	})
+	cloud(JET, hole + Vector3(0.0, 0.55, 0.0), Vector3(2.1, 4.4, 2.1), {
+		"life": secs * 1.35, "col": Color(0.24, 0.21, 0.18), "dense": 3.4, "fire": 0.85,
+		"dir": up, "boil": 5.5, "grow": 1.55, "wind": 0.32, "anchor": anchor, "anchor_off": a_off + Vector3(0.0, 0.55, 0.0),
+	})
+	flash(hole + Vector3(0.0, 0.9, 0.0), Color(1.0, 0.58, 0.18), 8.0, 13.5, secs * 1.35)
+	for _i in 22:
 		var ecol := Color(1.0, 0.86, 0.45) if randf() < 0.4 else Color(1.0, 0.52, 0.16)
-		spark(hole, randf_range(0.07, 0.15), randf_range(0.65, 1.45), Vector3(randf_range(-1.6, 1.6), randf_range(5.5, 12.5), randf_range(-1.6, 1.6)), ecol)
+		spark(hole, randf_range(0.04, 0.085), randf_range(0.65, 1.45), Vector3(randf_range(-1.4, 1.4), randf_range(5.0, 11.5), randf_range(-1.4, 1.4)), ecol)
 	_trigger_shake(hole, 0.18)
 
 
@@ -1192,8 +1201,12 @@ func _process(delta: float) -> void:
 				s["on"] = false
 				s["mi"].visible = false
 				continue
-			s["vel"] = (s["vel"] as Vector3).lerp(wind * s["wind"] + Vector3(0.0, s["vel"].y * 0.6, 0.0), minf(1.0, dt * s["drag"]))
-			s["at"] += s["vel"] * dt
+			var anc = s.get("anchor", null)
+			if anc != null and is_instance_valid(anc):
+				s["at"] = (anc as Node3D).global_transform * (s["anchor_off"] as Vector3)
+			else:
+				s["vel"] = (s["vel"] as Vector3).lerp(wind * s["wind"] + Vector3(0.0, s["vel"].y * 0.6, 0.0), minf(1.0, dt * s["drag"]))
+				s["at"] += s["vel"] * dt
 			_place(s)
 	for s in _sparks:
 		if not s["on"]:
