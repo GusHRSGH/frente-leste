@@ -34,6 +34,7 @@ var _home_box: Control
 var _title_box: Control
 var _hint: Label
 var _sound: MenuSound
+var _touch: MenuTouch
 var _curtain: ColorRect
 var _leaving := false
 var _choose_box: Control
@@ -96,6 +97,8 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_root)
 
+	_touch = MenuTouch.new()  # before the buttons: it takes each one as it is added
+	add_child(_touch)
 	_root.theme = UiKit.paper_theme()
 	var vig := ColorRect.new()
 	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -116,12 +119,14 @@ func _ready() -> void:
 	add_child(_perf_overlay)
 
 	_sound = MenuSound.new()
+	_sound.piece.connect(func(key): _touch.root = key)
 	add_child(_sound)
 	_sound.gun.connect(_diorama.flash)
 	_diorama.table.hovered.connect(func(id):
 		_say(id)
 		if id != "":
-			_sound.paper())
+			_touch.pass_over()
+			_sound.paper(true))
 	_diorama.table.chosen.connect(_on_paper)
 	_diorama.arrived.connect(func(): _diorama.table.active = _page == "home")
 	_lay_papers()
@@ -344,6 +349,7 @@ func _lay_papers() -> void:
 func _on_paper(id: String) -> void:
 	if _leaving:
 		return
+	_touch.take()
 	match id:
 		"play":
 			_sound.paper()

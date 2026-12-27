@@ -2,6 +2,12 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Eight pieces of menu music, and a menu that answers the hand (27 Dec 2026)
+
+- **Five new pieces**, composed and synthesised by our own script: The Long Road (whistle, guitar and boots), Lantern (felted piano), Letter Home (a garmon waltz), First Light (horn, harp and strings) and Zero Hour (low strings and drums). With "All in turn", every piece plays once before any returns.
+- **Passing the mouse over the menu plays soft wooden notes** in the key of the current music. They climb and fall as you move, so a run over the papers is a little melody.
+- Papers rise on a light spring, tilt towards the pointer and nudge their neighbours aside. Buttons swell slightly and are underlined in red pencil.
+
 ## The Column: a new opening scene (27 Dec 2026)
 
 - **No more trench on the main menu.** The company marches past without end on a road along the crest, dark against the sky: Germans to the right, Soviets to the left. The command post is now a halt at the roadside, with a cart, a canvas and a runner who comes to report.

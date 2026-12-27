@@ -36,6 +36,7 @@ var floor_y := -0.75
 var active := false  # listens to the mouse
 var _items := {}
 var _over := ""
+var _hand := Vector2.ZERO  # where on the paper under the mouse, -1..1 from its middle
 var taken := ""  # the paper whose page is open: it stays in the hand
 var _keys := false  # the last choice was made with the keyboard: the mouse waits until it moves
 var _stamp: MeshInstance3D
@@ -251,7 +252,7 @@ func lay(content: Dictionary) -> void:
 		mi.position = base
 		mi.rotation.y = deg_to_rad(p[3])
 		add_child(mi)
-		_items[p[0]] = {"mi": mi, "base": base, "yaw": deg_to_rad(p[3]), "size": size, "up": 0.0}
+		_items[p[0]] = {"mi": mi, "base": base, "yaw": deg_to_rad(p[3]), "size": size, "up": 0.0, "vel": 0.0, "tilt": Vector2.ZERO, "aside": Vector2.ZERO}
 		_print(mi, content[p[0]], p[4], size)
 
 
@@ -291,11 +292,27 @@ func _print(mi: MeshInstance3D, what: Control, kind: String, size: Vector2) -> v
 func _process(delta: float) -> void:
 	for id in _items:
 		var it: Dictionary = _items[id]
-		it["up"] = move_toward(it["up"], 1.0 if (active and id == _over) or id == taken else 0.0, delta * (2.2 if id == taken else 5.0))
-		var u: float = it["up"] * it["up"] * (3.0 - 2.0 * it["up"])
+		# A light spring: it comes up quickly, a little too far, and settles.
+		var held: bool = active and id == _over
+		var to := 1.0 if held or id == taken else 0.0
+		var left := minf(delta, 0.05)
+		while left > 0.0:
+			var dt := minf(left, 0.008)
+			left -= dt
+			it["vel"] += ((to - it["up"]) * (190.0 if held else 120.0) - it["vel"] * (17.0 if held else 20.0)) * dt
+			it["up"] += it["vel"] * dt
+		var u: float = maxf(it["up"], 0.0)
+		var soft := 1.0 - exp(-delta * 11.0)
+		it["tilt"] = (it["tilt"] as Vector2).lerp(_hand if held else Vector2.ZERO, soft)
+		# The neighbours make room.
+		var away := Vector2.ZERO
+		if active and _over != "" and not held and _items.has(_over):
+			var d := Vector2(it["base"].x, it["base"].z) - Vector2(_items[_over]["base"].x, _items[_over]["base"].z)
+			away = d.normalized() * 0.012 * clampf(1.0 - (d.length() - 0.15) / 0.40, 0.0, 1.0)
+		it["aside"] = (it["aside"] as Vector2).lerp(away, soft)
 		var mi: MeshInstance3D = it["mi"]
-		mi.position = it["base"] + Vector3(0.0, 0.055, 0.030) * u
-		mi.rotation = Vector3(0.16 * u, lerpf(it["yaw"], 0.0, u * 0.7), 0.0)
+		mi.position = it["base"] + Vector3(0.0, 0.055, 0.030) * u + Vector3(it["aside"].x, 0.0, it["aside"].y)
+		mi.rotation = Vector3(0.16 * u + it["tilt"].y * 0.09, lerpf(it["yaw"], 0.0, u * 0.7), -it["tilt"].x * 0.09)
 		mi.scale = Vector3.ONE * (1.0 + 0.05 * u)
 		if mi.material_override != null:
 			(mi.material_override as StandardMaterial3D).emission_energy_multiplier = 0.06 + 0.16 * u
@@ -315,6 +332,7 @@ func at(screen: Vector2) -> String:
 		var it: Dictionary = _items[id]
 		var q: Vector3 = (hit - position - it["base"]).rotated(Vector3.UP, -float(it["yaw"]))
 		if absf(q.x) < it["size"].x * 0.5 and absf(q.z) < it["size"].y * 0.5:
+			_hand = Vector2(q.x / it["size"].x, q.z / it["size"].y) * 2.0
 			return id
 	return ""
 

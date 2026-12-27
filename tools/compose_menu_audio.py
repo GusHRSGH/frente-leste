@@ -288,6 +288,268 @@ def chorus():
     return master(wrap(hall(mix, 5.2, .7, rng, dark=2600), mix.shape[1]))
 
 
+def events(text, beat, start=0.0, loud=1.0, up=0):
+    """A melody as (second, frequency, seconds, loudness): what plucked and struck strings are played from."""
+    out, t = [], start
+    for name, beats, k in tune(text, loud):
+        if name:
+            out.append((t, hz(name) * 2 ** up, beats * beat, k))
+        t += beats * beat
+    return out
+
+
+def bars(text, per):
+    """Every bar must be full: a slip in the writing would push all that follows off the beat."""
+    for i, b in enumerate(text.split("|")):
+        got = sum(x[1] for x in tune(b))
+        assert abs(got - per) < 1e-6, f"bar {i + 1} has {got} beats: {b.strip()}"
+    return text
+
+
+def struck(total, notes, rng, soft=1.0, ring=1.0):
+    """A small upright piano with felt over its strings: slightly stretched harmonics, the high ones gone first."""
+    out = np.zeros((2, int(total * SR)))
+    for t0, f, dur, loud in notes:
+        life = min(7.0, 3.4 * (262 / f) ** .5) * ring
+        n = min(int((dur + .9) * SR), out.shape[1] - max(0, int(t0 * SR)))
+        if n <= 0:
+            continue
+        x = np.arange(n) / SR
+        s = np.zeros(n)
+        for h in range(1, 15):
+            fh = f * h * np.sqrt(1 + .00035 * h * h)
+            if fh > 7000:
+                break
+            g = h ** -.9 * np.exp(-(h - 1) * .42 * soft / (.6 + .4 * loud)) * (.35 + .65 * abs(np.sin(np.pi * h / 8.3)))
+            fast, slow = np.exp(-x * (1 + .35 * h) * 3.2 / life), np.exp(-x * (1 + .2 * h) / life)
+            s += (np.sin(2 * np.pi * fh * x) * .6 + np.sin(2 * np.pi * fh * 1.0006 * x + .7) * .4) * g * (.55 * fast + .45 * slow)
+        s *= np.clip(x / .006, 0, 1) * np.clip((dur + .9 - x) / .6, 0, 1)
+        s += band(rng.normal(size=n), 90, 700) * np.exp(-x / .018) * .10
+        a = max(0, int(t0 * SR))
+        out[:, a:a + n] += pan(s * loud, np.clip(np.log2(f / 262) * .28, -.6, .6))
+    return out
+
+
+def plucked(total, notes, at=.17, life=1.6, bright=1.0, place=0.0):
+    """A gut string: which harmonics sound depends on where the finger takes it."""
+    out = np.zeros(int(total * SR))
+    for t0, f, dur, loud in notes:
+        L = life * (196 / f) ** .45
+        a = max(0, int(t0 * SR))
+        n = min(int(min(L * 2.6, dur + 1.2) * SR), len(out) - a)
+        if n <= 0:
+            continue
+        x = np.arange(n) / SR
+        s = np.zeros(n)
+        for h in range(1, 22):
+            if f * h > 7500:
+                break
+            s += np.sin(2 * np.pi * f * h * x * (1 + .00004 * h * h)) * np.sin(np.pi * h * at) / h ** (1.35 / bright) * np.exp(-x * (1 + .32 * h) / L)
+        out[a:a + n] += s * np.clip(x / .003, 0, 1) * np.clip((n - np.arange(n)) / (.12 * SR), 0, 1) * loud
+    return pan(out, place)
+
+
+def snare(total, hits, rng):
+    """A field drum somewhere in the column."""
+    out = np.zeros(int(total * SR))
+    for t0, loud in hits:
+        a = max(0, int((t0 + rng.normal(0, .004)) * SR))
+        n = min(int(.35 * SR), len(out) - a)
+        x = np.arange(n) / SR
+        out[a:a + n] += (band(rng.normal(size=n), 900, 5200) * np.exp(-x / .055) * 1.3 + np.sin(2 * np.pi * 185 * x + 2 * np.exp(-x / .01)) * np.exp(-x / .05) * .6) * loud
+    return out
+
+
+def boots(total, beat, rng, loud):
+    """Many men in step, never quite together."""
+    out = np.zeros((2, int(total * SR)))
+    for b in range(int(total / beat)):
+        for _ in range(7):
+            a = max(0, int((b * beat + rng.normal(0, .022)) * SR))
+            n = min(int(.16 * SR), out.shape[1] - a)
+            if n <= 0:
+                continue
+            x = np.arange(n) / SR
+            s = band(rng.normal(size=n), 160, rng.uniform(900, 2400)) * np.exp(-x / rng.uniform(.02, .05)) * np.clip(x / .004, 0, 1)
+            out[:, a:a + n] += pan(s * rng.uniform(.4, 1) * loud(b), rng.uniform(-.8, .8))
+    return out
+
+
+def even(x, rms=.215, level=.89):
+    """As loud to the ear as the first three pieces."""
+    x = x - x.mean(axis=1, keepdims=True)
+    for _ in range(4):
+        x = np.tanh(x * rms / np.sqrt((x ** 2).mean()) * 1.02)
+    return x * min(1.0, level / np.abs(x).max())
+
+
+HORN = [(330, 130, 1.2), (620, 200, .9), (1150, 380, .35), (2100, 600, .08)]
+REED = [(420, 240, .9), (950, 420, .8), (1900, 700, .45), (3100, 900, .18)]
+
+
+def road():
+    """A man whistling on the march, a guitar on somebody's back, the company humming, A minor."""
+    rng = np.random.default_rng(1944)
+    beat = 60 / 96
+    a = bars("""A4:1 C5:1 E5:1.5 D5:.5 | C5:1 B4:1 G4:2 | A4:1 C5:1 F5:1.5 E5:.5 | D5:3 -:1
+        | E5:1 E5:.5 F5:.5 G5:1 E5:1 | D5:1 C5:1 A4:2 | B4:1 C5:.5 D5:.5 B4:1 G#4:1 | A4:3 -:1""", 4)
+    b = bars("""A5:1.5 G5:.5 E5:2 | G5:1.5 F5:.5 D5:2 | F5:1 E5:1 D5:1 C5:1 | B4:3 -:1
+        | C5:1 D5:.5 E5:.5 F5:1 A5:1 | G5:1 E5:1 C5:2 | D5:1 F5:1 E5:1 G#4:1 | A4:3 -:1""", 4)
+    ca = ["A2 E3 A3 C4", "E2 B2 G3 B3", "F2 C3 A3 C4", "G2 D3 G3 B3", "C3 G3 C4 E4", "F2 C3 A3 C4", "E2 B2 G#3 D4", "A2 E3 A3 C4"]
+    cb = ["A2 E3 A3 C4", "G2 D3 G3 B3", "D3 A3 D4 F4", "E2 B2 G#3 E4", "F2 C3 A3 C4", "C3 G3 C4 E4", "E2 B2 G#3 D4", "A2 E3 A3 C4"]
+    all_ = [ca[0], ca[0], ca[2], ca[6]] + ca + cb + ca
+    total = len(all_) * 4 * beat
+    rest = "-:4 " * 4
+    whistle = tune(rest + "*.8 " + a + " *.55 " + b + " *.95 " + a)
+    whistle = [(n and n[:-1] + str(int(n[-1]) + 1), d, k) for n, d, k in whistle]
+    mix = pan(line(whistle, beat, total, [], rng, tilt=4.2, floor=1.0, vib=(5.2, .20), attack=.05, glide=.05, legato=.5, breath=.010), .10) * .30
+    g = []
+    for i, c in enumerate(all_):
+        n = [hz(x) for x in c.split()]
+        t = i * 4 * beat
+        k = .75 if i < 4 else 1.0
+        for q, m in [(0, [0]), (1, [2, 3]), (2, [1]), (3, [2, 3]), (3.5, [3])]:
+            for j, x in enumerate(m):
+                g.append((t + q * beat + j * .014 + rng.normal(0, .005), n[x], beat * 1.4, k * (.9 if len(m) == 1 else .6) * rng.uniform(.85, 1.1)))
+    mix += plucked(total, g, life=1.5, place=-.30) * .36
+    hum = ["- - -"] * 12 + [" ".join(c.split()[1:]) for c in cb] + [" ".join(c.split()[1:]) for c in ca]
+    mix += section(chords(hum, shape=[0] * 12 + [.8] * 8 + [.6] * 8), beat, total, BARITONE_OO, rng, players=4, spread=.8, tilt=1.0, floor=.02, attack=.25, glide=.10, legato=.7) * .30
+    second = tune("-:4 " * 20 + "*.6 " + bars("E4:4 | D4:4 | F4:4 | B3:4 | G4:4 | F4:4 | E4:2 D4:2 | C4:3 -:1", 4))
+    mix += pan(line(second, beat, total, VIOLIN, rng, tilt=1.05, floor=.08, vib=(5.6, .22)), .42) * .30
+    roll = []
+    for i in range(len(all_)):
+        k = [.25, .30, .35, .40][min(i, 3)] if i < 4 else (.30 if i < 12 else .42)
+        for q, l in [(0, 1), (1, .55), (1.5, .4), (2, .9), (3, .5), (3.25, .3), (3.5, .55), (3.75, .35)]:
+            roll.append(((i * 4 + q) * beat, l * k))
+    mix += pan(snare(total, roll, rng), .35) * .22
+    mix += pan(drum(total, [((i * 4 + q) * beat, .5) for i in range(len(all_)) for q in (0, 2)], 55, rng), -.1) * .22
+    mix += boots(total, beat, rng, lambda b: .9 if b < 16 else .55) * .35
+    return even(wrap(hall(mix, 1.9, .34, rng), mix.shape[1]))
+
+
+def lantern():
+    """A felted piano late at night, F major."""
+    rng = np.random.default_rng(1945)
+    beat = 60 / 66
+    m = bars("""*.62 C5:2 A4:1 C5:1 | G4:3 A4:.5 Bb4:.5 | A4:2 F4:1 A4:1 | *.72 D5:3 C5:1 | C5:1.5 D5:.5 F5:1 C5:1 | Bb4:2 A4:1 G4:1 | *.6 E4:1 G4:1 Bb4:1 D5:1 | C5:3 -:1
+        | *.8 F5:2 E5:1 D5:1 | E5:2 C5:2 | D5:1.5 C5:.5 Bb4:1 D5:1 | C5:3 A4:1 | *.95 Bb4:1 D5:1 G5:1.5 F5:.5 | F5:2 D5:1 A4:1 | *.75 Bb4:1 C5:1 D5:1 F5:1 | E5:2 G5:1 E5:1
+        | *.62 C5:2 A4:1 C5:1 | D5:2 Bb4:2 | *.5 G4:1 A4:.5 Bb4:.5 E4:2 | F4:3 -:1""", 4)
+    left = ["F2 C3 A3", "E2 C3 G3", "D2 A2 F3", "Bb1 F2 D3", "A2 F3 C4", "G2 D3 Bb3", "C2 G2 E3", "F2 C3 A3",
+            "D2 A2 F3", "A2 E3 C4", "Bb1 F2 D3", "F2 C3 A3", "G2 D3 Bb3", "D2 A2 F3", "Bb1 F2 D3", "C2 G2 E3", "F2 C3 A3", "Bb1 F2 D3", "C2 G2 E3", "F2 C3 A3"]
+    total = len(left) * 4 * beat
+    notes = [(t + rng.normal(0, .008) + .012, f, d * 1.05, k) for t, f, d, k in events(m, beat)]
+    shape = [.6] * 8 + [.8] * 8 + [.6, .6, .5, .42]
+    for i, c in enumerate(left):
+        n = [hz(x) for x in c.split()]
+        for q, x in enumerate([0, 1, 2, 1, 2, 1, 2, 1] if i < 19 else [0, 1, 2]):
+            notes.append(((i * 4 + q * .5) * beat + abs(rng.normal(0, .010)), n[x], beat * (2.6 if x == 0 else 1.2) if i < 19 else beat * 3.4, shape[i] * (.62 if x == 0 else .36) * rng.uniform(.85, 1.1)))
+    mix = struck(total, notes, rng) * .8
+    pad = ["- -"] * 8 + ["A3 D4", "A3 C4", "Bb3 D4", "A3 C4", "Bb3 D4", "A3 D4", "Bb3 D4", "G3 C4", "A3 C4", "Bb3 D4", "G3 C4", "A3 C4"]
+    mix += section(chords(pad, shape=[0] * 8 + [.45, .55, .7, .7, .9, .8, .7, .65, .5, .45, .4, .3]), beat, total, VIOLIN, rng, players=4, spread=.8, tilt=1.3, floor=.04, attack=.6, legato=.8) * .13
+    return even(wrap(hall(mix, 2.6, .36, rng, dark=2800), mix.shape[1]), .185)
+
+
+def letter():
+    """A garmon and a guitar playing a slow waltz in a billet, G minor."""
+    rng = np.random.default_rng(1946)
+    beat = 60 / 104
+    a1 = "D5:2 C5:.5 Bb4:.5 | A4:1 Bb4:1 G4:1 | Eb5:2 D5:.5 C5:.5 | G4:3 | F#4:1 A4:1 C5:1 | Eb5:1 D5:1 C5:1 | Bb4:2 G4:1 | A4:3"
+    a2 = "D5:2 C5:.5 Bb4:.5 | B4:1 D5:1 F5:1 | Eb5:1.5 D5:.5 C5:1 | G5:2 Eb5:1 | D5:1 Bb4:1 G4:1 | C5:1 A4:1 F#4:1 | G4:3 | G4:2 -:1"
+    b = """F5:2 D5:1 | C5:2 A4:1 | Bb4:1 D5:1 G5:1 | F5:3 | G5:1.5 F5:.5 Eb5:1 | D5:2 Bb4:1 | C5:1 Eb5:1 G5:1 | F#5:3
+        | F5:2 D5:1 | C5:1 F5:1 A5:1 | G5:2 Eb5:1 | F5:1 D5:1 Bb4:1 | Eb5:1 D5:1 C5:1 | D5:1 C5:1 A4:1 | G4:3 | G4:2 -:1"""
+    m = tune(bars("*.75 " + a1 + " | " + a2 + " | *.95 " + b + " | *.7 " + a2, 3))
+    G, C, D, B, F, E, d, S = "G2 D3 G3 Bb3", "C3 G3 C4 Eb4", "D3 A3 C4 F#4", "Bb2 F3 Bb3 D4", "F2 C3 A3 C4", "Eb3 Bb3 Eb4 G4", "D3 A3 D4 F4", "G2 D3 F3 B3"
+    row = [G, G, C, C, D, D, G, D] + [G, S, C, C, G, D, G, G] + [B, F, G, d, E, B, C, D] + [B, F, E, B, C, D, G, G] + [G, S, C, C, G, D, G, G]
+    total = len(row) * 3 * beat
+    mix = np.zeros((2, int(total * SR)))
+    for det, p, k in [(1.0, -.12, 1.0), (1.0035, .12, .75), (.5, 0, .28)]:  # three reeds to a key, one of them a little sharp
+        r = np.random.default_rng(7)
+        s = line(m, beat, total, REED, r, tilt=.75, floor=.12, vib=(5.0, .03), attack=.045, glide=.012, legato=.35, breath=.004)
+        x = np.arange(len(s))
+        if det == .5:
+            s = line([(n and n[:-1] + str(int(n[-1]) - 1), q, l) for n, q, l in m], beat, total, REED, r, tilt=.8, floor=.1, vib=(5, .02), attack=.05, glide=.012, legato=.35, breath=0)
+        elif det != 1.0:  # the slow beating between the two reeds, without drifting off the time
+            s = np.interp(x + 60 * np.sin(2 * np.pi * 3.1 * x / SR) / np.pi, x, s)
+        mix += pan(s, p) * k * .26
+    g = []
+    for i, c in enumerate(row):
+        n = [hz(x) for x in c.split()]
+        t = i * 3 * beat
+        low = n[0] if i % 2 == 0 else n[1]
+        g.append((t + rng.normal(0, .005), low, beat * 2.5, 1.0))
+        for q in (1, 2):
+            for j, x in enumerate(n[1:]):
+                g.append((t + q * beat + j * .011 + rng.normal(0, .004), x, beat * .55, .46 * rng.uniform(.85, 1.1)))
+    mix += plucked(total, g, life=1.4, place=.35) * .40
+    pad = [" ".join(c.split()[1:3]) for c in row]
+    mix += section(chords(pad, beats=3, shape=[0] * 16 + [.6] * 16 + [.4] * 8), beat, total, CELLO, rng, players=3, spread=.7, tilt=1.15, floor=.05, attack=.35, legato=.75) * .16
+    vio = tune("-:3 " * 16 + bars("*.55 D5:3 | A4:3 | D5:3 | A4:3 | Bb4:3 | F4:3 | G4:3 | A4:3 | D5:3 | A4:3 | Bb4:3 | F4:3 | G4:3 | F#4:3 | Bb4:3 | Bb4:2 -:1", 3) + " " + "-:3 " * 8)
+    mix += pan(line(vio, beat, total, VIOLIN, rng, tilt=1.05, floor=.07, vib=(5.7, .24)), -.45) * .24
+    return even(wrap(hall(mix, 1.5, .28, rng), mix.shape[1]))
+
+
+def first_light():
+    """A horn over a harp and strings, D major: the one that hopes."""
+    rng = np.random.default_rng(1947)
+    beat = 60 / 62
+    m = bars("""-:4 | -:4 | -:4 | -:2 *.6 A3:1 D4:1 | *.75 F#4:2.5 E4:.5 D4:1 | G4:2 F#4:1 E4:1 | D4:1 G4:1 B4:2 | A4:3 F#4:1
+        | *.95 B4:2 A4:1 F#4:1 | G4:1.5 A4:.5 B4:1 D5:1 | D5:2 A4:2 | C#5:2 B4:1 A4:1 | *1.0 B4:1.5 C#5:.5 D5:2 | E5:1.5 D5:.5 B4:2 | D5:1 C#5:1 B4:1 F#4:1 | A4:3 -:1
+        | *.65 G4:1 B4:1 A4:1 G4:1 | F#4:3.5 -:.5""", 4)
+    row = ["D2 A2 D3 F#3 A3", "G2 D3 G3 B3 D4", "B1 F#2 B2 D3 F#3", "A1 E2 A2 C#3 E3", "D2 A2 D3 F#3 A3", "E2 B2 E3 G3 B3", "G2 D3 G3 B3 D4", "A2 E3 A3 C#4 E4",
+           "B1 F#2 B2 D3 F#3", "G2 D3 G3 B3 D4", "D2 A2 D3 F#3 A3", "A1 E2 A2 C#3 E3", "G2 D3 G3 B3 D4", "E2 B2 E3 G3 B3", "B1 F#2 B2 D3 F#3", "A1 E2 A2 C#3 E3", "G2 D3 G3 B3 D4", "D2 A2 D3 F#3 A3"]
+    shape = [.4, .45, .5, .5, .6, .65, .7, .7, .85, .9, .9, .85, 1, 1, .9, .75, .55, .42]
+    total = len(row) * 4 * beat
+    mix = section([tune(m)], beat, total, HORN, rng, players=3, spread=.15, centre=-.25, tilt=1.15, floor=.02, attack=.09, glide=.05, legato=.6, breath=.004) * .42
+    h = []
+    for i, c in enumerate(row):
+        n = [hz(x) * 2 for x in c.split()]
+        for q, x in enumerate([0, 1, 2, 3, 4, 3, 2, 3]):
+            h.append(((i * 4 + q * .5) * beat + rng.normal(0, .006), n[x], beat * 2, shape[i] ** .5 * (.8 if q == 0 else .5)))
+    mix += plucked(total, h, at=.42, life=2.2, bright=.85, place=.40) * .30
+    mix += section(chords([" ".join(c.split()[:3]) for c in row], shape=shape), beat, total, CELLO, rng, players=4, tilt=1.05, floor=.06, attack=.45, legato=.75) * .27
+    mix += section(chords([" ".join(x[:-1] + str(int(x[-1]) + 1) for x in c.split()[3:]) for c in row], shape=[s * .9 for s in shape]), beat, total, VIOLIN, rng, players=4, spread=.8, tilt=1.25, floor=.05, attack=.6, legato=.8) * .14
+    top = tune("-:4 " * 8 + "*.7 " + bars("""F#5:2 E5:1 D5:1 | D5:1.5 E5:.5 G5:2 | F#5:4 | E5:2 D5:1 C#5:1 | *.9 D5:1.5 E5:.5 G5:2 | G5:1.5 F#5:.5 E5:2 | F#5:2 D5:2 | C#5:3 -:1 | *.45 D5:4 | A4:3 -:1""", 4))
+    mix += section([top], beat, total, VIOLIN, rng, players=4, spread=.6, centre=.1, tilt=1.05, floor=.07, attack=.18) * .26
+    mix += pan(drum(total, [(i * 4 * beat, l) for i, l in [(8, .5), (12, .8), (13, .4)]], 73.4, rng), -.1) * .35
+    return even(wrap(hall(mix, 3.6, .52, rng), mix.shape[1]), .200)
+
+
+def zero_hour():
+    """Short low strokes that will not stop, a horn, drums: the minutes before the attack, F minor."""
+    rng = np.random.default_rng(1948)
+    beat = 60 / 112
+    four = [("F2", "Ab2", "C3"), ("Db2", "F2", "Ab2"), ("Bb1", "Db2", "F2"), ("C2", "E2", "G2")]
+    row = [c for c in four for _ in range(2)] * 4
+    total = len(row) * 4 * beat
+    grow = [.45 + .05 * i for i in range(8)] + [.8] * 8 + [.95] * 7 + [.85] + [.7 - .03 * i for i in range(8)]
+    ost = []
+    for i, (r, t, f) in enumerate(row):
+        for q, x in enumerate([r, r, f, r, t, r, f, t]):
+            ost.append((x, .5, grow[i] * (1.0 if q in (0, 3, 6) else .62)))
+    kw = dict(attack=.014, glide=.004, legato=.08, breath=.02)
+    mix = section([ost], beat, total, CELLO, rng, players=5, spread=.45, centre=-.2, tilt=.9, floor=.09, **kw) * .50
+    up = [(n and n[:-1] + str(int(n[-1]) + 1), d, k * (0 if i < 128 or i >= 192 else .8)) for i, (n, d, k) in enumerate(ost)]
+    mix += section([up], beat, total, VIOLIN, rng, players=4, spread=.5, centre=.35, tilt=1.0, floor=.08, **kw) * .26
+    theme = bars("F4:3 G4:1 | Ab4:2 C5:2 | Db5:3 C5:1 | Ab4:4 | Bb4:2 Db5:1 F5:1 | Eb5:2 Db5:2 | C5:2 Bb4:1 G4:1 | E4:3 -:1", 4)
+    horn = tune("-:4 " * 8 + "*.7 " + theme + " | *1.0 " + theme + " " + "-:4 " * 8)
+    mix += section([horn], beat, total, HORN, rng, players=4, spread=.25, centre=-.1, tilt=1.0, floor=.03, attack=.06, glide=.04, legato=.55, breath=.004) * .44
+    high = tune("-:4 " * 16 + bars("*.7 C5:4 | F5:4 | Ab5:4 | F5:4 | F5:4 | Bb5:4 | G5:4 | E5:3 -:1 | *.42 Ab4:4 | F4:4 | F4:4 | Ab4:4 | Bb4:4 | F4:4 | G4:4 | E4:3 -:1", 4))
+    mix += section([high], beat, total, VIOLIN, rng, players=4, spread=.7, tilt=1.1, floor=.06, attack=.25, legato=.7) * .28
+    beats = []
+    for i in range(len(row)):
+        k = 0 if i < 4 else (.35 if i < 8 else .7 if i < 16 else .95 if i < 24 else .4)
+        beats += [((i * 4 + q) * beat, l * k) for q, l in ([(0, 1), (1.5, .5), (2.5, .6)] if i % 2 == 0 else [(0, .8), (1.5, .45), (3, .5), (3.5, .7)])]
+    mix += pan(drum(total, beats, 58.3, rng), .05) * .42
+    tick = np.zeros(int(total * SR))
+    for i in range(len(row) * 4):  # somebody's watch
+        a = int(i * beat * SR)
+        n = min(int(.03 * SR), len(tick) - a)
+        x = np.arange(n) / SR
+        tick[a:a + n] += (np.sin(2 * np.pi * (2900 if i % 2 else 2500) * x) * .5 + rng.normal(size=n) * .4) * np.exp(-x / .004) * (1 if i < 48 or i >= 96 else .4)
+    mix += pan(tick, .5) * .16
+    return even(wrap(hall(mix, 2.4, .40, rng), mix.shape[1]))
+
+
 # ---------------------------------------------------------------- the front at night
 
 def loop_noise(n, rng):
@@ -397,7 +659,34 @@ def stamp():
     return np.stack([x, x]) / np.abs(x).max() * .8
 
 
+def touch(f):
+    """The hand passes over a paper: a wooden tongue under felt, tuned, so that a run over the table is
+    a little melody. The menu picks the notes from the key of the music playing."""
+    rng = np.random.default_rng(int(f))
+    n = int(1.1 * SR)
+    t = np.arange(n) / SR
+    x = sum(np.sin(2 * np.pi * f * r * t) * np.exp(-t / d) * g for r, d, g in [(1, .26, 1), (1.003, .34, .35), (2, .10, .16), (3.98, .035, .10), (.5, .16, .22)])
+    x *= np.clip(t / .005, 0, 1) ** .7
+    x += band(rng.normal(size=n), 500, 2600) * np.exp(-t / .006) * .16
+    y = hall(np.stack([x, x]), .9, .20, rng, dark=2400, pre=.012)[:, :n]
+    y *= np.clip((n - np.arange(n)) / (.3 * SR), 0, 1)
+    return y / np.abs(y).max() * .6
+
+
+def tap():
+    """A finger put down on a thick pile of paper."""
+    rng = np.random.default_rng(9)
+    n = int(.22 * SR)
+    t = np.arange(n) / SR
+    x = np.sin(2 * np.pi * (92 + 50 * np.exp(-t / .01)) * t) * np.exp(-t / .035) + band(rng.normal(size=n), 250, 1500) * np.exp(-t / .010) * .9
+    x *= np.clip(t / .002, 0, 1) * np.clip((n - np.arange(n)) / (.03 * SR), 0, 1)
+    return np.stack([x, x]) / np.abs(x).max() * .6
+
+
 JOBS = {
+    "road": ("music/menu_road", road, []), "lantern": ("music/menu_lantern", lantern, []), "letter": ("music/menu_letter", letter, []),
+    "first_light": ("music/menu_first_light", first_light, []), "zero_hour": ("music/menu_zero_hour", zero_hour, []),
+    **{f"touch{m}": (f"ui/touch_{m}", touch, [440.0 * 2 ** ((m - 69) / 12)]) for m in (60, 65, 70, 75, 80)}, "tap": ("ui/tap_01", tap, []),
     "elegy": ("music/menu_elegy", elegy, []), "lacrimosa": ("music/menu_lacrimosa", lacrimosa, []), "chorus": ("music/menu_chorus", chorus, []),
     "wind": ("ambience/menu_wind", wind, []), "radio": ("ambience/menu_radio", radio, []),
     **{f"gun{i}": (f"ambience/far_gun_0{i}", far, ["gun", 20 + i]) for i in (1, 2, 3)},

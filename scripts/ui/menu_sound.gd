@@ -1,18 +1,23 @@
 class_name MenuSound
 extends Node
 ## What the command post hears: wind, a field set between stations, the front kilometres away, paper
-## under the hand, and three pieces of music that take turns. All of it is synthesised by our own
+## under the hand, and eight pieces of music that take turns. All of it is synthesised by our own
 ## tools/compose_menu_audio.py; nothing is a recording.
 
-const MUSIC := ["", "menu_elegy", "menu_lacrimosa", "menu_chorus"]
-const MUSIC_NAMES := ["Off", "Elegy", "Lacrimosa", "Chorus", "All three"]
-const ALL := 4  # begins with any of them, then always a different one
+## By the number kept in the settings. 4 has always meant all of them, so the later pieces come after it.
+const MUSIC := ["", "menu_elegy", "menu_lacrimosa", "menu_chorus", "", "menu_road", "menu_lantern", "menu_letter", "menu_first_light", "menu_zero_hour"]
+const MUSIC_NAMES := ["Off", "Elegy", "Lacrimosa", "Chorus", "All in turn", "The Long Road", "Lantern", "Letter Home", "First Light", "Zero Hour"]
+const KEYS := [2, 2, 0, 4, 2, 9, 2, 7, 11, 5]  # each piece's minor key, semitones above C: for MenuTouch
+const LISTED := [0, 4, 1, 2, 3, 5, 6, 7, 8, 9]  # the order shown in the options
+const ALL := 4  # every piece once, shuffled, before any comes back
 
+signal piece(key: int)  # the music changed to this key
 signal gun  # a big one: the horizon flashes now, the thunder comes later
 
 var _music: AudioStreamPlayer
 var _choice := -1
 var _piece := 0  # the one playing
+var _bag: Array = []  # those still to come in this round
 var _paper: AudioStreamPlayer
 var _far: Array = []
 var _next := 1.5
@@ -62,7 +67,8 @@ func _fade(p: AudioStreamPlayer, db: float, secs: float) -> void:
 
 
 func set_piece(i: int) -> void:
-	i = clampi(i, 0, ALL)
+	if i < 0 or i >= MUSIC.size():
+		i = ALL
 	if i == _choice:
 		return
 	_choice = i
@@ -73,13 +79,17 @@ func set_piece(i: int) -> void:
 
 
 func _another() -> int:
-	var left := [1, 2, 3]
-	left.erase(_piece)
-	return left.pick_random()
+	if _bag.is_empty():
+		_bag = range(1, MUSIC.size()).filter(func(i): return i != ALL)
+		_bag.shuffle()
+		if _bag[-1] == _piece:
+			_bag.push_front(_bag.pop_back())
+	return _bag.pop_back()
 
 
 func _start(i: int, fade: float) -> void:
 	_piece = i
+	piece.emit(KEYS[i])
 	var st: AudioStreamOggVorbis = _stream("music/" + MUSIC[i])
 	st.loop = _choice != ALL
 	_music.stream = st
@@ -88,10 +98,10 @@ func _start(i: int, fade: float) -> void:
 	_fade(_music, -8.0, fade)
 
 
-func paper() -> void:
+func paper(softly := false) -> void:
 	_paper.stream = _stream("ui/paper_0%d" % randi_range(1, 4))
 	_paper.pitch_scale = randf_range(0.9, 1.12)
-	_paper.volume_db = -11.0
+	_paper.volume_db = -11.0 if not softly else -19.0
 	_paper.play()
 
 

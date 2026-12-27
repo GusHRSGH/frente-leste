@@ -119,8 +119,8 @@ func _audio() -> void:
 			Settings.set_value("audio", key, x)))
 		row.add_child(val)
 		_body.add_child(UiKit.field(L.t(pair[1]), row))
-	_body.add_child(UiKit.field(L.t("Menu music"), UiKit.choice_row(MenuSound.MUSIC_NAMES.map(func(n): return L.t(n)), int(a["menu_tune"]),
-		func(i): Settings.set_value("audio", "menu_tune", i))))
+	_body.add_child(UiKit.field(L.t("Menu music"), UiKit.choice_row(MenuSound.LISTED.map(func(n): return L.t(MenuSound.MUSIC_NAMES[n])), MenuSound.LISTED.find(int(a["menu_tune"])),
+		func(i): Settings.set_value("audio", "menu_tune", MenuSound.LISTED[i]))))
 
 
 func _game() -> void:
