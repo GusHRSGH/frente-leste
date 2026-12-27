@@ -185,8 +185,8 @@ func _answer(pos: Vector3, d: float, db: float, where := "") -> void:
 	var st := bank.pick_stream("guns/echo_" + where)
 	if st != null:
 		heard["echo_" + where] = int(heard.get("echo_" + where, 0)) + 1
-		var delay := _rng.randf_range(0.17, 0.26) if where == "open" else 0.065
-		_propagate(_echo, st, pos, db - 3.0, _rng.randf_range(0.94, 1.06), d, delay)
+		var delay := _rng.randf_range(0.16, 0.24) if where == "open" else 0.065
+		_propagate(_echo, st, pos, db - 3.5, _rng.randf_range(0.97, 1.03), d, delay)
 
 
 func _room_at(pos: Vector3) -> Building:
@@ -225,7 +225,7 @@ func shot(w: Dictionary, pos: Vector3, db := 0.0, shooter_at := Vector3.INF) -> 
 			if where == "open":
 				bus = "OpenField"
 			_answer(pos, d, loud - 12.0, where)
-	_bang("%s_%s" % [g, "near" if d < NEAR else ("mid" if d < MID else "far")], pos, loud - (0.0 if d < NEAR else 1.8), d, 0.028, bus)
+	_bang("%s_%s" % [g, "near" if d < NEAR else ("mid" if d < MID else "far")], pos, loud - (0.0 if d < NEAR else 1.8), d, 0.020, bus)
 	_stir(d, 0.12)
 
 
@@ -233,31 +233,31 @@ func shot(w: Dictionary, pos: Vector3, db := 0.0, shooter_at := Vector3.INF) -> 
 func cannon(caliber: float, pos: Vector3) -> void:
 	var d := _dist(pos)
 	var g := "auto" if caliber <= 20.0 else ("mid" if caliber < 60.0 else "big")
-	_bang("tank_%s_%s" % [g, "near" if d < MID else "far"], pos, -2.0 if g == "auto" else 2.0, d, 0.035)
+	_bang("tank_%s_%s" % [g, "near" if d < MID else "far"], pos, -1.5 if g == "auto" else 2.5, d, 0.022)
 	if g == "big":
 		_tail("tank_far", pos, d)
-	_answer(pos, d, -6.0)
+	_answer(pos, d, -5.5)
 	_stir(d, 1.2)
 
 
 func explosion(pos: Vector3, big: bool, db := 6.0) -> void:
 	var d := _dist(pos)
-	_bang("burst_%s_%s" % ["big" if big else "small", "near" if d < MID else "far"], pos, db - (5.0 if big else 8.0), d, 0.045)
+	_bang("burst_%s_%s" % ["big" if big else "small", "near" if d < MID else "far"], pos, db - (4.5 if big else 7.5), d, 0.024)
 	if big:
 		_tail("burst_far", pos, d)
-	_answer(pos, d, -7.0)
+	_answer(pos, d, -6.5)
 	_stir(d, 1.2)
 
 
 func armor_hit(pos: Vector3, result: String, caliber: float) -> void:
 	var key: String = {"pen": "armor_pierce", "ricochet": "armor_skip"}.get(result, "armor_stop")
 	var d := _dist(pos)
-	_bang(key, pos, clampf((caliber - 60.0) / 15.0, -3.0, 2.0), d, 0.04)
+	_bang(key, pos, clampf((caliber - 60.0) / 15.0, -2.5, 2.5), d, 0.025)
 	# Layered acoustic signature: high-velocity whine on ricochet vs heavy metallic thud on penetration
 	if result == "ricochet":
-		_bang("ricochet", pos, -2.5, d * 0.5, 0.14)
+		_bang("ricochet", pos, -2.5, d * 0.5, 0.045)
 	elif result == "pen":
-		_bang("impact_hard", pos, clampf((caliber - 50.0) / 18.0, -3.5, 1.5), d * 0.5, 0.05)
+		_bang("impact_hard", pos, clampf((caliber - 50.0) / 18.0, -3.0, 1.5), d * 0.5, 0.03)
 	_stir(d, 0.45 if result == "pen" else 0.30)
 
 
@@ -279,13 +279,21 @@ func impact(on: String, pos: Vector3, db := -8.0) -> void:
 		_bang("ricochet", pos, db - 3.0, 0.0, 0.15)
 
 
-## Single sounds with no far voice: "whistle", "ricochet", or a door kicked in.
+## Single sounds with no far voice: "whistle", "ricochet", "clang" (heavy turret crash), or a door kicked in.
 func play(kind: String, pos: Vector3, volume_db := 0.0) -> void:
 	if kind == "door":
 		foley("bodyfall", pos, volume_db)
-		_bang("impact_wood", pos, volume_db, 0.0)
+		_bang("impact_wood", pos, volume_db, 0.0, 0.03)
+	elif kind == "clang":
+		# Heavy multi-ton steel turret hitting earth: layered real steel crash + muffled ground thud.
+		var d := _dist(pos)
+		if d < MID * 1.5:
+			_bang("clang", pos, volume_db + 1.0, d, 0.03)
+			var thud := bank.pick_stream("field/burst_small")
+			if thud != null:
+				_propagate(_heavy, thud, pos, volume_db - 10.5, _rng.randf_range(0.74, 0.84), d, 0.025)
 	elif _dist(pos) < MID * 1.5:
-		_bang(kind, pos, volume_db, 0.0, 0.08)
+		_bang(kind, pos, volume_db, 0.0, 0.035)
 
 
 ## A man on the field shouts, if he can get a word in (VoiceCalloutSystem).
@@ -309,8 +317,8 @@ func play_ui(event_name: String, db := -6.0) -> void:
 func near_miss(pos: Vector3) -> void:
 	if _crack_cooldown > 0.0:
 		return
-	_crack_cooldown = 0.05
-	_bang("crack", pos, -7.0, 0.0, 0.12)
+	_crack_cooldown = 0.055
+	_bang("crack", pos, -4.5, 0.0, 0.04)
 
 
 # ---------------------------------------------------------------- the soldier

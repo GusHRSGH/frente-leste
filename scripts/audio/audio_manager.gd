@@ -35,17 +35,38 @@ static func _ensure_audio_buses() -> void:
 			AudioServer.set_bus_name(idx, bus_name)
 			AudioServer.set_bus_send(idx, "Master")
 	# Keep headroom for other buses during concentrated volleys.
-	# Route the report itself through the room, including each round in a burst.
-	# Returning both buses to SFX keeps the volume, limiter and voice ducking intact.
-	_report_bus("Interior", 13.0, 0.28, 0.38, 0.63)
-	_report_bus("OpenField", 156.0, 0.73, 0.64, 0.28)
+	# Interior uses a tight, dry room reflection; OpenField stays 100% dry (no synthetic digital
+	# metallic reverb — natural field tails + real recorded echo_open/echo_wood + d/343m/s delay handle outdoors).
+	_report_bus("Interior", 11.0, 0.22, 0.55, 0.28)
+	if AudioServer.get_bus_index("OpenField") < 0:
+		var of_idx := AudioServer.bus_count
+		AudioServer.add_bus(of_idx)
+		AudioServer.set_bus_name(of_idx, "OpenField")
+		AudioServer.set_bus_send(of_idx, "SFX")
 	var sfx := AudioServer.get_bus_index("SFX")
 	for i in AudioServer.get_bus_effect_count(sfx):
 		if AudioServer.get_bus_effect(sfx, i) is AudioEffectLimiter:
 			return
+	# Balanced RTS / Hell Let Loose tonal shaping: tight controlled sub-bass, reduced 250Hz mud during volleys.
+	var eq := AudioEffectEQ6.new()
+	eq.set_band_gain_db(0, 1.8)   # 32 Hz sub weight (tanks & artillery)
+	eq.set_band_gain_db(1, 1.2)   # 100 Hz punch
+	eq.set_band_gain_db(2, -1.4)  # 320 Hz clean out boxy mud when 30 men fire together
+	eq.set_band_gain_db(3, 0.4)   # 1 kHz body
+	eq.set_band_gain_db(4, 1.0)   # 3.2 kHz crisp rifle crack / metal bite
+	eq.set_band_gain_db(5, -0.5)  # 10 kHz smooth air
+	AudioServer.add_bus_effect(sfx, eq)
+	# Gentle bus glue compressor so heavy multi-squad + tank battles stay punchy without clipping or mud.
+	var glue := AudioEffectCompressor.new()
+	glue.threshold = -14.0
+	glue.ratio = 2.6
+	glue.attack_us = 12000.0
+	glue.release_ms = 160.0
+	glue.gain = 1.4
+	AudioServer.add_bus_effect(sfx, glue)
 	var limiter := AudioEffectLimiter.new()
-	limiter.ceiling_db = -2.0
-	limiter.threshold_db = 0.0
+	limiter.ceiling_db = -1.5
+	limiter.threshold_db = -0.5
 	AudioServer.add_bus_effect(sfx, limiter)
 	# While somebody speaks, guns and wind step back so the words get through.
 	for pair in [["SFX", 2.4], ["Ambient", 2.0]]:
