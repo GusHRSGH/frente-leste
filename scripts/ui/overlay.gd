@@ -194,7 +194,8 @@ func _mouse_ground():
 
 func _update_cover_preview() -> void:
 	var used := 0
-	var center = _mouse_ground() if not battle.selected.is_empty() and not battle.autobattle else null
+	var direct: bool = (battle.driver != null and battle.driver.active()) or (battle.soldier_driver != null and battle.soldier_driver.active())
+	var center = _mouse_ground() if not direct and not battle.selected.is_empty() and not battle.autobattle else null
 	if center != null:
 		var team: int = battle.player_team
 		var threats: Array = battle.threat_positions(team)

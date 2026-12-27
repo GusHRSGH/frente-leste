@@ -1550,8 +1550,26 @@ func _fire_mg_point(w: Dictionary, origin: Vector3, aim_pt: Vector3) -> void:
 	last_fired_time = battle.sim_time
 
 
+func vet_level() -> int:
+	if kills >= 7:
+		return 3
+	if kills >= 4:
+		return 2
+	if kills >= 2:
+		return 1
+	return 0
+
+
 func on_kill() -> void:
+	var prev_v := vet_level()
 	kills += 1
+	var new_v := vet_level()
+	if new_v > prev_v:
+		experience = minf(1.0, experience + 0.14)
+		nerve = minf(100.0, nerve + 15.0)
+		var titles := ["", "★ VETERAN CREW", "★★ TANK ACE", "★★★ PANZER ACE" if team == 0 else "★★★ GUARD ACE"]
+		battle.log_event("%s promoted to %s (%d kills)" % [display_name, titles[new_v], kills])
+		_callout(global_position + Vector3(0, 1.5, 0), titles[new_v], Color(0.96, 0.80, 0.30), 1.15)
 
 
 # ---------------------------------------------------------------- damage

@@ -34,6 +34,7 @@ var _sparks: Array = []
 var _spark_cursor := 0
 var _lights: Array = []
 var _light_cursor := 0
+var _flares: Array = []  # active parachute illumination flares descending across the battlefield
 var _decals: Array = []
 var _spots: Array = []
 var _carried: Array = []  # [{holder, mi, light, size, fire, seed}]
@@ -328,6 +329,153 @@ func _drop(e: Dictionary) -> void:
 	e["mi"].queue_free()
 	if e["light"] != null:
 		e["light"].queue_free()
+
+
+func _update_flares(dt: float, wind: Vector3) -> void:
+	if _flares.is_empty():
+		return
+	var kept: Array = []
+	for fl in _flares:
+		var root: Node3D = fl["root"]
+		if not is_instance_valid(root):
+			continue
+		fl["age"] = float(fl["age"]) + dt
+		var age: float = float(fl["age"])
+		var life: float = float(fl["life"])
+		if age >= life:
+			root.queue_free()
+			continue
+		var p: Vector3 = root.global_position
+		var g_y := _ground(p) + 1.2
+		if p.y > g_y:
+			p.y = maxf(g_y, p.y - 0.78 * dt)
+			p.x += wind.x * 0.25 * dt
+			p.z += wind.z * 0.25 * dt
+			root.global_position = p
+		root.rotation.z = sin(age * 1.9 + float(fl["seed"])) * 0.12
+		root.rotation.x = cos(age * 1.5 + float(fl["seed"])) * 0.09
+		var fade := clampf(age / 0.5, 0.0, 1.0) * clampf((life - age) / 3.5, 0.0, 1.0)
+		var sputter := 0.90 + 0.10 * sin(age * 21.0) + 0.06 * sin(age * 37.0 + 1.4)
+		var lgt: OmniLight3D = fl["light"]
+		lgt.light_energy = float(fl["energy"]) * fade * sputter
+		var halo: MeshInstance3D = fl.get("halo")
+		if halo != null and is_instance_valid(halo):
+			var hs := (1.7 + 0.35 * sputter) * maxf(0.1, fade)
+			halo.scale = Vector3.ONE * hs
+		fl["smoke_t"] = float(fl["smoke_t"]) - dt
+		if float(fl["smoke_t"]) <= 0.0 and p.y > g_y + 2.0:
+			fl["smoke_t"] = 0.24
+			cloud(PUFF, p + Vector3(0, 0.35, 0), Vector3(0.85, 0.85, 0.85), {
+				"life": 4.2, "col": Color(0.88, 0.85, 0.78), "dense": 1.1, "grow": 2.4,
+				"vel": Vector3(0.0, 0.55, 0.0), "wind": 0.45, "boil": 0.4, "grain": 0.5,
+			})
+			spark(p, randf_range(0.04, 0.075), randf_range(0.45, 0.9),
+				Vector3(randf_range(-0.8, 0.8), randf_range(-1.6, -0.3), randf_range(-0.8, 0.8)),
+				Color(1.0, 0.94, 0.72), 2.5)
+		kept.append(fl)
+	_flares = kept
+
+
+## Spawns a physical WWII parachute magnesium illumination flare ~26m above target pos.
+func spawn_flare(pos: Vector3, life := 36.0, radius := 75.0) -> void:
+	var root := Node3D.new()
+	var gy := _ground(pos)
+	root.position = Vector3(pos.x, gy + 26.0, pos.z)
+	add_child(root)
+
+	# White-hot burning magnesium core
+	var core := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.19
+	sm.height = 0.38
+	core.mesh = sm
+	var cmat := StandardMaterial3D.new()
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cmat.albedo_color = Color(6.5, 5.8, 4.0, 1.0)
+	core.material_override = cmat
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(core)
+
+	# Soft radial additive magnesium glow halo
+	var halo := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1.0, 1.0)
+	halo.mesh = qm
+	var hmat := StandardMaterial3D.new()
+	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	hmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	hmat.billboard_keep_scale = true
+	hmat.no_depth_test = false
+	hmat.albedo_color = Color(1.0, 0.93, 0.72, 0.72)
+	var grad := GradientTexture2D.new()
+	grad.fill = GradientTexture2D.FILL_RADIAL
+	grad.fill_from = Vector2(0.5, 0.5)
+	grad.fill_to = Vector2(0.5, 0.0)
+	grad.width = 64
+	grad.height = 64
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.25, 0.65, 1.0])
+	g.colors = PackedColorArray([
+		Color(1.0, 0.98, 0.88, 1.0),
+		Color(1.0, 0.90, 0.62, 0.55),
+		Color(0.95, 0.72, 0.38, 0.14),
+		Color(0.0, 0.0, 0.0, 0.0),
+	])
+	grad.gradient = g
+	hmat.albedo_texture = grad
+	halo.material_override = hmat
+	halo.scale = Vector3.ONE * 2.0
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(halo)
+
+	# Historically proportioned white silk parachute canopy (~1.1m diameter) warmly underlit
+	var chute := MeshInstance3D.new()
+	var cm := SphereMesh.new()
+	cm.radius = 0.56
+	cm.height = 0.42
+	cm.is_hemisphere = true
+	chute.mesh = cm
+	chute.position = Vector3(0.0, 1.55, 0.0)
+	var chmat := StandardMaterial3D.new()
+	chmat.albedo_color = Color(0.96, 0.94, 0.86)
+	chmat.emission_enabled = true
+	chmat.emission = Color(1.0, 0.88, 0.62)
+	chmat.emission_energy_multiplier = 0.45
+	chmat.roughness = 0.9
+	chmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	chute.material_override = chmat
+	chute.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(chute)
+
+	# Thin suspension shroud connecting canister to canopy
+	var cord := MeshInstance3D.new()
+	var cord_m := CylinderMesh.new()
+	cord_m.top_radius = 0.015
+	cord_m.bottom_radius = 0.010
+	cord_m.height = 1.55
+	cord.mesh = cord_m
+	cord.position = Vector3(0.0, 0.78, 0.0)
+	var cord_mat := StandardMaterial3D.new()
+	cord_mat.albedo_color = Color(0.75, 0.72, 0.65)
+	cord.material_override = cord_mat
+	cord.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(cord)
+
+	# Warm magnesium OmniLight3D with focused contrast pool against dark moonlit night
+	var lgt := OmniLight3D.new()
+	lgt.light_color = Color(1.0, 0.90, 0.68)
+	lgt.light_energy = 24.0
+	lgt.omni_range = radius * 0.88
+	lgt.omni_attenuation = 1.55
+	lgt.shadow_enabled = false
+	root.add_child(lgt)
+
+	_flares.append({
+		"root": root, "light": lgt, "halo": halo, "age": 0.0, "life": life,
+		"energy": 24.0, "smoke_t": 0.05, "seed": randf() * TAU,
+	})
 
 
 func _burn(dt: float) -> void:
@@ -880,3 +1028,4 @@ func _process(delta: float) -> void:
 		mi.global_position = p
 	_burn(dt)
 	_fly(dt)
+	_update_flares(dt, wind)

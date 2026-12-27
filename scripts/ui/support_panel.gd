@@ -110,6 +110,8 @@ func _portrait_for(item: Dictionary) -> Texture2D:
 	var path := "res://assets/ui/unit_portraits/support_barrage.png"
 	if item.has("smoke") or nm.contains("smoke"):
 		path = "res://assets/ui/unit_portraits/support_smoke.png"
+	elif item.has("flare") or nm.contains("flare"):
+		path = "res://assets/ui/unit_portraits/support_mortar.png"
 	elif nm.contains("howitzer") or nm.contains("105") or nm.contains("122") or float(item.get("caliber", 80.0)) >= 100.0:
 		path = "res://assets/ui/unit_portraits/support_howitzer.png"
 	elif nm.contains("mortar") or nm.contains("81") or nm.contains("82"):
@@ -167,6 +169,8 @@ func _make_support_card(item: Dictionary) -> Dictionary:
 	]
 	if item.has("smoke"):
 		sub_txt = "SMOKE SCREEN · %dS COVER · %dS DELAY" % [int(item["smoke"].get("life", 60)), int(item.get("delay", 20))]
+	elif item.has("flare"):
+		sub_txt = "PARACHUTE FLARE · %dS LIGHT · %dS DELAY" % [int(item["flare"].get("life", 36)), int(item.get("delay", 6))]
 	var sub_lbl := UiKit.label(sub_txt, 10, C_DIM, true)
 	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mid.add_child(sub_lbl)

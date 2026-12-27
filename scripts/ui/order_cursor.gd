@@ -103,7 +103,7 @@ func _process(delta: float) -> void:
 
 func _busy() -> bool:
 	return battle.autobattle or battle.spectator or battle.hud.menu_open() or battle.game_over \
-		or (battle.driver != null and battle.driver.active()) or (battle.radial_menu != null and battle.radial_menu.is_open) \
+		or (battle.driver != null and battle.driver.active()) or (battle.soldier_driver != null and battle.soldier_driver.active()) or (battle.radial_menu != null and battle.radial_menu.is_open) \
 		or (battle.support != null and battle.support.pending != null) or (battle.platoon != null and battle.platoon.placing != null) \
 		or get_viewport().gui_get_hovered_control() != null
 
@@ -167,7 +167,7 @@ func _ring(at: Vector3, radius: float, col: Color, w := 1.6) -> void:
 
 
 func _draw() -> void:
-	if battle == null or not battle.ready_done or battle.camera_rig.cam == null or (battle.driver != null and battle.driver.active()):
+	if battle == null or not battle.ready_done or battle.camera_rig.cam == null or (battle.driver != null and battle.driver.active()) or (battle.soldier_driver != null and battle.soldier_driver.active()):
 		return
 	var k: float = clampf(battle.camera_rig.distance / 70.0, 0.6, 3.0)
 	for p in _pings:

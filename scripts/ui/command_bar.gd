@@ -75,8 +75,9 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if battle == null or not battle.ready_done:
 		return
-	# Out of the way while driving a tank and while the sandbox is being laid out.
-	visible = not (battle.driver != null and battle.driver.active()) and not (battle.sandbox_ctrl != null and battle.sandbox_ctrl.visible and get_tree().paused)
+	# Out of the way while driving a tank, directly controlling a soldier, or laying out sandbox.
+	var direct: bool = (battle.driver != null and battle.driver.active()) or (battle.soldier_driver != null and battle.soldier_driver.active())
+	visible = not direct and not (battle.sandbox_ctrl != null and battle.sandbox_ctrl.visible and get_tree().paused)
 	if not visible:
 		return
 	delta /= maxf(Engine.time_scale, 0.01)
@@ -254,6 +255,13 @@ func _card(r: Rect2, u: Dictionary) -> void:
 			var full: String = L.w(battle.squad_name(battle.player_team, int(u["i"])))
 			if not narrow:
 				_text(Vector2(x, r.position.y + 17), full, 12, C_INK, name_w)
+				var sq_vet := 0
+				for ms in units:
+					if is_instance_valid(ms) and ms.has_method("vet_level"):
+						sq_vet = maxi(sq_vet, int(ms.vet_level()))
+				if sq_vet > 0:
+					var vs_txt := "★".repeat(sq_vet)
+					_text(Vector2(r.end.x - 6.0 - _width(vs_txt, 10, _mono), r.position.y + 16), vs_txt, 10, Color(0.96, 0.80, 0.30), -1, _mono)
 				_men_dots(r, men)
 			var st := _squad_state(units)
 			if not narrow:
@@ -279,6 +287,10 @@ func _card(r: Rect2, u: Dictionary) -> void:
 			var t = u["tank"]
 			if not narrow:
 				_text(Vector2(x, r.position.y + 17), str(t.short_name), 12, C_INK, name_w)
+				var t_vet: int = t.vet_level() if t.has_method("vet_level") else 0
+				if t_vet > 0:
+					var tv_txt := "★".repeat(t_vet)
+					_text(Vector2(r.end.x - 6.0 - _width(tv_txt, 10, _mono), r.position.y + 16), tv_txt, 10, Color(0.96, 0.80, 0.30), -1, _mono)
 			var cx := r.position.x + TANK_W + 13.0
 			for c in (t.crew if not narrow else []):
 				var cc := C_INK

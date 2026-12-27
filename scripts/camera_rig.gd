@@ -151,9 +151,12 @@ func set_free(on: bool) -> void:
 
 
 func drive_look(rel: Vector2) -> void:
-	var k: float = 0.12 if not sight else 0.12 * float(SIGHT_FOV[sight_zoom]) / 45.0
+	var is_man: bool = drive != null and is_instance_valid(drive) and not drive.has_method("is_tank")
+	var k: float = 0.13 if not sight else 0.12 * float(SIGHT_FOV[sight_zoom]) / 45.0
 	drive_yaw -= rel.x * k * float(Settings.game.get("camera_speed", 1.0))
-	drive_pitch = clampf(drive_pitch - rel.y * k, -35.0 if not sight else -12.0, 25.0)
+	var min_p := -40.0 if is_man else (-35.0 if not sight else -12.0)
+	var max_p := 45.0 if is_man else 25.0
+	drive_pitch = clampf(drive_pitch - rel.y * k, min_p, max_p)
 
 
 func drive_zoom(step: int) -> void:
@@ -167,10 +170,33 @@ func _drive_cam(delta: float) -> void:
 	var t = drive
 	position = Vector3(t.global_position.x, position.y, t.global_position.z)
 	if terrain != null:
-		position.y = lerpf(position.y, terrain.height_at(position.x, position.z), minf(1.0, delta * 4.0))
+		position.y = lerpf(position.y, terrain.height_at(position.x, position.z), minf(1.0, delta * 6.0))
 	var y := deg_to_rad(drive_yaw)
 	var p := deg_to_rad(drive_pitch)
 	var look := Vector3(-sin(y) * cos(p), sin(p), -cos(y) * cos(p))
+	var is_man: bool = not t.has_method("is_tank")
+	if is_man:
+		var right_v := Vector3(cos(y), 0.0, -sin(y))
+		var p_idx: int = int(t.posture) if "posture" in t else 0
+		var eye_h := 0.42 if p_idx == 2 else (1.02 if p_idx == 1 else 1.48)
+		var is_sniper: bool = str(t.role) == "sniper" or str(t.weapon.get("name", "")).to_upper().contains("ZF") or str(t.weapon.get("name", "")).to_upper().contains("PU")
+		if sight:
+			cam.fov = (12.0 if sight_zoom == 0 else 7.5) if is_sniper else 32.0
+			cam.near = 0.05
+			var eye_m: Vector3 = t.global_position + Vector3(0.0, eye_h, 0.0) + look * (0.35 if is_sniper else -0.55) + right_v * (0.0 if is_sniper else 0.28)
+			cam.global_transform = Transform3D(Basis(), eye_m).looking_at(eye_m + look * 40.0, Vector3.UP)
+			_apply_drive_shake(0.30)
+			return
+		# Crisp Over-the-Shoulder third-person infantry camera
+		cam.fov = 52.0
+		cam.near = 0.08
+		var pivot_m: Vector3 = t.global_position + Vector3(0.0, eye_h + 0.14, 0.0) + right_v * 0.46
+		var eye_ots := pivot_m - look * 2.65
+		if terrain != null:
+			eye_ots.y = maxf(eye_ots.y, terrain.height_at(eye_ots.x, eye_ots.z) + 0.35)
+		cam.global_transform = Transform3D(Basis(), eye_ots).looking_at(pivot_m + look * 28.0, Vector3.UP)
+		_apply_drive_shake(0.55)
+		return
 	if sight:
 		cam.fov = SIGHT_FOV[sight_zoom]
 		cam.near = 0.05

@@ -4,7 +4,7 @@ extends Node
 ## Presets: 1 golden evening, 2 misty morning (the mist lifts as the battle goes on),
 ## 3 overcast with rain. 0 = pick one at random.
 
-const NAMES := ["Random", "Golden evening", "Misty morning", "Overcast and rain"]
+const NAMES := ["Random", "Golden evening", "Misty morning", "Overcast and rain", "Moonlit night"]
 
 var battle
 var preset := 1
@@ -28,7 +28,7 @@ var _cam_rig: Node3D = null
 
 
 static func pick(choice: int) -> int:
-	if choice >= 1 and choice <= 3:
+	if choice >= 1 and choice <= 4:
 		return choice
 	return randi_range(1, 3)
 
@@ -65,8 +65,10 @@ func setup(parent: Node, choice: int) -> void:
 			3:
 				time_key = "DUSK"
 				is_rain = true
+			4:
+				time_key = "NIGHT"
 	raining = is_rain
-	visibility = 0.82 if is_rain else 1.0
+	visibility = 0.44 if time_key == "NIGHT" else (0.82 if is_rain else 1.0)
 	env_ctrl.apply_in_game(time_key, biome_key, is_rain)
 	_fog0 = env.fog_density
 	_fog1 = _fog0
@@ -76,9 +78,9 @@ func setup(parent: Node, choice: int) -> void:
 ## Public helper to switch time/biome presets at runtime (e.g. from Map Generator or debug)
 func apply_preset(hour_key: String, biome_key: String = "AUTUMN", is_rain: bool = false) -> void:
 	if env_ctrl != null:
-		time_key = hour_key
+		time_key = hour_key.to_upper()
 		raining = is_rain
-		visibility = 0.82 if is_rain else 1.0
+		visibility = 0.44 if time_key == "NIGHT" else (0.82 if is_rain else 1.0)
 		env_ctrl.apply_in_game(time_key, biome_key, is_rain)
 
 

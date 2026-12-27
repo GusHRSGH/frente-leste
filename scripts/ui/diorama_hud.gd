@@ -443,7 +443,7 @@ func _process(delta: float) -> void:
 	if laying != _was_deploying:
 		_was_deploying = laying
 		_build_panel.visible = laying and not battle.spectator and not battle.autobattle
-	var driving: bool = battle.driver != null and battle.driver.active()
+	var driving: bool = (battle.driver != null and battle.driver.active()) or (battle.soldier_driver != null and battle.soldier_driver.active())
 	if driving:
 		_build_panel.visible = false
 

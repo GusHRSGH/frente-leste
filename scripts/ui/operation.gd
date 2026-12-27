@@ -576,7 +576,9 @@ func _to_battle(watching: bool) -> void:
 	var n: int = m.city(spot)
 	var town: bool = m.points[n].distance_to(spot) < 30.0
 	var kind := "crossing" if town or m.units[j].dig > 50.0 else ("meeting" if m.units[j].dig < 8.0 else "platoon")
-	battle.emit({"mode": kind, "map": "eastern_sector_1941", "seed": 1941 + n * 7 + m.hour / 6, "weather": 3 if m.sky >= 2 else (2 if m.stamp().hour < 9 or m.stamp().hour > 21 else 1), "squads": 2, "difficulty": 1, "side": m.side, "spectator": watching,
+	var st_hr: int = m.stamp().hour
+	var op_weather: int = 4 if (st_hr >= 22 or st_hr < 5) else (3 if m.sky >= 2 else (2 if st_hr < 9 or st_hr >= 20 else 1))
+	battle.emit({"mode": kind, "map": "eastern_sector_1941", "seed": 1941 + n * 7 + m.hour / 6, "weather": op_weather, "squads": 2, "difficulty": 1, "side": m.side, "spectator": watching,
 		"year": 1941 if m.scenario == 0 else 1944, "tanks": armour.max() > 0, "armour": armour, "roster": army, "kinds": kinds, "country": m.country(spot), "xp": xp, "nerve": nerve, "reserve": reserve,
 		"pair": [i, j], "fight": m.fights.find(fight), "snapshot": m.snapshot().duplicate(true)})
 

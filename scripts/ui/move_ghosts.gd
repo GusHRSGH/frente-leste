@@ -53,7 +53,8 @@ func _process(delta: float) -> void:
 		return
 	var real := delta / maxf(Engine.time_scale, 0.01)
 	var want := {}
-	if Settings.game.get("move_ghosts", true) and not battle.selected.is_empty() and not battle.game_over:
+	var direct: bool = (battle.driver != null and battle.driver.active()) or (battle.soldier_driver != null and battle.soldier_driver.active())
+	if Settings.game.get("move_ghosts", true) and not direct and not battle.selected.is_empty() and not battle.game_over:
 		_look_ahead(real)
 		for u in battle.selected:
 			if want.size() >= MOST or not is_instance_valid(u) or not u.is_active() or u.has_method("is_tank"):

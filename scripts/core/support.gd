@@ -30,7 +30,24 @@ func setup(b) -> void:
 
 
 func catalog(team: int) -> Array:
-	return battle.factions[battle.FACTION_IDS[team]].get("support", [])
+	var base: Array = battle.factions[battle.FACTION_IDS[team]].get("support", []).duplicate()
+	# Always offer Parachute Illumination Flares (especially vital for DUSK/NIGHT combat)
+	var has_flare := false
+	for it in base:
+		if it.has("flare"):
+			has_flare = true
+			break
+	if not has_flare:
+		base.append({
+			"name": "Illumination Flare",
+			"cost": 35,
+			"rounds": 2,
+			"delay": 6.0,
+			"spread": 26.0,
+			"interval": 1.4,
+			"flare": {"life": 36.0, "r": 75.0},
+		})
+	return base
 
 
 func points(team: int) -> float:
@@ -130,6 +147,12 @@ func _physics_process(delta: float) -> void:
 			if float(sm["until"]) > battle.sim_time:
 				keep.append(sm)
 		battle.smokes = keep
+	if not battle.active_flares.is_empty():
+		var keep_f: Array = []
+		for fl in battle.active_flares:
+			if float(fl["until"]) > battle.sim_time:
+				keep_f.append(fl)
+		battle.active_flares = keep_f
 	for team in [0, 1]:
 		if team != battle.player_team or battle.autobattle:
 			_ai_timer[team] -= delta
@@ -149,7 +172,7 @@ func _run_missions(delta: float) -> void:
 			continue
 		match m["phase"]:
 			"radio":
-				if item.has("smoke"):
+				if item.has("smoke") or item.has("flare"):
 					m["phase"] = "salvo"
 					m["t"] = 0.0
 				else:
@@ -206,6 +229,17 @@ func _run_incoming(delta: float) -> void:
 
 
 func _land(p: Vector3, item: Dictionary, team: int) -> void:
+	if item.has("flare"):
+		var fl: Dictionary = item["flare"]
+		var life := float(fl.get("life", 36.0))
+		var rad := float(fl.get("r", 75.0))
+		if battle.vfx != null and battle.vfx.has_method("spawn_flare"):
+			battle.vfx.spawn_flare(p, life, rad)
+		battle.sound.play("whistle", p + Vector3(0.0, 22.0, 0.0), -5.0)
+		battle.active_flares.append({"pos": p, "r": rad, "until": battle.sim_time + life})
+		if battle.hud != null and battle.hud.has_method("push_alert") and team == battle.player_team:
+			battle.hud.push_alert("ILLUMINATION FLARE BURNING", "SECTOR LIT FOR %dS · CLICK TO JUMP" % int(life), p, UiKit.C_ACCENT, 6.0)
+		return
 	if item.has("smoke"):
 		var sm: Dictionary = item["smoke"]
 		var life := float(sm.get("life", 60.0))
@@ -263,7 +297,7 @@ func _ai_think(team: int) -> void:
 	# Big guns for a big target; the mortars otherwise.
 	var pick = null
 	for item in cat:
-		if item.has("smoke"):
+		if item.has("smoke") or item.has("flare"):
 			continue
 		var big := float(item.get("caliber", 80.0)) >= 100.0
 		if big and best_score < 4.0:

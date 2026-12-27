@@ -885,7 +885,7 @@ func _page_battle(watch: bool) -> void:
 					_open_page.call_deferred("new"), 140.0)))
 		_modal_body.add_child(UiKit.field("Difficulty", UiKit.choice_row(["Easy", "Normal", "Hard"], int(_form.get("difficulty", 1)),
 			func(i): _form["difficulty"] = i, 96.0)))
-	_modal_body.add_child(UiKit.field("Weather", UiKit.choice_row(["Random", "Golden Hour", "Misty", "Rain"], int(_form.get("weather", 1)),
+	_modal_body.add_child(UiKit.field("Weather", UiKit.choice_row(["Random", "Golden Hour", "Misty", "Rain", "Night"], int(_form.get("weather", 1)),
 		func(i): _form["weather"] = i)))
 	if not tanks_only:
 		_modal_body.add_child(UiKit.field("Tanks", UiKit.choice_row(["Yes", "No"], 0 if bool(_form.get("tanks", true)) else 1,

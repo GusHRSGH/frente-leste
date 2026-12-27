@@ -27,6 +27,8 @@ const Sound = preload("res://scripts/fx/sound.gd")
 const Grenade = preload("res://scripts/combat/grenade.gd")
 const Tank = preload("res://scripts/vehicles/tank.gd")
 const Shell = preload("res://scripts/combat/shell.gd")
+const SoldierDriverScr = preload("res://scripts/units/soldier_driver.gd")
+const SoldierPanelScr = preload("res://scripts/ui/soldier_panel.gd")
 
 const MASK_WORLD := 1
 const MASK_UNITS := 2
@@ -80,7 +82,9 @@ var dev: DevMode = null  # Dev Mode panel, overlays and scenarios
 var _want_dev := false
 var camera_rig
 var driver: TankDriver  # direct control of one of our tanks
+var soldier_driver  # direct control of any friendly soldier (T)
 var support: Support  # off-map fire support
+var active_flares: Array = []  # illumination flares revealing night/dusk areas: {pos, r, until}
 var world_root: Node3D
 var units_root: Node3D
 var soldiers: Array = []
@@ -434,9 +438,14 @@ func _ready() -> void:
 		hud.add_child(hud.bar)
 		hud.tank_panel = TankPanel.new(self)
 		hud.add_child(hud.tank_panel)
+		hud.soldier_panel = SoldierPanelScr.new(self)
+		hud.add_child(hud.soldier_panel)
 	driver = TankDriver.new()
 	driver.battle = self
 	add_child(driver)
+	soldier_driver = SoldierDriverScr.new()
+	soldier_driver.battle = self
+	add_child(soldier_driver)
 	if background:
 		hud.visible = false
 		overlay.visible = false
@@ -1410,6 +1419,16 @@ func _sign_for(men: Array, point: Vector3) -> String:
 			return "signal_flank"
 	return "signal_advance"
 
+func is_illuminated(pos: Vector3) -> bool:
+	for fl in active_flares:
+		if float(fl["until"]) > sim_time:
+			var fp: Vector3 = fl["pos"]
+			var fr: float = float(fl["r"])
+			if Vector2(pos.x - fp.x, pos.z - fp.z).length_squared() <= fr * fr:
+				return true
+	return false
+
+
 func _update_visibility() -> void:
 	# Time-sliced visibility: process 1 team per tick (alternating 0 / 1) to halve physics raycast spikes
 	var team := _vis_team_toggle
@@ -1424,8 +1443,11 @@ func _update_visibility() -> void:
 			var firing: bool = sim_time - e.last_fired_time < 1.0
 			var e_conc: float = e.concealment_factor()
 			var e_pos: Vector3 = e.global_position
+			var lit: bool = is_illuminated(e_pos)
 			for s in mine:
-				var r: float = base_range * e_conc
+				var r: float = (VIEW_RANGE if lit else base_range) * (1.0 if lit else e_conc)
+				if lit:
+					r = maxf(r, 175.0)
 				if s.role == "sniper":
 					r *= 1.5  # telescopic sight
 				if firing:
@@ -1455,10 +1477,13 @@ func _update_visibility() -> void:
 				vis[e] = true
 		for e in active_tanks(1 - team):
 			var firing2: bool = sim_time - e.last_fired_time < 1.5
+			var lit_t: bool = is_illuminated(e.global_position)
 			var seen_it := false
 			for s in mine:
 				var d3: float = s.global_position.distance_to(e.global_position)
-				var r3: float = VIEW_RANGE * weather.visibility * e.concealment_factor()
+				var r3: float = (VIEW_RANGE if lit_t else VIEW_RANGE * weather.visibility) * (1.0 if lit_t else e.concealment_factor())
+				if lit_t:
+					r3 = maxf(r3, 210.0)
 				if s.role == "sniper":
 					r3 *= 1.3
 				if firing2:
@@ -2273,6 +2298,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if driver != null and driver.handle_input(event):
 		get_viewport().set_input_as_handled()
 		return
+	if soldier_driver != null and soldier_driver.handle_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			if armed_order != "":
@@ -2680,23 +2708,30 @@ func _select_by_number(i: int, add: bool) -> void:
 	sound.answer("select", men)
 
 
-## Take direct control of the selected tank (or the only one we have).
+## Take direct control of the selected tank or friendly soldier (T).
 func _take_tank() -> void:
-	if driver == null or spectator or autobattle:
+	if spectator or autobattle:
 		return
-	var pick = null
+	var pick_tank = null
+	var pick_man = null
 	for s in selected:
-		if is_instance_valid(s) and s.has_method("is_tank") and s.is_active():
-			pick = s
-			break
-	if pick == null:
-		var mine := active_tanks(player_team)
-		if mine.size() == 1:
-			pick = mine[0]
-	if pick == null:
-		hud.flash(L.t("Select one of your tanks first"))
+		if not is_instance_valid(s) or not s.is_active():
+			continue
+		if s.has_method("is_tank") and pick_tank == null:
+			pick_tank = s
+		elif not s.has_method("is_tank") and s.team == player_team and pick_man == null:
+			pick_man = s
+	if pick_tank != null and driver != null:
+		driver.take(pick_tank)
 		return
-	driver.take(pick)
+	if pick_man != null and soldier_driver != null:
+		soldier_driver.take(pick_man)
+		return
+	var mine := active_tanks(player_team)
+	if mine.size() == 1 and driver != null:
+		driver.take(mine[0])
+		return
+	hud.flash(L.t("Select a friendly soldier or tank first"))
 
 
 ## The flag under the mouse our men could go and turn: its mast, or the ground at its foot.

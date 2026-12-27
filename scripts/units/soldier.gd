@@ -61,6 +61,11 @@ var hold_position := false
 var selected := false
 var seen := true
 var kills := 0
+var manual := false
+var manual_move_dir := Vector3.ZERO
+var manual_sprint := false
+var manual_aim_point := Vector3.ZERO
+var manual_facing := Vector3(1, 0, 0)
 var home_x := 0.0
 
 var path := PackedVector3Array()
@@ -1435,10 +1440,115 @@ func recover() -> void:
 	_set_cover(battle.cover.point_near(global_position))
 
 
+func vet_level() -> int:
+	if kills >= 7:
+		return 3
+	if kills >= 4:
+		return 2
+	if kills >= 2:
+		return 1
+	return 0
+
+
+func set_manual(on: bool) -> void:
+	manual = on
+	manual_move_dir = Vector3.ZERO
+	manual_sprint = false
+	if on:
+		stop()
+		if state == State.PANIC or state == State.RETREATING:
+			state = State.IDLE
+
+
+func manual_reload() -> void:
+	var mag_sz: int = int(weapon.get("mag", 5))
+	if reload_timer > 0.0 or ammo_mag >= mag_sz or ammo_reserve <= 0:
+		return
+	var vet_mult := 1.0 - float(vet_level()) * 0.08
+	reload_timer = maxf(0.4, float(weapon.get("reload", 2.5)) * vet_mult)
+	if battle != null and battle.sound != null:
+		battle.sound.play_ui("breech", -8.0)
+
+
+func manual_throw_grenade(aim: Vector3) -> bool:
+	return start_throw(aim, true)
+
+
+func manual_fire_at(aim: Vector3, ads: bool) -> bool:
+	if not is_active() or fire_cooldown > 0.0 or reload_timer > 0.0 or throw_windup > 0.0:
+		return false
+	if ammo_mag <= 0:
+		if ammo_reserve > 0:
+			manual_reload()
+		return false
+	var spread := float(weapon.get("spread", 1.5)) * (0.38 if ads else 0.92)
+	if role == "sniper" and ads:
+		spread *= 0.25
+	if posture == Posture.PRONE:
+		spread *= 0.55
+	elif posture == Posture.CROUCH:
+		spread *= 0.78
+	spread *= (1.0 - float(vet_level()) * 0.10)
+	if manual_move_dir.length_squared() > 0.01:
+		spread *= 1.85
+	var origin := eye_position()
+	var wtype := str(weapon.get("type", "rifle"))
+	if wtype == "atr" and has_method("_fire_atr"):
+		_fire_atr(origin, aim, spread)
+	else:
+		battle.fire_shot(self, origin, aim, spread)
+	model.on_fire()
+	ammo_mag -= 1
+	last_fired_time = battle.sim_time
+	fire_cooldown = float(weapon.get("interval", 0.9)) * (1.0 - float(vet_level()) * 0.06)
+	battle.report_heard(1 - team, self)
+	if ammo_mag <= 0 and ammo_reserve > 0:
+		manual_reload()
+	return true
+
+
+func _manual_update(delta: float, _now: float) -> void:
+	fire_cooldown = maxf(0.0, fire_cooldown - delta)
+	if reload_timer > 0.0:
+		reload_timer -= delta
+		if reload_timer <= 0.0:
+			var need: int = int(weapon.get("mag", 5)) - ammo_mag
+			var take: int = mini(need, ammo_reserve)
+			ammo_mag += take
+			ammo_reserve -= take
+	if manual_facing.length_squared() > 0.001:
+		facing = manual_facing.normalized()
+	if manual_move_dir.length_squared() > 0.001:
+		var spd := 1.4 if posture == Posture.PRONE else (2.6 if posture == Posture.CROUCH else (5.0 if manual_sprint else 3.4))
+		var step := manual_move_dir * spd * delta
+		var next_p: Vector3 = battle.clamp_to_map(global_position + step)
+		if battle.grid == null or battle.grid.is_walkable_world(next_p):
+			global_position.x = next_p.x
+			global_position.z = next_p.z
+		velocity = manual_move_dir * spd
+		if state == State.IN_COVER:
+			_set_cover(null)
+		state = State.MOVING
+	else:
+		velocity = Vector3.ZERO
+		if state == State.MOVING:
+			state = State.IDLE
+
+
 func on_kill() -> void:
+	var prev_v := vet_level()
 	kills += 1
 	battle.sound.shout("hit", self)
 	morale = minf(100.0, morale + 6.0)
+	var new_v := vet_level()
+	if new_v > prev_v:
+		experience = minf(1.0, experience + 0.14)
+		base_morale = minf(100.0, base_morale + 5.0)
+		morale = minf(100.0, morale + 12.0)
+		var titles := ["", "★ VETERAN", "★★ HARDENED", "★★★ ELITE"]
+		battle.log_event("%s promoted to %s (%d kills)" % [display_name, titles[new_v], kills])
+		if battle != null and battle.overlay != null and battle.overlay.has_method("spawn_callout"):
+			battle.overlay.spawn_callout(global_position + Vector3(0, 0.8, 0), titles[new_v], Color(0.96, 0.80, 0.30), 1.05, 2.8)
 
 
 # ---------------------------------------------------------------- simulation
@@ -1461,6 +1571,12 @@ func _physics_process(delta: float) -> void:
 	_update_morale(delta, now)
 	_update_act(delta)
 	_update_grenade_state(delta)
+	if manual:
+		_manual_update(delta, now)
+		_snap_to_ground()
+		_apply_shape()
+		_update_visuals()
+		return
 	auto_cover_cooldown -= delta
 	think_timer -= delta
 	if think_timer <= 0.0:

@@ -114,7 +114,8 @@ func _nearest(p: Vector3, ok: Callable) -> Variant:
 func _process(delta: float) -> void:
 	if battle.camera_rig.follow == null:
 		_kind = ""  # the player has moved the camera
-	visible = on() and not (battle.driver != null and battle.driver.active()) and not battle.background
+	var direct: bool = (battle.driver != null and battle.driver.active()) or (battle.soldier_driver != null and battle.soldier_driver.active())
+	visible = on() and not direct and not battle.background
 	if not visible:
 		return
 	queue_redraw()

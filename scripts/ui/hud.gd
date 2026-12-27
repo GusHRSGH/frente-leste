@@ -15,6 +15,7 @@ var drag_border: ReferenceRect
 var capture_ui: CaptureUi
 var bar: CommandBar
 var tank_panel: TankPanel
+var soldier_panel
 var support_panel: SupportPanel
 var diorama_hud: DioramaHud
 var _flash_left := 0.0
@@ -496,7 +497,9 @@ func show_report(r: Dictionary) -> void:
 					var ts := UiKit.label(L.parts(st_raw, ", ").to_upper(), 10, st_col, true)
 					tr.add_child(ts)
 					if kills > 0:
-						tr.add_child(UiKit.label("· %d K" % kills, 10, UiKit.C_ACCENT, true))
+						var v_s := "★★★" if kills >= 7 else ("★★" if kills >= 4 else ("★" if kills >= 2 else ""))
+						var k_str := ("· %s %d K" % [v_s, kills]) if v_s != "" else ("· %d K" % kills)
+						tr.add_child(UiKit.label(k_str, 10, Color(0.96, 0.80, 0.30) if v_s != "" else UiKit.C_ACCENT, true))
 
 	# Action Footer
 	var sep := ColorRect.new()
@@ -613,8 +616,8 @@ func _process(delta: float) -> void:
 	if battle == null:
 		return
 	var vs := get_viewport().get_visible_rect().size
-	# Driving a tank: its own panel replaces the order help, the unit lines and the cards.
-	var driving: bool = battle.driver != null and battle.driver.active()
+	# Driving a tank or controlling a soldier directly: its own panel replaces the order help & cards.
+	var driving: bool = (battle.driver != null and battle.driver.active()) or (battle.soldier_driver != null and battle.soldier_driver.active())
 	if driving and not _was_driving:
 		_help_before = help_label.visible
 		help_label.visible = false
