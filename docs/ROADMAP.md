@@ -12,4 +12,4 @@ A full infantry inventory would let soldiers recover weapons from fallen enemies
 
 ## Under study
 
-The grand campaign connects the real-time battles: forces move on a real map of the time, hour by hour, and any battle can be led or watched. A [playtest](EASTERN_FRONT.md) with two operations is available. Its balance is still open.
+The grand campaign connects the real-time battles: forces move on a period map in twelve-hour command turns, and any battle can be led or watched. A [playtest](EASTERN_FRONT.md) with two operations is available. Its balance is still open.

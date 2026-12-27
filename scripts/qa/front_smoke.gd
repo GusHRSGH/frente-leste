@@ -10,6 +10,12 @@ func ok(what: String, good: bool) -> void:
 
 func _init() -> void:
 	var m = Model.new()
+	m.new_game(0, 0, 1)
+	ok("first turn ends at 18:00", m.next_turn_hour() == 12 and m.stamp(12).hour == 18)
+	for _h in 5: m.step()
+	ok("interrupted turn retains its boundary", m.next_turn_hour() == 12)
+	for _h in 7: m.step()
+	ok("next turn ends at dawn", m.hour == 12 and m.next_turn_hour() == 24 and m.stamp(24).hour == 6)
 	for s in 2:
 		m.new_game(s, s, 1)
 		ok("%s: everybody starts on his own land" % Model.TITLES[s], m.units.all(func(u): return not Model.sea(Model.cell(u.p)) and m.land[Model.cell(u.p)] == u.team))

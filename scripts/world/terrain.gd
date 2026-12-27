@@ -235,6 +235,13 @@ void fragment() {
 	float patch_b = fbm3(wpos.xz * 0.021 + vec2(8.3, 2.9));
 	col *= mix(vec3(1.0), mix(vec3(0.74, 0.84, 0.66), vec3(1.24, 1.13, 0.86), smoothstep(0.3, 0.7, patch_b)), open_k * 0.75);
 	col *= mix(1.0, 0.88 + 0.24 * smoothstep(0.3, 0.7, fbm3(rot37 * wpos.xz * 0.31) * 0.5 + fbm3(wpos.xz * 0.9 + 4.0) * 0.2 + patch_a * 0.3), open_k * far_k);
+	// Irregular grazing and exposed loam: large tonal variation stays legible from the command camera.
+	float natural_k = open_k * (1.0 - yard_k) * (1.0 - bed_k);
+	float meadow = smoothstep(0.26, 0.75, patch_a * 0.65 + patch_b * 0.35);
+	col *= mix(vec3(1.0), mix(vec3(0.95, 0.90, 0.82), vec3(0.86, 1.04, 0.83), meadow), natural_k * 0.65);
+	float bare = 1.0 - smoothstep(0.23, 0.42, patch_a + ragged * 0.18);
+	vec3 loam = mix(m * vec3(0.88, 0.83, 0.72), g_dry * vec3(0.80, 0.72, 0.56), 0.38);
+	col = mix(col, loam, bare * natural_k * 0.36);
 
 	if (has_plan) {
 		col = mix(col, mix(g_dry * vec3(0.8, 0.72, 0.52), r_base * 0.75, 0.45), verge_k * 0.55 * open_k);

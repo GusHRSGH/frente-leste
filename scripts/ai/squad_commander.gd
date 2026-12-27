@@ -13,6 +13,8 @@ var flank_timer := 4.0
 var flank_side := 1.0
 var initial_count := 0
 var last_contact = null
+var _contact_age := 0.0
+var _bound_wait := 0.0
 var squad := 0
 var lane_z := 0.0
 ## Difficulty: how often the squad re-thinks and how soon it sends a flank team.
@@ -61,11 +63,17 @@ func update(delta: float) -> void:
 			threats.append(t)
 	if not threats.is_empty():
 		last_contact = _centroid(threats)
-	elif last_contact == null and flag_goal == null:
+		_contact_age = 0.0
+	else:
+		_contact_age += think_interval
+		if _contact_age >= 24.0:
+			last_contact = null
+	if last_contact == null and flag_goal == null:
 		# Nobody near us: go and help where the platoon has contact.
 		var p = battle.latest_threat_pos(team, own_c, 140.0, 20.0)
 		if p != null:
 			last_contact = p
+			_contact_age = 0.0
 	var avg_morale := 0.0
 	for s in men:
 		avg_morale += s.morale
@@ -116,14 +124,16 @@ var _leg := Vector3.INF
 ## Far from any enemy nobody creeps from cover to cover: the squad trots along together, in a loose
 ## column, and only spreads into bounds for the last stretch.
 func _march(men: Array) -> bool:
-	if flag_goal == null or last_contact != null:
+	if last_contact != null:
+		_leg = Vector3.INF
 		return false
+	var objective: Vector3 = flag_goal if flag_goal != null else Vector3(battle.enemy_side_x(team), 0.0, lane_z)
 	var c := Vector3.ZERO
 	for s in men:
 		c += s.global_position / men.size()
-	var left: float = c.distance_to(flag_goal)
+	var left: float = c.distance_to(objective)
 	var safe := MARCH_SAFE
-	var f = battle.capture.flag_at(flag_goal) if battle.capture != null else null
+	var f = battle.capture.flag_at(flag_goal) if flag_goal != null and battle.capture != null else null
 	if f != null and f.owner == team:
 		safe = flag_radius + 25.0
 	if left < safe or battle.threat_positions(team).any(func(t): return c.distance_to(t) < MARCH_SAFE):
@@ -131,7 +141,7 @@ func _march(men: Array) -> bool:
 		return false
 	if _leg != Vector3.INF and c.distance_to(_leg) > 16.0 and men.any(func(s): return s.is_moving()):
 		return true
-	var dir: Vector3 = flag_goal - c
+	var dir: Vector3 = objective - c
 	dir.y = 0.0
 	dir = dir.normalized()
 	_leg = c + dir * minf(MARCH_LEG, left)
@@ -151,9 +161,12 @@ func _march(men: Array) -> bool:
 func _advance(men: Array) -> void:
 	if _march(men):
 		return
-	for s in men:
-		if s.is_moving() and s.role != "sniper" and s.rescuing == null and s.flag_job == null:
-			return  # wait until the bounding group is in position
+	var moving := men.filter(func(s): return _controllable(s) and s.is_moving())
+	if not moving.is_empty():
+		_bound_wait += think_interval
+		if _bound_wait < 9.0:
+			return # allow the first group to reach cover, without waiting forever for one straggler
+	_bound_wait = 0.0
 	bound_group = 1 - bound_group
 	# Head for the last place the enemy was seen; otherwise sweep down our lane.
 	var objective := Vector3(battle.enemy_side_x(team), 0.0, lane_z)
@@ -179,7 +192,12 @@ func _advance(men: Array) -> void:
 		last_contact = Vector3(randf_range(-110.0, 110.0), 0.0, clampf(lane_z + randf_range(-50.0, 50.0), -130.0, 130.0))
 		objective = last_contact
 		battle.log_event("%s %s: searching the area" % [battle.team_name(team), battle.squad_name(team, squad)])
-	var movers: Array = men.filter(func(s): return s.squad_index % 2 == bound_group and _controllable(s) and not _covering(s))
+	var movers: Array = men.filter(func(s): return s.squad_index % 2 == bound_group and _controllable(s) and not _covering(s) and not s.is_moving())
+	if movers.is_empty():
+		bound_group = 1 - bound_group
+		movers = men.filter(func(s): return s.squad_index % 2 == bound_group and _controllable(s) and not _covering(s) and not s.is_moving())
+	if movers.is_empty():
+		return
 	var given: bool = battle.signal_group(men, "signal_spread" if bound > 20.0 and randf() < 0.3 else "signal_advance")
 	battle.after_signal(movers, given, _bound.bind(objective, bound))
 
@@ -246,9 +264,13 @@ func _engage(men: Array, threats: Array) -> void:
 	var maneuver: Array = []
 	var max_maneuver := maxi(1, men.size() / 3)
 	for s in men:
-		if (s.role == "rifleman" or s.role == "smg") and _controllable(s) and s.morale > 50.0 and s.total_ammo() > 0 and maneuver.size() < max_maneuver:
+		if (s.role == "rifleman" or s.role == "smg") and _controllable(s) and s.morale > 50.0 and s.suppression < 35.0 and s.total_ammo() > 0 and maneuver.size() < max_maneuver:
 			maneuver.append(s)
 
+	# A flank needs a base of fire; a depleted squad instead keeps its survivors together.
+	var supported := men.any(func(s): return not maneuver.has(s) and not s.is_moving() and not s.is_pinned() and s.total_ammo() > 0 and (s.target != null or s.suppress_pos != null))
+	if not supported or men.size() < 3:
+		maneuver.clear()
 	# Base of fire: get into cover facing the enemy, close in if too far.
 	for s in men:
 		if maneuver.has(s) or not _controllable(s) or s.is_moving() or _covering(s):

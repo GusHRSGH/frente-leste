@@ -1,7 +1,7 @@
 extends Control
 ## The grand campaign: the staff's paperwork round the map on the command post's table, and the clock.
-## The map and its blocks are CampaignBoard, the rules are front_model.gd. Time runs for both sides at
-## once and can be stopped at any moment; orders are given with or without it. The sheet on the right is
+## The map and its blocks are CampaignBoard, the rules are front_model.gd. Plan while paused, then
+## resolve a 12-hour turn; the clock stops at dawn or dusk and can stop for contact. The sheet on the right is
 ## written again when its subject changes (_key) and its figures are kept up to date in between (_live).
 
 signal leave
@@ -39,7 +39,9 @@ var stops := {"fight": true, "contact": true, "event": true, "city": false, "arr
 
 var _k := 1.0  # screen height against 900
 var _t0 := 0.0  # how much of the current hour has gone by
-var _last_speed := 1
+var _last_speed := 2
+var _turn_end := 0
+var _turn_label: Label
 var _read := 0  # news that have been seen to
 var _sheet: PanelContainer
 var _body: VBoxContainer
@@ -201,11 +203,18 @@ func _process(delta: float) -> void:
 			n += 1
 			m.step()
 			_hear()
+			if m.hour >= _turn_end and speed > 0:
+				_t0 = 0.0
+				set_speed(0)
+				m.note = "Turn complete. Review the front and issue your next orders."
+				_write_wire()
 		if n > 0:
 			_t0 = minf(_t0, 1.0)
 			_tick()
-			if m.hour - _saved >= 24 or m.result != "":
+			if m.hour - _saved >= Model.TURN_HOURS or m.hour >= _turn_end or m.result != "":
 				persist()
+			if is_instance_valid(_turn_label):
+				_turn_label.text = _turn_status()
 			if m.result != "":
 				speed = 0
 				refresh()
@@ -240,10 +249,19 @@ func _on_map(p: Vector2) -> bool:
 func set_speed(s: int) -> void:
 	if m.result != "" or screen == "setup":
 		s = 0
-	if speed > 0:
-		_last_speed = speed
+	if s > 0 and speed == 0:
+		_turn_end = m.next_turn_hour()
+	if s > 0:
+		_last_speed = s
 	speed = s
 	_write_clock()
+
+
+func _turn_status() -> String:
+	var number := int(m.hour / Model.TURN_HOURS) + 1
+	var left: int = m.next_turn_hour() - m.hour if speed == 0 else maxi(0, _turn_end - m.hour)
+	var phase := "DAY" if number % 2 == 1 else "NIGHT"
+	return "TURN %02d / %s  |  %02dh left" % [number, phase, left]
 
 
 func persist() -> void:
@@ -277,7 +295,7 @@ func begin(resume := false) -> void:
 	board.centre = _front_middle()
 	board.recolour(true)
 	if m.hour == 0:
-		m.note = "The clock is stopped. Choose your formations, right-click where they should go, then let the time run."
+		m.note = "Plan your orders, then press END TURN to resolve the next twelve hours."
 	persist()
 	refresh()
 
@@ -348,7 +366,7 @@ func idle_units() -> Array:
 
 ## Orders for the chosen formations: a place, an enemy, or a way drawn by hand.
 func send(p: Vector2, line := PackedVector2Array(), more := false) -> void:
-	if chosen.is_empty() or p.x < -100.0:
+	if chosen.is_empty() or p.x < -100.0 or speed > 0:
 		return
 	m.note = ""
 	var aim: int = m.order(chosen, p, line, more)
@@ -362,7 +380,10 @@ func action(id: String) -> void:
 	if locked:
 		return
 	var arg := int(id.get_slice(":", 1)) if ":" in id else 0
-	match id.get_slice(":", 0):
+	var command := id.get_slice(":", 0)
+	if speed > 0 and command in ["pose", "halt", "build", "raise", "reinforce", "split", "merge", "scout", "breakoff"]:
+		return
+	match command:
 		"back":
 			back()
 			return
@@ -385,7 +406,14 @@ func action(id: String) -> void:
 			board.recolour(true)
 			overwrite = false
 		"speed":
-			set_speed(arg)
+			_last_speed = clampi(arg, 1, 3)
+			if speed > 0:
+				set_speed(_last_speed)
+			else:
+				_write_clock()
+			return
+		"turn":
+			set_speed(0 if speed > 0 else _last_speed)
 			return
 		"next":
 			var free := idle_units()
@@ -576,6 +604,8 @@ func _click(button: int, at: Vector2) -> void:
 	var p := board.under(at)
 	var i := board.unit_at(at)
 	var ours: bool = i >= 0 and m.units[i].team == m.side
+	if speed > 0 and (mode != "" or button == MOUSE_BUTTON_RIGHT):
+		return
 	if mode == "merge" and not chosen.is_empty() and button == MOUSE_BUTTON_LEFT:
 		mode = ""
 		m.note = "Choose one of our formations beside it."
@@ -698,7 +728,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			else:
 				set_speed(0 if speed > 0 else _last_speed)
 		KEY_1, KEY_2, KEY_3:
-			set_speed(event.keycode - KEY_0)
+			action("speed:%d" % (event.keycode - KEY_0))
 		KEY_TAB:
 			action("next")
 		KEY_F:
@@ -867,7 +897,7 @@ func _write() -> void:
 	_write_clock()
 	_write_wire()
 	_hint.visible = screen != "setup"
-	_hint.text = "RIGHT-CLICK  march or attack     RIGHT-DRAG  draw the way     SHIFT  add to it     SPACE  clock     F  whole front" if not chosen.is_empty() else "CLICK or DRAG A FRAME  choose formations     MIDDLE  move the map     WHEEL  zoom     TAB  next idle     SPACE  clock"
+	_hint.text = "RIGHT-CLICK  march or attack     RIGHT-DRAG  draw the way     SHIFT  add to it     SPACE  end turn     F  whole front" if not chosen.is_empty() else "CLICK or DRAG A FRAME  choose formations     MIDDLE  move the map     WHEEL  zoom     TAB  next idle     SPACE  end turn"
 	_hint.reset_size()
 	_hint.position = Vector2(_px(18), size.y - _hint.size.y - _px(10))
 	_tip.visible = false
@@ -909,14 +939,22 @@ func _write_clock() -> void:
 	_clock.visible = screen != "setup" and m.result == ""
 	if not _clock.visible:
 		return
-	var row := _row([], 6)
-	for k in 4:
-		var b := _btn("speed:%d" % k, ["II", ">", ">>", ">>>"][k], speed == k, true, 17)
+	var column := UiKit.vbox(_px(4))
+	_turn_label = _t(_turn_status(), 13, UiKit.C_DIM)
+	column.add_child(_turn_label)
+	var row := _row([], 4)
+	var label := "PAUSE" if speed > 0 else ("RESUME TURN" if m.hour % Model.TURN_HOURS != 0 else "END TURN")
+	var turn := _btn("turn", label, true, true, 16)
+	turn.tooltip_text = "Resolve until the next 12-hour boundary (SPACE)."
+	row.add_child(turn)
+	for k in range(1, 4):
+		var b := _btn("speed:%d" % k, ["1x", "3x", "7x"][k - 1], _last_speed == k, true, 13)
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.custom_minimum_size = Vector2(_px(54), 0)
-		b.tooltip_text = ["Stop the clock (SPACE)", "Slow (1)", "Fast (2)", "Very fast (3)"][k]
+		b.custom_minimum_size = Vector2(_px(34), 0)
+		b.tooltip_text = "Resolution speed (%d)" % k
 		row.add_child(b)
-	_clock.add_child(row)
+	column.add_child(row)
+	_clock.add_child(column)
 	_clock.reset_size()
 	_clock.position = Vector2(_px(18) + maxf(_date.size.x, _px(262)) + _px(10), _px(14))
 

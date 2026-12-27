@@ -2,6 +2,14 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Twelve-hour command turns and battlefield refinement (27 Dec 2026)
+
+- The grand campaign stops at dawn and dusk. Issue orders while paused, end the turn, and review contact and dispatches before advancing again.
+- Formations no longer cut into the sea at rounded coastal waypoints.
+- Squads march together away from contact, do not wait indefinitely for a straggler, and flank only when comrades can cover them.
+- Open terrain has more varied grass, exposed loam and meadow tones.
+- Development reference images are explicitly excluded from Windows exports.
+
 ## New faces, helmets that fit (26 Dec 2026)
 
 - **All 18 faces made anew.** Every face is now photographed on the shape of that man's own head, so painted eyes, nose and mouth lie exactly on the modelled ones: no more doubled lids, smeared temples or painted gloss. They are painted like a game, not like a photograph: broad planes, shade in the sockets, weather on nose and cheeks, a few days' beard, quiet eyes. Clean necks and collar lines.

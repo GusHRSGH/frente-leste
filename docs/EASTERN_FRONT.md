@@ -12,7 +12,7 @@ The front of 22 June 1941 and the one of June 1944 follow the historical lines. 
 
 ## Time
 
-Both sides move at once, hour by hour, for sixty days. SPACE stops and starts the clock, 1 to 3 set its pace, and orders can be given at any time. Choose what should stop the clock by itself: battles, contact, news, cities, arrivals.
+Plan while the clock is stopped, then press END TURN (or SPACE) to resolve the next twelve hours. Player movement is processed before opposing movement in each simulated hour. The clock stops at 06:00 and 18:00; 1 to 3 choose resolution speed. Contact, battles, news, cities and arrivals can interrupt the resolution, and you can resume the remaining hours after reviewing orders.
 
 ## Marching
 

@@ -41,6 +41,7 @@ const POSES:=["Attack","Defend","Forced march","Retreat"]
 const PACE:=[1.0,1.0,1.55,1.2]  # how fast each of them marches
 const EASY:=0.3  # the cheapest a square can be, for the path finder
 const LIMIT:=1440  # hours: sixty days
+const TURN_HOURS := 12
 
 const N:=121  # squares along each side of the map
 const CELL:=10.0
@@ -724,7 +725,9 @@ func _soften(out:PackedVector2Array)->PackedVector2Array:
 	for _k in 2:  # rounds the corners off
 		if out.size()<3: break
 		var soft:=PackedVector2Array([out[0]])
-		for k in range(1,out.size()-1): soft.append((out[k-1]+out[k]*2.0+out[k+1])/4.0)
+		for k in range(1,out.size()-1):
+			var candidate := (out[k-1]+out[k]*2.0+out[k+1])/4.0
+			soft.append(candidate if not sea(cell(candidate)) else out[k])
 		soft.append(out[-1])
 		out=soft
 	return out
@@ -902,6 +905,9 @@ func _march(i):
 				if f<ZONE: hard=maxf(hard,1.9)
 		var go:=minf(d,left/hard)
 		var to:Vector2=u.p.move_toward(next,go)
+		if sea(cell(to)):
+			u.route = route(i, u.route[-1])
+			break
 		var met:=_barrier(i,to)
 		if met>=0:
 			_meet(i,met)
@@ -925,7 +931,12 @@ func _travel(u):
 	var left:=TRAIN
 	while left>0.02 and not u.route.is_empty() and quiet(u.team,u.route[0]):
 		var d:float=u.p.distance_to(u.route[0])
-		u.p=u.p.move_toward(u.route[0],left)
+		var to: Vector2 = u.p.move_toward(u.route[0],left)
+		if sea(cell(to)):
+			u.route = route(units.find(u), u.route[-1])
+			u.train = 0
+			break
+		u.p=to
 		if d<=left: u.route=u.route.slice(1)
 		left-=minf(d,left)
 	u.trail.append(u.p)
@@ -1622,7 +1633,11 @@ func tell(kind,text,good,p=null):
 	news.append({"h":hour,"kind":kind,"text":text.left(1).to_upper()+text.substr(1),"good":good,"p":p})
 	if news.size()>60: news=news.slice(-60)
 
-## One hour goes by.
+## The next dawn/dusk planning boundary, also when resuming an older mid-turn save.
+func next_turn_hour() -> int:
+	return mini(LIMIT, hour + TURN_HOURS - hour % TURN_HOURS)
+
+## One hour goes by. Player orders are processed before the opposing staff reacts.
 func step():
 	if result!="": return
 	hour+=1
@@ -1633,7 +1648,10 @@ func step():
 	_weather()
 	_history()
 	_roll()
-	for i in units.size(): _march(i)
+	for t in [side, 1 - side]:
+		for i in units.size():
+			if units[i].team == t:
+				_march(i)
 	for f in fights.duplicate():
 		if f in fights: _hour_of(f)
 	_line()
