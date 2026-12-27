@@ -509,6 +509,10 @@ func _refresh() -> void:
 	_army_val.text = str(battle.active_tanks(team).size())
 
 	var sec := int(battle.sim_time) if "sim_time" in battle else 0
+	var in_sight: bool = battle.camera_rig != null and battle.camera_rig.sight
+	visible = not in_sight
+	if in_sight:
+		return
 	var line := "%02d:%02d" % [sec / 60, sec % 60]
 	var laying_out: bool = battle.platoon != null and battle.platoon.deploying
 	if laying_out:

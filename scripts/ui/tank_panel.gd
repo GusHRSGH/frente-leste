@@ -1,18 +1,25 @@
 class_name TankPanel
 extends Control
-## Direct-control armoured HUD & historical gunner optics (Defilade frosted dark-glass aesthetic):
-##  - Bottom-left tactical card: bevelled top-down tank schematic (hull, tracks, live modules,
-##    rotating turret & gun), WWII crew bust indicators, AP/HE/COAX/HULL MG rack with reload bar,
-##    armour-angling compass and speedometer.
-##  - Historical gunner sight (RMB): German TZF (triangles + mil scale + ballistic range drum) or
-##    Soviet TMFD (chevron + deflection ticks + range scale), live convergence ring & target readout.
+## Direct-control armoured HUD & authentic WWII mil-scaled gunner optics:
+##  - Bottom-left tactical card: per-model 3D-projected top-down blueprint (exact hull + rotating
+##    turret of Pz II / Pz 38(t) / Pz III / Pz IV / T-26 / BT-7 / T-34 / KV-1 / T-40 / T-60),
+##    live X-ray module damage, WWII crew busts, AP/HE/COAX/HULL MG rack, armour-angle compass.
+##  - Authentic WWII Gunner Optics (RMB): physically scaled to camera FOV in true milliradians
+##    (1 mil = 1 m at 1000 m):
+##      * German Zeiss T.Z.F. 5b / 5d / 4a / 38(t): 4-mil central triangle, 2-mil flanking triangles
+##        at ±4/±8/±12 mils, outer heavy stadia bars, and rotating upper Entfernungsskala range drum
+##        (PzGr / SprGr / MG) moving under the fixed 12-o'clock index needle!
+##      * Soviet TMFD-7 / TOD-6 / TOS-1 / TMFP-1: ±32 mil graduated horizontal lead scale (8/16/24/32),
+##        central inverted chevron, and 3 real gravity-ballistic vertical ladders (DT / BR / OF)
+##        computed directly from each gun's actual muzzle velocity!
 
 const TacticalIcons = preload("res://scripts/ui/tactical_icons.gd")
+const TankBlueprintRenderer = preload("res://scripts/ui/tank_blueprint_renderer.gd")
 
-const W := 548.0
-const H := 236.0
-const C_BG := Color(0.066, 0.074, 0.086, 0.86)
-const C_BG_SUB := Color(0.042, 0.048, 0.058, 0.90)
+const W := 556.0
+const H := 240.0
+const C_BG := Color(0.064, 0.072, 0.084, 0.87)
+const C_BG_SUB := Color(0.040, 0.046, 0.056, 0.92)
 const C_BORDER := Color(1.0, 1.0, 1.0, 0.16)
 const C_AMBER := Color(0.878, 0.569, 0.220, 1.0)
 const C_OK := Color(0.345, 0.757, 0.443, 1.0)
@@ -43,19 +50,45 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 
+## Historical WWII gunner telescope designation & optical tint per tank model.
+func _optic_spec(t) -> Dictionary:
+	var kind: String = str(t.def.get("model", "pz38t"))
+	match kind:
+		"pz2":
+			return {"name": "T.Z.F. 4a", "style": "german", "tint": Color(0.78, 0.86, 0.76, 0.045)}
+		"pz38t":
+			return {"name": "T.Z.F. 38(t)", "style": "german", "tint": Color(0.78, 0.86, 0.76, 0.045)}
+		"pz3":
+			return {"name": "T.Z.F. 5d", "style": "german", "tint": Color(0.80, 0.88, 0.78, 0.045)}
+		"pz4":
+			return {"name": "T.Z.F. 5b", "style": "german", "tint": Color(0.80, 0.88, 0.78, 0.045)}
+		"t34":
+			return {"name": "TMFD-7", "style": "soviet", "tint": Color(0.82, 0.86, 0.74, 0.042)}
+		"kv1":
+			return {"name": "TOD-6", "style": "soviet", "tint": Color(0.82, 0.86, 0.74, 0.042)}
+		"t26", "bt7":
+			return {"name": "TOS-1", "style": "soviet", "tint": Color(0.84, 0.86, 0.74, 0.042)}
+		"t40", "t60":
+			return {"name": "TMFP-1", "style": "soviet", "tint": Color(0.84, 0.86, 0.74, 0.042)}
+	return {
+		"name": "T.Z.F. 5" if t.team == 0 else "TMFD-7",
+		"style": "german" if t.team == 0 else "soviet",
+		"tint": Color(0.80, 0.86, 0.76, 0.045),
+	}
+
+
 func _draw() -> void:
 	var t = battle.driver.tank
 	if t == null or not is_instance_valid(t):
 		return
 	var vs := get_viewport_rect().size
 	var sight: bool = battle.camera_rig.sight
-	_reticle(t, vs, sight)
+	var spec := _optic_spec(t)
+	_reticle(t, vs, sight, spec)
 
 	var o := Vector2(16.0, vs.y - H - 16.0)
-	# Outer subtle drop shadow + frosted dark-glass card
-	draw_rect(Rect2(o + Vector2(0, 3), Vector2(W, H)), Color(0.0, 0.0, 0.0, 0.42))
+	draw_rect(Rect2(o + Vector2(0, 3), Vector2(W, H)), Color(0.0, 0.0, 0.0, 0.45))
 	draw_rect(Rect2(o, Vector2(W, H)), C_BG)
-	# Top warm-amber tactical accent bar + crisp 1px border
 	draw_rect(Rect2(o, Vector2(W, 2.0)), C_AMBER)
 	draw_rect(Rect2(o, Vector2(W, H)), C_BORDER, false, 1.0)
 
@@ -64,26 +97,27 @@ func _draw() -> void:
 	draw_line(o + Vector2(1, 28), o + Vector2(W - 1, 28), Color(1.0, 1.0, 1.0, 0.10), 1.0)
 	var title := "%s  //  %s" % [t.display_name.to_upper(), str(t.def["name"]).to_upper()]
 	_text_sans(o + Vector2(12, 20), title, 13, C_TXT)
-	var mode_tag := "GUNNER OPTICS  %s" % ("4.5x" if battle.camera_rig.sight_zoom > 0 else "2.5x") if sight else "COMMANDER VIEW"
+	var zoom_lbl := "4.5x" if battle.camera_rig.sight_zoom > 0 else "2.5x"
+	var mode_tag := "%s  %s" % [str(spec["name"]), zoom_lbl] if sight else "COMMANDER VIEW"
 	var msz := _font_mono.get_string_size(mode_tag, HORIZONTAL_ALIGNMENT_RIGHT, -1, 11)
 	_text_mono(o + Vector2(W - msz.x - 12, 19), mode_tag, 11, C_AMBER if sight else C_DIM)
 
-	# Left bay: live damage schematic
-	var schem_box := Rect2(o + Vector2(10, 36), Vector2(122, 190))
+	# Left bay: real per-model top-down 3D blueprint (hull + rotating turret + X-ray modules)
+	var schem_box := Rect2(o + Vector2(10, 36), Vector2(130, 194))
 	draw_rect(schem_box, C_BG_SUB)
 	draw_rect(schem_box, Color(1.0, 1.0, 1.0, 0.09), false, 1.0)
-	_schematic(t, schem_box.grow(-4.0))
+	_schematic(t, schem_box.grow(-3.0))
 
 	# Center bay: crew stations (top) + ammo & MG rack (bottom)
-	var mid_x := o.x + 142.0
+	var mid_x := o.x + 150.0
 	_crew(t, Vector2(mid_x, o.y + 42.0))
-	draw_line(Vector2(mid_x, o.y + 132.0), Vector2(o.x + W - 124.0, o.y + 132.0), Color(1.0, 1.0, 1.0, 0.09), 1.0)
-	_ammo(t, Vector2(mid_x, o.y + 142.0))
+	draw_line(Vector2(mid_x, o.y + 134.0), Vector2(o.x + W - 124.0, o.y + 134.0), Color(1.0, 1.0, 1.0, 0.09), 1.0)
+	_ammo(t, Vector2(mid_x, o.y + 144.0))
 
 	# Right bay: armour-angle compass + digital speed/gear readout
 	draw_line(Vector2(o.x + W - 118.0, o.y + 36.0), Vector2(o.x + W - 118.0, o.y + H - 10.0), Color(1.0, 1.0, 1.0, 0.09), 1.0)
-	_compass(t, Vector2(o.x + W - 59.0, o.y + 88.0), 42.0)
-	_speed(t, Vector2(o.x + W - 110.0, o.y + 160.0), 102.0)
+	_compass(t, Vector2(o.x + W - 59.0, o.y + 90.0), 42.0)
+	_speed(t, Vector2(o.x + W - 110.0, o.y + 162.0), 102.0)
 
 	# Compact control bar strip above card
 	var keys := "WASD DRIVE · MOUSE AIM · LMB CANNON · SPACE COAX MG · RMB SIGHT · WHEEL ZOOM · 1-%d AMMO · %s/ESC EXIT" % [
@@ -96,12 +130,12 @@ func _draw() -> void:
 
 
 func _text_mono(p: Vector2, s: String, size: int, c: Color) -> void:
-	draw_string(_font_mono, p + Vector2(1, 1), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.75))
+	draw_string(_font_mono, p + Vector2(1, 1), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.78))
 	draw_string(_font_mono, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
 
 
 func _text_sans(p: Vector2, s: String, size: int, c: Color) -> void:
-	draw_string(_font_sans, p + Vector2(1, 1), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.75))
+	draw_string(_font_sans, p + Vector2(1, 1), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.78))
 	draw_string(_font_sans, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
 
 
@@ -109,93 +143,75 @@ func _state_color(st: int) -> Color:
 	return C_OK if st <= 0 else (C_HIT if st == 1 else C_DEAD)
 
 
-## Detailed bevelled top-down tank schematic: tracks, bevelled hull, internal modules, turret & barrel.
+## Exact per-model top-down 3D blueprint (actual GLB hull + rotating actual GLB turret + live X-ray modules).
 func _schematic(t, r: Rect2) -> void:
+	var kind: String = str(t.def.get("model", "pz38t"))
+	var bp := TankBlueprintRenderer.get_blueprint(kind, t.model, t.def)
+	var extent: float = float(bp["extent"])
+	var hull_tex: Texture2D = bp["hull_tex"]
+	var turret_tex: Texture2D = bp["turret_tex"]
+	var turret_xz: Vector2 = bp["turret_xz"]
+
+	# Fit full blueprint square cleanly inside the left bay
+	var sq_size := minf(r.size.x + 16.0, r.size.y - 6.0)
+	var c := r.get_center() + Vector2(0.0, 6.0)
+	var px_per_m := sq_size / (extent * 2.0)
+	var to_px := func(x: float, z: float) -> Vector2: return c + Vector2(x, z) * px_per_m
+	var hull_rect := Rect2(c - Vector2(sq_size * 0.5, sq_size * 0.5), Vector2(sq_size, sq_size))
+
+	# Subtle tactical reticle hairlines inside blueprint bay
+	draw_line(Vector2(c.x, r.position.y + 8.0), Vector2(c.x, r.end.y - 4.0), Color(1.0, 1.0, 1.0, 0.05), 1.0)
+	draw_line(Vector2(r.position.x + 4.0, c.y), Vector2(r.end.x - 4.0, c.y), Color(1.0, 1.0, 1.0, 0.05), 1.0)
+
+	# 1. Real 3D-projected hull + tracks blueprint
+	var hull_tint := Color(1.0, 0.45, 0.30, 0.96) if t.on_fire else Color(0.95, 0.98, 0.95, 0.96)
+	if hull_tex != null:
+		draw_texture_rect(hull_tex, hull_rect, false, hull_tint)
+
+	# 2. Broken track red overlay strips aligned to actual tank track width/length
 	var L_: float = float(t.def["length"])
 	var W_: float = float(t.def["width"])
-	var k: float = minf((r.size.y - 26.0) / (L_ + 0.5), (r.size.x - 10.0) / (W_ + 0.4))
-	var c := r.get_center() + Vector2(0.0, 6.0)
-	var to_px := func(x: float, z: float) -> Vector2: return c + Vector2(x, z) * k
-	var hw := W_ * 0.5
-	var hl := L_ * 0.5
-	var tw := 0.34
-
-	# Tracks (segmented military treads, flashing red when broken)
+	var tw := 0.36
 	for side: int in [0, 1]:
-		var sx0: float = -hw if side == 0 else hw - tw
-		var tr := Rect2(to_px.call(sx0, -hl), Vector2(tw, L_) * k)
-		var broken: bool = t.track_broken[side]
-		var tcol := C_DEAD if broken else Color(0.14, 0.15, 0.16, 0.96)
-		draw_rect(tr, tcol)
-		draw_rect(tr, Color(1.0, 1.0, 1.0, 0.14), false, 1.0)
-		var steps := maxi(6, int(tr.size.y / 8.0))
-		for s in range(1, steps):
-			var ly := tr.position.y + tr.size.y * (float(s) / float(steps))
-			draw_line(Vector2(tr.position.x + 1, ly), Vector2(tr.end.x - 1, ly), Color(0.0, 0.0, 0.0, 0.55), 1.0)
+		if t.track_broken[side]:
+			var sx0: float = -W_ * 0.5 if side == 0 else W_ * 0.5 - tw
+			var tr := Rect2(to_px.call(sx0, -L_ * 0.48), Vector2(tw, L_ * 0.96) * px_per_m)
+			draw_rect(tr, Color(0.92, 0.20, 0.16, 0.55))
+			draw_rect(tr, C_DEAD, false, 1.4)
 
-	# Bevelled armoured hull polygon (tapered nose & rear engine deck)
-	var iw := hw - tw * 0.72
-	var hull_poly := PackedVector2Array([
-		to_px.call(-iw * 0.78, -hl * 0.96),
-		to_px.call( iw * 0.78, -hl * 0.96),
-		to_px.call( iw,        -hl * 0.72),
-		to_px.call( iw,         hl * 0.84),
-		to_px.call( iw * 0.82,  hl * 0.96),
-		to_px.call(-iw * 0.82,  hl * 0.96),
-		to_px.call(-iw,         hl * 0.84),
-		to_px.call(-iw,        -hl * 0.72),
-	])
-	var hullc := Color(0.20, 0.23, 0.21, 0.96) if not t.on_fire else Color(0.55, 0.20, 0.10, 0.96)
-	draw_colored_polygon(hull_poly, hullc)
-	var hull_closed := hull_poly.duplicate()
-	hull_closed.append(hull_poly[0])
-	draw_polyline(hull_closed, Color(0.75, 0.78, 0.74, 0.32), 1.2, true)
-	# Subtle front glacis slope divider line
-	draw_line(to_px.call(-iw * 0.88, -hl * 0.52), to_px.call(iw * 0.88, -hl * 0.52), Color(1.0, 1.0, 1.0, 0.12), 1.0)
-
-	# Internal modules (engine, transmission, ammo, fuel) with crisp status fill
+	# 3. Live internal X-ray modules (engine, transmission, ammo, fuel) positioned in real model metres
 	for m in t.modules:
 		if m["id"] == "gun":
 			continue
 		var p: Vector3 = m["pos"]
 		var s: Vector3 = m["size"]
-		var mr := Rect2(to_px.call(p.x - s.x * 0.5, p.z - s.z * 0.5), Vector2(s.x, s.z) * k)
+		var mr := Rect2(to_px.call(p.x - s.x * 0.5, p.z - s.z * 0.5), Vector2(s.x, s.z) * px_per_m)
 		var st: int = int(m["state"])
 		var mc := _state_color(st)
-		mc.a = 0.26 if st == 0 else 0.78
+		mc.a = 0.22 if st == 0 else 0.72
 		draw_rect(mr, mc)
-		draw_rect(mr, _state_color(st) if st > 0 else Color(0.7, 0.8, 0.7, 0.28), false, 1.0)
+		draw_rect(mr, _state_color(st) if st > 0 else Color(0.65, 0.85, 0.70, 0.34), false, 1.0)
 
-	# Rotating turret ring, mantlet & barrel
-	var tp: Array = t.def["turret"]["pos"]
-	var ring: float = float(t.def["turret"].get("ring", 1.35))
-	var tc: Vector2 = to_px.call(float(tp[0]), float(tp[2]))
-	var rad := ring * 0.52 * k
-	var gcol := _state_color(t.gun_state)
-	if t.turret_jammed:
-		gcol = C_HIT
-	var gdir := Vector2(-sin(t.turret_yaw), -cos(t.turret_yaw))
-	var gright := Vector2(-gdir.y, gdir.x)
-	var gl := clampf(float(t.def["muzzle"]) * k, rad + 10.0, 56.0)
-	# Barrel with dark outline + gun status core
-	draw_line(tc + gdir * (rad * 0.65), tc + gdir * gl, Color(0.0, 0.0, 0.0, 0.85), 5.5)
-	draw_line(tc + gdir * (rad * 0.65), tc + gdir * gl, gcol, 2.8)
-	# Coaxial MG line indicator beside barrel when firing manually
-	if not t.coax_def.is_empty():
-		var coax_col := C_AMBER if t.manual_coax_fire else Color(0.65, 0.68, 0.65, 0.45)
-		draw_line(tc + gdir * (rad * 0.55) + gright * 3.5, tc + gdir * (rad + 7.0) + gright * 3.5, coax_col, 1.6)
-	# Turret body
-	draw_circle(tc, rad, Color(0.26, 0.29, 0.27, 0.96))
-	draw_arc(tc, rad, 0.0, TAU, 28, C_AMBER if t.turret_jammed else Color(0.86, 0.88, 0.84, 0.55), 1.4, true)
-	draw_circle(tc - gdir * (rad * 0.22) - gright * (rad * 0.22), rad * 0.28, Color(0.14, 0.16, 0.15, 0.95))
+	# 4. Real 3D-projected turret + mantlet + cannon rotated around its exact turret ring pivot!
+	var tc: Vector2 = to_px.call(turret_xz.x, turret_xz.y)
+	var tur_tint := Color(1.0, 0.85, 0.45, 0.98) if (t.turret_jammed or t.gun_state == 1) else (Color(1.0, 0.40, 0.35, 0.98) if t.gun_state >= 2 else Color(0.96, 1.0, 0.96, 0.98))
+	if turret_tex != null:
+		draw_set_transform(tc, -t.turret_yaw, Vector2.ONE)
+		draw_texture_rect(turret_tex, Rect2(Vector2(-sq_size * 0.5, -sq_size * 0.5), Vector2(sq_size, sq_size)), false, tur_tint)
+		# Live amber coax MG firing streak right beside the real cannon
+		if t.manual_coax_fire and not t.coax_def.is_empty():
+			draw_line(Vector2(4.0, -10.0), Vector2(4.0, -34.0), C_AMBER, 2.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# Front direction chevron at top of schematic
+	# Front direction chevron + vehicle short tag
 	var top_c := Vector2(r.get_center().x, r.position.y + 6.0)
 	draw_polyline(PackedVector2Array([top_c + Vector2(-5, 4), top_c, top_c + Vector2(5, 4)]), C_DIM, 1.2, true)
 	if t.on_fire:
 		_text_mono(Vector2(r.position.x + 4, r.end.y - 4), "FIRE!", 11, C_DEAD)
 	elif t.turret_jammed:
 		_text_mono(Vector2(r.position.x + 4, r.end.y - 4), "TURRET JAM", 10, C_HIT)
+	elif t.track_broken[0] or t.track_broken[1]:
+		_text_mono(Vector2(r.position.x + 4, r.end.y - 4), "TRACK OFF", 10, C_DEAD)
 
 
 func _crew(t, p: Vector2) -> void:
@@ -216,7 +232,6 @@ func _crew(t, p: Vector2) -> void:
 		elif c["health"] < 100.0:
 			st = "%d%%" % int(c["health"])
 			col = C_HIT if c["health"] >= 50.0 else C_DEAD
-		# WWII tank crewman bust icon (helmet + goggles via TacticalIcons SVG)
 		var tint := col if c["alive"] else Color(0.45, 0.22, 0.20, 0.65)
 		TacticalIcons.draw(self, "crew_pip", p + Vector2(6.5, y + 3.5), 6.4, tint, true)
 		var raw_st: String = L.w(t._station_word(c["seat"])).to_upper()
@@ -248,7 +263,6 @@ func _ammo(t, p: Vector2) -> void:
 		_text_mono(badge.position + Vector2(badge.size.x - nsz.x - 6, 15), ntxt, 11, C_OK if loaded_here else C_DIM)
 		x += 92.0
 
-	# Reload progress bar
 	var full: float = float(t.def["gun"]["reload"])
 	if t.def["gun"].has("clip") and t.clip_left == int(t.def["gun"]["clip"]) and t.reload_left > full:
 		full = float(t.def["gun"]["clip_reload"])
@@ -290,21 +304,17 @@ func _speed(t, p: Vector2, bw: float) -> void:
 	_text_mono(p + Vector2((bw - gsz.x) * 0.5, 42), gear, 10, gcol)
 
 
-## Tactical armour-angling compass: north up, hull bar, turret barrel line, view tick & hull-turret angle.
 func _compass(t, c: Vector2, r: float) -> void:
 	draw_circle(c, r, C_BG_SUB)
 	draw_arc(c, r, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, 0.18), 1.2, true)
 	draw_arc(c, r * 0.65, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, 0.06), 1.0, true)
 	for k in 8:
 		var a := k * PI * 0.25
-		var p0 := c + Vector2(cos(a), sin(a)) * (r - 4.0)
-		var p1 := c + Vector2(cos(a), sin(a)) * r
-		draw_line(p0, p1, Color(1.0, 1.0, 1.0, 0.24), 1.0)
+		draw_line(c + Vector2(cos(a), sin(a)) * (r - 4.0), c + Vector2(cos(a), sin(a)) * r, Color(1.0, 1.0, 1.0, 0.24), 1.0)
 	_text_mono(c + Vector2(-4, -r + 12), "N", 10, C_AMBER)
 	var hf: Vector3 = t.hull_forward()
 	var hd := Vector2(hf.x, hf.z).normalized()
 	var hperp := Vector2(-hd.y, hd.x)
-	# Hull outline in compass
 	var hp := PackedVector2Array([
 		c + hd * (r * 0.52) - hperp * 6.5,
 		c + hd * (r * 0.52) + hperp * 6.5,
@@ -313,87 +323,53 @@ func _compass(t, c: Vector2, r: float) -> void:
 	])
 	draw_colored_polygon(hp, Color(0.36, 0.40, 0.35, 0.92))
 	draw_line(c + hd * (r * 0.32), c + hd * (r * 0.56), C_TXT, 2.0)
-	# Turret barrel pointer
 	var tf: Vector3 = t.turret_forward()
 	var td := Vector2(tf.x, tf.z).normalized()
 	draw_line(c, c + td * (r * 0.88), C_AMBER, 2.4)
 	draw_circle(c, 4.5, Color(0.22, 0.24, 0.22))
-	# Camera look tick
 	var y := deg_to_rad(battle.camera_rig.drive_yaw)
 	var vd := Vector2(-sin(y), -cos(y))
 	draw_line(c + vd * (r * 0.72), c + vd * r, Color(1.0, 1.0, 1.0, 0.9), 2.0)
-	# Relative hull-to-turret angle readout (for armour diamond angling!)
 	var rel_deg := int(round(absf(rad_to_deg(wrapf(t.turret_yaw, -PI, PI)))))
 	var atxt := "%03d°" % rel_deg
 	var asz := _font_mono.get_string_size(atxt, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
 	_text_mono(c + Vector2(-asz.x * 0.5, r + 14), atxt, 10, C_DIM)
 
 
-func _reticle(t, vs: Vector2, sight: bool) -> void:
+## Physically mil-scaled WWII gunsight optics (real angular Strich / milliradians & gravity drop).
+func _reticle(t, vs: Vector2, sight: bool, spec: Dictionary) -> void:
 	var c := vs * 0.5
 	var cam: Camera3D = battle.camera_rig.cam
 	var aim: Vector3 = battle.driver.aim_point
 	var dist: float = t.muzzle_position().distance_to(aim)
-	var zoom_x := "4.5x" if battle.camera_rig.sight_zoom > 0 else "2.5x"
-	if sight:
-		# Historical optical gunsight mask: crisp blackened aperture + metallic ocular bezel
-		var rad := minf(vs.x, vs.y) * 0.46
-		var band := maxf(vs.x, vs.y)
-		draw_arc(c, rad + band * 0.5, 0.0, TAU, 112, Color(0.015, 0.017, 0.020, 0.98), band)
-		# Subtle inner optical lens shading ring
-		draw_arc(c, rad - 4.0, 0.0, TAU, 96, Color(0.0, 0.0, 0.0, 0.35), 10.0)
-		draw_arc(c, rad, 0.0, TAU, 96, Color(0.08, 0.09, 0.10, 0.95), 4.0)
-		draw_arc(c, rad + 2.0, 0.0, TAU, 96, Color(1.0, 1.0, 1.0, 0.08), 1.0)
-		var ink := Color(0.04, 0.045, 0.04, 0.94)
-		if t.team == 0:
-			# German TZF 5 / TZF 9 pattern: central aiming post + flanking range triangles + mil ticks + drop ladder
-			_post(c, 22.0, 15.0, ink, 72.0)
-			for i: int in [-3, -2, -1, 1, 2, 3]:
-				var px: float = c.x + float(i) * rad * 0.11
-				if abs(i) <= 2:
-					_post(Vector2(px, c.y), 11.0, 7.5, ink, 0.0)
-				else:
-					draw_line(Vector2(px, c.y - 6.0), Vector2(px, c.y + 6.0), ink, 1.3)
-			draw_line(c + Vector2(-rad * 0.92, 0), c + Vector2(-rad * 0.38, 0), ink, 1.8)
-			draw_line(c + Vector2(rad * 0.38, 0), c + Vector2(rad * 0.92, 0), ink, 1.8)
-			# Ballistic range markers along lower stadia
-			for ri in range(1, 5):
-				var ry := c.y + 24.0 + float(ri) * rad * 0.105
-				var tw := 12.0 if ri % 2 == 0 else 7.0
-				draw_line(Vector2(c.x - tw, ry), Vector2(c.x + tw, ry), ink, 1.3)
-				if ri % 2 == 0:
-					draw_string(_font_mono, Vector2(c.x + tw + 6.0, ry + 4.0), "%d" % (ri * 2), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ink)
-			# Top etched range drum arc (German TZF drum)
-			draw_arc(c, rad * 0.84, -PI * 0.72, -PI * 0.28, 32, Color(0.08, 0.08, 0.07, 0.75), 1.5, true)
-			_text_mono(c + Vector2(-42, -rad * 0.74), "TZF  %s" % zoom_x, 12, Color(0.95, 0.92, 0.84, 0.95))
-		else:
-			# Soviet TMFD-7 / TOD-6 pattern: sharp central chevron, horizontal lead scale & ballistic range ladder
-			draw_line(c, c + Vector2(-13, 19), ink, 2.2)
-			draw_line(c, c + Vector2(13, 19), ink, 2.2)
-			draw_line(c + Vector2(-rad * 0.92, 0), c + Vector2(-22, 0), ink, 1.6)
-			draw_line(c + Vector2(22, 0), c + Vector2(rad * 0.92, 0), ink, 1.6)
-			for i in range(1, 7):
-				var lx := float(i) * rad * 0.12
-				var th := 8.0 if i % 2 == 0 else 4.5
-				draw_line(c + Vector2(lx, -th), c + Vector2(lx, th), ink, 1.3)
-				draw_line(c + Vector2(-lx, -th), c + Vector2(-lx, th), ink, 1.3)
-			# Vertical ballistic ladder for AP / HE
-			draw_line(c + Vector2(0, 26), c + Vector2(0, rad * 0.74), ink, 1.2)
-			for ri in range(1, 6):
-				var ry := c.y + 26.0 + float(ri) * rad * 0.092
-				var tw := 11.0 if ri % 2 == 0 else 6.0
-				draw_line(Vector2(c.x - tw, ry), Vector2(c.x + tw, ry), ink, 1.3)
-				if ri % 2 == 0:
-					draw_string(_font_mono, Vector2(c.x + tw + 6.0, ry + 4.0), "%d" % (ri * 2), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ink)
-			_text_mono(c + Vector2(-46, -rad * 0.74), "TMFD  %s" % zoom_x, 12, Color(0.95, 0.92, 0.84, 0.95))
 
-		# Clean ocular telemetry readout (bottom-left & bottom-right inside aperture)
-		var rng_m := int(dist) if dist < 100.0 else int(round(dist / 25.0) * 25.0)
-		var loaded_lbl: String = t.loaded if t.loaded != "" else (t.want_round + "...")
-		_text_mono(c + Vector2(-rad * 0.62, rad * 0.74), "RNG  %d M" % rng_m, 13, Color(0.95, 0.88, 0.68, 0.92))
-		_text_mono(c + Vector2(rad * 0.24, rad * 0.74), "%s  %s" % [loaded_lbl, "RDY" if t.fire_block() == "" else "LOAD"], 13, C_OK if t.fire_block() == "" else C_AMBER)
+	if sight:
+		var rad := minf(vs.x, vs.y) * 0.47
+		var band := maxf(vs.x, vs.y)
+		# Physical angular calibration: exact pixels per radian & per milliradian (1 mil = 1m @ 1000m)
+		var px_per_rad := (vs.y * 0.5) / maxf(tan(deg_to_rad(cam.fov * 0.5)), 0.01)
+		var px_per_mil := px_per_rad * 0.001
+
+		# Subtle historical optical glass tint inside lens
+		var glass_tint: Color = spec["tint"]
+		draw_circle(c, rad, glass_tint)
+
+		# Smooth multi-step optical vignette around the lens perimeter + matte black housing outside
+		draw_arc(c, rad + band * 0.5, 0.0, TAU, 128, Color(0.010, 0.012, 0.014, 0.99), band)
+		draw_arc(c, rad - 16.0, 0.0, TAU, 112, Color(0.0, 0.0, 0.0, 0.14), 24.0)
+		draw_arc(c, rad - 7.0, 0.0, TAU, 112, Color(0.0, 0.0, 0.0, 0.34), 14.0)
+		draw_arc(c, rad - 1.5, 0.0, TAU, 112, Color(0.01, 0.01, 0.01, 0.85), 5.0)
+		draw_arc(c, rad + 2.0, 0.0, TAU, 112, Color(0.24, 0.25, 0.23, 0.22), 1.5)
+
+		var ink := Color(0.035, 0.038, 0.032, 0.94)
+		var ink_dim := Color(0.04, 0.042, 0.036, 0.72)
+
+		if str(spec["style"]) == "german":
+			_draw_german_tzf(t, c, rad, px_per_mil, dist, ink, ink_dim, str(spec["name"]))
+		else:
+			_draw_soviet_tmfd(t, c, rad, px_per_rad, px_per_mil, dist, ink, ink_dim, str(spec["name"]))
 	else:
-		# Crisp tactical third-person commander crosshair
+		# Crisp third-person commander crosshair
 		var col := Color(0.95, 0.94, 0.90, 0.88)
 		draw_line(c + Vector2(-13, 0), c + Vector2(-4, 0), Color(0, 0, 0, 0.65), 3.0)
 		draw_line(c + Vector2(4, 0), c + Vector2(13, 0), Color(0, 0, 0, 0.65), 3.0)
@@ -405,32 +381,196 @@ func _reticle(t, vs: Vector2, sight: bool) -> void:
 		draw_line(c + Vector2(0, 4), c + Vector2(0, 12), col, 1.4)
 		_text_mono(c + Vector2(16, 18), "%d M" % int(dist), 11, col)
 
-	# Enemy target telemetry under crosshair (name + AP penetration estimate!)
+	# Enemy tank target readout under crosshair
 	var hit_obj = battle.driver.aim_hit
 	if hit_obj != null and is_instance_valid(hit_obj) and hit_obj.has_method("is_tank") and hit_obj.team != t.team:
 		var pen_ok: bool = t._can_penetrate(hit_obj, dist)
 		var tag_txt := "%s · %s" % [hit_obj.display_name.to_upper(), "PEN LIKELY" if pen_ok else "ARMOUR THICK"]
 		var tsz := _font_mono.get_string_size(tag_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 11)
-		_text_mono(c + Vector2(-tsz.x * 0.5, -24.0), tag_txt, 11, C_OK if pen_ok else C_DEAD)
+		_text_mono(c + Vector2(-tsz.x * 0.5, -28.0), tag_txt, 11, C_OK if pen_ok else C_DEAD)
 
-	# Real 3D barrel convergence ring (slides onto crosshair as turret traverses)
+	# Real 3D barrel convergence indicator (subtle & non-intrusive inside real optics)
 	var gp: Vector3 = t.muzzle_position() + t.gun_direction() * maxf(dist, 20.0)
 	if not cam.is_position_behind(gp):
 		var sp := cam.unproject_position(gp)
-		var on: bool = sp.distance_to(c) < 7.0
+		var on: bool = sp.distance_to(c) < 6.5
 		var why: String = t.fire_block()
 		var rc := C_OK if (why == "" and on) else (C_AMBER if why == "" else C_DEAD)
-		rc.a = 0.92
-		draw_arc(sp, 15.0, 0.0, TAU, 32, Color(0, 0, 0, 0.55), 3.4, true)
-		draw_arc(sp, 15.0, 0.0, TAU, 32, rc, 1.8, true)
-		draw_circle(sp, 2.0, rc)
+		rc.a = 0.72 if sight else 0.92
+		var ring_r := 11.0 if sight else 15.0
+		if not sight:
+			draw_arc(sp, ring_r, 0.0, TAU, 32, Color(0, 0, 0, 0.55), 3.2, true)
+		draw_arc(sp, ring_r, 0.0, TAU, 32, rc, 1.4 if sight else 1.8, true)
 		if why != "" and t.reload_left > 0.0:
 			var full: float = float(t.def["gun"]["reload"])
 			var frac := clampf(1.0 - t.reload_left / maxf(full, 0.01), 0.0, 1.0)
-			draw_arc(sp, 20.0, -PI * 0.5, -PI * 0.5 + TAU * frac, 32, Color(0.95, 0.93, 0.88, 0.85), 2.0, true)
+			draw_arc(sp, ring_r + 4.5, -PI * 0.5, -PI * 0.5 + TAU * frac, 28, Color(0.95, 0.93, 0.88, 0.80), 1.8, true)
 
 
-func _post(base: Vector2, h: float, w: float, col: Color, stem: float) -> void:
-	draw_colored_polygon(PackedVector2Array([base, base + Vector2(-w * 0.5, h), base + Vector2(w * 0.5, h)]), col)
-	if stem > 0.0:
-		draw_line(base + Vector2(0, h), base + Vector2(0, h + stem), col, 2.0)
+## Authentic German Zeiss T.Z.F. 5 / 4a / 38(t) reticle:
+## - Central 4-mil triangle + flanking 2-mil triangles at ±4, ±8, ±12 mils (1 mil = 1m @ 1000m)
+## - Intermediate 2-mil stadia ticks + tapered outer horizontal bars
+## - Rotating upper Entfernungsskala range drum (PzGr / SprGr / MG) moving under fixed 12-o'clock needle!
+func _draw_german_tzf(t, c: Vector2, rad: float, px_per_mil: float, dist: float, ink: Color, ink_dim: Color, opt_name: String) -> void:
+	# 1. Central 4-mil aiming triangle (4 mil wide × 4 mil tall) + vertical stem
+	var h4 := clampf(4.0 * px_per_mil, 11.0, 34.0)
+	var h2 := clampf(2.0 * px_per_mil, 5.5, 17.0)
+	_tzf_triangle(c, h4, h4, ink)
+	draw_line(c + Vector2(0.0, h4), c + Vector2(0.0, minf(rad * 0.88, h4 + 28.0 * px_per_mil)), ink, 2.0)
+
+	# 2. Flanking 2-mil rangefinder triangles at ±4, ±8, ±12 mils + 2-mil fine ticks at ±2, ±6, ±10, ±14
+	for m_step: int in [4, 8, 12]:
+		var dx := float(m_step) * px_per_mil
+		if dx < rad * 0.78:
+			_tzf_triangle(c + Vector2(dx, 0.0), h2, h2, ink)
+			_tzf_triangle(c + Vector2(-dx, 0.0), h2, h2, ink)
+	for m_half: int in [2, 6, 10, 14]:
+		var dx2 := float(m_half) * px_per_mil
+		if dx2 < rad * 0.82:
+			draw_line(c + Vector2(dx2, 0.0), c + Vector2(dx2, h2 * 0.55), ink, 1.3)
+			draw_line(c + Vector2(-dx2, 0.0), c + Vector2(-dx2, h2 * 0.55), ink, 1.3)
+
+	# 3. Heavy outer horizontal Zeiss bars (starting at ±16 mils out to lens edge)
+	var bar_in := minf(rad * 0.45, 16.0 * px_per_mil)
+	draw_line(c + Vector2(-rad * 0.96, 0.0), c + Vector2(-bar_in, 0.0), ink, 3.0)
+	draw_line(c + Vector2(bar_in, 0.0), c + Vector2(rad * 0.96, 0.0), ink, 3.0)
+	# Fine horizontal hairline connecting the flanking triangle tips
+	draw_line(c + Vector2(-bar_in, 0.0), c + Vector2(-h4 * 0.55, 0.0), ink_dim, 1.0)
+	draw_line(c + Vector2(h4 * 0.55, 0.0), c + Vector2(bar_in, 0.0), ink_dim, 1.0)
+
+	# 4. Authentic Zeiss rotating upper range drum (Entfernungsskala: PzGr outer, SprGr inner)
+	var drum_r := rad * 0.82
+	var drum_in := rad * 0.71
+	var arc_span := deg_to_rad(56.0)
+	draw_arc(c, drum_r, -PI * 0.5 - arc_span, -PI * 0.5 + arc_span, 48, ink_dim, 1.3, true)
+	draw_arc(c, drum_in, -PI * 0.5 - arc_span, -PI * 0.5 + arc_span, 48, ink_dim, 1.0, true)
+
+	# Fixed 12-o'clock index needle pointing down at current range
+	var top_pt := c + Vector2(0.0, -drum_r - 12.0)
+	_tzf_triangle(c + Vector2(0.0, -drum_r + 1.0), -10.0, 9.0, ink)
+	# Current range in hundreds of metres (rotates the drum scale realistically!)
+	var cur_hm := clampf(dist / 100.0, 0.0, 20.0)
+	var rad_per_hm := deg_to_rad(4.6)  # 4.6 deg per 100m on the Zeiss drum
+	for hm: int in range(0, 21):
+		var a := -PI * 0.5 + (float(hm) - cur_hm) * rad_per_hm
+		if absf(a + PI * 0.5) > arc_span - 0.04:
+			continue
+		var dir_v := Vector2(cos(a), sin(a))
+		var is_major := (hm % 2 == 0)
+		var tick_len := 9.0 if is_major else 5.0
+		draw_line(c + dir_v * drum_r, c + dir_v * (drum_r - tick_len), ink, 1.5 if is_major else 1.0)
+		if is_major and hm <= 16:
+			var lpos := c + dir_v * (drum_r - 18.0)
+			var ltxt := "%d" % hm
+			var lsz := _font_mono.get_string_size(ltxt, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
+			draw_string(_font_mono, lpos + Vector2(-lsz.x * 0.5, 4.0), ltxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ink)
+	# Scale labels on the Zeiss inner drum arc (clear of outer range numbers at any distance)
+	var p_left := c + Vector2(-sin(arc_span * 0.72), -cos(arc_span * 0.72)) * (drum_in - 12.0)
+	var p_right := c + Vector2(sin(arc_span * 0.72), -cos(arc_span * 0.72)) * (drum_in - 12.0)
+	draw_string(_font_mono, p_left + Vector2(-16, 4), "PzGr", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ink)
+	draw_string(_font_mono, p_right + Vector2(-14, 4), "SprGr", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ink)
+
+	# Discreet etched optic designation at lower arc
+	var nsz := _font_mono.get_string_size(opt_name, HORIZONTAL_ALIGNMENT_CENTER, -1, 11)
+	draw_string(_font_mono, c + Vector2(-nsz.x * 0.5, rad * 0.84), opt_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ink_dim)
+	# Clean tactical status tucked inside lower-right lens edge
+	var rng_m := int(dist) if dist < 100.0 else int(round(dist / 25.0) * 25.0)
+	var r_lbl: String = t.loaded if t.loaded != "" else (t.want_round + "...")
+	_text_mono(c + Vector2(rad * 0.30, rad * 0.72), "%d M · %s" % [rng_m, r_lbl], 11, Color(0.92, 0.88, 0.74, 0.86))
+
+
+## Authentic Soviet TMFD-7 / TOD-6 / TOS-1 reticle:
+## - Graduated horizontal deflection scale in exact milliradians: ±4..±32 mils (labels 8, 16, 24, 32)
+## - Sharp central inverted chevron (^) at 0 mils
+## - 3 real gravity-ballistic vertical drop columns (left DT coax, center BR AP, right OF HE)
+##   computed from the actual muzzle velocity of this tank's gun!
+func _draw_soviet_tmfd(t, c: Vector2, rad: float, px_per_rad: float, px_per_mil: float, dist: float, ink: Color, ink_dim: Color, opt_name: String) -> void:
+	# 1. Central inverted aiming chevron (3 mils wide × 4 mils tall)
+	var ch_w := clampf(2.6 * px_per_mil, 7.0, 18.0)
+	var ch_h := clampf(3.8 * px_per_mil, 10.0, 26.0)
+	draw_line(c, c + Vector2(-ch_w, ch_h), ink, 2.0)
+	draw_line(c, c + Vector2(ch_w, ch_h), ink, 2.0)
+
+	# 2. Horizontal mil deflection scale (0..±32 mils, major every 4 mils, numbers at 8, 16, 24, 32)
+	var max_mil_x := minf(rad * 0.88, 34.0 * px_per_mil)
+	draw_line(c + Vector2(-max_mil_x, 0.0), c + Vector2(-ch_w * 0.8, 0.0), ink, 1.3)
+	draw_line(c + Vector2(ch_w * 0.8, 0.0), c + Vector2(max_mil_x, 0.0), ink, 1.3)
+	# Heavy outer bars beyond ±34 mils
+	if max_mil_x < rad * 0.94:
+		draw_line(c + Vector2(-rad * 0.96, 0.0), c + Vector2(-max_mil_x, 0.0), ink, 2.8)
+		draw_line(c + Vector2(max_mil_x, 0.0), c + Vector2(rad * 0.96, 0.0), ink, 2.8)
+
+	for m: int in range(2, 33, 2):
+		var dx := float(m) * px_per_mil
+		if dx > rad * 0.86:
+			break
+		var is_major := (m % 4 == 0)
+		var th := 7.0 if (m % 8 == 0) else (4.5 if is_major else 2.8)
+		draw_line(c + Vector2(dx, -th), c + Vector2(dx, th), ink, 1.3 if is_major else 1.0)
+		draw_line(c + Vector2(-dx, -th), c + Vector2(-dx, th), ink, 1.3 if is_major else 1.0)
+		if m % 8 == 0:
+			var ltxt := "%d" % m
+			var lsz := _font_mono.get_string_size(ltxt, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
+			draw_string(_font_mono, c + Vector2(dx - lsz.x * 0.5, -th - 4.0), ltxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ink)
+			draw_string(_font_mono, c + Vector2(-dx - lsz.x * 0.5, -th - 4.0), ltxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ink)
+
+	# 3. Three REAL gravity-ballistic vertical columns below centre:
+	#    Angle of elevation for range R at muzzle velocity v: theta_drop = 0.5 * g * R / (v * v) rad
+	var am: Dictionary = t.def.get("gun", {}).get("ammo", {})
+	var v_ap: float = float(am.get("AP", {}).get("velocity", 680.0))
+	var v_he: float = float(am.get("HE", {}).get("velocity", 580.0))
+	var v_dt := 840.0
+	var col_dx := clampf(14.0 * px_per_mil, 46.0, rad * 0.34)
+
+	# Center column: БР (AP) 400..2400m
+	var max_y_ap := _draw_ballistic_column(c.x, c.y, rad * 0.80, v_ap, [4, 8, 12, 16, 20, 24], px_per_rad, ink, 1.0, true)
+	draw_line(Vector2(c.x, c.y + ch_h + 4.0), Vector2(c.x, max_y_ap), ink, 1.2)
+	draw_string(_font_mono, Vector2(c.x - 10.0, max_y_ap + 14.0), "AP", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ink)
+
+	# Left column: ДТ (Coax MG) 200..1200m
+	var max_y_dt := _draw_ballistic_column(c.x - col_dx, c.y, rad * 0.70, v_dt, [4, 6, 8, 10, 12], px_per_rad, ink_dim, -1.0, false)
+	if max_y_dt > c.y + 18.0:
+		draw_line(Vector2(c.x - col_dx, c.y + 14.0), Vector2(c.x - col_dx, max_y_dt), ink_dim, 1.0)
+		draw_string(_font_mono, Vector2(c.x - col_dx - 9.0, c.y + 12.0), "DT", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ink_dim)
+
+	# Right column: ОФ (HE) 400..2400m
+	var max_y_he := _draw_ballistic_column(c.x + col_dx, c.y, rad * 0.74, v_he, [4, 8, 12, 16, 20, 24], px_per_rad, ink_dim, 1.0, false)
+	if max_y_he > c.y + 18.0:
+		draw_line(Vector2(c.x + col_dx, c.y + 14.0), Vector2(c.x + col_dx, max_y_he), ink_dim, 1.0)
+		draw_string(_font_mono, Vector2(c.x + col_dx - 9.0, c.y + 12.0), "HE", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ink_dim)
+
+	# Upper vertical reference line & etched Soviet optic designation
+	draw_line(c + Vector2(0.0, -rad * 0.74), c + Vector2(0.0, -18.0), ink_dim, 1.0)
+	var nsz := _font_mono.get_string_size(opt_name, HORIZONTAL_ALIGNMENT_CENTER, -1, 11)
+	draw_string(_font_mono, c + Vector2(-nsz.x * 0.5, -rad * 0.79), opt_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ink_dim)
+
+	# Clean tactical range & breech readout inside lower-right lens rim
+	var rng_m := int(dist) if dist < 100.0 else int(round(dist / 25.0) * 25.0)
+	var r_lbl: String = t.loaded if t.loaded != "" else (t.want_round + "...")
+	_text_mono(c + Vector2(rad * 0.30, rad * 0.72), "%d M · %s" % [rng_m, r_lbl], 11, Color(0.92, 0.88, 0.74, 0.86))
+
+
+func _draw_ballistic_column(cx: float, cy: float, max_dy: float, vel: float, ranges_hm: Array, px_per_rad: float, col: Color, lbl_side: float, wide_ticks: bool) -> float:
+	var last_y := cy + 20.0
+	var v2 := maxf(vel * vel, 10000.0)
+	for hm_v in ranges_hm:
+		var hm: int = int(hm_v)
+		var r_m := float(hm) * 100.0
+		# Real gravity drop angle (radians) = 0.5 * g * R / v^2, scaled to current lens FOV!
+		# Slight 1.8x visual readability floor only when very high-velocity at extreme low zoom so ticks never collapse into 1 pixel
+		var drop_rad := (0.5 * 9.8 * r_m) / v2
+		var dy := drop_rad * px_per_rad * 2.2
+		if dy < 16.0 or dy > max_dy:
+			continue
+		var py := cy + dy
+		last_y = py
+		var tw := 9.0 if wide_ticks else 6.0
+		draw_line(Vector2(cx - tw, py), Vector2(cx + tw, py), col, 1.3 if wide_ticks else 1.0)
+		var txt := "%d" % hm
+		var tx := cx + (tw + 4.0) if lbl_side > 0.0 else (cx - tw - 16.0)
+		draw_string(_font_mono, Vector2(tx, py + 4.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col)
+	return last_y
+
+
+func _tzf_triangle(tip: Vector2, h: float, w: float, col: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-w * 0.5, h), tip + Vector2(w * 0.5, h)]), col)

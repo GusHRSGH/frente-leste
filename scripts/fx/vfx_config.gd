@@ -5,14 +5,14 @@ extends RefCounted
 ## burning wrecks, LOD thresholds and trauma-based camera shake.
 
 # --- 1. Object Pool & Ring Buffer Caps (RTX 4050 Forward+ Stable Frame Time) ---
-const POOL_SMALL := 190             # small clouds: bullet dust, mist, track dust
-const POOL_BIG := 40                # shell bursts, gun smoke, burning tanks
-const POOL_SPARKS := 140
-const POOL_BITS := 170              # clods, splinters and drops
+const POOL_SMALL := 240             # small volumetric clouds: bullet dust, exhaust, track dust
+const POOL_BIG := 56                # shell bursts, shockwave dust rings, gun smoke, burning tanks
+const POOL_SPARKS := 220
+const POOL_BITS := 220              # clods, splinters and steel fragments
 const POOL_SPOTS := 160             # drops of blood on the ground
-const POOL_LIGHTS := 12           # recycled transient OmniLight3D flashes (0.08..0.14s)
-const POOL_DECALS := 96           # ring buffer for scorch/oil & armor gouge decals
-const MAX_SMOKE_COLUMNS := 24     # cap on active persistent smoke/fire columns
+const POOL_LIGHTS := 14             # recycled transient OmniLight3D flashes (0.08..0.18s)
+const POOL_DECALS := 96             # ring buffer for scorch/oil & armor gouge decals
+const MAX_SMOKE_COLUMNS := 28       # cap on active persistent smoke/fire columns
 
 # --- 2. Shared Global Wind Vector (synchronized with Weather, Flags & Foliage) ---
 const DEFAULT_WIND_DIR := Vector3(0.82, 0.0, 0.57)

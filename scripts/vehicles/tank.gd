@@ -133,6 +133,7 @@ var turret_fate := ""  # what the explosion did to it
 var force_fate := ""  # for tests
 var _charred := 0.0  # how far the paint has burnt
 var _track_dist := 0.0
+var _exhaust_t := 0.0
 
 
 func setup(b, t: int, k: String, d: Dictionary, f: Dictionary, num: int, pos: Vector3, crew_names: Array) -> void:
@@ -2367,6 +2368,20 @@ func _update_visuals(_delta: float) -> void:
 			battle.battle_scars.stamp_track(global_position, fwd, hw)
 			if "vfx" in battle and battle.vfx != null:
 				battle.vfx.emit_track_dust(global_position, fwd, hw * WorldMetrics.VEHICLE_SCALE, speed)
+	if state == "active" and battle != null and "vfx" in battle and battle.vfx != null and module_state("engine") < 2:
+		var is_moving_now := absf(speed) > 0.35 or absf(drive_throttle) > 0.1
+		_exhaust_t -= _delta
+		if _exhaust_t <= 0.0:
+			_exhaust_t = randf_range(0.24, 0.38) if is_moving_now else randf_range(0.55, 0.85)
+			var fwd_e := Vector3(-sin(heading), 0.0, -cos(heading))
+			var back_e := -fwd_e
+			var L_e: float = float(def.get("length", 5.0)) * WorldMetrics.VEHICLE_SCALE
+			var hh_e: float = float(def.get("hull_height", 1.5)) * WorldMetrics.VEHICLE_SCALE
+			var ex_pos := global_position + back_e * (L_e * 0.44) + Vector3(0.0, hh_e * 0.76, 0.0)
+			var load_e := clampf(absf(speed) / maxf(float(def.get("speed_field", 5.0)) * WorldMetrics.VEHICLE_SCALE, 1.0), 0.18, 1.0)
+			if absf(drive_throttle) > 0.1:
+				load_e = maxf(load_e, 0.75)
+			battle.vfx.emit_exhaust(ex_pos, back_e, _engine_kind(), load_e)
 	var cdr_alive: bool = _crew_at("commander") != null and _crew_at("commander")["home"] == "commander"
 	if state == "active":
 		model.set_hatch_open(not buttoned, cdr_alive)
