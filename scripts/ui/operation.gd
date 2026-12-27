@@ -28,6 +28,7 @@ var fight = null  # the battle whose sheet lies here
 var focus_city := -1
 var tab := 0  # of the city's sheet: buildings, divisions
 var mode := ""  # merge, scout: what the next click means
+var map_layer := "front"  # "front", "supply", "weather"
 var save_available := false
 var preview_s := 0
 var preview_side := 0
@@ -180,6 +181,7 @@ func refresh() -> void:
 	board.ink.chosen = chosen if screen != "setup" else []
 	board.ink.focus = focus_city if screen in ["map", "city"] else -1
 	board.ink.mode = mode
+	board.ink.map_layer = map_layer
 	board.ink.turn_based = turn_based
 	board.ink.turn_step = turn_step
 	board.redraw()
@@ -473,6 +475,13 @@ func action(id: String) -> void:
 			set_speed(0)
 			m.note = "Switched to Turn-based command (%dh turns). Plan orders and press END TURN." % turn_step if turn_based else "Switched to Real-time command. Use the clock or SPACE to run."
 			persist()
+		"layer":
+			var layers: Array[String] = ["front", "supply", "weather"]
+			map_layer = layers[clampi(arg, 0, 2)]
+			board.ink.map_layer = map_layer
+			board.redraw()
+			_write_clock()
+			return
 		"speed":
 			if not turn_based:
 				set_speed(arg)
@@ -1052,7 +1061,20 @@ func _write_clock() -> void:
 		sw.custom_minimum_size = Vector2(_px(62), 0)
 		sw.tooltip_text = "Switch to Turn-based command mode"
 		row.add_child(sw)
-	_clock.add_child(row)
+	var col_box := UiKit.vbox(_px(5))
+	col_box.add_child(row)
+	var lrow := _row([], 5)
+	var lnames: Array[String] = ["FRONT", "SUPPLY", "WEATHER"]
+	var lkeys: Array[String] = ["front", "supply", "weather"]
+	var ltips: Array[String] = ["Frontline, objectives & division routes", "Rail supply lines & depot lorry reach", "Rasputitsa mud & weather impact"]
+	for li: int in 3:
+		var lb := _btn("layer:%d" % li, lnames[li], map_layer == lkeys[li], true, 12)
+		lb.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lb.custom_minimum_size = Vector2(_px(78), 0)
+		lb.tooltip_text = ltips[li]
+		lrow.add_child(lb)
+	col_box.add_child(lrow)
+	_clock.add_child(col_box)
 	_clock.reset_size()
 	_clock.position = Vector2(_px(18) + maxf(_date.size.x, _px(282 if turn_based else 262)) + _px(10), _px(14))
 

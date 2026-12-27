@@ -252,8 +252,13 @@ func explosion(pos: Vector3, big: bool, db := 6.0) -> void:
 func armor_hit(pos: Vector3, result: String, caliber: float) -> void:
 	var key: String = {"pen": "armor_pierce", "ricochet": "armor_skip"}.get(result, "armor_stop")
 	var d := _dist(pos)
-	_bang(key, pos, clampf((caliber - 60.0) / 15.0, -4.0, 1.0), d, 0.04)
-	_stir(d, 0.35)
+	_bang(key, pos, clampf((caliber - 60.0) / 15.0, -3.0, 2.0), d, 0.04)
+	# Layered acoustic signature: high-velocity whine on ricochet vs heavy metallic thud on penetration
+	if result == "ricochet":
+		_bang("ricochet", pos, -2.5, d * 0.5, 0.14)
+	elif result == "pen":
+		_bang("impact_hard", pos, clampf((caliber - 50.0) / 18.0, -3.5, 1.5), d * 0.5, 0.05)
+	_stir(d, 0.45 if result == "pen" else 0.30)
 
 
 func tank_destroyed(pos: Vector3, ammunition: bool) -> void:

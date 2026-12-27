@@ -19,6 +19,8 @@ var support_panel: SupportPanel
 var diorama_hud: DioramaHud
 var _flash_left := 0.0
 var _dim: ColorRect
+var _alert_box: VBoxContainer
+var _alerts: Array = []  # [{node, left, life}]
 var _pause_menu: PanelContainer
 var _options: OptionsPanel
 var _report: Control
@@ -66,6 +68,12 @@ func _ready() -> void:
 	diorama_hud = DioramaHud.new()
 	diorama_hud.battle = battle
 	add_child(diorama_hud)
+	_alert_box = VBoxContainer.new()
+	_alert_box.position = Vector2(12, 52)
+	_alert_box.custom_minimum_size = Vector2(280, 0)
+	_alert_box.add_theme_constant_override("separation", 5)
+	_alert_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_alert_box)
 	var perf := PerfOverlay.new()
 	perf.battle_ref = battle
 	add_child(perf)
@@ -147,6 +155,55 @@ func flash(text: String) -> void:
 	flash_label.text = L.sentence(text)
 	flash_label.visible = true
 	_flash_left = 1.6
+
+
+## Pushes a clickable dark frosted-glass Tactical Radio Alert card on the top-left.
+## Clicking glides the camera smoothly to world_pos and plays a short radio chirp.
+func push_alert(title: String, subtitle: String, world_pos: Vector3, col := UiKit.C_ACCENT, secs := 9.0) -> void:
+	if _alert_box == null or battle == null or battle.autobattle or battle.background:
+		return
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(276, 40)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.055, 0.062, 0.074, 0.88)
+	sb.border_color = col
+	sb.set_border_width_all(1)
+	sb.border_width_left = 3
+	sb.set_corner_radius_all(1)
+	sb.set_content_margin_all(6)
+	var sbh := sb.duplicate() as StyleBoxFlat
+	sbh.bg_color = Color(0.10, 0.115, 0.135, 0.94)
+	btn.add_theme_stylebox_override("normal", sb)
+	btn.add_theme_stylebox_override("hover", sbh)
+	btn.add_theme_stylebox_override("pressed", sbh)
+	var vb := VBoxContainer.new()
+	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vb.offset_left = 8
+	vb.offset_right = -6
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 1)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(vb)
+	var t_lbl := UiKit.label(title.to_upper(), 11, col.lightened(0.12), true)
+	t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(t_lbl)
+	var s_lbl := UiKit.label(subtitle.to_upper(), 9, UiKit.C_DIM, true)
+	s_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(s_lbl)
+	var wp := world_pos
+	btn.pressed.connect(func():
+		if battle.sound != null:
+			battle.sound.play_ui("radio", -5.5)
+		if battle.camera_rig != null and battle.camera_rig.has_method("glide_to"):
+			battle.camera_rig.glide_to(wp))
+	_alert_box.add_child(btn)
+	_alerts.append({"node": btn, "left": secs, "life": secs})
+	while _alerts.size() > 4:
+		var old: Dictionary = _alerts.pop_front()
+		if is_instance_valid(old["node"]):
+			old["node"].queue_free()
 
 
 func set_drag(rect: Rect2, on: bool) -> void:
@@ -572,6 +629,20 @@ func _process(delta: float) -> void:
 		flash_label.modulate.a = clampf(_flash_left / 0.5, 0.0, 1.0)
 		flash_label.position = Vector2((vs.x - flash_label.size.x) * 0.5, vs.y - 190.0)
 		flash_label.visible = _flash_left > 0.0
+	if not _alerts.is_empty():
+		var dt_r := delta / maxf(0.01, Engine.time_scale)
+		var kept_a: Array = []
+		for al in _alerts:
+			var n_btn: Button = al["node"]
+			if not is_instance_valid(n_btn):
+				continue
+			al["left"] = float(al["left"]) - dt_r
+			if float(al["left"]) <= 0.0:
+				n_btn.queue_free()
+				continue
+			n_btn.modulate.a = clampf(float(al["left"]) / 1.2, 0.0, 1.0)
+			kept_a.append(al)
+		_alerts = kept_a
 
 	if log_label.visible:
 		var ev: Array = battle.event_log

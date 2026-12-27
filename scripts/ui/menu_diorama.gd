@@ -1016,6 +1016,33 @@ func _build_living_atmosphere() -> void:
 	leaves.mesh = lqm
 	add_child(leaves)
 
+	# Subtle lantern-lit dust motes strictly inside the table focal plane (no near-DOF glare!)
+	var motes := CPUParticles3D.new()
+	motes.amount = 22
+	motes.lifetime = 6.5
+	motes.preprocess = 3.0
+	motes.position = MenuTable.AT + Vector3(-0.12, MenuTable.TOP + 0.22, -0.24)
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	motes.emission_box_extents = Vector3(0.42, 0.18, 0.22)
+	motes.direction = Vector3(0.25, 0.7, 0.05)
+	motes.spread = 45.0
+	motes.gravity = Vector3(0.0, 0.005, 0.0)
+	motes.initial_velocity_min = 0.012
+	motes.initial_velocity_max = 0.04
+	motes.scale_amount_min = 0.5
+	motes.scale_amount_max = 1.0
+	var mm := QuadMesh.new()
+	mm.size = Vector2(0.009, 0.009)
+	var mmat := StandardMaterial3D.new()
+	mmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mmat.albedo_texture = orb_tex
+	mmat.albedo_color = Color(0.95, 0.76, 0.44, 0.30)
+	mm.material = mmat
+	motes.mesh = mm
+	add_child(motes)
+
 
 func _setup_camera() -> void:
 	_cam = Camera3D.new()

@@ -51,6 +51,7 @@ var raining := false
 var place := {"field": 1.0, "tree": 0.0, "town": 0.0, "water": 0.0}
 var gust := 0.4
 var quiet := 30.0  # seconds since the last shot near the view
+var battle_heat := 0.0  # 0..1 intensity of nearby fighting driving distant front rumble
 var heard := {}  # how many times each sound was played, for the tests
 
 var _beds := {}
@@ -120,10 +121,15 @@ func start(battle_node, focus_node: Node3D, hour_key: String, rain: bool) -> voi
 func on_gunfire(d: float) -> void:
 	if focus == null or d > 260.0:
 		return
+	battle_heat = clampf(battle_heat + clampf(1.0 - d / 260.0, 0.08, 0.35), 0.0, 1.0)
 	if quiet > 25.0 and not raining and (place["tree"] > 0.15 or place["field"] > 0.4) and hour != "NIGHT":
 		_sing("wings", {"place": "tree" if not _spots_of["tree"].is_empty() else "field", "db": -7.0, "up": 6.0})
 	if quiet > 8.0 and place["town"] > 0.1:
 		_rest["dog"] = minf(_rest["dog"], randf_range(0.8, 3.0))  # the village dogs answer
+	# Keep distant Eastern Front artillery & MG fire responsive when the sector heats up
+	if battle_heat > 0.45:
+		_rest["far_blast"] = minf(float(_rest.get("far_blast", 20.0)), randf_range(6.0, 18.0))
+		_rest["far_burst"] = minf(float(_rest.get("far_burst", 20.0)), randf_range(5.0, 16.0))
 	quiet = 0.0
 
 
@@ -170,6 +176,7 @@ func _process(delta: float) -> void:
 		return
 	_clock += delta
 	quiet += delta
+	battle_heat = move_toward(battle_heat, 0.0, delta * 0.025)
 	var firing := quiet < 0.65
 	_duck_db = lerpf(_duck_db, DUCK_DB if firing else 0.0, 1.0 - exp(-delta * (18.0 if firing else 1.5)))
 	_look -= delta

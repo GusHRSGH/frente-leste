@@ -2145,6 +2145,14 @@ func _bail_out(reason: String, by) -> void:
 	target = null
 	stop()
 	battle.log_event("%s: crew bails out (%s)" % [display_name, reason])
+	if battle.hud != null and battle.hud.has_method("push_alert"):
+		var is_ours: bool = (team == battle.player_team)
+		battle.hud.push_alert(
+			"%s ABANDONED" % display_name,
+			"%s · CLICK TO JUMP" % reason,
+			global_position,
+			UiKit.C_BAD if is_ours else UiKit.C_ACCENT
+		)
 	battle.on_tank_lost(self, by)
 	var hatch_y := float(def["hull_height"]) + 0.4
 	var side_dir := 1.0
@@ -2189,6 +2197,14 @@ func _knock_out(reason: String, by) -> void:
 	target = null
 	stop()
 	battle.log_event("%s KNOCKED OUT (%s)" % [display_name, reason])
+	if battle.hud != null and battle.hud.has_method("push_alert"):
+		var is_ours: bool = (team == battle.player_team)
+		battle.hud.push_alert(
+			"%s DESTROYED" % display_name,
+			"%s · CLICK TO JUMP" % reason,
+			global_position,
+			UiKit.C_BAD if is_ours else UiKit.C_GOOD
+		)
 	if was_active:
 		battle.on_tank_lost(self, by)
 	model.set_hatch_open(true, false)  # nobody stands in it any more

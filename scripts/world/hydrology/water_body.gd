@@ -52,16 +52,23 @@ void fragment() {
 	float k = smoothstep(0.05, 1.1, down);
 	float patchy = n(at.xz * 0.11) * 0.6 + n(at.xz * 0.37 + 9.0) * 0.4;
 	vec3 c = mix(silt, deep, k) * (0.8 + 0.4 * patchy);
-	// a wet scum line that breathes along the edge, and streaks of foam in the current
-	float lap = down + (w - 0.45) * 0.1;
-	float edge = smoothstep(0.07, 0.02, lap) * smoothstep(0.0, 0.02, down);
-	float streak = smoothstep(0.45, 1.0, n(vec2(u.x * 1.3 + n(u * 0.4) * 1.5, u.y * 0.3 - TIME * flow_speed * 0.3))) * smoothstep(0.3, 0.9, n(u * 1.7 - vec2(0.0, TIME * flow_speed)));
-	c = mix(c, vec3(0.42, 0.40, 0.32), clamp(edge * 0.45 + streak * 0.16 * k, 0.0, 1.0));
+	// Wet dark silt shoreline + breathing river foam band + subtle current sheen
+	float lap = down + (w - 0.45) * 0.12;
+	float edge = smoothstep(0.12, 0.025, lap) * smoothstep(0.0, 0.022, down);
+	float wet_band = smoothstep(0.32, 0.04, down);
+	float streak = smoothstep(0.42, 0.96, n(vec2(u.x * 1.4 + n(u * 0.42) * 1.5, u.y * 0.32 - TIME * flow_speed * 0.34))) * smoothstep(0.28, 0.88, n(u * 1.8 - vec2(0.0, TIME * flow_speed)));
+	// Darken shallow wet silt margin so water meets muddy bank organically (no pale flat edge)
+	c = mix(c, c * vec3(0.62, 0.58, 0.50), wet_band * 0.52);
+	// Soft natural reed-water froth along lapping waterline & drifting current foam streaks
+	c = mix(c, vec3(0.66, 0.64, 0.56), clamp(edge * 0.58 + streak * 0.22 * k, 0.0, 0.82));
+	// Gentle Fresnel cool sky reflection along glancing viewing angles
+	float fresnel = pow(1.0 - clamp(dot(up, VIEW), 0.0, 1.0), 3.2);
+	c = mix(c, vec3(0.36, 0.42, 0.46), fresnel * 0.28 * k);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-g.x, 1.0, -g.y)), 0.0)).xyz);
 	ALBEDO = c;
-	ALPHA = clamp(smoothstep(0.0, 0.14, down) * mix(0.5, 0.97, k) + edge * 0.2, 0.0, 0.98);
-	ROUGHNESS = 0.13;
-	SPECULAR = 0.5;
+	ALPHA = clamp(smoothstep(0.0, 0.16, down) * mix(0.56, 0.97, k) + edge * 0.28, 0.0, 0.98);
+	ROUGHNESS = mix(0.11, 0.32, edge);
+	SPECULAR = 0.55;
 }
 """
 

@@ -598,6 +598,7 @@ void fragment() {
 	var chosen: Array = []
 	var focus := -1
 	var mode := ""
+	var map_layer := "front"  # "front", "supply", "weather"
 	var turn_based := false
 	var turn_step := 24
 	var trail := PackedVector2Array()  # the way being drawn by hand
@@ -670,7 +671,24 @@ void fragment() {
 					used[map[at_][1]] = true
 					at_ = map[at_][0]
 		for e in used:
-			_line(m.edges[e].line, Color(0.12, 0.30, 0.13, 0.62), 2.6)
+			var rail_col := Color(0.18, 0.56, 0.24, 0.92) if map_layer == "supply" else Color(0.12, 0.30, 0.13, 0.62)
+			_line(m.edges[e].line, rail_col, 4.4 if map_layer == "supply" else 2.6)
+		if map_layer == "supply":
+			# Highlight depot lorry reach circles across our controlled territory
+			for n in 64:
+				if 0 in m.sites[n] and m.held(n) == m.side:
+					var lorry_r := 180.0 if (2 in m.sites[n]) else 120.0
+					var p_c := at(m.points[n])
+					draw_circle(p_c, lorry_r * k, Color(0.16, 0.52, 0.24, 0.12))
+					_ring(m.points[n], lorry_r, Color(0.16, 0.52, 0.24, 0.72), 2.2)
+		elif map_layer == "weather":
+			# Show rasputitsa mud intensity across the front
+			var mud_alpha := clampf((float(m.wet) - 18.0) / 80.0, 0.14, 0.48)
+			var mud_col := Color(0.36, 0.24, 0.12, mud_alpha)
+			for n in 64:
+				if n % 2 == 0:
+					draw_circle(at(m.points[n]), 58.0 * k, mud_col)
+					_ring(m.points[n], 58.0, Color(0.32, 0.20, 0.09, 0.42), 1.6)
 		for n in 64:
 			if 1 in m.sites[n]:  # sleepers across the rails that serve it
 				for r in board.rails(n):
@@ -720,8 +738,38 @@ void fragment() {
 			_tug(foe + Vector2(0.0, 23.0), f.tilt, m.units[f.a[0]].team)
 		if aimed >= 0:
 			_ring(m.units[aimed].p + Vector2(0.0, -8.0), 40.0, fire, 4.0)
+		# Division operational status badges: CUT OFF (crimson), LOW FUEL/AMMO (amber), IDLE in turn mode (gold pip)
+		var net: PackedByteArray = m.network(m.side)
+		for i in m.units.size():
+			var u = m.units[i]
+			if int(u.team) != int(m.side) or int(u.men) <= 0:
+				continue
+			var up: Vector2 = u.p
+			var cut_off: bool = not bool(m.supplied(u, net))
+			var low_res: bool = float(u.fuel) < 25.0 or float(u.ammo) < 25.0
+			var is_idle: bool = turn_based and u.route.is_empty() and not bool(m.engaged(i)) and int(u.rout) <= int(m.hour) and not bool(u.get("hold", false))
+			if cut_off:
+				_ring(up + Vector2(0.0, -6.0), 28.0, Color(0.86, 0.12, 0.10, 0.95), 3.4)
+				_alert_pip(up + Vector2(16.0, -24.0), "!", Color(0.86, 0.14, 0.10, 0.98))
+			elif low_res or map_layer == "supply":
+				if low_res:
+					_alert_pip(up + Vector2(16.0, -24.0), "F" if float(u.fuel) < 25.0 else "A", Color(0.88, 0.56, 0.14, 0.96))
+			if is_idle and not cut_off:
+				var gp := at(up + Vector2(-18.0, -22.0))
+				draw_circle(gp, 5.2 * k, Color(0.06, 0.05, 0.04, 0.90))
+				draw_circle(gp, 3.6 * k, Color(0.95, 0.76, 0.24, 0.95))
 		if trail.size() > 1:
 			_line(trail, black, 4.0)
+
+	func _alert_pip(p: Vector2, glyph: String, col: Color) -> void:
+		var c := at(p)
+		var rad := 9.5 * k
+		draw_circle(c, rad + 1.5, Color(0.05, 0.04, 0.03, 0.95))
+		draw_circle(c, rad, col)
+		var f := UiKit.mono()
+		var sz := roundi(12.0 * k)
+		var tw := f.get_string_size(glyph, HORIZONTAL_ALIGNMENT_CENTER, -1, sz).x
+		draw_string(f, c + Vector2(-tw * 0.5, sz * 0.36), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(0.98, 0.96, 0.92))
 
 	## Turn-based route visualization: solid bold ink for the exact stretch reachable THIS turn
 	## (with an end-of-turn stop diamond), and lighter dashed ink for subsequent turns.

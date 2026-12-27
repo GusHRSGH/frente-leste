@@ -296,10 +296,20 @@ func destroy_piece(b: Building, idx: int, from: Vector3, crushed := false) -> vo
 	if battle != null and battle.ready_done:
 		battle.refresh_vehicle_grid(c, reach + 1.0)
 		_pending.append([c, reach, 3])
-		if battle.fx != null and pc["nav"] != "none":
+		if battle.vfx != null and battle.vfx.has_method("structure_debris") and pc["nav"] != "none":
+			battle.vfx.structure_debris(c, s, str(pc["kind"]), from, crushed)
+		elif battle.fx != null and pc["nav"] != "none":
 			battle.fx.dust_puff(Vector3(c.x, c.y - s.y * 0.3, c.z), clampf(maxf(s.x, s.z) * 0.7, 0.6, 2.5))
-		if battle.sound != null and not crushed and pc["kind"] in ["clay", "log", "brick", "stone", "plank"]:
-			battle.sound.impact("wood" if pc["kind"] in ["log", "plank"] else "hard", c, 1.0)
+		if battle.sound != null:
+			var k_str := str(pc["kind"])
+			if crushed:
+				# Crisp crunching wood/masonry audio when a tank smashes through fences, sheds, or low walls
+				var now_t: float = battle.sim_time
+				if now_t - float(get_meta("_last_crush_sfx", -9.0)) > 0.24:
+					set_meta("_last_crush_sfx", now_t)
+					battle.sound.impact("wood" if k_str in ["log", "plank", "wood", "fence", "wattle", "straw", "crate", "shed"] else "hard", c, -1.5)
+			elif k_str in ["clay", "log", "brick", "stone", "plank", "wood", "fence", "wattle"]:
+				battle.sound.impact("wood" if k_str in ["log", "plank", "wood", "fence", "wattle"] else "hard", c, 1.5)
 
 
 func _add_rubble(b: Building, pc: Dictionary, how: String, from: Vector3) -> void:
@@ -371,6 +381,8 @@ func collapse_roof(b: Building, from_fire: bool) -> void:
 	if b.has_interior:
 		var r := b.footprint
 		var cc := Vector3(r.get_center().x, b.floor_y, r.get_center().y)
+		if battle != null and battle.ready_done and battle.vfx != null and battle.vfx.has_method("roof_collapse_burst"):
+			battle.vfx.roof_collapse_burst(cc, r)
 		var col := Color(0.32, 0.27, 0.18) if from_fire else Color(0.48, 0.42, 0.28)
 		var seed_v := _rng.randi()
 		var rs := Vector3(r.size.x, 0.25, r.size.y)

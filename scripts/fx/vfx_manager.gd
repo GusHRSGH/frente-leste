@@ -45,6 +45,7 @@ var _light_check := 0.0
 var _tex_scorch: Texture2D
 var _spot_mat: StandardMaterial3D
 var _earth: StandardMaterial3D
+var _wood: StandardMaterial3D
 var _steel: StandardMaterial3D
 var _wet: StandardMaterial3D
 
@@ -90,6 +91,7 @@ func _ready() -> void:
 		add_child(l)
 		_lights.append({"light": l, "on": false})
 	_earth = _solid(Color(0.13, 0.095, 0.062), 1.0)
+	_wood = _solid(Color(0.36, 0.26, 0.15), 0.92)
 	_steel = _solid(Color(0.10, 0.10, 0.10), 0.6)
 	_wet = _solid(Color(0.20, 0.012, 0.010), 0.25)
 	if _rocks.is_empty():
@@ -250,7 +252,7 @@ func bit(at: Vector3, size: float, vel: Vector3, what := "earth", stay := 6.0) -
 	_bit_cursor = (_bit_cursor + 1) % _bits.size()
 	var mi: MeshInstance3D = s["mi"]
 	mi.mesh = _rocks[randi() % _rocks.size()]
-	mi.material_override = {"earth": _earth, "steel": _steel, "blood": _wet}[what]
+	mi.material_override = {"earth": _earth, "wood": _wood, "steel": _steel, "blood": _wet}.get(what, _earth)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if size > 0.1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.global_position = at
 	mi.rotation = Vector3(randf(), randf(), randf()) * TAU
@@ -437,6 +439,61 @@ func dust(p: Vector3, size: float, life := 1.1, vel := Vector3(0.0, 0.3, 0.0)) -
 	if _far(p) > 150.0:
 		return
 	cloud(PUFF, p + Vector3(0.0, size * 0.25, 0.0), Vector3(size, size * 0.6, size) * 0.8, {"life": life, "col": Color(0.44, 0.37, 0.28), "dense": 2.6, "grow": 1.9, "vel": vel, "wind": 0.15})
+
+
+## Physical destruction & tank-crush debris burst:
+## - Wood/fences/sheds/straw: wood splinters + straw/dust cloud kicked up under tank tracks or blasts
+## - Brick/clay/stone walls: dense volumetric plaster/masonry dust plume + rubble chunks + dark scorch
+func structure_debris(pos: Vector3, box_sz: Vector3, kind: String, from: Vector3, crushed := false) -> void:
+	if _far(pos) > 200.0:
+		return
+	var k := clampf(maxf(box_sz.x, maxf(box_sz.y, box_sz.z)) * 0.55, 0.6, 2.2)
+	var away := Vector3(pos.x - from.x, 0.0, pos.z - from.z)
+	away = away.normalized() if away.length_squared() > 0.01 else Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).normalized()
+	var is_wood := kind in ["wood", "plank", "log", "fence", "wattle", "straw", "crate", "shed"]
+	var is_masonry := kind in ["brick", "clay", "stone", "stove", "concrete", "rubble"]
+	var cloud_col := Color(0.44, 0.37, 0.26) if is_wood else (Color(0.56, 0.52, 0.46) if is_masonry else Color(0.40, 0.34, 0.25))
+	var foot := Vector3(pos.x, _ground(pos) + 0.15, pos.z)
+	# Volumetric plaster / splinter dust cloud
+	cloud(PUFF, foot + Vector3(0.0, 0.5 * k, 0.0), Vector3(2.8, 2.0, 2.8) * k, {
+		"life": 3.4 + 1.4 * k if not crushed else 2.2 + 0.8 * k,
+		"col": cloud_col,
+		"dense": 3.6 if is_masonry else 2.4,
+		"grow": 1.85,
+		"vel": away * (1.2 if crushed else 2.0) + Vector3(0.0, 1.3 if is_masonry else 0.75, 0.0),
+		"wind": 0.35,
+		"boil": 0.9,
+		"grain": 0.32,
+	})
+	if is_masonry and not crushed:
+		# Second higher plaster billow on masonry wall breach
+		cloud(PUFF, pos + Vector3(0.0, 0.4 * k, 0.0), Vector3(2.2, 2.6, 2.2) * k, {
+			"life": 4.8 + 1.5 * k, "col": cloud_col.lightened(0.08), "dense": 2.8, "grow": 2.1,
+			"vel": Vector3(0.0, 1.7, 0.0), "wind": 0.45, "boil": 0.75, "grain": 0.28,
+		})
+	# Physical flying wood splinters or masonry/brick chunks
+	var n_bits := clampi(int(9 * k) if not crushed else int(7 * k), 5, 16)
+	var mat_k := "wood" if is_wood else "earth"
+	for _i in n_bits:
+		var spread := Vector3(randf_range(-2.6, 2.6), randf_range(1.6, 5.4 if not crushed else 3.4), randf_range(-2.6, 2.6))
+		var vel := away * randf_range(1.5, 4.8) + spread
+		var b_sz := randf_range(0.05, 0.16) * minf(1.3, k)
+		bit(pos + Vector3(randf_range(-0.35, 0.35), randf_range(-0.1, 0.4), randf_range(-0.35, 0.35)), b_sz, vel, mat_k, randf_range(5.0, 12.0))
+
+
+func roof_collapse_burst(pos: Vector3, footprint: Rect2) -> void:
+	if _far(pos) > 240.0:
+		return
+	var span := clampf(maxf(footprint.size.x, footprint.size.y) * 0.45, 2.2, 5.5)
+	cloud(PUFF, pos + Vector3(0.0, 1.2, 0.0), Vector3(span * 1.4, span * 0.9, span * 1.4), {
+		"life": 7.5, "col": Color(0.54, 0.49, 0.42), "dense": 4.4, "grow": 2.2,
+		"vel": Vector3(0.0, 1.8, 0.0), "wind": 0.42, "boil": 0.85, "grain": 0.22,
+	})
+	for _i in 16:
+		var a := randf() * TAU
+		var r := randf_range(0.4, span * 0.6)
+		bit(pos + Vector3(cos(a) * r, 1.0, sin(a) * r), randf_range(0.08, 0.22), Vector3(cos(a) * 2.8, randf_range(2.0, 6.2), sin(a) * 2.8), "wood", randf_range(6.0, 14.0))
+	_trigger_shake(pos, 0.42)
 
 
 # ---------------------------------------------------------------- a man is hit

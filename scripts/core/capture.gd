@@ -377,8 +377,12 @@ func _flag_changed(f: Flag, before: int) -> void:
 		battle.log_event("%s captured flag %s" % [battle.team_name(f.owner), f.letter])
 		if f.owner == battle.player_team and not battle.spectator:
 			battle.hud.flash(L.tf("Flag %s captured", [f.letter]))
+			if battle.hud.has_method("push_alert"):
+				battle.hud.push_alert("SECTOR %s CAPTURED" % f.letter, "OBJECTIVE SECURED · CLICK TO JUMP", f.pos, UiKit.C_GOOD)
 	if before == battle.player_team and not battle.spectator:
 		battle.hud.flash(L.tf("Flag %s lost", [f.letter]))
+		if battle.hud.has_method("push_alert"):
+			battle.hud.push_alert("SECTOR %s LOST" % f.letter, "ENEMY TOOK POSITION · CLICK TO JUMP", f.pos, UiKit.C_BAD)
 
 
 func _economy(dt: float) -> void:

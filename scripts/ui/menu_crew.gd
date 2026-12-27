@@ -151,7 +151,7 @@ func _step(e: Dictionary, delta: float) -> void:
 
 
 func _hand() -> Dictionary:
-	return {"w": 0.0, "at": Vector3.ZERO, "dir": Vector3.BACK, "curl": Vector2(0.10, 0.12), "point": false}
+	return {"w": 0.0, "at": Vector3.ZERO, "dir": Vector3.BACK, "curl": Vector2(0.32, 0.38), "point": false}
 
 
 static func on_table(q: Vector2, up := 0.006) -> Vector3:
@@ -164,7 +164,8 @@ func _desk(e: Dictionary, delta: float, p: Dictionary) -> void:
 	if e["t"] >= float(beats[e["i"]]["secs"]):
 		e["t"] = 0.0
 		e["i"] = (int(e["i"]) + 1) % beats.size()
-	var b: Dictionary = beats[e["i"]] if not table_free else {"secs": 9.0, "bend": 0.22, "eyes": "map"}
+	var free_eyes := "officer" if (int(Time.get_ticks_msec() / 5500) + int(e["d"]["seed"])) % 3 == 0 and e["d"].get("name", "") != "officer" else "map"
+	var b: Dictionary = beats[e["i"]] if not table_free else {"secs": 9.0, "bend": 0.24, "eyes": free_eyes}
 	var u: float = e["t"] / float(b["secs"])
 	e["bend"] = lerpf(e["bend"], float(b["bend"]) + sin(Time.get_ticks_msec() * 0.0011 + float(e["yaw"])) * 0.012, 1.0 - exp(-delta * 2.6))
 	p["bend"] = e["bend"]
@@ -211,8 +212,11 @@ func _desk(e: Dictionary, delta: float, p: Dictionary) -> void:
 				dir = (ahead + Vector3(0.0, 0.25 + 0.2 * sin(e["t"] * 3.1), 0.0)).normalized()
 				h["dir"] = (h["dir"] as Vector3).lerp(dir, 1.0 - exp(-delta * 5.0)).normalized()
 			h["turn"] = lerpf(h.get("turn", 0.0), 1.15 if open else 0.0, 1.0 - exp(-delta * 4.0))
-			h["curl"] = Vector2(0.45, 0.5) if open else Vector2(0.10, 0.12) + Vector2.ONE * 0.04 * sin(e["t"] * 1.3 + side)
+			h["curl"] = Vector2(0.48, 0.54) if open else Vector2(0.24, 0.28) + Vector2.ONE * 0.04 * sin(e["t"] * 1.3 + side)
 			h["point"] = pointing
+		else:
+			# Relaxed natural finger curl when hands are off the map table (never stiff flat open palms)
+			h["curl"] = (h["curl"] as Vector2).lerp(Vector2(0.46, 0.52), 1.0 - exp(-delta * 4.0))
 		h["w"] = move_toward(h["w"], want, delta * 1.9)
 		var w: float = h["w"]
 		var out := h.duplicate()
