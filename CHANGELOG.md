@@ -2,9 +2,9 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
-## Eight pieces of menu music, and a menu that answers the hand (27 Dec 2026)
+## Marching songs remixed, and a menu that answers the hand (27 Dec 2026)
 
-- **Five new pieces**, composed and synthesised by our own script: The Long Road (whistle, guitar and boots), Lantern (felted piano), Letter Home (a garmon waltz), First Light (horn, harp and strings) and Zero Hour (low strings and drums). With "All in turn", every piece plays once before any returns.
+- **Six songs both armies knew, with a new beat**: Korobeiniki, The Internationale and Smelo, tovarishchi; Ein Heller und ein Batzen, Wenn die Soldaten and Der gute Kamerad. Men's choir, garmon, brass, field drums and heavy bass, all synthesised by our own script. The melodies are in the public domain. With "All in turn", every piece plays once before any returns.
 - **Passing the mouse over the menu plays soft wooden notes** in the key of the current music. They climb and fall as you move, so a run over the papers is a little melody.
 - Papers rise on a light spring, tilt towards the pointer and nudge their neighbours aside. Buttons swell slightly and are underlined in red pencil.
 

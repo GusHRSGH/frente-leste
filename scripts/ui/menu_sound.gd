@@ -1,14 +1,15 @@
 class_name MenuSound
 extends Node
 ## What the command post hears: wind, a field set between stations, the front kilometres away, paper
-## under the hand, and eight pieces of music that take turns. All of it is synthesised by our own
+## under the hand, and nine pieces of music that take turns: three of our
+## own and six marching songs of both armies, in the public domain, arranged anew. All of it is synthesised by our own
 ## tools/compose_menu_audio.py; nothing is a recording.
 
 ## By the number kept in the settings. 4 has always meant all of them, so the later pieces come after it.
-const MUSIC := ["", "menu_elegy", "menu_lacrimosa", "menu_chorus", "", "menu_road", "menu_lantern", "menu_letter", "menu_first_light", "menu_zero_hour"]
-const MUSIC_NAMES := ["Off", "Elegy", "Lacrimosa", "Chorus", "All in turn", "The Long Road", "Lantern", "Letter Home", "First Light", "Zero Hour"]
-const KEYS := [2, 2, 0, 4, 2, 9, 2, 7, 11, 5]  # each piece's minor key, semitones above C: for MenuTouch
-const LISTED := [0, 4, 1, 2, 3, 5, 6, 7, 8, 9]  # the order shown in the options
+const MUSIC := ["", "menu_elegy", "menu_lacrimosa", "menu_chorus", "", "menu_korobeiniki", "menu_internationale", "menu_comrades", "menu_heller", "menu_soldaten", "menu_kamerad"]
+const MUSIC_NAMES := ["Off", "Elegy", "Lacrimosa", "Chorus", "All in turn", "Korobeiniki", "The Internationale", "Smelo, tovarishchi", "Ein Heller", "Wenn die Soldaten", "Der gute Kamerad"]
+const KEYS := [2, 2, 0, 4, 2, 9, 7, 6, 9, 11, 5]  # each piece's minor key, semitones above C: for MenuTouch
+const LISTED := [0, 4, 1, 2, 3, 5, 6, 7, 8, 9, 10]  # the order shown in the options
 const ALL := 4  # every piece once, shuffled, before any comes back
 
 signal piece(key: int)  # the music changed to this key

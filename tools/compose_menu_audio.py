@@ -387,167 +387,313 @@ HORN = [(330, 130, 1.2), (620, 200, .9), (1150, 380, .35), (2100, 600, .08)]
 REED = [(420, 240, .9), (950, 420, .8), (1900, 700, .45), (3100, 900, .18)]
 
 
-def road():
-    """A man whistling on the march, a guitar on somebody's back, the company humming, A minor."""
-    rng = np.random.default_rng(1944)
-    beat = 60 / 96
-    a = bars("""A4:1 C5:1 E5:1.5 D5:.5 | C5:1 B4:1 G4:2 | A4:1 C5:1 F5:1.5 E5:.5 | D5:3 -:1
-        | E5:1 E5:.5 F5:.5 G5:1 E5:1 | D5:1 C5:1 A4:2 | B4:1 C5:.5 D5:.5 B4:1 G#4:1 | A4:3 -:1""", 4)
-    b = bars("""A5:1.5 G5:.5 E5:2 | G5:1.5 F5:.5 D5:2 | F5:1 E5:1 D5:1 C5:1 | B4:3 -:1
-        | C5:1 D5:.5 E5:.5 F5:1 A5:1 | G5:1 E5:1 C5:2 | D5:1 F5:1 E5:1 G#4:1 | A4:3 -:1""", 4)
-    ca = ["A2 E3 A3 C4", "E2 B2 G3 B3", "F2 C3 A3 C4", "G2 D3 G3 B3", "C3 G3 C4 E4", "F2 C3 A3 C4", "E2 B2 G#3 D4", "A2 E3 A3 C4"]
-    cb = ["A2 E3 A3 C4", "G2 D3 G3 B3", "D3 A3 D4 F4", "E2 B2 G#3 E4", "F2 C3 A3 C4", "C3 G3 C4 E4", "E2 B2 G#3 D4", "A2 E3 A3 C4"]
-    all_ = [ca[0], ca[0], ca[2], ca[6]] + ca + cb + ca
-    total = len(all_) * 4 * beat
-    rest = "-:4 " * 4
-    whistle = tune(rest + "*.8 " + a + " *.55 " + b + " *.95 " + a)
-    whistle = [(n and n[:-1] + str(int(n[-1]) + 1), d, k) for n, d, k in whistle]
-    mix = pan(line(whistle, beat, total, [], rng, tilt=4.2, floor=1.0, vib=(5.2, .20), attack=.05, glide=.05, legato=.5, breath=.010), .10) * .30
-    g = []
-    for i, c in enumerate(all_):
-        n = [hz(x) for x in c.split()]
-        t = i * 4 * beat
-        k = .75 if i < 4 else 1.0
-        for q, m in [(0, [0]), (1, [2, 3]), (2, [1]), (3, [2, 3]), (3.5, [3])]:
-            for j, x in enumerate(m):
-                g.append((t + q * beat + j * .014 + rng.normal(0, .005), n[x], beat * 1.4, k * (.9 if len(m) == 1 else .6) * rng.uniform(.85, 1.1)))
-    mix += plucked(total, g, life=1.5, place=-.30) * .36
-    hum = ["- - -"] * 12 + [" ".join(c.split()[1:]) for c in cb] + [" ".join(c.split()[1:]) for c in ca]
-    mix += section(chords(hum, shape=[0] * 12 + [.8] * 8 + [.6] * 8), beat, total, BARITONE_OO, rng, players=4, spread=.8, tilt=1.0, floor=.02, attack=.25, glide=.10, legato=.7) * .30
-    second = tune("-:4 " * 20 + "*.6 " + bars("E4:4 | D4:4 | F4:4 | B3:4 | G4:4 | F4:4 | E4:2 D4:2 | C4:3 -:1", 4))
-    mix += pan(line(second, beat, total, VIOLIN, rng, tilt=1.05, floor=.08, vib=(5.6, .22)), .42) * .30
-    roll = []
-    for i in range(len(all_)):
-        k = [.25, .30, .35, .40][min(i, 3)] if i < 4 else (.30 if i < 12 else .42)
-        for q, l in [(0, 1), (1, .55), (1.5, .4), (2, .9), (3, .5), (3.25, .3), (3.5, .55), (3.75, .35)]:
-            roll.append(((i * 4 + q) * beat, l * k))
-    mix += pan(snare(total, roll, rng), .35) * .22
-    mix += pan(drum(total, [((i * 4 + q) * beat, .5) for i in range(len(all_)) for q in (0, 2)], 55, rng), -.1) * .22
-    mix += boots(total, beat, rng, lambda b: .9 if b < 16 else .55) * .35
-    return even(wrap(hall(mix, 1.9, .34, rng), mix.shape[1]))
+# ---------------------------------------------------------------- old songs, new beat
+# Songs both armies knew, all of them long in the public domain; the arrangements and every sound are ours.
+#   Korobeiniki            folk song, words by Nekrasov, 1861
+#   The Internationale     Pierre De Geyter, 1888 (died 1932); the Soviet anthem until 1944
+#   Smelo, tovarishchi     Leonid Radin, 1896 (died 1900)
+#   Ein Heller             student song of the 1830s, sung on the march
+#   Wenn die Soldaten      soldiers' song, 19th century
+#   Der gute Kamerad       Friedrich Silcher, 1825
+# Not here on purpose: Katyusha, Tri tankista and Erika still belong to somebody, and nothing of the SS.
+
+NAMES = "C C# D D# E F F# G G# A A# B".split()
+HEY = [(530, 110, 1.3), (1840, 220, .7), (2480, 260, .35)]
 
 
-def lantern():
-    """A felted piano late at night, F major."""
-    rng = np.random.default_rng(1945)
-    beat = 60 / 66
-    m = bars("""*.62 C5:2 A4:1 C5:1 | G4:3 A4:.5 Bb4:.5 | A4:2 F4:1 A4:1 | *.72 D5:3 C5:1 | C5:1.5 D5:.5 F5:1 C5:1 | Bb4:2 A4:1 G4:1 | *.6 E4:1 G4:1 Bb4:1 D5:1 | C5:3 -:1
-        | *.8 F5:2 E5:1 D5:1 | E5:2 C5:2 | D5:1.5 C5:.5 Bb4:1 D5:1 | C5:3 A4:1 | *.95 Bb4:1 D5:1 G5:1.5 F5:.5 | F5:2 D5:1 A4:1 | *.75 Bb4:1 C5:1 D5:1 F5:1 | E5:2 G5:1 E5:1
-        | *.62 C5:2 A4:1 C5:1 | D5:2 Bb4:2 | *.5 G4:1 A4:.5 Bb4:.5 E4:2 | F4:3 -:1""", 4)
-    left = ["F2 C3 A3", "E2 C3 G3", "D2 A2 F3", "Bb1 F2 D3", "A2 F3 C4", "G2 D3 Bb3", "C2 G2 E3", "F2 C3 A3",
-            "D2 A2 F3", "A2 E3 C4", "Bb1 F2 D3", "F2 C3 A3", "G2 D3 Bb3", "D2 A2 F3", "Bb1 F2 D3", "C2 G2 E3", "F2 C3 A3", "Bb1 F2 D3", "C2 G2 E3", "F2 C3 A3"]
-    total = len(left) * 4 * beat
-    notes = [(t + rng.normal(0, .008) + .012, f, d * 1.05, k) for t, f, d, k in events(m, beat)]
-    shape = [.6] * 8 + [.8] * 8 + [.6, .6, .5, .42]
-    for i, c in enumerate(left):
-        n = [hz(x) for x in c.split()]
-        for q, x in enumerate([0, 1, 2, 1, 2, 1, 2, 1] if i < 19 else [0, 1, 2]):
-            notes.append(((i * 4 + q * .5) * beat + abs(rng.normal(0, .010)), n[x], beat * (2.6 if x == 0 else 1.2) if i < 19 else beat * 3.4, shape[i] * (.62 if x == 0 else .36) * rng.uniform(.85, 1.1)))
-    mix = struck(total, notes, rng) * .8
-    pad = ["- -"] * 8 + ["A3 D4", "A3 C4", "Bb3 D4", "A3 C4", "Bb3 D4", "A3 D4", "Bb3 D4", "G3 C4", "A3 C4", "Bb3 D4", "G3 C4", "A3 C4"]
-    mix += section(chords(pad, shape=[0] * 8 + [.45, .55, .7, .7, .9, .8, .7, .65, .5, .45, .4, .3]), beat, total, VIOLIN, rng, players=4, spread=.8, tilt=1.3, floor=.04, attack=.6, legato=.8) * .13
-    return even(wrap(hall(mix, 2.6, .36, rng, dark=2800), mix.shape[1]), .185)
+# How loud each layer stands in the mix: the men in front, the rest behind them.
+STAND = {"choir": 2.0, "brass": .55, "garmon": .65, "trumpet": .75, "fiddle": 1.3, "strings": .8, "hey": 5.0}
 
 
-def letter():
-    """A garmon and a guitar playing a slow waltz in a billet, G minor."""
-    rng = np.random.default_rng(1946)
-    beat = 60 / 104
-    a1 = "D5:2 C5:.5 Bb4:.5 | A4:1 Bb4:1 G4:1 | Eb5:2 D5:.5 C5:.5 | G4:3 | F#4:1 A4:1 C5:1 | Eb5:1 D5:1 C5:1 | Bb4:2 G4:1 | A4:3"
-    a2 = "D5:2 C5:.5 Bb4:.5 | B4:1 D5:1 F5:1 | Eb5:1.5 D5:.5 C5:1 | G5:2 Eb5:1 | D5:1 Bb4:1 G4:1 | C5:1 A4:1 F#4:1 | G4:3 | G4:2 -:1"
-    b = """F5:2 D5:1 | C5:2 A4:1 | Bb4:1 D5:1 G5:1 | F5:3 | G5:1.5 F5:.5 Eb5:1 | D5:2 Bb4:1 | C5:1 Eb5:1 G5:1 | F#5:3
-        | F5:2 D5:1 | C5:1 F5:1 A5:1 | G5:2 Eb5:1 | F5:1 D5:1 Bb4:1 | Eb5:1 D5:1 C5:1 | D5:1 C5:1 A4:1 | G4:3 | G4:2 -:1"""
-    m = tune(bars("*.75 " + a1 + " | " + a2 + " | *.95 " + b + " | *.7 " + a2, 3))
-    G, C, D, B, F, E, d, S = "G2 D3 G3 Bb3", "C3 G3 C4 Eb4", "D3 A3 C4 F#4", "Bb2 F3 Bb3 D4", "F2 C3 A3 C4", "Eb3 Bb3 Eb4 G4", "D3 A3 D4 F4", "G2 D3 F3 B3"
-    row = [G, G, C, C, D, D, G, D] + [G, S, C, C, G, D, G, G] + [B, F, G, d, E, B, C, D] + [B, F, E, B, C, D, G, G] + [G, S, C, C, G, D, G, G]
-    total = len(row) * 3 * beat
-    mix = np.zeros((2, int(total * SR)))
-    for det, p, k in [(1.0, -.12, 1.0), (1.0035, .12, .75), (.5, 0, .28)]:  # three reeds to a key, one of them a little sharp
-        r = np.random.default_rng(7)
-        s = line(m, beat, total, REED, r, tilt=.75, floor=.12, vib=(5.0, .03), attack=.045, glide=.012, legato=.35, breath=.004)
-        x = np.arange(len(s))
-        if det == .5:
-            s = line([(n and n[:-1] + str(int(n[-1]) - 1), q, l) for n, q, l in m], beat, total, REED, r, tilt=.8, floor=.1, vib=(5, .02), attack=.05, glide=.012, legato=.35, breath=0)
-        elif det != 1.0:  # the slow beating between the two reeds, without drifting off the time
-            s = np.interp(x + 60 * np.sin(2 * np.pi * 3.1 * x / SR) / np.pi, x, s)
-        mix += pan(s, p) * k * .26
-    g = []
-    for i, c in enumerate(row):
-        n = [hz(x) for x in c.split()]
-        t = i * 3 * beat
-        low = n[0] if i % 2 == 0 else n[1]
-        g.append((t + rng.normal(0, .005), low, beat * 2.5, 1.0))
-        for q in (1, 2):
-            for j, x in enumerate(n[1:]):
-                g.append((t + q * beat + j * .011 + rng.normal(0, .004), x, beat * .55, .46 * rng.uniform(.85, 1.1)))
-    mix += plucked(total, g, life=1.4, place=.35) * .40
-    pad = [" ".join(c.split()[1:3]) for c in row]
-    mix += section(chords(pad, beats=3, shape=[0] * 16 + [.6] * 16 + [.4] * 8), beat, total, CELLO, rng, players=3, spread=.7, tilt=1.15, floor=.05, attack=.35, legato=.75) * .16
-    vio = tune("-:3 " * 16 + bars("*.55 D5:3 | A4:3 | D5:3 | A4:3 | Bb4:3 | F4:3 | G4:3 | A4:3 | D5:3 | A4:3 | Bb4:3 | F4:3 | G4:3 | F#4:3 | Bb4:3 | Bb4:2 -:1", 3) + " " + "-:3 " * 8)
-    mix += pan(line(vio, beat, total, VIOLIN, rng, tilt=1.05, floor=.07, vib=(5.7, .24)), -.45) * .24
-    return even(wrap(hall(mix, 1.5, .28, rng), mix.shape[1]))
+def midi(name):
+    return int(round(69 + 12 * np.log2(hz(name) / 440)))
 
 
-def first_light():
-    """A horn over a harp and strings, D major: the one that hopes."""
-    rng = np.random.default_rng(1947)
-    beat = 60 / 62
-    m = bars("""-:4 | -:4 | -:4 | -:2 *.6 A3:1 D4:1 | *.75 F#4:2.5 E4:.5 D4:1 | G4:2 F#4:1 E4:1 | D4:1 G4:1 B4:2 | A4:3 F#4:1
-        | *.95 B4:2 A4:1 F#4:1 | G4:1.5 A4:.5 B4:1 D5:1 | D5:2 A4:2 | C#5:2 B4:1 A4:1 | *1.0 B4:1.5 C#5:.5 D5:2 | E5:1.5 D5:.5 B4:2 | D5:1 C#5:1 B4:1 F#4:1 | A4:3 -:1
-        | *.65 G4:1 B4:1 A4:1 G4:1 | F#4:3.5 -:.5""", 4)
-    row = ["D2 A2 D3 F#3 A3", "G2 D3 G3 B3 D4", "B1 F#2 B2 D3 F#3", "A1 E2 A2 C#3 E3", "D2 A2 D3 F#3 A3", "E2 B2 E3 G3 B3", "G2 D3 G3 B3 D4", "A2 E3 A3 C#4 E4",
-           "B1 F#2 B2 D3 F#3", "G2 D3 G3 B3 D4", "D2 A2 D3 F#3 A3", "A1 E2 A2 C#3 E3", "G2 D3 G3 B3 D4", "E2 B2 E3 G3 B3", "B1 F#2 B2 D3 F#3", "A1 E2 A2 C#3 E3", "G2 D3 G3 B3 D4", "D2 A2 D3 F#3 A3"]
-    shape = [.4, .45, .5, .5, .6, .65, .7, .7, .85, .9, .9, .85, 1, 1, .9, .75, .55, .42]
-    total = len(row) * 4 * beat
-    mix = section([tune(m)], beat, total, HORN, rng, players=3, spread=.15, centre=-.25, tilt=1.15, floor=.02, attack=.09, glide=.05, legato=.6, breath=.004) * .42
-    h = []
-    for i, c in enumerate(row):
-        n = [hz(x) * 2 for x in c.split()]
-        for q, x in enumerate([0, 1, 2, 3, 4, 3, 2, 3]):
-            h.append(((i * 4 + q * .5) * beat + rng.normal(0, .006), n[x], beat * 2, shape[i] ** .5 * (.8 if q == 0 else .5)))
-    mix += plucked(total, h, at=.42, life=2.2, bright=.85, place=.40) * .30
-    mix += section(chords([" ".join(c.split()[:3]) for c in row], shape=shape), beat, total, CELLO, rng, players=4, tilt=1.05, floor=.06, attack=.45, legato=.75) * .27
-    mix += section(chords([" ".join(x[:-1] + str(int(x[-1]) + 1) for x in c.split()[3:]) for c in row], shape=[s * .9 for s in shape]), beat, total, VIOLIN, rng, players=4, spread=.8, tilt=1.25, floor=.05, attack=.6, legato=.8) * .14
-    top = tune("-:4 " * 8 + "*.7 " + bars("""F#5:2 E5:1 D5:1 | D5:1.5 E5:.5 G5:2 | F#5:4 | E5:2 D5:1 C#5:1 | *.9 D5:1.5 E5:.5 G5:2 | G5:1.5 F#5:.5 E5:2 | F#5:2 D5:2 | C#5:3 -:1 | *.45 D5:4 | A4:3 -:1""", 4))
-    mix += section([top], beat, total, VIOLIN, rng, players=4, spread=.6, centre=.1, tilt=1.05, floor=.07, attack=.18) * .26
-    mix += pan(drum(total, [(i * 4 * beat, l) for i, l in [(8, .5), (12, .8), (13, .4)]], 73.4, rng), -.1) * .35
-    return even(wrap(hall(mix, 3.6, .52, rng), mix.shape[1]), .200)
+def named(m):
+    return NAMES[m % 12] + str(m // 12 - 1)
 
 
-def zero_hour():
-    """Short low strokes that will not stop, a horn, drums: the minutes before the attack, F minor."""
-    rng = np.random.default_rng(1948)
-    beat = 60 / 112
-    four = [("F2", "Ab2", "C3"), ("Db2", "F2", "Ab2"), ("Bb1", "Db2", "F2"), ("C2", "E2", "G2")]
-    row = [c for c in four for _ in range(2)] * 4
-    total = len(row) * 4 * beat
-    grow = [.45 + .05 * i for i in range(8)] + [.8] * 8 + [.95] * 7 + [.85] + [.7 - .03 * i for i in range(8)]
-    ost = []
-    for i, (r, t, f) in enumerate(row):
-        for q, x in enumerate([r, r, f, r, t, r, f, t]):
-            ost.append((x, .5, grow[i] * (1.0 if q in (0, 3, 6) else .62)))
-    kw = dict(attack=.014, glide=.004, legato=.08, breath=.02)
-    mix = section([ost], beat, total, CELLO, rng, players=5, spread=.45, centre=-.2, tilt=.9, floor=.09, **kw) * .50
-    up = [(n and n[:-1] + str(int(n[-1]) + 1), d, k * (0 if i < 128 or i >= 192 else .8)) for i, (n, d, k) in enumerate(ost)]
-    mix += section([up], beat, total, VIOLIN, rng, players=4, spread=.5, centre=.35, tilt=1.0, floor=.08, **kw) * .26
-    theme = bars("F4:3 G4:1 | Ab4:2 C5:2 | Db5:3 C5:1 | Ab4:4 | Bb4:2 Db5:1 F5:1 | Eb5:2 Db5:2 | C5:2 Bb4:1 G4:1 | E4:3 -:1", 4)
-    horn = tune("-:4 " * 8 + "*.7 " + theme + " | *1.0 " + theme + " " + "-:4 " * 8)
-    mix += section([horn], beat, total, HORN, rng, players=4, spread=.25, centre=-.1, tilt=1.0, floor=.03, attack=.06, glide=.04, legato=.55, breath=.004) * .44
-    high = tune("-:4 " * 16 + bars("*.7 C5:4 | F5:4 | Ab5:4 | F5:4 | F5:4 | Bb5:4 | G5:4 | E5:3 -:1 | *.42 Ab4:4 | F4:4 | F4:4 | Ab4:4 | Bb4:4 | F4:4 | G4:4 | E4:3 -:1", 4))
-    mix += section([high], beat, total, VIOLIN, rng, players=4, spread=.7, tilt=1.1, floor=.06, attack=.25, legato=.7) * .28
-    beats = []
-    for i in range(len(row)):
-        k = 0 if i < 4 else (.35 if i < 8 else .7 if i < 16 else .95 if i < 24 else .4)
-        beats += [((i * 4 + q) * beat, l * k) for q, l in ([(0, 1), (1.5, .5), (2.5, .6)] if i % 2 == 0 else [(0, .8), (1.5, .45), (3, .5), (3.5, .7)])]
-    mix += pan(drum(total, beats, 58.3, rng), .05) * .42
-    tick = np.zeros(int(total * SR))
-    for i in range(len(row) * 4):  # somebody's watch
-        a = int(i * beat * SR)
-        n = min(int(.03 * SR), len(tick) - a)
+def moved(notes, by):
+    return [(n and named(midi(n) + by), d, k) for n, d, k in notes]
+
+
+def tones(chord):
+    """'F#m' -> the pitch classes of root, third, fifth."""
+    r = NOTE[chord[0]] + (1 if "#" in chord else -1 if "b" in chord[1:2] else 0)
+    return [r % 12, (r + (3 if chord.endswith("m") else 4)) % 12, (r + 7) % 12]
+
+
+class Song:
+    """One part of a song: its melody and a chord for every half bar."""
+
+    def __init__(self, bpm, melody, chords_, by=0):
+        self.beat = 60 / bpm
+        self.mel = moved(tune(melody), by)
+        self.chords = []
+        for bar in chords_.split("|"):
+            c = bar.split()
+            self.chords += c * (2 // len(c))
+        self.by = by
+        self.beats = len(self.chords) * 2
+        got = sum(d for _, d, _ in self.mel)
+        assert abs(got - self.beats) < 1e-6, f"melody {got} beats, chords {self.beats}"
+        self.secs = self.beats * self.beat
+        self.made = {}
+
+    def at(self, beat):
+        return [(t + self.by) % 12 for t in tones(self.chords[min(int(beat / 2 + 1e-6), len(self.chords) - 1)])]
+
+    def near(self, pc, low):
+        return low + (pc - low) % 12
+
+    def under(self, gap=3):
+        """A second voice: the first note of the chord at least a third below the melody."""
+        out, t = [], 0.0
+        for n, d, k in self.mel:
+            if n:
+                m = midi(n) - gap
+                while m % 12 not in self.at(t):
+                    m -= 1
+                n = named(m)
+            out.append((n, d, k))
+            t += d
+        return out
+
+    def layer(self, what, seed):
+        """One instrument through the whole part, with a second to ring out in."""
+        if what in self.made:
+            return self.made[what]
+        rng = np.random.default_rng(seed + sum(map(ord, what)))
+        total, beat, mel = self.secs + 1.2, self.beat, self.mel
+        half = range(len(self.chords))
+        kw = dict(beat=beat, total=total, rng=rng)
+        if what == "whistle":
+            up = 12 if np.mean([midi(n) for n, _, _ in mel if n]) < 80 else 0
+            out = pan(line(moved(mel, up), beat, total, [], rng, tilt=4.2, floor=1.0, vib=(5.2, .2), attack=.05, glide=.05, legato=.45, breath=.01), .1) * .34
+        elif what == "garmon":
+            a = line(mel, beat, total, REED, rng, tilt=.75, floor=.12, vib=(5, .03), attack=.03, glide=.01, legato=.2, breath=.004)
+            x = np.arange(len(a))
+            b = np.interp(x + 60 * np.sin(2 * np.pi * 3.1 * x / SR) / np.pi, x, a)
+            c = line(self.under(), beat, total, REED, rng, tilt=.8, floor=.12, vib=(5, .03), attack=.03, glide=.01, legato=.2, breath=0)
+            out = pan(a, -.25) * .26 + pan(b, .2) * .2 + pan(c, .35) * .15
+        elif what == "brass":
+            out = section([mel, self.under()], body=HORN, players=3, spread=.3, tilt=.8, floor=.04, attack=.035, glide=.02, legato=.3, breath=.004, **kw) * .34
+            out += section([moved(mel, -12)], body=HORN, players=2, spread=.2, tilt=.75, floor=.05, attack=.04, glide=.02, legato=.3, breath=.004, **kw) * .26
+        elif what == "trumpet":
+            out = pan(line(mel, beat, total, HORN, rng, tilt=.75, floor=.06, vib=(5.2, .12), attack=.05, glide=.03, legato=.55, breath=.006), .05) * .42
+        elif what == "fiddle":
+            out = section([moved(mel, 12 if midi(max((n for n, _, _ in mel if n), key=midi)) < 81 else 0)], body=VIOLIN, players=4, spread=.5, centre=.2, tilt=.95, floor=.08, attack=.04, legato=.4, **kw) * .24
+        elif what == "choir":  # the company: melody, second voice and the basses on the root
+            kw2 = dict(body=BARITONE, tilt=.9, floor=.025, attack=.045, glide=.05, legato=.38, breath=.012, spread=.85)
+            out = section([moved(mel, -12)], players=7, **kw2, **kw) * .46
+            out += section([moved(self.under(), -12)], players=5, **kw2, **kw) * .32
+            out += section([[(named(self.near(self.at(h * 2)[0], 38)), 2, 1.0) for h in half]], players=4, **kw2, **kw) * .34
+        elif what == "hum":
+            v = [[(named(self.near(self.at(h * 2)[k], low)), 2, 1.0) for h in half] for k, low in [(0, 40), (2, 47), (1, 52)]]
+            out = section(v, body=BARITONE_OO, players=4, spread=.85, tilt=1.0, floor=.02, attack=.2, glide=.08, legato=.7, **kw) * .42
+        elif what == "strings":
+            v = [[(named(self.near(self.at(h * 2)[k], low)), 2, 1.0) for h in half] for k, low in [(0, 36), (2, 50), (1, 60)]]
+            out = section(v, body=CELLO, players=4, spread=.8, tilt=1.0, floor=.07, attack=.15, legato=.7, **kw) * .24
+        elif what == "guitar":
+            g = []
+            for h in half:
+                c = self.at(h * 2)
+                t = h * 2 * beat
+                g.append((t, 440 * 2 ** ((self.near(c[0 if h % 2 == 0 else 2], 40) - 69) / 12), beat, .9))
+                for q, k in [(1, 1.0), (1.5, .5)]:
+                    for n, pc in enumerate(c):
+                        g.append((t + q * beat + n * .010, 440 * 2 ** ((self.near(pc, 55) - 69) / 12), beat * .5, .5 * k))
+            out = plucked(total, g, life=1.1, place=-.35) * .42
+        elif what == "piano":
+            g = []
+            for h in half:
+                c = self.at(h * 2)
+                g += [((h * 2 + q) * beat, 440 * 2 ** ((m - 69) / 12), 1.4 * beat, k) for q, m, k in [(0, self.near(c[0], 33), .9), (.5, self.near(c[2], 45), .4), (1, self.near(c[1], 50), .45), (1.5, self.near(c[2], 45), .4)]]
+            out = struck(total, g, rng) * .6
+        elif what == "hey":  # shouted on the last beat of every other bar
+            v = [(None, 7, 0), ("D4", .4, 1.0), (None, .6, 0)] * (self.beats // 8) + ([(None, self.beats % 8, 0)] if self.beats % 8 else [])
+            out = section([v, moved(v, -5)], body=HEY, players=6, spread=.9, tilt=.7, floor=.05, attack=.012, glide=.01, legato=0, breath=.05, **kw) * .5
+        self.made[what] = out
+        return out
+
+
+def kicked(total, hits, long=.24, top=170, low=47):
+    out = np.zeros(int(total * SR))
+    for t0, loud in hits:
+        a = int(t0 * SR)
+        n = min(int(.55 * SR), len(out) - a)
         x = np.arange(n) / SR
-        tick[a:a + n] += (np.sin(2 * np.pi * (2900 if i % 2 else 2500) * x) * .5 + rng.normal(size=n) * .4) * np.exp(-x / .004) * (1 if i < 48 or i >= 96 else .4)
-    mix += pan(tick, .5) * .16
-    return even(wrap(hall(mix, 2.4, .40, rng), mix.shape[1]))
+        ph = 2 * np.pi * (low * x + (top - low) * .028 * (1 - np.exp(-x / .028)))
+        out[a:a + n] += np.tanh(np.sin(ph) * np.exp(-x / long) * 2.4 + np.exp(-x / .002) * .5) * np.clip((n - np.arange(n)) / 900, 0, 1) * loud
+    return out
+
+
+def clapped(total, hits, rng, big=1.0):
+    """A field drum and a wall of hands at once."""
+    out = np.zeros((2, int(total * SR)))
+    for t0, loud in hits:
+        a = int(t0 * SR)
+        n = min(int(.6 * SR), out.shape[1] - a)
+        x = np.arange(n) / SR
+        for c in range(2):
+            z = rng.normal(size=n)
+            e = sum(np.exp(-np.clip(x - d, 0, None) / .012) * (x >= d) for d in (0, .011, .023)) * .5 + np.exp(-x / (.10 * big)) * .9
+            out[c, a:a + n] += np.tanh((band(z, 700, 6500) * e * 1.5 + np.sin(2 * np.pi * 178 * x + 3 * np.exp(-x / .012)) * np.exp(-x / .08) * .9) * 1.3) * np.clip((n - np.arange(n)) / 2000, 0, 1) * loud
+    return out
+
+
+def hats(total, hits, rng):
+    out = np.zeros(int(total * SR))
+    for t0, loud, long in hits:
+        a = int(t0 * SR)
+        n = min(int(.2 * SR), len(out) - a)
+        z = np.diff(rng.normal(size=n + 2), 2)
+        out[a:a + n] += z * np.exp(-np.arange(n) / SR / long) * loud * .3
+    return out
+
+
+def bass(song, kind):
+    """Saturated low notes: held, or struck between the kicks."""
+    out = np.zeros(int((song.secs + 1.2) * SR))
+    for h in range(len(song.chords)):
+        c = song.at(h * 2)
+        root = song.near(c[0], 33)
+        play = {"long": [(0, 1.9, root)], "off": [(q + .5, .42, root) for q in (0, 1)], "run": [(0, .4, root), (.5, .4, root), (1, .4, song.near(c[2], 33)), (1.5, .4, root)]}[kind]
+        for q, d, m in play:
+            a, n = int((h * 2 + q) * song.beat * SR), int(d * song.beat * SR)
+            x = np.arange(n) / SR
+            f = 440 * 2 ** ((m - 69) / 12)
+            s = sum(np.sin(2 * np.pi * f * k * x) / k * np.exp(-x * k * (.5 if kind == "long" else 2.2)) for k in range(1, 9))
+            out[a:a + n] += np.tanh(s * 1.5) * np.clip(x / .006, 0, 1) * np.clip((n - np.arange(n)) / (.025 * SR), 0, 1)
+    return out
+
+
+def present(x):
+    """Words and strings forward, the cellar tidied: it must still work on the speakers of a laptop."""
+    n = x.shape[1]
+    f = np.maximum(np.fft.rfftfreq(n, 1 / SR), 1.0)
+    db = 8.0 / (1 + (1500 / f) ** 2) - 5.0 / (1 + (f / 95) ** 3) - 18.0 / (1 + (f / 30) ** 4)
+    return np.fft.irfft(np.fft.rfft(x) * 10 ** (db / 20), n)
+
+
+BEATS = {  # per bar of four: kick, clap, hats (beat, loudness)
+    "four": ([(0, 1), (1, 1), (2, 1), (3, 1)], [(1, .8), (3, .9)], [(q + .5, .8) for q in range(4)] + [(q + .25, .25) for q in range(4)] + [(q + .75, .3) for q in range(4)]),
+    "march": ([(0, 1), (2, .95), (2.5, .5)], [(1, .8), (3, .9), (3.75, .35)], [(q * .5, .5 if q % 2 else .3) for q in range(8)]),
+    "half": ([(0, 1), (.75, .6), (2.5, .85)], [(2, 1.0)], [(q * .5, .5) for q in range(8)] + [(3.25, .4), (3.625, .35), (3.75, .4), (3.875, .45)]),
+    "tick": ([], [], [(q + .5, .5) for q in range(4)]),
+}
+
+
+def remix(form, seed, room=1.9, wet=.30, rms=.185):
+    """form: [(song part, {layer: loudness}, beat, bass, snare roll)]"""
+    rng = np.random.default_rng(seed)
+    total = sum(f[0].secs for f in form)
+    n = int(total * SR)
+    warm, dry, duck = np.zeros((2, n)), np.zeros((2, n)), np.ones(n)
+    low = np.zeros(n)
+
+    def put(dst, x, at):
+        """Added at its place; what rings past the end comes round to the beginning."""
+        a = int(at * SR)
+        k = min(x.shape[-1], n - a)
+        dst[..., a:a + k] += x[..., :k]
+        if x.shape[-1] > k:
+            dst[..., :x.shape[-1] - k] += x[..., k:]
+
+    t = 0.0
+    for song, layers, beat, low_kind, roll in form:
+        build = 1.0 if beat in BEATS and beat != "tick" else .72  # held back until the drums come in
+        for what, k in layers.items():
+            put(warm, song.layer(what, seed) * k * build * STAND.get(what, 1.0), t)
+        nbars, b = song.beats // 4, song.beat
+        if low_kind:
+            put(low, bass(song, low_kind), t)
+        if beat:
+            kick, clap, hat = BEATS[beat]
+            ks = [((i * 4 + q) * b, l) for i in range(nbars) for q, l in kick]
+            if ks:
+                put(dry, np.stack([kicked(song.secs + .6, ks, .34 if beat == "half" else .22)] * 2) * .36, t)
+                for q, l in ks:
+                    a = int((t + q) * SR)
+                    m = min(int(.4 * SR), n - a)
+                    duck[a:a + m] = np.minimum(duck[a:a + m], 1 - .55 * l * np.exp(-np.arange(m) / SR / .11))
+            if clap:
+                put(dry, clapped(song.secs + .7, [((i * 4 + q) * b, l) for i in range(nbars) for q, l in clap], rng, 1.8 if beat == "half" else 1.0) * .48, t)
+            put(dry, pan(hats(song.secs + .3, [((i * 4 + q) * b, l, .06 if q % 1 == .5 and beat == "four" else .022) for i in range(nbars) for q, l in hat], rng), .25) * .30, t)
+        if roll:  # the drummer of the column
+            r = [((i * 4 + q) * b, l * roll) for i in range(nbars) for q, l in [(0, 1), (.75, .3), (1, .6), (1.5, .45), (2, .9), (2.75, .3), (3, .55), (3.25, .35), (3.5, .6), (3.75, .4)]]
+            r += [((nbars * 4 - 1 + q / 8) * b, roll * (.3 + .09 * q)) for q in range(8)]
+            put(warm, pan(snare(song.secs + .5, r, rng), .3) * .26, t)
+        if t > 0 and beat in ("four", "march", "half"):  # the crash that opens a part
+            m = int(1.8 * SR)
+            x = np.arange(m) / SR
+            put(dry, np.stack([band(rng.normal(size=m), 1800, 9000) for _ in range(2)]) * np.exp(-x / .5) * .16, t)
+        t += song.secs
+    warm *= duck ** .6
+    wetted = wrap(hall(warm, room, wet, rng), n)
+    air = wrap(hall(dry * [[1.0], [1.0]], .7, .16, rng), n)
+    mix = wetted + air + np.stack([low, low]) * duck * .15
+    return even(present(mix), rms, .93)
+
+
+def korobeiniki():
+    a = "E4:1.5 G#4:.5 B4:1 G#4:.5 E4:.5 | A4:1.5 C5:.5 E5:1 D5:.5 C5:.5 | B4:1.5 C5:.5 D5:1 E5:1 | C5:1 A4:1 A4:2 "
+    b = "F5:1.5 G5:.5 A5:1 G5:.5 F5:.5 | E5:1.5 F5:.5 E5:1 D5:.5 C5:.5 | B4:1.5 C5:.5 D5:1 E5:1 | C5:1 A4:1 A4:2 "
+    A, B = Song(140, a + a, "E | Am | E | Am | E | Am | E | Am"), Song(140, b + b, "Dm | Am | E | Am | Dm | Am | E | Am")
+    return remix([(A, {"garmon": 1, "guitar": .9}, None, None, 0), (B, {"garmon": 1, "guitar": .9}, "tick", "off", .5),
+                  (A, {"garmon": 1, "guitar": .7, "choir": .8}, "four", "off", 0), (B, {"garmon": .9, "choir": 1, "guitar": .6, "hey": .8}, "four", "off", 0),
+                  (A, {"choir": 1, "strings": .9}, "half", "long", 0),
+                  (A, {"garmon": 1, "choir": .8, "fiddle": .9, "hey": .8}, "four", "off", .4), (B, {"garmon": 1, "choir": 1, "fiddle": 1, "hey": .9}, "four", "off", .4)], 51)
+
+
+def internationale():
+    v = """C5:1.5 B4:.5 D5:.5 C5:.5 G4:.5 E4:.5 A4:2 F4:1.5 A4:.5 D5:1.5 C5:.5 B4:.5 A4:.5 G4:.5 F4:.5 E4:3 -:.5 G4:.5
+        C5:1.5 B4:.5 D5:.5 C5:.5 G4:.5 E4:.5 A4:2 F4:1 D5:.5 C5:.5 B4:1.5 D5:.5 F5:1.5 B4:.5 C5:2.5 -:.5 E5:.5 D5:.5
+        B4:2 A4:.5 B4:.5 C5:.5 A4:.5 B4:2 G4:1 F#4:.5 G4:.5 A4:1 A4:.5 A4:.5 D5:1.5 C5:.5 B4:3 -:.5 D5:.5
+        D5:1.5 B4:.5 G4:.5 G4:.5 F#4:.5 G4:.5 E5:2 C5:.5 A4:.5 B4:.5 C5:.5 B4:1 D5:1 C5:1 A4:1 G4:2.5 -:.5 E5:.5 D5:.5"""
+    c = """C5:2 G4:1.5 E4:.5 A4:2 F4:1 D5:.5 C5:.5 B4:2 A4:1.5 G4:.5 G4:2.5 -:.5 G4:1
+        E5:2 D5:1 G4:1 C5:2 B4:1.5 B4:.5 A4:1.5 G#4:.5 A4:1 D5:1 D5:2.5 -:.5 E5:.5 D5:.5
+        C5:2 G4:1.5 E4:.5 A4:2 F4:1 D5:.5 C5:.5 B4:2 A4:1.5 G4:.5 E5:2.5 -:.5 E5:1
+        G5:2 F5:1 E5:1 D5:.5 C#5:.5 D5:.5 E5:.5 F5:1.5 F5:.5 E5:1.5 E5:.5 D5:1.5 D5:.5 C5:3 -:.5 G4:.5"""
+    V = Song(100, v, "C | F Dm | G | C | C | F Dm | G | C | G D | G | D | G | G | C Am | G D | G", -2)
+    R = Song(100, c, "C | F Dm | G | C | C G | Am E | Am D | G | C | F Dm | G | C | C F | Dm | C G | C", -2)
+    return remix([(V, {"trumpet": 1, "hum": .9, "strings": .5}, None, "long", .55), (R, {"choir": 1, "brass": .9, "strings": .7}, "half", "long", .3)], 52, 2.6, .38)
+
+
+def comrades():
+    m = """G4:1 G4:.75 G4:.25 A4:1 G4:.75 F#4:.25 | G4:2 E4:2 | G4:1 G4:.75 G4:.25 A4:1 B4:.75 B4:.25 | C5:3.5 -:.5
+        | A4:1 A4:.75 A4:.25 C5:1 B4:.75 A4:.25 | G4:1 E5:1 E5:2 | F5:1 D5:.75 C5:.25 B4:1 A4:.75 B4:.25 | C5:3 -:1
+        | A4:1 A4:.75 A4:.25 C5:1 B4:.75 A4:.25 | G4:1 E5:1 E5:2 | F5:1 D5:.75 C5:.25 B4:1 A4:.75 B4:.25 | C5:3 -:1"""
+    s = Song(108, m, "C F | C | G | C | F | C | Dm G | C | F | C | Dm G | C", -3)
+    return remix([(s, {"whistle": 1, "guitar": 1, "hum": .5}, "tick", None, .6), (s, {"choir": 1, "strings": .7}, "march", "run", .4),
+                  (s, {"choir": 1, "brass": .8, "fiddle": .7, "hey": .7}, "march", "run", .5)], 53, 2.1, .33)
+
+
+def heller():
+    v = """C4:1 G4:1 E4:1 C4:1 | B3:1 G4:1 G4:1.5 G4:.5 | G4:2.5 A4:.5 G4:.5 F4:.5 | E4:1 A4:1 G4:1 E4:1 | F4:1 A4:1 C5:1 C5:1 | C5:2 G4:1.5 C5:.5
+        | B4:2.5 A4:.5 G4:.5 F4:.5 | E4:1 A4:1 G4:1 E4:1 | F4:1 A4:1 C5:1 C5:1 | E5:2 C5:1.5 C5:.5 | D5:2.5 F5:.5 E5:.5 D5:.5 | C5:3 -:1"""
+    r = """G4:2 A4:1 G4:1 | E4:1.5 E4:.5 E4:2 | C5:2 D5:1 C5:1 | A4:1.5 A4:.5 A4:1.5 C5:.5 | B4:1.5 G4:.5 E5:1.5 D5:.5 | C5:.5 C5:.5 B4:.5 A4:.5 G4:.5 F4:.5 E4:.5 D4:.5
+        | G4:2 A4:1 G4:1 | E4:1.5 E4:.5 E4:2 | C5:2 D5:1 E5:1 | F5:1.5 A4:.5 A4:1.5 C5:.5 | B4:1.5 G4:.5 E5:1.5 D5:.5 | C5:3 C4:1"""
+    V = Song(122, v, "C | G | G | C | F | C | G | C | F | C | G | C")
+    R = Song(122, r, "C | C | C F | F | G | C G | C | C | C | F | G | C")
+    return remix([(V, {"whistle": 1, "guitar": .8}, "tick", None, .7), (R, {"choir": .9, "guitar": .7}, "march", "off", .5),
+                  (V, {"choir": 1, "brass": .55, "strings": .6}, "march", "run", .4), (R, {"choir": 1, "brass": .9, "hey": .7}, "four", "off", .5)], 54)
+
+
+def soldaten():
+    m = """A4:1 A4:.75 A4:.25 B4:1 A4:1 | F#4:.5 F#4:.5 E4:.5 F#4:.5 A4:1 G4:1 | A4:1 A4:.75 A4:.25 C#5:1 B4:1 | G4:.5 G4:.5 G4:.5 G4:.5 B4:1 A4:.5 A4:.5
+        | A4:1 A4:.5 A4:.5 A4:1 A4:.5 A4:.5 | A4:1 A4:.5 A4:.5 A4:1 A4:.5 A4:.5 | D5:1 C#5:.5 B4:.5 A4:.75 A4:.25 A4:.5 B4:.5 | G4:.75 G4:.25 G4:.5 A4:.5 F#4:.75 F#4:.25 F#4:.5 A4:.5
+        | D5:1 C#5:.5 B4:.5 A4:.75 A4:.25 A4:.5 B4:.5 | G4:.75 G4:.25 G4:.5 A4:.5 F#4:1 -:1"""
+    s = Song(118, m, "D | D A | A | A D | A D | A D | D | A D | D | A D")
+    return remix([(s, {"whistle": .9, "guitar": 1}, "tick", None, .7), (s, {"brass": 1, "guitar": .6}, "march", "off", .6),
+                  (s, {"choir": 1, "strings": .7}, "half", "long", 0), (s, {"choir": 1, "brass": .9, "hey": .8, "guitar": .5}, "four", "off", .5)], 55)
+
+
+def kamerad():
+    m = """C5:1 E5:1 E5:1 D5:1 | C5:2 G4:1 C5:.5 D5:.5 | E5:1 G5:1 G5:1 F5:1 | E5:2 -:1 C5:.5 D5:.5 | E5:1 E5:1 E5:1 D5:1 | E5:1.5 F5:.5 G5:1 F5:.5 E5:.5
+        | D5:1 D5:1 D5:1 D5:.5 C5:.5 | D5:1.5 E5:.5 F5:1 G5:1 | E5:1 E5:1 D5:1 D5:.5 E5:.5 | C5:2 D5:2 | E5:1 G5:1 D5:1 D5:.5 E5:.5 | C5:2 -:1 G4:1"""
+    s = Song(68, m, "C G | C | C G | C | C G | C | G | G | C G | Am G | C G | C", -4)
+    return remix([(s, {"trumpet": 1, "piano": .9, "hum": .5}, None, None, .25), (s, {"choir": 1, "trumpet": .5, "strings": .9, "piano": .5}, "half", "long", .3)], 56, 3.4, .45, .175)
 
 
 # ---------------------------------------------------------------- the front at night
@@ -684,8 +830,7 @@ def tap():
 
 
 JOBS = {
-    "road": ("music/menu_road", road, []), "lantern": ("music/menu_lantern", lantern, []), "letter": ("music/menu_letter", letter, []),
-    "first_light": ("music/menu_first_light", first_light, []), "zero_hour": ("music/menu_zero_hour", zero_hour, []),
+    **{k: (f"music/menu_{k}", f, []) for k, f in [("korobeiniki", korobeiniki), ("internationale", internationale), ("comrades", comrades), ("heller", heller), ("soldaten", soldaten), ("kamerad", kamerad)]},
     **{f"touch{m}": (f"ui/touch_{m}", touch, [440.0 * 2 ** ((m - 69) / 12)]) for m in (60, 65, 70, 75, 80)}, "tap": ("ui/tap_01", tap, []),
     "elegy": ("music/menu_elegy", elegy, []), "lacrimosa": ("music/menu_lacrimosa", lacrimosa, []), "chorus": ("music/menu_chorus", chorus, []),
     "wind": ("ambience/menu_wind", wind, []), "radio": ("ambience/menu_radio", radio, []),
