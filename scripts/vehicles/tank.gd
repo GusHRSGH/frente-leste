@@ -646,13 +646,18 @@ func deploy_defensive_smoke(threat_pos = null) -> bool:
 		if to_t.length_squared() > 1.0:
 			dir = to_t.normalized()
 	var right := dir.cross(Vector3.UP).normalized()
-	var p1: Vector3 = battle.clamp_to_map(global_position + dir * 10.5 - right * 4.2)
-	var p2: Vector3 = battle.clamp_to_map(global_position + dir * 11.5 + right * 4.2)
-	battle.deploy_smoke_screen(p1, 13.5, 22.0, team, "SMOKE SCREEN!")
-	battle.deploy_smoke_screen(p2, 13.5, 22.0, team, "")
-	if battle.vfx != null:
-		battle.vfx.spark(global_position + Vector3(0.0, float(def["hull_height"]) + 0.35, 0.0), 0.14, 0.35, dir * 9.0 + Vector3(0.0, 5.5, 0.0), Color(1.0, 0.92, 0.72))
-	battle.log_event("%s pops defensive smoke canisters (%d left)" % [display_name, smoke_charges])
+	var launch_y := float(def["hull_height"]) + 0.55
+	var orig_l := global_position + Vector3(0.0, launch_y, 0.0) - right * 0.65
+	var orig_r := global_position + Vector3(0.0, launch_y, 0.0) + right * 0.65
+	var p1: Vector3 = battle.clamp_to_map(global_position + dir * 8.2 - right * 3.1)
+	var p2: Vector3 = battle.clamp_to_map(global_position + dir * 8.8 + right * 3.1)
+	if battle.vfx != null and battle.vfx.has_method("launch_smoke_canister"):
+		battle.vfx.launch_smoke_canister(orig_l, battle.terrain.on_ground(p1), 5.2, 20.0, team, "SMOKE SCREEN!")
+		battle.vfx.launch_smoke_canister(orig_r, battle.terrain.on_ground(p2), 5.2, 20.0, team, "")
+	else:
+		battle.deploy_smoke_screen(p1, 5.2, 20.0, team, "SMOKE SCREEN!")
+		battle.deploy_smoke_screen(p2, 5.2, 20.0, team, "")
+	battle.log_event("%s launches defensive smoke canisters (%d left)" % [display_name, smoke_charges])
 	return true
 
 

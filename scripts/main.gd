@@ -1612,12 +1612,30 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 				region = "torso"
 		victim.take_hit(dmg, head, shooter, region, dir)
 		fx.blood_spray(impact, dir)
-	elif not hit.is_empty() and not hit["collider"].has_method("bullet_hit"):
-		fx.impact(impact)
-		if randf() < 0.4:
-			sound.impact("dirt", impact, -9.0)
-	elif not hit.is_empty() and hit["collider"].has_method("bullet_hit") and randf() < 0.7:
-		sound.impact("hard" if hit["collider"].has_method("is_tank") else "wood", impact, -7.0)
+	elif not hit.is_empty():
+		var col = hit["collider"]
+		var nrm: Vector3 = hit.get("normal", Vector3.UP)
+		if col.has_method("is_tank"):
+			fx.impact(impact, nrm, "metal")
+			if randf() < 0.75:
+				sound.impact("hard", impact, -7.0)
+		elif col.has_method("bullet_hit"):
+			var pk := "wood"
+			if "building" in col and col.building != null and "idx" in col and col.idx >= 0 and col.idx < col.building.pieces.size():
+				var k_str := String(col.building.pieces[col.idx].get("kind", "wood"))
+				if k_str in ["brick", "stone", "clay", "concrete", "stove", "rubble"]:
+					pk = "masonry"
+			fx.impact(impact, nrm, pk)
+			if randf() < 0.7:
+				sound.impact("hard" if pk == "masonry" else "wood", impact, -7.0)
+		elif col.has_meta("house"):
+			fx.impact(impact, nrm, "masonry")
+			if randf() < 0.55:
+				sound.impact("hard", impact, -8.0)
+		else:
+			fx.impact(impact, nrm, "earth")
+			if randf() < 0.4:
+				sound.impact("dirt", impact, -9.0)
 	sound.shot(w, origin, 0.0, shooter.global_position)
 	# The flash and the tracer start strictly at the weapon's MuzzleSocket when the body is drawn,
 	# or directly at the tank's coax/hull MG socket (already exact 3D world position).
@@ -3297,39 +3315,21 @@ func grenade_landed(g) -> void:
 func smoke_burst(g) -> void:
 	live_grenades.erase(g)
 	var p: Vector3 = terrain.on_ground(g.global_position)
-	var rad: float = float(g.def.get("radius", 13.0))
-	var dur: float = float(g.def.get("duration", 24.0))
+	var rad: float = clampf(float(g.def.get("radius", 8.5)), 6.0, 9.5)
+	var dur: float = float(g.def.get("duration", 22.0))
 	deploy_smoke_screen(p, rad, dur, g.team, "SMOKE SCREEN")
 
 
-## Deploys a tactical smoke screen (blocks LOS for both sides + billowing volumetric cloud).
+## Deploys a compact tactical smoke screen (~8-12m, blocks LOS for both sides with natural wind-drifting puffs).
 func deploy_smoke_screen(p: Vector3, radius: float, duration: float, _team: int, callout_txt: String = "") -> void:
 	var g: Vector3 = terrain.on_ground(p)
-	smokes.append({"pos": g, "r": radius, "until": sim_time + duration})
+	smokes.append({"pos": g, "r": maxf(radius, 7.5), "until": sim_time + duration})
 	if vfx != null:
-		# Multi-puff dense billowing white-grey smoke screen drifting with wind
-		var offsets: Array[Vector3] = [
-			Vector3(0.0, 1.4, 0.0),
-			Vector3(-radius * 0.34, 1.3, radius * 0.18),
-			Vector3(radius * 0.36, 1.3, -radius * 0.16),
-			Vector3(0.0, 2.2, -radius * 0.25),
-		]
-		for off in offsets:
-			vfx.cloud(VfxManager.PUFF, g + off, Vector3(radius * 0.92, radius * 0.68, radius * 0.92), {
-				"life": duration * 0.92,
-				"col": Color(0.84, 0.85, 0.83),
-				"dense": 4.2,
-				"grow": 1.65,
-				"vel": Vector3(0.0, 0.42, 0.0),
-				"wind": 0.38,
-				"boil": 0.65,
-				"grain": 0.24,
-			})
-		vfx.flash(g + Vector3(0.0, 0.5, 0.0), Color(0.95, 0.96, 0.92), 2.5, 6.0, 0.12)
+		vfx.spawn_smoke_screen_compact(g, radius, duration)
 	if sound != null:
 		sound.foley("cloth", g + Vector3.UP, -2.0)
 	if overlay != null and callout_txt != "":
-		overlay.spawn_callout(g + Vector3(0.0, 2.2, 0.0), callout_txt, Color(0.86, 0.90, 0.94), 0.92, 2.2)
+		overlay.spawn_callout(g + Vector3(0.0, 2.0, 0.0), callout_txt, Color(0.86, 0.90, 0.94), 0.90, 2.2)
 
 
 func _order_smoke(pos: Vector2) -> void:

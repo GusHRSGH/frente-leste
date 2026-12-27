@@ -193,9 +193,9 @@ func breath(p: Vector3, dir: Vector3) -> void:
 		battle.vfx.cloud(VfxManager.PUFF, p, Vector3.ONE * 0.05, {"life": 0.7, "col": Color(0.55, 0.56, 0.58), "dense": 0.22, "grow": 3.0, "vel": dir * 0.3 + Vector3(0.0, 0.06, 0.0)})
 
 
-## A bullet in the ground or a wall.
-func impact(p: Vector3) -> void:
-	battle.vfx.bullet_dirt(p)
+## A bullet in the ground, masonry, wood or steel armor.
+func impact(p: Vector3, normal := Vector3.UP, mat_kind := "earth") -> void:
+	battle.vfx.bullet_impact(p, normal, mat_kind)
 
 
 ## A spadeful of earth thrown forward onto the bank.
