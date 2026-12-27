@@ -197,6 +197,24 @@ func toggle_panel() -> void:
 	if panel.visible:
 		support.pending = null
 		_update_panel()
+		_position_panel.call_deferred()
+
+
+func _position_panel() -> void:
+	if panel == null or not panel.visible:
+		return
+	var vs := get_viewport_rect().size
+	var right_edge := vs.x - 18.0
+	if battle != null and battle.hud != null and battle.hud.diorama_hud != null and battle.hud.diorama_hud.visible:
+		var dh = battle.hud.diorama_hud
+		if dh._build_panel != null and dh._build_panel.visible:
+			right_edge = minf(right_edge, dh._build_panel.global_position.x - 18.0)
+	panel.reset_size()
+	var pw := maxf(panel.size.x, panel.get_combined_minimum_size().x)
+	var ph := maxf(panel.size.y, panel.get_combined_minimum_size().y)
+	var px := clampf(right_edge - pw, 16.0, maxf(16.0, vs.x - pw - 16.0))
+	var py := clampf(vs.y - ph - 120.0, 96.0, maxf(96.0, vs.y - ph - 96.0))
+	panel.position = Vector2(px, py)
 
 
 func _update_panel() -> void:
@@ -234,19 +252,17 @@ func _update_panel() -> void:
 	if st != "":
 		_state_label.text = st
 		_mission_bar.value = prog * 100.0
-	var vs := get_viewport_rect().size
-	# Keep clear of the right-hand reinforcements card drawer when visible
-	var right_margin := 284.0 if (battle != null and battle.hud != null and battle.hud.diorama_hud != null and battle.hud.diorama_hud.visible) else 18.0
-	var px := clampf(vs.x - maxf(panel.size.x, 392.0) - right_margin, 16.0, vs.x - 410.0)
-	panel.position = Vector2(px, clampf(vs.y - panel.size.y - 110.0, 96.0, vs.y - panel.size.y - 92.0))
+	_position_panel()
 
 
 func _process(delta: float) -> void:
 	_pulse_t += delta / maxf(Engine.time_scale, 0.01)
 	_refresh -= delta
-	if panel.visible and _refresh <= 0.0:
-		_refresh = 0.25
-		_update_panel()
+	if panel.visible:
+		_position_panel()
+		if _refresh <= 0.0:
+			_refresh = 0.25
+			_update_panel()
 	if support.pending != null:
 		queue_redraw()
 

@@ -31,6 +31,12 @@ var mode := ""  # merge, scout: what the next click means
 var save_available := false
 var preview_s := 0
 var preview_side := 0
+var preview_turn_based := false
+var turn_based := false
+var turn_step := 24  # hours executed per turn (6, 12, or 24) in turn-based mode
+var _saved_turn_based := false
+var _saved_turn_step := 24
+var _turn_left := 0
 var old_game
 var overwrite := false
 var locked := false
@@ -78,6 +84,13 @@ func _ready() -> void:
 		old_game = cf.get_value("atlas", "state", {})
 		save_available = m.restore(old_game)
 		stops.merge(cf.get_value("atlas", "stops", {}), true)
+		_saved_turn_based = bool(cf.get_value("atlas", "turn_based", false))
+		_saved_turn_step = int(cf.get_value("atlas", "turn_step", 24))
+		if _saved_turn_step not in [6, 12, 24]:
+			_saved_turn_step = 24
+		turn_based = _saved_turn_based
+		preview_turn_based = _saved_turn_based
+		turn_step = _saved_turn_step
 	if get_tree().has_meta("front_return"):
 		var data = get_tree().get_meta("front_return")
 		get_tree().remove_meta("front_return")
@@ -203,13 +216,24 @@ func _process(delta: float) -> void:
 			_t0 -= 1.0
 			n += 1
 			m.step()
+			if turn_based and _turn_left > 0:
+				_turn_left -= 1
 			_hear()
+			if turn_based and _turn_left <= 0 and speed > 0:
+				speed = 0
+				_t0 = 0.0
+				persist()
+				_write_clock()
+				break
 		if n > 0:
 			_t0 = minf(_t0, 1.0)
 			_tick()
+			if turn_based:
+				_write_clock()
 			if m.hour - _saved >= 24 or m.result != "":
 				persist()
 			if m.result != "":
+				_turn_left = 0
 				speed = 0
 				refresh()
 	board.place(_t0 if speed > 0 or _t0 > 0.0 else 1.0)
@@ -231,6 +255,7 @@ func _hear() -> void:
 			if e.p != null and kind != "event" and board.dist < 1.7 and not _on_map(e.p):
 				board.go_to(e.p)
 	if why != "":
+		_turn_left = 0
 		set_speed(0)
 	_write_wire()
 
@@ -252,10 +277,14 @@ func set_speed(s: int) -> void:
 func persist() -> void:
 	_saved = m.hour
 	old_game = m.snapshot().duplicate(true)
+	_saved_turn_based = turn_based
+	_saved_turn_step = turn_step
 	save_available = true
 	var cf := ConfigFile.new()
 	cf.set_value("atlas", "state", old_game)
 	cf.set_value("atlas", "stops", stops)
+	cf.set_value("atlas", "turn_based", turn_based)
+	cf.set_value("atlas", "turn_step", turn_step)
 	if cf.save(SLOT) != OK:
 		m.note = "Save failed. Keep the campaign open."
 
@@ -264,8 +293,11 @@ func begin(resume := false) -> void:
 	if resume:
 		if not m.restore(old_game):
 			return
+		turn_based = _saved_turn_based
+		turn_step = _saved_turn_step
 	else:
 		m.new_game(preview_s, preview_side, randi() % 100000 + 1)
+		turn_based = preview_turn_based
 	screen = "map"
 	mode = ""
 	fight = null
@@ -273,6 +305,7 @@ func begin(resume := false) -> void:
 	focus_city = -1
 	overwrite = false
 	_t0 = 0.0
+	_turn_left = 0
 	speed = 0
 	_read = m.news.size()
 	board.clear()
@@ -280,7 +313,10 @@ func begin(resume := false) -> void:
 	board.centre = _front_middle()
 	board.recolour(true)
 	if m.hour == 0:
-		m.note = "The clock is stopped. Choose your formations, right-click where they should go, then let the time run."
+		if turn_based:
+			m.note = "Turn-based mode: plan your orders across the front, then press END TURN (or SPACE) to execute the turn."
+		else:
+			m.note = "The clock is stopped. Choose your formations, right-click where they should go, then let the time run."
 	persist()
 	refresh()
 
@@ -313,12 +349,14 @@ func back() -> void:
 		chosen = []
 		focus_city = -1
 	elif screen == "map":
+		_turn_left = 0
 		set_speed(0)
 		if m.result == "":
 			persist()
 		screen = "setup"
 		preview_s = m.scenario
 		preview_side = m.side
+		preview_turn_based = turn_based
 		m.new_game(preview_s, preview_side)
 		board.clear()
 		board.recolour(true)
@@ -387,8 +425,39 @@ func action(id: String) -> void:
 			board.clear()
 			board.recolour(true)
 			overwrite = false
+		"mode":
+			preview_turn_based = (arg == 1)
+			overwrite = false
+		"tstep":
+			if arg in [6, 12, 24] and _turn_left <= 0:
+				turn_step = arg
+				persist()
+				_write_date()
+				_write_clock()
+			return
+		"end_turn":
+			if turn_based and m.result == "" and not _paper_.visible and _turn_left <= 0:
+				_turn_left = turn_step
+				set_speed(3)
+				_tick()
+			return
+		"stop_turn":
+			_turn_left = 0
+			_t0 = 0.0
+			set_speed(0)
+			_tick()
+			return
+		"toggle_pace":
+			turn_based = not turn_based
+			preview_turn_based = turn_based
+			_turn_left = 0
+			_t0 = 0.0
+			set_speed(0)
+			m.note = "Switched to Turn-based command (%dh turns). Plan orders and press END TURN." % turn_step if turn_based else "Switched to Real-time command. Use the clock or SPACE to run."
+			persist()
 		"speed":
-			set_speed(arg)
+			if not turn_based:
+				set_speed(arg)
 			return
 		"next":
 			var free := idle_units()
@@ -698,10 +767,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_SPACE:
 			if _paper_.visible:
 				_paper_.visible = false
+			elif turn_based:
+				if _turn_left > 0 or speed > 0:
+					action("stop_turn")
+				else:
+					action("end_turn")
 			else:
 				set_speed(0 if speed > 0 else _last_speed)
 		KEY_1, KEY_2, KEY_3:
-			set_speed(event.keycode - KEY_0)
+			if turn_based:
+				if _turn_left <= 0:
+					var steps: Array[int] = [6, 12, 24]
+					action("tstep:%d" % steps[event.keycode - KEY_1])
+			else:
+				set_speed(event.keycode - KEY_0)
 		KEY_TAB:
 			action("next")
 		KEY_F:
@@ -831,7 +910,7 @@ func _dial(what: String, value: Callable) -> Control:
 
 ## What the sheet is about. As long as this stays the same it is not written again.
 func _key() -> String:
-	var parts: Array = [screen, chosen, focus_city, tab, mode, m.result, overwrite, preview_s, preview_side, m.stock[m.side] if screen == "city" else 0, m.forming.size(), m.fights.size() if screen == "map" else 0]
+	var parts: Array = [screen, chosen, focus_city, tab, mode, m.result, overwrite, preview_s, preview_side, preview_turn_based, turn_based, turn_step, m.stock[m.side] if screen == "city" else 0, m.forming.size(), m.fights.size() if screen == "map" else 0]
 	for i in chosen:
 		parts.append([m.units[i].pose, m.engaged(i), m.units[i].rout > m.hour, m.depot(i), m.units[i].tanks > 0, m.supplied(m.units[i], m.network(m.side))])
 	if fight != null:
@@ -870,7 +949,8 @@ func _write() -> void:
 	_write_clock()
 	_write_wire()
 	_hint.visible = screen != "setup"
-	_hint.text = "RIGHT-CLICK  march or attack     RIGHT-DRAG  draw the way     SHIFT  add to it     SPACE  clock     F  whole front" if not chosen.is_empty() else "CLICK or DRAG A FRAME  choose formations     MIDDLE  move the map     WHEEL  zoom     TAB  next idle     SPACE  clock"
+	var sp_txt := "SPACE  end turn" if turn_based else "SPACE  clock"
+	_hint.text = ("RIGHT-CLICK  march or attack     RIGHT-DRAG  draw the way     SHIFT  add to it     %s     F  whole front" % sp_txt) if not chosen.is_empty() else ("CLICK or DRAG A FRAME  choose formations     MIDDLE  move the map     WHEEL  zoom     TAB  next idle     %s" % sp_txt)
 	_hint.reset_size()
 	_hint.position = Vector2(_px(18), size.y - _hint.size.y - _px(10))
 	_tip.visible = false
@@ -889,16 +969,25 @@ func _write_date() -> void:
 	var big := _head(day.call(), 23)
 	v.add_child(big)
 	_dates.append([big, day])
-	var line := func(): return "%02d:00   day %d of 60" % [m.stamp().hour, mini(60, m.hour / 24 + 1)]
+	var line := func():
+		var base := "%02d:00   day %d of 60" % [m.stamp().hour, mini(60, m.hour / 24 + 1)]
+		if turn_based:
+			var tno := 1 + int(m.hour / maxi(1, turn_step))
+			return "%s  |  TURN %d" % [base, tno]
+		return base
 	var small := _t(line.call(), 15)
 	v.add_child(small)
 	_dates.append([small, line])
-	var air := func(): return m.SKIES[m.sky] + (", deep mud" if m.wet > 70.0 else (", muddy roads" if m.wet > 40.0 else "")) + (", night" if m.night() else "")
+	var air := func():
+		var w: String = str(m.SKIES[m.sky]) + (", deep mud" if m.wet > 70.0 else (", muddy roads" if m.wet > 40.0 else "")) + (", night" if m.night() else "")
+		if turn_based:
+			return w + ("  |  RESOLVING (%dh)" % _turn_left if _turn_left > 0 else "  |  PLANNING")
+		return w
 	var sky := _t(air.call(), 14, UiKit.C_DIM)
 	v.add_child(sky)
 	_dates.append([sky, air])
 	_date.add_child(v)
-	_date.custom_minimum_size.x = _px(262)
+	_date.custom_minimum_size.x = _px(282 if turn_based else 262)
 	_date.reset_size()
 	_date.position = Vector2(_px(18), _px(14))
 
@@ -913,15 +1002,41 @@ func _write_clock() -> void:
 	if not _clock.visible:
 		return
 	var row := _row([], 6)
-	for k in 4:
-		var b := _btn("speed:%d" % k, ["II", ">", ">>", ">>>"][k], speed == k, true, 17)
-		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.custom_minimum_size = Vector2(_px(54), 0)
-		b.tooltip_text = ["Stop the clock (SPACE)", "Slow (1)", "Fast (2)", "Very fast (3)"][k]
-		row.add_child(b)
+	if turn_based:
+		var steps: Array[int] = [6, 12, 24]
+		for s: int in steps:
+			var sb := _btn("tstep:%d" % s, "%dh" % s, turn_step == s, _turn_left <= 0, 15)
+			sb.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			sb.custom_minimum_size = Vector2(_px(50), 0)
+			sb.tooltip_text = "Turn length: %d hours" % s
+			row.add_child(sb)
+		var go_id := "stop_turn" if _turn_left > 0 else "end_turn"
+		var go_txt := "STOP (%dh)" % _turn_left if _turn_left > 0 else "END TURN"
+		var gb := _btn(go_id, go_txt, true, true, 16)
+		gb.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		gb.custom_minimum_size = Vector2(_px(124), 0)
+		gb.tooltip_text = "Stop turn execution (SPACE)" if _turn_left > 0 else "Execute %d-hour turn (SPACE)" % turn_step
+		row.add_child(gb)
+		var sw := _btn("toggle_pace", "LIVE", false, true, 13)
+		sw.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sw.custom_minimum_size = Vector2(_px(60), 0)
+		sw.tooltip_text = "Switch to Real-time continuous clock"
+		row.add_child(sw)
+	else:
+		for k in 4:
+			var b := _btn("speed:%d" % k, ["II", ">", ">>", ">>>"][k], speed == k, true, 17)
+			b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.custom_minimum_size = Vector2(_px(54), 0)
+			b.tooltip_text = ["Stop the clock (SPACE)", "Slow (1)", "Fast (2)", "Very fast (3)"][k]
+			row.add_child(b)
+		var sw := _btn("toggle_pace", "TURN", false, true, 13)
+		sw.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sw.custom_minimum_size = Vector2(_px(62), 0)
+		sw.tooltip_text = "Switch to Turn-based command mode"
+		row.add_child(sw)
 	_clock.add_child(row)
 	_clock.reset_size()
-	_clock.position = Vector2(_px(18) + maxf(_date.size.x, _px(262)) + _px(10), _px(14))
+	_clock.position = Vector2(_px(18) + maxf(_date.size.x, _px(282 if turn_based else 262)) + _px(10), _px(14))
 
 
 ## The telegrams: what has come in lately. A click on one goes to the place.
@@ -1005,22 +1120,28 @@ func _lay_despatch() -> void:
 
 func _setup_sheet() -> void:
 	_body.add_child(_head("Grand campaign", 30))
-	_body.add_child(_t("Sixty days on the Eastern Front, by the hour. Both sides move at once and you can stop the clock whenever you like. Lead the battles yourself or leave them to the staff.", 15, UiKit.C_DIM, true))
-	_body.add_child(_gap(4))
+	var blurb := "Sixty days on the Eastern Front, played in turns. Plan all marches and attacks while paused, then execute each turn simultaneously (6h, 12h or 24h). Lead the battles yourself or leave them to the staff." if preview_turn_based else "Sixty days on the Eastern Front, by the hour. Both sides move at once and you can stop the clock whenever you like. Lead the battles yourself or leave them to the staff."
+	_body.add_child(_t(blurb, 15, UiKit.C_DIM, true))
+	_body.add_child(_gap(3))
 	_body.add_child(_t("OPERATION", 14, UiKit.C_DIM))
 	for k in 2:
 		_body.add_child(_choice("s:%d" % k, ["Barbarossa, June 1941", "Bagration, June 1944"][k], preview_s == k))
-	_body.add_child(_gap(4))
+	_body.add_child(_gap(3))
 	_body.add_child(_t("YOUR SIDE", 14, UiKit.C_DIM))
 	for k in 2:
 		_body.add_child(_choice("f:%d" % k, COUNTRY[k], preview_side == k))
-	_body.add_child(_gap(4))
+	_body.add_child(_gap(3))
+	_body.add_child(_t("COMMAND MODE", 14, UiKit.C_DIM))
+	_body.add_child(_choice("mode:0", "Real-time (continuous)", not preview_turn_based))
+	_body.add_child(_choice("mode:1", "Turn-based (plan & execute)", preview_turn_based))
+	_body.add_child(_gap(3))
 	_body.add_child(_rule())
 	_body.add_child(_t("ORDERS", 14, UiKit.C_DIM))
 	_body.add_child(_t(("Take %s, %s and %s within 60 days." if preview_side == preview_s else "Keep the enemy from holding %s, %s and %s together for 60 days.") % m.objectives.map(func(n): return m.NAMES[n]), 17, UiKit.C_TEXT, true))
 	_body.add_child(_fill())
 	if save_available:
-		_body.add_child(_btn("resume", "Continue saved campaign", true))
+		var saved_mode := "Turn-based" if _saved_turn_based else "Real-time"
+		_body.add_child(_btn("resume", "Continue saved (%s)" % saved_mode, true))
 	_body.add_child(_btn("start", "Replace the saved campaign?" if overwrite else "Start new campaign", not save_available or overwrite))
 	_body.add_child(_btn("back", "Back"))
 
