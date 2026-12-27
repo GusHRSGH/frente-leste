@@ -8,6 +8,7 @@ const Shell = preload("res://scripts/combat/shell.gd")
 
 enum Posture { STAND, CROUCH, PRONE }
 enum State { IDLE, MOVING, IN_COVER, RETREATING, PANIC, DEAD, FLED, DOWN, SURRENDERED }
+enum Roe { FREE, RETURN, HOLD }
 
 const MASK_UNITS := 2
 # A hit that takes the last of his health kills outright this often; otherwise he goes down wounded.
@@ -58,6 +59,9 @@ var posture: int = Posture.STAND
 var forced_posture := -1
 var state: int = State.IDLE
 var hold_position := false
+var roe: int = Roe.FREE  # 0=FIRE FREE, 1=RETURN FIRE, 2=HOLD FIRE
+var player_order_lock_until := -100.0  # firm obedience: suppress autonomous relocation after player orders
+var manual_loot_target = null  # 1-click contextual resupply/loot target body
 var selected := false
 var seen := true
 var kills := 0
@@ -804,7 +808,36 @@ func status_text() -> String:
 		s = "In the open"
 	if hold_position:
 		s += " (hold)"
+	if roe == Roe.HOLD:
+		s += " [HOLD FIRE]"
+	elif roe == Roe.RETURN:
+		s += " [RET FIRE]"
 	return s
+
+
+## Rules of Engagement check. Direct control and explicit focus_target orders always bypass ROE.
+func roe_allows_fire(now: float, tgt = null) -> bool:
+	if manual:
+		return true
+	if tgt != null and tgt == focus_target:
+		return true
+	if roe == Roe.FREE:
+		return true
+	if roe == Roe.HOLD:
+		return false
+	# Roe.RETURN: fire back if self or squadmate was shot/suppressed recently, or enemy is point-blank (<14m)
+	if now - last_hit_time < 8.0 or now - last_suppressed_time < 6.0:
+		return true
+	if tgt != null and is_instance_valid(tgt) and global_position.distance_to(tgt.global_position) < 14.0:
+		return true
+	for f in battle.squad_members(team, squad_id):
+		if f != self and (now - f.last_hit_time < 5.0 or now - f.last_suppressed_time < 4.5):
+			return true
+	return false
+
+
+func is_player_obedient(now: float) -> bool:
+	return team == battle.player_team and not battle.autobattle and (hold_position or now < player_order_lock_until)
 
 
 # ---------------------------------------------------------------- orders
@@ -843,6 +876,9 @@ func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
 	_set_cover(null)
 	if from_player:
 		auto_cover_cooldown = 2.0
+		player_order_lock_until = battle.sim_time + 35.0
+		if manual_loot_target != null and goal.distance_to(manual_loot_target.global_position) > 1.8:
+			manual_loot_target = null
 	return true
 
 
@@ -1720,6 +1756,20 @@ func _think(now: float) -> void:
 		if rescue_phase == "go":
 			_choose_target(threats)
 		return
+	# Explicit 1-click RESUPPLY / LOOT order from the player.
+	if manual_loot_target != null:
+		if not is_instance_valid(manual_loot_target) or not manual_loot_target.is_dead():
+			manual_loot_target = null
+		elif global_position.distance_to(manual_loot_target.global_position) < 1.7:
+			stop()
+			_loot_body_full(manual_loot_target)
+			manual_loot_target = null
+		elif not is_moving():
+			if not order_move(manual_loot_target.global_position, false, true):
+				manual_loot_target = null
+		if manual_loot_target != null:
+			_choose_target(threats)
+			return
 	# Low on ammo: take compatible rounds from the dead (same caliber only).
 	if scavenge_from != null:
 		if not is_instance_valid(scavenge_from) or scavenge_from.total_ammo() <= 0:
@@ -1733,7 +1783,7 @@ func _think(now: float) -> void:
 		if scavenge_from != null:
 			_choose_target(threats)
 			return
-	elif total_ammo() < int(weapon["mag"]) and not is_pinned() and not hold_position:
+	elif total_ammo() < int(weapon["mag"]) and not is_pinned() and not is_player_obedient(now):
 		var body = battle.find_ammo_body(self, 18.0)
 		if body != null and order_move(body.global_position, false, false):
 			scavenge_from = body
@@ -1775,36 +1825,43 @@ func _think(now: float) -> void:
 				break
 	_open = [] if is_moving() or threats.is_empty() else _open_to(threats)
 	# Smart soldiers: under fire in a bad spot, they find cover on their own.
+	# Firm obedience: when following a recent player order, hold the assigned cover/position
+	# (self-preservation: hit the dirt if caught in the open under fire, never wander off!).
+	var obedient := is_player_obedient(now)
 	if not is_moving() and not hold_position and not digging and flag_job == null and auto_cover_cooldown <= 0.0 and not threats.is_empty():
 		var prot := protection_against(threats)
 		var under_fire := now - last_suppressed_time < 3.0
-		# A wall in front is worth nothing to a man being shot at from the side: what counts are
-		# the enemies who have a clear line to him where he crouches.
 		var open_to := _open
-		if not open_to.is_empty() and prot >= 0.45 and (under_fire or _nearest_dist(open_to) < 70.0):
-			prot = 0.0
-		var laid := _needs_support() and target != null and suppression < 40.0  # the gun is down and firing
-		if prot < 0.45 and not laid and (under_fire or _nearest_dist(threats) < 50.0):
-			auto_cover_cooldown = 5.0
-			var against: Array = threats if open_to.is_empty() else open_to + open_to + threats
-			var cp = battle.cover.find_cover(self, global_position, 10.0, against, Vector3.ZERO, battle)
-			if (cp == null or cp.pos.distance_to(global_position) <= 0.6 or cp == cover_point) and under_fire and not open_to.is_empty():
-				# Nothing here helps: look further off, away from the men who have him in their sights.
-				var away := global_position - _centre(open_to)
-				away.y = 0.0
-				cp = battle.cover.find_cover(self, battle.clamp_to_map(global_position + away.normalized() * 9.0), 13.0, open_to, Vector3.ZERO, battle)
-			if not open_to.is_empty() and under_fire and (cp == null or battle.cover.protection(cp, open_to) < 0.6):
-				# Running from one bad place to another only gets him shot: down flat, and fire back.
+		if obedient:
+			if current_cover() == null and under_fire and not open_to.is_empty():
 				_flat_until = now + 5.0
-			elif cp != null and cp.pos.distance_to(global_position) > 0.6:
-				move_to_cover(cp, false)
-		elif prot >= 0.45 and now - _blind_since > 7.0 and not is_pinned() and role != "medic":
-			# Safe but useless: nothing to shoot at from here. Look for a spot with a view.
-			auto_cover_cooldown = 6.0
-			_blind_since = now
-			var cp2 = battle.cover.find_cover(self, global_position, 3.0 if team == battle.player_team else 6.0, threats, Vector3.ZERO, battle, true)
-			if cp2 != null and cp2.pos.distance_to(global_position) > 0.6:
-				move_to_cover(cp2, false)
+		else:
+			# A wall in front is worth nothing to a man being shot at from the side: what counts are
+			# the enemies who have a clear line to him where he crouches.
+			if not open_to.is_empty() and prot >= 0.45 and (under_fire or _nearest_dist(open_to) < 70.0):
+				prot = 0.0
+			var laid := _needs_support() and target != null and suppression < 40.0  # the gun is down and firing
+			if prot < 0.45 and not laid and (under_fire or _nearest_dist(threats) < 50.0):
+				auto_cover_cooldown = 5.0
+				var against: Array = threats if open_to.is_empty() else open_to + open_to + threats
+				var cp = battle.cover.find_cover(self, global_position, 10.0, against, Vector3.ZERO, battle)
+				if (cp == null or cp.pos.distance_to(global_position) <= 0.6 or cp == cover_point) and under_fire and not open_to.is_empty():
+					# Nothing here helps: look further off, away from the men who have him in their sights.
+					var away := global_position - _centre(open_to)
+					away.y = 0.0
+					cp = battle.cover.find_cover(self, battle.clamp_to_map(global_position + away.normalized() * 9.0), 13.0, open_to, Vector3.ZERO, battle)
+				if not open_to.is_empty() and under_fire and (cp == null or battle.cover.protection(cp, open_to) < 0.6):
+					# Running from one bad place to another only gets him shot: down flat, and fire back.
+					_flat_until = now + 5.0
+				elif cp != null and cp.pos.distance_to(global_position) > 0.6:
+					move_to_cover(cp, false)
+			elif prot >= 0.45 and now - _blind_since > 7.0 and not is_pinned() and role != "medic":
+				# Safe but useless: nothing to shoot at from here. Look for a spot with a view.
+				auto_cover_cooldown = 6.0
+				_blind_since = now
+				var cp2 = battle.cover.find_cover(self, global_position, 3.0 if team == battle.player_team else 6.0, threats, Vector3.ZERO, battle, true)
+				if cp2 != null and cp2.pos.distance_to(global_position) > 0.6:
+					move_to_cover(cp2, false)
 	_choose_target(threats)
 	if target != null or suppress_pos != null or is_moving() or threats.is_empty():
 		_blind_since = now
@@ -2042,7 +2099,7 @@ func _react_to_grenade(g) -> void:
 ## Snipers work alone: overwatch from cover behind the squad, and move after a few shots.
 func _sniper_think(threats: Array) -> bool:
 	relocate_timer -= 0.35
-	if is_moving() or hold_position:
+	if is_moving() or is_player_obedient(battle.sim_time):
 		return false
 	var must_move: bool = shots_since_move >= 3 and battle.sim_time - last_fired_time > 1.5
 	if not must_move and (target != null or relocate_timer > 0.0):
@@ -2083,6 +2140,8 @@ func _sniper_think(threats: Array) -> bool:
 
 ## AI: lob a grenade at enemies dug in behind cover, or bunched up.
 func _consider_grenade() -> bool:
+	if not roe_allows_fire(battle.sim_time):
+		return false
 	if grenades <= 0 or throw_cooldown > 0.0 or is_moving() or is_pinned() or not can_throw_now():
 		return false
 	if not battle.team_may_throw(team) or randf() > 0.3:
@@ -2188,6 +2247,9 @@ func _tank_fear() -> void:
 ## they work around to the side or rear (away from the turret) and throw.
 func _tank_hunt() -> bool:
 	hunt_timer -= 0.35
+	if not roe_allows_fire(battle.sim_time) or is_player_obedient(battle.sim_time):
+		tank_hunt = null
+		return false
 	if at_count <= 0 or role == "crew" or state == State.PANIC or state == State.RETREATING or is_pinned() or morale < 35.0 or hold_position:
 		tank_hunt = null
 		return false
@@ -2358,6 +2420,48 @@ func _take_ammo(body) -> void:
 	battle.log_event("%s takes %d rounds from %s" % [display_name, take, body.display_name])
 
 
+## Full 1-click player RESUPPLY / LOOT from a fallen soldier: ammo, grenades, smoke, bandages.
+func _loot_body_full(body) -> void:
+	var got: Array[String] = []
+	# 1. Compatible ammunition (or partial field resupply if matching caliber)
+	if body.ammo_type() == ammo_type() and body.total_ammo() > 0:
+		var before := total_ammo()
+		_take_ammo(body)
+		var delta_r := total_ammo() - before
+		if delta_r > 0:
+			got.append("+%d rds" % delta_r)
+	# 2. Frag grenades (up to 3 total)
+	for g_id in ["m24", "rgd33"]:
+		while grenades < 3 and body.inv.count(g_id) > 0:
+			if inv.add(g_id, 1) == 0:
+				body.inv.take(g_id)
+				got.append("+1 gren")
+			else:
+				break
+	# 3. Smoke grenades (up to 2 total)
+	if smoke_grenades < 2 and body.smoke_grenades > 0:
+		var take_sm := mini(2 - smoke_grenades, body.smoke_grenades)
+		smoke_grenades += take_sm
+		body.smoke_grenades -= take_sm
+		got.append("+%d smoke" % take_sm)
+	# 4. Bandages (up to 3 total)
+	while inv.count("bandage") < 3 and body.inv.count("bandage") > 0:
+		if inv.add("bandage", 1) == 0:
+			body.inv.take("bandage")
+			got.append("+1 bandage")
+		else:
+			break
+	if got.is_empty():
+		battle.hud.flash(L.tf("%s found nothing usable on %s", [display_name, body.display_name]))
+	else:
+		var msg := "RESUPPLIED! (%s)" % ", ".join(got)
+		battle.log_event("%s resupplies from %s: %s" % [display_name, body.display_name, ", ".join(got)])
+		if battle.hud != null:
+			battle.hud.flash("%s: %s" % [display_name, msg])
+		if battle.sound != null:
+			battle.sound.play_ui("order_confirm", -7.0)
+
+
 func _enter_retreat(threats: Array) -> void:
 	state = State.RETREATING
 	battle.log_event("%s falls back" % display_name)
@@ -2434,6 +2538,10 @@ func _atr_tank_target():
 
 
 func _choose_target(threats: Array) -> void:
+	if roe == Roe.HOLD and (focus_target == null or not is_instance_valid(focus_target) or not focus_target.is_active()):
+		target = null
+		suppress_pos = null
+		return
 	var best = null
 	var best_score := INF
 	var rng := float(weapon["range"])
@@ -3089,6 +3197,8 @@ func _arrived() -> void:
 	_release(pending_cover)
 	pending_cover = null
 	_set_cover(cp if cp != null else battle.cover.point_near(global_position))
+	if team == battle.player_team and not battle.autobattle and battle.sim_time < player_order_lock_until + 5.0:
+		player_order_lock_until = maxf(player_order_lock_until, battle.sim_time + 35.0)
 	if dig_there:
 		dig_there = false
 		if cp == null and not digging:
@@ -3206,6 +3316,10 @@ func _combat(delta: float, now: float) -> void:
 			ammo_reserve -= take
 		return
 	if state == State.PANIC:
+		return
+	if not roe_allows_fire(now, target):
+		if peeking():
+			_end_peek()
 		return
 	if _blind_left > 0:
 		_blind_shot(now)
@@ -3434,7 +3548,7 @@ func _mortar_combat(delta: float) -> void:
 	var aim = null
 	if mortar_mission != null:
 		aim = mortar_mission
-	elif target != null and is_instance_valid(target) and target.is_active() and battle.is_visible_to(team, target):
+	elif roe_allows_fire(battle.sim_time, target) and target != null and is_instance_valid(target) and target.is_active() and battle.is_visible_to(team, target):
 		aim = target.global_position
 	if aim == null:
 		mortar_setup = minf(mortar_setup + delta, float(weapon.get("setup", 6.0)))

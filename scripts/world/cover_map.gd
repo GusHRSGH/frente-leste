@@ -245,16 +245,18 @@ func find_cover(soldier, center: Vector3, radius: float, threats: Array, fallbac
 	cands.sort_custom(func(a, b): return a[0] > b[0])
 	var best := -1
 	var best_score := -INF
+	var real_threats := not threats.is_empty()
 	for i in range(mini(12 if need_view else 6, cands.size())):
 		if cands[i][0] + VIEW_BONUS <= best_score:
 			break  # not even a view would make this one better
 		var cp = cands[i][1]
 		var t := _nearest(ths, cp.pos)
-		# Verify with a real ray: a crouched soldier there must be hidden from the threat.
-		if battle.has_los_solid(t + Vector3(0.0, 1.5, 0.0), cp.pos + Vector3(0.0, 0.7, 0.0)):
+		# Verify with a real ray only against actual enemy positions (and at crouched-low 0.55m so
+		# genuine fences, sandbags and crater lips are not discarded when the enemy is on slight slope).
+		if real_threats and battle.has_los_solid(t + Vector3(0.0, 1.4, 0.0), cp.pos + Vector3(0.0, 0.55, 0.0)):
 			continue
 		var score: float = cands[i][0]
-		if not threats.is_empty():
+		if real_threats:
 			if has_view(cp, t, battle):
 				score += VIEW_BONUS
 			elif need_view:
@@ -265,6 +267,194 @@ func find_cover(soldier, center: Vector3, radius: float, threats: Array, fallbac
 	if battle.dev != null:
 		_explain(soldier, cands, best, battle)
 	return cands[best][1] if best >= 0 else null
+
+
+## Lightweight lookup for FormationManager.COVER_ARC: nearest free cover point protecting toward `threat_pos`.
+func nearest_free(probe: Vector3, threat_pos: Vector3, radius: float):
+	if grid == null:
+		return null
+	var cc: Vector2i = grid.world_to_cell(probe)
+	var r := ceili(radius / maxf(grid.CELL, 0.5))
+	var best = null
+	var best_score := -INF
+	for dx in range(-r, r + 1):
+		for dy in range(-r, r + 1):
+			var c := cc + Vector2i(dx, dy)
+			for cp in _at(c):
+				var dc: float = cp.pos.distance_to(probe)
+				if dc > radius:
+					continue
+				if cp.reserved_by != null and is_instance_valid(cp.reserved_by) and cp.reserved_by.is_active():
+					continue
+				var prot := protection(cp, [threat_pos])
+				if prot <= 0.0:
+					continue
+				var sc: float = prot * 8.0 - dc
+				if sc > best_score:
+					best_score = sc
+					best = cp
+	return best
+
+
+## Squad-level magnetic cover snapping for RMB click, RMB drag line, and AUTO COVER.
+## Keeps soldiers in left-to-right order along `axis` (zero path crossing) and aligns
+## them cleanly along walls, fences, sandbags, trenches, and crater rims facing `face_dir`.
+func find_cover_slots_for_group(men: Array, center: Vector3, axis: Vector3, face_dir: Vector3,
+		line_a, line_b, threats: Array, battle, search_radius := 6.5) -> Dictionary:
+	var out := {}
+	if men.is_empty() or grid == null:
+		return out
+	var has_drag: bool = line_a != null and line_b != null and (line_b - line_a).length() > 1.5
+	if not has_drag and search_radius <= 0.1:
+		return out
+
+	var fdir := Vector3(face_dir.x, 0.0, face_dir.z)
+	if fdir.length_squared() < 0.001:
+		fdir = Vector3.RIGHT
+	fdir = fdir.normalized()
+	var ax := Vector3(axis.x, 0.0, axis.z)
+	if ax.length_squared() < 0.001:
+		ax = Vector3(-fdir.z, 0.0, fdir.x)
+	ax = ax.normalized()
+
+	# Filter nearby real threats (within 150m) so far-away map-edge enemies don't ruin local wall snapping.
+	var near_threats: Array = []
+	for t in threats:
+		if (t as Vector3).distance_to(center) < 150.0:
+			near_threats.append(t)
+	var v_threat := center + fdir * 60.0
+
+	# Determine scan bounding box in grid coordinates.
+	var min_x := center.x - search_radius
+	var max_x := center.x + search_radius
+	var min_z := center.z - search_radius
+	var max_z := center.z + search_radius
+	var drag_corridor := 3.4
+	if has_drag:
+		min_x = minf(line_a.x, line_b.x) - drag_corridor
+		max_x = maxf(line_a.x, line_b.x) + drag_corridor
+		min_z = minf(line_a.z, line_b.z) - drag_corridor
+		max_z = maxf(line_a.z, line_b.z) + drag_corridor
+
+	var c_min: Vector2i = grid.world_to_cell(Vector3(min_x, 0.0, min_z))
+	var c_max: Vector2i = grid.world_to_cell(Vector3(max_x, 0.0, max_z))
+	var x0 := mini(c_min.x, c_max.x)
+	var x1 := maxi(c_min.x, c_max.x)
+	var y0 := mini(c_min.y, c_max.y)
+	var y1 := maxi(c_min.y, c_max.y)
+
+	var a2 := Vector2(line_a.x, line_a.z) if has_drag else Vector2.ZERO
+	var b2 := Vector2(line_b.x, line_b.z) if has_drag else Vector2.ZERO
+	var ab2 := b2 - a2
+	var ab_len_sq := maxf(ab2.length_squared(), 0.0001)
+
+	# Collect every valid candidate cover point along the dragged line or around the clicked point.
+	var cands: Array = []  # [score, cp, dir_dot, is_high]
+	for cx in range(x0, x1 + 1):
+		for cy in range(y0, y1 + 1):
+			var c := Vector2i(cx, cy)
+			if not grid.in_bounds(c):
+				continue
+			for cp in _at(c):
+				if cp.room != null:
+					continue  # houses are handled by _house_plan / _garrison
+				var owner = cp.reserved_by
+				if owner != null and is_instance_valid(owner) and owner.is_active() and not men.has(owner):
+					continue
+				if battle.structures != null and battle.structures.is_hazard(cp.pos):
+					continue
+				# Distance check to dragged line segment or click center
+				var dist_metric := 0.0
+				if has_drag:
+					var p2 := Vector2(cp.pos.x, cp.pos.z)
+					var t_seg := clampf((p2 - a2).dot(ab2) / ab_len_sq, 0.0, 1.0)
+					var closest := a2 + ab2 * t_seg
+					dist_metric = p2.distance_to(closest)
+					if dist_metric > drag_corridor:
+						continue
+				else:
+					dist_metric = Vector2(cp.pos.x - center.x, cp.pos.z - center.z).length()
+					if dist_metric > search_radius:
+						continue
+
+				# Directional alignment with player's dragged facing (or nearby real threats)
+				var face_dot := -1.0
+				var is_high := false
+				for k in range(cp.dirs.size()):
+					var dd: float = cp.dirs[k].dot(fdir)
+					if dd > face_dot:
+						face_dot = dd
+						is_high = cp.high[k]
+				var prot_threat := protection(cp, near_threats) if not near_threats.is_empty() else 0.0
+				var prot_face := protection(cp, [v_threat])
+
+				var eff_prot := 0.0
+				if has_drag:
+					# Player explicitly drew the firing/cover line: respect their chosen facing first!
+					eff_prot = maxf(prot_face, 0.85 if face_dot > 0.50 else 0.0)
+					if eff_prot <= 0.0:
+						continue
+					eff_prot += prot_threat * 0.25
+				else:
+					# Click / AUTO COVER: protect against real nearby threats if any, else chosen facing.
+					eff_prot = prot_threat if not near_threats.is_empty() else maxf(prot_face, 0.85 if face_dot > 0.50 else 0.0)
+					if eff_prot <= 0.0 and face_dot > 0.50:
+						eff_prot = 0.55  # still snap to nearby wall facing travel dir if enemies are off-angle
+					if eff_prot <= 0.0:
+						continue
+
+				# Reject spots already occupied by an active friendly outside our selected group
+				var blocked_by_other := false
+				for f in battle.active_soldiers(men[0].team):
+					if not men.has(f) and f.global_position.distance_squared_to(cp.pos) < 0.85:
+						blocked_by_other = true
+						break
+				if blocked_by_other:
+					continue
+
+				var score: float = eff_prot * 10.0 + (0.9 if is_high else 0.0) - dist_metric * (1.85 if has_drag else 0.65)
+				cands.append([score, cp, face_dot, is_high])
+
+	if cands.is_empty():
+		return out
+
+	cands.sort_custom(func(a, b): return a[0] > b[0])
+
+	# Greedily pick up to men.size() well-spaced cover slots (>= 1.15m apart).
+	var picked: Array = []
+	var min_sep := 1.15
+	for item in cands:
+		if picked.size() >= men.size():
+			break
+		var cp = item[1]
+		var too_close := false
+		for q in picked:
+			if cp.pos.distance_squared_to(q.pos) < min_sep * min_sep:
+				too_close = true
+				break
+		if not too_close:
+			picked.append(cp)
+
+	if picked.is_empty():
+		return out
+
+	# Sort both picked cover slots and soldiers left-to-right along `axis` so nobody crosses paths!
+	picked.sort_custom(func(a, b): return a.pos.dot(ax) < b.pos.dot(ax))
+	var sorted_men: Array = men.duplicate()
+	sorted_men.sort_custom(func(a, b): return a.global_position.dot(ax) < b.global_position.dot(ax))
+
+	# If fewer cover slots than men, match the men whose order along the line best aligns with the slots.
+	var k := picked.size()
+	var n := sorted_men.size()
+	if k == n:
+		for i in range(n):
+			out[sorted_men[i]] = picked[i]
+	else:
+		# Center-biased assignment so middle/front men grab the wall cleanly while flanks keep formation.
+		var start_idx := (n - k) / 2
+		for i in range(k):
+			out[sorted_men[start_idx + i]] = picked[i]
+	return out
 
 
 const VIEW_BONUS := 4.0

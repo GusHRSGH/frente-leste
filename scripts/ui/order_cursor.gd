@@ -12,7 +12,7 @@ const RED := Color(0.95, 0.30, 0.22)
 const GREEN := Color(0.40, 0.80, 0.50)
 const BLUE := Color(0.45, 0.72, 0.98)
 const COLOURS := {"move": AMBER, "attack": RED, "aim": RED, "sprint": AMBER, "tactical": INK, "defend": BLUE, "retreat": Color(0.78, 0.62, 0.92),
-	"grenade": RED, "dig": Color(0.84, 0.67, 0.44), "occupy": GREEN, "flag": GREEN, "cover": GREEN, "auto_cover": AMBER, "no": Color(0.70, 0.70, 0.70)}
+	"grenade": RED, "dig": Color(0.84, 0.67, 0.44), "occupy": GREEN, "flag": GREEN, "cover": GREEN, "auto_cover": AMBER, "rescue": GREEN, "resupply": AMBER, "no": Color(0.70, 0.70, 0.70)}
 const NOTE := {"attack": "ASSAULT", "sprint": "RUN", "tactical": "SNEAK", "defend": "DEFEND", "retreat": "FALL BACK", "grenade": "GRENADE"}
 const PING_TIME := 1.6
 
@@ -53,10 +53,17 @@ func intent(pos: Vector2) -> Dictionary:
 		if battle.capture.charges():
 			return {"kind": "flag", "note": L.t("SET THE CHARGES  (up to 2 men)")}
 		return {"kind": "flag", "note": L.tf("RAISE FLAG %s  (up to 2 men)", [fl.letter])}
+	var on_foot: bool = battle.selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank"))
+	if on_foot and armed == "":
+		var downed = battle.downed_friend_at(pos)
+		if downed != null:
+			return {"kind": "rescue", "target": downed, "note": "RESCUE " + String(downed.display_name).to_upper(), "done": true}
+		var body = battle.lootable_body_at(pos)
+		if body != null:
+			return {"kind": "resupply", "target": body, "note": "RESUPPLY / LOOT", "done": true}
 	var g = battle.mouse_ground(pos)
 	if g == null:
 		return {"kind": "no"}
-	var on_foot: bool = battle.selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank"))
 	if on_foot and battle.structures != null and armed in ["", "defend", "sprint", "attack"]:
 		var house: Building = battle.structures.house_at(g)
 		if house != null and house.has_interior and not house.burning:
@@ -183,25 +190,53 @@ func _draw() -> void:
 	_under_mouse()
 
 
-## Where the selected are going, while they are on the way: a ring each (the way there: MarchTrail).
+## Where the selected are going, while they are on the way: destination rings + numbered
+## Shift+RMB chained waypoint badges (1, 2, 3...) connected by dashed amber lines.
 func _on_the_way(k: float) -> void:
-	if not _pings.is_empty():
-		return
+	var shown_chains := {}
 	for s in battle.selected:
 		if not is_instance_valid(s) or not s.is_active():
 			continue
-		var end = null
+		var tank: bool = s.has_method("is_tank")
+		var col := RED if not tank and s.move_mode == "assault" else AMBER
+		# Numbered chained Shift+RMB waypoints (one crisp numbered chain per squad + each tank)
 		if not s.waypoints.is_empty():
-			end = s.waypoints[s.waypoints.size() - 1]
-		elif s.has_method("is_tank"):
+			var chain_key = s if tank else s.squad_id
+			if not shown_chains.has(chain_key):
+				shown_chains[chain_key] = true
+				var chain: Array[Vector3] = []
+				var leg0 = s.order_goal if tank else (s.path[s.path.size() - 1] if s.is_moving() else (battle.order_plan[s]["pos"] if battle.order_plan.has(s) else null))
+				if leg0 != null:
+					chain.append(battle.terrain.on_ground(leg0))
+				for wp in s.waypoints:
+					chain.append(battle.terrain.on_ground(wp))
+				var prev_scr = _screen(battle.terrain.on_ground(s.global_position) + Vector3(0.0, 0.12, 0.0))
+				for idx in range(chain.size()):
+					var wpt: Vector3 = chain[idx]
+					_ring(wpt, 1.55 if tank else 0.58 * k, Color(col, 0.88), 1.8)
+					var cur_scr = _screen(wpt + Vector3(0.0, 0.15, 0.0))
+					if prev_scr != null and cur_scr != null:
+						draw_dashed_line(prev_scr, cur_scr, Color(0, 0, 0, 0.45), 3.2, 8.0)
+						draw_dashed_line(prev_scr, cur_scr, Color(col, 0.85), 1.6, 8.0)
+					if cur_scr != null:
+						var badge_pos: Vector2 = (cur_scr as Vector2) + Vector2(0.0, -14.0)
+						draw_circle(badge_pos, 9.5, Color(0.06, 0.07, 0.08, 0.90))
+						draw_arc(badge_pos, 9.5, 0.0, TAU, 20, Color(col, 0.95), 1.6, true)
+						var num_s := str(idx + 1)
+						var tw := _font.get_string_size(num_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+						draw_string(_font, badge_pos + Vector2(-tw * 0.5, 4.0), num_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, INK)
+					prev_scr = cur_scr
+			continue
+		if not _pings.is_empty():
+			continue
+		var end = null
+		if tank:
 			end = s.order_goal
 		elif s.is_moving():
 			end = s.path[s.path.size() - 1]
 		if end == null:
 			continue
-		var tank: bool = s.has_method("is_tank")
 		var g: Vector3 = battle.terrain.on_ground(end)
-		var col := RED if not tank and s.move_mode == "assault" else AMBER
 		_ring(g, 1.6 if tank else 0.42 * k, Color(col, 0.7), 1.4)
 
 
@@ -244,7 +279,7 @@ func _under_mouse() -> void:
 	var m := get_local_mouse_position()
 	var col: Color = COLOURS.get(_now["kind"], INK)
 	if _now.has("target") and is_instance_valid(_now["target"]):
-		_brackets(_now["target"], RED)
+		_brackets(_now["target"], col)
 	var note: String = _now.get("note", "")
 	if not _now.get("done", false):
 		note = L.t(note)

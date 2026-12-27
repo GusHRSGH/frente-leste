@@ -2448,7 +2448,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_dragging = false
 				hud.set_drag(Rect2(), false)
 				if _drag_start.distance_to(event.position) < 6.0:
-					_click_select(event.position, event.shift_pressed, _drag_double)
+					_click_select(event.position, event.shift_pressed, _drag_double or event.ctrl_pressed)
 					sound.answer("select", selected)
 				else:
 					_box_select(Rect2(_drag_start, event.position - _drag_start).abs(), event.shift_pressed)
@@ -2578,6 +2578,10 @@ func give_order(id: String, from_key := false) -> void:
 	match id:
 		"hold":
 			_order_hold()
+		"roe":
+			cycle_roe()
+		"rejoin":
+			order_rejoin()
 		"dig_now":
 			order_dig()
 		"flag_up":
@@ -2639,12 +2643,202 @@ func _order_hold() -> void:
 		all_hold = all_hold and s.hold_position
 	for s in selected:
 		s.hold_position = not all_hold
+		if "player_order_lock_until" in s:
+			s.player_order_lock_until = sim_time + 35.0
 	if not all_hold:
 		# Halt: the arm goes up, everybody stops and gets down at once.
 		var men: Array = selected.filter(func(s): return not s.has_method("is_tank") and s.is_moving())
 		signal_group(men, "signal_halt")
 		after_signal(men, false, func(who): for s in who: s.halt())
 		sound.answer("hold", selected)
+
+
+## Cycle Rules of Engagement (0=FIRE FREE, 1=RETURN FIRE, 2=HOLD FIRE) for selected units.
+func cycle_roe() -> void:
+	var live: Array = selected.filter(func(u): return is_instance_valid(u) and u.is_active() and "roe" in u)
+	if live.is_empty():
+		return
+	var next_roe: int = (int(live[0].roe) + 1) % 3
+	for u in live:
+		u.roe = next_roe
+		if next_roe == 2:
+			u.focus_target = null
+	var labels := ["FIRE FREE", "RETURN FIRE", "HOLD FIRE"]
+	sound.play_ui("order_confirm", -7.0)
+	hud.flash("ROE: %s" % labels[next_roe])
+	log_event("ROE set to %s (%d units)" % [labels[next_roe], live.size()])
+
+
+## Regroup detached soldier(s) back onto their squad leader (or remaining squadmates).
+func order_rejoin() -> void:
+	var men: Array = selected.filter(func(u): return is_instance_valid(u) and u.is_active() and not u.has_method("is_tank"))
+	if men.is_empty():
+		return
+	var moved := 0
+	var places := {}
+	var anchor_pos := Vector3.ZERO
+	for u in men:
+		var squad: Array = squad_members(player_team, u.squad_id)
+		if squad.size() <= 1:
+			continue
+		# Prefer squad officer/leader, otherwise nearest non-selected active squadmate.
+		var leader = null
+		for m in squad:
+			if m != u and not men.has(m) and (m.role == "officer" or m.role == "leader"):
+				leader = m
+				break
+		if leader == null:
+			var best_d := INF
+			for m in squad:
+				if m != u and not men.has(m):
+					var dm: float = u.global_position.distance_to(m.global_position)
+					if dm < best_d:
+						best_d = dm
+						leader = m
+		if leader == null:
+			# Whole squad selected: regroup stragglers onto the squad leader.
+			for m in squad:
+				if m.role == "officer" or m.role == "leader":
+					leader = m
+					break
+			if leader == null or leader == u:
+				continue
+		u.hold_position = false
+		u.focus_target = null
+		u.waypoints.clear()
+		var threats := threat_positions(player_team)
+		var fallback := Vector3(enemy_side_x(player_team), 0.0, leader.global_position.z)
+		var cp = cover.find_cover(u, leader.global_position, 5.5, threats, fallback, self) if cover != null else null
+		if cp != null and u.move_to_cover(cp, true):
+			places[u] = cp.pos
+			anchor_pos = leader.global_position
+			moved += 1
+		elif u.order_move(leader.global_position, true, true):
+			places[u] = leader.global_position
+			anchor_pos = leader.global_position
+			moved += 1
+	if moved > 0:
+		sound.play_ui("order_confirm", -6.0)
+		sound.answer("move", men)
+		_show_order("move", anchor_pos, places)
+		hud.flash(L.tf("%d soldier(s) rejoining squad", [moved]))
+	else:
+		hud.flash(L.t("Squad is already together"))
+
+
+## Downed friendly soldier under the cursor (for 1-click contextual RESCUE).
+func downed_friend_at(pos: Vector2):
+	var cam: Camera3D = camera_rig.cam
+	if cam == null:
+		return null
+	var best = null
+	var best_d := 34.0
+	for s in soldiers:
+		if s.team != player_team or not s.is_down():
+			continue
+		var p: Vector3 = s.global_position + Vector3(0.0, 0.35, 0.0)
+		if cam.is_position_behind(p):
+			continue
+		var d := cam.unproject_position(p).distance_to(pos)
+		if d < best_d:
+			best_d = d
+			best = s
+	return best
+
+
+## Fallen soldier with usable ammo, grenades, smoke or bandages (for 1-click contextual RESUPPLY/LOOT).
+func lootable_body_at(pos: Vector2):
+	var cam: Camera3D = camera_rig.cam
+	if cam == null:
+		return null
+	var best = null
+	var best_d := 30.0
+	for s in soldiers:
+		if not s.is_dead():
+			continue
+		if s.total_ammo() <= 0 and s.grenades <= 0 and s.smoke_grenades <= 0 and s.inv.count("bandage") <= 0:
+			continue
+		var p: Vector3 = s.global_position + Vector3(0.0, 0.28, 0.0)
+		if cam.is_position_behind(p):
+			continue
+		var d := cam.unproject_position(p).distance_to(pos)
+		if d < best_d:
+			best_d = d
+			best = s
+	return best
+
+
+## 1-click contextual RESCUE: sends the best selected soldier (preferring medic) to save a downed comrade.
+func order_rescue_target(downed) -> void:
+	if downed == null or not is_instance_valid(downed) or not downed.is_down():
+		return
+	var men: Array = selected.filter(func(u): return is_instance_valid(u) and u.is_active() and not u.has_method("is_tank"))
+	if men.is_empty():
+		return
+	var best = null
+	var best_score := INF
+	for s in men:
+		if s.state == Soldier.State.PANIC:
+			continue
+		var sc: float = s.global_position.distance_to(downed.global_position)
+		if s.role == "medic":
+			sc -= 40.0
+		if s.rescuing != null:
+			sc += 25.0
+		if sc < best_score:
+			best_score = sc
+			best = s
+	if best == null:
+		hud.flash(L.t("No available soldier to rescue"))
+		return
+	if downed.rescuer != null and is_instance_valid(downed.rescuer) and downed.rescuer != best:
+		downed.rescuer._end_rescue()
+	best.hold_position = false
+	best.scavenge_from = null
+	best.manual_loot_target = null
+	best.waypoints.clear()
+	if best.start_rescue(downed):
+		sound.play_ui("order_confirm", -5.0)
+		_show_order("rescue", downed.global_position, {best: downed.global_position})
+		hud.flash(L.tf("%s rescuing %s", [best.display_name, downed.display_name]))
+	else:
+		hud.flash(L.t("Cannot reach downed soldier"))
+
+
+## 1-click contextual RESUPPLY/LOOT: sends nearest selected soldier needing supplies to loot a fallen body.
+func order_resupply_from(body) -> void:
+	if body == null or not is_instance_valid(body) or not body.is_dead():
+		return
+	var men: Array = selected.filter(func(u): return is_instance_valid(u) and u.is_active() and not u.has_method("is_tank"))
+	if men.is_empty():
+		return
+	var best = null
+	var best_score := INF
+	for s in men:
+		if s.state == Soldier.State.PANIC:
+			continue
+		var sc: float = s.global_position.distance_to(body.global_position)
+		if s.ammo_type() == body.ammo_type() and s.total_ammo() < int(s.weapon["reserve"]):
+			sc -= 18.0
+		if s.grenades < 2 and body.grenades > 0:
+			sc -= 6.0
+		if sc < best_score:
+			best_score = sc
+			best = s
+	if best == null:
+		return
+	best.hold_position = false
+	best.scavenge_from = null
+	best.manual_loot_target = body
+	best.waypoints.clear()
+	if best.order_move(body.global_position, false, true):
+		sound.play_ui("order_confirm", -6.0)
+		sound.answer("move", [best])
+		_show_order("resupply", body.global_position, {best: body.global_position})
+		hud.flash(L.tf("%s moving to resupply", [best.display_name]))
+	else:
+		best.manual_loot_target = null
+		hud.flash(L.t("Cannot reach body for resupply"))
 
 
 ## The enemy we can see under the mouse.
@@ -2864,6 +3058,8 @@ func _set_posture(p: int) -> void:
 	for s in selected:
 		if not s.has_method("is_tank"):
 			s.forced_posture = p
+			if "player_order_lock_until" in s:
+				s.player_order_lock_until = sim_time + 35.0
 			_posture_by_order.erase(s)
 
 
@@ -2953,6 +3149,16 @@ func _command(pos: Vector2) -> void:
 	if fl != null:
 		order_flag(fl)
 		return
+	var has_inf: bool = selected.any(func(u): return is_instance_valid(u) and u.is_active() and not u.has_method("is_tank"))
+	if has_inf and not Input.is_key_pressed(KEY_SHIFT):
+		var downed = downed_friend_at(pos)
+		if downed != null:
+			order_rescue_target(downed)
+			return
+		var body = lootable_body_at(pos)
+		if body != null:
+			order_resupply_from(body)
+			return
 	var g = mouse_ground(pos)
 	if g != null:
 		sound.play_ui("order_confirm", -9.0)
@@ -3036,19 +3242,53 @@ func plan_move(point: Vector3, kind: String, queue := false, line_a = null, line
 			if not inside.is_empty():
 				return inside
 	var out := {}
-	var slots := formation(men, veh, point, queue, line_a, line_b)
+	var slots := formation(men, veh, point, queue, line_a, line_b, kind)
 	var deploying: bool = platoon != null and platoon.deploying and not queue
 	var how: Array = ORDER_HOW.get(kind, ORDER_HOW["auto_cover"])
 	var threats := threat_positions(player_team)
+	var snapped := {}
+	if not deploying and cover != null and not men.is_empty() and kind != "dig":
+		# Compute squad line axis & desired facing direction (respects RMB drag line directly!)
+		var c_pos := Vector3.ZERO
+		for u in men:
+			c_pos += _order_origin(u, queue)
+		c_pos /= float(men.size())
+		var face_dir := point - c_pos
+		face_dir.y = 0.0
+		if face_dir.length() < 0.8:
+			var yaw_rad := deg_to_rad(camera_rig.yaw)
+			face_dir = Vector3(-sin(yaw_rad), 0.0, -cos(yaw_rad))
+		face_dir = face_dir.normalized()
+		var line_axis := Vector3(-face_dir.z, 0.0, face_dir.x)
+		var grp_center := point
+		if line_a != null and line_b != null:
+			var ab_v: Vector3 = line_b - line_a
+			ab_v.y = 0.0
+			if ab_v.length() > 1.5:
+				line_axis = ab_v.normalized()
+				grp_center = (line_a + line_b) * 0.5
+				face_dir = Vector3(line_axis.z, 0.0, -line_axis.x)
+				if face_dir.dot(grp_center - c_pos) < 0.0:
+					face_dir = -face_dir
+		var snap_r := 6.5
+		if kind == "auto_cover" or kind == "defend":
+			snap_r = 9.0
+		elif kind == "sprint" or kind == "retreat":
+			snap_r = 0.0
+		elif kind == "attack" or kind == "tactical":
+			snap_r = 4.5
+		snapped = cover.find_cover_slots_for_group(men, grp_center, line_axis, face_dir, line_a, line_b, threats, self, snap_r)
 	var taken: Array = []
 	for u in slots.keys():
 		var p := clamp_to_map(slots[u])
 		if u.has_method("is_tank"):
 			out[u] = {"pos": p}
 			continue
-		var cp = null
-		if not deploying and cover != null and kind != "dig":
-			cp = cover.find_cover(u, p, 5.0, threats, Vector3(enemy_side_x(u.team), 0.0, p.z), self)
+		var cp = snapped.get(u, null)
+		if cp == null and not deploying and cover != null and kind != "dig" and kind != "sprint" and kind != "retreat" and line_a == null:
+			var watch_ref: Vector3 = _watch_plan[u][0] if _watch_plan.has(u) else u.facing
+			var fb := p + watch_ref.normalized() * 60.0 if watch_ref.length_squared() > 0.01 else Vector3(enemy_side_x(u.team), 0.0, p.z)
+			cp = cover.find_cover(u, p, 3.8, threats, fb, self)
 		if cp != null:
 			taken.append([cp, cp.reserved_by])
 			cp.reserved_by = u  # nobody else of them gets it; put back below
@@ -3058,6 +3298,18 @@ func plan_move(point: Vector3, kind: String, queue := false, line_a = null, line
 			if c.x >= 0 and c != grid.world_to_cell(p):
 				p = grid.cell_to_world(c)
 		var watch: Vector3 = _watch_plan[u][0] if _watch_plan.has(u) else u.facing
+		if cp != null and not cp.dirs.is_empty():
+			# Align soldier's watch direction cleanly over the cover edge toward the desired facing!
+			var best_d: Vector3 = cp.dirs[0]
+			var best_dot := -2.0
+			var ref_w := watch.normalized() if watch.length_squared() > 0.01 else Vector3.RIGHT
+			for cd in cp.dirs:
+				var dd: float = (cd as Vector3).dot(ref_w)
+				if dd > best_dot:
+					best_dot = dd
+					best_d = cd
+			if best_dot > 0.25:
+				watch = best_d
 		var forced: int = how[2] if how[2] >= 0 else (-1 if _posture_by_order.has(u) else u.forced_posture)
 		out[u] = {"pos": terrain.on_ground(p), "face": watch, "watch": watch, "delay": _watch_plan[u][1] if _watch_plan.has(u) else 0.2,
 			"cover": cp != null, "point": cp, "at": sim_time, "pose": u.pose_there(cp, forced, threats)}

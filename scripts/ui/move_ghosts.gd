@@ -219,12 +219,22 @@ func _place(g: Dictionary, plan: Dictionary, strength: float, _real: float) -> v
 		g["model"].animate(0.09, plan["pose"].duplicate())
 	var has_cov := bool(plan.get("cover", false))
 	var high_cov := false
-	if has_cov and battle != null and battle.cover != null and battle.grid != null:
-		var cell: Vector2i = battle.grid.world_to_cell(plan["pos"])
-		if battle.cover.by_cell.has(cell):
-			var cp = battle.cover.by_cell[cell]
+	if has_cov and battle != null and battle.cover != null:
+		var cp = plan.get("point")
+		if cp == null and battle.grid != null:
+			var cell: Vector2i = battle.grid.world_to_cell(plan["pos"])
+			if battle.cover.by_cell.has(cell):
+				cp = battle.cover.by_cell[cell]
+		if cp != null:
 			var threats: Array = battle.threat_positions(battle.player_team)
-			var ref_t: Vector3 = threats[0] if not threats.is_empty() else (plan["pos"] + f * 30.0)
+			var ref_t: Vector3 = plan["pos"] + f * 30.0
+			if not threats.is_empty():
+				var near_t: Vector3 = threats[0]
+				for t in threats:
+					if (t as Vector3).distance_to(plan["pos"]) < near_t.distance_to(plan["pos"]):
+						near_t = t
+				if near_t.distance_to(plan["pos"]) < 150.0:
+					ref_t = near_t
 			high_cov = battle.cover.is_high_against(cp, ref_t)
 	var col: Color = (COVER if high_cov else Color(0.95, 0.80, 0.24)) if has_cov else MOVE
 	var v := Vector4(col.r, col.g, col.b, strength)

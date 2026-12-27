@@ -73,15 +73,19 @@ static func compute_slots(men: Array, center: Vector3, forward: Vector3, kind: i
 	fwd = fwd.normalized()
 	var right := Vector3(-fwd.z, 0.0, fwd.x)
 
-	# Order soldiers with squad leader (officer/NCO) first so leader takes the command slot
+	# For LINE (especially RMB drag lines), sort soldiers left-to-right along `right` so nobody crosses paths!
+	# For other formations, put the squad leader (officer/NCO) first so the leader takes the command slot.
 	var ordered: Array = men.duplicate()
-	ordered.sort_custom(func(a, b):
-		var a_lead := 1 if ("role" in a and (a.role == "officer" or a.role == "leader")) else 0
-		var b_lead := 1 if ("role" in b and (b.role == "officer" or b.role == "leader")) else 0
-		if a_lead != b_lead:
-			return a_lead > b_lead
-		return int(a.get_instance_id()) < int(b.get_instance_id())
-	)
+	if kind == Kind.LINE:
+		ordered.sort_custom(func(a, b): return a.global_position.dot(right) < b.global_position.dot(right))
+	else:
+		ordered.sort_custom(func(a, b):
+			var a_lead := 1 if ("role" in a and (a.role == "officer" or a.role == "leader")) else 0
+			var b_lead := 1 if ("role" in b and (b.role == "officer" or b.role == "leader")) else 0
+			if a_lead != b_lead:
+				return a_lead > b_lead
+			return int(a.get_instance_id()) < int(b.get_instance_id())
+		)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = rng_seed if rng_seed != 0 else int(absf(center.x * 37.0 + center.z * 91.0) * 10.0) + kind * 7919 + n * 13

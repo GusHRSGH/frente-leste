@@ -118,9 +118,9 @@ func _build_help() -> void:
 		lines.append(L.tf("%s hide help    ESC menu", [_k("toggle_help")]))
 	else:
 		var n: int = battle.team_squads[battle.player_team] if battle != null else 3
-		lines.append(L.t("Click a man: his whole squad.  Double click: only him.  Drag: a box.  Shift adds"))
-		lines.append(L.t("Right click: go there and take cover.  On an enemy: fire at him.  In a house: occupy it"))
-		lines.append(L.t("Right drag: form a line.  Shift + right click: add a point.  Hold right: order wheel"))
+		lines.append(L.t("Click a man: his whole squad.  Ctrl+Click or double click: only him.  Drag: a box.  Shift adds"))
+		lines.append(L.t("Right click: move & snap cover.  Enemy: fire.  Downed ally: rescue.  Fallen body: resupply.  House: occupy"))
+		lines.append(L.t("Right drag: form line along cover.  Shift + right click: numbered waypoints.  Hold right: order wheel"))
 		lines.append(L.tf("%s assault  %s run  %s sneak  %s defend  %s fall back  %s grenade: then click where", [
 			_k("order_assault"), _k("order_run"), _k("order_sneak"), _k("order_defend"), _k("order_fall_back"), _k("grenade")]))
 		lines.append(L.tf("%s hold  %s dig in  %s flag  %s stand  %s crouch  %s prone  %s each his own posture", [
@@ -155,7 +155,8 @@ func show_end(text: String) -> void:
 func flash(text: String) -> void:
 	flash_label.text = L.sentence(text)
 	flash_label.visible = true
-	_flash_left = 1.6
+	flash_label.move_to_front()
+	_flash_left = 1.8
 
 
 ## Pushes a clickable dark frosted-glass Tactical Radio Alert card on the top-left.
@@ -630,7 +631,7 @@ func _process(delta: float) -> void:
 	if _flash_left > 0.0:
 		_flash_left -= delta / maxf(0.01, Engine.time_scale)
 		flash_label.modulate.a = clampf(_flash_left / 0.5, 0.0, 1.0)
-		flash_label.position = Vector2((vs.x - flash_label.size.x) * 0.5, vs.y - 190.0)
+		flash_label.position = Vector2((vs.x - flash_label.size.x) * 0.5, vs.y - 236.0)
 		flash_label.visible = _flash_left > 0.0
 	if not _alerts.is_empty():
 		var dt_r := delta / maxf(0.01, Engine.time_scale)

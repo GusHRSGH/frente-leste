@@ -33,6 +33,8 @@ const ORDERS := [
 	["retreat", "FALL BACK", "order_fall_back", true, "Run back to that point"],
 	["grenade", "GRENADE", "grenade", true, "Throw a grenade there (a mortar fires on that point)"],
 	["smoke", "SMOKE", "", true, "Throw a hand smoke grenade to screen movement or rescue"],
+	["roe", "FIRE FREE", "", false, "Cycle Rules of Engagement: Fire Free / Return Fire / Hold Fire"],
+	["rejoin", "REJOIN", "", false, "Regroup detached soldier(s) back onto their squad leader"],
 	["hold", "HOLD", "hold", false, "Stop and stay put, without looking for other cover"],
 	["dig_now", "DIG IN", "dig", false, "Dig foxholes where they are; again to stop"],
 	["stand", "STAND", "stand", false, "Everybody on his feet"],
@@ -45,6 +47,7 @@ const ORDERS := [
 ]
 const TANK_ORDERS := [
 	["hold", "HOLD", "hold", false, "Stop and stay put"],
+	["roe", "FIRE FREE", "", false, "Cycle Rules of Engagement: Fire Free / Return Fire / Hold Fire"],
 	["smoke_pop", "SMOKE", "", false, "Pop defensive hull smoke canisters to screen a reverse withdrawal"],
 	["drive", "DRIVE", "drive_tank", false, "Drive this tank yourself"],
 	["follow", "FOLLOW", "follow", false, "The camera goes down behind them and stays with them; again to stop"],
@@ -503,7 +506,7 @@ func _selection(sel: Array, vs: Vector2) -> void:
 	var orders: Array = ORDERS if not men.is_empty() else TANK_ORDERS
 	if not men.is_empty() and (battle.capture == null or not battle.capture.flags.any(func(f): return not f.locked)):
 		orders = ORDERS.filter(func(o): return o[0] != "flag_up")  # no flag to raise in this battle
-	var cols := ceili(orders.size() / 2.0) if not men.is_empty() else 2
+	var cols := ceili(orders.size() / 2.0) if not men.is_empty() else (3 if orders.size() > 4 else 2)
 	var rows := ceili(float(orders.size()) / cols)
 	var h := 2 * BTN.y + GAP
 	var y := top - h - GAP * 2.0
@@ -543,6 +546,13 @@ func _on(id: String, men: Array, veh: Array) -> bool:
 	var all := men + veh
 	match id:
 		"hold": return all.all(func(u): return u.hold_position)
+		"roe": return not all.is_empty() and all.any(func(u): return int(u.roe) != 0)
+		"rejoin":
+			if men.is_empty():
+				return false
+			var sq_id: int = men[0].squad_id
+			var full: Array = battle.squad_members(battle.player_team, sq_id)
+			return full.size() > men.size() and men.size() < full.size()
 		"dig_now": return men.all(func(u): return u.digging)
 		"flag_up": return men.any(func(u): return u.flag_job != null)
 		"stand": return men.all(func(u): return u.forced_posture == 0)
@@ -558,8 +568,32 @@ func _order_button(r: Rect2, o: Array, men: Array, veh: Array) -> void:
 	var armed: bool = battle.armed_order == id
 	var on := _on(id, men, veh)
 	var off: bool = id == "grenade" and not men.any(func(s): return s.grenades > 0 or s.is_mortar())
+	if id == "rejoin":
+		var can_rj := false
+		for s in men:
+			if battle.squad_members(battle.player_team, s.squad_id).size() > 1:
+				can_rj = true
+				break
+		off = not can_rj
 	var hov := _hover(r) and not off
+	var icon_id := id
+	var label := L.t(o[1])
 	var accent: Color = TacticalIcons.accent_for(id, C_SEL)
+	if id == "roe":
+		var all := men + veh
+		var cur_roe: int = int(all[0].roe) if not all.is_empty() else 0
+		if cur_roe == 1:
+			icon_id = "roe_return"
+			label = "RET FIRE"
+			accent = TacticalIcons.accent_for("roe_return", C_SEL)
+		elif cur_roe == 2:
+			icon_id = "roe_hold"
+			label = "HOLD FIRE"
+			accent = TacticalIcons.accent_for("roe_hold", C_BAD)
+		else:
+			icon_id = "roe_free"
+			label = "FIRE FREE"
+			accent = TacticalIcons.accent_for("roe_free", C_SEL)
 
 	# Soft drop shadow + clean glass button surface
 	draw_rect(Rect2(r.position + Vector2(0, 1.5), r.size), Color(0.0, 0.0, 0.0, 0.36))
@@ -585,12 +619,13 @@ func _order_button(r: Rect2, o: Array, men: Array, veh: Array) -> void:
 	var icon_r := 9.4 if id == "prone" else 10.6
 	var icon_dx := 8.5 if id == "prone" else 3.5
 	var icon_dy := 18.0 if id == "prone" else 17.5
-	TacticalIcons.draw(self, id, Vector2(r.position.x + r.size.x * 0.5 + icon_dx, r.position.y + icon_dy), icon_r, icon_col, not armed)
-	_keycap(r.position + Vector2(3.5, 3.5), Settings.key_name(o[2]), armed)
-	var label := L.t(o[1])
+	TacticalIcons.draw(self, icon_id, Vector2(r.position.x + r.size.x * 0.5 + icon_dx, r.position.y + icon_dy), icon_r, icon_col, not armed)
+	if o[2] != "":
+		_keycap(r.position + Vector2(3.5, 3.5), Settings.key_name(o[2]), armed)
 	var fs := 10
 	_text(Vector2(r.position.x + (r.size.x - minf(_width(label, fs), r.size.x - 6)) * 0.5, r.end.y - 5.5), label, fs, txt_col, r.size.x - 6)
-	var tip := "%s (%s)\n%s" % [label, Settings.key_name(o[2]).to_upper(), L.t(o[4])]
+	var key_str := (" (%s)" % Settings.key_name(o[2]).to_upper()) if o[2] != "" else ""
+	var tip := "%s%s\n%s" % [label, key_str, L.t(o[4])]
 	if o[3]:
 		tip += "\n" + L.t("Then click the place. Right click cancels.")
 	_hits.append([r, func(_d): battle.give_order(id), tip])

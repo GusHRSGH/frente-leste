@@ -17,6 +17,13 @@ const ACCENT := {
 	"grenade": Color(0.92, 0.38, 0.28),
 	"smoke": Color(0.80, 0.84, 0.88),
 	"smoke_pop": Color(0.80, 0.84, 0.88),
+	"roe": Color(0.93, 0.65, 0.26),
+	"roe_free": Color(0.93, 0.65, 0.26),
+	"roe_return": Color(0.46, 0.74, 0.96),
+	"roe_hold": Color(0.92, 0.34, 0.28),
+	"rejoin": Color(0.46, 0.82, 0.56),
+	"rescue": Color(0.44, 0.84, 0.54),
+	"resupply": Color(0.94, 0.68, 0.28),
 	"sprint": Color(0.93, 0.65, 0.26),
 	"move": Color(0.93, 0.65, 0.26),
 	"tactical": Color(0.76, 0.80, 0.78),
@@ -69,6 +76,15 @@ const GLYPHS := {
 	"grenade": "<path fill='#fff' d='M29.5 7.5l11 11c1 1 1 2.6 0 3.6l-6.8 6.8c-1 1-2.6 1-3.6 0l-11-11c-1-1-1-2.6 0-3.6l6.8-6.8c1-1 2.6-1 3.6 0z'/><path fill='#fff' d='M21.8 23.2l3 3-13.2 13.8c-1.1 1.1-2.8 1.1-3.8 0-.9-1-.9-2.7.2-3.8l13.8-13z'/><circle cx='35.5' cy='12.5' r='1.7' fill='#111' opacity='0.45'/>",
 	"smoke": "<path fill='#fff' opacity='0.92' d='M13 33a7 7 0 0 1 1-13.9A9 9 0 0 1 31.5 17a7.5 7.5 0 0 1 3.5 14.2V33H13z'/><circle cx='16' cy='38' r='2.5' fill='#fff' opacity='0.65'/><circle cx='24' cy='39' r='2' fill='#fff' opacity='0.5'/>",
 	"smoke_pop": "<path fill='#fff' opacity='0.92' d='M13 33a7 7 0 0 1 1-13.9A9 9 0 0 1 31.5 17a7.5 7.5 0 0 1 3.5 14.2V33H13z'/><circle cx='16' cy='38' r='2.5' fill='#fff' opacity='0.65'/><circle cx='24' cy='39' r='2' fill='#fff' opacity='0.5'/>",
+	# Rules of Engagement (ROE): Free (open crosshair), Return (shield+crosshair), Hold (crossed-out bullet/muzzle)
+	"roe": "<circle cx='24' cy='24' r='13' fill='none' stroke='#fff' stroke-width='3.2'/><circle cx='24' cy='24' r='3' fill='#fff'/><path stroke='#fff' stroke-width='3' stroke-linecap='round' d='M24 6v7M24 35v7M6 24h7M35 24h7'/>",
+	"roe_free": "<circle cx='24' cy='24' r='13' fill='none' stroke='#fff' stroke-width='3.2'/><circle cx='24' cy='24' r='3' fill='#fff'/><path stroke='#fff' stroke-width='3' stroke-linecap='round' d='M24 6v7M24 35v7M6 24h7M35 24h7'/>",
+	"roe_return": "<path fill='none' stroke='#fff' stroke-width='3.2' d='M24 7l14 4.8v10.2c0 8.5-5.6 14.2-14 17.5-8.4-3.3-14-9-14-17.5V11.8L24 7z'/><path fill='#fff' d='M22 15h4v11h-4zm0 13.5h4v4h-4z'/>",
+	"roe_hold": "<circle cx='24' cy='24' r='13.5' fill='none' stroke='#fff' stroke-width='3.4'/><path stroke='#fff' stroke-width='3.8' stroke-linecap='round' d='M14 34L34 14'/>",
+	# Rejoin squad: soldier arrow merging back into squad formation
+	"rejoin": "<circle cx='14' cy='15' r='4.2' fill='#fff'/><path fill='#fff' d='M8 31c0-4 2.8-6.5 6-6.5s6 2.5 6 6.5v4H8v-4z'/><circle cx='34' cy='15' r='4.2' fill='#fff' opacity='0.78'/><path fill='#fff' opacity='0.78' d='M28 31c0-4 2.8-6.5 6-6.5s6 2.5 6 6.5v4H28v-4z'/><path fill='none' stroke='#fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round' d='M18 39h13m-5-5l5 5-5 5'/>",
+	"rescue": "<rect x='19.5' y='7.5' width='9' height='33' rx='2.4' fill='#fff'/><rect x='7.5' y='19.5' width='33' height='9' rx='2.4' fill='#fff'/>",
+	"resupply": "<rect x='10' y='14' width='28' height='22' rx='2.5' fill='none' stroke='#fff' stroke-width='3.4'/><path stroke='#fff' stroke-width='3.2' d='M10 21h28M18 14v-3.5h12V14M20 28h8'/>",
 	# Anchor / hold-position octagon with crisp bar (replaces plain square)
 	"hold": "<path fill='#fff' d='M17 8h14l9 9v14l-9 9H17l-9-9V17l9-9zm1.8 4.2L12.2 18.8v10.4l6.6 6.6h10.4l6.6-6.6V18.8l-6.6-6.6H18.8z'/><rect x='18.5' y='18.5' width='11' height='11' rx='1.5' fill='#fff'/>",
 	# Entrenching spade (Klappspaten)
@@ -165,6 +181,8 @@ static func pointer(kind: String, col: Color) -> ImageTexture:
 		"dig": "<path d='M36 11L21 26M16 21l10 10-8.5 8.5c-4 1.5-8.5-2.5-7-6.8z'/>",
 		"occupy": "<path d='M7 22L24 8l17 14M12 20v18h24V20M20 38v-10h8v10'/>",
 		"flag": "<path d='M13 41V7M13 9c7-3.5 13 3.5 23 0v15c-10 3.5-16-3.5-23 0'/>",
+		"rescue": "<path d='M24 9v30M9 24h30'/>",
+		"resupply": "<rect x='10' y='14' width='28' height='22' rx='2'/><path d='M10 22h28M18 14v-4h12v4'/>",
 		"no": "<circle cx='24' cy='24' r='13'/><path d='M15 15l18 18'/>",
 	}
 	var body: String = shapes.get(kind, shapes["move"])

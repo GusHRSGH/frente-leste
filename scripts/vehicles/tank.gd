@@ -101,6 +101,7 @@ var state := "active"  # active / knocked_out / abandoned
 var fate := ""
 var seen := true
 var selected := false
+var roe: int = 0  # 0=FIRE FREE, 1=RETURN FIRE, 2=HOLD FIRE
 var kills := 0
 var hits_taken := 0
 var pens_taken := 0
@@ -422,7 +423,30 @@ func status_text() -> String:
 			parts.append("moving")
 		else:
 			parts.append("ready")
-	return ", ".join(parts)
+	var res := ", ".join(parts)
+	if roe == 2:
+		res += " [HOLD FIRE]"
+	elif roe == 1:
+		res += " [RET FIRE]"
+	return res
+
+
+## Rules of Engagement check for tank main gun & machine guns.
+func roe_allows_fire(tgt = null) -> bool:
+	if manual:
+		return true
+	if tgt != null and tgt == focus_target:
+		return true
+	if roe == 0:
+		return true
+	if roe == 2:
+		return false
+	# roe == 1 (RETURN FIRE): engage if hit/fired upon recently or enemy is point-blank (<25m)
+	if battle.sim_time - last_hit_time < 10.0 or battle.sim_time - last_smallarms < 6.0:
+		return true
+	if tgt != null and is_instance_valid(tgt) and global_position.distance_to(tgt.global_position) < 25.0:
+		return true
+	return false
 
 
 # ---------------------------------------------------------------- orders
@@ -547,6 +571,10 @@ func _think() -> void:
 
 ## Targets: enemy tanks first (the one that can hurt us most), then infantry.
 func _pick_target() -> void:
+	if roe == 2 and (focus_target == null or not is_instance_valid(focus_target) or not focus_target.is_active()):
+		target = null
+		mg_target = null
+		return
 	var best = null
 	var best_score := INF
 	var rng := 500.0
@@ -1325,7 +1353,7 @@ func _aim_ai(delta: float) -> void:
 		var main_gun_job: bool = target.has_method("is_tank") or (loaded == "HE" and global_position.distance_to(target.global_position) > 60.0)
 		if target.has_method("is_tank"):
 			blocked_time = 0.0 if clear_shot else blocked_time + delta
-		if on_target and main_gun_job and (clear_shot or not target.has_method("is_tank")) and aim_time <= 0.0 and loaded != "" and gun_state < 2 and gun_manned():
+		if on_target and main_gun_job and (clear_shot or not target.has_method("is_tank")) and aim_time <= 0.0 and loaded != "" and gun_state < 2 and gun_manned() and roe_allows_fire(target):
 			if is_moving():
 				halt_timer = 3.0  # short halt to fire
 			elif absf(speed) < 0.3:
@@ -1501,7 +1529,7 @@ func _machine_guns(delta: float) -> void:
 			coax_ammo -= 1
 			coax_cool = float(coax_def["interval"])
 		elif mg_target != null and is_instance_valid(mg_target) and mg_target.is_active() \
-				and battle.is_visible_to(team, mg_target):
+				and battle.is_visible_to(team, mg_target) and roe_allows_fire(mg_target):
 			var coax_pos: Vector3 = model.coax_world_position() if (model != null and model.has_method("coax_world_position") and model.is_inside_tree()) else muzzle_position()
 			var to: Vector3 = mg_target.aim_point() - coax_pos
 			var d := to.length()
@@ -1524,7 +1552,7 @@ func _machine_guns(delta: float) -> void:
 					coax_cool = float(coax_def["burst_pause"]) * randf_range(0.8, 1.5)
 				else:
 					coax_cool = float(coax_def["interval"])
-	if hull_def.is_empty() or not manned("radio") or hull_ammo <= 0 or hull_cool > 0.0:
+	if hull_def.is_empty() or not manned("radio") or hull_ammo <= 0 or hull_cool > 0.0 or not roe_allows_fire(hull_target):
 		return
 	var hull_pos := _hull_mg_pos()
 	# Validate existing hull_target on EVERY shot (arc, elevation, range & LOS) so the bow MG
