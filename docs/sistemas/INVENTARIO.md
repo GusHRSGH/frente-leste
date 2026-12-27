@@ -25,6 +25,15 @@ Os corpos antigos vinham da IA com cinto, porta-cartuchos, bornal e mochila **fu
 
 Quase todas aceitam `--missing`. Tamanhos e ladrilhos em `tools/kit_table.py`. **Mudou um corpo? Rode 9 de novo.** Depois de tudo, `--import`.
 
+### Pano, couro e lona (26/dez/2026)
+
+- **Foto do pano:** `tools/cloth_paint.py corpo` (ComfyUI ligado, ~3 min por corpo) fotografa o modelo cru em 4 vistas × 2 metades e o FLUX.2 klein veste essa mesma forma. Sai em `assets/refs/cloth/<corpo>_<vista>_<metade>.png`; o `body_paint.py` exige as 8 de cada corpo. Assim gola, bolso e botão caem onde estão modelados.
+- **Peça pano limpo, nunca sujo:** com "gasto" ou "sujo" no pedido, a IA põe gravetos, ferrugem e manchas de sangue. O desgaste vem depois, em `worn()` no `body_paint.py`, cada coisa no lugar em que acontece.
+- **Cor:** `CLOTH` no `body_paint.py`, mais `dye`/`depth` no `UNIFORM_SHADER`. Escuro demais no mapa? Suba o `depth`: a luz da batalha é bem mais escura que a do estúdio.
+- **Correias e fivelas:** `strap()` no `kit_atlas.py`, tamanho das faixas em `STRIP` no `kit_table.py`; fivela do cinto é uma faixa própria (`de_buckle`, `su_buckle`), presa pelo `also` do cinto. A bandoleira no ombro (`_worn_sling`) usa a faixa do cinto soviético: se mudar a ordem de `STRAPS`, mude lá.
+- **Bolsas, latas e madeira:** `aged()` no `kit_atlas.py`.
+- **Memória:** cada `body_paint.py` usa uns 2,5 GB. No máximo 4 ou 5 ao mesmo tempo, com o ComfyUI desligado.
+
 ### Rostos (26/dez/2026)
 
 Ele reclamou de "4 olhos e afins". A foto de um rosto colada de frente numa cabeça nunca casa com o relevo: pálpebra, nariz e boca da foto caem ao lado dos esculpidos. Agora o caminho é o contrário:

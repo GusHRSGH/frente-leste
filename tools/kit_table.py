@@ -1,7 +1,7 @@
 """Real sizes and detail of the carried pieces, and where each has its tile in the gear picture."""
 
 ATLAS = (4096, 2048)
-STRIP_Y = 1920  # below this line: the straps, one strip of 32 pixels each
+STRIP_Y, STRIP = 1600, (1024, 60)  # below this line: the straps, one strip of so many pixels each
 
 # size: wide, high, deep in metres (0 = in proportion). shine: 0 cloth, 0.3 leather, 0.5 painted steel, 0.9 bare metal.
 PIECES = {
@@ -48,13 +48,13 @@ PIECES = {
     'su_bundle': dict(size=(0.16, 0.21, 0.16), tris=700, tile=256, shine=0.45, origin='mid'),
     'su_bottle': dict(size=(0.070, 0.245, 0.070), tris=300, tile=256, shine=0.8, origin='mid'),
 }
-STRAPS = ['de_belt', 'de_strap', 'su_belt', 'su_strap', 'mg_belt']
+STRAPS = ['de_belt', 'de_strap', 'su_belt', 'su_strap', 'mg_belt', 'de_buckle', 'su_buckle']
 
 
 def strip_of(name):
     """u0, v0, u1, v1 of a strap's strip."""
-    y = STRIP_Y + STRAPS.index(name) * 24
-    return [0.0, (y + 2) / ATLAS[1], 512 / ATLAS[0], (y + 22) / ATLAS[1]]
+    y = STRIP_Y + STRAPS.index(name) * STRIP[1]
+    return [0.0, (y + 4) / ATLAS[1], STRIP[0] / ATLAS[0], (y + STRIP[1] - 4) / ATLAS[1]]
 
 
 def _lay_out():

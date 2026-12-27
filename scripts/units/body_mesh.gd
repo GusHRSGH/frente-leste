@@ -202,7 +202,7 @@ void fragment() {
 	c *= mix(g, vec3(1.0), skin);
 	// Folds, pockets and the space under the straps hold shadow and dirt; the edges are rubbed pale.
 	float ao = aux.r;
-	c *= mix(1.0, 0.68 + 0.36 * flat_k, max(cloth, 0.5) * (1.0 - skin * 0.7));
+	c *= mix(1.0, 0.62 + 0.42 * flat_k, max(cloth, 0.5) * (1.0 - skin * 0.7));
 	c *= mix(1.0, smoothstep(-0.25, 0.95, ao), mix(0.75, 0.45, skin));
 	c = mix(c, c * 1.22 + 0.006, smoothstep(0.93, 1.0, ao) * (1.0 - skin) * 0.5 * fine);
 	c *= 1.0 + (big - 0.5) * 0.22 * cloth;
@@ -216,7 +216,7 @@ void fragment() {
 	fabric *= (1.0 - smoothstep(0.38, 0.64, lightness)) * (1.0 - smoothstep(1.55, 2.0, c.r / max(c.g, 0.012)));
 	vec3 dye = field_grey ? mix(vec3(0.98, 1.035, 0.92), vec3(1.03, 1.0, 0.93), trouser)
 	                      : mix(vec3(1.26, 0.96, 0.63), vec3(1.22, 0.94, 0.66), trouser);
-	float depth = field_grey ? mix(0.74, 0.65, trouser) : mix(0.66, 0.59, trouser);
+	float depth = field_grey ? mix(1.00, 0.90, trouser) : mix(0.90, 0.82, trouser);
 	vec3 dyed = mix(c, lightness * dye, 0.58) * depth;
 	if (tanker) {
 		dyed = mix(c, dyed, 0.30);
@@ -226,6 +226,10 @@ void fragment() {
 	float elbows = (1.0 - smoothstep(0.03, 0.13, abs(at.y - 1.12))) * arm;
 	float cuff = (1.0 - smoothstep(0.32, 0.53, at.y + (big - 0.5) * 0.12)) * trouser;
 	float wear = max(knees, elbows) * (0.24 + 0.76 * fine) * (0.4 + 0.6 * big);
+	if (tanker) {  // on black cloth the same dust looks like whitewash
+		cuff *= 0.35;
+		wear *= 0.35;
+	}
 	dyed *= 0.89 + 0.18 * fine + 0.32 * (big - 0.5);
 	dyed = mix(dyed, dyed * 1.22 + vec3(0.033, 0.026, 0.016), wear);
 	dyed = mix(dyed, vec3(0.095, 0.070, 0.043), cuff * (0.22 + 0.40 * fine));
@@ -246,7 +250,7 @@ void fragment() {
 		vec2 grad = vec2(textureGrad(twill_tex, weave_uv + vec2(step_uv.x, 0.0), dx, dy).r,
 		                 textureGrad(twill_tex, weave_uv + vec2(0.0, step_uv.y), dx, dy).r) - h;
 		thread = (h - 0.48) * weave;
-		c *= 1.0 + thread * (field_grey ? 1.20 : 0.95);
+		c *= 1.0 + thread * (field_grey ? 0.70 : 0.80);
 		nt.xy = clamp(nt.xy - grad * (0.23 * weave), vec2(0.0), vec2(1.0));
 	}
 	// Preserve the fine wool nap above the woven base for inspection views.
@@ -257,7 +261,7 @@ void fragment() {
 		float nap = n3(q);
 		float nap2 = n3(at * 1450.0);
 		float twill = sin((at.y + (at.x + at.z) * 0.8) * 3400.0) * smoothstep(0.7, 0.2, px);
-		c *= 1.0 + near * fabric * ((nap - 0.5) * 0.34 + (nap2 - 0.5) * 0.26 + twill * 0.05 + (fine - 0.5) * 0.12);
+		c *= 1.0 + near * fabric * ((nap - 0.5) * 0.20 + (nap2 - 0.5) * 0.16 + twill * 0.05 + (fine - 0.5) * 0.12);
 		nt.xy += near * fabric * vec2(nap - 0.5, nap2 - 0.5) * 0.16;
 	}
 	// Skin: each his own, tanned by a summer of marching, some unshaven.
@@ -333,10 +337,10 @@ void fragment() {
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.35;
 	// Wool catches the light at its edge, skin lets a little of it through.
-	RIM = cloth * 0.35 * (1.0 - weather.y);
+	RIM = cloth * 0.26 * (1.0 - weather.y);
 	RIM_TINT = 0.8;
 	BACKLIGHT = vec3(0.16, 0.05, 0.03) * skin;
-	EMISSION = c * fill * mix(1.15, 1.6, skin) * ao * ao * (1.0 - shade) * (1.0 - weather.w * 0.7);
+	EMISSION = c * fill * mix(1.30, 1.6, skin) * ao * ao * (1.0 - shade) * (1.0 - weather.w * 0.7);
 }
 """
 ## What hangs over the uniform (field_kit.gd): coloured per vertex. The instance uniforms are those of

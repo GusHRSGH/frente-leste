@@ -2,6 +2,14 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Uniforms that have been to the front (26 Dec 2026)
+
+- **All 18 uniforms painted anew**, each on the shape of that man's own clothes: sharp collars, flaps, buttons, seams and creases where the model really has them, instead of smears.
+- **Wear where it happens**: seams and pocket edges rubbed pale, grime on elbows, knees, seat, cuffs and collar, sweat under the arms and down the back, earth climbing from the boots, scuffed and dusty leather. Every body is worn differently.
+- **Darker, warmer cloth** in the field: feldgrau leans to green and brown instead of blue, khaki to earth, and folds hold more shadow.
+- **Leather with a past**: belts and Y-straps are creased, cracked and rubbed brown at the edges, with stitching, holes and steel buckles. German box buckles and Soviet frame buckles are new. Webbing shows its weave and its dirt; the rifle sling is worn leather too.
+- Bags, pouches, tins, helmets and wooden handles are soiled in patches, with stronger seams.
+
 ## New faces, helmets that fit (26 Dec 2026)
 
 - **All 18 faces made anew.** Every face is now photographed on the shape of that man's own head, so painted eyes, nose and mouth lie exactly on the modelled ones: no more doubled lids, smeared temples or painted gloss. They are painted like a game, not like a photograph: broad planes, shade in the sockets, weather on nose and cheeks, a few days' beard, quiet eyes. Clean necks and collar lines.

@@ -450,13 +450,15 @@ func _worn_sling(part: Array) -> Mesh:
 		out = wide.cross(way).normalized()
 		for s in [-1.0, 1.0]:
 			st.set_normal((back.basis * out).normalized())
-			st.set_uv(Vector2(s, i * 0.02))
+			# the worn belt leather of the kit's picture (STRIP_Y in tools/kit_table.py), there and back every half metre
+			st.set_uv(Vector2(pingpong(i * 0.02, 0.5) * 0.5, lerpf(1724.0, 1776.0, 0.5 + 0.5 * s) / 2048.0))
 			st.add_vertex(back * (line[i] + wide * s))
 		if i > 0:
 			for k in [-2, -1, 0, 0, -1, 1]:
 				st.add_index(i * 2 + k)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.235, 0.155, 0.10)
+	mat.albedo_texture = load("res://assets/textures/gear/gear_col.webp")
+	mat.albedo_color = Color(1.25, 1.2, 1.15)
 	mat.roughness = 0.62
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	st.set_material(mat)

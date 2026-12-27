@@ -205,6 +205,11 @@ def fit(name, sizes):
         nn *= np.sign(nn @ d)
         belt.append([round(float(v), 4) for v in np.concatenate([d * r[i] + [0, BELT_Y, 0], nn])] + on_belt)
     f[side + '_belt'] = {'path': [belt], 'closed': True, 'w': 0.045 if side == 'de' else 0.04, 't': 0.0035, 'uv': strip_of(side + '_belt'), 'rep': 0.5}
+    f[side + '_belt']['also'] = [side + '_buckle']
+    plate = 0.062 if side == 'de' else 0.052
+    front = np.array(belt[0])
+    f[side + '_buckle'] = {'path': [[[round(x, 4)] + belt[0][1:2] + [round(float(min(front[2], belt[1][2], belt[-1][2])) - 0.003, 4), 0.0, 0.0, -1.0] + on_belt for x in np.linspace(-plate / 2, plate / 2, 3)]],
+                           'w': 0.049 if side == 'de' else 0.052, 't': 0.0045, 'uv': strip_of(side + '_buckle'), 'rep': plate + 0.0001}
     for k, (m, ang, dy, roll, more) in BELTED.items():
         if k[:2] != side or m not in sizes:
             continue

@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(ROOT, 'assets/models/soldiers/raw/bare/rigged/')
 OUT = os.path.join(ROOT, 'assets/textures/soldiers/')
 # Everybody's cloth as the depot issued it (sRGB, 0..1): tunic, trousers.
-CLOTH = {'de': ((0.284, 0.287, 0.247), (0.274, 0.275, 0.256)), 'su': ((0.380, 0.338, 0.250), (0.350, 0.312, 0.232)),
+CLOTH = {'de': ((0.262, 0.256, 0.202), (0.250, 0.241, 0.202)), 'su': ((0.380, 0.330, 0.232), (0.350, 0.303, 0.213)),
          'de_crew': ((0.105, 0.105, 0.11), (0.105, 0.105, 0.11)), 'su_crew': ((0.22, 0.24, 0.285), (0.21, 0.23, 0.27)),
          'de_officer': ((0.30, 0.318, 0.268), (0.285, 0.30, 0.265)), 'su_officer': ((0.385, 0.34, 0.235), (0.165, 0.18, 0.24))}
 
@@ -379,6 +379,67 @@ def new_face(body, c, q, nv, skin, hair, want, mid_y):
     return c, skin
 
 
+def noise(p, cell, seed):
+    """Smooth lumps so many metres wide, -1..1, the same from every side."""
+    g = np.random.default_rng(seed).standard_normal((48, 48, 48)).astype(np.float32)
+    at = (p / cell) % 48
+    return np.clip(ndimage.map_coordinates(g, at.T, order=1, mode='grid-wrap') * 0.8, -1, 1)
+
+
+def worn(c, q, cloth, boots, low, arm, near, kind):
+    """What months at the front do to a uniform, each thing where it happens: seams, pocket edges and folds rubbed pale,
+    grime along them, elbows, seat and knees polished and then dirty, sweat under the arms and down the back, earth from
+    the hem of the trousers up, dust and scratches on the boots."""
+    lw = np.array([0.3, 0.59, 0.11])
+    if kind[:2] == 'de':  # the pictures give wool too coarse a grain: smooth cloth, with its seams left sharp
+        g = np.log(np.maximum(c @ lw, 3))
+        soft = near.mean(g, cloth + 1e-6, 0.0035)[0]
+        c = c * np.exp(-0.62 * np.clip(g - soft, -0.16, 0.16) * cloth)[:, None]
+    p = q[:, 10:13].astype(float)  # as he stands in the game: y up, he looks to -z
+    y = p[:, 1]
+    r = sum(map(ord, kind))
+    big, mid, small = noise(p, 0.055, r), noise(p, 0.017, r + 1), noise(p, 0.0048, r + 2)
+    l = np.log(np.maximum(c @ lw, 3))
+    w = cloth + 1e-6
+    cut = np.clip(near.mean(l, w, 0.004)[0] - l, 0, 1)  # the dark line of a seam or an edge
+    beside = near.mean(cut, w, 0.0055)[0]
+    crest = np.clip(near.mean(l, w, 0.006)[0] - near.mean(l, w, 0.02)[0], 0, 0.5)
+    rub = np.clip(beside * 6.0, 0, 1) * (0.55 + 0.45 * mid) + crest * 1.6 * (0.6 + 0.4 * big)
+    crew = 0.30 if kind == 'de_crew' else 0.55 if 'crew' in kind else 1.0
+    # buttons and thread no brighter than dull metal
+    mid_l = near.mean(l, w, 0.03)[0]
+    glare = np.clip(l - mid_l - 0.16, 0, 2) * cloth
+    c = c * np.exp(-1.05 * glare)[:, None]
+    pale = np.array([1.34, 1.27, 1.12]) if kind[:2] == 'de' else np.array([1.30, 1.25, 1.14])
+    c = c * (1 + (pale - 1) * (np.clip(rub, 0, 1) * cloth * crew)[:, None])
+    c = c * np.exp(-0.9 * np.clip(cut, 0, 0.5) * cloth)[:, None]
+    # grime: brown and darker, in patches
+    knee = np.exp(-((y - 0.50) / 0.075) ** 2) * ss(0.02, -0.03, p[:, 2]) * low
+    elbow = np.exp(-((y - 1.13) / 0.06) ** 2) * (arm > 0.5) * ss(-0.02, 0.03, p[:, 2])
+    seat = np.exp(-((y - 0.86) / 0.07) ** 2) * ss(0.02, 0.06, p[:, 2]) * (arm < 0.3)
+    cuff = np.exp(-((y - q[arm > 0.5, 11].min()) / 0.16) ** 2 * 1.3) * (arm > 0.5) if (arm > 0.5).any() else 0
+    collar = np.exp(-((y - 1.50) / 0.035) ** 2) * (arm < 0.3)
+    leg = ss(0.62, 0.34, y) * low
+    dirt = np.clip(0.75 * knee + 0.65 * elbow + 0.45 * seat + 0.35 * cuff + 0.35 * collar + 0.70 * leg + 0.16, 0, 1)
+    dirt = np.clip(dirt * (0.62 + 0.55 * big + 0.35 * mid + 0.18 * small) * 1.15, 0, 0.85)
+    earth = np.array([0.155, 0.122, 0.085]) * 255
+    lum = np.exp(l - near.mean(l, w, 0.02)[0])[:, None]
+    c = c + (earth * np.clip(lum, 0.5, 1.6) - c) * (dirt * 0.62 * cloth * crew)[:, None]
+    # sweat dried in: a darker field with a pale rim of salt
+    d = np.minimum(np.hypot((np.abs(p[:, 0]) - 0.15) / 0.055, (y - 1.27) / 0.085), np.where(p[:, 2] > 0.03, np.hypot(p[:, 0] / 0.07, (y - 1.30) / 0.12), 9)) + 0.22 * big + 0.1 * mid
+    c = c * (1 - 0.15 * ss(1.15, 0.45, d) * cloth)[:, None]
+    c = c * (1 + 0.05 * np.exp(-((d - 1.12) / 0.10) ** 2) * cloth)[:, None]
+    # the dye itself has faded unevenly
+    c = c * np.exp((0.085 * big + 0.06 * mid + 0.045 * small) * cloth)[:, None]
+    c = c * (1 + np.array([0.05, 0.0, -0.06]) * (noise(p, 0.11, r + 3) * cloth)[:, None])
+    # boots: brown where the black is worn off, dust in the creases, earth round the sole
+    scuff = ss(0.25, 0.8, mid + 0.4 * small) * ss(0.02, 0.10, crest + 0.35 * np.exp(-((y - 0.07) / 0.05) ** 2))
+    dust = np.clip(ss(0.17, 0.02, y) * 0.75 + 0.16, 0, 1) * np.clip(0.55 + 0.6 * big + 0.4 * small, 0, 1)
+    c = c + (np.array([92.0, 70, 50]) - c) * (0.45 * scuff * boots)[:, None]
+    c = c + (np.array([104.0, 88, 66]) * np.clip(lum, 0.6, 1.5) - c) * (0.60 * dust * boots)[:, None]
+    return c
+
+
 def paint(body):
     g = Glb(RAW + body + '.glb')
     pr = [p for m in g.doc['meshes'] for p in m['primitives']][0]
@@ -467,6 +528,13 @@ def paint(body):
         s = s * inside + 1e-9
         new += got * s[:, None]
         total += s
+    # Below the collar the pictures made on his own body have the word (tools/cloth_paint.py): there every pocket, button
+    # and fold lies where it is modelled.
+    from cloth_paint import wear as dressed
+    his, sure = dressed(body.replace('_lod1', ''), q[:, :3].astype(float), nv)
+    below = ss(1.56, 1.50, z) * (~is_head) * ~hand * ~((c[:, 0] - c[:, 1] > 26) & (z > 1.36))  # not his throat
+    new = new * (1 - below)[:, None] + his * (sure * below)[:, None]
+    total = total * (1 - below) + sure * below
     total = np.where(total < 1e-6, 0, total)
     seen = ss(0.02, 0.22, total)
     new /= np.maximum(total, 1e-6)[:, None]
@@ -554,9 +622,9 @@ def paint(body):
         m = 0.5 * (mean[piece == one][:1].sum() + mean[piece == two][:1].sum())
         mean[(piece == one) | (piece == two)] = m
     known = ss(0.18, 0.60, total)  # where a picture only grazed him, its folds are smears
-    even = mean + 0.16 * np.clip(wide - mean, -0.8, 0.8) + (0.22 + 0.33 * known) * np.clip(fold - wide, -0.7, 0.5) + (0.12 + 0.83 * known) * np.clip(np.log(lum) - fold, -1.2, 0.8)
+    even = mean + 0.30 * np.clip(wide - mean, -0.8, 0.8) + (0.25 + 1.05 * known) * np.clip(fold - wide, -0.7, 0.22) + (0.15 + 1.05 * known) * np.clip(np.log(lum) - fold, -1.2, 0.8)
     for _ in range(2):  # and no side of him darker than another
-        even -= 0.85 * (skin3.mean(even, cloth + 1e-6, 0.05)[0] - mean)
+        even -= 0.75 * (skin3.mean(even, cloth + 1e-6, 0.07)[0] - mean)
     c = c * np.exp((even - np.log(lum)) * cloth)[:, None]
     for sel, want in ((~low, dyes[0]), (low, dyes[1])):  # one vat of dye, badges and collars left out
         want = np.array(want)
@@ -578,6 +646,7 @@ def paint(body):
         tone = np.log(base @ lw) + 0.25 * np.clip(wide - np.log(base @ lw), -0.6, 0.6) + d * (0.35 + 0.5 * known)
         hide = (c / lb[:, None] * 0.35 + base / (base @ lw) * 0.65) * np.exp(tone)[:, None]
         c = c + (hide - c) * boots[:, None]
+    c = worn(c, q, cloth, boots, low, arm, skin3, kind)
     face = (skin > 0.9) & (head > 0.5) & (seen > 0.6)
     if face.any():
         gain = np.array(FACE_TONE) * 255 / np.median(c[face], 0)

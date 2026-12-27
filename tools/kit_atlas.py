@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from kit_pictures import LOOSE, WORN
-from kit_table import ATLAS, PIECES, STRAPS, STRIP_Y, tile_of
+from kit_table import ATLAS, PIECES, STRAPS, STRIP, STRIP_Y, tile_of
 from picture_edit import ROOT, cutout
 from soldier_weights import Glb
 
@@ -26,10 +26,11 @@ def noise(h, w, cell):
 
 
 def strap(name):
-    """512 x 24, runs along the picture's width."""
-    h, w = 24, 512
+    """STRIP pixels, runs along the picture's width: half a metre of it (a buckle: just itself)."""
+    w, h = STRIP
     v = np.abs((np.arange(h) + 0.5) / h - 0.5)[:, None] * 2
     if name == 'mg_belt':
+        w, h = 512, 24
         col = np.zeros((h, w, 3), np.float32) + [0.10, 0.10, 0.09]
         sh = np.full((h, w), 0.6, np.float32)
         hgt = np.zeros((h, w), np.float32)
@@ -40,18 +41,93 @@ def strap(name):
                 if 0.12 < u < 0.88:
                     r = np.sqrt(max(0.0, 1 - ((u - 0.5) / 0.38) ** 2))
                     hgt[:, x] = r
-                    brass = np.array([0.50, 0.38, 0.17]) * (0.45 + 0.6 * r)
+                    brass = np.array([0.42, 0.31, 0.14]) * (0.45 + 0.6 * r)
                     col[:, x % w] = brass
-                    col[-6:, x % w] = np.array([0.33, 0.20, 0.13]) * (0.45 + 0.6 * r)  # the bullets' tips
+                    col[-6:, x % w] = np.array([0.30, 0.18, 0.11]) * (0.45 + 0.6 * r)  # the bullets' tips
                     col[8:12, x % w] = np.array([0.13, 0.13, 0.12]) * (0.6 + 0.5 * r)  # the link
-        return col, sh, hgt * 3
-    base = {'de_belt': (0.130, 0.102, 0.079), 'de_strap': (0.165, 0.127, 0.095), 'su_belt': (0.215, 0.145, 0.09), 'su_strap': (0.33, 0.29, 0.19)}[name]
-    g = noise(h, w, 3) * 0.25 + noise(h, w, 24) * 0.35
-    col = np.array(base, np.float32) * (1 + g[..., None])
-    col = col * (1 + 0.25 * np.clip((v - 0.72) / 0.28, 0, 1) * (1.6 if name[:2] == 'de' else 1 if 'belt' in name else 0.4))[..., None]  # rubbed pale at the edges
-    stitch = (np.abs(v - 0.74) < 0.06) & ((np.arange(w)[None] // 4) % 2 == 0)
-    col = np.where(stitch[..., None], col * 1.14 + 0.006, col)
-    return col, np.full((h, w), 0.32 if name != 'su_strap' else 0.0, np.float32), g * 0.7 - stitch * 0.3
+        big = lambda a: np.asarray(Image.fromarray(a.astype(np.float32)).resize(STRIP, Image.BICUBIC))  # noqa: E731
+        return np.stack([big(col[..., i]) for i in range(3)], 2), big(sh), big(hgt) * 3
+    if name.endswith('buckle'):
+        W, H = 240, 160
+        im = Image.new('RGB', (W, H), (66, 67, 61) if name[:2] == 'de' else (34, 23, 15))
+        d = ImageDraw.Draw(im)
+        if name[:2] == 'de':  # the plain field-grey box plate with its raised ring
+            d.rectangle((3, 3, W - 4, H - 4), None, (48, 49, 45), 5)
+            for r, c in ((58, (42, 43, 39)), (54, (96, 97, 89)), (48, (50, 51, 47)), (42, (68, 69, 63))):
+                d.ellipse((W / 2 - r, H / 2 - r, W / 2 + r, H / 2 + r), c)
+        else:  # an open frame with one tongue
+            d.rounded_rectangle((18, 6, W - 60, H - 7), 16, None, (118, 114, 102), 17)
+            d.line((60, H / 2, W - 62, H / 2), (128, 124, 110), 13)
+        c = np.asarray(im.resize(STRIP, Image.LANCZOS), np.float32) / 255
+        lum = c.mean(2)
+        g = noise(h, w, 56) * 0.45  # drawn wide, worn narrow: no fine grain here
+        return c * (1 + g[..., None]), np.where(lum > 0.16, 0.62, 0.3).astype(np.float32), lum * 5
+    leather = name != 'su_strap'
+    base = {'de_belt': (0.105, 0.085, 0.069), 'de_strap': (0.112, 0.090, 0.071), 'su_belt': (0.205, 0.132, 0.080), 'su_strap': (0.275, 0.245, 0.160)}[name]
+    col = np.zeros((h, w, 3), np.float32) + base
+    x, yy = np.arange(w)[None], np.arange(h)[:, None]
+    fine, mid, big = noise(h, w, 2), noise(h, w, 9), noise(h, w, 56)
+    if leather:  # creased across, cracked, worn brown along the edges and wherever it bends
+        crease = np.clip(np.repeat(noise(1, w, 5), h, 0) * 1.6 + mid * 1.2 - 0.42, 0, 1)
+        hgt = fine * 0.5 + mid * 1.2 - crease * 3
+        col = col * (1 + 0.35 * fine + 0.45 * mid + 0.55 * big)[..., None] * (1 - 0.55 * crease)[..., None]
+        rub = np.clip((v - 0.80) / 0.2 + mid * 0.9 + big * 0.7, 0, 1) * (v > 0.55) + np.clip(big + mid - 0.34, 0, 0.5)
+        tan = np.array([0.36, 0.262, 0.175]) if name[:2] == 'de' else np.array([0.42, 0.285, 0.17])
+        col = col + (tan * (0.85 + fine)[..., None] - col) * np.clip(rub * 0.62, 0, 0.6)[..., None]
+        groove = np.exp(-((v - 0.70) / 0.05) ** 2)
+        stitch = groove * ((x // 6) % 2 == 0)
+        col = col * (1 - 0.35 * groove)[..., None] + stitch[..., None] * [0.045, 0.036, 0.025]
+        hgt = hgt - groove * 1.2 + stitch * 1.5
+        shine = 0.30 + 0.16 * rub
+    else:  # webbing: ribs along it, dirt in them, frayed pale edges
+        rib = np.sin(yy * 2 * np.pi / 5.0) * 0.5 + np.sin(x * 2 * np.pi / 4.0) * 0.35
+        col = col * (1 + 0.16 * rib + 0.25 * fine + 0.35 * mid + 0.55 * big)[..., None]
+        soil = np.clip(big * 1.2 + mid + 0.12, 0, 0.7)
+        col = col + (np.array([0.13, 0.10, 0.068]) - col) * soil[..., None]
+        col = col * (1 + 0.28 * (v > 0.86))[..., None]
+        hgt, shine = rib * 0.8 + mid, np.zeros((h, w), np.float32)
+    if name in ('de_strap', 'su_strap'):  # adjusting holes, and one buckle in every half metre
+        for i in range(5):
+            r = np.hypot(x - (360 + i * 40), yy - h / 2)
+            hole = np.clip((6.5 - r) / 2, 0, 1)
+            col = col * (1 - 0.8 * hole)[..., None]
+            hgt = hgt - 3 * hole
+        dx, dy = np.abs(x - 610) / 38, v / 0.96
+        o = np.maximum(dx, dy)
+        frame = np.clip((1 - o) * 12, 0, 1) * np.clip((o - 0.66) * 12, 0, 1)
+        frame = np.maximum(frame, np.clip((0.13 - v) * 20, 0, 1) * (np.abs(x - 610) < 34))
+        dark = np.exp(-np.clip(o - 1, 0, 9) * 7) * (o >= 1) + 0.7 * (o < 0.66)
+        steel = np.array([0.30, 0.295, 0.275]) * (1 + 0.6 * mid + 0.5 * fine)[..., None]
+        col = col * (1 - 0.55 * dark)[..., None] * (1 - frame[..., None]) + steel * frame[..., None]
+        hgt, shine = hgt * (1 - frame) + frame * 5, shine * (1 - frame) + 0.66 * frame
+        keep = np.clip((13 - np.abs(x - 700)) / 3, 0, 1)  # the loop that holds the loose end
+        col, hgt = col * (1 - 0.30 * keep)[..., None], hgt + keep * 3
+    return np.clip(col, 0.01, 1), np.asarray(shine, np.float32) * np.ones((h, w), np.float32), hgt * 0.45
+
+
+def aged(im, on, name, shine):
+    """Every thing as it looks after a summer of war: dirt that gathers in patches and hollows, edges rubbed, wood gone
+    dark with sweat. Red crosses and white fields stay what they are, only dirtier."""
+    f = im.astype(np.float32) / 255
+    h, w = f.shape[:2]
+    lw = np.array([0.3, 0.59, 0.11])
+    l = f @ lw
+    wood = np.clip((f[..., 0] - f[..., 2] - 0.20) / 0.08, 0, 1) * np.clip((l - 0.30) / 0.08, 0, 1) * (f[..., 1] > f[..., 0] * 0.62)
+    f = f * (1 - wood[..., None] * [0.36, 0.42, 0.46])
+    l = f @ lw
+    soft = np.asarray(Image.fromarray((l * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(w / 90)), np.float32) / 255
+    line = np.clip(l / np.maximum(soft, 0.02) - 1, -0.6, 0.6)
+    f = f * (1 + 0.55 * line)[..., None]  # seams, hems and folds speak louder
+    k = w // 256
+    big, mid, fine = noise(h, w, 34 * k), noise(h, w, 11 * k), noise(h, w, 3 * k)
+    f = f * (1 + 0.42 * big + 0.26 * mid + 0.12 * fine)[..., None]
+    tin = 'helmet' in name
+    soil = np.clip(0.16 + 0.8 * big + 0.6 * mid + 0.3 * fine - 0.5 * line, 0, 1) * (0.38 if tin else 0.62 if shine < 0.1 else 0.42)
+    f = f + (np.array([0.150, 0.118, 0.080]) - f) * soil[..., None]
+    if shine >= 0.1 and not tin:  # leather and paint worn through in places
+        rub = np.clip((mid + 0.8 * fine + 0.35 * line - 0.40) * 2.4, 0, 1) * (0.20 if shine > 0.35 else 0.34)
+        f = f + (np.maximum(f * 1.7, 0.16 * np.array([1.12, 1.0, 0.86])) - f) * rub[..., None]
+    return np.where(on[..., None], np.clip(f, 0, 1) * 255, im).astype(np.uint8)
 
 
 def bumps(z):
@@ -130,6 +206,8 @@ def atlas():
         im = np.zeros((s, s, 3), np.uint8) + np.median(c[c.sum(2) > 12], 0).astype(np.uint8)
         im[o:o + i, o:o + i] = np.where(on[o:o + i, o:o + i, None] | (c.sum(2, keepdims=True) > 6), c, im[o:o + i, o:o + i])
         col[y:y + s, x:x + s, :3] = im
+        im = aged(im, on, n, d['shine'])
+        col[y:y + s, x:x + s, :3] = im
         lum = im.astype(np.float32) @ [0.3, 0.59, 0.11] / 255
         sat = (im.max(2).astype(np.float32) - im.min(2)) / np.maximum(im.max(2), 1)
         shine = np.full((s, s), d['shine'], np.float32)
@@ -139,10 +217,10 @@ def atlas():
         nrm[y + o:y + o + i, x + o:x + o + i] = np.asarray(Image.open(os.path.join(TILES, n + '_nrm.png')).convert('RGB').resize((i, i), Image.LANCZOS))
     for k, n in enumerate(STRAPS):
         c, s, z = strap(n)
-        y = STRIP_Y + k * 24
-        col[y:y + 24, :512, :3] = np.clip(c, 0, 1) * 255
-        col[y:y + 24, :512, 3] = s * 255
-        nrm[y:y + 24, :512] = bumps(z)
+        y, (w, h) = STRIP_Y + k * STRIP[1], STRIP
+        col[y:y + h, :w, :3] = np.clip(c, 0, 1) * 255
+        col[y:y + h, :w, 3] = np.clip(s, 0, 1) * 255
+        nrm[y:y + h, :w] = bumps(z)
     os.makedirs(OUT, exist_ok=True)
     Image.fromarray(col).save(OUT + '/gear_col.webp', quality=92, method=5, exact=True)
     Image.fromarray(nrm).save(OUT + '/gear_nrm.webp', quality=93, method=5)
