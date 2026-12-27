@@ -56,6 +56,7 @@ var _wet: StandardMaterial3D
 func _ready() -> void:
 	name = "VfxManager"
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	process_priority = 50  # ALWAYS run after TankModel/SoldierModel render interpolation for 0.000m anchor sync!
 	_tex_scorch = load(TEX_SCORCH)
 	if _noise == null:
 		_noise = _cube()
@@ -201,7 +202,7 @@ func cloud(kind: float, at: Vector3, size: Vector3, more := {}) -> Dictionary:
 	var col: Color = more.get("col", Color(0.3, 0.28, 0.25))
 	slot.merge({"on": true, "kind": kind, "at": at, "size": size, "age": 0.0, "life": more.get("life", 1.0), "dense": more.get("dense", 4.0),
 		"vel": more.get("vel", Vector3.ZERO), "drag": more.get("drag", 1.6), "wind": more.get("wind", 0.0), "grow": more.get("grow", 1.0), "seed": randf() * 10.0,
-		"anchor": more.get("anchor", null), "anchor_off": more.get("anchor_off", Vector3.ZERO),
+		"anchor": more.get("anchor", null), "anchor_off": more.get("anchor_off", Vector3.ZERO), "anchor_dir": bool(more.get("anchor_dir", false)),
 		"turn": Basis(Quaternion(Vector3.UP, (more["dir"] as Vector3).normalized())) if more.has("dir") else Basis()}, true)
 	var mi: MeshInstance3D = slot["mi"]
 	var c := col.srgb_to_linear()
@@ -238,16 +239,16 @@ func spark(at: Vector3, size: float, life: float, vel: Vector3, col := Color(1.0
 	mi.visible = true
 
 
-func flash(at: Vector3, col: Color, energy: float, reach: float, life: float) -> void:
+func flash(at: Vector3, col: Color, energy: float, reach: float, life: float, anchor: Node3D = null, anchor_off := Vector3.ZERO) -> void:
 	var s: Dictionary = _lights[_light_cursor]
 	_light_cursor = (_light_cursor + 1) % _lights.size()
 	var l: OmniLight3D = s["light"]
-	l.global_position = at
+	l.global_position = anchor.global_transform * anchor_off if (anchor != null and is_instance_valid(anchor)) else at
 	l.light_color = col
 	l.light_energy = energy
 	l.omni_range = reach
 	l.visible = true
-	s.merge({"on": true, "life": life, "life0": life, "energy": energy}, true)
+	s.merge({"on": true, "life": life, "life0": life, "energy": energy, "anchor": anchor, "anchor_off": anchor_off}, true)
 
 
 ## Something solid thrown up: it falls, lies there for a while and is gone.
@@ -895,13 +896,17 @@ func man_alight(man: Node3D, secs: float) -> void:
 
 # ---------------------------------------------------------------- guns and armour
 
-## Tank and anti-tank guns: pressurised flame tongue, translucent billowing muzzle smoke,
-## softly aligned ground dust veil directly beneath the barrel, wispy cordite & hot powder sparks.
-func gun_blast(p: Vector3, dir: Vector3, k := 1.0) -> void:
+## Tank and anti-tank guns: pressurised flame tongue (anchored to muzzle_socket so moving tanks never
+## leave muzzle flash floating behind!), rolling propellant smoke, ground dust veil & hot powder sparks.
+func gun_blast(p: Vector3, dir: Vector3, k := 1.0, anchor: Node3D = null) -> void:
 	var f := dir.normalized()
-	flash(p + f * 0.40, Color(1.0, 0.76, 0.38), 6.5 * k, 11.5 * k, 0.10)
-	# 1. Pressurised white-amber muzzle flame core strictly along barrel axis
-	cloud(JET, p, Vector3(0.95, 2.6, 0.95) * k, {"life": 0.13, "col": Color(0.55, 0.42, 0.28), "dense": 4.2, "fire": 2.1, "dir": f, "boil": 10.0})
+	var valid_anc: Node3D = anchor if (anchor != null and is_instance_valid(anchor)) else null
+	flash(p + f * 0.40, Color(1.0, 0.76, 0.38), 6.5 * k, 11.5 * k, 0.10, valid_anc, Vector3(0.0, 0.0, -0.40))
+	# 1. Pressurised white-amber muzzle flame core strictly locked to the barrel tip (follows moving/turning turret!)
+	cloud(JET, p, Vector3(0.95, 2.6, 0.95) * k, {
+		"life": 0.13, "col": Color(0.55, 0.42, 0.28), "dense": 4.2, "fire": 2.1, "dir": f, "boil": 10.0,
+		"anchor": valid_anc, "anchor_off": Vector3.ZERO, "anchor_dir": valid_anc != null,
+	})
 	# 2. Translucent rolling propellant smoke plume strictly aligned with the muzzle exit
 	cloud(JET, p + f * 0.12, Vector3(2.2, 4.2, 2.2) * k, {"life": 3.0, "col": Color(0.68, 0.66, 0.62), "dense": 2.1, "grow": 1.85, "dir": f, "vel": f * 1.5 + Vector3(0.0, 0.36, 0.0), "wind": 0.28, "boil": 1.35, "grain": 0.55})
 	# 3. Delicate lingering cordite haze rising gently from the exact barrel tip
@@ -1022,7 +1027,7 @@ func hatch_jets(tank, secs: float) -> void:
 		"life": secs * 1.35, "col": Color(0.24, 0.21, 0.18), "dense": 3.4, "fire": 0.85,
 		"dir": up, "boil": 5.5, "grow": 1.55, "wind": 0.32, "anchor": anchor, "anchor_off": a_off + Vector3(0.0, 0.55, 0.0),
 	})
-	flash(hole + Vector3(0.0, 0.9, 0.0), Color(1.0, 0.58, 0.18), 8.0, 13.5, secs * 1.35)
+	flash(hole + Vector3(0.0, 0.9, 0.0), Color(1.0, 0.58, 0.18), 8.0, 13.5, secs * 1.35, anchor, a_off + Vector3(0.0, 0.9, 0.0))
 	for _i in 22:
 		var ecol := Color(1.0, 0.86, 0.45) if randf() < 0.4 else Color(1.0, 0.52, 0.16)
 		spark(hole, randf_range(0.04, 0.085), randf_range(0.65, 1.45), Vector3(randf_range(-1.4, 1.4), randf_range(5.0, 11.5), randf_range(-1.4, 1.4)), ecol)
@@ -1183,7 +1188,8 @@ func _see_light() -> void:
 
 
 func _process(delta: float) -> void:
-	var dt := minf(delta, 0.06)
+	# Scale dt cap with Engine.time_scale so 2x/4x battle speed stays 1:1 synchronized with simulation!
+	var dt := minf(delta, 0.06 * maxf(1.0, Engine.time_scale))
 	_clock += dt
 	for m in _mats:
 		m.set_shader_parameter("clock", _clock)
@@ -1200,10 +1206,16 @@ func _process(delta: float) -> void:
 			if s["age"] >= s["life"]:
 				s["on"] = false
 				s["mi"].visible = false
+				s["anchor"] = null
 				continue
 			var anc = s.get("anchor", null)
 			if anc != null and is_instance_valid(anc):
-				s["at"] = (anc as Node3D).global_transform * (s["anchor_off"] as Vector3)
+				var anc3 := anc as Node3D
+				s["at"] = anc3.global_transform * (s["anchor_off"] as Vector3)
+				if bool(s.get("anchor_dir", false)):
+					var adir := (-anc3.global_transform.basis.z).normalized()
+					if adir.length_squared() > 0.01:
+						s["turn"] = Basis(Quaternion(Vector3.UP, adir))
 			else:
 				s["vel"] = (s["vel"] as Vector3).lerp(wind * s["wind"] + Vector3(0.0, s["vel"].y * 0.6, 0.0), minf(1.0, dt * s["drag"]))
 				s["at"] += s["vel"] * dt
@@ -1235,10 +1247,15 @@ func _process(delta: float) -> void:
 			continue
 		s["life"] -= dt
 		var k: float = maxf(0.0, s["life"] / s["life0"])
-		s["light"].light_energy = s["energy"] * k * k
+		var lgt: OmniLight3D = s["light"]
+		var lanc = s.get("anchor", null)
+		if lanc != null and is_instance_valid(lanc):
+			lgt.global_position = (lanc as Node3D).global_transform * (s["anchor_off"] as Vector3)
+		lgt.light_energy = s["energy"] * k * k
 		if k <= 0.0:
 			s["on"] = false
-			s["light"].visible = false
+			s["anchor"] = null
+			lgt.visible = false
 	for s in _bits:
 		if not s["on"]:
 			continue

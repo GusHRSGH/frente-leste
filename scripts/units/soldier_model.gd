@@ -700,7 +700,7 @@ func animate(delta: float, p: Dictionary) -> void:
 
 # The battle runs at 30 steps a second. Close to the camera the body is drawn between the last two
 # of them, so that it moves at the full frame rate of the screen.
-const BETWEEN_DIST := 40.0
+const BETWEEN_DIST := 95.0
 var _between := false
 var _headless := DisplayServer.get_name() == "headless"
 var _walks := false
@@ -711,7 +711,7 @@ var _pic_gun := [Transform3D.IDENTITY, Transform3D.IDENTITY]
 
 
 func _keep_picture() -> void:
-	if near_always or lod != 0 or not is_inside_tree() or _cam == null or global_position.distance_to(_cam_pos) > BETWEEN_DIST or _headless:
+	if near_always or lod > 1 or not is_inside_tree() or _cam == null or global_position.distance_to(_cam_pos) > BETWEEN_DIST or _headless:
 		_between = false
 		return
 	var now: Array = []

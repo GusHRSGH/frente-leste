@@ -1636,21 +1636,31 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 			fx.impact(impact, nrm, "earth")
 			if randf() < 0.4:
 				sound.impact("dirt", impact, -9.0)
-	sound.shot(w, origin, 0.0, shooter.global_position)
-	# The flash and the tracer start strictly at the weapon's MuzzleSocket when the body is drawn,
-	# or directly at the tank's coax/hull MG socket (already exact 3D world position).
+	# The flash, sound, cordite puff and tracer start strictly at the weapon's MuzzleSocket (anchored so moving
+	# units never leave muzzle flashes floating behind!) and aim colinearly at the exact impact point.
 	var flash_at := origin + dir * (0.04 if shooter.has_method("is_tank") else 0.55)
-	if shooter.model != null and shooter.model.has_method("muzzle_world") and (shooter.seen or shooter.team == player_team):
+	var flash_anchor: Node3D = null
+	if shooter.has_method("is_tank"):
+		if "last_mg_socket" in shooter and shooter.last_mg_socket != null and is_instance_valid(shooter.last_mg_socket):
+			flash_anchor = shooter.last_mg_socket
+			flash_at = flash_anchor.global_position
+		elif shooter.model != null and shooter.model.coax_socket != null:
+			flash_anchor = shooter.model.coax_socket
+	elif shooter.model != null and shooter.model.has_method("muzzle_world") and (shooter.seen or shooter.team == player_team):
 		var mz: Vector3 = shooter.model.muzzle_world()
-		if mz != Vector3.INF and mz.distance_to(origin) < 2.0:
+		if mz != Vector3.INF and mz.distance_to(origin) < 2.2:
 			flash_at = mz
+		if shooter.model.gun_mi != null and is_instance_valid(shooter.model.gun_mi):
+			flash_anchor = shooter.model.gun_mi
+	var vis_dir := (impact - flash_at).normalized() if flash_at.distance_to(impact) > 1.2 else dir
+	sound.shot(w, flash_at, 0.0, shooter.global_position)
 	var wtype := str(w.get("type", "rifle"))
 	# Selective probabilistic muzzle flash (~40% rifles, alternating ~55% MGs/SMGs) — never 100% spam
 	var flash_prob := 0.55 if (wtype == "mg" or wtype == "smg") else 0.40
 	if randf() < flash_prob:
-		fx.muzzle_flash(flash_at, dir)
+		fx.muzzle_flash(flash_at, vis_dir, flash_anchor)
 	if vfx != null and randf() < 0.65:
-		vfx.cordite_puff(flash_at, dir)
+		vfx.cordite_puff(flash_at, vis_dir)
 	for s in soldiers:
 		if s.team == shooter.team or not s.is_active() or s == victim:
 			continue
@@ -3424,7 +3434,8 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 func on_tank_fired(t, muzzle: Vector3, dir: Vector3) -> void:
 	stats["tank_shots"][t.team] += 1
 	var cal: float = float(t.def.get("gun", {}).get("caliber", 45.0))
-	fx.muzzle_blast(muzzle, dir, clampf(pow(cal / 75.0, 0.7), 0.35, 1.25))
+	var m_anc: Node3D = t.model.muzzle_socket if (t.model != null and t.model.muzzle_socket != null and is_instance_valid(t.model.muzzle_socket)) else null
+	fx.muzzle_blast(muzzle, dir, clampf(pow(cal / 75.0, 0.7), 0.35, 1.25), m_anc)
 	sound.cannon(cal, muzzle)
 	if camera_rig != null:
 		var is_driven: bool = driver != null and driver.active() and driver.tank == t

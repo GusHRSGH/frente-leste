@@ -1001,6 +1001,63 @@ func set_hatch_open(open: bool, commander_alive := true) -> void:
 		_cmd_wanted = open and commander_alive
 
 
+# Smooth 30 Hz physics -> 60/144 Hz render interpolation (hull + turret + gun)
+var _interp_on := false
+var _home_xf := Transform3D.IDENTITY
+var _prev_xf := Transform3D.IDENTITY
+var _cur_xf := Transform3D.IDENTITY
+var _prev_yaw := 0.0
+var _cur_yaw := 0.0
+var _prev_pitch := 0.0
+var _cur_pitch := 0.0
+
+
+## Restores the exact physics transform BEFORE physics/aim/socket sampling so muzzle/coax/hull MG
+## sockets NEVER read a 1-frame-lagged interpolated matrix!
+func snap_sync() -> void:
+	if _interp_on:
+		transform = _home_xf
+		if not turret_off and turret != null:
+			turret.rotation = Vector3(0.0, _cur_yaw, 0.0)
+			if gun != null:
+				gun.rotation = Vector3(_cur_pitch, 0.0, 0.0)
+
+
+## Captures the end-of-physics-tick pose for smooth render-rate interpolation in _process().
+func capture_sync(yaw: float, pitch: float) -> void:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		_interp_on = false
+		return
+	var xf := global_transform
+	if not _interp_on or xf.origin.distance_to(_cur_xf.origin) > 3.0:
+		_home_xf = transform
+		_prev_xf = xf
+		_cur_xf = xf
+		_prev_yaw = yaw
+		_cur_yaw = yaw
+		_prev_pitch = pitch
+		_cur_pitch = pitch
+		_interp_on = true
+		return
+	_prev_xf = _cur_xf
+	_cur_xf = xf
+	_prev_yaw = _cur_yaw
+	_cur_yaw = yaw
+	_prev_pitch = _cur_pitch
+	_cur_pitch = pitch
+
+
+func _process(_delta: float) -> void:
+	if not _interp_on or not is_inside_tree():
+		return
+	var f := Engine.get_physics_interpolation_fraction()
+	global_transform = _prev_xf.interpolate_with(_cur_xf, f)
+	if not turret_off and turret != null:
+		turret.rotation = Vector3(0.0, lerp_angle(_prev_yaw, _cur_yaw, f), 0.0)
+		if gun != null:
+			gun.rotation = Vector3(lerpf(_prev_pitch, _cur_pitch, f), 0.0, 0.0)
+
+
 func kick_recoil(amount: float = 0.24) -> void:
 	_recoil_offset = maxf(_recoil_offset, amount)
 

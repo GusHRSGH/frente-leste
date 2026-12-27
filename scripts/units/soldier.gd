@@ -1514,6 +1514,12 @@ func manual_fire_at(aim: Vector3, ads: bool) -> bool:
 	spread *= (1.0 - float(vet_level()) * 0.10)
 	if manual_move_dir.length_squared() > 0.01:
 		spread *= 1.85
+	# Immediately sync visual yaw/facing with the player's crosshair BEFORE firing so muzzle flash & tracer align 1:1
+	var aim_flat := Vector3(aim.x - global_position.x, 0.0, aim.z - global_position.z)
+	if aim_flat.length_squared() > 0.04:
+		facing = aim_flat.normalized()
+		_body_yaw = atan2(-facing.x, -facing.z)
+		pivot.rotation.y = _body_yaw
 	var origin := eye_position()
 	var wtype := str(weapon.get("type", "rifle"))
 	if wtype == "atr" and has_method("_fire_atr"):

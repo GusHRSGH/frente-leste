@@ -20,6 +20,7 @@ var pen_factor := 1.0
 var life := 3.0
 var _excl: Array[RID] = []
 var _mesh: MeshInstance3D
+var _prev_pos := Vector3.ZERO
 var _last_tracer := Vector3.ZERO
 var _suppressed := {}
 ## Armour test: told where the round ended up.
@@ -37,6 +38,7 @@ func setup(b, who, from: Vector3, vel: Vector3, kind: String, am: Dictionary, ca
 	velocity = vel
 	origin = from
 	global_position = from
+	_prev_pos = from
 	_last_tracer = from
 	_excl.append(who.get_rid())
 	_mesh = MeshInstance3D.new()
@@ -83,14 +85,23 @@ func _orient() -> void:
 		look_at(global_position + velocity, up)
 
 
+func _process(_delta: float) -> void:
+	if _mesh == null or not is_instance_valid(_mesh):
+		return
+	var f := Engine.get_physics_interpolation_fraction()
+	_mesh.global_position = _prev_pos.lerp(global_position, f)
+
+
 func _physics_process(delta: float) -> void:
 	if battle == null or battle.get_tree().paused:
 		return
 	life -= delta
-	if life <= 0.0 or absf(global_position.x) > 400.0 or absf(global_position.z) > 400.0:
+	var lim: float = maxf(400.0, float(battle.MAP_HALF) + 40.0) if ("MAP_HALF" in battle) else 650.0
+	if life <= 0.0 or absf(global_position.x) > lim or absf(global_position.z) > lim:
 		_finish("lost", null)
 		return
 	var from := global_position
+	_prev_pos = from
 	velocity.y -= GRAVITY * delta
 	var to := from + velocity * delta
 	var q := PhysicsRayQueryParameters3D.create(from, to, mask, _excl)

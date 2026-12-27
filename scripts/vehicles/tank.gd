@@ -73,6 +73,7 @@ var hull_cool := 0.0
 var hull_burst := 0
 var hull_ammo := 0
 var hull_target = null
+var last_mg_socket: Node3D = null  # exact MG socket for anchored muzzle flash sync
 var mg_target = null
 var last_fired_time := -100.0
 var think_timer := 0.0
@@ -453,6 +454,8 @@ func _plan_to(goal: Vector3, reverse: bool) -> bool:
 func _physics_process(delta: float) -> void:
 	if battle == null or not battle.ready_done or battle.get_tree().paused:
 		return
+	if model != null:
+		model.snap_sync()
 	_update_crew(delta)
 	_update_cook(delta)
 	_update_fire(delta)
@@ -1410,8 +1413,9 @@ func _round_velocity(r: String) -> float:
 
 
 func _fire_main(aim_at: Vector3) -> void:
-	# Ensure the 3D turret & gun barrel transform match turret_yaw/gun_pitch BEFORE sampling muzzle
+	# Ensure the 3D turret & gun barrel transform match exact physics turret_yaw/gun_pitch BEFORE sampling muzzle
 	if model != null:
+		model.snap_sync()
 		model.set_aim(turret_yaw, gun_pitch)
 	var muzzle := muzzle_position()
 	var barrel_dir := gun_direction()
@@ -1492,6 +1496,7 @@ func _machine_guns(delta: float) -> void:
 		if manual and manual_coax_fire:
 			var coax_pos_m: Vector3 = model.coax_world_position() if (model != null and model.has_method("coax_world_position") and model.is_inside_tree()) else muzzle_position()
 			var gdir_m := gun_direction()
+			last_mg_socket = model.coax_socket if model != null else null
 			_fire_mg_point(coax_def, coax_pos_m, coax_pos_m + gdir_m * float(coax_def["range"]))
 			coax_ammo -= 1
 			coax_cool = float(coax_def["interval"])
@@ -1510,6 +1515,7 @@ func _machine_guns(delta: float) -> void:
 					and tf_h.normalized().dot(to_h.normalized()) > 0.996 \
 					and gdir.dot(to / d) > 0.985 \
 					and battle.has_los(coax_pos, mg_target.aim_point(), [get_rid()]):
+				last_mg_socket = model.coax_socket if model != null else null
 				_fire_mg(coax_def, coax_pos, mg_target)
 				coax_ammo -= 1
 				coax_burst -= 1
@@ -1538,6 +1544,7 @@ func _machine_guns(delta: float) -> void:
 		if hull_target == null:
 			hull_cool = 0.5
 			return
+	last_mg_socket = model.hull_mg_socket if model != null else null
 	_fire_mg(hull_def, hull_pos, hull_target)
 	hull_ammo -= 1
 	hull_burst -= 1
@@ -2459,6 +2466,7 @@ func _update_visuals(_delta: float) -> void:
 	_sync_turret_shape()
 	model.set_aim(turret_yaw, gun_pitch)
 	model.tick(_delta, speed / SCALE if state == "active" else 0.0)
+	model.capture_sync(turret_yaw, gun_pitch)
 	if state == "active" and absf(speed) > 0.25 and battle != null and battle.battle_scars != null:
 		_track_dist += absf(speed) * _delta
 		if _track_dist >= BattleScarsConfig.TRACK_STAMP_SPACING_M:

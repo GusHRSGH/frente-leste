@@ -18,6 +18,8 @@ const MAX_DECALS := 160
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	process_priority = 50  # ALWAYS run after TankModel/SoldierModel render interpolation for 0.000m flash sync!
 	_tracer_mat = _unshaded(Color(1.0, 0.85, 0.45, 0.9))
 	_marker_mat = _unshaded(Color(1.0, 1.0, 1.0, 0.8))
 	_tracer_mesh = BoxMesh.new()
@@ -126,7 +128,8 @@ func tracer(a: Vector3, b: Vector3) -> void:
 	m.scale = Vector3(0.75, 0.75, seg_len)
 
 
-func muzzle_flash(p: Vector3, dir: Vector3 = Vector3.ZERO) -> void:
+func muzzle_flash(p: Vector3, dir: Vector3 = Vector3.ZERO, anchor: Node3D = null) -> void:
+	var valid_anc: Node3D = anchor if (anchor != null and is_instance_valid(anchor)) else null
 	var dur := randf_range(0.04, 0.065)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.76, 0.42)
@@ -134,14 +137,22 @@ func muzzle_flash(p: Vector3, dir: Vector3 = Vector3.ZERO) -> void:
 	light.omni_range = 2.8
 	light.shadow_enabled = false
 	add_child(light)
+	var anc_off := valid_anc.global_transform.affine_inverse() * p if valid_anc != null else Vector3.ZERO
 	light.global_position = p
-	_lights.append({"node": light, "life": dur})
-	# Crisp local muzzle flash quad strictly attached at MuzzleSocket
+	_lights.append({"node": light, "life": dur, "anchor": valid_anc, "anchor_off": anc_off})
+	# Crisp local muzzle flash quad strictly anchored to MuzzleSocket/weapon
 	var sz := randf_range(0.22, 0.36)
 	var flash_pos := p + (dir.normalized() * 0.08 if dir.length_squared() > 0.01 else Vector3.ZERO)
 	_puff(_puff_fire, flash_pos, sz, dur, Vector3.ZERO, 1.8)
+	if valid_anc != null and not _items.is_empty():
+		var last_it: Dictionary = _items[_items.size() - 1]
+		last_it["anchor"] = valid_anc
+		last_it["anchor_off"] = valid_anc.global_transform.affine_inverse() * flash_pos
 	if dir.length_squared() > 0.01 and battle.vfx._far(p) < 60.0:
-		battle.vfx.cloud(VfxManager.JET, p, Vector3(0.16, randf_range(0.30, 0.48), 0.16), {"life": dur * 1.4, "col": Color(0.4, 0.3, 0.2), "dense": 3.0, "fire": 1.6, "dir": dir, "boil": 6.0, "grain": 5.0})
+		battle.vfx.cloud(VfxManager.JET, p, Vector3(0.16, randf_range(0.30, 0.48), 0.16), {
+			"life": dur * 1.4, "col": Color(0.4, 0.3, 0.2), "dense": 3.0, "fire": 1.6, "dir": dir, "boil": 6.0, "grain": 5.0,
+			"anchor": valid_anc, "anchor_off": anc_off,
+		})
 
 
 var _blood_pool_tex: Texture2D = null
@@ -220,8 +231,8 @@ func explosion(p: Vector3, caliber: String = "artillery", k := -1.0) -> void:
 	battle.vfx.contextual_explosion(p, caliber, k)
 
 
-func muzzle_blast(p: Vector3, dir: Vector3, k := 1.0) -> void:
-	battle.vfx.gun_blast(p, dir, k)
+func muzzle_blast(p: Vector3, dir: Vector3, k := 1.0, anchor: Node3D = null) -> void:
+	battle.vfx.gun_blast(p, dir, k, anchor)
 
 
 func sparks(p: Vector3, n: Vector3) -> void:
@@ -281,15 +292,18 @@ func _process(delta: float) -> void:
 		if it["life"] <= 0.0:
 			n.queue_free()
 			continue
-		var v: Vector3 = it["vel"]
-		n.global_position += v * delta
+		var anc = it.get("anchor", null)
+		if anc != null and is_instance_valid(anc):
+			n.global_position = (anc as Node3D).global_transform * (it["anchor_off"] as Vector3)
+		else:
+			var v: Vector3 = it["vel"]
+			n.global_position += v * delta
+			if it.has("life0") and not it.has("keep_vel"):
+				it["vel"] = v * (1.0 - minf(0.9, delta * 1.2))
 		var g: float = it["grow"]
 		if g != 0.0:
 			n.scale += Vector3(g, g, g) * delta
 		if it.has("life0"):
-			# Puffs slow down as they spread, and fade out over their life.
-			if not it.has("keep_vel"):
-				it["vel"] = v * (1.0 - minf(0.9, delta * 1.2))
 			var age := clampf(1.0 - it["life"] / float(it["life0"]), 0.0, 1.0)
 			n.transparency = age * age
 		keep.append(it)
@@ -300,5 +314,8 @@ func _process(delta: float) -> void:
 		if l["life"] <= 0.0:
 			l["node"].queue_free()
 		else:
+			var lanc = l.get("anchor", null)
+			if lanc != null and is_instance_valid(lanc):
+				(l["node"] as OmniLight3D).global_position = (lanc as Node3D).global_transform * (l["anchor_off"] as Vector3)
 			keep_l.append(l)
 	_lights = keep_l
