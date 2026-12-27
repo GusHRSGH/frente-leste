@@ -142,6 +142,8 @@ func handle_input(event: InputEvent) -> bool:
 					tank.request_fire()
 				MOUSE_BUTTON_RIGHT:
 					rig.sight = not rig.sight
+					if battle.sound != null:
+						battle.sound.play_ui("optic", -6.0)
 				MOUSE_BUTTON_WHEEL_UP:
 					rig.drive_zoom(1)
 				MOUSE_BUTTON_WHEEL_DOWN:
@@ -159,6 +161,8 @@ func handle_input(event: InputEvent) -> bool:
 			var i: int = event.keycode - KEY_1
 			if i < r.size():
 				tank.select_round(r[i])
+				if battle.sound != null:
+					battle.sound.play_ui("breech", -4.5)
 				battle.hud.flash(L.tf("Load %s", [L.w(str(r[i]))]))
 			return true
 		# Driving keys are read every frame; keep them from panning or rotating anything.

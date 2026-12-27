@@ -111,10 +111,13 @@ func _measure() -> void:
 	_hint.add_theme_color_override("font_color", Color(0.93, 0.90, 0.82))
 	_hint.mouse_filter = MOUSE_FILTER_IGNORE
 	var strip := StyleBoxFlat.new()
-	strip.bg_color = Color(0.07, 0.05, 0.04, 0.72)
-	strip.set_content_margin_all(_px(5))
-	strip.content_margin_left = _px(12)
-	strip.content_margin_right = _px(12)
+	strip.bg_color = Color(0.064, 0.072, 0.084, 0.84)
+	strip.border_color = Color(0.878, 0.569, 0.220, 0.55)
+	strip.set_border_width_all(1)
+	strip.border_width_top = 2
+	strip.set_content_margin_all(_px(6))
+	strip.content_margin_left = _px(14)
+	strip.content_margin_right = _px(14)
 	_hint.add_theme_stylebox_override("normal", strip)
 	add_child(_hint)
 	_date = _paper("card", 16)

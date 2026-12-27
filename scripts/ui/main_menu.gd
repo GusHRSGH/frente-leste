@@ -418,17 +418,17 @@ func _build_choose_map_layout() -> void:
 	cols.offset_right = -54
 	cols.offset_bottom = -64
 	cols.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cols.add_theme_constant_override("separation", 44)
+	cols.add_theme_constant_override("separation", 32)
 	_choose_box.add_child(cols)
 
 	var col1 := VBoxContainer.new()
-	col1.custom_minimum_size = Vector2(680, 0)
+	col1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col1.add_theme_constant_override("separation", 10)
+	col1.add_theme_constant_override("separation", 8)
 	var col2 := VBoxContainer.new()
-	col2.custom_minimum_size = Vector2(680, 0)
+	col2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col2.add_theme_constant_override("separation", 10)
+	col2.add_theme_constant_override("separation", 8)
 	cols.add_child(col1)
 	cols.add_child(col2)
 
@@ -482,7 +482,8 @@ func _make_map_entry(entry: Dictionary, idx: int) -> Dictionary:
 	b.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
 	b.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_PASS
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if enabled else Control.CURSOR_ARROW
-	b.custom_minimum_size = Vector2(680, 66)
+	b.custom_minimum_size = Vector2(0, 62)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 	var normal_st := StyleBoxFlat.new()

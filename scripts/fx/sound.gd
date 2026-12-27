@@ -80,7 +80,7 @@ func setup(b, focus_node: Node3D, hour: String, raining: bool) -> void:
 	focus = focus_node
 	manager.voices.battle = b
 	manager.voices.focus = focus_node
-	bank.load_all(["voices/", "foley/", "field/", "guns/", "engine/"])  # no hitch at the first shot
+	bank.load_all(["voices/", "foley/", "field/", "guns/", "engine/", "ui/"])  # no hitch at the first shot or click
 	ambience.start(b, focus_node, hour, raining)
 
 

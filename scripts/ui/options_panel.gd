@@ -14,7 +14,13 @@ var _lang := ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	add_theme_stylebox_override("panel", StyleBoxEmpty.new() if UiKit.paper else UiKit.panel_style(0.93))  # in the menu the sheet is already there
+	if not UiKit.paper:
+		var sb := UiKit.glass_style(0.92, 20, 1)
+		sb.border_color = Color(1.0, 1.0, 1.0, 0.18)
+		sb.border_width_top = 2
+		add_theme_stylebox_override("panel", sb)
+	else:
+		add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	custom_minimum_size = Vector2(760, 560)
 	_lang = str(Settings.game["language"])
 	_build()
@@ -23,13 +29,23 @@ func _ready() -> void:
 func _build() -> void:
 	for c in get_children():
 		c.queue_free()
-	var root := UiKit.vbox(14)
+	var root := UiKit.vbox(12)
 	add_child(root)
-	root.add_child(UiKit.title(L.t("Options"), 28))
+	if not UiKit.paper:
+		var bar := ColorRect.new()
+		bar.color = UiKit.C_ACCENT
+		bar.custom_minimum_size = Vector2(0, 2)
+		root.add_child(bar)
+	root.add_child(UiKit.title(L.t("Options"), 26))
 	var tabs := [L.t("Video"), L.t("Audio"), L.t("Game"), L.t("Keys")]
 	root.add_child(UiKit.choice_row(tabs, _tab, func(i):
 		_tab = i
-		_fill()))
+		_fill(), 110.0))
+	if not UiKit.paper:
+		var div := ColorRect.new()
+		div.color = Color(1.0, 1.0, 1.0, 0.10)
+		div.custom_minimum_size = Vector2(0, 1)
+		root.add_child(div)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0, 380)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -38,7 +54,7 @@ func _build() -> void:
 	_body = UiKit.vbox(12)
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_body)
-	var back := UiKit.button(L.t("Back"), 18, 160.0)
+	var back := UiKit.accent_button(L.t("Back"), 15, 160.0) if not UiKit.paper else UiKit.button(L.t("Back"), 18, 160.0)
 	back.pressed.connect(func(): closed.emit())
 	root.add_child(back)
 	_fill()

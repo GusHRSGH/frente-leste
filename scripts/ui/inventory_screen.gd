@@ -108,6 +108,8 @@ func _ready() -> void:
 
 
 func open(s) -> void:
+	if battle != null and battle.sound != null:
+		battle.sound.play_ui("bag_open", -6.0)
 	_men = battle.squad_members(s.team, s.squad_id).filter(func(u): return u.is_active()) if s.squad_id >= 0 else [s]
 	if s not in _men:
 		_men = [s]

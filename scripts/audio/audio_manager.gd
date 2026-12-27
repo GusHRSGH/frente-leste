@@ -6,7 +6,8 @@ extends Node3D
 var bank: SoundBank
 var ambience: AmbienceController
 var voices: VoiceCalloutSystem
-var _ui_player: AudioStreamPlayer
+var _ui_players: Array[AudioStreamPlayer] = []
+var _ui_idx := 0
 
 
 func _ready() -> void:
@@ -19,9 +20,11 @@ func _ready() -> void:
 	add_child(voices)
 	voices.setup(bank)
 
-	_ui_player = AudioStreamPlayer.new()
-	_ui_player.bus = "UI" if AudioServer.get_bus_index("UI") >= 0 else "Master"
-	add_child(_ui_player)
+	for _i in 3:
+		var p := AudioStreamPlayer.new()
+		p.bus = "UI" if AudioServer.get_bus_index("UI") >= 0 else "Master"
+		add_child(p)
+		_ui_players.append(p)
 
 
 static func _ensure_audio_buses() -> void:
@@ -74,10 +77,15 @@ static func _report_bus(bus_name: String, delay_ms: float, size: float, damping:
 
 func play_ui(event_name: String, db := -6.0) -> bool:
 	var st := bank.pick_stream("ui/" + event_name)
-	if st == null:
+	if st == null and event_name == "order_confirm":
+		st = bank.pick_stream("ui/radio")
+	if st == null or _ui_players.is_empty():
 		return false
-	_ui_player.stream = st
-	_ui_player.volume_db = db
-	_ui_player.play()
+	var p: AudioStreamPlayer = _ui_players[_ui_idx]
+	_ui_idx = (_ui_idx + 1) % _ui_players.size()
+	p.stream = st
+	p.volume_db = db
+	p.pitch_scale = randf_range(0.96, 1.04)
+	p.play()
 	return true
 

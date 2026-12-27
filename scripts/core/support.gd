@@ -107,8 +107,12 @@ func player_click(point: Vector3) -> void:
 	pending = null
 	var why := call_fire(battle.player_team, item, point)
 	if why != "":
+		if battle.sound != null:
+			battle.sound.play_ui("click", -8.0)
 		battle.hud.flash(L.t(why))
 	else:
+		if battle.sound != null:
+			battle.sound.play_ui("radio", -4.5)
 		battle.hud.flash(L.tf("%s on the way", [L.w(str(item["name"]))]))
 
 

@@ -175,35 +175,48 @@ func _draw() -> void:
 	var sans := UiKit.sans()
 	var mono := UiKit.mono()
 	var r := Rect2((get_viewport_rect().size.x - W) * 0.5, 84.0, W, H)
-	draw_rect(r, CommandBar.C_CARD)
-	draw_rect(r, CommandBar.C_LINE, false, 1.0)
-	_button(Rect2(r.position + Vector2(5, 8), Vector2(26, 30)), "prev", step.bind(-1))
-	_button(Rect2(r.position + Vector2(W - 63, 8), Vector2(26, 30)), "next", step.bind(1))
-	_button(Rect2(r.position + Vector2(W - 32, 8), Vector2(26, 30)), "close", stop)
+	# Frosted dark-glass Follow Camera card with crisp amber tactical header accent
+	draw_rect(Rect2(r.position + Vector2(0, 2), r.size), Color(0.0, 0.0, 0.0, 0.38))
+	draw_rect(r, Color(0.064, 0.072, 0.084, 0.88))
+	draw_rect(Rect2(r.position, Vector2(r.size.x, 2.0)), Color(0.878, 0.569, 0.220, 1.0))
+	draw_rect(r, Color(1.0, 1.0, 1.0, 0.16), false, 1.0)
+	_button(Rect2(r.position + Vector2(6, 9), Vector2(26, 30)), "prev", func():
+		if battle.sound != null:
+			battle.sound.play_ui("click", -9.0)
+		step(-1))
+	_button(Rect2(r.position + Vector2(W - 64, 9), Vector2(26, 30)), "next", func():
+		if battle.sound != null:
+			battle.sound.play_ui("click", -9.0)
+		step(1))
+	_button(Rect2(r.position + Vector2(W - 33, 9), Vector2(26, 30)), "close", func():
+		if battle.sound != null:
+			battle.sound.play_ui("click", -9.0)
+		stop())
 	var men: Array = battle.camera_rig.follow_men
-	var title: String = str(u.display_name)
+	var title: String = str(u.display_name).to_upper()
 	var line := ""
 	var id := ""
 	match _kind:
 		"tank":
 			id = UnitIcon.for_tank(u)
-			line = L.parts(u.status_text(), ", ")
+			line = L.parts(u.status_text(), ", ").to_upper()
 		"squad":
-			title = L.w(battle.squad_name(u.team, u.squad_id)) if men.all(func(m): return m.squad_id == u.squad_id) else L.t("SEVERAL UNITS")
+			title = (L.w(battle.squad_name(u.team, u.squad_id)) if men.all(func(m): return m.squad_id == u.squad_id) else L.t("SEVERAL UNITS")).to_upper()
 			id = UnitIcon.for_men(men if not men.is_empty() else [u], u.team)
-			line = L.tf("%d men", [men.size()])
+			line = "%d MEN" % men.size()
 		_:
 			id = UnitIcon.for_men([u], u.team)
-			line = "%s, %s" % [str(u.weapon.get("name", "")), L.sentence(u.status_text())]
-	UnitIcon.draw(self, id, r.position + Vector2(40, 13), 20.0, CommandBar.C_INK)
-	var tw := W - 100.0 - 63.0 - 8.0
-	draw_string(sans, r.position + Vector2(102, 19), title, HORIZONTAL_ALIGNMENT_LEFT, tw, 13, CommandBar.C_INK)
-	draw_string(sans, r.position + Vector2(102, 36), line, HORIZONTAL_ALIGNMENT_LEFT, tw, 11, CommandBar.C_SEL if _lost == 0.0 else CommandBar.C_BAD)
-	var help := L.tf("%s stop   %s next   wheel: closer   middle button: look round", [Settings.key_name("follow").to_upper(), Settings.key_name("follow_next").to_upper()])
+			line = ("%s · %s" % [str(u.weapon.get("name", "")), L.sentence(u.status_text())]).to_upper()
+	UnitIcon.draw(self, id, r.position + Vector2(40, 14), 20.0, CommandBar.C_INK)
+	var tw := W - 102.0 - 66.0
+	draw_string(sans, r.position + Vector2(102, 20), title, HORIZONTAL_ALIGNMENT_LEFT, tw, 13, Color(0.92, 0.91, 0.89))
+	draw_string(mono, r.position + Vector2(102, 37), line, HORIZONTAL_ALIGNMENT_LEFT, tw, 10, Color(0.878, 0.569, 0.220) if _lost == 0.0 else CommandBar.C_BAD)
+	var help := "%s EXIT · %s NEXT · WHEEL ZOOM · MMB ORBIT" % [Settings.key_name("follow").to_upper(), Settings.key_name("follow_next").to_upper()]
 	var hw := mono.get_string_size(help, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-	var hp := Vector2(r.get_center().x - hw * 0.5, r.end.y + 14.0)
-	draw_string_outline(mono, hp, help, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 4, Color(0, 0, 0, 0.7))
-	draw_string(mono, hp, help, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, CommandBar.C_INK)
+	var pill := Rect2(r.get_center().x - hw * 0.5 - 10.0, r.end.y + 4.0, hw + 20.0, 17.0)
+	draw_rect(pill, Color(0.045, 0.052, 0.062, 0.82))
+	draw_rect(pill, Color(1.0, 1.0, 1.0, 0.12), false, 1.0)
+	draw_string(mono, pill.position + Vector2(10.0, 12.0), help, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.70, 0.72, 0.75))
 
 
 func _button(b: Rect2, what: String, act: Callable) -> void:

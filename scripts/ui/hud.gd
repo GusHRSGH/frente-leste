@@ -190,6 +190,8 @@ func open_inventory(s) -> void:
 
 func close_inventory() -> void:
 	if _kit != null:
+		if battle != null and battle.sound != null:
+			battle.sound.play_ui("bag_close", -6.5)
 		_kit.queue_free()
 		_kit = null
 	if diorama_hud != null:
@@ -220,28 +222,46 @@ func toggle_pause_menu() -> void:
 func _open_pause_menu() -> void:
 	if _pause_menu != null:
 		_pause_menu.queue_free()
+	if battle != null and battle.sound != null:
+		battle.sound.play_ui("click", -8.0)
 	_pause_menu = UiKit.panel(0.92)
 	_pause_menu.process_mode = Node.PROCESS_MODE_ALWAYS
 	var v := UiKit.vbox(10)
 	_pause_menu.add_child(v)
-	v.add_child(UiKit.title(L.t("Paused"), 28))
-	v.add_child(UiKit.label(L.tf("Battle time %s", [battle.time_string()]), 15, UiKit.C_DIM))
+	var top_bar := ColorRect.new()
+	top_bar.color = UiKit.C_ACCENT
+	top_bar.custom_minimum_size = Vector2(0, 2)
+	v.add_child(top_bar)
+	v.add_child(UiKit.title(L.t("Paused"), 26))
+	v.add_child(UiKit.label(L.tf("BATTLE TIME  %s", [battle.time_string()]), 12, UiKit.C_DIM, true))
+	var div := ColorRect.new()
+	div.color = Color(1.0, 1.0, 1.0, 0.10)
+	div.custom_minimum_size = Vector2(0, 1)
+	v.add_child(div)
 	var items := [
-		[L.t("Continue"), func(): _close_pause_menu()],
-		[L.t("Options"), func(): _open_options()],
-		[L.t("Restart battle"), func(): battle.restart()],
-		["Return to campaign" if get_tree().has_meta("front_battle") else L.t("Back to main menu"), func(): battle.go_to_menu()],
-		[L.t("Quit game"), func(): get_tree().quit()],
+		[L.t("Continue"), func(): _close_pause_menu(), true],
+		[L.t("Options"), func(): _open_options(), false],
+		[L.t("Restart battle"), func(): battle.restart(), false],
+		["Return to campaign" if get_tree().has_meta("front_battle") else L.t("Back to main menu"), func(): battle.go_to_menu(), false],
+		[L.t("Quit game"), func(): get_tree().quit(), false],
 	]
+	var first_btn: Button = null
 	for it in items:
-		var b := UiKit.button(it[0], 19, 300.0)
-		b.pressed.connect(it[1])
+		var b: Button = UiKit.accent_button(it[0], 16, 300.0) if bool(it[2]) else UiKit.button(it[0], 16, 300.0)
+		var cb: Callable = it[1]
+		b.pressed.connect(func():
+			if battle != null and battle.sound != null:
+				battle.sound.play_ui("click", -8.0)
+			cb.call())
 		v.add_child(b)
+		if first_btn == null:
+			first_btn = b
 	add_child(_pause_menu)
 	_dim.visible = true
 	_center(_pause_menu)
 	get_tree().paused = true
-	(v.get_child(2) as Button).grab_focus()
+	if first_btn != null:
+		first_btn.grab_focus()
 
 
 func _close_pause_menu() -> void:

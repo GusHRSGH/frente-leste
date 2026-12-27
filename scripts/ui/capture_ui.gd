@@ -1,7 +1,13 @@
 class_name CaptureUi
 extends Control
-## Capture-mode screen: the flag bar at the top (victory points, the five flags, time left,
-## command points) and the reinforcements panel.
+## Capture-mode screen & frosted dark-glass Reinforcements panel (B).
+
+const C_BG := Color(0.064, 0.072, 0.084, 0.90)
+const C_SUB := Color(0.042, 0.048, 0.058, 0.94)
+const C_BORDER := Color(1.0, 1.0, 1.0, 0.16)
+const C_AMBER := Color(0.878, 0.569, 0.220, 1.0)
+const C_TXT := Color(0.918, 0.910, 0.886, 1.0)
+const C_DIM := Color(0.557, 0.573, 0.600, 1.0)
 
 var battle
 var capture: Capture
@@ -35,6 +41,8 @@ func toggle_panel() -> void:
 	if battle.spectator:
 		return
 	panel.visible = not panel.visible
+	if battle.sound != null:
+		battle.sound.play_ui("click", -8.0)
 	if panel.visible:
 		_rebuild_list()
 
@@ -42,26 +50,43 @@ func toggle_panel() -> void:
 func _build_panel() -> void:
 	panel = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.07, 0.07, 0.06, 0.9)
-	sb.border_color = UiKit.C_ACCENT
+	sb.bg_color = C_BG
+	sb.border_color = C_BORDER
 	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(1)
 	sb.set_content_margin_all(12)
 	panel.add_theme_stylebox_override("panel", sb)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(panel)
+
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
-	var title := UiKit.label(L.tf("Reinforcements (%s)", [Settings.key_name("reinforce")]), 18, UiKit.C_TEXT)
-	v.add_child(title)
-	_cp_label = UiKit.label("", 15, UiKit.C_ACCENT)
-	v.add_child(_cp_label)
+
+	var top_bar := ColorRect.new()
+	top_bar.color = C_AMBER
+	top_bar.custom_minimum_size = Vector2(0, 2)
+	v.add_child(top_bar)
+
+	var hdr := HBoxContainer.new()
+	v.add_child(hdr)
+	var title := UiKit.label(L.tf("REINFORCEMENTS [%s]", [Settings.key_name("reinforce").to_upper()]), 15, C_TXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(title)
+	_cp_label = UiKit.label("", 13, C_AMBER, true)
+	hdr.add_child(_cp_label)
+
+	var sep := ColorRect.new()
+	sep.color = Color(1.0, 1.0, 1.0, 0.10)
+	sep.custom_minimum_size = Vector2(0, 1)
+	v.add_child(sep)
+
 	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 4)
+	_list.add_theme_constant_override("separation", 5)
 	v.add_child(_list)
-	_queue_label = UiKit.label("", 13, UiKit.C_DIM)
+	_queue_label = UiKit.label("", 11, C_AMBER, true)
 	v.add_child(_queue_label)
-	var hint := UiKit.label(L.t("They march in from your edge of the map."), 12, UiKit.C_DIM)
+	var hint := UiKit.label("UNITS ADVANCE FROM YOUR FRIENDLY MAP EDGE.", 10, C_DIM, true)
 	v.add_child(hint)
 
 
@@ -73,14 +98,16 @@ func _rebuild_list() -> void:
 	for item in capture.catalog(team):
 		var size_txt := ""
 		if item.has("tank"):
-			size_txt = L.t("tank")
+			size_txt = "ARMOUR"
 		else:
-			size_txt = L.tf("%d men", [capture._slots(team, item).size()])
-		var b := UiKit.button("", 15, 330.0)
+			size_txt = "%d MEN" % capture._slots(team, item).size()
+		var b := UiKit.button("", 13, 344.0)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var it: Dictionary = item
 		b.pressed.connect(func():
 			if capture.buy(battle.player_team, it):
+				if battle.sound != null:
+					battle.sound.play_ui("radio", -5.0)
 				battle.hud.flash(L.tf("%s on the way", [L.w(str(it["name"]))]))
 			_update_panel())
 		_list.add_child(b)
@@ -90,22 +117,24 @@ func _rebuild_list() -> void:
 
 func _update_panel() -> void:
 	var team: int = battle.player_team
-	_cp_label.text = L.tf("Command points: %d", [int(capture.cp[team])])
+	_cp_label.text = "%d CP" % int(capture.cp[team])
 	for e in _buttons:
 		var b: Button = e[0]
 		var item: Dictionary = e[1]
 		var why := capture.cannot_buy(team, item)
-		b.text = "%-20s %4d  %s" % [L.w(str(item["name"])), int(item["cost"]), e[2]]
+		b.text = "%-22s  %4d CP  ·  %s" % [L.w(str(item["name"])).to_upper(), int(item["cost"]), e[2]]
 		b.disabled = why != ""
 		b.tooltip_text = L.t(why) if why != "" else L.tf("Arrives in about %d s", [int(item.get("arrive", 30))])
 	var q: Array[String] = []
 	for it in capture.queue:
 		if it["team"] == team:
-			q.append(L.tf("%s: %d s", [L.w(str(it["item"]["name"])), ceili(it["eta"])]))
-	_queue_label.text = (L.t("On the way:") + "\n  " + "\n  ".join(q)) if not q.is_empty() else ""
+			q.append("%s · %dS" % [L.w(str(it["item"]["name"])).to_upper(), ceili(it["eta"])])
+	_queue_label.visible = not q.is_empty()
+	_queue_label.text = ("INBOUND:\n  " + "\n  ".join(q)) if not q.is_empty() else ""
 	var vs := get_viewport_rect().size
-	# Above the minimap, below the event log.
-	panel.position = Vector2(vs.x - panel.size.x - 16.0, maxf(150.0, vs.y - 14.0 - Minimap.SIZE - 12.0 - panel.size.y))
+	var right_margin := 284.0 if (battle != null and battle.hud != null and battle.hud.diorama_hud != null and battle.hud.diorama_hud.visible) else 18.0
+	var px := clampf(vs.x - maxf(panel.size.x, 372.0) - right_margin, 16.0, vs.x - 390.0)
+	panel.position = Vector2(px, clampf(vs.y - panel.size.y - 110.0, 96.0, vs.y - panel.size.y - 92.0))
 
 
 func _process(delta: float) -> void:
@@ -119,13 +148,11 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if capture == null:
 		return
-	# Avoid overlapping top-center bar when DioramaHud is active!
 	if battle != null and battle.hud != null and battle.hud.diorama_hud != null:
 		return
 	var vs := get_viewport_rect().size
 	var x0 := (vs.x - BAR_W) * 0.5
 	var y0 := 10.0
-	# Victory points: German bar grows from the middle to the left, Soviet to the right.
 	var half := BAR_W * 0.5 - 6.0
 	var vp0: float = capture.vp[0] / Capture.START_VP
 	var vp1: float = capture.vp[1] / Capture.START_VP
@@ -134,7 +161,6 @@ func _draw() -> void:
 	draw_rect(Rect2(x0 + BAR_W * 0.5 + 2, y0 + 4, half * vp1, 6), C_SU)
 	draw_string(_font, Vector2(x0 + 6, y0 + 40), "%d" % ceili(capture.vp[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, C_DE)
 	draw_string(_font, Vector2(x0 + BAR_W - 46, y0 + 40), "%4d" % ceili(capture.vp[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, C_SU)
-	# Flags.
 	var n: int = capture.flags.size()
 	var fw := 34.0
 	var gap := 8.0
@@ -152,7 +178,6 @@ func _draw() -> void:
 		var border := Color(1.0, 0.8, 0.2) if f.contested() else Color(0.9, 0.9, 0.85, 0.5)
 		draw_rect(r, border, false, 2.0 if f.contested() else 1.0)
 		draw_string(_font, Vector2(r.position.x + 11, r.position.y + 19), f.letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 1, 1))
-	# Time left and our command points.
 	var t: float = capture.time_left()
 	var info := "%02d:%02d" % [int(t) / 60, int(t) % 60]
 	if not battle.spectator:

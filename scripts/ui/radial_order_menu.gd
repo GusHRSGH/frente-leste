@@ -39,6 +39,8 @@ func open_at(screen_pos: Vector2, world_pos: Vector3, over_building := false, wo
 	_open_anim = 0.0
 	is_open = true
 	visible = true
+	if get_parent() != null and "sound" in get_parent() and get_parent().sound != null:
+		get_parent().sound.play_ui("click", -10.0)
 	_show_ground_marker(world_pos, world_parent)
 	_canvas.queue_redraw()
 
@@ -80,6 +82,8 @@ func update_cursor(mouse_pos: Vector2) -> void:
 		next_idx = clampi(int(floor(ang / (TAU / n))), 0, n - 1)
 	if next_idx != hovered_idx:
 		hovered_idx = next_idx
+		if hovered_idx >= 0 and get_parent() != null and "sound" in get_parent() and get_parent().sound != null:
+			get_parent().sound.play_ui("click", -13.0)
 		_canvas.queue_redraw()
 
 
