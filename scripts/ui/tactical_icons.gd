@@ -15,6 +15,8 @@ const ACCENT := {
 	"fight": Color(0.92, 0.36, 0.30),
 	"aim": Color(0.94, 0.34, 0.28),
 	"grenade": Color(0.92, 0.38, 0.28),
+	"smoke": Color(0.80, 0.84, 0.88),
+	"smoke_pop": Color(0.80, 0.84, 0.88),
 	"sprint": Color(0.93, 0.65, 0.26),
 	"move": Color(0.93, 0.65, 0.26),
 	"tactical": Color(0.76, 0.80, 0.78),
@@ -65,6 +67,8 @@ const GLYPHS := {
 	"retreat": "<path fill='none' stroke='#fff' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round' d='M35 37V24c0-5.2-4-9-9.5-9H13'/><path fill='#fff' d='M19 7.5L8.5 15 19 22.5z'/>",
 	# Authentic WWII Stielhandgranate (stick grenade) silhouette
 	"grenade": "<path fill='#fff' d='M29.5 7.5l11 11c1 1 1 2.6 0 3.6l-6.8 6.8c-1 1-2.6 1-3.6 0l-11-11c-1-1-1-2.6 0-3.6l6.8-6.8c1-1 2.6-1 3.6 0z'/><path fill='#fff' d='M21.8 23.2l3 3-13.2 13.8c-1.1 1.1-2.8 1.1-3.8 0-.9-1-.9-2.7.2-3.8l13.8-13z'/><circle cx='35.5' cy='12.5' r='1.7' fill='#111' opacity='0.45'/>",
+	"smoke": "<path fill='#fff' opacity='0.92' d='M13 33a7 7 0 0 1 1-13.9A9 9 0 0 1 31.5 17a7.5 7.5 0 0 1 3.5 14.2V33H13z'/><circle cx='16' cy='38' r='2.5' fill='#fff' opacity='0.65'/><circle cx='24' cy='39' r='2' fill='#fff' opacity='0.5'/>",
+	"smoke_pop": "<path fill='#fff' opacity='0.92' d='M13 33a7 7 0 0 1 1-13.9A9 9 0 0 1 31.5 17a7.5 7.5 0 0 1 3.5 14.2V33H13z'/><circle cx='16' cy='38' r='2.5' fill='#fff' opacity='0.65'/><circle cx='24' cy='39' r='2' fill='#fff' opacity='0.5'/>",
 	# Anchor / hold-position octagon with crisp bar (replaces plain square)
 	"hold": "<path fill='#fff' d='M17 8h14l9 9v14l-9 9H17l-9-9V17l9-9zm1.8 4.2L12.2 18.8v10.4l6.6 6.6h10.4l6.6-6.6V18.8l-6.6-6.6H18.8z'/><rect x='18.5' y='18.5' width='11' height='11' rx='1.5' fill='#fff'/>",
 	# Entrenching spade (Klappspaten)

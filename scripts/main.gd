@@ -2566,6 +2566,10 @@ func give_order(id: String, from_key := false) -> void:
 			_take_tank()
 		"follow":
 			follow_view.toggle()
+		"smoke_pop":
+			for u in selected:
+				if is_instance_valid(u) and u.has_method("deploy_defensive_smoke"):
+					u.deploy_defensive_smoke()
 		"kit":
 			for u in selected:
 				if InventoryScreen.can_open(u):
@@ -2588,6 +2592,9 @@ func _place_order(pos: Vector2, keep: bool) -> void:
 		armed_order = ""
 	if id == "grenade":
 		_order_grenade(pos)
+		return
+	if id == "smoke":
+		_order_smoke(pos)
 		return
 	var enemy = enemy_at(pos)
 	if id == "attack" and enemy != null:
@@ -3043,22 +3050,47 @@ func _house_spots(b: Building, men: Array, point: Vector3) -> Array:
 			spots.append(cp)
 	if spots.is_empty():
 		return []
-	# Spread out: take the spots in turn, each as far as possible from those taken.
+	# Prioritize windows facing known threats (or the enemy side of the map) so garrisoned squads
+	# immediately cover the active firing arcs instead of staring out rear windows!
+	var team: int = men[0].team if not men.is_empty() else player_team
+	var threats: Array = threat_positions(team)
+	var threat_dir := Vector3(enemy_side_x(team) - b.centre().x, 0.0, 0.0)
+	if not threats.is_empty():
+		var nearest_t: Vector3 = threats[0]
+		var best_td := b.centre().distance_to(nearest_t)
+		for t in threats:
+			var td := b.centre().distance_to(t)
+			if td < best_td:
+				best_td = td
+				nearest_t = t
+		threat_dir = nearest_t - b.centre()
+	threat_dir.y = 0.0
+	if threat_dir.length_squared() > 0.01:
+		threat_dir = threat_dir.normalized()
+	else:
+		threat_dir = Vector3.RIGHT if team == 0 else Vector3.LEFT
+
 	var picked: Array = []
-	spots.sort_custom(func(a, c): return a.pos.distance_to(point) < c.pos.distance_to(point))
-	picked.append(spots[0])
 	while picked.size() < mini(men.size(), spots.size()):
 		var best = null
-		var best_d := -1.0
+		var best_score := -INF
 		for cp in spots:
 			if picked.has(cp):
 				continue
-			var d := INF
-			for q in picked:
-				d = minf(d, cp.pos.distance_to(q.pos))
-			if d > best_d:
-				best_d = d
+			var out_dir: Vector3 = cp.dirs[1] if cp.dirs.size() >= 2 else (cp.dirs[0] if not cp.dirs.is_empty() else Vector3.ZERO)
+			var align: float = out_dir.dot(threat_dir) if out_dir.length_squared() > 0.01 else 0.0
+			var min_sep := 4.0
+			if not picked.is_empty():
+				min_sep = INF
+				for q in picked:
+					min_sep = minf(min_sep, cp.pos.distance_to(q.pos))
+			# Balance enemy-facing window priority (dominant) + natural spacing across windows
+			var score: float = align * 3.8 + minf(min_sep, 3.5) * 0.55 - float(cp.pos.distance_to(point)) * 0.05
+			if score > best_score:
+				best_score = score
 				best = cp
+		if best == null:
+			break
 		picked.append(best)
 	return picked
 
@@ -3072,7 +3104,7 @@ func _house_plan(men: Array, point: Vector3) -> Dictionary:
 	var spots := _house_spots(b, men, point)
 	for i in range(mini(men.size(), spots.size())):
 		var cp = spots[i]
-		var face: Vector3 = cp.dirs[0] if not cp.dirs.is_empty() else men[i].facing
+		var face: Vector3 = cp.dirs[1] if cp.dirs.size() >= 2 else (cp.dirs[0] if not cp.dirs.is_empty() else men[i].facing)
 		out[men[i]] = {"pos": terrain.on_ground(cp.pos), "face": face, "watch": face, "delay": 0.2, "cover": true, "point": cp, "at": sim_time, "pose": men[i].pose_there(cp, -1, [])}
 	return out
 
@@ -3113,7 +3145,10 @@ func _garrison(men: Array, point: Vector3) -> bool:
 		s.waypoints.clear()
 		var ok := false
 		if i < picked.size():
-			ok = s.move_to_cover(picked[i], true)
+			var wcp = picked[i]
+			var wface: Vector3 = wcp.dirs[1] if wcp.dirs.size() >= 2 else (wcp.dirs[0] if not wcp.dirs.is_empty() else s.facing)
+			s.watch_dir = wface
+			ok = s.move_to_cover(wcp, true)
 		if not ok and not floor_cells.is_empty():
 			var k: int = (i - picked.size()) % floor_cells.size() if b.shell != null else (i * 3) % floor_cells.size()
 			ok = s.order_move(terrain.on_ground(floor_cells[k]), false, true)
@@ -3257,6 +3292,68 @@ func grenade_landed(g) -> void:
 		# They notice it if they can see it land, or it is right next to them.
 		if d < 3.0 or has_los(s.observer_eye(), p + Vector3(0.0, 0.2, 0.0)):
 			s.notice_grenade(g)
+
+
+func smoke_burst(g) -> void:
+	live_grenades.erase(g)
+	var p: Vector3 = terrain.on_ground(g.global_position)
+	var rad: float = float(g.def.get("radius", 13.0))
+	var dur: float = float(g.def.get("duration", 24.0))
+	deploy_smoke_screen(p, rad, dur, g.team, "SMOKE SCREEN")
+
+
+## Deploys a tactical smoke screen (blocks LOS for both sides + billowing volumetric cloud).
+func deploy_smoke_screen(p: Vector3, radius: float, duration: float, _team: int, callout_txt: String = "") -> void:
+	var g: Vector3 = terrain.on_ground(p)
+	smokes.append({"pos": g, "r": radius, "until": sim_time + duration})
+	if vfx != null:
+		# Multi-puff dense billowing white-grey smoke screen drifting with wind
+		var offsets: Array[Vector3] = [
+			Vector3(0.0, 1.4, 0.0),
+			Vector3(-radius * 0.34, 1.3, radius * 0.18),
+			Vector3(radius * 0.36, 1.3, -radius * 0.16),
+			Vector3(0.0, 2.2, -radius * 0.25),
+		]
+		for off in offsets:
+			vfx.cloud(VfxManager.PUFF, g + off, Vector3(radius * 0.92, radius * 0.68, radius * 0.92), {
+				"life": duration * 0.92,
+				"col": Color(0.84, 0.85, 0.83),
+				"dense": 4.2,
+				"grow": 1.65,
+				"vel": Vector3(0.0, 0.42, 0.0),
+				"wind": 0.38,
+				"boil": 0.65,
+				"grain": 0.24,
+			})
+		vfx.flash(g + Vector3(0.0, 0.5, 0.0), Color(0.95, 0.96, 0.92), 2.5, 6.0, 0.12)
+	if sound != null:
+		sound.foley("cloth", g + Vector3.UP, -2.0)
+	if overlay != null and callout_txt != "":
+		overlay.spawn_callout(g + Vector3(0.0, 2.2, 0.0), callout_txt, Color(0.86, 0.90, 0.94), 0.92, 2.2)
+
+
+func _order_smoke(pos: Vector2) -> void:
+	if selected.is_empty():
+		return
+	var g = mouse_ground(pos)
+	if g == null:
+		return
+	var point: Vector3 = terrain.on_ground(clamp_to_map(g))
+	var best = null
+	var best_d := INF
+	for s in selected:
+		if is_instance_valid(s) and s.has_method("can_throw_smoke") and s.can_throw_smoke():
+			var d: float = s.global_position.distance_to(point)
+			if d < best_d and d <= 28.0:
+				best_d = d
+				best = s
+	if best == null:
+		hud.flash(L.t("No soldier in range with a smoke grenade"))
+		return
+	if not best.start_smoke_throw(point):
+		hud.flash(L.t("No clear throw arc for smoke"))
+		return
+	_show_order("grenade", point)
 
 
 func explode(g) -> void:

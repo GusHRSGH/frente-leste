@@ -46,6 +46,11 @@ func setup(b, d: Dictionary, who, from: Vector3, vel: Vector3, fuse_left: float)
 		cm.bottom_radius = 0.06
 		cm.height = 0.28
 		mat.albedo_color = Color(0.25, 0.32, 0.2, 0.8)
+	elif kind == "smoke":
+		cm.top_radius = 0.055
+		cm.bottom_radius = 0.055
+		cm.height = 0.24
+		mat.albedo_color = Color(0.68, 0.70, 0.66)
 	_mesh.mesh = cm
 	_mesh.material_override = mat
 	add_child(_mesh)
@@ -84,7 +89,10 @@ func _physics_process(delta: float) -> void:
 		return
 	fuse -= delta
 	if fuse <= 0.0:
-		battle.explode(self)
+		if kind == "smoke":
+			battle.smoke_burst(self)
+		else:
+			battle.explode(self)
 		queue_free()
 		return
 	if stuck_to != null:

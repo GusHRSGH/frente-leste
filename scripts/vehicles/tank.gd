@@ -39,6 +39,9 @@ var speed := 0.0
 var path := PackedVector3Array()
 var path_index := 0
 var reverse_move := false
+var smoke_charges := 2      # defensive hull smoke dischargers (Nebelkerzen / TDA)
+var _smoke_cd := 0.0
+var _reverse_pullback_t := 0.0
 var order_goal = null  # player's move order
 var waypoints: Array = []  # queued move points (Shift + right click)
 var hold_position := false
@@ -459,6 +462,8 @@ func _physics_process(delta: float) -> void:
 		return
 	shock_timer = maxf(0.0, shock_timer - delta)
 	halt_timer = maxf(0.0, halt_timer - delta)
+	_smoke_cd = maxf(0.0, _smoke_cd - delta)
+	_reverse_pullback_t = maxf(0.0, _reverse_pullback_t - delta)
 	buttoned = battle.sim_time - last_smallarms < 15.0 or battle.sim_time - last_hit_time < 25.0 \
 		or _enemy_infantry_near(35.0) or vision_damage.get("commander", 0) >= 2
 	think_timer -= delta
@@ -628,24 +633,58 @@ func _friends_near(r: float) -> int:
 	return n
 
 
+## Pops defensive hull smoke dischargers (Nebelkerzen / TDA) in front of the threat to screen a reverse withdrawal.
+func deploy_defensive_smoke(threat_pos = null) -> bool:
+	if state != "active" or smoke_charges <= 0 or _smoke_cd > 0.0:
+		return false
+	smoke_charges -= 1
+	_smoke_cd = 16.0
+	var dir := hull_forward()
+	if threat_pos != null:
+		var to_t: Vector3 = (threat_pos as Vector3) - global_position
+		to_t.y = 0.0
+		if to_t.length_squared() > 1.0:
+			dir = to_t.normalized()
+	var right := dir.cross(Vector3.UP).normalized()
+	var p1: Vector3 = battle.clamp_to_map(global_position + dir * 10.5 - right * 4.2)
+	var p2: Vector3 = battle.clamp_to_map(global_position + dir * 11.5 + right * 4.2)
+	battle.deploy_smoke_screen(p1, 13.5, 22.0, team, "SMOKE SCREEN!")
+	battle.deploy_smoke_screen(p2, 13.5, 22.0, team, "")
+	if battle.vfx != null:
+		battle.vfx.spark(global_position + Vector3(0.0, float(def["hull_height"]) + 0.35, 0.0), 0.14, 0.35, dir * 9.0 + Vector3(0.0, 5.5, 0.0), Color(1.0, 0.92, 0.72))
+	battle.log_event("%s pops defensive smoke canisters (%d left)" % [display_name, smoke_charges])
+	return true
+
+
 ## Where to drive: escort the squad, stop to shoot, angle the armour, back away
-## from infantry that gets too close, retreat when crippled.
+## from infantry that gets too close, retreat in tactical reverse when crippled.
 func _plan_movement() -> void:
 	if not can_move():
 		stop()
 		return
 	var target_tank = target if target != null and target.has_method("is_tank") else null
-	# Crippled or shaken: back off toward our side of the map.
-	var shaken := nerve < 40.0 or (fate == "retreating" and nerve < 60.0)
+	# Crippled, critically hit or shaken: pop defensive smoke & pull back in TACTICAL REVERSE (front armor toward threat!).
+	var shaken := nerve < 45.0 or _reverse_pullback_t > 0.0 or (fate == "retreating" and nerve < 62.0)
 	if (gun_state >= 2 or ammo_total() <= 0 and loaded == "") or shaken:
-		var home := Vector3(home_x, 0.0, global_position.z)
-		if global_position.distance_to(home) > 12.0 and (path.is_empty() or _last_goal == null or (_last_goal as Vector3).distance_to(home) > 5.0):
-			var threat = battle.latest_threat_pos(team, global_position, 250.0, 20.0)
-			var back := threat != null and global_position.distance_to(threat) < 150.0
-			_plan_to(home, back)
-			if fate != "retreating":
-				fate = "retreating"
-				battle.log_event("%s is pulling back" % display_name)
+		var threat = battle.latest_threat_pos(team, global_position, 280.0, 22.0)
+		if threat == null and target_tank != null:
+			threat = target_tank.global_position
+		if threat != null and smoke_charges > 0 and _smoke_cd <= 0.0:
+			deploy_defensive_smoke(threat)
+		var back_dir := Vector3(home_x - global_position.x, 0.0, 0.0)
+		if threat != null:
+			back_dir = global_position - (threat as Vector3)
+			back_dir.y = 0.0
+		back_dir = back_dir.normalized() if back_dir.length_squared() > 1.0 else Vector3(-1.0 if team == 0 else 1.0, 0.0, 0.0)
+		var pull_dist := 34.0 if _reverse_pullback_t > 0.0 and gun_state < 2 else 65.0
+		var goal_rev: Vector3 = battle.clamp_to_map(global_position + back_dir * pull_dist)
+		if global_position.distance_to(goal_rev) > 8.0 and (path.is_empty() or not reverse_move or _last_goal == null or (_last_goal as Vector3).distance_to(goal_rev) > 12.0):
+			var keep_front := threat != null and global_position.distance_to(threat) < 240.0
+			if _plan_to(goal_rev, keep_front):
+				if fate != "retreating":
+					fate = "retreating"
+					battle.log_event("%s reverses tactically keeping frontal armor to the threat" % display_name)
+					_callout(global_position + Vector3(0.0, 1.5, 0.0), "TACTICAL REVERSE", Color(0.92, 0.74, 0.34), 0.92)
 		return
 	if fate == "retreating":
 		fate = ""
@@ -672,6 +711,8 @@ func _plan_movement() -> void:
 			_plan_to(order_goal, false)
 		return
 	if hold_position:
+		if target_tank != null:
+			_angle_hull(target_tank)
 		return
 	# A tank in our sights: stop and fight; if our gun cannot hurt its front, move to its flank.
 	if target_tank != null:
@@ -898,9 +939,9 @@ func _angle_hull(e) -> void:
 	var their: Dictionary = e.def["gun"]["ammo"].get("AP", {})
 	var d := to.length()
 	var my_front: Array = def["armor"]["hull"]["front"]
-	# Angle only if it helps against their gun; otherwise face square on (shorter target).
-	if not their.is_empty() and pen_at(their, d) > float(my_front[0]) * 0.85:
-		want += deg_to_rad(25.0) * (1.0 if fposmod(number, 2) == 0 else -1.0)
+	# Angle hull ~22 degrees when their AP gun threatens our frontal armor (maximizes effective thickness & ricochets).
+	if not their.is_empty() and pen_at(their, d) > float(my_front[0]) * 0.72:
+		want += deg_to_rad(22.0) * (1.0 if fposmod(number, 2) == 0 else -1.0)
 	_turn_toward(want, 0.5)
 
 
@@ -1851,6 +1892,11 @@ func _damage_module(m: Dictionary, level: int, fire_mult: float, shell) -> void:
 	var changed: bool = m["state"] > before
 	var id: String = m["id"]
 	var shooter = shell.shooter if shell != null and is_instance_valid(shell.shooter) else null
+	if changed and state == "active" and not manual and can_move():
+		var tpos = shooter.global_position if shooter != null and is_instance_valid(shooter) else null
+		if smoke_charges > 0 and _smoke_cd <= 0.0:
+			deploy_defensive_smoke(tpos)
+		_reverse_pullback_t = maxf(_reverse_pullback_t, 7.5)
 	match id:
 		"engine":
 			if changed:

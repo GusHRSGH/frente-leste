@@ -100,6 +100,10 @@ const MUZZLE_DROP := 0.25  # the muzzle sits this far below the top of his head
 var _peek_t := 0.0         # since he started to come up or out
 var _peek_shots := 0
 var _lean_v := 0.0
+var _prone_aim_yaw := 0.0     # upper-body horizontal aim offset while lying prone (legs stay anchored!)
+var _prone_slope_basis := Basis.IDENTITY
+var _flinch_t := 0.0          # brief reflexive duck when rounds snap close to cover
+var _smoke_cd := 0.0          # tactical hand-smoke cooldown
 var _body_h_v := 0.0
 var _alert_until := -10.0  # weapon at the ready until then
 var _wall_pull := 0.0
@@ -159,6 +163,7 @@ var at_count: int:
 		if k != "":
 			inv.set_count(k, maxi(v, 0))
 var throw_item := ""
+var smoke_grenades := 1
 var at_target = null
 var hunt_crawl := false
 var tank_hunt = null
@@ -290,6 +295,7 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 	load_free = maxf(30.0, inv.kg() + 5.0)
 	inv.changed.connect(_kit_changed)
 	throw_cooldown = randf_range(5.0, 15.0)
+	smoke_grenades = 2 if role in ["officer", "leader", "medic", "smg", "assault"] else 1
 	global_position = pos
 	home_x = pos.x
 	_last_pos = pos
@@ -1086,11 +1092,28 @@ func add_suppression(amount: float, from_pos: Vector3) -> void:
 	var prot: float = battle.cover.protection(current_cover(), [from_pos]) if not peeking() else 0.0
 	amount *= (1.0 - 0.5 * prot) * (1.25 - experience * 0.5)
 	suppression = minf(100.0, suppression + amount)
+	if amount >= 4.0:
+		_flinch_t = maxf(_flinch_t, 0.44)
+		# Visceral near-miss dust/splinter puff right on the cover edge under incoming fire
+		if current_cover() != null and battle.vfx != null and randf() < 0.35:
+			var toward := from_pos - global_position
+			toward.y = 0.0
+			if toward.length_squared() > 0.25:
+				var puff_p := global_position + toward.normalized() * 0.55 + Vector3(randf_range(-0.35, 0.35), randf_range(0.25, 0.85), randf_range(-0.35, 0.35))
+				battle.vfx.bullet_dirt(puff_p)
 	if suppression > 50.0:
 		battle.sound.shout("fear", self)
 	last_suppressed_time = battle.sim_time
 	if peeking() and suppression > 40.0 + experience * 35.0:
 		_end_peek()  # that was close: down again
+	# Tactical AI hand-smoke: screen open-ground advances or casualty rescues under heavy fire!
+	if smoke_grenades > 0 and _smoke_cd <= 0.0 and throw_windup <= 0.0 and suppression > 54.0 and (current_cover() == null or rescue_phase != "") and (is_moving() or rescue_phase != ""):
+		var to_e := from_pos - global_position
+		to_e.y = 0.0
+		if to_e.length() > 14.0 and battle.team_may_throw(team):
+			var screen_pt: Vector3 = battle.clamp_to_map(global_position + to_e.normalized() * clampf(to_e.length() * 0.35, 7.0, 14.0))
+			if start_smoke_throw(screen_pt):
+				_smoke_cd = 28.0
 
 
 func on_friend_died(dead) -> void:
@@ -1596,19 +1619,28 @@ func _physics_process(delta: float) -> void:
 		_combat(delta, now)
 	_update_look(delta)
 	peek_rest -= delta
+	_flinch_t = maxf(0.0, _flinch_t - delta)
+	_smoke_cd = maxf(0.0, _smoke_cd - delta)
 	if lean_timer > 0.0:
 		lean_timer -= delta
-		if lean_timer <= 0.0 or is_moving():
+		if lean_timer <= 0.0 or is_moving() or posture == Posture.PRONE:
 			_end_peek()
 	if peeking():
 		_peek_t += delta
 	if target != null or suppress_pos != null or peeking():
 		_engaged_until = now + 4.0
-	# Out round the corner in a step or two, gathering speed and slowing down again.
-	var way_left := lean.distance_to(_lean_goal)
-	var back := _lean_goal == Vector3.ZERO
-	_lean_v = move_toward(_lean_v, minf(LEAN_BACK if back else LEAN_SPEED, sqrt(2.0 * 6.0 * way_left)), (12.0 if back else 8.0) * delta)
-	lean = lean.move_toward(_lean_goal, maxf(_lean_v, 0.05) * delta)
+	# Anchor prone soldiers firmly on the ground (zero lateral cover-lean sliding while lying flat).
+	if posture == Posture.PRONE:
+		_lean_goal = Vector3.ZERO
+		lean = lean.move_toward(Vector3.ZERO, 6.0 * delta)
+		_lean_v = 0.0
+	else:
+		# Controlled short step-out around cover corner (<= 0.34m) paired with real torso lean (no ice skating).
+		var capped_goal := _lean_goal.limit_length(0.32)
+		var way_left := lean.distance_to(capped_goal)
+		var back := capped_goal == Vector3.ZERO
+		_lean_v = move_toward(_lean_v, minf((LEAN_BACK if back else LEAN_SPEED) * 0.72, sqrt(2.0 * 4.5 * way_left)), (9.0 if back else 6.5) * delta)
+		lean = lean.move_toward(capped_goal, maxf(_lean_v, 0.04) * delta)
 	# Up and down with the weight of a man: from low to standing in about half a second.
 	var h_left := _wanted_height() - _body_h
 	_body_h_v = move_toward(_body_h_v, clampf(h_left * 9.0, -1.7, 1.25), 14.0 * delta)
@@ -1835,6 +1867,33 @@ func _try_bait(now: float, threats: Array) -> void:
 
 
 # ---------------------------------------------------------------- grenades
+
+func can_throw_smoke() -> bool:
+	return is_active() and smoke_grenades > 0 and throw_windup <= 0.0 and dazed_timer <= 0.0 \
+		and state != State.PANIC and state != State.RETREATING
+
+
+func start_smoke_throw(point: Vector3) -> bool:
+	if not can_throw_smoke():
+		return false
+	if battle.plan_throw(self, point) < 0.0:
+		return false
+	stop()
+	throw_item = "smoke_de" if str(faction.get("id", "de")) == "de" else "smoke_su"
+	at_target = null
+	throw_target = point
+	throw_windup = 0.85 * (1.2 - experience * 0.4)
+	throw_windup_total = throw_windup
+	look_t = 0.0
+	_throw_low = posture == Posture.PRONE
+	var how := "throw_prone" if _throw_low else ("throw_cover" if current_cover() != null else "throw_stand")
+	do_act(how, throw_windup / float(SoldierActs.T[how]["cue"]))
+	var to := point - global_position
+	to.y = 0.0
+	if to.length() > 0.1:
+		facing = to.normalized()
+	return true
+
 
 func can_throw_now() -> bool:
 	return is_active() and grenades > 0 and throw_windup <= 0.0 and dazed_timer <= 0.0 \
@@ -2237,6 +2296,17 @@ func _start_at_throw(t) -> bool:
 
 
 func _release_at() -> void:
+	if throw_item.begins_with("smoke"):
+		var aim_s := throw_target
+		var fl_s: float = battle.plan_throw(self, aim_s)
+		if fl_s < 0.0:
+			fl_s = 1.15
+		battle.spawn_grenade(self, aim_s, fl_s)
+		battle.log_event("%s throws a %s" % [display_name, battle.grenade_defs.get(throw_item, {}).get("name", "smoke grenade")])
+		smoke_grenades = maxi(0, smoke_grenades - 1)
+		throw_item = ""
+		throw_cooldown = 3.0
+		return
 	var t = at_target
 	var aim := throw_target
 	var d := global_position.distance_to(aim)
@@ -2631,10 +2701,10 @@ func _move(delta: float) -> void:
 	var dist_to_wp := to.length()
 	var is_final := (path_index >= path.size() - 1) and waypoints.is_empty()
 	var dir := to / maxf(0.0001, dist_to_wp)
-	if is_final and dist_to_wp < 1.7 and dist_to_wp > 0.7 and _cur_vel_speed > 1.2 and act == "" and pending_cover != null and state != State.DOWN \
-			and (suppression > 12.0 or battle.sim_time - last_suppressed_time < 4.0):
-		# The last steps under fire: he throws himself in behind it.
-		do_act("dive_cover" if suppression > 40.0 else "slide_cover")
+	if is_final and dist_to_wp < 1.35 and dist_to_wp > 0.55 and _cur_vel_speed > 1.8 and act == "" and pending_cover != null and state != State.DOWN \
+			and suppression > 48.0:
+		# Only truly dive into cover under heavy fire; normal cover entry decelerates & kneels cleanly without sliding.
+		do_act("dive_cover")
 	if _once != "" and _captured(delta, tgt, dist_to_wp, is_final, dir):
 		return
 	# He goes where he looks. A small change of direction is a curve; for a big one he brakes, turns
@@ -2659,9 +2729,9 @@ func _move(delta: float) -> void:
 	if is_final and not free_move:
 		# Brakes so that the last step ends on the spot.
 		desired = minf(desired, maxf(0.22, sqrt(2.0 * SoldierMoveConfig.DECELERATION * 0.85 * dist_to_wp)))
-	var gain := SoldierMoveConfig.ACCELERATION * (3.0 if free_move else 1.0)
+	var gain := SoldierMoveConfig.ACCELERATION * (1.45 if free_move else 1.0)
 	_cur_vel_speed = move_toward(_cur_vel_speed, desired, (gain if desired > _cur_vel_speed else SoldierMoveConfig.DECELERATION) * delta)
-	var step := _cur_vel_speed * delta if climbing or diving or act in ON_THE_MOVE else _gait_step(_cur_vel_speed, delta)
+	var step := _cur_vel_speed * delta if (climbing or diving or act == "dive_cover" or act == "drop_in" or act == "climb_high") else _gait_step(_cur_vel_speed, delta)
 	if diving:  # away from a grenade: he sprints, and throws himself down at the end
 		if is_final and dist_to_wp < 1.6:
 			if act != "dive_cover":
@@ -3160,10 +3230,26 @@ func _combat(delta: float, now: float) -> void:
 	to.y = 0.0
 	if to.length() > 0.1:
 		var tdir := to.normalized()
-		_turn_to(tdir, SoldierMoveConfig.TURN_SPOT, delta)
-		if facing.dot(tdir) < 0.90:
-			aim_timer = maxf(aim_timer, SoldierMoveConfig.AIM_RAISE_TIME_S * 0.75)
-			return
+		if posture == Posture.PRONE and not is_moving():
+			# Prone firing arc (±32°): keep legs & pelvis 100% anchored on the ground;
+			# only pivot the whole body slowly (0.85 rad/s) if the target leaves the frontal arc!
+			var ang := facing.signed_angle_to(tdir, Vector3.UP)
+			const PRONE_ARC := 0.56  # ~32 degrees each side
+			if absf(ang) <= PRONE_ARC:
+				_prone_aim_yaw = move_toward(_prone_aim_yaw, ang, 3.2 * delta)
+				_turn_v = 0.0
+			else:
+				_prone_aim_yaw = move_toward(_prone_aim_yaw, clampf(ang, -PRONE_ARC, PRONE_ARC), 2.4 * delta)
+				_turn_to(tdir, 0.85, delta)
+			if absf(ang - _prone_aim_yaw) > 0.22:
+				aim_timer = maxf(aim_timer, SoldierMoveConfig.AIM_RAISE_TIME_S * 0.6)
+				return
+		else:
+			_prone_aim_yaw = move_toward(_prone_aim_yaw, 0.0, 5.0 * delta)
+			_turn_to(tdir, SoldierMoveConfig.TURN_SPOT, delta)
+			if facing.dot(tdir) < 0.90:
+				aim_timer = maxf(aim_timer, SoldierMoveConfig.AIM_RAISE_TIME_S * 0.75)
+				return
 	var from_cover := _lean_choice != Vector3.ZERO or _stand_choice
 	if from_cover and not peeking():
 		if peek_rest > 0.0 or fire_cooldown > PEEK_RISE_S or ammo_mag <= 0:
@@ -3663,14 +3749,12 @@ func _update_visuals() -> void:
 		status_label.visible = false
 		return
 	var lift: float = battle.grid.vault_lift(global_position)
-	# Drawn far enough out for the weapon to clear the edge; it is on his right, so on the left he goes further.
+	# Compact physical step-out (<= 0.34m) combined with torso/shoulder lean in soldier_model.gd (zero ice skating).
 	var clear := 0.0
-	if lean != Vector3.ZERO:
-		clear = (0.12 if lean.dot(facing.cross(Vector3.UP)) > 0.0 else 0.24) * minf(1.0, lean.length() / 0.5)
-	var out := lean + lean.normalized() * clear
-	if lean != Vector3.ZERO:
-		# Out of a hole or round a bank the ground beside him is higher: only as far as he can lean
-		# without being drawn inside it.
+	if lean != Vector3.ZERO and posture != Posture.PRONE:
+		clear = (0.06 if lean.dot(facing.cross(Vector3.UP)) > 0.0 else 0.10) * minf(1.0, lean.length() / 0.32)
+	var out := (lean + lean.normalized() * clear).limit_length(0.34) if (lean != Vector3.ZERO and posture != Posture.PRONE) else Vector3.ZERO
+	if out != Vector3.ZERO:
 		var up: float = battle.terrain.h(global_position + out) - global_position.y
 		if up > 0.15:
 			out *= 0.15 / up
@@ -3689,9 +3773,14 @@ func _update_visuals() -> void:
 	if dt > 0.0:
 		var mv := global_position - _last_pos
 		mv.y = 0.0
-		_move_speed = lerpf(_move_speed, mv.length() / dt, 0.3)
+		var inst_spd := mv.length() / dt
+		# Kill residual micro-speed immediately when halted so prone/cover soldiers NEVER crawl or slide in place!
+		if not is_moving() and _cur_vel_speed < 0.04 and not manual and inst_spd < 0.08:
+			_move_speed = 0.0
+		else:
+			_move_speed = lerpf(_move_speed, inst_spd, 0.35)
 	_last_pos = global_position
-	# The drawn body turns at a human pace, stepping round, whatever facing was just set to.
+	# The drawn body turns at a human pace (very slow when anchored prone on the ground).
 	var yaw := atan2(-facing.x, -facing.z)
 	if _body_yaw == INF:
 		_body_yaw = yaw
@@ -3699,9 +3788,25 @@ func _update_visuals() -> void:
 	if absf(left) > 2.7 and _body_turn != 0.0 and signf(left) != _body_turn:
 		left -= signf(left) * TAU
 	_body_turn = signf(left) if absf(left) > 0.3 else 0.0
-	var most := (12.0 if _once.begins_with("turn") else 5.0 if is_moving() else 4.0) * dt
-	_body_yaw = wrapf(_body_yaw + clampf(left * (1.0 if is_moving() else minf(1.0, dt * 9.0)), -most, most), -PI, PI)
-	pivot.rotation.y = _body_yaw
+	var prone_fixed: bool = (posture == Posture.PRONE and not is_moving())
+	var most := (12.0 if _once.begins_with("turn") else 5.0 if is_moving() else (0.95 if prone_fixed else 3.6)) * dt
+	_body_yaw = wrapf(_body_yaw + clampf(left * (1.0 if is_moving() else minf(1.0, dt * (3.5 if prone_fixed else 8.0))), -most, most), -PI, PI)
+	if posture != Posture.PRONE:
+		_prone_aim_yaw = move_toward(_prone_aim_yaw, 0.0, 5.0 * dt)
+	# Align lying soldiers (PRONE / DOWN) smoothly to the real terrain slope so boots & chest never float/clip!
+	var yaw_basis := Basis(Vector3.UP, _body_yaw)
+	var tgt_basis := yaw_basis
+	if (posture == Posture.PRONE or state == State.DOWN) and battle != null and battle.terrain != null and not (state == State.DOWN and rescuer != null and is_instance_valid(rescuer) and rescuer.carrying):
+		var tn: Vector3 = battle.terrain.normal_at(global_position.x, global_position.z)
+		var up_clamped := Vector3.UP.lerp(tn, 0.85).normalized()
+		if up_clamped.y < 0.84:
+			up_clamped = Vector3(up_clamped.x, 0.84, up_clamped.z).normalized()
+		var fwd_s := (-yaw_basis.z).slide(up_clamped).normalized()
+		if fwd_s.length_squared() > 0.01:
+			var right_s := fwd_s.cross(up_clamped).normalized()
+			tgt_basis = Basis(right_s, up_clamped, -fwd_s).orthonormalized()
+	_prone_slope_basis = _prone_slope_basis.slerp(tgt_basis, minf(1.0, dt * 7.5)).orthonormalized()
+	pivot.basis = _prone_slope_basis
 	if seen or team == battle.player_team or model.is_ragdoll():
 		model.animate(dt, _model_pose())
 		_update_env(dt)
@@ -3770,8 +3875,17 @@ func _model_pose() -> Dictionary:
 			p["aim_pitch"] = clampf(atan2(aim_at.y - global_position.y, maxf(flat, 1.0)), -0.5, 0.5)
 	elif engaging and hiding:
 		p["gun"] = "low"
-	if lean.length() > 0.05 and peeking():
-		p["corner"] = clampf(lean.length() / 0.5, 0.0, 1.0) * signf(lean.dot(facing.cross(Vector3.UP)))
+	if lean.length() > 0.03 and posture != Posture.PRONE:
+		var side_sign := signf(lean.dot(facing.cross(Vector3.UP)))
+		p["corner"] = clampf(lean.length() / 0.30, 0.0, 1.0) * side_sign
+		if _lean_v > 0.08:
+			p["lean_step"] = clampf(_lean_v / LEAN_SPEED, 0.0, 1.0) * side_sign
+	if posture == Posture.PRONE and not moving and absf(_prone_aim_yaw) > 0.01:
+		p["prone_aim_yaw"] = _prone_aim_yaw
+	if suppression > 24.0 or _flinch_t > 0.0:
+		p["suppressed"] = true
+	if _flinch_t > 0.0:
+		p["flinch_w"] = clampf(_flinch_t / 0.45, 0.0, 1.0)
 	p["skill"] = experience
 	p["tired"] = _tired()
 	p["alert"] = _alert()
@@ -3816,7 +3930,7 @@ func _model_pose() -> Dictionary:
 	elif posture == Posture.PRONE:
 		p["pose"] = "crawl" if moving else "prone"
 	elif posture == Posture.CROUCH:
-		p["pose"] = "stand" if _high_cover() and not moving and (peeking() or lean.length() > 0.1 or not is_pinned()) else "crouch"
+		p["pose"] = "stand" if _high_cover() and not moving and (peeking() or lean.length() > 0.14 or not is_pinned()) else "crouch"
 	if p.has("pose_hint") and p["pose"] in ["stand", "crouch"]:
 		p["pose"] = p["pose_hint"]
 	return p

@@ -44,5 +44,25 @@
   "suppress_radius": 6,
   "max_throw": 20,
   "burn_time": 10
+ },
+ "smoke_de": {
+  "name": "NbHgr 39 Smoke",
+  "kind": "smoke",
+  "fuse": 2.4,
+  "damage": 0,
+  "radius": 13.0,
+  "duration": 24.0,
+  "suppress_radius": 0,
+  "max_throw": 28.0
+ },
+ "smoke_su": {
+  "name": "RDG-1 Smoke",
+  "kind": "smoke",
+  "fuse": 2.4,
+  "damage": 0,
+  "radius": 13.0,
+  "duration": 24.0,
+  "suppress_radius": 0,
+  "max_throw": 26.0
  }
 }

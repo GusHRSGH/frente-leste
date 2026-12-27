@@ -1546,12 +1546,21 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 			_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-0.18 * flinch, -0.10 * flinch, 0.0))
 			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(-0.22 * flinch, 0.0, 0.0))
 		if bool(p.get("suppressed", false)):
-			# Soldier ducks lower and tightens shoulders under sustained fire
-			_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-0.16, 0.0, 0.0))
-			_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-0.12, 0.0, 0.0))
-			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(0.14, 0.0, 0.0))
-			_q[UA_L] = (_q[UA_L] as Quaternion) * Quaternion.from_euler(Vector3(0.18, 0.0, 0.12))
-			_q[UA_R] = (_q[UA_R] as Quaternion) * Quaternion.from_euler(Vector3(0.18, 0.0, -0.12))
+			# Soldier ducks lower and tightens shoulders under sustained fire (stronger during bullet flinch!)
+			var fl: float = float(p.get("flinch_w", 0.0))
+			var d_mul := 1.0 + fl * 0.95
+			_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-0.16 * d_mul, 0.0, 0.0))
+			_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-0.12 * d_mul, 0.0, 0.0))
+			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(0.14 * d_mul, 0.0, 0.0))
+			_q[UA_L] = (_q[UA_L] as Quaternion) * Quaternion.from_euler(Vector3(0.18 * d_mul, 0.0, 0.12))
+			_q[UA_R] = (_q[UA_R] as Quaternion) * Quaternion.from_euler(Vector3(0.18 * d_mul, 0.0, -0.12))
+		# Prone firing arc: legs & pelvis stay 100% locked on the ground while upper torso/head/rifle track target!
+		var pyaw: float = float(p.get("prone_aim_yaw", 0.0))
+		if absf(pyaw) > 0.01 and String(p.get("pose", "")) == "prone":
+			_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion(Vector3.UP, pyaw * 0.38)
+			_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.UP, pyaw * 0.42)
+			_q[NECK] = (_q[NECK] as Quaternion) * Quaternion(Vector3.UP, pyaw * 0.12)
+			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion(Vector3.UP, pyaw * 0.08)
 	if p.has("bend"):  # leaning over something
 		var bend: float = p["bend"]
 		# From the hips, the back stays nearly straight: a tunic folds there, not across the chest.
@@ -1751,7 +1760,8 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 		var rolls: bool = src in ["act:lie_hurt", "act:crawl_hurt"] and _clip_was in ["act:lie_hurt", "act:crawl_hurt"]
 		_clip_was = src
 		var shifts: bool = src.begins_with("idle_") and was_src.begins_with("idle_")  # only moves his weight
-		_clip_fade_len = 1.3 if shifts else 0.75 if rolls else 0.65 if by_wall else 0.14 if _clip_shot != "" else (0.2 if going or not _act_whole.is_empty() else 0.32)
+		var is_level_shot: bool = _clip_shot in CLIP_FLAT or _clip_shot in ["stand_kneel", "kneel_stand"]
+		_clip_fade_len = 1.3 if shifts else 0.75 if rolls else 0.65 if by_wall else (0.36 if is_level_shot else 0.22) if _clip_shot != "" else (0.28 if going or not _act_whole.is_empty() else 0.40)
 	if src != "":
 		var smooth := lod < 2
 		if not _act_whole.is_empty():
@@ -1817,10 +1827,21 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 			_q[th + 1] = (_q[th + 1] as Quaternion) * Quaternion(Vector3.RIGHT, -0.6 * k)
 			_pelvis_cur.y -= 0.1 * k
 	if absf(_corner) > 0.02:
-		# Only the shoulders and the head go round the edge.
-		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion(Vector3.BACK, -0.1 * _corner)
-		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.BACK, -0.08 * _corner)
-		_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion(Vector3.BACK, 0.08 * _corner)
+		# Realistic corner lean: subtle hip counter-weight + expressive spine/chest lean around the wall
+		# + gentle stepping knee bend while transitioning out/back so he NEVER glides like a statue!
+		var lstep: float = float(p.get("lean_step", 0.0))
+		_pelvis_cur.x += 0.06 * _corner
+		_pelvis_cur.y -= 0.035 * absf(_corner)
+		_q[PELVIS] = (_q[PELVIS] as Quaternion) * Quaternion(Vector3.BACK, -0.08 * _corner)
+		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion(Vector3.BACK, -0.22 * _corner)
+		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.BACK, -0.18 * _corner)
+		_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion(Vector3.BACK, 0.24 * _corner)
+		if absf(lstep) > 0.05:
+			var sc := sin(_t * 11.0) * absf(lstep)
+			_q[TH_L] = (_q[TH_L] as Quaternion) * Quaternion(Vector3.RIGHT, 0.22 * sc)
+			_q[SH_L] = (_q[SH_L] as Quaternion) * Quaternion(Vector3.RIGHT, -0.26 * maxf(0.0, sc))
+			_q[TH_R] = (_q[TH_R] as Quaternion) * Quaternion(Vector3.RIGHT, -0.22 * sc)
+			_q[SH_R] = (_q[SH_R] as Quaternion) * Quaternion(Vector3.RIGHT, -0.26 * maxf(0.0, -sc))
 	if _clip_fade < 1.0:
 		# Each step a part of the way that is left: a goal that goes on moving never makes him spin round.
 		var done := smoothstep(0.0, 1.0, _clip_fade)
@@ -2255,7 +2276,7 @@ func _clip_pick_shot(pose: String, going: bool, p: Dictionary) -> void:
 	_clip_shot = ""
 	if shot == "stand_prone" and _speed_s > 1.6:
 		shot = "run_prone"
-	if shot in CLIP_FLAT or (shot in ["stand_kneel", "kneel_stand"] and not going):
+	if shot in CLIP_FLAT or (shot in ["stand_kneel", "kneel_stand"] and (not going or _speed_s < 0.85)):
 		_clip_shot = shot
 		_clip_shot_t = 0.0
 

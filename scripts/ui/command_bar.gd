@@ -32,6 +32,7 @@ const ORDERS := [
 	["defend", "DEFEND", "order_defend", true, "Go there and hold that position"],
 	["retreat", "FALL BACK", "order_fall_back", true, "Run back to that point"],
 	["grenade", "GRENADE", "grenade", true, "Throw a grenade there (a mortar fires on that point)"],
+	["smoke", "SMOKE", "", true, "Throw a hand smoke grenade to screen movement or rescue"],
 	["hold", "HOLD", "hold", false, "Stop and stay put, without looking for other cover"],
 	["dig_now", "DIG IN", "dig", false, "Dig foxholes where they are; again to stop"],
 	["stand", "STAND", "stand", false, "Everybody on his feet"],
@@ -44,6 +45,7 @@ const ORDERS := [
 ]
 const TANK_ORDERS := [
 	["hold", "HOLD", "hold", false, "Stop and stay put"],
+	["smoke_pop", "SMOKE", "", false, "Pop defensive hull smoke canisters to screen a reverse withdrawal"],
 	["drive", "DRIVE", "drive_tank", false, "Drive this tank yourself"],
 	["follow", "FOLLOW", "follow", false, "The camera goes down behind them and stays with them; again to stop"],
 ]
@@ -501,7 +503,7 @@ func _selection(sel: Array, vs: Vector2) -> void:
 	var orders: Array = ORDERS if not men.is_empty() else TANK_ORDERS
 	if not men.is_empty() and (battle.capture == null or not battle.capture.flags.any(func(f): return not f.locked)):
 		orders = ORDERS.filter(func(o): return o[0] != "flag_up")  # no flag to raise in this battle
-	var cols := ceili(orders.size() / 2.0) if not men.is_empty() else 3
+	var cols := ceili(orders.size() / 2.0) if not men.is_empty() else 2
 	var rows := ceili(float(orders.size()) / cols)
 	var h := 2 * BTN.y + GAP
 	var y := top - h - GAP * 2.0

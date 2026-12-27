@@ -15,6 +15,8 @@ var _cover_mats := {}
 var _low_mesh: BoxMesh
 var _high_mesh: BoxMesh
 var _threat_labels := {}
+var _garrison_labels := {}   # Building -> Label3D showing active garrison count & windows
+var _garrison_acc := 0.0
 var _callouts: Array = []  # floating world-space ballistic / combat callout badges
 var _debug_gen := false
 var _debug_node: MeshInstance3D = null
@@ -132,6 +134,7 @@ func _process(delta: float) -> void:
 		_build_debug_zones()
 	_update_cover_preview()
 	_update_threat_markers()
+	_update_garrison_badges(delta)
 	_update_callouts(delta)
 
 
@@ -257,3 +260,64 @@ func _update_threat_markers() -> void:
 		if not alive.has(e):
 			_threat_labels[e].queue_free()
 			_threat_labels.erase(e)
+
+
+## Crisp tactical garrison badge above occupied buildings (e.g. "[GARRISON · 4/6]").
+func _update_garrison_badges(delta: float) -> void:
+	_garrison_acc += delta
+	if _garrison_acc < 0.25:
+		return
+	_garrison_acc = 0.0
+	var direct: bool = (battle.driver != null and battle.driver.active()) or (battle.soldier_driver != null and battle.soldier_driver.active())
+	var counts := {}  # Building -> [friendly_n, enemy_visible_n]
+	if not direct and not battle.autobattle and battle.structures != null:
+		var pteam: int = battle.player_team
+		for s in battle.soldiers:
+			if not is_instance_valid(s) or not s.is_active():
+				continue
+			var b = s._in_house if ("_in_house" in s and s._in_house != null) else null
+			if b == null and s.current_cover() != null and s.current_cover().room != null:
+				b = s.current_cover().room
+			if b == null or not is_instance_valid(b) or not b.has_interior:
+				continue
+			if s.team != pteam and not battle.is_visible_to(pteam, s):
+				continue
+			if not counts.has(b):
+				counts[b] = [0, 0]
+			if s.team == pteam:
+				counts[b][0] = int(counts[b][0]) + 1
+			else:
+				counts[b][1] = int(counts[b][1]) + 1
+	for b in counts.keys():
+		var fn: int = int(counts[b][0])
+		var en: int = int(counts[b][1])
+		var l: Label3D = _garrison_labels.get(b)
+		if l == null:
+			l = Label3D.new()
+			l.font = UiKit.mono()
+			l.font_size = 24
+			l.outline_size = 6
+			l.outline_modulate = Color(0.03, 0.035, 0.04, 0.94)
+			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			l.no_depth_test = true
+			l.fixed_size = true
+			l.pixel_size = 0.00020
+			add_child(l)
+			_garrison_labels[b] = l
+		var slots: int = maxi(1, b.stations.size())
+		var c: Vector3 = b.centre()
+		l.position = Vector3(c.x, c.y + 2.75, c.z)
+		if fn > 0 and en > 0:
+			l.text = "CONTESTED · %d vs %d" % [fn, en]
+			l.modulate = Color(0.98, 0.78, 0.28, 0.95)
+		elif fn > 0:
+			l.text = "GARRISON · %d/%d" % [fn, slots]
+			l.modulate = Color(0.55, 0.84, 1.0, 0.94)
+		else:
+			l.text = "ENEMY GARRISON · %d" % en
+			l.modulate = Color(0.96, 0.36, 0.30, 0.94)
+	for b in _garrison_labels.keys():
+		if not counts.has(b) or not is_instance_valid(b):
+			if is_instance_valid(_garrison_labels[b]):
+				_garrison_labels[b].queue_free()
+			_garrison_labels.erase(b)

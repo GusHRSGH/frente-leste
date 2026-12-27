@@ -364,12 +364,12 @@ func _update_flares(dt: float, wind: Vector3) -> void:
 			halo.scale = Vector3.ONE * hs
 		fl["smoke_t"] = float(fl["smoke_t"]) - dt
 		if float(fl["smoke_t"]) <= 0.0 and p.y > g_y + 2.0:
-			fl["smoke_t"] = 0.24
-			cloud(PUFF, p + Vector3(0, 0.35, 0), Vector3(0.85, 0.85, 0.85), {
-				"life": 4.2, "col": Color(0.88, 0.85, 0.78), "dense": 1.1, "grow": 2.4,
+			fl["smoke_t"] = 0.30
+			cloud(PUFF, p + Vector3(0, 1.05, 0), Vector3(0.75, 0.75, 0.75), {
+				"life": 3.8, "col": Color(0.86, 0.83, 0.76), "dense": 0.62, "grow": 2.3,
 				"vel": Vector3(0.0, 0.55, 0.0), "wind": 0.45, "boil": 0.4, "grain": 0.5,
 			})
-			spark(p, randf_range(0.04, 0.075), randf_range(0.45, 0.9),
+			spark(p, randf_range(0.04, 0.07), randf_range(0.45, 0.9),
 				Vector3(randf_range(-0.8, 0.8), randf_range(-1.6, -0.3), randf_range(-0.8, 0.8)),
 				Color(1.0, 0.94, 0.72), 2.5)
 		kept.append(fl)
@@ -396,37 +396,34 @@ func spawn_flare(pos: Vector3, life := 36.0, radius := 75.0) -> void:
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(core)
 
-	# Soft radial additive magnesium glow halo
+	# 100% circular analytical GLSL radial glow halo (eliminates any square/blocky quad border at night!)
 	var halo := MeshInstance3D.new()
 	var qm := QuadMesh.new()
 	qm.size = Vector2(1.0, 1.0)
 	halo.mesh = qm
-	var hmat := StandardMaterial3D.new()
-	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	hmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	hmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	hmat.billboard_keep_scale = true
-	hmat.no_depth_test = false
-	hmat.albedo_color = Color(1.0, 0.93, 0.72, 0.72)
-	var grad := GradientTexture2D.new()
-	grad.fill = GradientTexture2D.FILL_RADIAL
-	grad.fill_from = Vector2(0.5, 0.5)
-	grad.fill_to = Vector2(0.5, 0.0)
-	grad.width = 64
-	grad.height = 64
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.25, 0.65, 1.0])
-	g.colors = PackedColorArray([
-		Color(1.0, 0.98, 0.88, 1.0),
-		Color(1.0, 0.90, 0.62, 0.55),
-		Color(0.95, 0.72, 0.38, 0.14),
-		Color(0.0, 0.0, 0.0, 0.0),
-	])
-	grad.gradient = g
-	hmat.albedo_texture = grad
+	var hsh := Shader.new()
+	hsh.code = """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
+}
+void fragment() {
+	vec2 uv = (UV - vec2(0.5)) * 2.0;
+	float r = length(uv);
+	float edge = 1.0 - smoothstep(0.62, 0.98, r);
+	float inner = exp(-r * r * 8.5);
+	float outer = pow(clamp(1.0 - r, 0.0, 1.0), 3.6) * 0.48;
+	float a = clamp((inner + outer) * edge, 0.0, 1.0);
+	ALBEDO = mix(vec3(1.0, 0.84, 0.48), vec3(1.0, 0.98, 0.88), inner) * a;
+	ALPHA = a * 0.82;
+}
+"""
+	var hmat := ShaderMaterial.new()
+	hmat.shader = hsh
 	halo.material_override = hmat
-	halo.scale = Vector3.ONE * 2.0
+	halo.scale = Vector3.ONE * 2.2
 	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(halo)
 
