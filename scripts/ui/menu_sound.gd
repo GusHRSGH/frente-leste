@@ -1,18 +1,16 @@
 class_name MenuSound
 extends Node
 ## What the command post hears: wind, a field set between stations, the front kilometres away, paper
-## under the hand, and nine pieces of music that take turns: three of our
-## own and six marching songs of both armies, in the public domain, arranged anew. All of it is synthesised by our own
-## tools/compose_menu_audio.py; nothing is a recording.
+## under the hand, and nine pieces of music that take turns: three of our own (compose_menu_audio.py) and
+## six old marching songs of both armies as funeral marches, played by recorded instruments (CC0,
+## compose_songs.py). Everything but those six is synthesised.
 
 ## By the number kept in the settings. 4 has always meant all of them, so the later pieces come after it.
 const MUSIC := ["", "menu_elegy", "menu_lacrimosa", "menu_chorus", "", "menu_korobeiniki", "menu_internationale", "menu_comrades", "menu_heller", "menu_soldaten", "menu_kamerad"]
 const MUSIC_NAMES := ["Off", "Elegy", "Lacrimosa", "Chorus", "All in turn", "Korobeiniki", "The Internationale", "Smelo, tovarishchi", "Ein Heller", "Wenn die Soldaten", "Der gute Kamerad"]
-const KEYS := [2, 2, 0, 4, 2, 9, 7, 6, 9, 11, 5]  # each piece's minor key, semitones above C: for MenuTouch
 const LISTED := [0, 4, 1, 2, 3, 5, 6, 7, 8, 9, 10]  # the order shown in the options
 const ALL := 4  # every piece once, shuffled, before any comes back
 
-signal piece(key: int)  # the music changed to this key
 signal gun  # a big one: the horizon flashes now, the thunder comes later
 
 var _music: AudioStreamPlayer
@@ -90,7 +88,6 @@ func _another() -> int:
 
 func _start(i: int, fade: float) -> void:
 	_piece = i
-	piece.emit(KEYS[i])
 	var st: AudioStreamOggVorbis = _stream("music/" + MUSIC[i])
 	st.loop = _choice != ALL
 	_music.stream = st
@@ -99,10 +96,10 @@ func _start(i: int, fade: float) -> void:
 	_fade(_music, -8.0, fade)
 
 
-func paper(softly := false) -> void:
+func paper() -> void:
 	_paper.stream = _stream("ui/paper_0%d" % randi_range(1, 4))
 	_paper.pitch_scale = randf_range(0.9, 1.12)
-	_paper.volume_db = -11.0 if not softly else -19.0
+	_paper.volume_db = -11.0
 	_paper.play()
 
 

@@ -1,37 +1,17 @@
 class_name MenuTouch
 extends Node
-## What it feels like to pass the hand over the menu. Every paper and button answers with a soft wooden
-## note from the key of the music that is playing. Passing from one to the next climbs the scale, turns
-## at the top and comes back, so a run over the table is a little melody and never a wrong note. Buttons
-## lean towards the hand and are underlined in pencil. Sounds: tools/compose_menu_audio.py (touch, tap).
+## What it feels like to pass the hand over the menu: buttons lean towards it and are underlined in
+## pencil, without a sound. Only a press is heard, a finger on paper (tools/compose_menu_audio.py, tap).
 
-const SAMPLES := [60, 65, 70, 75, 80]  # MIDI notes that exist as sounds; the others are bent from the nearest
-const MINOR := [0, 3, 5, 7, 10]  # five notes, any of which go together
-const LOW := 62  # the melody stays between here and two octaves less a bit up
-const STEPS := 9
-const RUN := 1.1  # seconds within which the next touch goes on with the melody
-const QUICK := 0.045  # two touches closer than this are one
-
-var root := 2  # the music's key, as semitones above C (the minor one that shares its notes)
-var _players: Array[AudioStreamPlayer] = []
-var _turn := 0
-var _step := 0
-var _way := 1
-var _last := -10.0
-var _quiet := 0.0
+var _finger: AudioStreamPlayer
 
 
 func _ready() -> void:
-	for i in range(8):
-		var p := AudioStreamPlayer.new()
-		p.bus = "UI"
-		add_child(p)
-		_players.append(p)
+	_finger = AudioStreamPlayer.new()
+	_finger.bus = "UI"
+	_finger.stream = load("res://assets/audio/ui/tap_01.ogg")
+	add_child(_finger)
 	get_tree().node_added.connect(_on_node)
-
-
-func _now() -> float:
-	return Time.get_ticks_msec() / 1000.0
 
 
 func _on_node(n: Node) -> void:
@@ -39,68 +19,11 @@ func _on_node(n: Node) -> void:
 		_wire(n)
 
 
-## The scale of the key, from the lowest note of the range up.
-func _pitch(step: int) -> int:
-	var base := LOW + posmod(root - LOW, 12)
-	if base > LOW + 6:
-		base -= 12
-	return base + 12 * floori(step / 5.0) + int(MINOR[posmod(step, 5)])
-
-
-func _note(midi: int, db: float, wait := 0.0) -> void:
-	if wait > 0.0:
-		get_tree().create_timer(wait).timeout.connect(func(): if is_inside_tree(): _note(midi, db))
-		return
-	var near: int = SAMPLES[0]
-	for s in SAMPLES:
-		if absi(s - midi) < absi(near - midi):
-			near = s
-	var p := _players[_turn]
-	_turn = (_turn + 1) % _players.size()
-	p.stream = load("res://assets/audio/ui/touch_%d.ogg" % near)
-	p.pitch_scale = pow(2.0, (midi - near) / 12.0) * randf_range(0.998, 1.002)
-	p.volume_db = db + randf_range(-1.0, 0.5)
-	p.play()
-
-
-## The hand comes over something.
-func pass_over() -> void:
-	var t := _now()
-	if t < _quiet or t - _last < QUICK:
-		return
-	if t - _last > RUN:
-		_step = randi_range(0, 2)
-		_way = 1
-	else:
-		_step += _way
-		if _step >= STEPS or _step < 0:
-			_way = -_way
-			_step += 2 * _way
-	_last = t
-	_note(_pitch(_step), -13.0)
-
-
-## Something is taken: the finger lands and two notes open upwards.
+## Something is taken: the finger lands.
 func take() -> void:
-	var t := _now()
-	_quiet = t + 0.22  # what appears under the still hand does not sound
-	_last = t
-	var p := _players[_turn]
-	_turn = (_turn + 1) % _players.size()
-	p.stream = load("res://assets/audio/ui/tap_01.ogg")
-	p.pitch_scale = randf_range(0.95, 1.05)
-	p.volume_db = -9.0
-	p.play()
-	_note(_pitch(0), -13.0)
-	_note(_pitch(3), -14.0, 0.06)
-	_note(_pitch(5), -16.0, 0.12)
-
-
-## One step back: the same, falling.
-func back() -> void:
-	_quiet = _now() + 0.22
-	_note(_pitch(3), -15.0)
-	_note(_pitch(0), -14.0, 0.07)
+	_finger.pitch_scale = randf_range(0.92, 1.02)
+	_finger.volume_db = -11.0
+	_finger.play()
 
 
 # ---------------------------------------------------------------- buttons
@@ -113,16 +36,12 @@ func _wire(b: BaseButton) -> void:
 	b.add_child(u)
 	b.mouse_entered.connect(func():
 		if not b.disabled:
-			pass_over()
 			_lean(b, u, true))
 	b.mouse_exited.connect(func(): _lean(b, u, b.has_focus() and not b.toggle_mode))
 	b.focus_entered.connect(func(): if not b.disabled and not b.is_hovered(): _lean(b, u, true))
 	b.focus_exited.connect(func(): if not b.is_hovered(): _lean(b, u, false))
 	b.pressed.connect(func():
-		if b is Button and (b as Button).text in ["BACK", "CANCEL"]:
-			back()
-		else:
-			take()
+		take()
 		_press(b))
 
 

@@ -19,6 +19,10 @@ Some movements were captured from videos made with Google Flow.
 
 Pictures edited with [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) by Black Forest Labs (Apache License 2.0), cut out with BiRefNet and turned into models with TRELLIS 2, all on our own machine. Bodies, fitting, rig and textures by our own tools.
 
+## Menu music
+
+Instruments: [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios (CC0 1.0). Arrangements by our own `tools/compose_songs.py`. Melodies in the public domain: Korobeiniki (folk song, 1861), The Internationale (Pierre De Geyter, 1888), Smelo, tovarishchi (Leonid Radin, 1896), Ein Heller und ein Batzen and Wenn die Soldaten (traditional, 19th century), Der gute Kamerad (Friedrich Silcher, 1825).
+
 ## Models and audio
 
 - [Models, vegetation and individual licences](../assets/models/tanks/CREDITS.md)

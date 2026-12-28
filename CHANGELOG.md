@@ -2,11 +2,10 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
-## Marching songs remixed, and a menu that answers the hand (27 Dec 2026)
+## Marching songs as funeral marches, and a quieter menu (27 Dec 2026)
 
-- **Six songs both armies knew, with a new beat**: Korobeiniki, The Internationale and Smelo, tovarishchi; Ein Heller und ein Batzen, Wenn die Soldaten and Der gute Kamerad. Men's choir, garmon, brass, field drums and heavy bass, all synthesised by our own script. The melodies are in the public domain. With "All in turn", every piece plays once before any returns.
-- **Passing the mouse over the menu plays soft wooden notes** in the key of the current music. They climb and fall as you move, so a run over the papers is a little melody.
-- Papers rise on a light spring, tilt towards the pointer and nudge their neighbours aside. Buttons swell slightly and are underlined in red pencil.
+- **Six songs both armies knew, slow, in minor and played by recorded instruments**: Korobeiniki, The Internationale and Smelo, tovarishchi; Ein Heller und ein Batzen, Wenn die Soldaten and Der gute Kamerad. Each comes out of the dark on one instrument over low strings, muffled drums and boots, passes with the whole orchestra and goes. The melodies are in the public domain; the instruments are the VSCO 2 Community Edition (CC0). With "All in turn", every piece plays once before any returns.
+- **Passing the mouse over papers and buttons is silent.** They still rise, lean and get their stroke of red pencil; only a press is heard, a finger on paper.
 
 ## The Column: a new opening scene (27 Dec 2026)
 
