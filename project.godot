@@ -4,7 +4,11 @@ config_version=5
 [application]
 
 config/name="Under Orders: Ostfront"
-config/icon="res://assets/branding/ostfront.svg"
+config/icon="res://assets/branding/ostfront.png"
+boot_splash/image="res://assets/branding/boot_splash.png"
+boot_splash/bg_color=Color(0.094118, 0.12549, 0.121569, 1)
+boot_splash/fullsize=true
+boot_splash/minimum_display_time=1200
 config/windows_native_icon="res://assets/branding/ostfront.ico"
 config/use_custom_user_dir.windows=true
 config/custom_user_dir_name.windows="Godot/app_userdata/Frente Leste 1941"
