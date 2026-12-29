@@ -29,13 +29,11 @@ static func to_layout(bp: MapBlueprint) -> Dictionary:
 	for obj in bp.objectives:
 		flags_out.append([str(obj["letter"]), obj["pos"]])
 
-	# Convert settlements to flat pads + farms
+	# Blueprint maps already render all settlements via ModularBuildingKit (never duplicate legacy Village boxes!).
 	var flats_out: Array = []
 	var farms_out: Array = []
 	for s in bp.settlements:
 		flats_out.append([s["center"], float(s["radius"])])
-		if str(s["kind"]) != "city":
-			farms_out.append(s["center"])
 
 	# Terrain stores the actual house footprints here before navigation is built.
 	var bld_out: Array = []

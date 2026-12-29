@@ -78,6 +78,8 @@ func setup_for_terrain(terrain, map_seed: int) -> void:
 	fords.clear()
 	hydrology = null
 	_terrain_ref = terrain
+	if terrain.blueprint != null and str(terrain.blueprint.params.get("rivers", "")).to_upper() == "NONE":
+		return  # map explicitly requests no river (Stalingrad urban ruins, open Winter Steppe, Rasputitsa mud!)
 	if terrain.layout.has("hydrology_v2") and terrain.layout["hydrology_v2"] != null:
 		hydrology = terrain.layout["hydrology_v2"] as Hydrology
 		for nd in hydrology.river_nodes:

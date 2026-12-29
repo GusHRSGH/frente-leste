@@ -1243,8 +1243,8 @@ func can_lead(f)->bool:
 	return result=="" and hour-f.led>=6
 
 ## A battle of this fight was fought in 3D. i: who fought it for its attackers. share: [side]: the share of
-## its men there who fell. wrecks: [side]: the kinds of the tanks it lost there.
-func led(f,i:int,winner:int,share:Array,wrecks:Array):
+## its men there who fell. wrecks: [side]: the kinds of the tanks it lost there. survivors: persistent veteran crews/squads!
+func led(f,i:int,winner:int,share:Array,wrecks:Array,survivors:Array=[[],[]]):
 	f.led=hour
 	for k in [i,f.d]:
 		var u=units[k]
@@ -1260,13 +1260,23 @@ func led(f,i:int,winner:int,share:Array,wrecks:Array):
 					f.lost[t]+=1
 		u.xp=minf(95.0,u.xp+(5.0 if winner==t else 3.0))
 		u.morale=clampf(u.morale+(5.0 if winner==t else (-8.0 if winner==1-t else 0.0)),0.0,100.0)
+		# Grand Campaign 2.0: persist surviving veteran tank crews, squad leaders, kills & stars between battles!
+		if survivors.size() > t and survivors[t] is Array and not (survivors[t] as Array).is_empty():
+			var kept: Array = []
+			for sv in (survivors[t] as Array):
+				if sv is Dictionary:
+					var rec: Dictionary = sv.duplicate(true)
+					rec["battles"] = int(rec.get("battles", 0)) + 1
+					kept.append(rec)
+			kept.sort_custom(func(a, b): return int(a.get("kills", 0)) > int(b.get("kills", 0)))
+			u["company_veterans"] = kept.slice(0, 8)
 	if winner<0: return
 	f.tilt+=70.0 if winner==units[i].team else -70.0
 	if f.tilt>=100.0: _broken(f)
 	elif f.tilt<=-100.0: _beaten_off(f)
 	check()
 
-## Who stands for a formation in a battle in 3D: what it really has, in the shop's own terms.
+## Who stands for a formation in a battle in 3D: what it really has, in the shop's own terms (including Wave 1-4 attachments!).
 func platoon(i)->Dictionary:
 	var u=units[i]
 	var out:={"rifle":2 if u.men>3000 else 1,"mg":2 if u.gear=="guns" else 1}
@@ -1274,6 +1284,9 @@ func platoon(i)->Dictionary:
 	if u.gear=="atr": out["atr"]=2
 	if u.men>2200: out["medics"]=1
 	if u.xp>=62.0 and u.men>3000: out["assault"]=1
+	for att_id in u.get("attachments", []):
+		var ak: String = str(att_id)
+		out[ak] = int(out.get(ak, 0)) + 1
 	var park:Dictionary=u.kinds.duplicate()
 	for _k in clampi(ceili(u.tanks/34.0),0,3):
 		var best:=""
@@ -1283,6 +1296,96 @@ func platoon(i)->Dictionary:
 		out[best]=int(out.get(best,0))+1
 		park[best]-=34
 	return out
+
+
+## Grand Campaign 2.0 Company Management: repair vehicles & restore full ammo/fuel/morale at supply depot.
+func repair_company(i: int) -> bool:
+	if i < 0 or i >= units.size() or engaged(i):
+		return false
+	var u = units[i]
+	if depot(i) < 0:
+		note = "Move near a supplied depot to repair and refit."
+		return false
+	if not pay(u.team, [1, 1, 0, 0, 1]):
+		note = "Need 1 steel, 1 oil, 1 industry to refit the company."
+		return false
+	u.ammo = 100.0
+	u.fuel = 100.0
+	u.food = 100.0
+	u.morale = minf(100.0, float(u.morale) + 12.0)
+	if u.tanks < u.full_tanks:
+		u.tanks = mini(u.full_tanks, u.tanks + 4)
+	for v in u.get("company_veterans", []):
+		if v is Dictionary:
+			v["hull_pct"] = 100
+	note = "%s refitted: full ammo, fuel & repaired armor." % title(i)
+	return true
+
+
+## Grand Campaign 2.0 Company Management: decorate surviving veterans (+XP, +morale, boost star tier).
+func promote_company(i: int) -> bool:
+	if i < 0 or i >= units.size() or engaged(i):
+		return false
+	var u = units[i]
+	if not pay(u.team, [0, 0, 1, 1, 0]):
+		note = "Need 1 food and 1 manpower reserve to decorate and rotate veterans."
+		return false
+	u.xp = minf(95.0, float(u.xp) + 6.0)
+	u.morale = minf(100.0, float(u.morale) + 14.0)
+	var vets: Array = u.get("company_veterans", [])
+	if vets.is_empty():
+		var leader_nm := ("Fw. " if u.team == 0 else "Sgt. ") + str(u.cmd)
+		vets.append({"kind": "infantry", "name": leader_nm, "kills": 3, "vet": 1, "battles": 1, "hull_pct": 100})
+		u["company_veterans"] = vets
+	else:
+		for v in vets:
+			if v is Dictionary:
+				v["vet"] = mini(3, int(v.get("vet", 0)) + 1)
+				v["kills"] = maxi(int(v.get("kills", 0)), int(v["vet"]) * 2)
+				break
+	note = "Veterans of %s decorated (+XP, +Morale)." % title(i)
+	return true
+
+
+## Grand Campaign 2.0 Company Management: attach Wave 1-4 specialty support (AT gun, SPAA, Rocket Arty, Flamethrower).
+const COMPANY_ATTACHMENTS := {
+	0: [
+		{"id": "pak40", "label": "+ PaK 40 AT", "cost": [2, 0, 0, 1, 1]},
+		{"id": "wirbelwind", "label": "+ Wirbelwind AA", "cost": [2, 1, 0, 1, 2]},
+		{"id": "panzerwerfer", "label": "+ Panzerwerfer", "cost": [3, 1, 0, 1, 2]},
+		{"id": "sdkfz251_16", "label": "+ 251/16 Flamm", "cost": [2, 1, 0, 1, 1]},
+	],
+	1: [
+		{"id": "zis3", "label": "+ ZiS-3 AT", "cost": [2, 0, 0, 1, 1]},
+		{"id": "gaz_aaa_4m", "label": "+ GAZ-AAA AA", "cost": [1, 1, 0, 1, 1]},
+		{"id": "bm13_katyusha", "label": "+ Katyusha", "cost": [3, 1, 0, 1, 2]},
+		{"id": "ot34", "label": "+ OT-34 Flamm", "cost": [3, 1, 0, 1, 2]},
+	],
+}
+
+
+func attach_support(i: int, slot_idx: int) -> bool:
+	if i < 0 or i >= units.size() or engaged(i):
+		return false
+	var u = units[i]
+	if depot(i) < 0:
+		note = "Move near a depot to attach specialty support."
+		return false
+	var opts: Array = COMPANY_ATTACHMENTS.get(u.team, [])
+	if slot_idx < 0 or slot_idx >= opts.size():
+		return false
+	var atts: Array = u.get("attachments", [])
+	if atts.size() >= 3:
+		note = "Company already holds maximum 3 specialty attachments."
+		return false
+	var spec: Dictionary = opts[slot_idx]
+	if not pay(u.team, spec["cost"]):
+		note = "Insufficient campaign stocks for %s." % str(spec["label"])
+		return false
+	atts.append(str(spec["id"]))
+	u["attachments"] = atts
+	note = "Attached %s to %s (deploys in next 3D battle)." % [str(spec["label"]).trim_prefix("+ "), title(i)]
+	return true
 
 ## The way back for a beaten formation: away from the enemy, over its own ground.
 func _retreat(j,from:Vector2)->PackedVector2Array:

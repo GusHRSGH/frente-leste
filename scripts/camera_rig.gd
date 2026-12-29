@@ -151,11 +151,12 @@ func set_free(on: bool) -> void:
 
 
 func drive_look(rel: Vector2) -> void:
-	var is_man: bool = drive != null and is_instance_valid(drive) and not drive.has_method("is_tank")
+	var is_man: bool = drive != null and is_instance_valid(drive) and not drive.has_method("is_tank") and not drive.has_method("is_field_gun")
+	var is_aa: bool = drive != null and is_instance_valid(drive) and drive.has_method("is_spaa") and drive.is_spaa()
 	var k: float = 0.13 if not sight else 0.12 * float(SIGHT_FOV[sight_zoom]) / 45.0
 	drive_yaw -= rel.x * k * float(Settings.game.get("camera_speed", 1.0))
 	var min_p := -40.0 if is_man else (-35.0 if not sight else -12.0)
-	var max_p := 45.0 if is_man else 25.0
+	var max_p := 74.0 if is_aa else (45.0 if is_man else 28.0)
 	drive_pitch = clampf(drive_pitch - rel.y * k, min_p, max_p)
 
 
@@ -174,7 +175,8 @@ func _drive_cam(delta: float) -> void:
 	var y := deg_to_rad(drive_yaw)
 	var p := deg_to_rad(drive_pitch)
 	var look := Vector3(-sin(y) * cos(p), sin(p), -cos(y) * cos(p))
-	var is_man: bool = not t.has_method("is_tank")
+	var is_man: bool = not t.has_method("is_tank") and not t.has_method("is_field_gun")
+	var is_fg: bool = t.has_method("is_field_gun")
 	if is_man:
 		var right_v := Vector3(cos(y), 0.0, -sin(y))
 		var p_idx: int = int(t.posture) if "posture" in t else 0
@@ -206,8 +208,9 @@ func _drive_cam(delta: float) -> void:
 		return
 	cam.fov = 50.0
 	cam.near = 0.1
-	var pivot: Vector3 = t.global_position + Vector3(0.0, 2.6, 0.0)
-	var eye2 := pivot - look * drive_dist + Vector3(0.0, 1.2, 0.0)
+	var pivot: Vector3 = (t.aim_point() + Vector3(0.0, 0.75, 0.0)) if is_fg else (t.global_position + Vector3(0.0, 2.6, 0.0))
+	var eff_dist := clampf(drive_dist, 4.8, 16.0) if is_fg else drive_dist
+	var eye2 := pivot - look * eff_dist + Vector3(0.0, 0.65 if is_fg else 1.2, 0.0)
 	if terrain != null:
 		var g: float = terrain.height_at(eye2.x, eye2.z) + 0.6
 		eye2.y = maxf(eye2.y, g)

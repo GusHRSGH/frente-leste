@@ -52,6 +52,20 @@ var forced_posture := -1
 var facing := Vector3(0.0, 0.0, -1.0)
 var watch_dir := Vector3.ZERO
 var _reaction_delay := 0.0
+var manual := false
+var manual_aim := Vector3.ZERO
+var manual_fire_held := false
+var manual_steer := 0.0
+var speed := 0.0
+var _manual_fire := false
+var want_round := "AP"
+var ambush_dir := Vector3.ZERO
+var ambush_half_arc := 0.0
+var turret_yaw: float:
+	get:
+		return gun_yaw
+	set(v):
+		gun_yaw = v
 
 var crew: Array = []          # live Soldier instances manning this gun
 var towed_by = null           # Tank/truck towing this gun
@@ -225,9 +239,11 @@ func _make_paint_material() -> ShaderMaterial:
 		if ResourceLoader.exists(fpath):
 			sm.set_shader_parameter(p, load(fpath))
 	sm.set_shader_parameter("dust", 0.35)
+	sm.set_shader_parameter("whitewash", TankModel._winter_whitewash)
 	sm.set_shader_parameter("fill", BodyMesh.shadow_fill() * 0.8)
 	sm.set_shader_parameter("tint", Vector3(1.0, 1.0, 1.0))
 	_paint_mats.append(sm)
+	TankModel._live_paint_mats.append(weakref(sm))
 	return sm
 
 
@@ -312,6 +328,146 @@ func muzzle_world_position() -> Vector3:
 	if gun_node != null and gun_node.is_inside_tree():
 		return gun_node.global_transform * Vector3(0.0, 0.0, mz)
 	return aim_point() + gun_forward() * absf(mz) * SCALE
+
+
+func muzzle_position() -> Vector3:
+	return muzzle_world_position()
+
+
+func gun_direction() -> Vector3:
+	return gun_forward()
+
+
+func turret_forward() -> Vector3:
+	return gun_forward()
+
+
+func sight_position() -> Vector3:
+	var dir_f := gun_forward()
+	return aim_point() + Vector3(0.0, 0.42, 0.0) + dir_f * 0.25
+
+
+func is_spaa() -> bool:
+	return kind in ["flak38", "aa37"]
+
+
+func is_flamethrower() -> bool:
+	return false
+
+
+func is_rocket_artillery() -> bool:
+	return false
+
+
+func is_indirect_mortar() -> bool:
+	return false
+
+
+func can_move() -> bool:
+	return false
+
+
+func kmh() -> float:
+	return 0.0
+
+
+func ammo_total() -> int:
+	if is_mg():
+		return mg_ammo
+	var tot := 0
+	for k in ammo.keys():
+		tot += int(ammo[k])
+	return tot + (1 if loaded != "" else 0)
+
+
+func set_manual(on: bool) -> void:
+	manual = on
+	manual_fire_held = false
+	_manual_fire = false
+	manual_steer = 0.0
+	if on:
+		push_goal = null
+		order_goal = null
+		waypoints.clear()
+
+
+func request_fire() -> void:
+	_manual_fire = true
+
+
+func fire_block() -> String:
+	if state != "active":
+		return "gun destroyed"
+	if crew_alive() <= 0:
+		return "no gunner"
+	if is_mg():
+		return "" if mg_ammo > 0 else "out of ammunition"
+	if loaded == "":
+		return "loading" if ammo_total() > 0 else "out of ammunition"
+	return ""
+
+
+func select_round(r: String) -> void:
+	if is_mg():
+		return
+	if not def.get("gun", {}).get("ammo", {}).has(r):
+		return
+	want_round = r
+	if loaded != "" and loaded != r and int(ammo.get(r, 0)) > 0:
+		ammo[loaded] = int(ammo.get(loaded, 0)) + 1
+		loaded = ""
+		reload_left = float(def.get("gun", {}).get("reload", 3.5)) * 0.75
+
+
+func pen_at(am_def: Dictionary, dist: float) -> float:
+	var p100 := float(am_def.get("pen_100", am_def.get("pen", 50.0)))
+	var p500 := float(am_def.get("pen_500", p100 * 0.72))
+	var t := clampf((dist - 100.0) / 400.0, 0.0, 1.0)
+	return maxf(4.0, lerpf(p100, p500, t))
+
+
+func _can_penetrate(tgt_tk, dist: float) -> bool:
+	if is_mg() or tgt_tk == null:
+		return false
+	var rk := loaded if loaded != "" else want_round
+	var am_def: Dictionary = def.get("gun", {}).get("ammo", {}).get(rk, {})
+	if am_def.is_empty():
+		return rk == "HE"
+	var front_arm := float(tgt_tk.def.get("armor", {}).get("hull", {}).get("front", [40.0])[0])
+	return pen_at(am_def, dist) >= front_arm * 0.85
+
+
+func set_ambush_sector(world_pt: Vector3, half_arc_deg := 35.0) -> void:
+	var d := world_pt - global_position
+	d.y = 0.0
+	if d.length_squared() < 0.1:
+		return
+	ambush_dir = d.normalized()
+	ambush_half_arc = deg_to_rad(clampf(half_arc_deg, 10.0, 75.0))
+	watch_dir = ambush_dir
+	hold_position = true
+	push_goal = null
+	order_goal = null
+	waypoints.clear()
+
+
+func clear_ambush_sector() -> void:
+	ambush_dir = Vector3.ZERO
+	ambush_half_arc = 0.0
+
+
+func in_ambush_sector(world_pt: Vector3) -> bool:
+	if ambush_half_arc <= 0.001 or ambush_dir.length_squared() < 0.1:
+		return true
+	var d := world_pt - global_position
+	d.y = 0.0
+	if d.length_squared() < 0.01:
+		return true
+	return ambush_dir.dot(d.normalized()) >= cos(ambush_half_arc)
+
+
+func concealment_factor() -> float:
+	return 0.62 if ambush_half_arc > 0.001 else 1.0
 
 
 func aim_at_air_target(air_pos: Vector3) -> void:
@@ -568,6 +724,37 @@ func _physics_process(delta: float) -> void:
 			_apply_pose()
 			return
 
+	# Direct Control 2.0: player aims & fires emplaced FieldGun / AA / MG directly!
+	if manual:
+		if absf(manual_steer) > 0.05:
+			heading = wrapf(heading - manual_steer * delta * 1.15, -PI, PI)
+		_aim_toward(manual_aim, delta, is_spaa())
+		if is_mg():
+			if mg_fire_cd > 0.0:
+				mg_fire_cd -= delta
+			if (manual_fire_held or _manual_fire) and mg_fire_cd <= 0.0 and mg_ammo > 0:
+				_manual_fire = false
+				mg_fire_cd = 1.0 / maxf(4.0, float(def.get("mg", {}).get("rof", 10.0)))
+				mg_ammo -= 1
+				var mz := muzzle_world_position()
+				battle.fire_shot(self, mz, manual_aim, 0.012)
+				if battle.fx != null:
+					battle.fx.muzzle_flash(mz, gun_forward(), muzzle_socket)
+				last_fired_time = battle.sim_time
+		else:
+			if reload_left > 0.0:
+				reload_left -= delta
+				if reload_left <= 0.0:
+					var rk := want_round if int(ammo.get(want_round, 0)) > 0 else ("AP" if int(ammo.get("AP", 0)) > 0 else "HE")
+					if int(ammo.get(rk, 0)) > 0:
+						loaded = rk
+						ammo[rk] = int(ammo[rk]) - 1
+			if (_manual_fire or (manual_fire_held and is_spaa())) and loaded != "":
+				_manual_fire = false
+				_fire_cannon(manual_aim)
+		_apply_pose()
+		return
+
 	# Target acquisition & combat (AA mode elevates barrel skyward toward enemy aircraft!)
 	if kind in ["flak38", "aa37"] and float(battle.sim_time) < aa_lock_until:
 		_aim_toward(aa_aim_pos, delta, true)
@@ -577,6 +764,9 @@ func _physics_process(delta: float) -> void:
 	if _think_t <= 0.0:
 		_think_t = 0.35
 		_pick_target()
+
+	if target == null and ambush_half_arc > 0.001 and ambush_dir.length_squared() > 0.1:
+		_aim_toward(aim_point() + ambush_dir * 45.0, delta, false)
 
 	if is_mg():
 		_tick_mg(delta)
@@ -638,7 +828,7 @@ func _pick_target() -> void:
 	if not is_mg():
 		for tk in battle.visible_enemy_tanks(team):
 			var d := global_position.distance_to(tk.global_position)
-			if d > max_r or not battle.tank_los(observer_eye(), tk):
+			if d > max_r or not in_ambush_sector(tk.global_position) or not battle.tank_los(observer_eye(), tk):
 				continue
 			var sc := 200.0 - d * 0.4
 			if sc > best_score:
@@ -647,7 +837,7 @@ func _pick_target() -> void:
 	if best == null:
 		for s in battle.visible_enemies(team):
 			var d := global_position.distance_to(s.global_position)
-			if d > max_r or not battle.has_los(observer_eye(), s.aim_point()):
+			if d > max_r or not in_ambush_sector(s.global_position) or not battle.has_los(observer_eye(), s.aim_point()):
 				continue
 			var sc := 100.0 - d * 0.4
 			if sc > best_score:

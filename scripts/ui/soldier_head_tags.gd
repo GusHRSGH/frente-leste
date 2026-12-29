@@ -13,6 +13,7 @@ const C_WARN := Color(0.95, 0.70, 0.28)
 var battle = null
 var _canvas: Control
 var _name_cache: Dictionary = {}
+var _redraw_acc := 0.0
 
 
 func _ready() -> void:
@@ -25,12 +26,15 @@ func _ready() -> void:
 	add_child(_canvas)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if battle == null or not is_instance_valid(battle):
 		return
 	visible = not battle.background and battle.camera_rig != null and float(battle.camera_rig.distance) <= SoldierMoveConfig.HEAD_TAG_MAX_CAM_DIST
 	if visible:
-		_canvas.queue_redraw()
+		_redraw_acc += delta
+		if _redraw_acc >= 0.033:
+			_redraw_acc = 0.0
+			_canvas.queue_redraw()
 
 
 func _short_name(s) -> String:

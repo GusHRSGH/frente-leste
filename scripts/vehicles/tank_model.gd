@@ -74,6 +74,17 @@ var _paint_mats: Array = []
 var _frame := 0
 var _kind := ""
 static var _paint_shader: Shader
+static var _winter_whitewash := 0.0
+static var _live_paint_mats: Array = []
+
+
+static func set_winter_whitewash(amount: float) -> void:
+	_winter_whitewash = clampf(amount, 0.0, 1.0)
+	_live_paint_mats = _live_paint_mats.filter(func(w): return w.get_ref() != null)
+	for w in _live_paint_mats:
+		var sm: ShaderMaterial = w.get_ref()
+		if sm != null:
+			sm.set_shader_parameter("whitewash", _winter_whitewash)
 
 
 func build(def: Dictionary, faction: Dictionary, number: int) -> void:
@@ -762,6 +773,7 @@ uniform sampler2D nrm : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D orm : hint_default_white, filter_linear_mipmap_anisotropic;
 uniform vec3 tint = vec3(1.0);
 uniform float dust = 0.3;
+uniform float whitewash = 0.0;
 uniform float scorch = 0.0;
 uniform float heat = 0.0;  // embers glowing in the seams
 uniform float fill = 0.0;  // light bounced into the shaded side, as on the soldiers
@@ -786,9 +798,18 @@ void fragment() {
 	vec3 c = texture(col, UV).rgb * tint * gain;
 	float big = n3(lp * 2.3 + 7.0);
 	float grit = n3(lp * 19.0);
+	// Authentic 1941-42 Eastern Front field-applied lime whitewash on winter maps (chipped edges, dark steel crevices!)
+	float ww_k = 0.0;
+	if (whitewash > 0.01) {
+		float ww_patch = smoothstep(0.10, 0.62, big * 0.60 + grit * 0.40 + smoothstep(0.15, 0.85, up) * 0.28);
+		ww_k = clamp(whitewash * ww_patch * smoothstep(0.14, 0.72, o.r) * (1.0 - o.b * 0.55) * smoothstep(0.06, 0.32, vy), 0.0, 0.88);
+		vec3 lime = vec3(0.83, 0.85, 0.87) * (0.88 + 0.18 * grit);
+		c = mix(c, lime, ww_k);
+	}
 	// Dust settles on flat tops and in the corners; mud dries dark low on the hull and the wheels.
 	float d = dust * (0.08 + 0.5 * smoothstep(0.55, 0.98, up) * (0.35 + 0.65 * grit) + 0.35 * (1.0 - o.r)) * (0.45 + big);
-	c = mix(c, vec3(0.27, 0.225, 0.155), clamp(d, 0.0, 0.6));
+	vec3 dust_col = mix(vec3(0.27, 0.225, 0.155), vec3(0.74, 0.78, 0.84), whitewash);
+	c = mix(c, dust_col, clamp(d, 0.0, 0.6));
 	float mud = smoothstep(0.95, 0.25, vy + (big - 0.5) * 0.5 + (grit - 0.5) * 0.25) * (0.2 + dust * 0.6);
 	c = mix(c, vec3(0.135, 0.105, 0.07), clamp(mud, 0.0, 0.7));
 	float lum = dot(c, vec3(0.33));
@@ -975,9 +996,11 @@ func _hq_mat(kind: String, cache: Dictionary, dust: float, tint: Color) -> Mater
 	for p: String in ["col", "nrm", "orm"]:
 		sm.set_shader_parameter(p, load("%s%s_%s.webp" % [HQ_DIR, kind, p]))
 	sm.set_shader_parameter("dust", dust)
+	sm.set_shader_parameter("whitewash", _winter_whitewash)
 	sm.set_shader_parameter("fill", BodyMesh.shadow_fill() * 0.8)
 	sm.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 	_paint_mats.append(sm)
+	_live_paint_mats.append(weakref(sm))
 	cache[kind] = sm
 	return sm
 

@@ -400,15 +400,16 @@ func collapse_roof(b: Building, from_fire: bool) -> void:
 
 # ---------------------------------------------------------------- fire
 
-func ignite(b: Building) -> void:
+func ignite(b: Building, force := false) -> void:
 	if b.burning or b.burnt:
 		return
-	var straw := b.roof == "thatch" and not b.roof_gone
-	if not straw:
+	var flammable := force or ((b.roof == "thatch" or b.roof == "plank") and not b.roof_gone)
+	if not flammable:
 		for pc in b.pieces:
-			if pc["burn"] and pc["alive"]:
-				straw = true
-	if not straw:
+			if (pc["burn"] or pc["kind"] in ["wood", "plank", "log", "straw", "shed"]) and pc["alive"]:
+				flammable = true
+				break
+	if not flammable:
 		return
 	b.burning = true
 	_burning.append(b)
@@ -423,9 +424,32 @@ func ignite(b: Building) -> void:
 			pts = [Vector3(b.position.x, top, b.position.z)]
 		for p in pts:
 			var f: Node3D = battle.fx.fire(b, p - b.position)
-			f.scale = Vector3(2.2, 2.0, 2.2) if b.has_interior else Vector3(1.4, 1.4, 1.4)
+			f.scale = Vector3(1.22, 0.82, 1.22) if b.has_interior else Vector3(0.95, 0.80, 0.95)
 			b.fire_nodes.append(f)
-		battle.log_event("A house catches fire" if b.has_interior else "A haystack catches fire")
+			# Add thick billowing dark battle smoke column above the burning roof!
+			if battle.vfx != null and battle.vfx.has_method("cloud"):
+				for si in range(2):
+					battle.vfx.cloud(VfxManager.PUFF, p + Vector3(randf_range(-0.8, 0.8), 0.9 + float(si) * 1.25, randf_range(-0.8, 0.8)), Vector3.ONE * (1.9 + float(si) * 0.60), {
+						"col": Color(0.11, 0.10, 0.095), "life": 5.5, "vel": Vector3(0.40, 0.95, 0.18),
+						"dense": 1.65, "fire": 0.16 if si == 0 else 0.0, "grow": 1.25, "wind": 0.40,
+					})
+		b.soot = maxf(b.soot, 0.45)
+		battle.log_event("A house catches fire" if b.has_interior else "A structure catches fire")
+
+
+## Ignites flammable/wooden buildings or roofs within radius (called by flamethrowers & incendiary blasts!).
+func ignite_near(world_pos: Vector3, radius: float, force := true) -> int:
+	var lit := 0
+	for b in buildings:
+		if b == null or b.burning or b.burnt:
+			continue
+		var c: Vector3 = b.centre()
+		var span := maxf(b.footprint.size.x, b.footprint.size.y) * 0.5 if b.has_interior else 2.5
+		if Vector2(c.x - world_pos.x, c.z - world_pos.z).length() <= radius + span:
+			ignite(b, force)
+			if b.burning:
+				lit += 1
+	return lit
 
 
 func _put_out(b: Building) -> void:
@@ -494,7 +518,7 @@ func _physics_process(delta: float) -> void:
 				if pc["burn"] and pc["alive"]:
 					pc["rubble"] = "bits"
 					destroy_piece(b, i, pc["c"])
-			if not b.roof_gone and b.roof == "thatch":
+			if not b.roof_gone and (b.roof == "thatch" or b.roof == "plank" or b.has_interior):
 				collapse_roof(b, true)
 			b.soot = 1.0
 			_put_out(b)

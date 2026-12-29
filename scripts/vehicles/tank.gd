@@ -645,10 +645,45 @@ func _rotate_turret(lp: Vector3) -> Vector3:
 
 
 ## Multiplier on the distance at which enemies spot this tank: it is big and loud.
+var ambush_dir := Vector3.ZERO
+var ambush_half_arc := 0.0
+var manual_fire_held := false
+
+
+func set_ambush_sector(world_pt: Vector3, half_arc_deg := 35.0) -> void:
+	var d := world_pt - global_position
+	d.y = 0.0
+	if d.length_squared() < 0.1:
+		return
+	ambush_dir = d.normalized()
+	ambush_half_arc = deg_to_rad(clampf(half_arc_deg, 10.0, 75.0))
+	stop()
+	order_goal = null
+	waypoints.clear()
+	hold_position = true
+
+
+func clear_ambush_sector() -> void:
+	ambush_dir = Vector3.ZERO
+	ambush_half_arc = 0.0
+
+
+func in_ambush_sector(world_pt: Vector3) -> bool:
+	if ambush_half_arc <= 0.001 or ambush_dir.length_squared() < 0.1:
+		return true
+	var d := world_pt - global_position
+	d.y = 0.0
+	if d.length_squared() < 0.01:
+		return true
+	return ambush_dir.dot(d.normalized()) >= cos(ambush_half_arc)
+
+
 func concealment_factor() -> float:
 	var f := 1.9
 	if is_moving():
 		f *= 1.25
+	elif ambush_half_arc > 0.001:
+		f *= 0.65
 	return f
 
 
@@ -753,6 +788,9 @@ func roe_allows_fire(tgt = null) -> bool:
 		return true
 	if tgt != null and tgt == focus_target:
 		return true
+	if ambush_half_arc > 0.001 and tgt != null and is_instance_valid(tgt):
+		if not in_ambush_sector(tgt.global_position):
+			return false
 	if roe == 0:
 		return true
 	if roe == 2:
@@ -768,6 +806,7 @@ func roe_allows_fire(tgt = null) -> bool:
 # ---------------------------------------------------------------- orders
 
 func order_move(goal: Vector3, _take_cover := false, _from_player := true) -> bool:
+	clear_ambush_sector()
 	order_goal = goal
 	hold_position = false
 	return _plan_to(goal, false)
@@ -1454,29 +1493,76 @@ func _manual_gun(delta: float) -> void:
 	if is_unarmed():
 		return
 	_load_gun(delta)
-	var traverse := deg_to_rad(float(def["traverse"]))
+	var traverse := maxf(deg_to_rad(120.0), deg_to_rad(float(def["traverse"])) * 2.0) if is_spaa() else deg_to_rad(float(def["traverse"]))
 	if not gun_manned() or turret_jammed:
 		traverse = 0.0
 	if manual_aim != null:
 		var aim: Vector3 = manual_aim
-		# The gunner sets the range on his sight: the drop is taken care of.
 		var d := muzzle_position().distance_to(aim)
-		var t := d / _round_velocity(loaded if loaded != "" else want_round)
-		aim.y += 0.5 * GRAVITY * t * t
+		if not is_flamethrower() and not is_rocket_artillery() and not is_indirect_mortar():
+			var t := d / _round_velocity(loaded if loaded != "" else want_round)
+			aim.y += 0.5 * GRAVITY * t * t
 		var local: Vector3 = global_transform.affine_inverse() * aim
 		var rel := local - _gun_pivot_local()
 		var want_yaw := atan2(-rel.x, -rel.z)
-		var want_pitch := clampf(atan2(rel.y, Vector2(rel.x, rel.z).length()), deg_to_rad(-8.0), deg_to_rad(20.0))
+		var max_elev := deg_to_rad(75.0) if is_spaa() else (deg_to_rad(32.0) if is_rocket_artillery() else deg_to_rad(20.0))
+		var want_pitch := clampf(atan2(rel.y, maxf(0.1, Vector2(rel.x, rel.z).length())), deg_to_rad(-8.0), max_elev)
 		var dy := wrapf(want_yaw - turret_yaw, -PI, PI)
 		turret_yaw = wrapf(turret_yaw + clampf(dy, -traverse * delta, traverse * delta), -PI, PI)
 		if is_casemate():
 			var arc := deg_to_rad(float(def.get("gun_arc_deg", 12.0)))
 			turret_yaw = clampf(turret_yaw, -arc, arc)
 		if gun_manned():
-			gun_pitch = move_toward(gun_pitch, want_pitch, deg_to_rad(10.0) * delta)
+			var p_rate := deg_to_rad(95.0) if is_spaa() else deg_to_rad(18.0)
+			gun_pitch = move_toward(gun_pitch, want_pitch, p_rate * delta)
 	if model != null:
 		model.set_aim(turret_yaw, gun_pitch)
-	if _manual_fire:
+	# Direct Control 2.0 support for Rocket Artillery, SP Mortar, Flamethrower & Rapid-Fire SPAA!
+	if is_rocket_artillery() and _manual_fire:
+		_manual_fire = false
+		if manual_aim != null and int(ammo.get("HE", 0)) > 0:
+			var rdef: Dictionary = def["rocket_artillery"]
+			ammo["HE"] = int(ammo["HE"]) - 1
+			var slots: Array[Vector3] = model.muzzle_world_positions() if (model != null and model.has_method("muzzle_world_positions")) else [muzzle_position()]
+			var slot_i := posmod(_rocket_slot_idx, maxi(1, slots.size()))
+			_rocket_slot_idx += 1
+			var mz: Vector3 = slots[slot_i]
+			var bb: Vector3 = model.backblast_world_position(slot_i) if (model != null and model.has_method("backblast_world_position")) else (mz - gun_direction() * 1.5)
+			var ldir := gun_direction()
+			if battle.vfx != null:
+				battle.vfx.cloud(VfxManager.JET, bb, Vector3(0.95, 2.8, 0.95), {"col": Color(1.0, 0.74, 0.34), "life": 0.44, "dir": -ldir, "vel": -ldir * 3.4, "dense": 3.8, "fire": 1.75, "instant": true})
+			if battle.support != null:
+				battle.support.spawn_ballistic_rocket(mz, battle.terrain.on_ground(manual_aim), rdef, team, 88.0, 34.0, ldir)
+			last_fired_time = battle.sim_time
+		return
+	if is_indirect_mortar() and _manual_fire:
+		_manual_fire = false
+		if manual_aim != null and int(ammo.get("HE", 0)) > 0:
+			ammo["HE"] = int(ammo["HE"]) - 1
+			if battle.support != null:
+				battle.support.spawn_ballistic_mortar(muzzle_position(), battle.terrain.on_ground(manual_aim), def["indirect_mortar"], team, 58.0, 48.0)
+			last_fired_time = battle.sim_time
+		return
+	if is_flamethrower() and (manual_fire_held or _manual_fire) and flame_fuel > 0:
+		_manual_fire = false
+		_flame_t -= delta
+		if _flame_t <= 0.0 and manual_aim != null:
+			_flame_t = 0.065
+			flame_fuel = maxi(0, flame_fuel - 2)
+			var nozzles: Array[Vector3] = model.flame_world_positions() if (model != null and model.has_method("flame_world_positions")) else [muzzle_position()]
+			var aim_f: Vector3 = manual_aim
+			var fdef: Dictionary = def["flamethrower"]
+			for nz in nozzles:
+				var d_v := aim_f - nz
+				var d_len := clampf(d_v.length(), 2.5, 28.0)
+				var fdir := d_v.normalized()
+				var end_p := nz + fdir * d_len
+				if battle.vfx != null:
+					battle.vfx.cloud(VfxManager.JET, nz, Vector3(1.6, d_len, 1.6), {"col": Color(1.0, 0.52, 0.10), "life": 0.14, "dir": fdir, "dense": 4.2, "fire": 1.80, "boil": 6.5, "instant": true})
+					battle.vfx.cloud(VfxManager.PUFF, end_p, Vector3.ONE * 1.8, {"col": Color(1.0, 0.46, 0.09), "life": 0.18, "dense": 3.5, "fire": 1.50, "instant": true})
+				battle.blast(end_p, {"damage": float(fdef.get("dps", 125.0)) * 0.08, "radius": float(fdef.get("burn_r", 4.5)), "suppress_radius": 9.0, "own_audio": true}, team, self)
+		return
+	if _manual_fire or (manual_fire_held and is_spaa() and loaded != ""):
 		_manual_fire = false
 		if fire_block() == "":
 			_fire_main(muzzle_position() + gun_direction() * 200.0)
@@ -1502,11 +1588,25 @@ func _drive(delta: float) -> void:
 	var engine_ok := module_state("engine") == 0 and module_state("transmission") == 0
 	# The data holds real speeds; the world is a model of VEHICLE_SCALE, and so is the way he covers in it.
 	var max_v: float = float(def["speed_field"]) * SCALE
-	if _on_road():
+	var on_rd := _on_road()
+	if on_rd:
 		# speed_road is what the works promised on a highway: only a man at the levers wrings it out of her.
 		max_v = maxf(max_v, float(def["speed_road"]) * SCALE * (1.0 if manual else ROAD_MARCH))
-	elif battle.terrain.zone_at(global_position.x, global_position.z) == "field":
-		max_v *= 0.9
+	else:
+		var zn: String = battle.terrain.zone_at(global_position.x, global_position.z)
+		if zn == "field":
+			max_v *= 0.9
+		# Rasputitsa mud & deep winter snow penalize wheeled trucks/armored cars far harder than tracked tanks!
+		var is_muddy: bool = (battle.weather != null and battle.weather.raining) or zn == "swamp"
+		var is_snowy: bool = battle.terrain != null and battle.terrain.blueprint != null and str(battle.terrain.blueprint.params.get("biome", "")).to_upper() == "WINTER"
+		if is_muddy or is_snowy:
+			var g_d: Dictionary = def.get("gear", {})
+			if bool(g_d.get("wheeled", false)):
+				max_v *= 0.54 if is_muddy else 0.66
+			elif bool(g_d.get("halftrack", false)):
+				max_v *= 0.78 if is_muddy else 0.84
+			else:
+				max_v *= 0.90 if is_muddy else 0.92
 	var back_v: float = float(def["reverse"]) * SCALE
 	if not engine_ok:
 		max_v *= 0.5
@@ -1646,6 +1746,10 @@ func _crush_check() -> void:
 	var hw: float = def["width"] * 0.5 + 0.2
 	if battle.structures != null:
 		battle.structures.crush(global_transform, hl, hw)
+	# Heavy/medium tracked tanks physically knock down trees in their path!
+	var g_cr: Dictionary = def.get("gear", {})
+	if not bool(g_cr.get("wheeled", false)) and not bool(g_cr.get("halftrack", false)):
+		OrganicTrees.knock_down_trees(global_position + hull_forward() * (hl * 0.65), maxf(2.0, hw * 1.15), hull_forward(), battle)
 	if not battle.foxholes.holes.is_empty():
 		battle.foxholes.crush(global_transform, hl, hw)
 	for s in battle.soldiers:
@@ -2105,6 +2209,9 @@ func _update_flamethrower(delta: float) -> void:
 				})
 	# Apply lethal AoE fire & extreme suppression at target impact zone!
 	var burn_r: float = float(fdef.get("burn_r", 4.5))
+	# Ignite nearby wooden/thatch buildings when flamethrower stream hits them!
+	if battle.structures != null and battle.structures.has_method("ignite_near"):
+		battle.structures.ignite_near(aim_pt, burn_r + 3.0, true)
 	var dmg: float = float(fdef.get("dps", 125.0)) * 0.08
 	var sup: float = float(fdef.get("suppress", 90.0)) * 0.10
 	for e in battle.soldiers:

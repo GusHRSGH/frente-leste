@@ -61,6 +61,11 @@ func build(parent: Node3D, terrain, weather_preset: int, fx, structures = null) 
 	var windy := weather_preset == 3
 	var wet := weather_preset == 3
 	var biome := str(terrain.blueprint.params.get("biome", "")) if terrain.blueprint != null else ""
+	var is_stalingrad := str(terrain.layout.get("id", "")) == "stalingrad_factory"
+	if is_stalingrad:
+		# Stalingrad 1942 urban battlefield: ZERO rural grass, garden sprouts, river weeds or meadow boulders!
+		_far_smoke(root, fx)
+		return
 	if not biome in ["WINTER", "DESERT"] and terrain.crops != null:
 		var gf := GrassField.new()
 		root.add_child(gf)

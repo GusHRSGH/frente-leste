@@ -384,7 +384,8 @@ func resolve(data: Dictionary) -> void:
 	var share := [0.0, 0.0]
 	for t in 2:
 		share[t] = o[1][t] / float(maxi(1, o[3][t]))
-	m.led(fight, data.pair[0], o[0], share, o[5])
+	var surv: Array = o[6] if o.size() > 6 else [[], []]
+	m.led(fight, data.pair[0], o[0], share, o[5], surv)
 	var ours: bool = o[0] == m.side
 	m.note = "Your battle was %s. %s" % ["won" if ours else ("lost" if o[0] == 1 - m.side else "undecided"),
 		"It has decided the fight." if fight not in m.fights else "The fight goes on, and it now leans %s." % ("our way" if (fight.tilt > 0.0) == (m.units[data.pair[0]].team == m.side) else "the enemy's way")]
@@ -514,6 +515,15 @@ func action(id: String) -> void:
 		"reinforce":
 			for i in chosen:
 				m.reinforce(i)
+		"repair_co":
+			if not chosen.is_empty():
+				m.repair_company(chosen[0])
+		"promote_co":
+			if not chosen.is_empty():
+				m.promote_company(chosen[0])
+		"attach_co":
+			if not chosen.is_empty():
+				m.attach_support(chosen[0], arg)
 		"split":
 			var half: int = m.split(chosen[0])
 			if half >= 0:
@@ -563,6 +573,7 @@ func _to_battle(watching: bool) -> void:
 	var xp := [0.0, 0.0]
 	var nerve := [0.0, 0.0]
 	var reserve := [1.0, 1.0]
+	var veterans := {}
 	for k in [i, j]:
 		var u = m.units[k]
 		army[u.team] = m.platoon(k)
@@ -572,15 +583,24 @@ func _to_battle(watching: bool) -> void:
 		xp[u.team] = u.xp / 100.0
 		nerve[u.team] = u.morale / 100.0
 		reserve[u.team] = clampf((o[0] if k == i else o[1]) / ((o[0] + o[1]) * 0.5), 0.45, 1.7)
+		veterans[u.team] = u.get("company_veterans", []).duplicate(true)
 	var spot: Vector2 = m.units[j].p
 	var n: int = m.city(spot)
 	var town: bool = m.points[n].distance_to(spot) < 30.0
 	var kind := "crossing" if town or m.units[j].dig > 50.0 else ("meeting" if m.units[j].dig < 8.0 else "platoon")
 	var st_hr: int = m.stamp().hour
 	var op_weather: int = 4 if (st_hr >= 22 or st_hr < 5) else (3 if m.sky >= 2 else (2 if st_hr < 9 or st_hr >= 20 else 1))
-	battle.emit({"mode": kind, "map": "eastern_sector_1941", "seed": 1941 + n * 7 + m.hour / 6, "weather": op_weather, "squads": 2, "difficulty": 1, "side": m.side, "spectator": watching,
+	# Choose contextual Eastern Front theatre matching campaign weather & terrain!
+	var battle_map := "eastern_sector_1941"
+	if m.sky >= 2:
+		battle_map = "rasputitsa_1941"
+	elif town and n >= 0 and m.NAMES[n] in ["Moscow", "Kyiv", "Minsk", "Smolensk", "Kharkiv", "Stalingrad"]:
+		battle_map = "stalingrad_factory"
+	elif m.stamp().month >= 11 or m.stamp().month <= 3:
+		battle_map = "winter_steppe"
+	battle.emit({"mode": kind, "map": battle_map, "seed": 1941 + n * 7 + m.hour / 6, "weather": op_weather, "squads": 2, "difficulty": 1, "side": m.side, "spectator": watching,
 		"year": 1941 if m.scenario == 0 else 1944, "tanks": armour.max() > 0, "armour": armour, "roster": army, "kinds": kinds, "country": m.country(spot), "xp": xp, "nerve": nerve, "reserve": reserve,
-		"pair": [i, j], "fight": m.fights.find(fight), "snapshot": m.snapshot().duplicate(true)})
+		"veterans": veterans, "pair": [i, j], "fight": m.fights.find(fight), "snapshot": m.snapshot().duplicate(true)})
 
 
 # ---------------------------------------------------------------- the mouse
@@ -1386,6 +1406,28 @@ func _unit_sheet() -> void:
 		var b := _btn("reinforce", "Take in a draft", false, more and not m.engaged(i), 14)
 		b.tooltip_text = "Up to 900 men and 8 tanks. Costs 3 steel, 1 oil, 1 food, 3 men, 2 industry. New men lower its experience."
 		_body.add_child(b)
+	# Grand Campaign 2.0: Persistent Company Veterans + Between-Battle Refit & Wave 1-4 Attachments!
+	var vets: Array = u.get("company_veterans", [])
+	var atts: Array = u.get("attachments", [])
+	if not vets.is_empty() or not atts.is_empty() or m.depot(i) >= 0:
+		_body.add_child(_rule())
+		_body.add_child(_t("COMPANY ROSTER & REFIT", 12, Color(0.55, 0.16, 0.12)))
+		for v in vets.slice(0, 3):
+			if v is Dictionary:
+				var stars := "★".repeat(maxi(1, int(v.get("vet", 1))))
+				_body.add_child(_t("%s %s · %d kills (%d battles)" % [stars, str(v.get("name", "Veteran")), int(v.get("kills", 0)), int(v.get("battles", 1))], 12, UiKit.C_TEXT))
+		if not atts.is_empty():
+			_body.add_child(_t("Attached: " + ", ".join(atts.map(func(a): return str(a).to_upper())), 12, UiKit.C_GOOD, true))
+		var at_depot: bool = m.depot(i) >= 0 and not m.engaged(i)
+		_body.add_child(_row([
+			_btn("repair_co", "Refit & Repair", false, at_depot, 11),
+			_btn("promote_co", "Promote Veterans", false, not m.engaged(i), 11),
+		]))
+		if atts.size() < 3:
+			var opts: Array = m.COMPANY_ATTACHMENTS.get(u.team, [])
+			if opts.size() >= 4:
+				_body.add_child(_row([_btn("attach_co:0", str(opts[0]["label"]), false, at_depot, 11), _btn("attach_co:1", str(opts[1]["label"]), false, at_depot, 11)]))
+				_body.add_child(_row([_btn("attach_co:2", str(opts[2]["label"]), false, at_depot, 11), _btn("attach_co:3", str(opts[3]["label"]), false, at_depot, 11)]))
 	_body.add_child(_row([_btn("split", "Detach half", false, not m.engaged(i) and u.men >= 600 and u.rank < 3, 13), _btn("merge", "Combine", mode == "merge", not m.engaged(i), 13)]))
 	_body.add_child(_row([_btn("halt", "H  Halt", false, true, 13), _btn("next", "Next idle", false, not idle_units().is_empty(), 13)]))
 

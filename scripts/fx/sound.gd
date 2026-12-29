@@ -53,9 +53,9 @@ func _ready() -> void:
 	# Rifle volleys must not steal the attack or decay of an artillery hit.
 	_heavy = _pool(12, 56.0, 1550.0, 9000.0)
 	_wrecks = _pool(6, 68.0, 1700.0, 9500.0)
-	_rumble = _pool(5, 55.0, 720.0, 3200.0)
-	_far = _pool(18, 55.0, 1500.0, 4500.0)
-	_echo = _pool(6, 40.0, 700.0, 4000.0)
+	_rumble = _pool(5, 55.0, 720.0, 2600.0)
+	_far = _pool(18, 55.0, 1500.0, 3200.0)
+	_echo = _pool(6, 40.0, 700.0, 3400.0)
 	_foley = _pool(26, 10.0, 260.0, 8000.0)
 	_treads = _pool(10, 38.0, 210.0, 6200.0)
 
@@ -161,7 +161,10 @@ func _bang(key: String, pos: Vector3, db: float, d: float, spread := 0.05, bus :
 		pool = _heavy
 	var pitch := randf_range(1.0 - spread, 1.0 + spread)
 	db += randf_range(-1.3, 0.5)
-	_propagate(pool, st, pos, db, pitch, d, 0.0, bus)
+	var eff_bus := bus
+	if d >= MID and AudioServer.get_bus_index("FarField") >= 0:
+		eff_bus = "FarField"
+	_propagate(pool, st, pos, db, pitch, d, 0.0, eff_bus)
 
 
 # A distant recording under the direct report gives large weapons a low, rolling tail.
@@ -171,7 +174,26 @@ func _tail(key: String, pos: Vector3, d: float) -> void:
 	var st := bank.pick_stream("field/" + key)
 	if st != null:
 		_gaps[key] = 0.32
-		_propagate(_rumble, st, pos, -8.0 - d * 0.025, randf_range(0.91, 0.99), d, 0.105)
+		var ff_bus := "FarField" if AudioServer.get_bus_index("FarField") >= 0 else "SFX"
+		_propagate(_rumble, st, pos, -7.5 - d * 0.025, randf_range(0.91, 0.99), d, 0.105, ff_bus)
+
+
+## Authentic Ju-87 Stuka Jericho-Trompete dive siren + prop roar!
+func stuka_dive(pos: Vector3) -> void:
+	var st := bank.pick_stream("field/stuka_siren")
+	if st == null:
+		st = bank.pick_stream("field/whistle")
+	if st != null:
+		_start(_heavy, st, pos, 2.0, randf_range(0.97, 1.03), _dist(pos), "SFX")
+
+
+## Authentic BM-13N Katyusha / Nebelwerfer screaming rail-rocket salvo!
+func katyusha_salvo(pos: Vector3) -> void:
+	var st := bank.pick_stream("field/katyusha_launch")
+	if st == null:
+		st = bank.pick_stream("field/whistle")
+	if st != null:
+		_start(_heavy, st, pos, 1.2, randf_range(0.94, 1.08), _dist(pos), "SFX")
 
 
 func _answer(pos: Vector3, d: float, db: float, where := "") -> void:

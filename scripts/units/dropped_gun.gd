@@ -38,6 +38,9 @@ func start(xf: Transform3D, def: Dictionary, vel: Vector3, body_size: float, gro
 
 
 func _physics_process(delta: float) -> void:
+	if not _ground.is_valid():
+		set_physics_process(false)
+		return
 	_t += delta
 	var a0 := _a
 	var b0 := _b

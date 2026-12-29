@@ -50,8 +50,17 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 
-## Historical WWII gunner telescope designation & optical tint per tank model.
+## Historical WWII gunner telescope designation & optical tint per tank or field gun model.
 func _optic_spec(t) -> Dictionary:
+	if t.has_method("is_field_gun"):
+		match str(t.kind):
+			"pak40": return {"name": "Z.F. 3x8", "style": "german", "tint": Color(0.78, 0.86, 0.76, 0.045)}
+			"pak36": return {"name": "Z.F. 2", "style": "german", "tint": Color(0.78, 0.86, 0.76, 0.045)}
+			"flak38": return {"name": "FLAKVISIER 38", "style": "german", "tint": Color(0.80, 0.88, 0.82, 0.040)}
+			"mg34_tripod": return {"name": "MGZ 34", "style": "german", "tint": Color(0.78, 0.86, 0.76, 0.040)}
+			"zis3", "m45_at": return {"name": "PP1-2", "style": "soviet", "tint": Color(0.82, 0.86, 0.74, 0.042)}
+			"aa37": return {"name": "AZP-37", "style": "soviet", "tint": Color(0.82, 0.88, 0.78, 0.040)}
+			"maxim_mg": return {"name": "PM-1910", "style": "soviet", "tint": Color(0.82, 0.86, 0.74, 0.040)}
 	var kind: String = str(t.def.get("model", "pz38t"))
 	match kind:
 		"pz2":
@@ -62,8 +71,22 @@ func _optic_spec(t) -> Dictionary:
 			return {"name": "T.Z.F. 5d", "style": "german", "tint": Color(0.80, 0.88, 0.78, 0.045)}
 		"pz4":
 			return {"name": "T.Z.F. 5b", "style": "german", "tint": Color(0.80, 0.88, 0.78, 0.045)}
+		"tiger1":
+			return {"name": "T.Z.F. 9b", "style": "german", "tint": Color(0.80, 0.88, 0.78, 0.045)}
+		"panther":
+			return {"name": "T.Z.F. 12", "style": "german", "tint": Color(0.80, 0.88, 0.78, 0.045)}
+		"wirbelwind", "sdkfz7_1":
+			return {"name": "FLAKVISIER 40", "style": "german", "tint": Color(0.80, 0.88, 0.82, 0.040)}
 		"t34":
 			return {"name": "TMFD-7", "style": "soviet", "tint": Color(0.82, 0.86, 0.74, 0.042)}
+		"t34_85":
+			return {"name": "TSh-16", "style": "soviet", "tint": Color(0.82, 0.86, 0.74, 0.042)}
+		"is2", "isu152":
+			return {"name": "TSh-17", "style": "soviet", "tint": Color(0.82, 0.86, 0.74, 0.042)}
+		"zsu37", "gaz_aaa_4m":
+			return {"name": "AZP-37", "style": "soviet", "tint": Color(0.82, 0.88, 0.78, 0.040)}
+		"bm13_katyusha", "panzerwerfer":
+			return {"name": "PG-1M PANORAMA", "style": "soviet" if t.team == 1 else "german", "tint": Color(0.82, 0.86, 0.76, 0.042)}
 		"kv1":
 			return {"name": "TOD-6", "style": "soviet", "tint": Color(0.82, 0.86, 0.74, 0.042)}
 		"t26", "bt7":
@@ -102,17 +125,25 @@ func _draw() -> void:
 	var msz := _font_mono.get_string_size(mode_tag, HORIZONTAL_ALIGNMENT_RIGHT, -1, 11)
 	_text_mono(o + Vector2(W - msz.x - 12, 19), mode_tag, 11, C_AMBER if sight else C_DIM)
 
-	# Left bay: real per-model top-down 3D blueprint (hull + rotating turret + X-ray modules)
+	# Left bay: real per-model top-down 3D blueprint (or emplaced FieldGun carriage schematic)
 	var schem_box := Rect2(o + Vector2(10, 36), Vector2(130, 194))
 	draw_rect(schem_box, C_BG_SUB)
 	draw_rect(schem_box, Color(1.0, 1.0, 1.0, 0.09), false, 1.0)
-	_schematic(t, schem_box.grow(-3.0))
+	if t.has_method("is_field_gun"):
+		_field_gun_schematic(t, schem_box.grow(-4.0))
+	else:
+		_schematic(t, schem_box.grow(-3.0))
 
 	# Center bay: crew stations (top) + ammo & MG rack (bottom)
 	var mid_x := o.x + 150.0
-	_crew(t, Vector2(mid_x, o.y + 42.0))
-	draw_line(Vector2(mid_x, o.y + 134.0), Vector2(o.x + W - 124.0, o.y + 134.0), Color(1.0, 1.0, 1.0, 0.09), 1.0)
-	_ammo(t, Vector2(mid_x, o.y + 144.0))
+	if t.has_method("is_field_gun"):
+		_field_gun_crew(t, Vector2(mid_x, o.y + 42.0))
+		draw_line(Vector2(mid_x, o.y + 134.0), Vector2(o.x + W - 124.0, o.y + 134.0), Color(1.0, 1.0, 1.0, 0.09), 1.0)
+		_field_gun_ammo(t, Vector2(mid_x, o.y + 144.0))
+	else:
+		_crew(t, Vector2(mid_x, o.y + 42.0))
+		draw_line(Vector2(mid_x, o.y + 134.0), Vector2(o.x + W - 124.0, o.y + 134.0), Color(1.0, 1.0, 1.0, 0.09), 1.0)
+		_ammo(t, Vector2(mid_x, o.y + 144.0))
 
 	# Right bay: armour-angle compass + digital speed/gear readout
 	draw_line(Vector2(o.x + W - 118.0, o.y + 36.0), Vector2(o.x + W - 118.0, o.y + H - 10.0), Color(1.0, 1.0, 1.0, 0.09), 1.0)
@@ -120,8 +151,8 @@ func _draw() -> void:
 	_speed(t, Vector2(o.x + W - 110.0, o.y + 162.0), 102.0)
 
 	# Compact control bar strip above card
-	var keys := "WASD DRIVE · MOUSE AIM · LMB CANNON · SPACE COAX MG · RMB SIGHT · WHEEL ZOOM · 1-%d AMMO · %s/ESC EXIT" % [
-		battle.driver.rounds().size(), Settings.key_name("drive_tank")]
+	var keys := ("A/D TRAVERSE CARRIAGE · MOUSE AIM · LMB FIRE · RMB SIGHT · WHEEL ZOOM · 1-%d AMMO · %s/ESC EXIT" if t.has_method("is_field_gun") else "WASD DRIVE · MOUSE AIM · LMB CANNON · SPACE COAX MG · RMB SIGHT · WHEEL ZOOM · 1-%d AMMO · %s/ESC EXIT") % [
+		maxi(1, battle.driver.rounds().size()), Settings.key_name("drive_tank")]
 	var ksz := _font_mono.get_string_size(keys, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 	var strip := Rect2(o + Vector2(0, -20), Vector2(maxf(W, ksz.x + 16.0), 17.0))
 	draw_rect(strip, Color(0.04, 0.045, 0.055, 0.78))
@@ -214,6 +245,71 @@ func _schematic(t, r: Rect2) -> void:
 		_text_mono(Vector2(r.position.x + 4, r.end.y - 4), "TRACK OFF", 10, C_DEAD)
 
 
+func _field_gun_schematic(fg, r: Rect2) -> void:
+	var c := r.get_center()
+	draw_line(Vector2(c.x, r.position.y + 8.0), Vector2(c.x, r.end.y - 8.0), Color(1.0, 1.0, 1.0, 0.06), 1.0)
+	draw_line(Vector2(r.position.x + 6.0, c.y), Vector2(r.end.x - 6.0, c.y), Color(1.0, 1.0, 1.0, 0.06), 1.0)
+	# Split trail legs + gun wheels + rotating shield & barrel
+	draw_line(c + Vector2(0, 6), c + Vector2(-24, 58), Color(0.55, 0.58, 0.52, 0.9), 4.0)
+	draw_line(c + Vector2(0, 6), c + Vector2(24, 58), Color(0.55, 0.58, 0.52, 0.9), 4.0)
+	draw_rect(Rect2(c + Vector2(-34, -8), Vector2(9, 26)), Color(0.28, 0.30, 0.28, 0.95))
+	draw_rect(Rect2(c + Vector2(25, -8), Vector2(9, 26)), Color(0.28, 0.30, 0.28, 0.95))
+	draw_set_transform(c, -fg.gun_yaw, Vector2.ONE)
+	draw_rect(Rect2(Vector2(-26, -10), Vector2(52, 6)), C_OK if fg.hp > fg.max_hp * 0.4 else C_HIT)
+	draw_rect(Rect2(Vector2(-3.5, -56), Vector2(7, 52)), C_AMBER)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var hp_pct := int(round(100.0 * clampf(fg.hp / maxf(1.0, fg.max_hp), 0.0, 1.0)))
+	_text_mono(Vector2(r.position.x + 4, r.end.y - 4), "GUN HP %d%%" % hp_pct, 10, C_OK if hp_pct > 50 else C_HIT)
+
+
+func _field_gun_crew(fg, p: Vector2) -> void:
+	_text_mono(p + Vector2(0, 7), "GUN CREW (%d)" % fg.crew_alive(), 10, C_DIM)
+	var roles := ["GUNNER", "LOADER", "SPOTTER", "CREW"]
+	var y := 16.0
+	for i in range(fg.crew.size()):
+		var s = fg.crew[i]
+		var alive: bool = is_instance_valid(s) and s.is_active()
+		var col := C_OK if alive else C_DEAD
+		TacticalIcons.draw(self, "crew_pip", p + Vector2(6.5, y + 3.5), 6.4, col, true)
+		_text_mono(p + Vector2(18, y + 8), roles[mini(i, roles.size() - 1)], 11, C_TXT if alive else C_DIM)
+		var raw_nm := str(s.display_name) if is_instance_valid(s) else "—"
+		var nm_show := raw_nm
+		if nm_show.length() > 16:
+			var pts := nm_show.split(" ", false)
+			if pts.size() >= 3:
+				nm_show = "%s %s. %s" % [pts[0], pts[1].left(1), pts[pts.size() - 1]]
+		_text_mono(p + Vector2(96, y + 8), nm_show.left(18), 11, C_DIM)
+		_text_mono(p + Vector2(236, y + 8), "%d%%" % int(s.health) if alive else "KIA", 11, col)
+		y += 16.0
+
+
+func _field_gun_ammo(fg, p: Vector2) -> void:
+	if fg.is_mg():
+		_text_mono(p + Vector2(0, 14), "BELT FED MG  ·  %d RDS" % fg.mg_ammo, 12, C_AMBER if fg.manual_fire_held else C_TXT)
+		_text_mono(p + Vector2(0, 38), "HOLD LMB FOR SUSTAINED FIRE", 10, C_DIM)
+		return
+	var r: Array = battle.driver.rounds()
+	var x := 0.0
+	for i in range(r.size()):
+		var k: String = r[i]
+		var n: int = int(fg.ammo.get(k, 0))
+		var hot: bool = fg.want_round == k
+		var loaded_here: bool = fg.loaded == k
+		var badge := Rect2(p + Vector2(x, 0), Vector2(86, 22))
+		draw_rect(badge, Color(0.18, 0.14, 0.07, 0.92) if hot else C_BG_SUB)
+		draw_rect(badge, C_AMBER if hot else Color(1.0, 1.0, 1.0, 0.14), false, 1.4 if hot else 1.0)
+		_text_mono(badge.position + Vector2(6, 15), "[%d] %s" % [i + 1, k], 11, C_AMBER if hot else C_TXT)
+		_text_mono(badge.position + Vector2(58, 15), "%d%s" % [n, "*" if loaded_here else ""], 11, C_OK if loaded_here else C_DIM)
+		x += 92.0
+	var full := float(fg.def.get("gun", {}).get("reload", 3.5))
+	var frac := 1.0 if fg.loaded != "" else clampf(1.0 - fg.reload_left / maxf(full, 0.01), 0.0, 1.0)
+	var bar := Rect2(p + Vector2(0, 29), Vector2(272, 8))
+	draw_rect(bar, C_BG_SUB)
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), C_OK if fg.loaded != "" else C_AMBER)
+	var why: String = fg.fire_block()
+	_text_mono(p + Vector2(0, 54), "READY TO FIRE" if why == "" else why.to_upper(), 11, C_OK if why == "" else C_HIT)
+
+
 func _crew(t, p: Vector2) -> void:
 	_text_mono(p + Vector2(0, 7), "CREW", 10, C_DIM)
 	var y := 15.0
@@ -293,13 +389,18 @@ func _speed(t, p: Vector2, bw: float) -> void:
 	var sp_txt := "%2d" % int(round(kmh))
 	_text_sans(p + Vector2(12, 22), sp_txt, 24, C_TXT)
 	_text_mono(p + Vector2(54, 22), "KM/H", 10, C_DIM)
-	var gear := "REVERSE" if t.speed < -0.3 else ("HALTED" if absf(t.speed) < 0.3 else "FORWARD")
+	var spd: float = float(t.speed) if "speed" in t else 0.0
+	var gear := "REVERSE" if spd < -0.3 else ("HALTED" if absf(spd) < 0.3 else "FORWARD")
 	var gcol := C_DIM
-	if not t.can_move():
+	if t.has_method("is_field_gun"):
+		var crewed: bool = t.crew_alive() > 0
+		gear = "TOWED" if t.towed_by != null else ("EMPLACED" if crewed else "ABANDONED")
+		gcol = C_OK if crewed else C_DEAD
+	elif not t.can_move():
 		gear = "IMMOBILISED"
 		gcol = C_DEAD
-	elif absf(t.speed) >= 0.3:
-		gcol = C_OK if t.speed > 0.0 else C_AMBER
+	elif absf(spd) >= 0.3:
+		gcol = C_OK if spd > 0.0 else C_AMBER
 	var gsz := _font_mono.get_string_size(gear, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
 	_text_mono(p + Vector2((bw - gsz.x) * 0.5, 42), gear, 10, gcol)
 
@@ -330,8 +431,8 @@ func _compass(t, c: Vector2, r: float) -> void:
 	var y := deg_to_rad(battle.camera_rig.drive_yaw)
 	var vd := Vector2(-sin(y), -cos(y))
 	draw_line(c + vd * (r * 0.72), c + vd * r, Color(1.0, 1.0, 1.0, 0.9), 2.0)
-	var rel_deg := int(round(absf(rad_to_deg(wrapf(t.turret_yaw, -PI, PI)))))
-	var atxt := "%03d°" % rel_deg
+	var bearing := int(round(fmod(rad_to_deg(atan2(td.x, -td.y)) + 360.0, 360.0))) % 360
+	var atxt := "%03d°" % bearing
 	var asz := _font_mono.get_string_size(atxt, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
 	_text_mono(c + Vector2(-asz.x * 0.5, r + 14), atxt, 10, C_DIM)
 
@@ -434,8 +535,8 @@ func _reticle(t, vs: Vector2, sight: bool, spec: Dictionary) -> void:
 		if not sight:
 			draw_arc(sp, ring_r, 0.0, TAU, 32, Color(0, 0, 0, 0.55), 3.2, true)
 		draw_arc(sp, ring_r, 0.0, TAU, 32, rc, 1.4 if sight else 1.8, true)
-		if why != "" and t.reload_left > 0.0:
-			var full: float = float(t.def["gun"]["reload"])
+		if why != "" and t.reload_left > 0.0 and not (t.has_method("is_mg") and t.is_mg()):
+			var full: float = float(t.def.get("gun", {}).get("reload", 3.5))
 			var frac := clampf(1.0 - t.reload_left / maxf(full, 0.01), 0.0, 1.0)
 			draw_arc(sp, ring_r + 4.5, -PI * 0.5, -PI * 0.5 + TAU * frac, 28, Color(0.95, 0.93, 0.88, 0.80), 1.8, true)
 
@@ -503,13 +604,13 @@ func _draw_german_tzf(t, c: Vector2, rad: float, px_per_mil: float, dist: float,
 	draw_string(_font_mono, p_left + Vector2(-16, 4), "PzGr", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ink)
 	draw_string(_font_mono, p_right + Vector2(-14, 4), "SprGr", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ink)
 
-	# Discreet etched optic designation at lower arc
+	# Discreet etched optic designation at lower arc (crisp against bright sky OR dark grass)
 	var nsz := _font_mono.get_string_size(opt_name, HORIZONTAL_ALIGNMENT_CENTER, -1, 11)
-	draw_string(_font_mono, c + Vector2(-nsz.x * 0.5, rad * 0.84), opt_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ink_dim)
+	_text_mono(c + Vector2(-nsz.x * 0.5, rad * 0.84), opt_name, 11, Color(0.92, 0.90, 0.80, 0.88))
 	# Clean tactical status tucked inside lower-right lens edge
 	var rng_m := int(dist) if dist < 100.0 else int(round(dist / 25.0) * 25.0)
-	var r_lbl: String = t.loaded if t.loaded != "" else (t.want_round + "...")
-	_text_mono(c + Vector2(rad * 0.30, rad * 0.72), "%d M · %s" % [rng_m, r_lbl], 11, Color(0.92, 0.88, 0.74, 0.86))
+	var r_lbl: String = t.loaded if t.loaded != "" else t.want_round
+	_text_mono(c + Vector2(rad * 0.28, rad * 0.72), "%d M · %s" % [rng_m, r_lbl], 11, Color(0.96, 0.92, 0.78, 0.94))
 
 
 ## Authentic Soviet TMFD-7 / TOD-6 / TOS-1 reticle:
@@ -579,8 +680,8 @@ func _draw_soviet_tmfd(t, c: Vector2, rad: float, px_per_rad: float, px_per_mil:
 
 	# Clean tactical range & breech readout inside lower-right lens rim
 	var rng_m := int(dist) if dist < 100.0 else int(round(dist / 25.0) * 25.0)
-	var r_lbl: String = t.loaded if t.loaded != "" else (t.want_round + "...")
-	_text_mono(c + Vector2(rad * 0.30, rad * 0.72), "%d M · %s" % [rng_m, r_lbl], 11, Color(0.92, 0.88, 0.74, 0.86))
+	var r_lbl: String = t.loaded if t.loaded != "" else t.want_round
+	_text_mono(c + Vector2(rad * 0.28, rad * 0.72), "%d M · %s" % [rng_m, r_lbl], 11, Color(0.92, 0.88, 0.74, 0.86))
 
 
 func _draw_ballistic_column(cx: float, cy: float, max_dy: float, vel: float, ranges_hm: Array, px_per_rad: float, col: Color, lbl_side: float, wide_ticks: bool) -> float:

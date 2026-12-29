@@ -20,6 +20,8 @@ var _garrison_acc := 0.0
 var _callouts: Array = []  # floating world-space ballistic / combat callout badges
 var _debug_gen := false
 var _debug_node: MeshInstance3D = null
+var _ambush_im: ImmediateMesh = null
+var _ambush_mi: MeshInstance3D = null
 
 
 func _ready() -> void:
@@ -136,6 +138,92 @@ func _process(delta: float) -> void:
 	_update_threat_markers()
 	_update_garrison_badges(delta)
 	_update_callouts(delta)
+	_update_ambush_cones()
+
+
+## Renders translucent 3D tactical Ambush Sector-of-Fire cones on the terrain for selected units.
+func _update_ambush_cones() -> void:
+	if battle == null or battle.terrain == null:
+		return
+	if _ambush_mi == null:
+		_ambush_im = ImmediateMesh.new()
+		_ambush_mi = MeshInstance3D.new()
+		_ambush_mi.mesh = _ambush_im
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.vertex_color_use_as_albedo = true
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.no_depth_test = false
+		_ambush_mi.material_override = mat
+		_ambush_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_ambush_mi)
+	_ambush_im.clear_surfaces()
+	var cones: Array = []
+	for u in battle.selected:
+		if not is_instance_valid(u) or not u.is_active():
+			continue
+		if "ambush_half_arc" in u and float(u.ambush_half_arc) > 0.001 and (u.ambush_dir as Vector3).length_squared() > 0.1:
+			var r_cone := 90.0 if (u.has_method("is_tank") or u.has_method("is_field_gun")) else 48.0
+			cones.append([u.global_position, u.ambush_dir, float(u.ambush_half_arc), r_cone])
+	if cones.is_empty():
+		return
+	_ambush_im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for cn in cones:
+		var orig: Vector3 = cn[0]
+		var dir: Vector3 = cn[1]
+		var ha: float = cn[2]
+		var rad: float = cn[3]
+		var base_a := atan2(dir.x, dir.z)
+		var segs := 14
+		var p0 := Vector3(orig.x, battle.terrain.h(orig) + 0.18, orig.z)
+		for k in range(segs):
+			var a0 := base_a - ha + (2.0 * ha) * float(k) / float(segs)
+			var a1 := base_a - ha + (2.0 * ha) * float(k + 1) / float(segs)
+			var q0 := orig + Vector3(sin(a0) * rad, 0.0, cos(a0) * rad)
+			var q1 := orig + Vector3(sin(a1) * rad, 0.0, cos(a1) * rad)
+			q0.y = battle.terrain.h(q0) + 0.18
+			q1.y = battle.terrain.h(q1) + 0.18
+			_ambush_im.surface_set_color(Color(0.96, 0.72, 0.22, 0.20))
+			_ambush_im.surface_add_vertex(p0)
+			_ambush_im.surface_set_color(Color(0.96, 0.72, 0.22, 0.05))
+			_ambush_im.surface_add_vertex(q0)
+			_ambush_im.surface_set_color(Color(0.96, 0.72, 0.22, 0.05))
+			_ambush_im.surface_add_vertex(q1)
+	_ambush_im.surface_end()
+	_ambush_im.surface_begin(Mesh.PRIMITIVE_LINES)
+	for cn in cones:
+		var orig: Vector3 = cn[0]
+		var dir: Vector3 = cn[1]
+		var ha: float = cn[2]
+		var rad: float = cn[3]
+		var base_a := atan2(dir.x, dir.z)
+		var p0 := Vector3(orig.x, battle.terrain.h(orig) + 0.22, orig.z)
+		var col_e := Color(0.98, 0.78, 0.26, 0.85)
+		for side_a: float in [base_a - ha, base_a + ha]:
+			var prev := p0
+			for s_i in range(1, 7):
+				var rr := rad * float(s_i) / 6.0
+				var q := orig + Vector3(sin(side_a) * rr, 0.0, cos(side_a) * rr)
+				q.y = battle.terrain.h(q) + 0.22
+				_ambush_im.surface_set_color(col_e)
+				_ambush_im.surface_add_vertex(prev)
+				_ambush_im.surface_set_color(col_e)
+				_ambush_im.surface_add_vertex(q)
+				prev = q
+		var segs := 14
+		for k in range(segs):
+			var a0 := base_a - ha + (2.0 * ha) * float(k) / float(segs)
+			var a1 := base_a - ha + (2.0 * ha) * float(k + 1) / float(segs)
+			var q0 := orig + Vector3(sin(a0) * rad, 0.0, cos(a0) * rad)
+			var q1 := orig + Vector3(sin(a1) * rad, 0.0, cos(a1) * rad)
+			q0.y = battle.terrain.h(q0) + 0.22
+			q1.y = battle.terrain.h(q1) + 0.22
+			_ambush_im.surface_set_color(Color(0.98, 0.78, 0.26, 0.55))
+			_ambush_im.surface_add_vertex(q0)
+			_ambush_im.surface_set_color(Color(0.98, 0.78, 0.26, 0.55))
+			_ambush_im.surface_add_vertex(q1)
+	_ambush_im.surface_end()
 
 
 ## Spawns a crisp Gates-of-Hell-style floating combat callout above a world impact point.

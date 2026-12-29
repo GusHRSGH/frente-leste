@@ -67,6 +67,11 @@ static func build_entry(parent: Node3D, entry: Dictionary, terrain, rng: RandomN
 		root.queue_free()
 		return
 
+	# Stalingrad 1942 industrial brick factory halls, multi-story shelled apartment blocks & brick CQB ruins!
+	if btype.begins_with("stalingrad_") or style == "stalingrad_brick":
+		_build_stalingrad_ruin(root, btype, entry, rng, sc)
+		return
+
 	# The models: khatas and church made with TRELLIS 2, log houses and barn in Blender (ww2_props.py).
 	var t_key := ""
 	if btype in ["modular_church", "modular_civic"]:
@@ -404,3 +409,160 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 	st.set_uv(Vector2(0, 0)); st.add_vertex(a)
 	st.set_uv(Vector2(1, 0)); st.add_vertex(b)
 	st.set_uv(Vector2(0.5, 1)); st.add_vertex(c)
+
+
+## Stalingrad 1942 Industrial Brick Architecture: red-brick tractor factory halls with tall smokestacks,
+## multi-story bombed Soviet apartment blocks & jagged CQB brick ruins with concrete slabs and brick rubble!
+static func _build_stalingrad_ruin(root: Node3D, btype: String, entry: Dictionary, rng: RandomNumberGenerator, sc: float) -> void:
+	# Bright realistic albedo multipliers (remember brick/concrete textures already carry natural mid-dark PBR values!)
+	var brick_tones := [Color(1.0, 0.86, 0.78), Color(0.96, 0.80, 0.72), Color(1.0, 0.90, 0.82), Color(0.92, 0.78, 0.70)]
+	var brick_mat := MaterialLibrary.get_triplanar_material("brick", brick_tones[rng.randi() % brick_tones.size()], 1.15)
+	var conc_mat := MaterialLibrary.get_triplanar_material("concrete", Color(0.88, 0.86, 0.82), 1.15)
+	if conc_mat is StandardMaterial3D:
+		conc_mat.emission_enabled = true
+		conc_mat.emission = Color(0.22, 0.21, 0.20)
+		conc_mat.emission_energy_multiplier = 0.60
+	var soot_mat := MaterialLibrary.get_triplanar_material("brick", Color(0.76, 0.62, 0.55), 1.25)
+	if soot_mat is StandardMaterial3D:
+		soot_mat.emission_enabled = true
+		soot_mat.emission = Color(0.16, 0.12, 0.10)
+		soot_mat.emission_energy_multiplier = 0.50
+	if brick_mat is StandardMaterial3D:
+		brick_mat.emission_enabled = true
+		brick_mat.emission = Color(0.28, 0.15, 0.11)
+		brick_mat.emission_energy_multiplier = 0.65
+	var steel_mat := StandardMaterial3D.new()
+	steel_mat.albedo_color = Color(0.54, 0.55, 0.56)
+	steel_mat.roughness = 0.65
+	steel_mat.metallic = 0.35
+	var dark_win := StandardMaterial3D.new()
+	dark_win.albedo_color = Color(0.24, 0.26, 0.29)
+	dark_win.roughness = 0.82
+
+	var w := 10.0
+	var d := 7.6
+	if btype == "stalingrad_factory_hall":
+		w = rng.randf_range(16.0, 21.0)
+		d = rng.randf_range(9.8, 12.6)
+		var h := rng.randf_range(6.4, 7.8)
+		# Heavy concrete factory plinth
+		_add_box(root, Vector3(w + 0.8, 1.3, d + 0.8), Vector3(0.0, -0.15, 0.0), conc_mat)
+		# Four massive red-brick factory walls (front/back with tall industrial window pilasters, right wall shell-breached!)
+		_add_box(root, Vector3(w, h, 0.55), Vector3(0.0, 0.45 + h * 0.5, -d * 0.5), brick_mat)
+		_add_box(root, Vector3(w * 0.62, h, 0.55), Vector3(-w * 0.19, 0.45 + h * 0.5, d * 0.5), brick_mat)
+		_add_box(root, Vector3(w * 0.24, h * 0.46, 0.55), Vector3(w * 0.38, 0.45 + h * 0.23, d * 0.5), soot_mat)
+		_add_box(root, Vector3(0.55, h, d), Vector3(-w * 0.5, 0.45 + h * 0.5, 0.0), brick_mat)
+		_add_box(root, Vector3(0.55, h * 0.66, d * 0.68), Vector3(w * 0.5, 0.45 + h * 0.33, -d * 0.16), soot_mat)
+		# Concrete cornice + brick pilasters & tall industrial shattered factory window bays
+		_add_box(root, Vector3(w + 0.35, 0.38, 0.78), Vector3(0.0, 0.45 + h, -d * 0.5), conc_mat)
+		_add_box(root, Vector3(w * 0.64, 0.38, 0.78), Vector3(-w * 0.19, 0.45 + h, d * 0.5), conc_mat)
+		var bays := clampi(int(w / 3.2), 4, 6)
+		for bi in range(bays):
+			var bx := lerpf(-w * 0.40, w * 0.40, float(bi) / float(maxi(1, bays - 1)))
+			_add_box(root, Vector3(1.55, h * 0.54, 0.66), Vector3(bx, 0.45 + h * 0.52, -d * 0.5), dark_win)
+			_add_box(root, Vector3(1.72, 0.20, 0.74), Vector3(bx, 0.45 + h * 0.80, -d * 0.5), conc_mat)
+			_add_box(root, Vector3(1.72, 0.18, 0.74), Vector3(bx, 0.45 + h * 0.24, -d * 0.5), conc_mat)
+			if bx < w * 0.08:
+				_add_box(root, Vector3(1.55, h * 0.54, 0.66), Vector3(bx, 0.45 + h * 0.52, d * 0.5), dark_win)
+				_add_box(root, Vector3(1.72, 0.20, 0.74), Vector3(bx, 0.45 + h * 0.80, d * 0.5), conc_mat)
+		# Exposed steel roof girders + stepped dark corrugated industrial half-roof (no floating pyramid gap!)
+		for gi in range(5):
+			var gx := lerpf(-w * 0.42, w * 0.38, float(gi) / 4.0)
+			_add_box(root, Vector3(0.32, 0.38, d + 0.2), Vector3(gx, 0.45 + h + 0.14, 0.0), steel_mat)
+		_add_box(root, Vector3(w * 0.58, 0.28, d + 0.25), Vector3(-w * 0.20, 0.45 + h + 0.30, 0.0), steel_mat)
+		_add_box(root, Vector3(w * 0.46, 0.72, d * 0.38), Vector3(-w * 0.22, 0.45 + h + 0.72, 0.0), conc_mat)  # factory skylight monitor
+		# Iconic towering Stalingrad red-brick factory smokestack chimney (proportioned to read cleanly in RTS camera!)
+		var sm_h := rng.randf_range(11.2, 12.8)
+		var sm_mi := MeshInstance3D.new()
+		var sm_cyl := CylinderMesh.new()
+		sm_cyl.top_radius = 0.72
+		sm_cyl.bottom_radius = 1.38
+		sm_cyl.height = sm_h
+		sm_cyl.radial_segments = 12
+		sm_mi.mesh = sm_cyl
+		sm_mi.material_override = brick_mat
+		sm_mi.position = Vector3(-w * 0.44, sm_h * 0.5, -d * 0.44)
+		root.add_child(sm_mi)
+		# Concrete reinforcement bands + scorched rim at smokestack top
+		for bh in [sm_h * 0.45, sm_h * 0.78, sm_h - 0.35]:
+			var cap_mi := MeshInstance3D.new()
+			var cap_cyl := CylinderMesh.new()
+			var r_b := lerpf(1.38, 0.72, bh / sm_h) + 0.08
+			cap_cyl.top_radius = r_b
+			cap_cyl.bottom_radius = r_b
+			cap_cyl.height = 0.55
+			cap_cyl.radial_segments = 12
+			cap_mi.mesh = cap_cyl
+			cap_mi.material_override = conc_mat if bh < sm_h - 1.0 else soot_mat
+			cap_mi.position = Vector3(-w * 0.44, bh, -d * 0.44)
+			root.add_child(cap_mi)
+		# Brick rubble mounds spilled out from the shell breach
+		for ri in range(6):
+			var rx := rng.randf_range(w * 0.08, w * 0.62)
+			var rz := rng.randf_range(-d * 0.2, d * 0.64)
+			_add_box(root, Vector3(rng.randf_range(1.6, 3.2), rng.randf_range(0.65, 1.55), rng.randf_range(1.5, 2.8)), Vector3(rx, 0.55, rz), brick_mat if ri % 2 == 0 else conc_mat)
+	elif btype == "stalingrad_apartment":
+		w = rng.randf_range(12.0, 14.8)
+		d = rng.randf_range(8.2, 9.8)
+		var h := rng.randf_range(9.6, 11.4)
+		var stucco := MaterialLibrary.get_triplanar_material("plaster", Color(0.90, 0.85, 0.77), 1.1)
+		if stucco is StandardMaterial3D:
+			stucco.emission_enabled = true
+			stucco.emission = Color(0.32, 0.29, 0.25)
+			stucco.emission_energy_multiplier = 0.70
+		var slab_mat := MaterialLibrary.get_triplanar_material("concrete", Color(0.96, 0.94, 0.90), 1.1)
+		if slab_mat is StandardMaterial3D:
+			slab_mat.emission_enabled = true
+			slab_mat.emission = Color(0.42, 0.41, 0.39)
+			slab_mat.emission_energy_multiplier = 0.82
+		var wall_m := brick_mat if rng.randf() < 0.45 else stucco
+		_add_box(root, Vector3(w + 0.6, 1.2, d + 0.6), Vector3(0.0, -0.15, 0.0), slab_mat)
+		# Open L-shaped 3-story bombed Stalingrad apartment cutaway: BOTH front (+Z) AND right (+X) AND back-right (-Z/+X) blown open so sunlit concrete floor slabs & interior walls read from EVERY camera azimuth!
+		_add_box(root, Vector3(w * 0.46, h, 0.52), Vector3(-w * 0.27, 0.4 + h * 0.5, -d * 0.5), wall_m)
+		_add_box(root, Vector3(0.52, h * 0.96, d * 0.56), Vector3(-w * 0.5, 0.4 + h * 0.48, -d * 0.22), brick_mat)
+		_add_box(root, Vector3(0.52, h * 0.55, d * 0.44), Vector3(-w * 0.5, 0.4 + h * 0.275, d * 0.28), brick_mat)
+		# Low jagged ground-floor perimeter stubs framing the bombed cutaway without blocking ANY upper interior view!
+		_add_box(root, Vector3(w * 0.48, h * 0.24, 0.48), Vector3(w * 0.24, 0.4 + h * 0.12, -d * 0.5), brick_mat)
+		_add_box(root, Vector3(w * 0.36, h * 0.22, 0.48), Vector3(-w * 0.30, 0.4 + h * 0.11, d * 0.5), wall_m)
+		# Bright sunlit plaster interior cross-walls dividing the bombed rooms across all 3 stories!
+		_add_box(root, Vector3(0.36, h * 0.88, d * 0.82), Vector3(-w * 0.04, 0.4 + h * 0.44, -d * 0.06), stucco)
+		_add_box(root, Vector3(w * 0.86, h * 0.64, 0.34), Vector3(-w * 0.04, 0.4 + h * 0.32, -d * 0.04), stucco)
+		# Bold bright sunlit exposed concrete floor slabs on ALL 3 stories jutting clearly into view!
+		_add_box(root, Vector3(w * 1.02, 0.42, d * 1.02), Vector3(0.0, 0.4 + h * 0.33, 0.0), slab_mat)
+		_add_box(root, Vector3(w * 0.92, 0.42, d * 0.94), Vector3(-w * 0.04, 0.4 + h * 0.66, -d * 0.03), slab_mat)
+		_add_box(root, Vector3(w * 0.58, 0.40, d * 0.66), Vector3(-w * 0.21, 0.4 + h * 0.95, -d * 0.17), slab_mat)
+		for bi in range(4):
+			_add_box(root, Vector3(w * 0.56, 0.22, 0.22), Vector3(w * 0.02, 0.4 + h * 0.96, -d * 0.34 + float(bi) * (d * 0.22)), steel_mat)
+		# 3 floors of shattered windows with bright concrete sills on intact corner walls
+		for fl in range(3):
+			var fy := 0.4 + (float(fl) + 0.50) * (h / 3.0)
+			for wi in range(2):
+				var wx := lerpf(-w * 0.42, -w * 0.14, float(wi))
+				_add_box(root, Vector3(1.18, 1.60, 0.62), Vector3(wx, fy, -d * 0.5), dark_win)
+				_add_box(root, Vector3(1.38, 0.20, 0.72), Vector3(wx, fy - 0.84, -d * 0.5), slab_mat)
+				_add_box(root, Vector3(1.38, 0.18, 0.72), Vector3(wx, fy + 0.84, -d * 0.5), slab_mat)
+		# Sunlit multi-chunk brick & concrete rubble cascade pouring out of the bombed open corner
+		for ri in range(6):
+			_add_box(root, Vector3(rng.randf_range(1.6, 3.0), rng.randf_range(0.65, 1.65), rng.randf_range(1.4, 2.6)), Vector3(w * 0.34 + rng.randf_range(-1.4, 1.6), 0.52, rng.randf_range(-d * 0.15, d * 0.52)), brick_mat if ri % 2 == 0 else slab_mat)
+	else:
+		# Shelled 2-story CQB brick ruin (jagged stepped walls, shattered windows, charred beams & bright brick debris)
+		w = rng.randf_range(8.6, 11.2)
+		d = rng.randf_range(6.6, 8.4)
+		var h := rng.randf_range(5.2, 6.6)
+		_add_box(root, Vector3(w + 0.5, 1.0, d + 0.5), Vector3(0.0, -0.1, 0.0), conc_mat)
+		_add_box(root, Vector3(w, h, 0.52), Vector3(0.0, 0.35 + h * 0.5, -d * 0.5), brick_mat)
+		_add_box(root, Vector3(0.52, h * 0.86, d), Vector3(-w * 0.5, 0.35 + h * 0.43, 0.0), brick_mat)
+		_add_box(root, Vector3(w * 0.55, h * 0.52, 0.52), Vector3(-w * 0.22, 0.35 + h * 0.26, d * 0.5), soot_mat)
+		_add_box(root, Vector3(0.52, h * 0.42, d * 0.58), Vector3(w * 0.5, 0.35 + h * 0.21, -d * 0.20), soot_mat)
+		# Shattered windows on intact brick walls + exposed steel girders + brick rubble heap
+		for wi in range(3):
+			var wx := lerpf(-w * 0.34, w * 0.34, float(wi) / 2.0)
+			_add_box(root, Vector3(1.18, 1.45, 0.60), Vector3(wx, 0.35 + h * 0.36, -d * 0.5), dark_win)
+			_add_box(root, Vector3(1.36, 0.16, 0.66), Vector3(wx, 0.35 + h * 0.36 - 0.78, -d * 0.5), conc_mat)
+			_add_box(root, Vector3(1.18, 1.30, 0.60), Vector3(wx, 0.35 + h * 0.74, -d * 0.5), dark_win)
+		for bi in range(3):
+			_add_box(root, Vector3(w * 0.78, 0.20, 0.24), Vector3(-w * 0.08, 0.35 + h * 0.54 + float(bi) * 0.12, -d * 0.18 + float(bi) * 1.4), steel_mat)
+		for ri in range(5):
+			_add_box(root, Vector3(rng.randf_range(1.4, 2.8), rng.randf_range(0.55, 1.35), rng.randf_range(1.4, 2.6)), Vector3(rng.randf_range(-w * 0.25, w * 0.45), 0.48, rng.randf_range(-d * 0.15, d * 0.48)), brick_mat if ri % 2 == 0 else conc_mat)
+
+	entry["half"] = Vector2(w * 0.5, d * 0.5) * sc

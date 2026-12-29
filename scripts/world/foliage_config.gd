@@ -47,10 +47,10 @@ const SUMMER_CANOPY_COLORS := [
 	Color(0.18, 0.28, 0.12),
 ]
 const WINTER_CANOPY_COLORS := [
-	Color(0.14, 0.20, 0.15),
-	Color(0.20, 0.25, 0.20),
-	Color(0.58, 0.61, 0.63),  # snow-dusted pine
-	Color(0.32, 0.29, 0.25),
+	Color(0.42, 0.49, 0.46),  # frosted pine
+	Color(0.56, 0.62, 0.65),  # snow-laden evergreen
+	Color(0.72, 0.76, 0.79),  # hoarfrost birch/pine
+	Color(0.50, 0.48, 0.44),  # wintry bare silver-brown
 ]
 const DESERT_CANOPY_COLORS := [
 	Color(0.30, 0.34, 0.17),

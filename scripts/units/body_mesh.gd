@@ -138,6 +138,7 @@ uniform sampler2D twill_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool field_grey = false;
 uniform bool tanker = false;
 uniform float fill = 0.5;
+uniform float winter_coat = 0.0;
 instance uniform vec4 cloth_tint = vec4(1.0, 1.0, 1.0, 0.0);
 instance uniform vec4 skin_tint = vec4(1.0, 1.0, 1.0, 0.0);
 instance uniform vec4 weather = vec4(0.0);
@@ -311,6 +312,16 @@ void fragment() {
 	c = mix(c, vec3(0.074, 0.055, 0.036) * (0.7 + fine * 0.6), mud * 0.86 * (1.0 - skin));
 	rough = mix(rough, 0.95, mud * (1.0 - skin));
 	c = mix(c, vec3(0.32, 0.27, 0.19), weather.z * (0.18 + 0.3 * big) * (1.0 - skin * 0.7));
+	// Authentic 1941-42 Winter snow smocks (Schneetarn / Soviet maskhalat) on WINTER maps (works on BOTH German & Soviet uniforms!)
+	if (winter_coat > 0.01) {
+		float cloth_w = smoothstep(0.08, 0.45, cloth) * (1.0 - skin) * (1.0 - aux.b * 0.85);
+		float upper_smock = smoothstep(0.32, 0.95, at.y);
+		float snow_cov = smoothstep(0.10, 0.58, big * 0.42 + fine * 0.28 + upper_smock * 0.55);
+		vec3 coat_c = field_grey ? vec3(0.78, 0.82, 0.87) : vec3(0.86, 0.85, 0.80);
+		float wc_k = clamp(winter_coat * snow_cov * cloth_w, 0.0, 0.90);
+		c = mix(c, coat_c * (0.78 + 0.28 * ao), wc_k);
+		rough = mix(rough, 0.96, wc_k * 0.6);
+	}
 	// Rain soaks the cloth: darker and with a dull sheen.
 	c *= mix(1.0, 0.62, weather.y * (1.0 - skin));
 	rough = mix(rough, 0.45, weather.y);
@@ -475,12 +486,21 @@ static func _dress(mesh: ArrayMesh, id: String, pics: String) -> void:
 	for t in ["col", "mask", "nrm", "aux"]:
 		sm.set_shader_parameter(t + "_tex", load(UNIFORM_DIR + pics + "_" + t + ".webp"))
 	sm.set_shader_parameter("fill", _fill)
+	sm.set_shader_parameter("winter_coat", _winter_coat)
 	_uniforms.append(sm)
 	mesh.surface_set_material(0, sm)
 
 
 static var _uniform: Shader
 static var _uniforms: Array[ShaderMaterial] = []
+static var _winter_coat := 0.0
+
+
+static func set_winter_coat(amount: float) -> void:
+	_winter_coat = clampf(amount, 0.0, 1.0)
+	for sm in _uniforms:
+		if is_instance_valid(sm):
+			sm.set_shader_parameter("winter_coat", _winter_coat)
 
 
 ## Subtle realistic faction contrast (cool Feldgrau vs warm Khaki-Olive) + lifted shadow readability.

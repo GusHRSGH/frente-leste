@@ -238,6 +238,22 @@ func _strip(vs: Vector2) -> void:
 		x += w + GAP
 
 
+func _compact_card_name(raw: String, max_w: float, fs: int) -> String:
+	if _width(raw, fs) <= max_w:
+		return raw
+	var s := raw
+	for pair in [
+		["Scharfschützen", "Sniper"], ["Scharfschütze", "Sniper"], ["Panzerwerfer", "Pzw."],
+		["Panzergrenadiere", "PzGren."], ["Panzergrenadier", "PzGren."], ["Panzerbüchse", "PzB 39"],
+		["Panzerjäger", "PzJäg."], ["Mot. Pioniere", "Mot.Pion."], ["Mech. PzGren", "M.PzGren"],
+		["Sd.Kfz. ", ""], ["SdKfz ", ""], ["Wirbelwind", "Wirbelw."], ["Katyusha", "Katy."],
+	]:
+		s = s.replace(pair[0], pair[1])
+		if _width(s, fs) <= max_w:
+			return s
+	return s
+
+
 func _card(r: Rect2, u: Dictionary) -> void:
 	var units: Array = u["units"]
 	var sel: bool = not units.is_empty() and units.any(func(m): return is_instance_valid(m) and m.selected)
@@ -287,7 +303,8 @@ func _card(r: Rect2, u: Dictionary) -> void:
 			var full: String = L.w(battle.squad_name(battle.player_team, int(u["i"])))
 			if not narrow:
 				var sq_fs := 11 if _width(full, 12) > name_w else 12
-				_text(Vector2(x, r.position.y + 17), full, sq_fs, C_INK, name_w)
+				var sq_lbl := _compact_card_name(full, name_w, sq_fs)
+				_text(Vector2(x, r.position.y + 17), sq_lbl, sq_fs, C_INK, name_w)
 				var sq_vet := 0
 				for ms in units:
 					if is_instance_valid(ms) and ms.has_method("vet_level"):
@@ -308,7 +325,8 @@ func _card(r: Rect2, u: Dictionary) -> void:
 				draw_rect(Rect2(r.position.x + 1, r.end.y - 23, r.size.x - 2, 15), Color(0.04, 0.05, 0.06, 0.94))
 				var cnt_s := "%d/%d" % [units.size(), men.size()]
 				var cw_n := _width(cnt_s, 9, _mono) + 8.0
-				_text(Vector2(r.position.x + 4, r.end.y - 11), full, 9, C_INK, maxf(14.0, r.size.x - 6.0 - cw_n))
+				var nw_lbl := maxf(14.0, r.size.x - 6.0 - cw_n)
+				_text(Vector2(r.position.x + 4, r.end.y - 11), _compact_card_name(full, nw_lbl, 9), 9, C_INK, nw_lbl)
 				_text(Vector2(r.end.x - 4 - _width(cnt_s, 9, _mono), r.end.y - 11), cnt_s, 9, C_DIM, -1, _mono)
 			tip = "%s: %d / %d, %s" % [full, units.size(), men.size(), L.w(st[0])]
 			var mor := 0.0
@@ -324,7 +342,8 @@ func _card(r: Rect2, u: Dictionary) -> void:
 		"tank":
 			var t = u["tank"]
 			if not narrow:
-				_text(Vector2(x, r.position.y + 17), str(t.short_name), 12, C_INK, name_w)
+				var t_fs := 11 if _width(str(t.short_name), 12) > name_w else 12
+				_text(Vector2(x, r.position.y + 17), _compact_card_name(str(t.short_name), name_w, t_fs), t_fs, C_INK, name_w)
 				var t_vet: int = t.vet_level() if t.has_method("vet_level") else 0
 				if t_vet > 0:
 					var tv_txt := "★".repeat(t_vet)
@@ -377,7 +396,7 @@ func _card(r: Rect2, u: Dictionary) -> void:
 				_text(Vector2(r.end.x - 6.0 - am_w, r.end.y - 13.0), am, 10, C_INK, -1, _mono)
 			else:
 				draw_rect(Rect2(r.position.x + 1, r.end.y - 23, r.size.x - 2, 15), Color(0.04, 0.05, 0.06, 0.94))
-				_text(Vector2(r.position.x + 4, r.end.y - 11), str(t.short_name), 9, C_INK, r.size.x - 8.0)
+				_text(Vector2(r.position.x + 4, r.end.y - 11), _compact_card_name(str(t.short_name), r.size.x - 8.0, 9), 9, C_INK, r.size.x - 8.0)
 			var crew_f := float(t.crew_alive()) / maxf(1.0, float(t.crew.size()))
 			var tx := r.position.x + (4.0 if narrow else TANK_W + 8.0)
 			var tb := Rect2(tx, r.end.y - 6, r.end.x - 6 - tx, 2)
@@ -777,12 +796,27 @@ func _info(r: Rect2, men: Array, veh: Array) -> float:
 		return _info_gun(r, veh[0]) if veh[0].has_method("is_field_gun") else _info_tank(r, veh[0])
 	if squads.size() == 1 and veh.is_empty():
 		return _info_squad(r, men)
-	r.size.x = 170.0
+	r.size.x = 182.0
 	_panel(r)
 	_text(r.position + Vector2(10, 20), L.t("SEVERAL UNITS"), 13, C_INK)
-	_text(r.position + Vector2(10, 42), L.tf("%d men in %d squads", [men.size(), squads.size()]), 12, C_DIM)
+	var yy := 42.0
+	if not men.is_empty():
+		_text(r.position + Vector2(10, yy), L.tf("%d men in %d squads", [men.size(), squads.size()]), 12, C_DIM)
+		yy += 18.0
 	if not veh.is_empty():
-		_text(r.position + Vector2(10, 60), L.tf("%d tanks", [veh.size()]), 12, C_DIM)
+		var n_tanks := 0
+		var n_guns := 0
+		for v in veh:
+			if v.has_method("is_field_gun"):
+				n_guns += 1
+			else:
+				n_tanks += 1
+		var parts: Array[String] = []
+		if n_tanks > 0:
+			parts.append("%d %s" % [n_tanks, "tank" if n_tanks == 1 else "tanks"])
+		if n_guns > 0:
+			parts.append("%d %s" % [n_guns, "gun" if n_guns == 1 else "guns"])
+		_text(r.position + Vector2(10, yy), ", ".join(parts), 12, C_DIM)
 	return r.size.x
 
 

@@ -895,7 +895,10 @@ func _pose(p: Dictionary, dt: float) -> void:
 	var wound: String = p.get("wound", "")
 	var reload_t: float = p.get("reload_t", -1.0)
 	_prev_speed_s = _speed_s
-	_speed_s = lerpf(_speed_s, speed if moving else 0.0, 1.0 - exp(-dt * 6.5))
+	if not moving or speed < 0.05:
+		_speed_s = move_toward(_speed_s, 0.0, dt * 20.0)
+	else:
+		_speed_s = lerpf(_speed_s, speed, 1.0 - exp(-dt * 8.5))
 	# Critically damped inertia springs for acceleration/braking pitch and turn banking
 	var cfg_anim := _shared_anim_cfg if _shared_anim_cfg != null else SoldierAnimConfig.default_config()
 	var safe_dt := clampf(dt, 0.001, cfg_anim.max_delta_clamp)

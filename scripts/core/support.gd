@@ -408,7 +408,10 @@ func spawn_ballistic_rocket(start_p: Vector3, target_p: Vector3, item: Dictionar
 	var p2: Vector3 = target_p - horiz_dir * clampf(dist * 0.24, 10.0, 48.0) + Vector3(0.0, apex_y - target_p.y, 0.0)
 	root.look_at(start_p + dir0 * 8.0, Vector3.UP)
 	if battle.sound != null:
-		battle.sound.cannon(150.0, start_p)
+		if battle.sound.has_method("katyusha_salvo"):
+			battle.sound.katyusha_salvo(start_p)
+		else:
+			battle.sound.cannon(150.0, start_p)
 		battle.sound.play("whistle", target_p + Vector3(0.0, 14.0, 0.0), -4.0)
 	_rockets.append({
 		"node": root, "flame": flame, "pos": start_p, "start": start_p, "p1": p1, "p2": p2, "target": target_p, "vel": dir0 * speed,
@@ -610,7 +613,10 @@ func launch_airstrike(team: int, item: Dictionary, target_p: Vector3) -> Node3D:
 	var start_pos := tgt_g + Vector3(from_x * 190.0, start_alt, lane_z)
 	plane.global_position = start_pos
 	if battle.sound != null:
-		battle.sound.play("whistle", tgt_g + Vector3(0.0, 32.0, 0.0), 1.5)
+		if kind == "stuka" and battle.sound.has_method("stuka_dive"):
+			battle.sound.stuka_dive(tgt_g + Vector3(0.0, 32.0, 0.0))
+		else:
+			battle.sound.play("whistle", tgt_g + Vector3(0.0, 32.0, 0.0), 1.5)
 	if battle.hud != null and battle.hud.has_method("push_alert") and team == battle.player_team:
 		var title := "JU-87 STUKA DIVING!" if kind == "stuka" else "IL-2 STURMOVIK STRAFE!"
 		battle.hud.push_alert(title, "CLOSE AIR SUPPORT ON TARGET", tgt_g, UiKit.C_ACCENT, 5.5)

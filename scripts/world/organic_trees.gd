@@ -116,11 +116,142 @@ static func populate(parent: Node3D, placements: Array, _biome: String) -> void:
 	var holder := Node3D.new()
 	holder.name = "OrganicTrees"
 	parent.add_child(holder)
+	_tree_cells.clear()
+	_holder_ref = holder
 	_populate_chunked_proxies(holder, placements, chunk_sz, 0.0, q_tier)
 
 
 static var _solo_trunk: StandardMaterial3D
 static var _solo_leaves := {}
+static var _tree_cells := {}  # Vector2i -> Array[{pos, xf, sp, col, t_mm, l_mm, idx, alive}]
+static var _holder_ref: Node3D = null
+const TREE_CELL_M := 16.0
+
+
+## Physically knocks down chunked MultiMesh trees within `radius` (tank crush or heavy HE blast!).
+## Hides the MultiMesh instance and spawns a falling 3D tree that tips over with gravity & wood splinters.
+static func knock_down_trees(world_pos: Vector3, radius: float, push_dir := Vector3.ZERO, battle = null) -> int:
+	if _tree_cells.is_empty() or _holder_ref == null or not is_instance_valid(_holder_ref):
+		return 0
+	var r2 := radius * radius
+	var cx0 := int(floorf((world_pos.x - radius) / TREE_CELL_M))
+	var cx1 := int(floorf((world_pos.x + radius) / TREE_CELL_M))
+	var cz0 := int(floorf((world_pos.z - radius) / TREE_CELL_M))
+	var cz1 := int(floorf((world_pos.z + radius) / TREE_CELL_M))
+	var knocked := 0
+	for cz in range(cz0, cz1 + 1):
+		for cx in range(cx0, cx1 + 1):
+			var list: Array = _tree_cells.get(Vector2i(cx, cz), [])
+			for rec in list:
+				if not bool(rec["alive"]):
+					continue
+				var tp: Vector3 = rec["pos"]
+				var dx := tp.x - world_pos.x
+				var dz := tp.z - world_pos.z
+				if dx * dx + dz * dz > r2:
+					continue
+				rec["alive"] = false
+				knocked += 1
+				var zero_xf := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), tp)
+				var t_mm: MultiMesh = rec["t_mm"]
+				var l_mm: MultiMesh = rec["l_mm"]
+				var idx: int = int(rec["idx"])
+				if t_mm != null and idx < t_mm.instance_count:
+					t_mm.set_instance_transform(idx, zero_xf)
+				if l_mm != null and idx < l_mm.instance_count:
+					l_mm.set_instance_transform(idx, zero_xf)
+				var dir_f := push_dir
+				dir_f.y = 0.0
+				if dir_f.length_squared() < 0.01:
+					dir_f = Vector3(dx, 0.0, dz)
+				if dir_f.length_squared() < 0.01:
+					dir_f = Vector3(1.0, 0.0, 0.3)
+				# Natural angle jitter per fallen tree so clusters fan out organically instead of identical domino rows!
+				var j_ang := fposmod(tp.x * 0.73 + tp.z * 1.19, 1.0) * 0.96 - 0.48
+				dir_f = dir_f.normalized().rotated(Vector3.UP, j_ang)
+				# Spawn a prominent splintered tree stump with bright pale freshly-snapped heartwood top!
+				var stump_root := Node3D.new()
+				_holder_ref.add_child(stump_root)
+				stump_root.global_position = tp
+				var bark_mat := StandardMaterial3D.new()
+				bark_mat.albedo_color = Color(0.36, 0.27, 0.18)
+				bark_mat.roughness = 0.94
+				var wood_mat := StandardMaterial3D.new()
+				wood_mat.albedo_color = Color(0.76, 0.62, 0.42)  # freshly snapped pale wood heartwood
+				wood_mat.roughness = 0.88
+				var stump := MeshInstance3D.new()
+				var st_cyl := CylinderMesh.new()
+				st_cyl.top_radius = 0.26
+				st_cyl.bottom_radius = 0.36
+				st_cyl.height = 0.85
+				st_cyl.radial_segments = 8
+				stump.mesh = st_cyl
+				stump.material_override = bark_mat
+				stump.position = Vector3(0.0, 0.38, 0.0)
+				stump_root.add_child(stump)
+				var cap := MeshInstance3D.new()
+				var cap_cyl := CylinderMesh.new()
+				cap_cyl.top_radius = 0.24
+				cap_cyl.bottom_radius = 0.25
+				cap_cyl.height = 0.08
+				cap_cyl.radial_segments = 8
+				cap.mesh = cap_cyl
+				cap.material_override = wood_mat
+				cap.position = Vector3(0.0, 0.82, 0.0)
+				stump_root.add_child(cap)
+				# Spawn physical falling 3D tree with a clearly readable exposed brown timber log & pale snapped butt!
+				var sp_name: String = str(rec["sp"])
+				var col: Color = rec["col"]
+				var xf: Transform3D = rec["xf"]
+				var pivot := Node3D.new()
+				_holder_ref.add_child(pivot)
+				pivot.global_position = tp + Vector3(0.0, 0.46, 0.0) + dir_f * 0.45
+				var fallen := single(sp_name, col)
+				fallen.transform = Transform3D(xf.basis, Vector3(0.0, 1.35, 0.0))
+				pivot.add_child(fallen)
+				var log_mi := MeshInstance3D.new()
+				var log_cyl := CylinderMesh.new()
+				log_cyl.top_radius = 0.16
+				log_cyl.bottom_radius = 0.26
+				log_cyl.height = 4.6
+				log_cyl.radial_segments = 8
+				log_mi.mesh = log_cyl
+				log_mi.material_override = bark_mat
+				log_mi.position = Vector3(0.0, 2.3, 0.0)
+				pivot.add_child(log_mi)
+				var butt_mi := MeshInstance3D.new()
+				var butt_cyl := CylinderMesh.new()
+				butt_cyl.top_radius = 0.25
+				butt_cyl.bottom_radius = 0.25
+				butt_cyl.height = 0.10
+				butt_cyl.radial_segments = 8
+				butt_mi.mesh = butt_cyl
+				butt_mi.material_override = wood_mat
+				butt_mi.position = Vector3(0.0, 0.05, 0.0)
+				pivot.add_child(butt_mi)
+				var fall_axis := Vector3.UP.cross(dir_f).normalized()
+				if fall_axis.length_squared() < 0.01:
+					fall_axis = Vector3.RIGHT
+				var start_q := Quaternion.IDENTITY
+				var down_q := Quaternion(fall_axis, deg_to_rad(83.0))
+				var bounce_q := Quaternion(fall_axis, deg_to_rad(78.0))
+				var rest_q := Quaternion(fall_axis, deg_to_rad(84.0))
+				var tw := pivot.create_tween()
+				tw.tween_method(func(q: Quaternion):
+					if is_instance_valid(pivot):
+						pivot.basis = Basis(q), start_q, down_q, 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				tw.tween_method(func(q: Quaternion):
+					if is_instance_valid(pivot):
+						pivot.basis = Basis(q), down_q, bounce_q, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				tw.tween_method(func(q: Quaternion):
+					if is_instance_valid(pivot):
+						pivot.basis = Basis(q), bounce_q, rest_q, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				if battle != null:
+					if battle.vfx != null and battle.vfx.has_method("structure_debris"):
+						battle.vfx.structure_debris(tp + Vector3(0.0, 2.0, 0.0), Vector3(1.6, 3.8, 1.6), "wood", world_pos, true)
+					if battle.sound != null:
+						battle.sound.foley("wood", tp, -2.0)
+	return knocked
 
 
 ## One tree as a node of its own, for those that can be shot down (orchards and yards of the villages).
@@ -132,14 +263,15 @@ static func single(sp: String, col: Color, variant := 0) -> Node3D:
 		_solo_trunk.vertex_color_is_srgb = true
 		_solo_trunk.roughness = 0.94
 	var pack: Dictionary = _cached_meshes.get(sp, _cached_meshes.get(sp + str(variant % 2), {}))
-	var card: String = CARD_OF.get(sp, "broadleaf")
+	var base_sp := sp.trim_suffix("0").trim_suffix("1")
+	var card: String = CARD_OF.get(base_sp, "broadleaf")
 	if not _solo_leaves.has(card):
 		_solo_leaves[card] = _make_leaf_material(_cached_cards[card])
 	var n := Node3D.new()
 	var t := MeshInstance3D.new()
 	t.mesh = pack["trunk"]
 	t.material_override = _solo_trunk
-	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	n.add_child(t)
 	var l := MeshInstance3D.new()
 	l.mesh = pack["leaves"]
@@ -198,9 +330,10 @@ static func _populate_chunked_proxies(holder: Node3D, placements: Array, chunk_s
 			t_mi.visibility_range_begin = vis_begin
 		holder.add_child(t_mi)
 
+		var l_mm: MultiMesh = null
 		# Foliage cards: visual LOD + lightweight shadow caster
 		if pack["leaves"] != null:
-			var l_mm := MultiMesh.new()
+			l_mm = MultiMesh.new()
 			l_mm.transform_format = MultiMesh.TRANSFORM_3D
 			l_mm.use_custom_data = true
 			l_mm.mesh = pack["leaves"]
@@ -227,6 +360,18 @@ static func _populate_chunked_proxies(holder: Node3D, placements: Array, chunk_s
 				s_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 				s_mi.visibility_range_end = 210.0
 				holder.add_child(s_mi)
+
+		# Register every chunked tree in the O(1) spatial grid so tanks & heavy artillery can physically fell them!
+		for i in range(list.size()):
+			var xf_r: Transform3D = list[i]["xf"]
+			xf_r.basis = xf_r.basis.scaled(Vector3.ONE * WorldMetrics.TREE_SCALE)
+			var cell_k := Vector2i(int(floorf(xf_r.origin.x / TREE_CELL_M)), int(floorf(xf_r.origin.z / TREE_CELL_M)))
+			if not _tree_cells.has(cell_k):
+				_tree_cells[cell_k] = []
+			(_tree_cells[cell_k] as Array).append({
+				"pos": xf_r.origin, "xf": xf_r, "sp": sp, "col": list[i]["color"],
+				"t_mm": t_mm, "l_mm": l_mm, "idx": i, "alive": true,
+			})
 
 
 static func _make_leaf_material(tex: Texture2D) -> ShaderMaterial:

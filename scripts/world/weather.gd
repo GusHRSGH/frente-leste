@@ -56,6 +56,10 @@ func setup(parent: Node, choice: int) -> void:
 	if battle != null and "terrain" in battle and battle.terrain != null and battle.terrain.blueprint != null:
 		time_key = str(battle.terrain.blueprint.params.get("time", "DAY")).to_upper()
 		biome_key = str(battle.terrain.blueprint.params.get("biome", "AUTUMN")).to_upper()
+		if preset == 3 or str(battle.map_id) == "rasputitsa_1941":
+			is_rain = true
+		elif preset == 4:
+			time_key = "NIGHT"
 	else:
 		match preset:
 			1:
@@ -70,6 +74,14 @@ func setup(parent: Node, choice: int) -> void:
 	raining = is_rain
 	visibility = 0.44 if time_key == "NIGHT" else (0.82 if is_rain else 1.0)
 	env_ctrl.apply_in_game(time_key, biome_key, is_rain)
+	# Automatically activate authentic 1941-42 Winter Whitewash on all vehicles/guns & snow smocks on infantry!
+	var is_win := biome_key == "WINTER"
+	var tm_scr := load("res://scripts/vehicles/tank_model.gd")
+	if tm_scr != null:
+		tm_scr.set_winter_whitewash(0.92 if is_win else 0.0)
+	var bm_scr := load("res://scripts/units/body_mesh.gd")
+	if bm_scr != null:
+		bm_scr.set_winter_coat(0.88 if is_win else 0.0)
 	_fog0 = env.fog_density
 	_fog1 = _fog0
 	_lift_time = 0.0
@@ -82,6 +94,15 @@ func apply_preset(hour_key: String, biome_key: String = "AUTUMN", is_rain: bool 
 		raining = is_rain
 		visibility = 0.44 if time_key == "NIGHT" else (0.82 if is_rain else 1.0)
 		env_ctrl.apply_in_game(time_key, biome_key, is_rain)
+		var is_win := biome_key.to_upper() == "WINTER"
+		var tm_scr := load("res://scripts/vehicles/tank_model.gd")
+		if tm_scr != null:
+			tm_scr.set_winter_whitewash(0.92 if is_win else 0.0)
+		var bm_scr := load("res://scripts/units/body_mesh.gd")
+		if bm_scr != null:
+			bm_scr.set_winter_coat(0.88 if is_win else 0.0)
+		if battle != null and battle.terrain != null and battle.terrain.get("material") is ShaderMaterial:
+			(battle.terrain.material as ShaderMaterial).set_shader_parameter("wet", 1.0 if is_rain else 0.0)
 
 
 func _sun_dir(elevation: float, azimuth: float) -> void:
@@ -175,19 +196,19 @@ func dress(camera_rig: Node3D, terrain_mat: Material) -> void:
 		terrain_mat.metallic_specular = 0.6
 	rain = CPUParticles3D.new()
 	var drop := BoxMesh.new()
-	drop.size = Vector3(0.008, 0.36, 0.008)
+	drop.size = Vector3(0.0025, 0.26, 0.0025)
 	rain.mesh = drop
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.70, 0.75, 0.82, 0.16)
+	m.albedo_color = Color(0.75, 0.80, 0.86, 0.075)
 	rain.material_override = m
-	rain.amount = 1400
+	rain.amount = 1200
 	rain.lifetime = 1.4
 	rain.preprocess = 1.4
 	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	rain.emission_box_extents = Vector3(55.0, 1.0, 55.0)
-	rain.direction = Vector3(0.12, -1.0, 0.05)
+	rain.emission_box_extents = Vector3(52.0, 1.0, 52.0)
+	rain.direction = Vector3(0.35, -1.0, 0.12)
 	rain.spread = 2.0
 	rain.gravity = Vector3.ZERO
 	rain.initial_velocity_min = 24.0

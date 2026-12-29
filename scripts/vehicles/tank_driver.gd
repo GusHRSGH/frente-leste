@@ -58,11 +58,14 @@ func _capture_mouse(on: bool) -> void:
 func rounds() -> Array:
 	if not active():
 		return []
+	if tank.has_method("is_mg") and tank.is_mg():
+		return ["MG"]
+	var g_ammo: Dictionary = tank.def.get("gun", {}).get("ammo", {})
 	var out: Array = []
 	for k in ["AP", "HE", "APCR", "SMOKE"]:
-		if tank.def["gun"]["ammo"].has(k):
+		if g_ammo.has(k):
 			out.append(k)
-	for k in tank.def["gun"]["ammo"].keys():
+	for k in g_ammo.keys():
 		if not out.has(k):
 			out.append(k)
 	return out
@@ -96,9 +99,14 @@ func _process(_delta: float) -> void:
 		steer -= 1.0
 	if Input.is_action_pressed("cam_right"):
 		steer += 1.0
-	tank.drive_throttle = thr
-	tank.drive_steer = steer
-	tank.manual_coax_fire = want_capture and (Input.is_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE))
+	if tank.has_method("is_tank"):
+		tank.drive_throttle = thr
+		tank.drive_steer = steer
+		tank.manual_coax_fire = want_capture and (Input.is_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE))
+	elif "manual_steer" in tank:
+		tank.manual_steer = steer
+	if "manual_fire_held" in tank:
+		tank.manual_fire_held = want_capture and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	_update_aim()
 
 

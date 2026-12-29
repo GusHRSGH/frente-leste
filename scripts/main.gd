@@ -276,7 +276,6 @@ func _ready() -> void:
 	world_root.name = "World"
 	world_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world_root)
-	_setup_environment()
 	if map_seed < 0 and map_id in MapDefs.GENERATED:
 		map_seed = randi() % 1000000
 	WorldPipeline.country = get_tree().get_meta("front_battle", {}).get("country", _country_arg())
@@ -288,6 +287,7 @@ func _ready() -> void:
 	LANES = map_def["lanes"]
 	terrain = Terrain.new()
 	terrain.configure(map_def)
+	_setup_environment()
 	terrain.generate(1941 if not map_def.has("seed") else map_seed)
 	river = RiverSystem.new()
 	river.setup_for_terrain(terrain, 1941 if not map_def.has("seed") else map_seed)
@@ -2003,10 +2003,24 @@ func _on_game_over() -> void:
 			if tank.state == "knocked_out":
 				lost[tank.team] += 1
 		var wrecks := [[], []]  # by the names the campaign has for them
+		var survivors := [[], []]  # Grand Campaign 2.0: persistent veteran crews, kills & nicknames!
 		for tank in tanks:
 			if tank.state == "knocked_out":
 				wrecks[tank.team].append(str(tank.kind).get_slice("_", 0).replace("t60", "t40").replace("kv1e", "kv1"))
-		handoff["outcome"] = [winner, dead, lost, men, armour, wrecks]
+			elif tank.is_active():
+				survivors[tank.team].append({
+					"kind": str(tank.kind), "name": str(tank.display_name),
+					"kills": int(tank.kills), "vet": int(tank.vet_level()) if tank.has_method("vet_level") else 0,
+					"hull_pct": 100 if not tank.track_broken[0] and not tank.track_broken[1] else 70,
+				})
+		for s in soldiers:
+			if s.is_active() and s.role != "crew" and int(s.kills) >= 1:
+				survivors[s.team].append({
+					"kind": "infantry", "name": str(s.display_name),
+					"kills": int(s.kills), "vet": int(s.vet_level()) if s.has_method("vet_level") else 1,
+					"hull_pct": int(s.health),
+				})
+		handoff["outcome"] = [winner, dead, lost, men, armour, wrecks, survivors]
 	if headless_test:
 		return
 	if background:
@@ -2087,7 +2101,7 @@ func _harden(u) -> void:
 	u.morale = u.base_morale
 
 
-## A man or tank of a grand campaign's formation brings along what it has been through.
+## A man or tank of a grand campaign's formation brings along what it has been through (including persistent veteran stars & kills!).
 func _from_campaign(u) -> void:
 	var b: Dictionary = get_tree().get_meta("front_battle", {})
 	if not b.has("xp"):
@@ -2096,6 +2110,23 @@ func _from_campaign(u) -> void:
 	if not u.has_method("is_tank"):
 		u.base_morale = (55.0 + u.experience * 35.0) * lerpf(0.72, 1.04, float(b.nerve[u.team]))
 		u.morale = u.base_morale
+	# Apply persistent surviving veteran crew kills, stars & names from previous Grand Campaign battles!
+	if b.has("veterans") and b["veterans"] is Dictionary:
+		var vlist: Array = b["veterans"].get(u.team, [])
+		var is_tk: bool = u.has_method("is_tank")
+		for idx in range(vlist.size()):
+			var v = vlist[idx]
+			if not (v is Dictionary) or bool(v.get("_used", false)):
+				continue
+			var match_ok: bool = (is_tk and str(v.get("kind", "")) != "infantry") or (not is_tk and str(v.get("kind", "")) == "infantry" and u.role != "crew")
+			if match_ok:
+				v["_used"] = true
+				u.kills = maxi(int(u.kills), int(v.get("kills", 0)))
+				u.experience = minf(0.96, u.experience + 0.08 * float(v.get("vet", 1)))
+				var vname := str(v.get("name", ""))
+				if vname != "":
+					u.display_name = vname
+				break
 
 
 func _apply_settings() -> void:
@@ -2675,7 +2706,12 @@ func _set_order_mode(how: Array) -> void:
 
 
 func _execute_radial_order(order_id: String, world_pos: Vector3, queue := false) -> void:
-	if selected.is_empty() or not ORDER_HOW.has(order_id):
+	if selected.is_empty():
+		return
+	if order_id == "ambush":
+		order_ambush_sector(world_pos)
+		return
+	if not ORDER_HOW.has(order_id):
 		return
 	sound.play_ui("order_confirm", -5.0)
 	var how: Array = ORDER_HOW[order_id]
@@ -3383,21 +3419,55 @@ func _select_by_number(i: int, add: bool) -> void:
 	sound.answer("select", men)
 
 
-## Take direct control of the selected tank or friendly soldier (T).
+## Ambush Sector of Fire (Cone de Emboscada): locks selected tanks, field guns & infantry onto a ±35° fire corridor.
+func order_ambush_sector(world_pos: Vector3, half_arc_deg := 35.0) -> void:
+	if selected.is_empty():
+		return
+	var cnt := 0
+	for u in selected:
+		if not is_instance_valid(u) or not u.is_active():
+			continue
+		if u.has_method("set_ambush_sector"):
+			u.set_ambush_sector(world_pos, half_arc_deg)
+			cnt += 1
+		else:
+			u.stop()
+			u.hold_position = true
+			if "watch_dir" in u:
+				var wd: Vector3 = world_pos - u.global_position
+				wd.y = 0.0
+				if wd.length_squared() > 0.1:
+					u.watch_dir = wd.normalized()
+					u.facing = u.watch_dir
+			u.forced_posture = 1
+			cnt += 1
+	if cnt > 0:
+		sound.play_ui("order_confirm", -5.0)
+		sound.answer("hold", selected)
+		hud.flash("AMBUSH SECTOR SET (±%d°)" % int(half_arc_deg))
+
+
+## Take direct control of the selected tank, field gun, or friendly soldier (T / E).
 func _take_tank() -> void:
 	if spectator or autobattle:
 		return
 	var pick_tank = null
+	var pick_gun = null
 	var pick_man = null
 	for s in selected:
 		if not is_instance_valid(s) or not s.is_active():
 			continue
 		if s.has_method("is_tank") and pick_tank == null:
 			pick_tank = s
-		elif not s.has_method("is_tank") and s.team == player_team and pick_man == null:
+		elif s.has_method("is_field_gun") and s.team == player_team and pick_gun == null:
+			pick_gun = s
+		elif not s.has_method("is_tank") and not s.has_method("is_field_gun") and s.team == player_team and pick_man == null:
 			pick_man = s
 	if pick_tank != null and driver != null:
 		driver.take(pick_tank)
+		return
+	if pick_gun != null and driver != null:
+		driver.take(pick_gun)
 		return
 	if pick_man != null and soldier_driver != null:
 		soldier_driver.take(pick_man)
@@ -3406,7 +3476,11 @@ func _take_tank() -> void:
 	if mine.size() == 1 and driver != null:
 		driver.take(mine[0])
 		return
-	hud.flash(L.t("Select a friendly soldier or tank first"))
+	var my_guns := active_field_guns(player_team)
+	if my_guns.size() == 1 and driver != null:
+		driver.take(my_guns[0])
+		return
+	hud.flash(L.t("Select a friendly soldier, field gun or tank first"))
 
 
 ## The flag under the mouse our men could go and turn: its mast, or the ground at its foot.
@@ -4112,6 +4186,11 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 			battle_scars.burn_ground(p, clampf(power / 420.0, 0.8, 3.4))
 	if not gd.get("own_audio", false):
 		sound.explosion(p, radius >= 12.0)
+	# Heavy HE shells, rockets & bombs physically knock down trees radially & ignite nearby wooden structures!
+	if power >= 120.0 or radius >= 7.0:
+		OrganicTrees.knock_down_trees(p, clampf(radius * 0.68, 3.2, 10.5), Vector3.ZERO, self)
+		if structures != null and structures.has_method("ignite_near") and power >= 320.0:
+			structures.ignite_near(p, clampf(radius * 0.65, 4.0, 9.5), true)
 	# Walls, fences and roofs; a crater in open ground.
 	structures.blast(p, power, float(gd.get("struct_radius", radius * 0.4)), float(gd.get("fire", 0.04)))
 	if p.y - terrain.h(p) < 0.8:

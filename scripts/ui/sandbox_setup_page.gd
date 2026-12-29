@@ -29,8 +29,10 @@ const VEHICLE_CARDS := [
 
 const MAP_OPTIONS := [
 	{"id": "eastern_sector_1941", "label": "EASTERN SECTOR (1200M)"},
-	{"id": "summer_forest", "label": "PINE RIDGE (540M)"},
+	{"id": "rasputitsa_1941", "label": "RASPUTITSA MUD (680M)"},
 	{"id": "winter_steppe", "label": "WINTER STEPPE (760M)"},
+	{"id": "stalingrad_factory", "label": "STALINGRAD RUINS (620M)"},
+	{"id": "summer_forest", "label": "PINE RIDGE (540M)"},
 	{"id": "sandbox_flat", "label": "EMPTY OPEN FIELD (600M)"},
 ]
 

@@ -31,8 +31,8 @@ var _dry_acc := 0.0
 func setup(terr) -> void:
 	terrain = terr
 	_half = float(terr.HALF)
-	if _half > 350.0:
-		_res = BattleScarsConfig.SPLAT_RES * 2  # about a metre a pixel on the big maps
+	if _half > 220.0:
+		_res = BattleScarsConfig.SPLAT_RES * 2  # crisp ~0.5m/px twin track ruts on medium & large maps!
 	_noise.seed = 194177
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_noise.frequency = 0.22
@@ -280,23 +280,27 @@ func stamp_track(world_pos: Vector3, forward_dir: Vector3, half_track_width: flo
 	fwd = fwd.normalized()
 	var right := fwd.orthogonal()
 	var px_per_m := float(_res) / (_half * 2.0)
-	var rut_px := maxi(1, int(round(BattleScarsConfig.TRACK_RUT_WIDTH_M * 0.5 * px_per_m)))
+	var rut_r := maxf(0.85, BattleScarsConfig.TRACK_RUT_WIDTH_M * 0.52 * px_per_m)
+	var rut_px := int(ceilf(rut_r)) + 1
 
 	for side_v in [-1.0, 1.0]:
 		var side: float = float(side_v)
 		var p: Vector2 = Vector2(world_pos.x, world_pos.z) + right * (side * half_track_width)
-		var cx := int(round((p.x + _half) * px_per_m))
-		var cz := int(round((p.y + _half) * px_per_m))
+		# True sub-pixel floating-point distance -> smooth anti-aliased curving twin tracks (ZERO Bresenham stair-step zigzags!)
+		var fx := (p.x + _half) * px_per_m
+		var fz := (p.y + _half) * px_per_m
+		var cx := int(floorf(fx))
+		var cz := int(floorf(fz))
 		for oz in range(-rut_px, rut_px + 1):
 			for ox in range(-rut_px, rut_px + 1):
 				var px := cx + ox; var pz := cz + oz
 				if px < 0 or px >= _res or pz < 0 or pz >= _res:
 					continue
-				var dist := Vector2(float(ox), float(oz)).length()
-				var fall := clampf(1.0 - dist / (float(rut_px) + 0.65), 0.0, 1.0)
-				if fall > 0.05:
+				var dist := Vector2(float(px) + 0.5 - fx, float(pz) + 0.5 - fz).length()
+				var fall := clampf(1.0 - dist / (rut_r + 0.55), 0.0, 1.0)
+				fall = fall * fall * (3.0 - 2.0 * fall)
+				if fall > 0.03:
 					var cur := _splat_img.get_pixel(px, pz)
-					# Don't draw tracks over deep scorched craters unless driving right through
 					var val := maxf(cur.b, fall * intensity)
 					_splat_img.set_pixel(px, pz, Color(cur.r, cur.g, val, cur.a))
 	_dirty = true

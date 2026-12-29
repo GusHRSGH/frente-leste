@@ -78,6 +78,7 @@ uniform sampler2D tex_blood_wet : filter_linear, repeat_disable;
 uniform float map_half = 150.0;
 uniform float wet = 0.0;
 uniform float is_winter_biome = 0.0;
+uniform float is_stalingrad = 0.0;
 
 // Intelligent Relief & Triplanar Rock parameters (driven by TerrainReliefConfig)
 uniform float mid_slope_start = 0.11;
@@ -118,6 +119,32 @@ float fbm3(vec2 p) {
 	v += 0.52 * vnoise(p);
 	v += 0.31 * vnoise(p * 2.07 + vec2(13.4, 7.1));
 	v += 0.17 * vnoise(p * 4.19 + vec2(27.8, 19.3));
+	return v;
+}
+vec2 hash22(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.xx + p3.yz) * p3.zy) * 2.0 - 1.0;
+}
+float gnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	float a = dot(hash22(i + vec2(0.0, 0.0)), f - vec2(0.0, 0.0));
+	float b = dot(hash22(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
+	float c = dot(hash22(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
+	float d = dot(hash22(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 0.5 + 0.5;
+}
+float gfbm(vec2 p) {
+	mat2 m2 = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80));
+	float v = 0.0;
+	float amp = 0.50;
+	for (int i = 0; i < 4; i++) {
+		v += amp * gnoise(p);
+		p = m2 * p * 2.03 + vec2(17.1, 31.7);
+		amp *= 0.50;
+	}
 	return v;
 }
 //CROPS//
@@ -306,6 +333,21 @@ void fragment() {
 		col = mix(col, rock_col, rock_k);
 	}
 
+	// Stalingrad 1942 urban industrial ground: cracked mid-charcoal concrete, worn cobblestones & warm brick/plaster debris (ZERO snow look!)
+	if (is_stalingrad > 0.5) {
+		vec3 conc_a = texture(tex_asphalt_cracked, wpos.xz * 0.16).rgb;
+		vec3 conc_b = texture(tex_asphalt_cracked, uv2 * 1.15).rgb;
+		vec3 rub_g = texture(tex_rubble, wpos.xz * 0.28).rgb;
+		float u_var = fbm3(wpos.xz * 0.09 + warp * 0.8);
+		float u_grit = fbm3(wpos.xz * 0.55);
+		vec3 urb_conc = mix(conc_a, conc_b, 0.45) * vec3(0.76, 0.74, 0.70) + vec3(0.10, 0.095, 0.09);
+		vec3 urb_brick = mix(rub_g * vec3(0.72, 0.48, 0.38), vec3(0.32, 0.29, 0.26), 0.48);
+		vec3 urb_road = urb_conc * 0.68 + vec3(0.05, 0.05, 0.055);
+		vec3 st_col = mix(urb_conc, urb_brick, smoothstep(0.34, 0.72, u_var * 0.62 + u_grit * 0.38) * 0.66);
+		st_col = mix(st_col, urb_road, road_mask * 0.78);
+		col = clamp(st_col, vec3(0.14), vec3(0.46));
+	}
+
 	// Wind-blown snow thins over roads, rock and footpaths. Tracks and craters cut through it.
 	if (is_winter_biome > 0.5) {
 		float drift = fbm3(wpos.xz * vec2(0.09, 0.23));
@@ -316,8 +358,18 @@ void fragment() {
 		col = mix(col, snow, cover * 0.94);
 	}
 
-	// Vehicle tracks (B channel)
-	col = mix(col, vec3(0.17, 0.13, 0.09) * (0.75 + m.r * 0.5), clamp(sc.b * 0.92, 0.0, 0.92));
+	// Vehicle tracks (B channel) with jagged churned-mud clods & tread breakup (ZERO smooth airbrushed bands!)
+	float rut_clod = gfbm(wpos.xz * 1.85 + vec2(4.2, 1.9));
+	float rut_fine = fbm3(wpos.xz * 5.2 + vec2(9.1, 3.4));
+	float rut_grit = vnoise(wpos.xz * 15.0);
+	float rut_edge_n = (rut_clod - 0.5) * 0.44 + (rut_fine - 0.5) * 0.24;
+	float sc_broken = clamp((sc.b + rut_edge_n) * smoothstep(0.04, 0.20, sc.b), 0.0, 1.0);
+	float rut_core = smoothstep(0.24, 0.72, sc_broken);
+	float rut_berm = smoothstep(0.06, 0.34, sc_broken) * (1.0 - smoothstep(0.42, 0.78, sc_broken));
+	vec3 mud_trough = mix(vec3(0.135, 0.098, 0.064), vec3(0.21, 0.155, 0.102), rut_fine * 0.62 + rut_grit * 0.38);
+	vec3 mud_berm_col = mix(vec3(0.19, 0.142, 0.094), vec3(0.26, 0.195, 0.130), rut_clod * 0.6 + rut_grit * 0.4);
+	col = mix(col, mud_berm_col * (0.78 + m.r * 0.45), clamp(rut_berm * 0.85, 0.0, 0.85));
+	col = mix(col, mud_trough * (0.76 + m.r * 0.48), clamp(rut_core * 0.90, 0.0, 0.90));
 
 	// Context-aware crater surface texturing:
 	//   - Rural field/grass/dirt: ONLY dark churned earth, damp bottom mud & subtle soot (ZERO bricks/concrete/tiles)
@@ -357,11 +409,50 @@ void fragment() {
 
 	// Blend photogrammetric normal maps (grass -> road -> mud -> cliff rock) for crisp grazing sunlight relief
 	vec3 n_surf = mix(ng, nr, road_mask);
-	n_surf = mix(n_surf, nm, clamp(UV.y, 0.0, 1.0));
+	n_surf = mix(n_surf, nm, clamp(max(UV.y, max(rut_core, rut_berm) * 0.95), 0.0, 1.0));
 	vec3 n_cliff = texture(nor_cliff_rock, wpos.xz * triplanar_scale).rgb;
 	n_surf = mix(n_surf, n_cliff, rock_k);
+	// Rasputitsa organic rainwater puddles: C2 quintic gradient-noise domain warp (ZERO straight/polygonal edges!) + gravity-level water normals!
+	float puddle = 0.0;
+	float mud_rim = 0.0;
+	if (wet > 0.25 && is_winter_biome < 0.5) {
+		vec2 p_base = wpos.xz * 0.085;
+		vec2 pw1 = vec2(gfbm(p_base + vec2(1.7, 9.2)), gfbm(p_base + vec2(8.3, 2.8))) - 0.5;
+		vec2 pw2 = vec2(gfbm(p_base * 1.45 + pw1 * 2.4 + vec2(5.1, 3.7)), gfbm(p_base * 1.45 + pw1 * 2.4 + vec2(2.6, 7.4))) - 0.5;
+		float p_n = gfbm(p_base + pw1 * 1.7 + pw2 * 1.35);
+		float shore_jit = (gnoise(wpos.xz * 0.72 + pw2 * 1.8) - 0.5) * 0.055;
+		float p_field = p_n + shore_jit;
+		// Crisp organically curved puddle shoreline + discontinuous rain puddles pooled inside deep churned rut troughs
+		float p_nat = smoothstep(0.555, 0.605, p_field);
+		float p_rut = smoothstep(0.56, 0.88, sc_broken) * smoothstep(0.34, 0.70, rut_clod) * 0.82;
+		puddle = clamp(max(p_nat, p_rut) * wet, 0.0, 1.0);
+		// Glistening dark-chocolate wet-mud collar hugging curved puddle shorelines & ragged churned track berms (never flat black!)
+		float rim_nat = smoothstep(0.42, 0.565, p_field) * (1.0 - p_nat * 0.85);
+		float rim_rut = clamp(rut_berm * 0.85 + rut_core * 0.55, 0.0, 1.0);
+		mud_rim = clamp(max(rim_nat, rim_rut) * wet, 0.0, 1.0);
+		vec3 wet_choc = mix(vec3(0.115, 0.078, 0.048), vec3(0.185, 0.132, 0.084), rut_fine * 0.60 + rut_grit * 0.40);
+		col = mix(col, wet_choc, rim_nat * wet * 0.80);
+		col = mix(col, wet_choc * 0.86, rut_berm * wet * 0.58);
+		// True gravity-level water surface normal with micro rain ripples -> ZERO 5.625m heightmap normal-crease horizon seams!
+		float rip_x = sin(wpos.x * 11.5 + TIME * 4.2 + p_n * 8.0) * 0.018;
+		float rip_z = cos(wpos.z * 11.5 - TIME * 3.6 + p_n * 8.0) * 0.018;
+		vec3 level_n = normalize((VIEW_MATRIX * vec4(rip_x, 1.0, rip_z, 0.0)).xyz);
+		NORMAL = normalize(mix(NORMAL, level_n, puddle));
+		float ndv = clamp(dot(level_n, normalize(VIEW)), 0.0, 1.0);
+		float fresnel = pow(1.0 - ndv, 2.4);
+		float sky_cloud = gfbm(wpos.xz * 0.14 + vec2(VIEW.x, VIEW.z) * 2.2);
+		vec3 sky_refl = mix(vec3(0.24, 0.30, 0.38), vec3(0.68, 0.75, 0.84), smoothstep(0.32, 0.68, sky_cloud));
+		vec3 water_dark = vec3(0.035, 0.038, 0.042);
+		vec3 puddle_col = mix(water_dark, sky_refl, clamp(0.16 + 0.78 * fresnel + 0.14 * smoothstep(0.48, 0.74, sky_cloud), 0.0, 0.82));
+		col = mix(col, puddle_col, puddle * 0.94);
+		// Keep ragged mud berms poking out cleanly where twin tracks plow through puddles!
+		float rut_ridge = rut_berm * (0.65 + 0.55 * rut_clod);
+		col = mix(col, wet_choc * 0.78, clamp(rut_ridge * 0.78, 0.0, 0.78));
+		puddle = clamp(puddle * (1.0 - rut_ridge * 0.72), 0.0, 1.0);
+		n_surf = mix(n_surf, nm, mud_rim * 0.85);
+	}
 	NORMAL_MAP = n_surf;
-	NORMAL_MAP_DEPTH = mix(0.85, 1.35, max(road_mask, rock_k));
+	NORMAL_MAP_DEPTH = mix(mix(0.85, 1.35, max(road_mask, rock_k)), 1.55, mud_rim) * (1.0 - puddle);
 
 	// MaterialStandard albedo clamp (no pure white or crushed black)
 	// Bare wet earth where the mud weight is full (trench floors), and no orange soil anywhere.
@@ -374,12 +465,15 @@ void fragment() {
 	float cloud_n = fbm3(cloud_uv + cloud_w * 0.95);
 	float cloud_shadow = smoothstep(0.45, 0.76, cloud_n);
 	col *= mix(vec3(1.0), vec3(0.68, 0.73, 0.80), cloud_shadow * 0.54);
-	ALBEDO = clamp(col * mix(1.0, 0.85, wet), vec3(0.045), vec3(0.82));
-	// Matte dry earth rim (0.90..0.96) transitioning to slightly damp shaded pit floor (0.58..0.70)
-	float base_rough = clamp(mix(0.94, 0.62, wet) - (1.0 - dry_k) * 0.04 - road_mask * 0.07 + rock_k * 0.03, 0.56, 0.97);
+	ALBEDO = clamp(col * mix(1.0, 0.82, wet), vec3(0.045), vec3(0.82));
+	// Matte dry earth rim (0.90..0.96) -> glossy glistening wet-mud shoreline/ruts (0.12) -> mirror-glossy rainwater puddles (0.025)
+	float base_rough = clamp(mix(0.94, 0.58, wet) - (1.0 - dry_k) * 0.04 - road_mask * 0.07 + rock_k * 0.03, 0.52, 0.97);
 	float crater_rough = mix(0.93, 0.62, clamp(sc.g * 1.15, 0.0, 1.0));
-	ROUGHNESS = mix(base_rough, crater_rough, crater_mask);
-	SPECULAR = mix(mix(0.12, 0.42, wet) + road_mask * 0.08, mix(0.10, 0.28, sc.g), crater_mask);
+	ROUGHNESS = mix(mix(mix(base_rough, 0.12, mud_rim * 0.92), crater_rough, crater_mask), 0.025, puddle);
+	METALLIC = puddle * 0.24;
+	SPECULAR = mix(mix(mix(0.12, 0.90, max(wet * 0.50, mud_rim)) + road_mask * 0.08, mix(0.10, 0.28, sc.g), crater_mask), 1.0, puddle);
+	CLEARCOAT = max(puddle, mud_rim * 0.85);
+	CLEARCOAT_ROUGHNESS = mix(0.06, 0.015, puddle);
 }
 """
 
@@ -463,6 +557,16 @@ func generate(rng_seed: int) -> void:
 	for iz in range(N):
 		for ix in range(N):
 			heights[iz * N + ix] = _raw(ix * STEP - HALF, iz * STEP - HALF)
+	# Smooth C2 Gaussian pass on blueprint maps to eliminate 5.625m piecewise-bilinear heightmap normal creases!
+	if blueprint != null:
+		var tmp_h := heights.duplicate()
+		for _pass in range(3):
+			for iz in range(1, N - 1):
+				var row := iz * N
+				for ix in range(1, N - 1):
+					var k := row + ix
+					tmp_h[k] = (heights[k] * 4.0 + heights[k - 1] + heights[k + 1] + heights[k - N] + heights[k + N]) * 0.125
+			heights = tmp_h.duplicate()
 	# 2-pass organic Laplacian smoothing on recessed riverbanks/valleys (eliminates sawtooth square steps!)
 	for _pass in range(2):
 		var tmp := heights.duplicate()
@@ -971,23 +1075,76 @@ func _build_blueprint_features(parent: Node3D) -> void:
 			mi.rotation.y = -atan2(d.y, d.x)
 			root.add_child(mi)
 
-	# 3. Real TRELLIS 2 3D buildings in blueprint positions (ZERO white untextured BoxMesh cubes!)
+	# 3. Real 3D buildings in blueprint positions (Stalingrad brick industrial ruins OR rural Eastern Front villages!)
 	if not blueprint.buildings.is_empty():
 		var rng_b := RandomNumberGenerator.new()
 		rng_b.seed = MapCode.hash_string(blueprint.code + "_bldgs") & 0x7FFFFFFF
+		var is_stal := str(layout.get("id", "")) == "stalingrad_factory"
+		var b_idx := 0
 		for b in blueprint.buildings:
 			var p: Vector2 = b["pos"]
 			var kind: String = str(b["kind"])
 			var t_kind := "modular_civic" if kind == "civic" else ("modular_barn" if kind == "factory" else "modular_house")
-			var entry := {"t": t_kind, "c": p, "yaw": -float(b["yaw"]), "style": "plaster", "damage": 0}
+			var style_k := "plaster"
+			var dmg_v := 0
+			if is_stal:
+				# Guaranteed rich Stalingrad urban mix in EVERY district: factory halls + 3-story bombed apartments + jagged brick ruins!
+				match b_idx % 3:
+					0:
+						t_kind = "stalingrad_factory_hall"
+					1:
+						t_kind = "stalingrad_apartment"
+					_:
+						t_kind = "stalingrad_ruin"
+				style_k = "stalingrad_brick"
+				dmg_v = 1 if rng_b.randf() < 0.45 else 2
+			b_idx += 1
+			var entry := {"t": t_kind, "c": p, "yaw": -float(b["yaw"]), "style": style_k, "damage": dmg_v}
 			ModularBuildingKit.build_entry(root, entry, self, rng_b)
 			layout["blueprint_buildings"].append(entry)
+		# On Stalingrad, cluster real sunlit multi-piece 3D stepped red-brick & broken concrete rubble mounds beside building walls!
+		if is_stal:
+			var rub_brick := MaterialLibrary.get_triplanar_material("brick", Color(1.0, 0.84, 0.76), 1.2)
+			var rub_conc := MaterialLibrary.get_triplanar_material("concrete", Color(0.90, 0.88, 0.84), 1.15)
+			var rub_soot := MaterialLibrary.get_triplanar_material("brick", Color(0.84, 0.70, 0.62), 1.3)
+			for m_mat in [rub_brick, rub_conc, rub_soot]:
+				if m_mat is StandardMaterial3D:
+					m_mat.emission_enabled = true
+					m_mat.emission = m_mat.albedo_color * 0.22
+					m_mat.emission_energy_multiplier = 0.55
+			for b_ent in layout["blueprint_buildings"]:
+				var bc: Vector2 = b_ent["c"]
+				var bh: Vector2 = b_ent.get("half", Vector2(5.5, 4.5))
+				var ang_m := rng_b.randf_range(0.0, TAU)
+				var edge_r := maxf(bh.x, bh.y) + rng_b.randf_range(1.2, 2.8)
+				var mx := bc.x + cos(ang_m) * edge_r
+				var mz := bc.y + sin(ang_m) * edge_r
+				var my := height_at(mx, mz)
+				var mound := Node3D.new()
+				mound.position = Vector3(mx, my, mz)
+				root.add_child(mound)
+				# Multi-piece organic 3D broken brick & concrete masonry rubble pile (ZERO single low-poly cone!)
+				for ci in range(9):
+					var ca := float(ci) * (TAU / 9.0) + rng_b.randf_range(-0.28, 0.28)
+					var is_core := ci < 3
+					var cr := rng_b.randf_range(0.0, 0.75) if is_core else rng_b.randf_range(0.7, 2.05)
+					var cmi := MeshInstance3D.new()
+					var cbm := BoxMesh.new()
+					cbm.size = Vector3(rng_b.randf_range(0.85, 1.85), rng_b.randf_range(0.42, 0.95), rng_b.randf_range(0.75, 1.55)) if is_core else Vector3(rng_b.randf_range(0.55, 1.35), rng_b.randf_range(0.28, 0.68), rng_b.randf_range(0.50, 1.15))
+					cmi.mesh = cbm
+					cmi.material_override = rub_brick if ci % 3 == 0 else (rub_conc if ci % 3 == 1 else rub_soot)
+					cmi.position = Vector3(cos(ca) * cr, (0.48 if is_core else 0.22) + rng_b.randf_range(0.0, 0.22), sin(ca) * cr)
+					cmi.rotation = Vector3(rng_b.randf_range(-0.45, 0.45), rng_b.randf_range(0.0, TAU), rng_b.randf_range(-0.45, 0.45))
+					mound.add_child(cmi)
 
 	# 4 & 5. Replace geometric hedgerow blocks and sphere forests with GPU-instanced OrganicTrees
 	_build_blueprint_organic_trees(root)
 
 
 func _build_blueprint_organic_trees(root: Node3D) -> void:
+	# Stalingrad 1942 shattered factory district: ZERO lush rural trees or hedgerows!
+	if str(layout.get("id", "")) == "stalingrad_factory":
+		return
 	var biome_k := str(blueprint.params.get("biome", "AUTUMN"))
 	var pal: Array = FoliageConfig.AUTUMN_CANOPY_COLORS
 	if biome_k == "SUMMER":
@@ -1267,7 +1424,7 @@ func _color(x: float, z: float) -> Color:
 			c = c.lerp(Color(0.24, 0.2, 0.14), 0.55)
 		elif zn == ZoneMap.Zone.ROAD:
 			c = C_ROAD.lerp(C_MUD, 0.25 + 0.2 * n)
-	else:
+	elif blueprint == null:
 		var flat_d := Vector2(x, z).length()
 		if flat_d < 40.0 and not FOREST:
 			c = c.lerp(C_MUD, clampf((40.0 - flat_d) / 8.0, 0.0, 1.0))
@@ -1324,28 +1481,36 @@ func _color(x: float, z: float) -> Color:
 		var biome_k := str(blueprint.params.get("biome", "AUTUMN"))
 		var pal: Dictionary = MapGenConfig.BIOME_PALETTE.get(biome_k, MapGenConfig.BIOME_PALETTE["AUTUMN"])
 		var cpal: Dictionary = StrategicConfig.CROP_PALETTE.get(biome_k, StrategicConfig.CROP_PALETTE["AUTUMN"])
-		var lot := blueprint.sample_lot(x, z)
-		if not lot.is_empty():
-			var crop_col: Color = cpal.get(str(lot["crop"]), cpal["pasture"])
-			# Directional plow furrows aligned to each lot's longest axis
-			var yaw: float = float(lot["yaw"])
-			var ca := cos(-yaw); var sa := sin(-yaw)
-			var lx := x * ca - z * sa
-			var lz := x * sa + z * ca
-			var axis := lz if bool(lot["furrow_along_x"]) else lx
-			var furrow := sin(axis * 1.45) * 0.055
-			c = crop_col * (0.86 + furrow + n * 0.08)
+		if str(layout.get("id", "")) == "rasputitsa_1941":
+			# Continuous organic Rasputitsa autumn mud steppe (ZERO rectangular BSP farm-lot borders or 90-degree grid seams!)
+			var m1 := 0.5 + 0.5 * _noise.get_noise_2d(x * 1.9, z * 1.9)
+			var m2 := 0.5 + 0.5 * _noise2.get_noise_2d(x * 3.8 + 41.0, z * 3.8 - 17.0)
+			var mud_patch := smoothstep(0.32, 0.72, m1 * 0.62 + m2 * 0.38)
+			c = Color(0.25, 0.27, 0.14).lerp(Color(0.20, 0.16, 0.11), mud_patch) * (0.86 + 0.22 * m2)
 		else:
-			var h_n := clampf(blueprint.sample_height(x, z) / maxf(2.0, blueprint.max_elev_m), 0.0, 1.0)
-			c = (pal["land_low"] as Color).lerp(pal["land_high"] as Color, h_n) * 0.62
-		var g := blueprint.world_to_grid(x, z)
-		var ex := blueprint.exclusion_mask[blueprint.idx(int(round(g.x)), int(round(g.y)))]
-		if blueprint.sample_woods(x, z) > 0.12:
-			c = c.lerp((pal["woods"] as Color) * 0.58, 0.58)
-		if (ex & 4) != 0:
-			c = c.lerp(C_MUD, 0.45)
-		if (ex & 1) != 0:
-			c = C_ROAD.lerp(C_MUD, 0.22)
+			var lot := blueprint.sample_lot(x, z)
+			if not lot.is_empty():
+				var crop_col: Color = cpal.get(str(lot["crop"]), cpal["pasture"])
+				# Directional plow furrows aligned to each lot's longest axis
+				var yaw: float = float(lot["yaw"])
+				var ca := cos(-yaw); var sa := sin(-yaw)
+				var lx := x * ca - z * sa
+				var lz := x * sa + z * ca
+				var axis := lz if bool(lot["furrow_along_x"]) else lx
+				var furrow := sin(axis * 1.45) * 0.055
+				c = crop_col * (0.86 + furrow + n * 0.08)
+			else:
+				var h_n := clampf(blueprint.sample_height(x, z) / maxf(2.0, blueprint.max_elev_m), 0.0, 1.0)
+				c = (pal["land_low"] as Color).lerp(pal["land_high"] as Color, h_n) * 0.62
+			var g := blueprint.world_to_grid(x, z)
+			var ex := blueprint.exclusion_mask[blueprint.idx(int(round(g.x)), int(round(g.y)))]
+			if blueprint.sample_woods(x, z) > 0.12:
+				c = c.lerp((pal["woods"] as Color) * 0.58, 0.58)
+			if (ex & 4) != 0:
+				c = c.lerp(C_MUD, 0.45)
+		var rw_b := road_coverage(x, z)
+		if rw_b > 0.02:
+			c = c.lerp(C_ROAD.lerp(C_MUD, 0.22), rw_b)
 		if blueprint.sample_river(x, z) > 0.15:
 			c = (pal["water_bank"] as Color) * 0.55
 	if _in_trench(x, z):
@@ -1362,7 +1527,7 @@ func _color(x: float, z: float) -> Color:
 
 func road_coverage(x: float, z: float) -> float:
 	var road_w := 0.0
-	if zone_map == null and absf(z) < 2.2:
+	if zone_map == null and blueprint == null and absf(z) < 2.2:
 		road_w = 1.0
 	elif zone_map != null and road_net == null and zone_map.zone_at(x, z) == ZoneMap.Zone.ROAD:
 		road_w = 1.0
@@ -1372,10 +1537,22 @@ func road_coverage(x: float, z: float) -> float:
 			break
 	if road_net != null:
 		road_w = 0.0 if layout.has("plots") else maxf(road_w, road_net.road_weight(x, z))
-	if blueprint != null:
-		var g := blueprint.world_to_grid(x, z)
-		if (blueprint.exclusion_mask[blueprint.idx(int(round(g.x)), int(round(g.y)))] & 1) != 0:
-			road_w = 1.0
+	if blueprint != null and not blueprint.roads.is_empty():
+		# Smooth true Euclidean distance to blueprint road polylines (ZERO 12.5m 90-degree square grid blocks!)
+		var pt2 := Vector2(x, z)
+		var min_d := 1e9
+		var best_hw := 3.6
+		for rd in blueprint.roads:
+			var pts: PackedVector2Array = rd["pts"]
+			var hw := 4.0 if int(rd.get("tier", 2)) == 1 else 2.8
+			for si in range(pts.size() - 1):
+				var cl := Geometry2D.get_closest_point_to_segment(pt2, pts[si], pts[si + 1])
+				var dd := pt2.distance_to(cl)
+				if dd < min_d:
+					min_d = dd
+					best_hw = hw
+		if min_d < best_hw + 2.5:
+			road_w = maxf(road_w, 1.0 - smoothstep(best_hw * 0.65, best_hw + 2.2, min_d))
 	return road_w
 
 
@@ -1392,7 +1569,7 @@ func _zone_uv(x: float, z: float) -> Vector2:
 			mud_w = 0.45
 		elif zn == ZoneMap.Zone.FARMSTEAD or zn == ZoneMap.Zone.MILITARY:
 			mud_w = 0.32
-	elif Vector2(x, z).length() < 40.0 and not FOREST:
+	elif blueprint == null and Vector2(x, z).length() < 40.0 and not FOREST:
 		mud_w = clampf((40.0 - Vector2(x, z).length()) / 8.0, 0.0, 0.6)
 	return Vector2(road_w, mud_w)
 
@@ -1442,6 +1619,8 @@ func _make_material() -> Material:
 			sm.set_shader_parameter(ek, load(paths["tex_mud"]))
 	var is_win := 1.0 if (blueprint != null and str(blueprint.params.get("biome", "")) == "WINTER") else 0.0
 	sm.set_shader_parameter("is_winter_biome", is_win)
+	var is_stal_f := 1.0 if str(layout.get("id", "")) == "stalingrad_factory" else 0.0
+	sm.set_shader_parameter("is_stalingrad", is_stal_f)
 	var rcfg := TerrainReliefConfig.default_config()
 	sm.set_shader_parameter("mid_slope_start", rcfg.mid_slope_start)
 	sm.set_shader_parameter("rock_slope_start", rcfg.rock_slope_start)

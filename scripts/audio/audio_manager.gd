@@ -43,6 +43,25 @@ static func _ensure_audio_buses() -> void:
 		AudioServer.add_bus(of_idx)
 		AudioServer.set_bus_name(of_idx, "OpenField")
 		AudioServer.set_bus_send(of_idx, "SFX")
+	# Dedicated FarField bus: physical air-absorption low-pass filter (2.2 kHz) + wide steppe reverb tail
+	# so distant artillery & tank cannons sound deep, rolling and thunderous across the Eastern Front!
+	if AudioServer.get_bus_index("FarField") < 0:
+		var ff_idx := AudioServer.bus_count
+		AudioServer.add_bus(ff_idx)
+		AudioServer.set_bus_name(ff_idx, "FarField")
+		AudioServer.set_bus_send(ff_idx, "SFX")
+		var lpf := AudioEffectLowPassFilter.new()
+		lpf.cutoff_hz = 2250.0
+		lpf.resonance = 0.55
+		AudioServer.add_bus_effect(ff_idx, lpf)
+		var steppe := AudioEffectReverb.new()
+		steppe.predelay_msec = 58.0
+		steppe.predelay_feedback = 0.12
+		steppe.room_size = 0.82
+		steppe.damping = 0.65
+		steppe.dry = 0.92
+		steppe.wet = 0.18
+		AudioServer.add_bus_effect(ff_idx, steppe)
 	var sfx := AudioServer.get_bus_index("SFX")
 	for i in AudioServer.get_bus_effect_count(sfx):
 		if AudioServer.get_bus_effect(sfx, i) is AudioEffectLimiter:

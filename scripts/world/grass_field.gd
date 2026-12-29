@@ -22,6 +22,7 @@ uniform sampler2D plan_map : filter_linear, repeat_disable;  // see GroundPlan
 uniform bool has_plan = false;
 uniform float fade = 1.0;
 uniform float wind = 0.05;
+uniform float wet_puddle = 0.0;
 uniform bool wheat = false;
 uniform sampler2D card2 : source_color, filter_linear_mipmap, repeat_disable;  // the other kind: hay with seed heads
 varying vec3 tint;
@@ -50,12 +51,28 @@ void vertex() {
 	vec4 sc = texture(scars, (at + half_map) / (half_map * 2.0));
 	float rnd = h21(at * 0.731);
 	float patch_n = fbm3(at * 0.055);
-	float stand = wheat ? crop_edge(at, crop.r) * step(0.02, crop.r) : g.a * (0.6 + patch_n * 0.8);
+	float stand = wheat ? crop_edge(at, crop.r) * step(0.02, crop.r) : smoothstep(0.16, 0.72, g.a + (fbm3(at * 0.24) - 0.5) * 0.58) * (0.6 + patch_n * 0.8);
 	if (has_plan && !wheat) {
 		vec4 lay = texture(plan_map, (at + half_map) / (half_map * 2.0));
 		stand *= (1.0 - smoothstep(0.3, 0.5, lay.r)) * (1.0 - smoothstep(0.1, 0.5, lay.g)) * (1.0 - smoothstep(0.1, 0.4, lay.b));
 	}
-	float keep = step(rnd * 0.92 + 0.04, stand) * step(max(max(sc.r, sc.g), sc.b), 0.25);
+	float keep = step(rnd * 0.92 + 0.04, stand) * step(max(max(sc.r, sc.g), sc.b), 0.14);
+	// On Rasputitsa rain maps, smoothly clear grass tufts from rotated curved puddles & glistening wet-mud rims!
+	if (wet_puddle > 0.5 && !wheat) {
+		mat2 rot37 = mat2(vec2(0.7986, -0.6018), vec2(0.6018, 0.7986));
+		mat2 rot53 = mat2(vec2(0.6018, -0.7986), vec2(0.7986, 0.6018));
+		vec2 q1 = rot37 * at;
+		vec2 q2 = rot53 * at;
+		vec2 pw = vec2(
+			sin(q1.x * 0.23 + cos(q2.y * 0.19)) * 0.5 + fbm3(q1 * 0.09 + vec2(1.7, 5.3)),
+			cos(q2.x * 0.21 - sin(q1.y * 0.24)) * 0.5 + fbm3(q2 * 0.09 + vec2(8.2, 2.9))
+		) - 0.5;
+		float o1 = vnoise(q1 * 0.14 + pw * 1.35);
+		float o2 = vnoise(q2 * 0.27 - pw * 0.95 + vec2(11.3, 4.7));
+		float o3 = vnoise((rot37 * q2) * 0.54 + pw * 0.55 + vec2(23.1, 17.4));
+		float p_n = o1 * 0.50 + o2 * 0.33 + o3 * 0.17;
+		keep *= step(p_n, 0.44);
+	}
 	vec2 e = abs(at - centre) / (square * 0.5);
 	float edge = (1.0 - smoothstep(0.72, 1.0, max(e.x, e.y))) * step(max(abs(at.x), abs(at.y)), half_map - 1.0);
 	// Same slow drift from lush to dry as the ground shader.
@@ -188,6 +205,8 @@ func build(terrain, quality: int, windy: bool, wheat := false) -> void:
 	_mat.set_shader_parameter("cells", float(n))
 	_mat.set_shader_parameter("square", SIZE)
 	_mat.set_shader_parameter("wind", 0.1 if windy else 0.05)
+	var is_wet_map := windy or str(terrain.layout.get("id", "")) == "rasputitsa_1941"
+	_mat.set_shader_parameter("wet_puddle", 1.0 if is_wet_map else 0.0)
 	material_override = _mat
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-_half, -60, -_half), Vector3(_half * 2.0, 160, _half * 2.0))

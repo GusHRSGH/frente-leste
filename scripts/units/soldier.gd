@@ -2962,17 +2962,21 @@ func _move(delta: float) -> void:
 	_advance(way * step, tgt)
 
 
-## Told to stop while on the move: he runs out in a step or two.
+## Told to stop while on the move: anchored immediately when prone or pinned (zero belly-sliding!).
 func _run_out(delta: float) -> void:
 	_pivoting = false
 	if _cur_vel_speed <= 0.0:
 		_once = ""
 		return
+	if posture == Posture.PRONE or is_pinned() or state == State.DOWN:
+		_cur_vel_speed = 0.0
+		_once = ""
+		return
 	if _once.begins_with("turn"):
 		_once = ""
-	if _once == "" and not is_pinned():
+	if _once == "":
 		_brake(-1.0)
-	if _once != "" and _on_his_feet() and not is_pinned():
+	if _once != "" and _on_his_feet():
 		var go := _once_step(delta * 1.2)
 		if battle.grid.is_walkable_world(global_position + facing * maxf(go, 0.2)):
 			global_position += facing * go
@@ -2981,8 +2985,8 @@ func _run_out(delta: float) -> void:
 			_cur_vel_speed = 0.0
 		return
 	_once = ""
-	_cur_vel_speed = maxf(0.0, _cur_vel_speed - SoldierMoveConfig.DECELERATION * 1.5 * delta)
-	var step := _gait_step(_cur_vel_speed, get_physics_process_delta_time())
+	_cur_vel_speed = maxf(0.0, _cur_vel_speed - SoldierMoveConfig.DECELERATION * 2.2 * delta)
+	var step := _gait_step(_cur_vel_speed, delta)
 	if state != State.DEAD and battle.grid.is_walkable_world(global_position + facing * maxf(step, 0.2)):
 		global_position += facing * step
 
@@ -4027,7 +4031,8 @@ func _build() -> void:
 	speech_label.no_depth_test = true
 	speech_label.fixed_size = true
 	speech_label.pixel_size = 0.00026
-	speech_label.position.y = 1.95
+	# Raised cleanly above 2D overhead panic/suppression (!) badges at all RTS camera zoom distances!
+	speech_label.position.y = 2.58
 	speech_label.modulate = Color(1.0, 1.0, 1.0)
 	speech_label.outline_modulate = Color(0.0, 0.0, 0.0, 0.85)
 	speech_label.visible = false
@@ -4067,11 +4072,11 @@ func _update_visuals() -> void:
 		status_label.visible = false
 		return
 	var lift: float = battle.grid.vault_lift(global_position)
-	# Compact physical step-out (<= 0.34m) combined with torso/shoulder lean in soldier_model.gd (zero ice skating).
+	# Tight physical step-out (<= 0.22m) combined with torso/shoulder lean in soldier_model.gd (zero cover sliding).
 	var clear := 0.0
 	if lean != Vector3.ZERO and posture != Posture.PRONE:
-		clear = (0.06 if lean.dot(facing.cross(Vector3.UP)) > 0.0 else 0.10) * minf(1.0, lean.length() / 0.32)
-	var out := (lean + lean.normalized() * clear).limit_length(0.34) if (lean != Vector3.ZERO and posture != Posture.PRONE) else Vector3.ZERO
+		clear = (0.04 if lean.dot(facing.cross(Vector3.UP)) > 0.0 else 0.07) * minf(1.0, lean.length() / 0.32)
+	var out := (lean + lean.normalized() * clear).limit_length(0.22) if (lean != Vector3.ZERO and posture != Posture.PRONE) else Vector3.ZERO
 	if out != Vector3.ZERO:
 		var up: float = battle.terrain.h(global_position + out) - global_position.y
 		if up > 0.15:
