@@ -62,6 +62,7 @@ var hold_position := false
 var roe: int = Roe.FREE  # 0=FIRE FREE, 1=RETURN FIRE, 2=HOLD FIRE
 var player_order_lock_until := -100.0  # firm obedience: suppress autonomous relocation after player orders
 var manual_loot_target = null  # 1-click contextual resupply/loot target body
+var eng_job: Dictionary = {}   # active engineering task: {kind, pos, tank, work_left, spark_t}
 var selected := false
 var seen := true
 var kills := 0
@@ -276,8 +277,10 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 	weapon = w
 	display_name = nm
 	experience = randf_range(0.2, 0.8)
-	if role == "officer":
+	if role == "officer" or role == "observer":
 		experience = randf_range(0.6, 0.9)
+	if slot.has("vet"):
+		experience = clampf(float(slot["vet"]), 0.1, 1.0)
 	base_morale = 55.0 + experience * 35.0
 	morale = base_morale
 	burst_left = int(w["burst"])
@@ -800,6 +803,16 @@ func status_text() -> String:
 		s = "Setting the charges" if battle.capture.charges() else "Hauling the flag"
 	elif digging:
 		s = "Digging in"
+	elif not eng_job.is_empty():
+		var ek := String(eng_job.get("kind", ""))
+		match ek:
+			"mine_at": s = "Planting AT mine"
+			"mine_ap": s = "Planting AP mine"
+			"sandbags": s = "Building sandbags"
+			"supply": s = "Deploying supply crate"
+			"satchel": s = "Placing satchel"
+			"repair": s = "Repairing tank"
+			_: s = "Engineering"
 	elif is_moving():
 		s = "Moving"
 	elif current_cover() != null:
@@ -879,6 +892,12 @@ func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
 		player_order_lock_until = battle.sim_time + 35.0
 		if manual_loot_target != null and goal.distance_to(manual_loot_target.global_position) > 1.8:
 			manual_loot_target = null
+		if not eng_job.is_empty():
+			var jp: Vector3 = eng_job.get("pos", Vector3.INF)
+			if goal.distance_to(jp) > 3.2:
+				if battle.engineering != null:
+					battle.engineering.clear_repair_badge(self)
+				eng_job.clear()
 	return true
 
 
@@ -1655,6 +1674,7 @@ func _physics_process(delta: float) -> void:
 	_snap_to_ground()
 	_update_rescue(delta)
 	_update_dig(delta)
+	_update_eng_job(delta)
 	_update_flag(delta)
 	_update_posture()
 	if not _spading and not hauling and throw_windup <= 0.0 and dazed_timer <= 0.0 and rescue_phase != "drag" and rescue_phase != "treat" and not busy():
@@ -1755,6 +1775,9 @@ func _think(now: float) -> void:
 		_rescue_think(threats)
 		if rescue_phase == "go":
 			_choose_target(threats)
+		return
+	# Dedicated Field Engineering orders (repair, mines, sandbags, supply, satchel): never hijack with auto-cover or tank hunt!
+	if not eng_job.is_empty():
 		return
 	# Explicit 1-click RESUPPLY / LOOT order from the player.
 	if manual_loot_target != null:
@@ -3627,13 +3650,13 @@ func _update_mortar_mesh() -> void:
 	_mortar_mi.visible = state != State.DEAD and mortar_setup > 1.0 and not is_moving()
 
 
-## Where to put an AT rifle bullet: the hull side or the turret ring area, led for a moving tank.
+## Where to put an AT rifle bullet or Panzerfaust warhead: lead moving tanks + gravity drop arc.
 func _atr_aim(t) -> Vector3:
 	var p: Vector3 = t.aim_point()
 	var at: Dictionary = weapon.get("at", {})
 	var v := float(at.get("velocity", 1000.0))
-	var flight := global_position.distance_to(p) / v
-	return p + t.hull_forward() * float(t.speed) * flight
+	var flight := global_position.distance_to(p) / maxf(v, 10.0)
+	return p + t.hull_forward() * float(t.speed) * flight + Vector3.UP * (0.5 * 9.8 * flight * flight)
 
 
 func _fire_atr(origin: Vector3, aim_at: Vector3, spread_deg: float) -> void:
@@ -3644,17 +3667,120 @@ func _fire_atr(origin: Vector3, aim_at: Vector3, spread_deg: float) -> void:
 	if right.length() > 0.01:
 		dir = dir.rotated(right.normalized(), deg_to_rad(randfn(0.0, spread_deg * 0.6)))
 	var am := {"velocity": float(at["velocity"]), "pen100": float(at["pen100"]), "pen500": float(at["pen500"])}
+	var is_heat := bool(at.get("heat", false))
+	if is_heat and at.has("he"):
+		am["he"] = at["he"]
+		am["filler"] = 1.4
 	var s = Shell.new()
 	battle.world_root.add_child(s)
 	s.setup(battle, self, origin, dir * float(at["velocity"]), "AP", am, float(at["caliber"]))
+	if is_heat and s.has_method("make_rocket"):
+		s.make_rocket()
 	if OS.get_cmdline_user_args().has("--debug-shots"):
 		var tn: String = target.display_name
 		var dd := origin.distance_to(aim_at)
 		s.on_result = func(r): print("[atr] %s -> %s d=%.0f => %s" % [display_name, tn, dd, r.get("result", "?")])
-	battle.sound.shot({"type": "atr"}, origin, 7.0, global_position)
-	battle.fx.muzzle_blast(origin + dir * 1.2, dir)
+	battle.sound.shot({"type": "mortar" if is_heat else "atr"}, origin, 7.0, global_position)
+	if is_heat:
+		battle.fx.muzzle_flash(origin + dir * 0.55, dir)
+		battle.fx.dust_puff(origin - dir * 0.85, 0.72)  # soft volumetric Panzerfaust backblast cloud
+		battle.fx.sparks(origin - dir * 0.65, -dir)
+	else:
+		battle.fx.muzzle_blast(origin + dir * 1.1, dir, 0.42)
 	# The muzzle blast raises dust and gives the team away.
 	battle.report_heard(1 - team, self)
+
+
+## Field Engineering task runner (mines, sandbags, supply crate, satchel demolition, tank repair).
+func start_eng_job(kind: String, pos: Vector3, tank = null) -> bool:
+	if not is_active() or state == State.PANIC:
+		return false
+	var target_p: Vector3 = tank.global_position if (tank != null and is_instance_valid(tank)) else battle.terrain.on_ground(battle.clamp_to_map(pos))
+	hold_position = false
+	waypoints.clear()
+	player_order_lock_until = battle.sim_time + 25.0
+	auto_cover_cooldown = 8.0
+	var work_t := 2.4
+	match kind:
+		"sandbags": work_t = 3.2
+		"repair": work_t = 5.5
+		"supply": work_t = 1.2
+		"satchel": work_t = 1.0
+	eng_job = {"kind": kind, "pos": target_p, "tank": tank, "work_left": work_t, "work_total": work_t, "spark_t": 0.0, "working": false}
+	var reach := 3.8 if kind == "repair" else (9.0 if kind == "satchel" else 2.2)
+	if global_position.distance_to(target_p) > reach:
+		if not order_move(target_p, false, true):
+			eng_job.clear()
+			return false
+	return true
+
+
+func _update_eng_job(delta: float) -> void:
+	if eng_job.is_empty():
+		return
+	if state == State.PANIC or is_pinned() or dazed_timer > 0.0:
+		if battle.engineering != null:
+			battle.engineering.clear_repair_badge(self)
+		eng_job.clear()
+		return
+	var kind: String = String(eng_job.get("kind", ""))
+	var tk = eng_job.get("tank")
+	var target_p: Vector3 = eng_job["pos"]
+	if kind == "repair":
+		if tk == null or not is_instance_valid(tk) or not tk.is_active() or not FieldEngineering.tank_needs_repair(tk):
+			if battle.engineering != null:
+				battle.engineering.clear_repair_badge(self)
+			eng_job.clear()
+			return
+		target_p = tk.global_position
+		eng_job["pos"] = target_p
+	var reach := 4.4 if kind == "repair" else (9.5 if kind == "satchel" else 2.5)
+	var dist := Vector2(global_position.x - target_p.x, global_position.z - target_p.z).length()
+	if dist > reach:
+		if not is_moving():
+			if not order_move(target_p, false, true):
+				eng_job.clear()
+		return
+	if is_moving():
+		stop()
+	var to := target_p - global_position
+	to.y = 0.0
+	if to.length_squared() > 0.01:
+		facing = to.normalized()
+	posture = Posture.CROUCH
+	eng_job["working"] = true
+	eng_job["work_left"] = float(eng_job["work_left"]) - delta
+	var total_t := maxf(0.1, float(eng_job.get("work_total", 5.5)))
+	var prog := clampf(1.0 - float(eng_job["work_left"]) / total_t, 0.0, 1.0)
+	if kind == "repair" and battle.engineering != null:
+		battle.engineering.update_repair_badge(self, tk, prog)
+	eng_job["spark_t"] = float(eng_job["spark_t"]) - delta
+	if float(eng_job["spark_t"]) <= 0.0:
+		eng_job["spark_t"] = 0.36 if kind == "repair" else 0.55
+		if kind == "repair" and battle.fx != null:
+			var sp_pos := global_position + facing * 0.95 + Vector3(0.0, 0.85, 0.0)
+			battle.fx.sparks(sp_pos, -facing + Vector3(0.0, 0.4, 0.0))
+			battle.fx.dust_puff(sp_pos, 0.25)
+			battle.sound.foley("bolt", global_position, -8.0)
+	if float(eng_job["work_left"]) > 0.0:
+		return
+	var eng: FieldEngineering = battle.engineering
+	eng_job.clear()
+	if eng == null:
+		return
+	match kind:
+		"mine_at":
+			eng.plant_mine(self, "at", target_p)
+		"mine_ap":
+			eng.plant_mine(self, "ap", target_p)
+		"sandbags":
+			eng.build_sandbags(self, target_p, facing)
+		"supply":
+			eng.drop_supply_crate(self, target_p)
+		"satchel":
+			eng.place_satchel(self, target_p)
+		"repair":
+			eng.complete_tank_repair(self, tk)
 
 
 ## Out of breath: 0 while he has half his wind left, 1 when he is spent.

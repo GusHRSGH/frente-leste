@@ -39,8 +39,9 @@ static func hq_id(name: String, type: String) -> String:
 		return "kar98k_zf" if n.contains("zf") else "kar98k"
 	if n.begins_with("mosin"):
 		return "mosin_pu" if n.contains("pu") else "mosin"
-	for e in [["svt", "svt40"], ["mp 40", "mp40"], ["mp40", "mp40"], ["ppsh", "ppsh41"], ["mg 34", "mg34"], ["mg34", "mg34"],
-			["mg 37", "mg34"], ["dp", "dp28"], ["pzb", "pzb39"], ["ptrd", "ptrd41"]]:
+	for e in [["svt", "svt40"], ["gewehr", "svt40"], ["g43", "svt40"], ["mp 40", "mp40"], ["mp40", "mp40"], ["stg", "stg44"],
+			["ppsh", "ppsh41"], ["pps-43", "pps43"], ["pps43", "pps43"], ["mg 34", "mg34"], ["mg34", "mg34"], ["mg 42", "mg42"], ["mg42", "mg42"],
+			["mg 37", "mg34"], ["dp", "dp28"], ["pzb", "pzb39"], ["ptrd", "ptrd41"], ["ptrs", "ptrs41"], ["panzerfaust", "panzerfaust"]]:
 		if n.begins_with(e[0]):
 			return e[1]
 	if n == "dt":
@@ -85,6 +86,11 @@ const HOLD := {
 	"tt33": {"grip": Vector3(0.0, -0.042, 0.020), "rake": 0.18, "hold": "post", "lh": Vector3(-0.030, -0.055, 0.015), "eye": Vector3(0.0, 0.048, 0.450), "butt_y": 0.0, "bolt": Vector3(0.0, 0.036, 0.025), "mag": Vector3(0.0, -0.095, 0.025), "muzzle": 0.137, "butt": 0.050, "pull": 0.045},
 	"legrw36": {"muzzle": 0.477, "lh": Vector3(0.0, 0.035, -0.30)},
 	"rm40": {"muzzle": 0.612, "lh": Vector3(0.0, 0.035, -0.30)},
+	"mg42": {"grip": Vector3(0.0, -0.062, 0.038), "rake": 0.30, "hold": "butt", "lh": Vector3(0.0, -0.035, 0.225), "eye": Vector3(0.0, 0.066, 0.165), "butt_y": -0.035, "bolt": Vector3(0.050, 0.010, -0.120), "mag": Vector3(-0.110, 0.0, -0.105), "muzzle": 0.90, "butt": 0.330, "pull": 0.110},
+	"stg44": {"grip": Vector3(0.0, -0.066, 0.036), "rake": 0.28, "hold": "post", "lh": Vector3(0.0, -0.055, -0.220), "eye": Vector3(0.0, 0.062, 0.145), "butt_y": -0.040, "bolt": Vector3(-0.045, 0.025, -0.160), "mag": Vector3(0.0, -0.155, -0.150), "muzzle": 0.58, "butt": 0.330, "pull": 0.085},
+	"pps43": {"grip": Vector3(0.0, -0.064, 0.036), "rake": 0.28, "hold": "post", "lh": Vector3(0.0, -0.068, -0.195), "eye": Vector3(0.0, 0.052, 0.145), "butt_y": -0.035, "bolt": Vector3(0.045, 0.024, -0.140), "mag": Vector3(0.0, -0.150, -0.185), "muzzle": 0.48, "butt": 0.300, "pull": 0.085},
+	"ptrs41": {"grip": Vector3(0.0, -0.060, 0.042), "rake": 0.18, "hold": "butt", "lh": Vector3(0.0, -0.052, 0.280), "eye": Vector3(-0.030, 0.085, 0.230), "butt_y": -0.020, "bolt": Vector3(0.070, -0.008, 0.035), "mag": Vector3(0.0, -0.080, -0.100), "muzzle": 1.56, "butt": 0.500, "pull": 0.130},
+	"panzerfaust": {"grip": Vector3(0.0, -0.020, 0.030), "rake": 0.55, "hold": "under", "lh": Vector3(0.0, -0.025, -0.260), "eye": Vector3(0.0, 0.095, 0.100), "butt_y": -0.020, "bolt": Vector3(0.0, 0.04, 0.0), "mag": Vector3(0.0, 0.0, -0.55), "muzzle": 0.68, "butt": 0.450, "pull": 0.0},
 }
 
 
@@ -279,10 +285,22 @@ static func get_weapon_code(name: String, type: String) -> Dictionary:
 		d["bolt_action"] = true
 		d["muzzle"] = 0.85
 		d["lh"] = Vector3(0.0, -0.02, -0.36)
-	elif n.begins_with("svt"):
+	elif n.begins_with("svt") or n.begins_with("gewehr") or n.begins_with("g43"):
 		_svt(mb)
 		d["muzzle"] = 0.78
 		d["mag"] = Vector3(0.0, -0.07, -0.1)
+	elif n.begins_with("stg"):
+		_stg44(mb)
+		d["lh"] = Vector3(0.0, -0.05, -0.22)
+		d["muzzle"] = 0.58
+		d["butt"] = 0.33
+		d["mag"] = Vector3(0.0, -0.15, -0.15)
+	elif n.begins_with("pps-43") or n.begins_with("pps43"):
+		_pps43(mb)
+		d["lh"] = Vector3(0.0, -0.09, -0.18)
+		d["muzzle"] = 0.48
+		d["butt"] = 0.30
+		d["mag"] = Vector3(0.0, -0.14, -0.18)
 	elif n.begins_with("mp 40") or n.begins_with("mp40"):
 		_mp40(mb)
 		d["lh"] = Vector3(0.0, -0.1, -0.17)  # the left hand on the magazine housing
@@ -294,6 +312,12 @@ static func get_weapon_code(name: String, type: String) -> Dictionary:
 		d["lh"] = Vector3(0.0, -0.08, -0.26)
 		d["muzzle"] = 0.5
 		d["mag"] = Vector3(0.0, -0.1, -0.12)
+	elif n.begins_with("mg 42") or n.begins_with("mg42"):
+		_mg42(mb)
+		d["lh"] = Vector3(0.0, 0.0, 0.22)
+		d["muzzle"] = 0.90
+		d["bipod"] = true
+		d["mag"] = Vector3(-0.08, -0.02, -0.08)
 	elif n.begins_with("mg 34") or n.begins_with("mg34") or n.begins_with("mg 37"):
 		_mg34(mb)
 		d["lh"] = Vector3(0.0, 0.0, 0.22)  # left hand over the stock when prone
@@ -306,6 +330,12 @@ static func get_weapon_code(name: String, type: String) -> Dictionary:
 		d["muzzle"] = 0.85
 		d["bipod"] = true
 		d["mag"] = Vector3(0.0, 0.1, -0.1)
+	elif n.begins_with("panzerfaust"):
+		_panzerfaust(mb)
+		d["lh"] = Vector3(0.0, -0.02, -0.26)
+		d["muzzle"] = 0.68
+		d["butt"] = 0.45
+		d["bipod"] = false
 	elif n.begins_with("pzb"):
 		_pzb39(mb)
 		d["lh"] = Vector3(0.0, 0.02, 0.3)  # left hand over the folded stock, prone
@@ -313,16 +343,19 @@ static func get_weapon_code(name: String, type: String) -> Dictionary:
 		d["butt"] = 0.42
 		d["bipod"] = true
 		d["mag"] = Vector3(0.0, 0.02, -0.08)
-	elif n.begins_with("ptrd"):
+	elif n.begins_with("ptrd") or n.begins_with("ptrs"):
 		_ptrd(mb)
+		if n.begins_with("ptrs"):
+			_b(mb, Vector3(0.0, -0.05, -0.10), Vector3(0.045, 0.09, 0.14), STEEL)  # 5-rd fixed box magazine
 		d["lh"] = Vector3(0.0, 0.0, 0.36)
 		d["muzzle"] = 1.55
 		d["butt"] = 0.5
 		d["bipod"] = true
 		d["mag"] = Vector3(0.04, 0.03, -0.06)
 	elif type == "mortar":
-		_mortar(mb, n.begins_with("50"))
-		d["muzzle"] = 0.5
+		var heavy_m := n.begins_with("8 ") or n.begins_with("82")
+		_mortar(mb, n.begins_with("50") or n.begins_with("82"), heavy_m)
+		d["muzzle"] = 0.72 if heavy_m else 0.5
 		d["lh"] = Vector3(0.0, 0.0, -0.3)
 	elif type == "pistol":
 		if n.begins_with("tt"):
@@ -499,14 +532,58 @@ static func _ptrd(mb) -> void:
 		_b(mb, Vector3(sx * 0.08, -0.15, -0.62), Vector3(0.015, 0.32, 0.015), STEEL, Basis(Vector3.BACK, sx * 0.35))
 
 
-## A light mortar standing on its baseplate (tube up the -Z axis of the "weapon" frame).
-static func _mortar(mb, soviet: bool) -> void:
+## A light or medium mortar standing on its baseplate (tube up the -Z axis of the "weapon" frame).
+static func _mortar(mb, soviet: bool, heavy := false) -> void:
 	var tube_c := Color(0.2, 0.22, 0.16) if not soviet else Color(0.17, 0.2, 0.13)
-	_tube(mb, 0.0, -0.46, 0.03, 0.0, tube_c, 0.0, 9)
-	_tube(mb, -0.44, -0.5, 0.036, 0.0, STEEL, 0.0, 9)
-	_b(mb, Vector3(0.0, 0.0, 0.03), Vector3(0.3 if soviet else 0.34, 0.03, 0.22), tube_c.darkened(0.2))  # baseplate
-	_b(mb, Vector3(0.0, -0.11, -0.2), Vector3(0.04, 0.22, 0.03), STEEL, Basis(Vector3.RIGHT, 0.5))  # elevating leg
-	_b(mb, Vector3(0.04, 0.03, -0.12), Vector3(0.03, 0.04, 0.05), STEEL)  # sight
+	var sc := 1.45 if heavy else 1.0
+	_tube(mb, 0.0, -0.46 * sc, 0.03 * sc, 0.0, tube_c, 0.0, 9)
+	_tube(mb, -0.44 * sc, -0.5 * sc, 0.036 * sc, 0.0, STEEL, 0.0, 9)
+	_b(mb, Vector3(0.0, 0.0, 0.03), Vector3((0.3 if soviet else 0.34) * sc, 0.035 * sc, 0.22 * sc), tube_c.darkened(0.2))  # baseplate
+	_b(mb, Vector3(0.0, -0.11 * sc, -0.2 * sc), Vector3(0.04 * sc, 0.22 * sc, 0.03 * sc), STEEL, Basis(Vector3.RIGHT, 0.5))  # elevating leg
+	_b(mb, Vector3(0.04 * sc, 0.03 * sc, -0.12 * sc), Vector3(0.03 * sc, 0.04 * sc, 0.05 * sc), STEEL)  # sight
+
+
+## StG 44: stamped receiver, angled wooden butt, iconic curved 30-round banana magazine & high front sight.
+static func _stg44(mb) -> void:
+	_b(mb, Vector3(0.0, -0.025, 0.22), Vector3(0.04, 0.11, 0.22), WOOD)  # wooden stock
+	_b(mb, Vector3(0.0, -0.055, 0.02), Vector3(0.032, 0.10, 0.038), WOOD_DARK, Basis(Vector3.RIGHT, -0.28))  # pistol grip
+	_b(mb, Vector3(0.0, 0.015, -0.12), Vector3(0.042, 0.068, 0.34), STEEL)  # stamped steel receiver
+	_b(mb, Vector3(0.0, 0.012, -0.35), Vector3(0.038, 0.055, 0.18), STEEL_WORN)  # handguard
+	_tube(mb, -0.40, -0.58, 0.011, 0.015, STEEL)  # barrel
+	_tube(mb, -0.24, -0.46, 0.009, 0.042, STEEL)  # upper gas tube
+	_b(mb, Vector3(0.0, -0.11, -0.16), Vector3(0.026, 0.17, 0.055), STEEL_WORN, Basis(Vector3.RIGHT, 0.22))  # curved 30rd mag
+	_b(mb, Vector3(0.0, 0.058, -0.52), Vector3(0.014, 0.045, 0.025), STEEL)  # front sight tower
+
+
+## PPS-43: stamped steel receiver, perforated barrel shroud, curved forward magazine, folding wire stock.
+static func _pps43(mb) -> void:
+	_b(mb, Vector3(0.0, -0.05, 0.02), Vector3(0.03, 0.095, 0.035), WOOD_DARK, Basis(Vector3.RIGHT, -0.25))  # grip
+	_b(mb, Vector3(0.0, 0.01, -0.10), Vector3(0.04, 0.055, 0.28), STEEL)  # stamped body
+	_b(mb, Vector3(0.0, 0.015, -0.34), Vector3(0.034, 0.042, 0.24), STEEL_WORN)  # vented shroud + compensator
+	_b(mb, Vector3(0.0, -0.11, -0.18), Vector3(0.024, 0.17, 0.042), STEEL, Basis(Vector3.RIGHT, 0.20))  # 35rd curved mag
+	_tube(mb, 0.04, 0.26, 0.007, 0.035, STEEL_WORN)  # folded stock strut
+
+
+## MG 42: boxy stamped perforated barrel jacket, square muzzle booster, spade buttstock & bipod.
+static func _mg42(mb) -> void:
+	_b(mb, Vector3(0.0, -0.025, 0.23), Vector3(0.048, 0.11, 0.22), WOOD_DARK)
+	_b(mb, Vector3(0.0, -0.055, 0.02), Vector3(0.034, 0.09, 0.04), STEEL, Basis(Vector3.RIGHT, -0.25))
+	_b(mb, Vector3(0.0, 0.015, -0.14), Vector3(0.068, 0.078, 0.34), STEEL)  # wide receiver
+	_b(mb, Vector3(0.0, 0.018, -0.54), Vector3(0.054, 0.062, 0.50), STEEL_WORN)  # boxy stamped barrel jacket
+	_tube(mb, -0.78, -0.90, 0.018, 0.018, STEEL)  # conical booster
+	_b(mb, Vector3(-0.085, -0.01, -0.10), Vector3(0.075, 0.09, 0.12), Color(0.22, 0.24, 0.20))  # 50rd Gurttrommel drum
+	for sx: float in [-1.0, 1.0]:
+		_b(mb, Vector3(sx * 0.06, -0.14, -0.72), Vector3(0.013, 0.28, 0.013), STEEL, Basis(Vector3.BACK, sx * 0.3))
+
+
+## Panzerfaust 60: long olive-grey steel launch tube + bulbous conical 149mm HEAT warhead at the muzzle!
+static func _panzerfaust(mb) -> void:
+	var pf_olive := Color(0.46, 0.44, 0.33)  # classic Dunkelgelb / field-grey warhead
+	_tube(mb, 0.44, -0.44, 0.025, 0.01, pf_olive.darkened(0.15), 0.0, 10)  # 88cm launch tube
+	_b(mb, Vector3(0.0, 0.055, -0.32), Vector3(0.012, 0.075, 0.022), STEEL)  # flip-up range sight
+	# Bulbous conical HEAT warhead (front -Z)
+	mb.cyl(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, 0.01, -0.52)), 0.032, 0.074, 0.12, 12, pf_olive, BodyMesh.METAL, 0)
+	mb.cyl(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, 0.01, -0.63)), 0.074, 0.018, 0.11, 12, pf_olive.darkened(0.08), BodyMesh.METAL, 0)
 
 
 static func _luger(mb) -> void:

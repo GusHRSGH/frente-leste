@@ -306,5 +306,175 @@
         "suppress_radius": 15.0
       }
     }
+  },
+  "mg42": {
+    "name": "MG 42",
+    "type": "mg",
+    "range": 420,
+    "interval": 0.052,
+    "burst": 12,
+    "burst_pause": 1.0,
+    "spread": 1.9,
+    "damage": 100,
+    "mag": 50,
+    "reserve": 350,
+    "reload": 5.2,
+    "suppression": 15,
+    "aim": 0.55,
+    "ammo": "7.92x57mm"
+  },
+  "g43": {
+    "name": "Gewehr 43",
+    "type": "rifle",
+    "range": 340,
+    "interval": 0.7,
+    "burst": 1,
+    "burst_pause": 0.0,
+    "spread": 0.68,
+    "damage": 108,
+    "mag": 10,
+    "reserve": 70,
+    "reload": 2.9,
+    "suppression": 12,
+    "aim": 0.68,
+    "ammo": "7.92x57mm"
+  },
+  "stg44": {
+    "name": "StG 44",
+    "type": "smg",
+    "range": 210,
+    "interval": 0.095,
+    "burst": 4,
+    "burst_pause": 0.65,
+    "spread": 1.45,
+    "damage": 88,
+    "mag": 30,
+    "reserve": 180,
+    "reload": 2.8,
+    "suppression": 9,
+    "aim": 0.45,
+    "ammo": "7.92x33mm"
+  },
+  "pps43": {
+    "name": "PPS-43",
+    "type": "smg",
+    "range": 105,
+    "interval": 0.092,
+    "burst": 5,
+    "burst_pause": 0.65,
+    "spread": 2.1,
+    "damage": 64,
+    "mag": 35,
+    "reserve": 175,
+    "reload": 2.7,
+    "suppression": 6,
+    "aim": 0.38,
+    "ammo": "7.62x25mm"
+  },
+  "ptrs41": {
+    "name": "PTRS-41",
+    "type": "atr",
+    "range": 400,
+    "interval": 1.15,
+    "burst": 1,
+    "burst_pause": 0.0,
+    "spread": 0.24,
+    "damage": 200,
+    "mag": 5,
+    "reserve": 30,
+    "reload": 4.4,
+    "suppression": 22,
+    "aim": 1.35,
+    "ammo": "14.5x114mm",
+    "at": {
+      "velocity": 1010,
+      "pen100": 40,
+      "pen500": 27,
+      "caliber": 14.5
+    }
+  },
+  "panzerfaust": {
+    "name": "Panzerfaust 60",
+    "type": "atr",
+    "range": 70,
+    "interval": 1.4,
+    "burst": 1,
+    "burst_pause": 0.0,
+    "spread": 0.55,
+    "damage": 320,
+    "mag": 1,
+    "reserve": 2,
+    "reload": 4.5,
+    "suppression": 28,
+    "aim": 1.3,
+    "ammo": "149mm HEAT",
+    "at": {
+      "velocity": 55,
+      "pen100": 200,
+      "pen500": 200,
+      "caliber": 149,
+      "heat": true,
+      "he": {
+        "damage": 165.0,
+        "radius": 4.5,
+        "suppress_radius": 13.0
+      }
+    }
+  },
+  "grw34": {
+    "name": "8 cm GrW 34",
+    "type": "mortar",
+    "range": 760,
+    "min_range": 70,
+    "interval": 4.8,
+    "burst": 1,
+    "burst_pause": 0.0,
+    "spread": 0.0,
+    "damage": 0,
+    "mag": 1,
+    "reserve": 32,
+    "reload": 0.0,
+    "suppression": 0,
+    "aim": 0.0,
+    "ammo": "8 cm Wgr 34",
+    "setup": 7.5,
+    "shell": {
+      "velocity": 115.0,
+      "caliber": 81.0,
+      "error": 0.055,
+      "he": {
+        "damage": 225.0,
+        "radius": 9.5,
+        "suppress_radius": 24.0
+      }
+    }
+  },
+  "pm37": {
+    "name": "82-PM-37",
+    "type": "mortar",
+    "range": 820,
+    "min_range": 75,
+    "interval": 4.8,
+    "burst": 1,
+    "burst_pause": 0.0,
+    "spread": 0.0,
+    "damage": 0,
+    "mag": 1,
+    "reserve": 32,
+    "reload": 0.0,
+    "suppression": 0,
+    "aim": 0.0,
+    "ammo": "82 mm O-832",
+    "setup": 7.5,
+    "shell": {
+      "velocity": 120.0,
+      "caliber": 82.0,
+      "error": 0.06,
+      "he": {
+        "damage": 230.0,
+        "radius": 9.8,
+        "suppress_radius": 25.0
+      }
+    }
   }
 }

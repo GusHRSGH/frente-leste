@@ -32,10 +32,11 @@ static func portrait(id: String) -> Texture2D:
 	var key := id
 	if _portrait_cache.has(key):
 		return _portrait_cache[key]
-	var candidates := [PORTRAIT_DIR + key + ".png"]
+	var candidates := [PORTRAIT_DIR + key + ".png", PORTRAIT_DIR + key + ".jpg"]
 	var bt := _base_tank_id(key)
 	if bt != key:
 		candidates.append(PORTRAIT_DIR + bt + ".png")
+		candidates.append(PORTRAIT_DIR + bt + ".jpg")
 	for p in candidates:
 		if ResourceLoader.exists(p):
 			var t := load(p) as Texture2D
@@ -56,7 +57,7 @@ static func for_tank(tank) -> String:
 	return str(tank.kind) if tex(str(tank.kind)) != null else str(tank.def.get("model", ""))
 
 
-## What a squad is, from what its men carry.
+## What a squad is, from what its men carry (guaranteed to match an existing white silhouette PNG).
 static func for_men(men: Array, team: int) -> String:
 	var side := "de_" if team == 0 else "su_"
 	var n := {}
@@ -69,6 +70,10 @@ static func for_men(men: Array, team: int) -> String:
 		elif k == "rifleman" and str(s.weapon.get("type", "")) == "smg":
 			k = "smg"
 		n[k] = int(n.get(k, 0)) + 1
+	if n.has("engineer"):
+		return side + "smg"
+	if n.has("observer") or n.has("radio_op"):
+		return side + "sniper"
 	if n.has("mortar"):
 		return side + "mortar"
 	if n.has("at"):
@@ -84,14 +89,60 @@ static func for_men(men: Array, team: int) -> String:
 	return side + "rifle"
 
 
-## Dark 2D shadowed portrait representing the squad: de_rifle, su_medic, de_sniper...
-static func face_for(men: Array, team: int) -> Texture2D:
+## Specific portrait key for a squad (maps specialized Wave 1 classes to their dedicated 2D portraits).
+static func portrait_id_for_men(men: Array, team: int) -> String:
+	var side := "de_" if team == 0 else "su_"
+	var n := {}
+	var has_med_mortar := false
+	var has_late_at := false
+	var has_pg_gear := false
+	var vet_sum := 0.0
+	for s in men:
+		var k: String = str(s.role)
+		var wid := str(s.weapon.get("id", ""))
+		vet_sum += float(s.experience)
+		if wid == "grw34" or wid == "pm37":
+			has_med_mortar = true
+		if wid == "panzerfaust" or wid == "ptrs41":
+			has_late_at = true
+		if wid == "stg44" or wid == "mg42":
+			has_pg_gear = true
+		if s.is_mortar():
+			k = "mortar"
+		elif s.is_atr():
+			k = "at"
+		n[k] = int(n.get(k, 0)) + 1
+	var vet_avg := vet_sum / maxf(1.0, float(men.size()))
+	if n.has("engineer"):
+		return "de_pioniere" if team == 0 else "su_sappers"
+	if n.has("observer") or n.has("radio_op"):
+		return side + "observer"
+	if has_med_mortar:
+		return side + "mortar_med"
+	if has_late_at:
+		return "de_panzerjaeger" if team == 0 else "su_tank_hunters"
+	if team == 0 and has_pg_gear and men.size() >= 6:
+		return "de_panzergrenadier"
+	if team == 1 and men.size() >= 6 and vet_avg >= 0.72:
+		return "su_guards"
+	if team == 1 and men.size() >= 10 and vet_avg <= 0.14:
+		return "su_shtrafbat"
 	var id := for_men(men, team)
-	var pid := (("de_" if team == 0 else "su_") + "medic") if id == "medic" else id
+	return (side + "medic") if id == "medic" else id
+
+
+## Dark 2D shadowed portrait representing the squad: de_rifle, su_medic, de_pioniere, su_guards...
+static func face_for(men: Array, team: int) -> Texture2D:
+	var pid := portrait_id_for_men(men, team)
 	var p := portrait(pid)
 	if p != null:
 		return p
-	return tex("face_" + pid)
+	var fallback := for_men(men, team)
+	var fpid := (("de_" if team == 0 else "su_") + "medic") if fallback == "medic" else fallback
+	p = portrait(fpid)
+	if p != null:
+		return p
+	return tex("face_" + fpid)
 
 
 ## Drawn into the height given, from `at` to the right (or to the left of it).

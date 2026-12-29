@@ -35,6 +35,7 @@ var _help_before := false
 
 
 func _ready() -> void:
+	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mono = UiKit.mono()
 	help_label = _label(14)
@@ -631,7 +632,8 @@ func _process(delta: float) -> void:
 	if _flash_left > 0.0:
 		_flash_left -= delta / maxf(0.01, Engine.time_scale)
 		flash_label.modulate.a = clampf(_flash_left / 0.5, 0.0, 1.0)
-		flash_label.position = Vector2((vs.x - flash_label.size.x) * 0.5, vs.y - 236.0)
+		var toast_y := 154.0 if get_tree().paused else 92.0
+		flash_label.position = Vector2((vs.x - flash_label.size.x) * 0.5, toast_y)
 		flash_label.visible = _flash_left > 0.0
 	if not _alerts.is_empty():
 		var dt_r := delta / maxf(0.01, Engine.time_scale)

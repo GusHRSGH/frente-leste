@@ -146,11 +146,13 @@ func spawn_callout(world_pos: Vector3, text: String, col: Color, size_mult := 1.
 	l.text = text.to_upper()
 	l.font = UiKit.mono()
 	l.font_size = roundi(28.0 * size_mult)
-	l.outline_size = 7
-	l.outline_modulate = Color(0.03, 0.035, 0.04, 0.94)
+	l.outline_size = 11
+	l.outline_modulate = Color(0.02, 0.025, 0.03, 0.98)
 	l.modulate = col
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
+	l.render_priority = 24
+	l.outline_render_priority = 23
 	l.fixed_size = true
 	l.pixel_size = 0.00024
 	# Stagger slightly if another callout just spawned near the same vehicle

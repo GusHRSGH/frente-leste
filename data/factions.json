@@ -347,6 +347,153 @@
         "cost": 360,
         "arrive": 55,
         "tank": "pz4"
+      },
+      {
+        "id": "pioniere",
+        "name": "Pioneers",
+        "label": "Pioniertrupp",
+        "cost": 125,
+        "arrive": 26,
+        "slots": [
+          {
+            "role": "engineer",
+            "weapon": "mp40"
+          },
+          {
+            "role": "engineer",
+            "weapon": "kar98k"
+          },
+          {
+            "role": "engineer",
+            "weapon": "kar98k"
+          },
+          {
+            "role": "engineer",
+            "weapon": "kar98k"
+          },
+          {
+            "role": "engineer",
+            "weapon": "kar98k"
+          }
+        ]
+      },
+      {
+        "id": "panzerjaeger",
+        "name": "Panzerjäger",
+        "label": "Panzerjäger",
+        "cost": 115,
+        "arrive": 24,
+        "era": 1943,
+        "slots": [
+          {
+            "role": "atr",
+            "weapon": "panzerfaust"
+          },
+          {
+            "role": "atr",
+            "weapon": "panzerfaust"
+          },
+          {
+            "role": "atr",
+            "weapon": "pzb39",
+            "at": {
+              "item": "bundle_de",
+              "count": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "observer",
+        "name": "Arty Observer",
+        "label": "VB-Trupp",
+        "cost": 95,
+        "arrive": 20,
+        "slots": [
+          {
+            "role": "observer",
+            "weapon": "mp40"
+          },
+          {
+            "role": "radio_op",
+            "weapon": "kar98k"
+          }
+        ]
+      },
+      {
+        "id": "panzergrenadier",
+        "name": "Panzergrenadiere",
+        "label": "PzGren",
+        "cost": 195,
+        "arrive": 32,
+        "era": 1943,
+        "slots": [
+          {
+            "role": "officer",
+            "weapon": "stg44",
+            "vet": 0.85
+          },
+          {
+            "role": "mg",
+            "weapon": "mg42",
+            "vet": 0.85
+          },
+          {
+            "role": "assistant",
+            "weapon": "g43",
+            "vet": 0.82
+          },
+          {
+            "role": "rifleman",
+            "weapon": "stg44",
+            "vet": 0.84
+          },
+          {
+            "role": "rifleman",
+            "weapon": "stg44",
+            "vet": 0.84
+          },
+          {
+            "role": "rifleman",
+            "weapon": "g43",
+            "vet": 0.82
+          },
+          {
+            "role": "rifleman",
+            "weapon": "g43",
+            "vet": 0.82,
+            "at": {
+              "item": "bundle_de",
+              "count": 1
+            }
+          },
+          {
+            "role": "atr",
+            "weapon": "panzerfaust",
+            "vet": 0.85
+          }
+        ]
+      },
+      {
+        "id": "mortar_med",
+        "name": "8 cm GrW 34",
+        "label": "GrW 34",
+        "cost": 145,
+        "arrive": 34,
+        "slots": [
+          {
+            "role": "mortar",
+            "weapon": "grw34"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "kar98k"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "kar98k"
+          }
+        ]
       }
     ],
     "squad_name_fmt": "%d. Gruppe",
@@ -764,6 +911,210 @@
         "cost": 520,
         "arrive": 70,
         "tank": "kv1"
+      },
+      {
+        "id": "sappers",
+        "name": "Sappers",
+        "label": "Sappers",
+        "cost": 125,
+        "arrive": 26,
+        "slots": [
+          {
+            "role": "engineer",
+            "weapon": "pps43"
+          },
+          {
+            "role": "engineer",
+            "weapon": "mosin"
+          },
+          {
+            "role": "engineer",
+            "weapon": "mosin"
+          },
+          {
+            "role": "engineer",
+            "weapon": "mosin"
+          },
+          {
+            "role": "engineer",
+            "weapon": "mosin"
+          }
+        ]
+      },
+      {
+        "id": "tank_hunters",
+        "name": "Tank Hunters",
+        "label": "AT Hunters",
+        "cost": 115,
+        "arrive": 24,
+        "era": 1943,
+        "slots": [
+          {
+            "role": "atr",
+            "weapon": "ptrs41"
+          },
+          {
+            "role": "atr",
+            "weapon": "ptrs41"
+          },
+          {
+            "role": "atr",
+            "weapon": "panzerfaust",
+            "at": {
+              "item": "bundle_su",
+              "count": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "observer",
+        "name": "Arty Spotter",
+        "label": "Spotter",
+        "cost": 95,
+        "arrive": 20,
+        "slots": [
+          {
+            "role": "observer",
+            "weapon": "pps43"
+          },
+          {
+            "role": "radio_op",
+            "weapon": "mosin"
+          }
+        ]
+      },
+      {
+        "id": "guards",
+        "name": "Guards Shock",
+        "label": "Guards",
+        "cost": 185,
+        "arrive": 32,
+        "era": 1943,
+        "slots": [
+          {
+            "role": "officer",
+            "weapon": "pps43",
+            "vet": 0.85
+          },
+          {
+            "role": "mg",
+            "weapon": "dp28",
+            "vet": 0.85
+          },
+          {
+            "role": "assistant",
+            "weapon": "svt40",
+            "vet": 0.82
+          },
+          {
+            "role": "rifleman",
+            "weapon": "pps43",
+            "vet": 0.84
+          },
+          {
+            "role": "rifleman",
+            "weapon": "pps43",
+            "vet": 0.84
+          },
+          {
+            "role": "rifleman",
+            "weapon": "svt40",
+            "vet": 0.82
+          },
+          {
+            "role": "rifleman",
+            "weapon": "svt40",
+            "vet": 0.82,
+            "at": {
+              "item": "bundle_su",
+              "count": 1
+            }
+          },
+          {
+            "role": "rifleman",
+            "weapon": "ppsh41",
+            "vet": 0.85
+          }
+        ]
+      },
+      {
+        "id": "shtrafbat",
+        "name": "Penal Squad",
+        "label": "Shtrafbat",
+        "cost": 85,
+        "arrive": 22,
+        "slots": [
+          {
+            "role": "officer",
+            "weapon": "ppsh41"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "ppsh41"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin",
+            "at": {
+              "item": "molotov",
+              "count": 2
+            }
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin",
+            "at": {
+              "item": "molotov",
+              "count": 2
+            }
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          }
+        ]
+      },
+      {
+        "id": "mortar_med",
+        "name": "82-PM-37 Mortar",
+        "label": "82mm Mortar",
+        "cost": 145,
+        "arrive": 34,
+        "slots": [
+          {
+            "role": "mortar",
+            "weapon": "pm37"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin"
+          }
+        ]
       }
     ],
     "squad_name_fmt": "Section %d",

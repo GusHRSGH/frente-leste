@@ -327,21 +327,21 @@ func issue(side: String, role: String, rank: String, gun: String, rounds: int, b
 		wear("de_holster" if de else "su_holster")
 	if role == "medic":
 		wear("de_medbag" if de else "su_medbag")
-	elif role == "officer":
+	elif role == "officer" or role == "observer":
 		wear("de_mapcase" if de else "su_mapcase")
 		wear("de_binoc" if de else "su_binoc")
 	elif not crew:
 		wear("de_breadbag" if de else "su_gasbag")
 	match gun:
-		"kar98k", "kar98k_zf": wear("de_pouches")
+		"kar98k", "kar98k_zf", "g43": wear("de_pouches")
 		"mosin", "mosin_pu", "svt40": wear("su_pouches")
-		"mp40": wear("de_pouches_mp")
-		"ppsh41": wear("su_drumpouch")
-		"mg34": wear("de_ammobox")
+		"mp40", "stg44": wear("de_pouches_mp")
+		"ppsh41", "pps43": wear("su_drumpouch")
+		"mg34", "mg42": wear("de_ammobox")
 		"dp28": wear("su_panbag")
 	if not crew and not officer:
 		wear("de_canteen" if de else "su_canteen")
-		if role != "medic" and rng.randf() < 0.6:
+		if role != "medic" and (role == "engineer" or rng.randf() < 0.6):
 			wear("de_spade" if de else "su_spade")
 		if de and rng.randf() < 0.75:
 			wear("de_mask")
@@ -353,7 +353,7 @@ func issue(side: String, role: String, rank: String, gun: String, rounds: int, b
 				wear("de_aframe" if r < 0.45 else ("de_tent" if r < 0.8 else "de_pack"))
 			else:
 				wear("su_coat" if r < 0.45 else "su_sidor")
-	if gun in ["legrw36", "rm40", "pzb39", "ptrd41"]:
+	if gun in ["legrw36", "rm40", "grw34", "pm37", "pzb39", "ptrd41", "ptrs41", "panzerfaust"] or role in ["engineer", "observer", "radio_op"]:
 		wear("de_pack" if de else "su_sidor")
 	var feed := ItemDb.load_for(gun)
 	add("bandage", 4 if role == "medic" else 2, (worn["uniform"] as Item).inside)
@@ -385,6 +385,14 @@ func issue(side: String, role: String, rank: String, gun: String, rounds: int, b
 	if role == "medic":
 		add("bandage", 10)
 		add("medkit", 2)
+	if role == "engineer":
+		add("repair_kit", 1)
+		add("satchel_de" if de else "satchel_su", 1)
+		add("mine_at_de" if de else "mine_at_su", 2)
+		add("mine_ap_de" if de else "mine_ap_su", 2)
+		add("supply_crate", 1)
+	if role == "observer" or role == "radio_op":
+		add("flare_gun", 2)
 	if worn.has("holster") and gun not in ["p08", "tt33"]:
 		add("mag_p08" if de else "mag_tt", 8)
 	if role == "assistant":

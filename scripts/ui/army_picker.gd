@@ -45,11 +45,16 @@ func setup(p_team: int, p_roster: Dictionary, with_tanks: bool) -> void:
 	_bar.color = UiKit.C_ACCENT
 	_bar.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	rail.add_child(_bar)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	sc.custom_minimum_size = Vector2(656, 310)
+	add_child(sc)
 	var grid := GridContainer.new()
 	grid.columns = COLS
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
-	add_child(grid)
+	sc.add_child(grid)
 	for item in _cat:
 		if (item.has("tank") and not tanks) or (tanks_only and not item.has("tank")):
 			continue
@@ -136,7 +141,9 @@ static func thumb(for_team: int, id: String) -> Texture2D:
 	# Prefer the dark 2D chiaroscuro unit portraits (both infantry & tanks)
 	for p in [
 		"res://assets/ui/unit_portraits/%s_%s.png" % [side, key],
+		"res://assets/ui/unit_portraits/%s_%s.jpg" % [side, key],
 		"res://assets/ui/unit_portraits/%s.png" % key,
+		"res://assets/ui/unit_portraits/%s.jpg" % key,
 	]:
 		if ResourceLoader.exists(p):
 			return load(p) as Texture2D

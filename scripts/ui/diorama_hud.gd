@@ -21,6 +21,7 @@ var _supply_rate: Label
 var _men_val: Label
 var _army_val: Label
 var _build_grid: GridContainer
+var _build_scroll: ScrollContainer
 var _build_tab := 0
 var _cards: Array = []  # [button, item] of the open tab
 var _cards_for = null
@@ -277,11 +278,17 @@ func _build_right_menu() -> void:
 	p.add_theme_stylebox_override("panel", UiKit.glass_style(0.76, 8, 1))
 	wrap.add_child(p)
 
+	_build_scroll = ScrollContainer.new()
+	_build_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_build_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_build_scroll.custom_minimum_size = Vector2(288.0, 210.0)
+	p.add_child(_build_scroll)
+
 	_build_grid = GridContainer.new()
 	_build_grid.columns = 3
 	_build_grid.add_theme_constant_override("h_separation", 6)
 	_build_grid.add_theme_constant_override("v_separation", 6)
-	p.add_child(_build_grid)
+	_build_scroll.add_child(_build_grid)
 	_rebuild_build_grid()
 
 
@@ -300,6 +307,11 @@ func _rebuild_build_grid() -> void:
 		items = battle.army().catalog(team).filter(func(it): return it.has("tank") == (_build_tab == 1))
 	for it in items:
 		_build_grid.add_child(_buy_card(it, team))
+	if _build_scroll != null:
+		var rows := maxi(1, ceili(float(items.size()) / 3.0))
+		var want_h := clampf(float(rows) * 102.0 + 4.0, 104.0, 316.0)
+		_build_scroll.custom_minimum_size = Vector2(288.0, want_h)
+		_build_scroll.scroll_vertical = 0
 
 
 func _buy_card(it: Dictionary, team: int) -> Button:

@@ -70,23 +70,24 @@ func busy(team: int) -> bool:
 	return false
 
 
-## The officer who can see the spot best (closest), or null.
+## The dedicated Artillery Observer (or officer) who can see the spot best, or null.
 func observer_for(team: int, point: Vector3):
 	var best = null
-	var best_d := OBSERVE_RANGE
+	var best_score := OBSERVE_RANGE
 	for s in battle.active_soldiers(team):
-		if s.role != "officer":
+		if s.role != "officer" and s.role != "observer":
 			continue
 		var d: float = s.global_position.distance_to(point)
-		if d < best_d and battle.has_los(s.observer_eye(), point + Vector3(0.0, 1.0, 0.0)):
+		var sc := d - (220.0 if s.role == "observer" else 0.0)
+		if d < OBSERVE_RANGE and sc < best_score and battle.has_los(s.observer_eye(), point + Vector3(0.0, 1.0, 0.0)):
 			best = s
-			best_d = d
+			best_score = sc
 	return best
 
 
 func has_officer(team: int) -> bool:
 	for s in battle.active_soldiers(team):
-		if s.role == "officer":
+		if s.role == "officer" or s.role == "observer":
 			return true
 	return false
 
@@ -110,10 +111,12 @@ func call_fire(team: int, item: Dictionary, point: Vector3) -> String:
 		return why
 	var obs = observer_for(team, point)
 	_spend(team, float(item["cost"]))
+	var is_arty_obs: bool = obs != null and obs.role == "observer"
+	var delay_mult := 0.65 if is_arty_obs else 1.0
 	missions.append({"team": team, "item": item, "point": point, "phase": "radio",
-		"t": float(item.get("delay", 25.0)) * randf_range(0.85, 1.15), "left": int(item.get("rounds", 8)),
-		"observer": obs})
-	battle.log_event("%s calls in %s" % [obs.display_name, item["name"]])
+		"t": float(item.get("delay", 25.0)) * delay_mult * randf_range(0.85, 1.15), "left": int(item.get("rounds", 8)),
+		"observer": obs, "obs_bonus": is_arty_obs})
+	battle.log_event("%s calls in %s%s" % [obs.display_name, item["name"], " (OBSERVER BONUS)" if is_arty_obs else ""])
 	obs.speech_timer = 2.5  # on the radio
 	return ""
 
@@ -189,7 +192,8 @@ func _run_missions(delta: float) -> void:
 				var obs = m["observer"]
 				var good: bool = obs != null and is_instance_valid(obs) and obs.is_active() \
 					and battle.has_los(obs.observer_eye(), p + Vector3(0.0, 1.0, 0.0))
-				var err2 := float(item.get("error", 40.0)) * (0.15 if good else 0.6)
+				var bonus_m := 0.60 if bool(m.get("obs_bonus", false)) else 1.0
+				var err2 := float(item.get("error", 40.0)) * (0.15 if good else 0.6) * bonus_m
 				m["point"] = p + Vector3(randfn(0.0, err2), 0.0, randfn(0.0, err2))
 				m["phase"] = "salvo"
 				m["t"] = 0.0

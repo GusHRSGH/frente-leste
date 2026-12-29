@@ -56,6 +56,8 @@ func setup(b, who, from: Vector3, vel: Vector3, kind: String, am: Dictionary, ca
 
 ## A mortar bomb: no tracer, a long flight up and down, and a whistle on the way in.
 var _mortar := false
+var _rocket := false
+var _rocket_smoke_t := 0.0
 var _whistled := false
 
 
@@ -66,6 +68,23 @@ func make_mortar() -> void:
 	m.albedo_color = Color(0.16, 0.17, 0.14)
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	(_mesh.mesh as BoxMesh).size = Vector3(0.06, 0.06, 0.25)
+
+
+## Hollow-charge infantry rocket / Panzerfaust warhead (compact shaped-charge body + subtle smoke trail, never a 2m orange tracer plank).
+func make_rocket() -> void:
+	_rocket = true
+	life = 6.0
+	var m: StandardMaterial3D = _mesh.material_override
+	m.albedo_color = Color(0.22, 0.23, 0.18)
+	m.roughness = 0.72
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.068
+	cyl.bottom_radius = 0.024
+	cyl.height = 0.36
+	cyl.radial_segments = 10
+	_mesh.mesh = cyl
+	_mesh.rotation.x = -PI * 0.5
 
 
 func current_pen() -> float:
@@ -113,6 +132,12 @@ func _physics_process(delta: float) -> void:
 			battle.sound.play("whistle", Vector3(to.x, ground + 6.0, to.z), -4.0)
 	if hit.is_empty():
 		travelled += from.distance_to(to)
+		if _rocket:
+			_rocket_smoke_t -= delta
+			if _rocket_smoke_t <= 0.0:
+				_rocket_smoke_t = 0.045
+				if battle.fx != null:
+					battle.fx.dust_puff(from, 0.24)
 		if not _mortar or from.y - battle.terrain.height_at(from.x, from.z) < 6.0:
 			_suppress_along(from, to)
 		global_position = to

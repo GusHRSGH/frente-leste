@@ -381,11 +381,11 @@ func _update_flares(dt: float, wind: Vector3) -> void:
 	_flares = kept
 
 
-## Spawns a physical WWII parachute magnesium illumination flare ~26m above target pos.
+## Spawns a physical WWII parachute magnesium illumination flare ~10.0m above target pos (visible in tactical camera).
 func spawn_flare(pos: Vector3, life := 36.0, radius := 75.0) -> void:
 	var root := Node3D.new()
 	var gy := _ground(pos)
-	root.position = Vector3(pos.x, gy + 26.0, pos.z)
+	root.position = Vector3(pos.x, gy + 10.0, pos.z)
 	add_child(root)
 
 	# White-hot burning magnesium core

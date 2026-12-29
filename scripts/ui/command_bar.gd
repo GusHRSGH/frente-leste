@@ -45,6 +45,15 @@ const ORDERS := [
 	["follow", "FOLLOW", "follow", false, "The camera goes down behind them and stays with them; again to stop"],
 	["kit", "KIT", "inventory", false, "What this man wears and carries, and what lies within his reach"],
 ]
+const ENG_ORDERS := [
+	["mine_at", "AT MINE", "", true, "Plant an anti-tank mine (Tellermine / TM-35) that blows enemy tank tracks"],
+	["mine_ap", "AP MINE", "", true, "Plant an anti-personnel mine against enemy infantry"],
+	["sandbags", "SANDBAGS", "", true, "Build a physical sandbag barricade providing real cover"],
+	["supply", "SUPPLY", "", true, "Deploy a field ammo crate refilling nearby troops"],
+	["satchel", "SATCHEL", "", true, "Place a 3 kg demolition charge to breach walls and houses"],
+	["repair", "REPAIR", "", false, "Send an engineer to repair the nearest damaged allied tank"],
+]
+const FLARE_ORDER := ["flare", "FLARE", "", true, "Fire an illumination parachute flare to light up the battlefield"]
 const TANK_ORDERS := [
 	["hold", "HOLD", "hold", false, "Stop and stay put"],
 	["roe", "FIRE FREE", "", false, "Cycle Rules of Engagement: Fire Free / Return Fire / Hold Fire"],
@@ -503,9 +512,17 @@ func _keycap(p: Vector2, k: String, active := false) -> void:
 func _selection(sel: Array, vs: Vector2) -> void:
 	var men: Array = sel.filter(func(u): return not u.has_method("is_tank"))
 	var veh: Array = sel.filter(func(u): return u.has_method("is_tank"))
-	var orders: Array = ORDERS if not men.is_empty() else TANK_ORDERS
+	var orders: Array = ORDERS.duplicate() if not men.is_empty() else TANK_ORDERS
 	if not men.is_empty() and (battle.capture == null or not battle.capture.flags.any(func(f): return not f.locked)):
-		orders = ORDERS.filter(func(o): return o[0] != "flag_up")  # no flag to raise in this battle
+		orders = orders.filter(func(o): return o[0] != "flag_up")  # no flag to raise in this battle
+	# Context-aware specialist toolkit: unlock engineering buttons when Engineers are selected,
+	# and manual Flare button when Observers/Radio Ops with flare guns are selected!
+	if not men.is_empty():
+		if men.any(func(s): return s.role == "engineer"):
+			for eo in ENG_ORDERS:
+				orders.append(eo)
+		if men.any(func(s): return s.inv.count("flare_gun") > 0):
+			orders.append(FLARE_ORDER)
 	var cols := ceili(orders.size() / 2.0) if not men.is_empty() else (3 if orders.size() > 4 else 2)
 	var rows := ceili(float(orders.size()) / cols)
 	var h := 2 * BTN.y + GAP
@@ -575,6 +592,17 @@ func _order_button(r: Rect2, o: Array, men: Array, veh: Array) -> void:
 				can_rj = true
 				break
 		off = not can_rj
+	elif id in ["mine_at", "mine_ap", "supply", "satchel", "flare"]:
+		var cnt_it := 0
+		for s in men:
+			var de: bool = s.team == 0
+			match id:
+				"mine_at": cnt_it += s.inv.count("mine_at_de" if de else "mine_at_su")
+				"mine_ap": cnt_it += s.inv.count("mine_ap_de" if de else "mine_ap_su")
+				"supply": cnt_it += s.inv.count("supply_crate")
+				"satchel": cnt_it += s.inv.count("satchel_de" if de else "satchel_su")
+				"flare": cnt_it += s.inv.count("flare_gun")
+		off = cnt_it <= 0
 	var hov := _hover(r) and not off
 	var icon_id := id
 	var label := L.t(o[1])

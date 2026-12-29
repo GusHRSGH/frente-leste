@@ -16,7 +16,7 @@ var _name_cache: Dictionary = {}
 
 
 func _ready() -> void:
-	layer = 40
+	layer = 2
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_canvas = Control.new()
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)

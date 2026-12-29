@@ -84,6 +84,7 @@ var camera_rig
 var driver: TankDriver  # direct control of one of our tanks
 var soldier_driver  # direct control of any friendly soldier (T)
 var support: Support  # off-map fire support
+var engineering: FieldEngineering = null  # mines, sandbags, supply crates, satchels, tank repair
 var active_flares: Array = []  # illumination flares revealing night/dusk areas: {pos, r, until}
 var world_root: Node3D
 var units_root: Node3D
@@ -459,6 +460,9 @@ func _ready() -> void:
 	cover.live_vehicles = func() -> Array: return (active_tanks(0) + active_tanks(1)).map(func(t): return t.get_rid())
 	cover.build(_space, grid, terrain)
 	cover.add_rooms(grid.rooms)
+	engineering = FieldEngineering.new()
+	world_root.add_child(engineering)
+	engineering.setup(self)
 	if test_armor:
 		ready_done = true
 		_armor_test()
@@ -1450,6 +1454,8 @@ func _update_visibility() -> void:
 					r = maxf(r, 175.0)
 				if s.role == "sniper":
 					r *= 1.5  # telescopic sight
+				elif s.role == "observer":
+					r *= 1.85  # 6x30 binoculars + artillery spotting
 				if firing:
 					r = maxf(r, 220.0)
 				if s.global_position.distance_squared_to(e_pos) > r * r:
@@ -1486,6 +1492,8 @@ func _update_visibility() -> void:
 					r3 = maxf(r3, 210.0)
 				if s.role == "sniper":
 					r3 *= 1.3
+				elif s.role == "observer":
+					r3 *= 1.75  # 6x30 binoculars spot armor from far away
 				if firing2:
 					r3 = maxf(r3, 400.0)
 				if d3 <= r3 and tank_los(s.observer_eye(), e):
@@ -2607,6 +2615,8 @@ func give_order(id: String, from_key := false) -> void:
 				if InventoryScreen.can_open(u):
 					hud.open_inventory(u)
 					return
+		"repair":
+			_order_repair_nearest()
 		_:
 			if not selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank")):
 				return
@@ -2627,6 +2637,12 @@ func _place_order(pos: Vector2, keep: bool) -> void:
 		return
 	if id == "smoke":
 		_order_smoke(pos)
+		return
+	if id in ["mine_at", "mine_ap", "sandbags", "supply", "satchel"]:
+		_order_engineering(id, pos)
+		return
+	if id == "flare":
+		_order_manual_flare(pos)
 		return
 	var enemy = enemy_at(pos)
 	if id == "attack" and enemy != null:
@@ -2724,6 +2740,118 @@ func order_rejoin() -> void:
 		hud.flash(L.tf("%d soldier(s) rejoining squad", [moved]))
 	else:
 		hud.flash(L.t("Squad is already together"))
+
+
+## Damaged allied tank under the cursor (for 1-click contextual Engineer REPAIR).
+func damaged_ally_tank_at(pos: Vector2):
+	var t = _tank_pick(pos, player_team, false)
+	if t != null and FieldEngineering.tank_needs_repair(t):
+		return t
+	return null
+
+
+func order_repair_tank(tk) -> void:
+	if tk == null or not is_instance_valid(tk) or not FieldEngineering.tank_needs_repair(tk):
+		hud.flash(L.t("Tank does not need repairs"))
+		return
+	var eng = null
+	var best_d := INF
+	for u in selected:
+		if is_instance_valid(u) and u.is_active() and not u.has_method("is_tank") and u.role == "engineer":
+			var d: float = u.global_position.distance_to(tk.global_position)
+			if d < best_d:
+				best_d = d
+				eng = u
+	if eng == null:
+		hud.flash(L.t("Select an Engineer to repair vehicles"))
+		return
+	if eng.start_eng_job("repair", tk.global_position, tk):
+		sound.play_ui("order_confirm", -6.0)
+		sound.answer("move", [eng])
+		_show_order("repair", tk.global_position, {eng: tk.global_position})
+		hud.flash("%s repairing %s" % [eng.display_name, tk.display_name])
+
+
+func _order_repair_nearest() -> void:
+	var best_t = null
+	var best_d := INF
+	var ref_p := Vector3.ZERO
+	var cnt := 0
+	for u in selected:
+		if is_instance_valid(u) and u.is_active() and not u.has_method("is_tank") and u.role == "engineer":
+			ref_p += u.global_position
+			cnt += 1
+	if cnt == 0:
+		hud.flash(L.t("Select an Engineer to repair vehicles"))
+		return
+	ref_p /= float(cnt)
+	for t in active_tanks(player_team):
+		if FieldEngineering.tank_needs_repair(t):
+			var d: float = t.global_position.distance_to(ref_p)
+			if d < best_d:
+				best_d = d
+				best_t = t
+	if best_t != null:
+		order_repair_tank(best_t)
+	else:
+		hud.flash(L.t("No damaged allied tanks to repair"))
+
+
+func _order_engineering(kind: String, pos: Vector2) -> void:
+	var g = mouse_ground(pos)
+	if g == null:
+		return
+	var wpos: Vector3 = terrain.on_ground(clamp_to_map(g))
+	var eng = null
+	var best_d := INF
+	for u in selected:
+		if not is_instance_valid(u) or not u.is_active() or u.has_method("is_tank") or u.role != "engineer":
+			continue
+		var de: bool = u.team == 0
+		var has_item := true
+		match kind:
+			"mine_at": has_item = u.inv.count("mine_at_de" if de else "mine_at_su") > 0
+			"mine_ap": has_item = u.inv.count("mine_ap_de" if de else "mine_ap_su") > 0
+			"supply": has_item = u.inv.count("supply_crate") > 0
+			"satchel": has_item = u.inv.count("satchel_de" if de else "satchel_su") > 0
+		if not has_item:
+			continue
+		var d: float = u.global_position.distance_to(wpos)
+		if d < best_d:
+			best_d = d
+			eng = u
+	if eng == null:
+		hud.flash(L.t("No engineer with remaining equipment"))
+		return
+	if eng.start_eng_job(kind, wpos):
+		sound.play_ui("order_confirm", -6.0)
+		sound.answer("move", [eng])
+		_show_order(kind, wpos, {eng: wpos})
+
+
+func _order_manual_flare(pos: Vector2) -> void:
+	var g = mouse_ground(pos)
+	if g == null:
+		return
+	var wpos: Vector3 = terrain.on_ground(clamp_to_map(g))
+	var shooter = null
+	var best_d := INF
+	for u in selected:
+		if is_instance_valid(u) and u.is_active() and not u.has_method("is_tank") and u.inv.count("flare_gun") > 0:
+			var d: float = u.global_position.distance_to(wpos)
+			if d < best_d and d <= 140.0:
+				best_d = d
+				shooter = u
+	if shooter == null:
+		hud.flash(L.t("No observer/officer in range (140m) with flare gun"))
+		return
+	shooter.inv.take("flare_gun")
+	if vfx != null and vfx.has_method("spawn_flare"):
+		vfx.spawn_flare(wpos, 36.0, 80.0)
+	sound.play("whistle", wpos + Vector3(0.0, 20.0, 0.0), -4.0)
+	active_flares.append({"pos": wpos, "r": 80.0, "until": sim_time + 36.0})
+	_show_order("flare", wpos)
+	hud.flash("ILLUMINATION FLARE FIRED!")
 
 
 ## Downed friendly soldier under the cursor (for 1-click contextual RESCUE).
@@ -3151,6 +3279,12 @@ func _command(pos: Vector2) -> void:
 		return
 	var has_inf: bool = selected.any(func(u): return is_instance_valid(u) and u.is_active() and not u.has_method("is_tank"))
 	if has_inf and not Input.is_key_pressed(KEY_SHIFT):
+		var has_eng: bool = selected.any(func(u): return is_instance_valid(u) and u.is_active() and not u.has_method("is_tank") and u.role == "engineer")
+		if has_eng:
+			var dmg_tk = damaged_ally_tank_at(pos)
+			if dmg_tk != null:
+				order_repair_tank(dmg_tk)
+				return
 		var downed = downed_friend_at(pos)
 		if downed != null:
 			order_rescue_target(downed)
