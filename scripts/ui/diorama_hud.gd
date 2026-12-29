@@ -657,7 +657,8 @@ func _draw() -> void:
 			continue
 		if int(tk.team) != pteam and not tk.seen:
 			continue
-		var world_p: Vector3 = tk.global_position + Vector3(0.0, 3.0, 0.0)
+		var y_off := 4.15 if (tk.has_method("is_spaa") and tk.is_spaa()) else 3.0
+		var world_p: Vector3 = tk.global_position + Vector3(0.0, y_off, 0.0)
 		if cam.is_position_behind(world_p):
 			continue
 		var sp := cam.unproject_position(world_p)

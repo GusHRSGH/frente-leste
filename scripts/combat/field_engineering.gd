@@ -118,6 +118,107 @@ func plant_mine(engineer, kind: String, pos: Vector3) -> bool:
 	return true
 
 
+## Sandbox direct placement of a real armed AT or AP mine (no engineer inventory required).
+func place_sandbox_mine(team: int, kind: String, pos: Vector3) -> void:
+	var de := (team == 0)
+	var p: Vector3 = battle.terrain.on_ground(battle.clamp_to_map(pos))
+	var root := Node3D.new()
+	root.position = p
+	add_child(root)
+	var mi := MeshInstance3D.new()
+	var mat := StandardMaterial3D.new()
+	mat.roughness = 0.78
+	mat.metallic = 0.35
+	var cyl := CylinderMesh.new()
+	if kind == "at":
+		cyl.top_radius = 0.22; cyl.bottom_radius = 0.24; cyl.height = 0.08; cyl.radial_segments = 14
+		mi.position = Vector3(0.0, 0.04, 0.0)
+		mat.albedo_color = Color(0.24, 0.27, 0.25) if de else Color(0.26, 0.31, 0.19)
+	else:
+		cyl.top_radius = 0.075; cyl.bottom_radius = 0.08; cyl.height = 0.16; cyl.radial_segments = 10
+		mi.position = Vector3(0.0, 0.08, 0.0)
+		mat.albedo_color = Color(0.28, 0.26, 0.22)
+	mi.mesh = cyl
+	mi.material_override = mat
+	root.add_child(mi)
+	var badge := Label3D.new()
+	badge.text = "AT MINE" if kind == "at" else "AP MINE"
+	badge.font = UiKit.mono()
+	badge.font_size = 22
+	badge.outline_size = 10
+	badge.outline_modulate = Color(0.02, 0.025, 0.03, 0.96)
+	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	badge.no_depth_test = true
+	badge.fixed_size = true
+	badge.pixel_size = 0.00034
+	badge.position = Vector3(0.0, 0.92, 0.0)
+	badge.modulate = Color(0.98, 0.74, 0.24, 0.96) if team == battle.player_team else Color(0.98, 0.30, 0.24, 0.96)
+	root.add_child(badge)
+	var det := [team == 0, team == 1]
+	root.visible = true
+	mines.append({"team": team, "kind": kind, "pos": p, "node": root, "badge": badge, "detected_by": det, "armed_at": battle.sim_time + 0.5})
+	battle.sound.foley("dig", p, -4.0)
+
+
+## Sandbox direct placement of a real functional field ammo supply crate (12 uses, 12m radius).
+func place_sandbox_crate(team: int, pos: Vector3) -> void:
+	var p: Vector3 = battle.terrain.on_ground(battle.clamp_to_map(pos))
+	var root := Node3D.new()
+	root.position = p
+	add_child(root)
+	var crate_path := "res://assets/models/props/ww2/ammo_crates_de.glb" if team == 0 else "res://assets/models/props/ww2/ammo_crates_su.glb"
+	var loaded_crate := false
+	if ResourceLoader.exists(crate_path):
+		var cps := load(crate_path) as PackedScene
+		if cps != null:
+			var cinst := cps.instantiate() as Node3D
+			if cinst != null:
+				cinst.scale = Vector3.ONE * 1.15
+				root.add_child(cinst)
+				loaded_crate = true
+	if not loaded_crate:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.85, 0.45, 0.52)
+		mi.mesh = bm
+		mi.position = Vector3(0.0, 0.225, 0.0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.28, 0.30, 0.22) if team == 0 else Color(0.27, 0.33, 0.19)
+		mat.roughness = 0.84
+		mi.material_override = mat
+		root.add_child(mi)
+	var lbl := Label3D.new()
+	lbl.text = "AMMO CRATE (12)"
+	lbl.font = UiKit.mono()
+	lbl.font_size = 20
+	lbl.outline_size = 6
+	lbl.outline_modulate = Color(0.03, 0.03, 0.04, 0.92)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.fixed_size = true
+	lbl.pixel_size = 0.00032
+	lbl.position = Vector3(0.0, 0.85, 0.0)
+	lbl.modulate = Color(0.94, 0.72, 0.28, 0.92)
+	root.add_child(lbl)
+	crates.append({"team": team, "pos": p, "uses": 12, "max_uses": 12, "node": root, "label": lbl})
+	battle.sound.foley("gunfall", p, -3.0)
+
+
+func clear_all() -> void:
+	for m in mines:
+		if is_instance_valid(m["node"]): m["node"].queue_free()
+	mines.clear()
+	for c in crates:
+		if is_instance_valid(c["node"]): c["node"].queue_free()
+	crates.clear()
+	for sb in sandbags:
+		if is_instance_valid(sb["node"]): sb["node"].queue_free()
+	sandbags.clear()
+	for sc in satchels:
+		if is_instance_valid(sc["node"]): sc["node"].queue_free()
+	satchels.clear()
+
+
 func _update_mines() -> void:
 	if mines.is_empty():
 		return

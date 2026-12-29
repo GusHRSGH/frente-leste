@@ -202,6 +202,7 @@ func cloud(kind: float, at: Vector3, size: Vector3, more := {}) -> Dictionary:
 	var col: Color = more.get("col", Color(0.3, 0.28, 0.25))
 	slot.merge({"on": true, "kind": kind, "at": at, "size": size, "age": 0.0, "life": more.get("life", 1.0), "dense": more.get("dense", 4.0),
 		"vel": more.get("vel", Vector3.ZERO), "drag": more.get("drag", 1.6), "wind": more.get("wind", 0.0), "grow": more.get("grow", 1.0), "seed": randf() * 10.0,
+		"instant": bool(more.get("instant", false)),
 		"anchor": more.get("anchor", null), "anchor_off": more.get("anchor_off", Vector3.ZERO), "anchor_dir": bool(more.get("anchor_dir", false)),
 		"turn": Basis(Quaternion(Vector3.UP, (more["dir"] as Vector3).normalized())) if more.has("dir") else Basis()}, true)
 	var mi: MeshInstance3D = slot["mi"]
@@ -220,7 +221,7 @@ func _place(slot: Dictionary) -> void:
 	var foot: Vector3 = Vector3.ZERO if slot["kind"] == PUFF else slot["turn"] * Vector3(0.0, size.y * 0.5, 0.0)
 	var mi: MeshInstance3D = slot["mi"]
 	mi.global_transform = Transform3D((slot["turn"] as Basis) * Basis.from_scale(size), slot["at"] + foot)
-	var fade := minf(1.0, slot["age"] / 0.03) * (1.0 - smoothstep(0.45, 1.0, u))
+	var fade := (1.0 if bool(slot.get("instant", false)) else minf(1.0, slot["age"] / 0.025)) * (1.0 - smoothstep(0.45, 1.0, u))
 	mi.set_instance_shader_parameter("a", Vector4(slot["kind"], u, slot["seed"], slot["dense"] * fade))
 
 
@@ -662,55 +663,55 @@ func contextual_explosion(pos: Vector3, caliber: String = "artillery", k := -1.0
 	var ground := _ground(pos)
 	var wind := get_wind_vector()
 	var surf := _classify_surface(pos)
-	var dirt := Color(0.24, 0.18, 0.125)
-	var dust := Color(0.44, 0.37, 0.28)
-	var smoke_top := Color(0.56, 0.52, 0.46)
+	var dirt := Color(0.44, 0.36, 0.27)
+	var dust := Color(0.58, 0.51, 0.41)
+	var smoke_top := Color(0.68, 0.64, 0.58)
 	if surf == "urban":
-		dirt = Color(0.36, 0.32, 0.28)
-		dust = Color(0.58, 0.54, 0.48)
-		smoke_top = Color(0.64, 0.61, 0.57)
+		dirt = Color(0.48, 0.44, 0.39)
+		dust = Color(0.64, 0.60, 0.54)
+		smoke_top = Color(0.70, 0.67, 0.62)
 	elif surf == "asphalt":
-		dirt = Color(0.22, 0.22, 0.21)
-		dust = Color(0.42, 0.41, 0.39)
-		smoke_top = Color(0.52, 0.51, 0.50)
+		dirt = Color(0.36, 0.36, 0.35)
+		dust = Color(0.52, 0.51, 0.49)
+		smoke_top = Color(0.62, 0.61, 0.60)
 	elif surf == "winter":
-		dirt = Color(0.38, 0.38, 0.40)
-		dust = Color(0.80, 0.82, 0.86)
-		smoke_top = Color(0.76, 0.78, 0.82)
+		dirt = Color(0.48, 0.48, 0.50)
+		dust = Color(0.82, 0.84, 0.88)
+		smoke_top = Color(0.78, 0.80, 0.84)
 	# 1. Dry, brief high-energy detonation flash (never an oversized fireball)
 	flash(pos + Vector3(0.0, 0.65 * k, 0.0), Color(1.0, 0.72, 0.36), 8.2 * k, 13.5 * k, 0.11)
 	var lean := Vector2(wind.x, wind.z) * 0.12
 	if pos.y - ground < 1.0:
 		var foot := Vector3(pos.x, ground - 0.10, pos.z)
-		# 2. Broad hemispherical fiery detonation core (warm rounded fireball, never a skinny needle!)
-		cloud(PUFF, foot + Vector3(0.0, 0.85 * k, 0.0), Vector3(4.2, 3.1, 4.2) * k, {
-			"life": 0.28, "col": Color(0.62, 0.34, 0.14), "dense": 5.2, "fire": 1.85,
-			"grow": 1.55, "vel": Vector3(0.0, 1.8, 0.0), "boil": 7.5,
+		# 2. Broad hemispherical fiery detonation core rooted directly on the impact crater
+		cloud(PUFF, foot + Vector3(0.0, 0.75 * k, 0.0), Vector3(4.1, 2.9, 4.1) * k, {
+			"life": 0.46, "col": Color(0.86, 0.52, 0.16), "dense": 5.0, "fire": 1.90, "instant": true,
+			"grow": 1.48, "vel": Vector3(0.0, 1.35, 0.0), "boil": 7.0,
 		})
-		# 3. Broad dark earth/mud/masonry eruption plume (grounded & rounded, fire=0.06 so no vertical gas-torch spikes!)
-		cloud(JET, foot, Vector3(4.8, 7.2, 4.8) * k, {
-			"life": 1.65 + 0.65 * k, "col": dirt.darkened(0.24), "dense": 7.4, "fire": 0.06,
-			"dir": (Vector3.UP + Vector3(randf_range(-0.14, 0.14), 0.0, randf_range(-0.14, 0.14))).normalized(),
-			"grow": 1.48, "vel": Vector3(0.0, 1.1, 0.0), "wind": 0.26, "boil": 2.0, "grain": 0.20 / maxf(0.45, k),
+		# 3. Grounded warm sunlit earth/mud/masonry eruption plume (NEVER ink-black teardrops or dark-red pillars!)
+		cloud(JET, foot, Vector3(4.8, 4.5, 4.8) * k, {
+			"life": 1.25 + 0.45 * k, "col": dirt, "dense": 2.65, "fire": 0.0,
+			"dir": (Vector3.UP + Vector3(randf_range(-0.12, 0.12), 0.0, randf_range(-0.12, 0.12))).normalized(),
+			"grow": 1.42, "vel": Vector3(0.0, 0.70, 0.0), "wind": 0.24, "boil": 1.8, "grain": 0.26 / maxf(0.45, k),
 		})
-		cloud(BURST, foot, Vector3(8.2, 7.8, 8.2) * k, {
-			"life": 4.2 + 1.8 * k, "col": dirt, "dense": 8.4, "fire": 0.42,
-			"lean": lean, "boil": 1.45, "grain": 0.12 / maxf(0.45, k),
+		cloud(BURST, foot, Vector3(7.4, 5.8, 7.4) * k, {
+			"life": 3.2 + 1.2 * k, "col": dirt.lightened(0.08), "dense": 3.25, "fire": 0.35,
+			"lean": lean, "boil": 1.45, "grain": 0.18 / maxf(0.45, k),
 		})
 		# 4. Low, wide ground-hugging shockwave dust ring sweeping outward over crops/grass
-		cloud(SHOCKWAVE, foot + Vector3(0.0, 0.06, 0.0), Vector3(11.8, 1.85, 11.8) * k, {
-			"life": 3.4 + 1.1 * k, "col": dust.lightened(0.14), "dense": 2.15,
-			"grow": 1.48, "wind": 0.26, "boil": 1.35, "grain": 0.34 / maxf(0.45, k),
+		cloud(SHOCKWAVE, foot + Vector3(0.0, 0.06, 0.0), Vector3(11.4, 1.75, 11.4) * k, {
+			"life": 3.0 + 0.9 * k, "col": dust.lightened(0.14), "dense": 1.85,
+			"grow": 1.46, "wind": 0.26, "boil": 1.35, "grain": 0.34 / maxf(0.45, k),
 		})
-		# 5. Two-layer organic post-blast smoke column (dark soot base + lighter wind-swept upper crown)
-		cloud(PUFF, foot + Vector3(0.0, 1.2 * k, 0.0), Vector3(4.6, 3.2, 4.6) * k, {
-			"life": 6.4 + 2.8 * k, "col": dirt.darkened(0.20), "dense": 3.2,
-			"grow": 1.85, "vel": Vector3(0.0, 0.95, 0.0), "wind": 0.36, "boil": 0.8, "grain": 0.28 / maxf(0.45, k),
+		# 5. Grounded rising post-blast dust/smoke continuously connected to the crater (warm sunlit grey-brown, never ink-black!)
+		cloud(PUFF, foot + Vector3(0.0, 0.95 * k, 0.0), Vector3(4.5, 3.0, 4.5) * k, {
+			"life": 5.2 + 2.0 * k, "col": Color(0.50, 0.46, 0.41), "dense": 1.75,
+			"grow": 1.75, "vel": Vector3(0.0, 0.72, 0.0), "wind": 0.32, "boil": 0.78, "grain": 0.28 / maxf(0.45, k),
 		})
 		if lod_mid:
-			cloud(PUFF, foot + Vector3(0.0, 3.6 * k, 0.0), Vector3(4.2, 3.4, 4.2) * k, {
-				"life": 8.0 + 3.4 * k, "col": smoke_top, "dense": 1.85,
-				"grow": 2.15, "vel": Vector3(0.0, 1.55, 0.0), "wind": 0.58, "boil": 0.65, "grain": 0.24 / maxf(0.45, k),
+			cloud(PUFF, foot + Vector3(0.0, 1.75 * k, 0.0), Vector3(3.8, 2.8, 3.8) * k, {
+				"life": 6.0 + 2.2 * k, "col": smoke_top, "dense": 1.35,
+				"grow": 1.95, "vel": Vector3(0.0, 1.05, 0.0), "wind": 0.46, "boil": 0.62, "grain": 0.25 / maxf(0.45, k),
 			})
 		# 6. Physical bouncing clods / bricks / wood splinters (LOD-scaled for steady 60+ FPS on RTX 4050)
 		var bit_count := (int(24 * k) + 6) if lod_near else ((int(12 * k) + 3) if lod_mid else 4)
@@ -883,15 +884,48 @@ func flesh_hit(p: Vector3, dir: Vector3, heavy := false) -> void:
 			bit(p + dir * 0.08, randf_range(0.012, 0.028), dir * randf_range(0.6, 2.4) + Vector3(randf_range(-0.5, 0.5), randf_range(0.2, 1.3), randf_range(-0.5, 0.5)), "blood", 0.0)
 
 
-## A man who came out of a burning tank with his clothes alight, until he has beaten it out.
+## A man who came out of a burning tank or caught flamethrower spray: bright clothing flames + light haze (never a black oil pillar!).
 func man_alight(man: Node3D, secs: float) -> void:
 	var root := Node3D.new()
 	man.add_child(root)
 	root.position = Vector3(0.0, 0.35, 0.0)
-	carry(root, Vector2(1.5, 2.6), Color(0.12, 0.11, 0.10), 3.0, 1.0)
+	carry(root, Vector2(0.68, 1.25), Color(0.38, 0.35, 0.31), 1.20, 0.92)
 	var tw := root.create_tween()
 	tw.tween_interval(secs)
 	tw.tween_callback(root.queue_free)
+
+
+## Cleanly resets all transient clouds, sparks, lights, debris, flares, smoke canisters and carried fires (used by Sandbox CLEAR).
+func clear_all() -> void:
+	for pool in [_small, _big]:
+		for s in pool:
+			s["on"] = false
+			if is_instance_valid(s["mi"]):
+				(s["mi"] as Node3D).visible = false
+	for sp in _sparks:
+		sp["on"] = false
+		if is_instance_valid(sp["mi"]):
+			(sp["mi"] as Node3D).visible = false
+	for l in _lights:
+		l["on"] = false
+		if is_instance_valid(l["light"]):
+			(l["light"] as Light3D).visible = false
+	for b in _bits:
+		b["on"] = false
+		if is_instance_valid(b["mi"]):
+			(b["mi"] as Node3D).visible = false
+	for e in _carried:
+		if not bool(e.get("horizon", false)):
+			_drop(e)
+	_carried = _carried.filter(func(e): return bool(e.get("horizon", false)))
+	for fl in _flares:
+		if is_instance_valid(fl.get("root")):
+			(fl["root"] as Node).queue_free()
+	_flares.clear()
+	for sp in _smoke_pots:
+		if is_instance_valid(sp.get("node")):
+			(sp["node"] as Node).queue_free()
+	_smoke_pots.clear()
 
 
 # ---------------------------------------------------------------- guns and armour
@@ -901,33 +935,35 @@ func man_alight(man: Node3D, secs: float) -> void:
 func gun_blast(p: Vector3, dir: Vector3, k := 1.0, anchor: Node3D = null) -> void:
 	var f := dir.normalized()
 	var valid_anc: Node3D = anchor if (anchor != null and is_instance_valid(anchor)) else null
-	flash(p + f * 0.40, Color(1.0, 0.76, 0.38), 6.5 * k, 11.5 * k, 0.10, valid_anc, Vector3(0.0, 0.0, -0.40))
-	# 1. Pressurised white-amber muzzle flame core strictly locked to the barrel tip (follows moving/turning turret!)
-	cloud(JET, p, Vector3(0.95, 2.6, 0.95) * k, {
-		"life": 0.13, "col": Color(0.55, 0.42, 0.28), "dense": 4.2, "fire": 2.1, "dir": f, "boil": 10.0,
-		"anchor": valid_anc, "anchor_off": Vector3.ZERO, "anchor_dir": valid_anc != null,
+	var anc_off: Vector3 = valid_anc.global_transform.affine_inverse() * p if valid_anc != null else Vector3.ZERO
+	var flash_off: Vector3 = valid_anc.global_transform.affine_inverse() * (p + f * (0.35 * k)) if valid_anc != null else Vector3.ZERO
+	flash(p + f * (0.35 * k), Color(1.0, 0.76, 0.38), 6.5 * k, 11.5 * k, 0.10, valid_anc, flash_off)
+	# 1. Pressurised white-amber muzzle flame core strictly locked to the exact barrel tip `p`
+	cloud(JET, p, Vector3(0.92, 2.4, 0.92) * k, {
+		"life": 0.12, "col": Color(0.55, 0.42, 0.28), "dense": 4.2, "fire": 2.1, "dir": f, "boil": 10.0, "instant": true,
+		"anchor": valid_anc, "anchor_off": anc_off, "anchor_dir": valid_anc != null,
 	})
 	# 2. Translucent rolling propellant smoke plume strictly aligned with the muzzle exit
-	cloud(JET, p + f * 0.12, Vector3(2.2, 4.2, 2.2) * k, {"life": 3.0, "col": Color(0.68, 0.66, 0.62), "dense": 2.1, "grow": 1.85, "dir": f, "vel": f * 1.5 + Vector3(0.0, 0.36, 0.0), "wind": 0.28, "boil": 1.35, "grain": 0.55})
+	cloud(JET, p + f * 0.10, Vector3(2.0, 3.8, 2.0) * k, {"life": 2.8, "col": Color(0.68, 0.66, 0.62), "dense": 2.0, "grow": 1.8, "dir": f, "vel": f * 1.4 + Vector3(0.0, 0.32, 0.0), "wind": 0.28, "boil": 1.35, "grain": 0.55})
 	# 3. Delicate lingering cordite haze rising gently from the exact barrel tip
-	cloud(PUFF, p + f * 0.08, Vector3(0.45, 0.45, 0.45) * k, {
-		"life": 3.0, "col": Color(0.72, 0.71, 0.68), "dense": 0.65, "grow": 3.2,
-		"vel": f * 0.25 + Vector3(0.0, 0.48, 0.0), "wind": 0.30, "boil": 0.85, "grain": 0.95
+	cloud(PUFF, p + f * 0.06, Vector3(0.42, 0.42, 0.42) * k, {
+		"life": 2.8, "col": Color(0.72, 0.71, 0.68), "dense": 0.62, "grow": 3.0,
+		"vel": f * 0.25 + Vector3(0.0, 0.45, 0.0), "wind": 0.30, "boil": 0.85, "grain": 0.95
 	})
 	# 4. Hot unburnt propellant embers blown out of the barrel
 	for _i in 10:
-		spark(p + f * 0.18, randf_range(0.045, 0.085), randf_range(0.16, 0.36),
-			(f + Vector3(randf_range(-0.26, 0.26), randf_range(-0.14, 0.20), randf_range(-0.26, 0.26))).normalized() * randf_range(8.0, 18.0),
+		spark(p + f * 0.14, randf_range(0.04, 0.08), randf_range(0.14, 0.32),
+			(f + Vector3(randf_range(-0.24, 0.24), randf_range(-0.14, 0.18), randf_range(-0.24, 0.24))).normalized() * randf_range(8.0, 17.0),
 			Color(1.0, 0.88, 0.48))
-	# 5. Soft translucent sunlit ground dust veil centered directly beneath the muzzle (aligned with tank & barrel!)
+	# 5. Soft translucent sunlit ground dust veil beneath horizontal/low-angle cannon barrels (skip skyward AA!)
 	var under := p + f * (0.55 * k)
 	var g := _ground(under)
-	if p.y - g < 3.2:
+	if f.y < 0.32 and p.y - g < 3.2:
 		var surf := _classify_surface(under)
 		var dcol := Color(0.86, 0.88, 0.91) if surf == "winter" else Color(0.64, 0.58, 0.48)
-		cloud(SHOCKWAVE, Vector3(under.x, g - 0.06, under.z), Vector3(6.6, 1.55, 6.6) * maxf(0.75, k), {
-			"life": 2.9, "col": dcol, "dense": 1.35 * maxf(0.72, k), "grow": 1.38,
-			"vel": f * (0.32 * k) + Vector3(0.0, 0.08, 0.0), "wind": 0.18, "boil": 1.15, "grain": 0.48
+		cloud(SHOCKWAVE, Vector3(under.x, g - 0.06, under.z), Vector3(6.4, 1.45, 6.4) * maxf(0.70, k), {
+			"life": 2.8, "col": dcol, "dense": 1.30 * maxf(0.70, k), "grow": 1.36,
+			"vel": f * (0.30 * k) + Vector3(0.0, 0.08, 0.0), "wind": 0.18, "boil": 1.15, "grain": 0.48
 		})
 
 

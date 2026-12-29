@@ -7,6 +7,9 @@ var turret: Node3D
 var gun: Node3D
 var hatch: Node3D
 var muzzle_socket: Node3D
+var muzzle_sockets: Array[Node3D] = []      # canonical per-barrel / per-rail muzzle tips
+var backblast_sockets: Array[Node3D] = []   # rear exhaust sockets for rocket launchers (Katyusha / Panzerwerfer)
+var flame_sockets: Array[Node3D] = []       # dedicated flamethrower nozzle tips (251/16 twin & OT-34 hull ATO-41)
 var coax_socket: Node3D
 var sight_socket: Node3D
 var hull_mg_socket: Node3D
@@ -215,18 +218,77 @@ func _attach_gun_sockets(def: Dictionary) -> void:
 		muzzle_socket.name = "MuzzleSocket"
 		gun.add_child(muzzle_socket)
 	muzzle_socket.position = tip
-	if coax_socket == null or not is_instance_valid(coax_socket):
-		coax_socket = Node3D.new()
-		coax_socket.name = "CoaxSocket"
-		gun.add_child(coax_socket)
-	var coax_z := clampf(mantlet_z - 0.14, minf(tip.z * 0.78, -0.42), -0.38)
-	coax_socket.position = Vector3(tip.x + 0.18, tip.y, coax_z)
+
+	# Canonical specialized sockets for multi-barrel SPAA, rocket rails, SP mortar & flamethrowers
+	muzzle_sockets.clear()
+	backblast_sockets.clear()
+	flame_sockets.clear()
+	var mdl_k := str(def.get("model", _kind))
+	match mdl_k:
+		"wirbelwind":
+			for sy: float in [-0.14, 0.14]:
+				for sx: float in [-0.23, 0.23]:
+					muzzle_sockets.append(_add_socket(gun, "Muzzle_%d" % muzzle_sockets.size(), Vector3(sx, sy, -2.14)))
+		"sdkfz7_1":
+			for sy: float in [-0.14, 0.14]:
+				for sx: float in [-0.24, 0.24]:
+					muzzle_sockets.append(_add_socket(gun, "Muzzle_%d" % muzzle_sockets.size(), Vector3(sx, sy, -2.08)))
+		"gaz_aaa_4m":
+			for sx: float in [-0.33, -0.11, 0.11, 0.33]:
+				muzzle_sockets.append(_add_socket(gun, "Muzzle_%d" % muzzle_sockets.size(), Vector3(sx, 0.02, -1.18)))
+		"sdkfz251_16":
+			for sx: float in [-0.16, 0.16]:
+				var fs := _add_socket(gun, "FlameNozzle_%d" % flame_sockets.size(), Vector3(sx, 0.0, -1.54))
+				flame_sockets.append(fs)
+				muzzle_sockets.append(fs)
+		"sdkfz251_2":
+			muzzle_socket.position = Vector3(0.0, 0.90, -0.68)
+			muzzle_sockets.append(muzzle_socket)
+		"bm13_katyusha":
+			# 8 parallel rails × 2 tiers baked at 0.36 rad upward pitch in wave4_su.py!
+			var cp := cos(0.36)
+			var sp := sin(0.36)
+			for row_y: float in [0.095, -0.095]:
+				for idx in range(8):
+					var rx := -0.77 + float(idx) * 0.22
+					var fp := Vector3(rx, row_y * cp - (-2.15) * sp, row_y * sp + (-2.15) * cp)
+					var bp := Vector3(rx, row_y * cp - 2.05 * sp, row_y * sp + 2.05 * cp)
+					muzzle_sockets.append(_add_socket(gun, "RailFront_%d" % muzzle_sockets.size(), fp))
+					backblast_sockets.append(_add_socket(gun, "RailRear_%d" % backblast_sockets.size(), bp))
+		"panzerwerfer":
+			# 2 rows × 5 tubes (10 × 15cm Nebelwerfer 42) in wave4_de.py!
+			for row_y: float in [0.14, -0.14]:
+				for col_i in range(-2, 3):
+					var ox := float(col_i) * 0.215
+					muzzle_sockets.append(_add_socket(gun, "TubeFront_%d" % muzzle_sockets.size(), Vector3(ox, row_y, -0.84)))
+					backblast_sockets.append(_add_socket(gun, "TubeRear_%d" % backblast_sockets.size(), Vector3(ox, row_y, 0.74)))
+		_:
+			muzzle_sockets.append(muzzle_socket)
+	if mdl_k == "ot34":
+		var host_f: Node3D = body if body != null else self
+		flame_sockets.append(_add_socket(host_f, "ATO41FlameNozzle", Vector3(0.52, 1.26, -2.98)))
+
+	if str(def.get("coax", "")) != "":
+		if coax_socket == null or not is_instance_valid(coax_socket):
+			coax_socket = Node3D.new()
+			coax_socket.name = "CoaxSocket"
+			gun.add_child(coax_socket)
+		var coax_z := clampf(mantlet_z - 0.14, minf(tip.z * 0.78, -0.42), -0.38)
+		coax_socket.position = Vector3(tip.x + 0.18, tip.y, coax_z)
 	if sight_socket == null or not is_instance_valid(sight_socket):
 		sight_socket = Node3D.new()
 		sight_socket.name = "SightSocket"
 		gun.add_child(sight_socket)
 	sight_socket.position = Vector3(tip.x - 0.28, tip.y + 0.06, clampf(mantlet_z - 0.04, -0.55, -0.20))
 	_attach_hull_mg_socket(def)
+
+
+func _add_socket(parent: Node3D, sname: String, pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.name = sname
+	n.position = pos
+	parent.add_child(n)
+	return n
 
 
 ## Attaches the hull MG ball-mount socket on the exact front glacis plate at the radio
@@ -292,13 +354,60 @@ func muzzle_world_position() -> Vector3:
 	return global_position + Vector3(0.0, 1.2, 0.0)
 
 
-## Exact world forward direction of the 3D gun barrel (-Z of gun node).
+## Exact world forward direction of the 3D gun barrel (-Z of gun node; accounts for baked Katyusha rail pitch).
 func muzzle_world_direction() -> Vector3:
 	if gun != null and gun.is_inside_tree():
+		if _kind == "bm13_katyusha":
+			return (gun.global_transform.basis * Vector3(0.0, sin(0.36), -cos(0.36))).normalized()
+		if _kind == "sdkfz251_2":
+			return (gun.global_transform.basis * Vector3(0.0, 0.78, -0.62)).normalized()
 		return (-gun.global_transform.basis.z).normalized()
 	if turret != null and turret.is_inside_tree():
 		return (-turret.global_transform.basis.z).normalized()
 	return (-global_transform.basis.z).normalized()
+
+
+## All canonical barrel/rail world positions (1 for single guns, 4 for quad SPAA, 10/16 for rocket racks).
+func muzzle_world_positions() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for s in muzzle_sockets:
+		if is_instance_valid(s) and s.is_inside_tree():
+			out.append(s.global_position)
+	if out.is_empty():
+		out.append(muzzle_world_position())
+	return out
+
+
+func muzzle_socket_at(idx: int) -> Node3D:
+	if not muzzle_sockets.is_empty():
+		var s := muzzle_sockets[posmod(idx, muzzle_sockets.size())]
+		if is_instance_valid(s):
+			return s
+	return muzzle_socket
+
+
+func backblast_world_position(idx: int) -> Vector3:
+	if not backblast_sockets.is_empty():
+		var s := backblast_sockets[posmod(idx, backblast_sockets.size())]
+		if is_instance_valid(s) and s.is_inside_tree():
+			return s.global_position
+	return muzzle_world_position() - muzzle_world_direction() * 1.4
+
+
+func flame_world_positions() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for s in flame_sockets:
+		if is_instance_valid(s) and s.is_inside_tree():
+			out.append(s.global_position)
+	if out.is_empty():
+		out.append(muzzle_world_position())
+	return out
+
+
+func flame_world_direction() -> Vector3:
+	if _kind == "ot34":
+		return hull_mg_world_direction()
+	return muzzle_world_direction()
 
 
 ## Exact world position of the coaxial MG mount beside the mantlet.

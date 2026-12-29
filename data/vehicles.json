@@ -11098,7 +11098,7 @@
         }
       }
     },
-    "coax": "mg34",
+    "coax": "",
     "crew": [
       {
         "station": "driver",
@@ -12541,7 +12541,7 @@
         }
       }
     },
-    "coax": "mg34",
+    "coax": "",
     "crew": [
       {
         "station": "driver",
@@ -15269,7 +15269,7 @@
       "fuel": 320,
       "burn_r": 4.8,
       "dual": false,
-      "arc_deg": 28.0
+      "arc_deg": 14.0
     },
     "speed_road": 14.2,
     "speed_field": 7.6,

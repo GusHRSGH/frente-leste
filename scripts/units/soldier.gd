@@ -3703,6 +3703,12 @@ func _fire_mortar(aim: Vector3) -> bool:
 	if OS.get_cmdline_user_args().has("--debug-shots"):
 		var aim0 := aim
 		s.on_result = func(r): print("[mortar] %s d=%.0f miss=%.1f m => %s" % [display_name, d, Vector2(s.global_position.x - aim0.x, s.global_position.z - aim0.z).length(), r.get("result", "?")])
+	if battle.vfx != null:
+		battle.vfx.flash(from + Vector3(0.0, 0.35, 0.0), Color(1.0, 0.78, 0.36), 2.2, 8.5, 0.09)
+		battle.vfx.cloud(VfxManager.PUFF, from + Vector3(0.0, 0.35, 0.0), Vector3.ONE * 0.72, {
+			"col": Color(0.86, 0.85, 0.82), "life": 0.95, "vel": vel.normalized() * 2.2 + Vector3(0.0, 1.4, 0.0),
+			"dense": 2.4, "grow": 1.65, "instant": true,
+		})
 	battle.sound.shot({"type": "mortar"}, from, 2.0)
 	return true
 

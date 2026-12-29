@@ -61,6 +61,9 @@ var root_node: Node3D
 var carriage_node: Node3D
 var shield_node: Node3D
 var gun_node: Node3D
+var muzzle_socket: Node3D
+var aa_aim_pos := Vector3.ZERO
+var aa_lock_until := -10.0
 var _gun_rest_pos := Vector3.ZERO
 var _ring: MeshInstance3D
 var _paint_mats: Array = []
@@ -168,6 +171,30 @@ func _build_visuals() -> void:
 			carriage_node.add_child(dst)
 	hq = not meshes.is_empty()
 
+	# Canonical 3D MuzzleSocket strictly on the actual frontmost barrel vertex ring!
+	var tip := Vector3(0.0, 0.0, float(def.get("muzzle_z", -2.2)))
+	if meshes.has("Gun") and (meshes["Gun"] as MeshInstance3D).mesh != null:
+		var faces := (meshes["Gun"] as MeshInstance3D).mesh.get_faces()
+		if not faces.is_empty():
+			var min_z := INF
+			for v in faces:
+				if v.z < min_z:
+					min_z = v.z
+			var sx := 0.0
+			var sy := 0.0
+			var cnt := 0
+			for v in faces:
+				if v.z <= min_z + 0.06:
+					sx += v.x
+					sy += v.y
+					cnt += 1
+			if cnt > 0:
+				tip = Vector3(sx / float(cnt), sy / float(cnt), min_z)
+	muzzle_socket = Node3D.new()
+	muzzle_socket.name = "MuzzleSocket"
+	muzzle_socket.position = tip
+	gun_node.add_child(muzzle_socket)
+
 	# Crisp tactical ground selection ring
 	_ring = MeshInstance3D.new()
 	var tor := TorusMesh.new()
@@ -260,6 +287,8 @@ func hull_forward() -> Vector3:
 
 
 func gun_forward() -> Vector3:
+	if gun_node != null and gun_node.is_inside_tree():
+		return (-gun_node.global_transform.basis.z).normalized()
 	var a := heading + gun_yaw
 	return Vector3(-sin(a), sin(gun_pitch), -cos(a)).normalized()
 
@@ -277,10 +306,22 @@ func observer_eye() -> Vector3:
 
 
 func muzzle_world_position() -> Vector3:
+	if muzzle_socket != null and muzzle_socket.is_inside_tree():
+		return muzzle_socket.global_position
 	var mz := float(def.get("muzzle_z", -2.2))
 	if gun_node != null and gun_node.is_inside_tree():
 		return gun_node.global_transform * Vector3(0.0, 0.0, mz)
 	return aim_point() + gun_forward() * absf(mz) * SCALE
+
+
+func aim_at_air_target(air_pos: Vector3) -> void:
+	aa_aim_pos = air_pos
+	aa_lock_until = battle.sim_time + 0.65
+
+
+func is_aimed_at_air(air_pos: Vector3) -> bool:
+	var to := (air_pos - muzzle_world_position()).normalized()
+	return gun_forward().dot(to) >= cos(deg_to_rad(22.0))
 
 
 func can_tow_me(veh) -> bool:
@@ -491,7 +532,7 @@ func _physics_process(delta: float) -> void:
 			unhook()
 		else:
 			var back: Vector3 = -towed_by.hull_forward()
-			var tow_dist: float = float(towed_by.def.get("length", 5.4)) * 0.5 * SCALE + 2.25 * SCALE
+			var tow_dist: float = float(towed_by.def.get("length", 5.4)) * 0.5 * SCALE + 2.95 * SCALE
 			var desired: Vector3 = battle.terrain.on_ground(towed_by.global_position + back * tow_dist)
 			global_position = global_position.lerp(desired, clampf(delta * 12.0, 0.0, 1.0))
 			# Face trail legs toward prime mover (gun barrel trails behind!)
@@ -527,7 +568,11 @@ func _physics_process(delta: float) -> void:
 			_apply_pose()
 			return
 
-	# Target acquisition & combat
+	# Target acquisition & combat (AA mode elevates barrel skyward toward enemy aircraft!)
+	if kind in ["flak38", "aa37"] and float(battle.sim_time) < aa_lock_until:
+		_aim_toward(aa_aim_pos, delta, true)
+		_apply_pose()
+		return
 	_think_t -= delta
 	if _think_t <= 0.0:
 		_think_t = 0.35
@@ -611,7 +656,7 @@ func _pick_target() -> void:
 	target = best
 
 
-func _aim_toward(tgt_pos: Vector3, delta: float) -> bool:
+func _aim_toward(tgt_pos: Vector3, delta: float, air_mode := false) -> bool:
 	var to := tgt_pos - aim_point()
 	var horiz := Vector2(to.x, to.z)
 	var want_world_yaw := atan2(-to.x, -to.z)
@@ -623,10 +668,12 @@ func _aim_toward(tgt_pos: Vector3, delta: float) -> bool:
 		heading = wrapf(heading + step_h, -PI, PI)
 		rel_yaw = wrapf(want_world_yaw - heading, -PI, PI)
 	var clamped_yaw := clampf(rel_yaw, -arc, arc)
-	var yaw_spd := 1.8 if arc > PI * 0.9 else 0.95
+	var yaw_spd := (2.8 if air_mode else 1.8) if arc > PI * 0.9 else 0.95
 	gun_yaw = move_toward(gun_yaw, clamped_yaw, delta * yaw_spd)
-	var want_pitch := clampf(atan2(to.y, maxf(horiz.length(), 0.5)), deg_to_rad(-8.0), deg_to_rad(42.0))
-	gun_pitch = move_toward(gun_pitch, want_pitch, delta * 1.1)
+	var max_p := deg_to_rad(75.0) if air_mode else deg_to_rad(42.0)
+	var want_pitch := clampf(atan2(to.y, maxf(horiz.length(), 0.5)), deg_to_rad(-8.0), max_p)
+	var pitch_spd := 2.4 if air_mode else 1.1
+	gun_pitch = move_toward(gun_pitch, want_pitch, delta * pitch_spd)
 	return absf(wrapf(want_world_yaw - (heading + gun_yaw), -PI, PI)) < deg_to_rad(5.5)
 
 
@@ -669,8 +716,9 @@ func _fire_cannon(tgt_pos: Vector3) -> void:
 	recoil_z = clampf(float(gdef.get("caliber", 45.0)) / 180.0, 0.16, 0.42)
 	if battle.fx != null:
 		var cal_v := float(gdef.get("caliber", 45.0))
-		battle.fx.muzzle_blast(muzzle, dir, 1.15 if cal_v >= 70.0 else 0.72, gun_node)
-		battle.fx.dust_puff(global_position + hull_forward() * 1.6, 1.35)
+		battle.fx.muzzle_blast(muzzle, dir, 1.05 if cal_v >= 70.0 else 0.65, muzzle_socket)
+		var g_under := Vector3(muzzle.x, battle.terrain.h(muzzle), muzzle.z)
+		battle.fx.dust_puff(g_under, 1.15 if cal_v >= 70.0 else 0.72)
 	if battle.sound != null:
 		battle.sound.cannon(float(gdef.get("caliber", 45.0)), muzzle)
 	loaded = ""
@@ -706,7 +754,7 @@ func _tick_mg(delta: float) -> void:
 	recoil_z = 0.05
 	if battle.fx != null:
 		battle.fx.tracer(muzzle, muzzle + dir * minf(muzzle.distance_to(tgt_p) + 6.0, 140.0))
-		battle.fx.muzzle_flash(muzzle, dir, gun_node)
+		battle.fx.muzzle_flash(muzzle, dir, muzzle_socket)
 	if battle.sound != null:
 		var wid := str(mdef.get("weapon_id", "mg34"))
 		battle.sound.shot(battle.weapons.get(wid, {"name": "MG 34", "type": "mg"}), muzzle)

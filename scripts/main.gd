@@ -78,6 +78,7 @@ var hud
 var overlay
 var sandbox_ctrl: SandboxController = null
 var is_sandbox := false
+var sandbox_ai_vs_ai := false
 var dev: DevMode = null  # Dev Mode panel, overlays and scenarios
 var _want_dev := false
 var camera_rig
@@ -706,6 +707,77 @@ func spawn_sandbox_squad(team: int, unit_id: String, at: Vector3, look := Vector
 	return spawn_squad(team, sq_def["slots"], at, sq_def["label"], look, form)
 
 
+## Sandbox 2.0 universal unit spawner: handles ANY Wave 1-4 reinforcement item (infantry,
+## mounted mechanized squad + embarked passengers, any of the 47 vehicles, or any of the 8 field guns)!
+func spawn_sandbox_unit(team: int, unit_id: String, at: Vector3, yaw := 0.0, src_faction_idx := -1):
+	var f_idx := src_faction_idx if src_faction_idx >= 0 else team
+	var fac_dict: Dictionary = factions[FACTION_IDS[clampi(f_idx, 0, FACTION_IDS.size() - 1)]]
+	var reinf_item: Dictionary = {}
+	for it in fac_dict.get("reinforcements", []):
+		if str(it.get("id", "")) == unit_id:
+			reinf_item = it
+			break
+	if reinf_item.is_empty():
+		# Fallback search across both factions for cross-faction sandbox kits
+		for fk in FACTION_IDS:
+			for it in factions[fk].get("reinforcements", []):
+				if str(it.get("id", "")) == unit_id:
+					reinf_item = it
+					break
+			if not reinf_item.is_empty():
+				break
+	# 1. Mounted mechanized/motorized squad (transport + embarked infantry!)
+	if reinf_item.has("transport"):
+		var t = spawn_sandbox_tank(team, str(reinf_item["transport"]), at, yaw)
+		var raw_slots = reinf_item.get("slots", [])
+		var slots_arr: Array = fac_dict.get("squad", []) if raw_slots is String else raw_slots
+		var sq_id: int = spawn_squad(team, slots_arr, t.global_position if t != null else at, str(reinf_item.get("label", reinf_item.get("name", unit_id))))
+		if t != null:
+			for s in squad_members(team, sq_id):
+				t.embark_soldier(s)
+		return t
+	# 2. Towed/crewed Field Gun (all 8 guns)
+	var fg_key: String = str(reinf_item.get("field_gun", unit_id if field_gun_defs.has(unit_id) else ""))
+	if fg_key != "" and field_gun_defs.has(fg_key):
+		var fg = spawn_field_gun(team, fg_key, at, true)
+		if fg != null:
+			fg.heading = yaw
+			fg.rotation.y = yaw
+		return fg
+	# 3. Vehicle / Tank / SPAA / Rocket / Flame / Transport (all 47 vehicles)
+	var tk_key: String = str(reinf_item.get("tank", unit_id if vehicle_defs.has(unit_id) else ""))
+	if tk_key != "" and vehicle_defs.has(tk_key):
+		return spawn_sandbox_tank(team, tk_key, at, yaw)
+	# 4. Wave 1-4 Infantry Squad from factions.json (or legacy Dev Mode IDs)
+	if not reinf_item.is_empty() and reinf_item.has("slots"):
+		var raw_s = reinf_item["slots"]
+		var slots2: Array = fac_dict.get("squad", []) if raw_s is String else raw_s
+		var look_v := Vector3(-sin(yaw), 0.0, -cos(yaw))
+		return spawn_squad(team, slots2, at, str(reinf_item.get("label", reinf_item.get("name", unit_id))), look_v)
+	return spawn_sandbox_squad(team, unit_id, at, Vector3(-sin(yaw), 0.0, -cos(yaw)))
+
+
+## Wipes all units, vehicles, field guns and engineering items cleanly during Sandbox 2.0 resets.
+func clear_sandbox_units() -> void:
+	selected.clear()
+	for s in soldiers:
+		if is_instance_valid(s): s.queue_free()
+	soldiers.clear()
+	for t in tanks:
+		if is_instance_valid(t): t.queue_free()
+	tanks.clear()
+	for fg in field_guns:
+		if is_instance_valid(fg): fg.queue_free()
+	field_guns.clear()
+	commanders.clear()
+	team_squads = [0, 0]
+	squad_labels = [{}, {}]
+	if engineering != null and engineering.has_method("clear_all"):
+		engineering.clear_all()
+	if foxholes != null and foxholes.has_method("clear"):
+		foxholes.clear()
+
+
 ## Who is in a Sandbox squad: {"label", "slots": [{role, rank, weapon, skill}]}.
 func sandbox_squad(team: int, unit_id: String) -> Dictionary:
 	var f: Dictionary = factions[FACTION_IDS[team]]
@@ -760,14 +832,30 @@ func spawn_sandbox_tank(team: int, kind: String, at: Vector3, yaw := 0.0):
 	t.position = pos  # while paused its body stays where it first entered the world
 	units_root.add_child(t)
 	t.setup(self, team, kind, vehicle_defs[kind], f, 200 + tanks.size(), pos, names)
+	t.heading = yaw
 	t.rotation.y = yaw
 	tanks.append(t)
 	return t
 
 
-## Which teams the AI commands: always the enemy, and the player's side when nobody plays it.
+## Which teams the AI commands: always the enemy, and the player's side when nobody plays it (or Sandbox AI vs AI).
 func commander_teams() -> Array:
-	return [0, 1] if autobattle else [1 - player_team]
+	return [0, 1] if (autobattle or sandbox_ai_vs_ai) else [1 - player_team]
+
+
+## Toggles live AI vs AI autonomous command in Sandbox 2.0, attaching/detaching SquadCommanders for player_team squads.
+func set_sandbox_ai_vs_ai(on: bool) -> void:
+	sandbox_ai_vs_ai = on
+	if on:
+		for sq in range(team_squads[player_team]):
+			var has_c := commanders.any(func(c): return c.team == player_team and c.squad == sq)
+			if not has_c and not squad_members(player_team, sq).is_empty():
+				var c = Commander.new(self, player_team, sq)
+				c.think_interval = 2.5
+				c.flank_interval = 9.0
+				commanders.append(c)
+	else:
+		commanders = commanders.filter(func(c): return c.team != player_team)
 
 
 func end_battle(w: int, reason: String) -> void:
@@ -886,20 +974,39 @@ func spawn_tank(team: int, kind: String, z: float):
 	return t
 
 
-## Behind our start line, on open ground a tank can drive from (not in the woods).
+## Behind our start line, on open ground a tank can drive from (guaranteed >=9.5m clearance from all vehicles & guns!).
 func _tank_spawn_point(team: int, z: float) -> Vector3:
 	var sx := -1.0 if team == 0 else 1.0
-	for dz in [0.0, 6.0, -6.0, 12.0, -12.0, 18.0, -18.0, 26.0, -26.0]:
-		for back in [8.0, 14.0, 20.0, 26.0, 32.0]:
-			var p := Vector3(sx * (MAP_HALF - back), 0.0, z + dz)
+	var dz_list := [0.0, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 42.0, -42.0, 56.0, -56.0, 70.0, -70.0]
+	var back_list := [10.0, 18.0, 26.0, 34.0, 44.0, 54.0]
+	var fallback_clear := Vector3.INF
+	for back in back_list:
+		for dz in dz_list:
+			var p := Vector3(sx * (MAP_HALF - back), 0.0, clampf(z + dz, -MAP_HALF + 16.0, MAP_HALF - 16.0))
 			var c: Vector2i = vgrid.world_to_cell(p)
+			if not vgrid.is_walkable(c):
+				continue
+			var wp: Vector3 = vgrid.cell_to_world(c)
 			var taken := false
 			for t in tanks:
-				if is_instance_valid(t) and t.global_position.distance_to(vgrid.cell_to_world(c)) < 8.0:
-					taken = true
-			if not taken and vgrid.is_walkable(c) and not vgrid.find_path(p, Vector3(0.0, 0.0, z)).is_empty():
-				return vgrid.cell_to_world(c)
-	return Vector3(sx * (MAP_HALF - 20.0), 0.0, z)
+				if is_instance_valid(t) and Vector2(t.global_position.x - wp.x, t.global_position.z - wp.z).length() < 9.5:
+					taken = true; break
+			if not taken:
+				for fg in field_guns:
+					if is_instance_valid(fg) and Vector2(fg.global_position.x - wp.x, fg.global_position.z - wp.z).length() < 7.5:
+						taken = true; break
+			if taken:
+				continue
+			if fallback_clear == Vector3.INF:
+				fallback_clear = wp
+			if not vgrid.find_path(wp, Vector3(0.0, 0.0, clampf(z, -120.0, 120.0))).is_empty():
+				return wp
+	if fallback_clear != Vector3.INF:
+		return fallback_clear
+	var slot_k := tanks.size()
+	var z_stagger := clampf(z + (float(slot_k % 9) - 4.0) * 11.0, -MAP_HALF + 18.0, MAP_HALF - 18.0)
+	var x_stagger := sx * (MAP_HALF - 14.0 - float(slot_k / 9) * 11.0)
+	return Vector3(x_stagger, 0.0, z_stagger)
 
 
 func _crew_name(f: Dictionary, station: String, used: Dictionary) -> String:

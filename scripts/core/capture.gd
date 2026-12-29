@@ -24,8 +24,8 @@ const PULL := FlagConfig.PULL
 const ROPE_Z := FlagConfig.ROPE_Z
 const POLE_LOW := 2.4
 const POLE_TOP := 7.6
-const MAX_MEN := 60
-const MAX_TANKS := 4
+const MAX_MEN := 64
+const MAX_TANKS := 6
 const LOSS_MAN := 1.0
 const LOSS_TANK := 8.0
 
@@ -501,7 +501,8 @@ func _label(team: int, item: Dictionary) -> String:
 	return "%s %d" % [item.get("label", item["name"]), c[key]]
 
 
-## The AI picks something it wants and saves up for it.
+## Adaptive Combined-Arms AI commander: buys infantry, specialists, mounted mechanized squads,
+## towed field guns, tanks, flamethrowers, rocket artillery, SPAA and supply trucks based on battlefield needs!
 func _ai_buy(team: int) -> void:
 	_ai_wait[team] -= 8.0
 	if _ai_wait[team] > 0.0:
@@ -510,26 +511,105 @@ func _ai_buy(team: int) -> void:
 	if cat.is_empty():
 		return
 	if _ai_wish[team] == null:
-		var weights := {"rifle": 3.0, "patrol": 0.8, "assault": 2.0, "mg": 2.0, "sniper": 0.8, "medics": 0.8, "mortar": 0.9,
-			"atr": 0.4 + 0.5 * tank_count(1 - team)}
+		var foe := 1 - team
+		var foe_tanks: int = battle.active_tanks(foe).size()
+		var my_tanks_list: Array = battle.active_tanks(team)
+		var my_tanks: int = tank_count(team)
+		var my_guns: int = battle.active_field_guns(team).size()
+		var foe_air: bool = battle.support != null and battle.support.has_method("has_recent_airstrike") and battle.support.has_recent_airstrike(foe)
+		var my_spaa := 0
+		var my_arty := 0
+		var my_supply := 0
+		var my_flame := 0
+		var low_ammo_veh := false
+		for tk in my_tanks_list:
+			if tk.is_spaa(): my_spaa += 1
+			if tk.is_rocket_artillery() or tk.is_indirect_mortar(): my_arty += 1
+			if tk.is_supply_truck(): my_supply += 1
+			if tk.is_flamethrower(): my_flame += 1
+			if not tk.is_unarmed() and tk.ammo_total() <= 6:
+				low_ammo_veh = true
+		for q in queue:
+			if int(q["team"]) != team:
+				continue
+			var qi: Dictionary = q["item"]
+			if qi.has("field_gun"):
+				my_guns += 1
+			elif qi.has("tank"):
+				var qtd: Dictionary = battle.vehicle_defs.get(str(qi["tank"]), {})
+				if bool(qtd.get("spaa", false)): my_spaa += 1
+				if qtd.has("rocket_artillery") or qtd.has("indirect_mortar"): my_arty += 1
+				if float(qtd.get("supply_radius", 0.0)) > 0.0: my_supply += 1
+				if qtd.has("flamethrower"): my_flame += 1
+		var my_eng := 0
+		var my_obs := 0
+		for s in battle.active_soldiers(team):
+			if s.role == "engineer": my_eng += 1
+			elif s.role == "observer": my_obs += 1
+		var inf_weights := {
+			"rifle": 2.8, "patrol": 0.85, "assault": 1.9, "shock": 1.85,
+			"panzergrenadier": 1.9, "guards": 1.9, "mg": 1.7,
+			"sniper": 0.75, "medics": 0.75, "mortar": 0.85, "mortar_med": 0.85,
+			"atr": 0.45 + 0.65 * foe_tanks, "panzerjaeger": 0.55 + 0.85 * foe_tanks,
+			"pioniere": 1.45 if my_eng < 3 else 0.25, "sappers": 1.45 if my_eng < 3 else 0.25,
+			"observer": 1.25 if my_obs == 0 else 0.0,
+		}
 		var total := 0.0
 		var pick: Array = []
 		for item in cat:
-			var w: float = weights.get(item["id"], 0.0)
-			if item["id"] in ["medics", "mortar", "sniper"] and _has_support(team, item["id"]):
-				w = 0.0  # one of each will do: flags are taken by riflemen
-			if item.has("tank"):
-				w = 1.6 if tank_count(team) < max_tanks - 1 else 0.0
-				if battle.no_tanks:
+			var iid: String = str(item.get("id", ""))
+			var w := 0.0
+			if item.has("transport"):
+				# Mounted mechanized / motorized squads rush objectives in halftracks & scout cars!
+				if not battle.no_tanks and my_tanks < max_tanks and men_count(team) + _slots(team, item).size() <= MAX_MEN:
+					w = 2.1 if owned(team) <= owned(foe) else 1.25
+			elif item.has("field_gun"):
+				if my_guns < 3:
+					var fg_id := str(item["field_gun"])
+					if fg_id in ["pak36", "pak40", "m45_at", "zis3"]:
+						w = 0.75 + 0.85 * float(foe_tanks)
+					elif fg_id in ["flak38", "aa37"]:
+						w = 0.55 + (2.4 if foe_air else 0.25 * float(foe_tanks))
+					else:
+						w = 0.85
+			elif item.has("tank"):
+				if not battle.no_tanks and my_tanks < max_tanks:
+					var tk_k := str(item["tank"])
+					var td: Dictionary = battle.vehicle_defs.get(tk_k, {})
+					if bool(td.get("supply_radius", 0.0) > 0.0):
+						w = 1.2 if (my_supply == 0 and (my_arty > 0 or low_ammo_veh)) else 0.0
+					elif bool(td.get("unarmed", false)):
+						w = 0.0  # unarmed solo transports not bought without troops (AI uses mot_*/mech_* mounted cards)
+					elif bool(td.get("spaa", false)):
+						w = (3.2 if foe_air else 0.65) if my_spaa == 0 else 0.0
+					elif td.has("rocket_artillery") or td.has("indirect_mortar"):
+						w = 1.35 if my_arty == 0 else 0.0
+					elif td.has("flamethrower"):
+						w = 1.25 if my_flame == 0 else 0.0
+					elif int(td.get("transport_cap", 0)) >= 4 and float(td.get("gun", {}).get("caliber", 20.0)) < 30.0:
+						w = 0.55  # recon MG carriers
+					else:
+						# Full combined-arms armor pool (light/medium/heavy tanks, tank destroyers & assault guns)
+						var cal_m := float(td.get("gun", {}).get("caliber", 45.0))
+						w = 1.35 + (0.65 if (foe_tanks >= 2 and cal_m >= 75.0) else 0.0)
+			else:
+				w = float(inf_weights.get(iid, 1.0))
+				if iid in ["medics", "mortar", "mortar_med", "sniper"] and _has_support(team, iid):
 					w = 0.0
-			pick.append([item, w])
-			total += w
-		var r := randf() * total
-		for pw in pick:
-			r -= pw[1]
-			if r <= 0.0:
-				_ai_wish[team] = pw[0]
-				break
+			if w > 0.0 and cannot_buy(team, item) == "":
+				# Slight preference for items we can actually afford soon
+				if cp[team] >= float(item["cost"]):
+					w *= 1.15
+			if w > 0.0:
+				pick.append([item, w])
+				total += w
+		if total > 0.0:
+			var r := randf() * total
+			for pw in pick:
+				r -= float(pw[1])
+				if r <= 0.0:
+					_ai_wish[team] = pw[0]
+					break
 	var wish = _ai_wish[team]
 	if wish == null:
 		return
@@ -537,13 +617,15 @@ func _ai_buy(team: int) -> void:
 	if why == "":
 		buy(team, wish)
 		_ai_wish[team] = null
-		_ai_wait[team] = [40.0, 25.0, 15.0][battle.difficulty] if team != battle.player_team else 25.0
+		_ai_wait[team] = [34.0, 22.0, 13.0][battle.difficulty] if team != battle.player_team else 22.0
 	elif why != "not enough command points":
 		_ai_wish[team] = null
 
 
 func _has_support(team: int, id: String) -> bool:
-	var role: String = {"medics": "medic", "mortar": "mortar", "sniper": "sniper"}[id]
+	var role: String = {"medics": "medic", "mortar": "mortar", "mortar_med": "mortar", "sniper": "sniper"}.get(id, "")
+	if role == "":
+		return false
 	if queue.any(func(q): return q["team"] == team and q["item"].get("id", "") == id):
 		return true
 	return battle.commanders.any(func(c): return c.team == team and _is_support(c, role))
@@ -646,8 +728,25 @@ func plan(team: int) -> void:
 	for c in helpers:
 		if c.flag_goal == null or not active.any(func(f): return f.pos.distance_to(c.flag_goal) < 1.0):
 			c.set_flag(main.pos, main.radius, main.letter)
-	# Tanks follow the busiest goal of the moment.
+	# Role-aware Combined-Arms AI positioning for all vehicles (tanks, mechanized transports, SPAA, rocket/mortar arty, supply)
+	var back_dir := Vector3(-1.0 if team == 0 else 1.0, 0.0, 0.0)
+	var front_flag: Flag = mine[0] if not mine.is_empty() else main
+	var enemy_cluster = null
+	var best_ec := 0
+	var vis_foes: Array = battle.visible_enemies(team)
+	for e in vis_foes:
+		if not is_instance_valid(e) or not e.is_active():
+			continue
+		var cnt := 1
+		for o in vis_foes:
+			if o != e and is_instance_valid(o) and o.global_position.distance_to(e.global_position) < 22.0:
+				cnt += 1
+		if cnt > best_ec:
+			best_ec = cnt
+			enemy_cluster = e.global_position
 	for t in battle.active_tanks(team):
+		if t.manual:
+			continue
 		var tf: Flag = active[0]
 		var near := INF
 		for f in active:
@@ -655,7 +754,50 @@ func plan(team: int) -> void:
 			if d < near:
 				near = d
 				tf = f
-		t.capture_goal = tf.pos
+		if t.is_rocket_artillery() or t.is_indirect_mortar():
+			# Keep indirect rocket launchers & SP mortars 125-170m behind the front line and bombard spotted enemy clusters/contested flags!
+			var standoff := 155.0 if t.is_rocket_artillery() else 120.0
+			var fire_spot: Vector3 = battle.clamp_to_map(front_flag.pos + back_dir * standoff + Vector3(0.0, 0.0, clampf(t.global_position.z - front_flag.pos.z, -55.0, 55.0)))
+			t.capture_goal = fire_spot
+			if t.global_position.distance_to(fire_spot) > 38.0 and t.barrage_left <= 0:
+				t.order_move(fire_spot, false, false)
+			elif t.barrage_goal == null and t.barrage_left <= 0 and t.barrage_salvo_cd <= 0.0:
+				var b_tgt = enemy_cluster if (enemy_cluster != null and best_ec >= 2) else (tf.pos if tf.owner != team else null)
+				if b_tgt != null:
+					var d_b: float = t.global_position.distance_to(b_tgt)
+					if d_b >= 55.0 and d_b <= 360.0:
+						t.order_barrage(b_tgt)
+		elif t.is_spaa():
+			# SPAA escorts 55m behind the active front line to umbrella friendly units against Stuka/IL-2 raids
+			t.capture_goal = battle.clamp_to_map(front_flag.pos + back_dir * 55.0)
+		elif t.is_supply_truck():
+			# Supply trucks actively drive to allied rocket launchers or low-ammo vehicles to top them up!
+			var needy = null
+			var best_nd := INF
+			for a in battle.active_tanks(team):
+				if a == t or a.is_unarmed():
+					continue
+				if a.is_rocket_artillery() or a.is_indirect_mortar() or a.ammo_total() < 12 or (a.is_flamethrower() and a.flame_fuel < 120):
+					var d_a: float = t.global_position.distance_to(a.global_position)
+					if d_a < best_nd:
+						best_nd = d_a
+						needy = a
+			var sup_spot: Vector3 = battle.clamp_to_map(needy.global_position + back_dir * 8.5) if needy != null else battle.clamp_to_map(front_flag.pos + back_dir * 65.0)
+			if t.global_position.distance_to(sup_spot) > 12.0:
+				t.order_move(sup_spot, false, false)
+		else:
+			t.capture_goal = tf.pos
+
+	# AI Field Guns: push emplaced guns out of spawn edge to defensive overwatch spots behind the forward held flag!
+	var fg_idx := 0
+	for fg in battle.active_field_guns(team):
+		if not is_instance_valid(fg) or not fg.is_active() or fg.towed_by != null:
+			continue
+		var z_off := (float(fg_idx % 3) - 1.0) * 28.0
+		fg_idx += 1
+		var gun_spot: Vector3 = battle.clamp_to_map(front_flag.pos + back_dir * 34.0 + Vector3(0.0, 0.0, z_off))
+		if fg.global_position.distance_to(gun_spot) > 36.0 and fg.push_goal == null and fg.target == null:
+			fg.order_move(gun_spot, false, false)
 
 
 func flag_at(p: Vector3) -> Flag:

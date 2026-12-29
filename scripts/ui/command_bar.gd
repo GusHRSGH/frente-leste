@@ -286,7 +286,8 @@ func _card(r: Rect2, u: Dictionary) -> void:
 			var men: Array = u["men"]
 			var full: String = L.w(battle.squad_name(battle.player_team, int(u["i"])))
 			if not narrow:
-				_text(Vector2(x, r.position.y + 17), full, 12, C_INK, name_w)
+				var sq_fs := 11 if _width(full, 12) > name_w else 12
+				_text(Vector2(x, r.position.y + 17), full, sq_fs, C_INK, name_w)
 				var sq_vet := 0
 				for ms in units:
 					if is_instance_valid(ms) and ms.has_method("vet_level"):
@@ -345,21 +346,35 @@ func _card(r: Rect2, u: Dictionary) -> void:
 			elif not narrow:
 				var am := ""
 				var role_lbl := "ARMOR"
+				var cal_t := float(t.def.get("gun", {}).get("caliber", 45.0))
 				if t.on_fire:
-					role_lbl = "BURNING"
+					role_lbl = "FIRE"
 				elif t.is_supply_truck():
-					role_lbl = "SUPPLY"
+					role_lbl = "SUP"
 					am = "%d CR" % int(t.supply_left)
 				elif t.transport_capacity() > 0 and t.passengers.size() > 0:
-					role_lbl = "TROOPS"
+					role_lbl = "TRPS"
 					am = "%d/%d" % [t.passengers.size(), t.transport_capacity()]
 				elif t.is_unarmed():
-					role_lbl = "TRUCK"
+					role_lbl = "TRK"
 					am = "%d/%d" % [t.passengers.size(), t.transport_capacity()]
+				elif t.is_flamethrower() and cal_t <= 20.0:
+					role_lbl = "FLM"
+					am = "%d FL" % int(t.flame_fuel)
+				elif t.is_rocket_artillery():
+					role_lbl = "RKT"
+					am = "%d RKT" % int(t.ammo.get("HE", 0))
+				elif cal_t < 20.0:
+					role_lbl = "VEH"
+					am = "%d RDS" % (int(t.ammo.get("AP", 0)) + int(t.ammo.get("HE", 0)))
 				else:
 					am = "%d SH" % (int(t.ammo.get("AP", 0)) + int(t.ammo.get("HE", 0)))
-				_text(Vector2(r.position.x + TANK_W + 8.0, r.end.y - 13.0), role_lbl, 10, C_BAD if t.on_fire else (C_GOOD if t.passengers.size() > 0 or t.is_supply_truck() else C_DIM), -1, _mono)
-				_text(Vector2(r.end.x - 6.0 - _width(am, 10, _mono), r.end.y - 13.0), am, 10, C_INK, -1, _mono)
+				var avail_w := (r.end.x - 6.0) - (r.position.x + TANK_W + 8.0)
+				var am_w := _width(am, 10, _mono)
+				var lbl_w := _width(role_lbl, 10, _mono)
+				if lbl_w + am_w + 8.0 <= avail_w:
+					_text(Vector2(r.position.x + TANK_W + 8.0, r.end.y - 13.0), role_lbl, 10, C_BAD if t.on_fire else (C_GOOD if t.passengers.size() > 0 or t.is_supply_truck() else C_DIM), -1, _mono)
+				_text(Vector2(r.end.x - 6.0 - am_w, r.end.y - 13.0), am, 10, C_INK, -1, _mono)
 			else:
 				draw_rect(Rect2(r.position.x + 1, r.end.y - 23, r.size.x - 2, 15), Color(0.04, 0.05, 0.06, 0.94))
 				_text(Vector2(r.position.x + 4, r.end.y - 11), str(t.short_name), 9, C_INK, r.size.x - 8.0)
@@ -380,10 +395,14 @@ func _card(r: Rect2, u: Dictionary) -> void:
 				_man(Vector2(gx, r.position.y + 34.0), C_INK if ci < c_live else Color(0.30, 0.31, 0.33, 0.72), false)
 				gx += 13.0
 			if not narrow:
-				var glbl := "TOWED" if fg.towed_by != null else ("MG" if fg.is_mg() else "GUN")
-				_text(Vector2(r.position.x + TANK_W + 8.0, r.end.y - 13.0), glbl, 10, C_GOOD if fg.towed_by != null else C_DIM, -1, _mono)
-				var gam: String = fg.ammo_summary()
-				_text(Vector2(r.end.x - 6.0 - _width(gam, 9, _mono), r.end.y - 13.0), gam, 9, C_INK, -1, _mono)
+				var glbl := "TOW" if fg.towed_by != null else ("MG" if fg.is_mg() else "GUN")
+				var gam := ("%d RDS" % int(fg.mg_ammo)) if fg.is_mg() else ("%d SH" % (int(fg.ammo.get("AP", 0)) + int(fg.ammo.get("HE", 0))))
+				var g_avail := (r.end.x - 6.0) - (r.position.x + TANK_W + 8.0)
+				var gam_w := _width(gam, 9, _mono)
+				var glbl_w := _width(glbl, 10, _mono)
+				if glbl_w + gam_w + 8.0 <= g_avail:
+					_text(Vector2(r.position.x + TANK_W + 8.0, r.end.y - 13.0), glbl, 10, C_GOOD if fg.towed_by != null else C_DIM, -1, _mono)
+				_text(Vector2(r.end.x - 6.0 - gam_w, r.end.y - 13.0), gam, 9, C_INK, -1, _mono)
 			else:
 				draw_rect(Rect2(r.position.x + 1, r.end.y - 23, r.size.x - 2, 15), Color(0.04, 0.05, 0.06, 0.94))
 				_text(Vector2(r.position.x + 4, r.end.y - 11), str(fg.short_name), 9, C_INK, r.size.x - 8.0)

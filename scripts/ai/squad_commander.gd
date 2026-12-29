@@ -218,6 +218,21 @@ func _hold_flag(men: Array) -> void:
 		var d: float = s.global_position.distance_to(flag_goal)
 		if d < flag_radius * 0.85 and s.current_cover() != null:
 			continue
+		# AI Field Engineers fortify held flags with sandbags & AT mines when safe from direct contact!
+		if s.role == "engineer" and d < flag_radius * 0.9 and not threats.any(func(t): return s.global_position.distance_to(t) < 52.0) and battle.engineering != null:
+			var mine_id := "mine_at_de" if team == 0 else "mine_at_su"
+			if s.inv != null and s.inv.count(mine_id) > 0 and randf() < 0.35:
+				var fdir: Vector3 = enemy_dir - s.global_position
+				fdir.y = 0.0
+				fdir = fdir.normalized() if fdir.length_squared() > 0.1 else Vector3(1.0 if team == 0 else -1.0, 0.0, 0.0)
+				if s.start_eng_job("mine_at", s.global_position + fdir * randf_range(4.0, 8.0)):
+					continue
+			elif battle.engineering.sandbags.size() < 12 and randf() < 0.28:
+				var fdir2: Vector3 = enemy_dir - s.global_position
+				fdir2.y = 0.0
+				fdir2 = fdir2.normalized() if fdir2.length_squared() > 0.1 else Vector3(1.0 if team == 0 else -1.0, 0.0, 0.0)
+				if s.start_eng_job("sandbags", s.global_position + fdir2 * 2.5):
+					continue
 		if d < flag_radius * 0.85 and s.dig_tired < battle.sim_time and not threats.any(func(t): return s.global_position.distance_to(t) < 60.0):
 			# Open ground to be held and nobody about: spades out, one man in three keeps watch.
 			if s.squad_index % 3 != 0 or s.dig_watch > 25.0:

@@ -119,16 +119,16 @@ vec2 shape(vec3 p, bool fine) {
 		return vec2(smoothstep(0.0, 0.32, body - (1.0 - v) * mix(0.34, 0.84, age)), 0.0);
 	}
 
-	if (kind < 4.5) {  // 4: JET — pressurised gun muzzle flame/smoke or hatch cook-off torch along +Y
-		float reach = 1.0 - exp(-age * 9.5);
+	if (kind < 4.5) {  // 4: JET — pressurised gun muzzle flame/smoke, rocket backblast, or flamethrower stream along +Y
+		float reach = mix(0.62, 1.0, 1.0 - exp(-age * 18.0));
 		float v = fbm3(w * vec3(2.8, 1.25, 2.8) - vec3(0.0, boil, 0.0), fine);
-		// Full-bodied hot base at h=0 (rooted flush inside hatch/muzzle — never a thin grey floating tip!)
-		float wide = mix(0.36, 0.72, pow(h, 0.65)) * (1.0 - smoothstep(0.65, 1.0, h) * 0.35);
-		float base_fade = smoothstep(0.0, 0.04, h);
-		float d = smoothstep(0.0, 0.36, 1.0 - rr / wide - (1.0 - v) * mix(0.26, 1.15, h))
-			* (1.0 - smoothstep(reach * 0.55, reach, h + (1.0 - v) * 0.18)) * base_fade;
-		float hot = b.z * d * (1.0 - smoothstep(0.18, 0.90, h)) * (0.85 + 0.75 * v);
-		return vec2(d * mix(1.0, 0.25, clamp(b.z, 0.0, 1.0)), hot);
+		// Tight nozzle root at h=0 expanding smoothly into turbulent roaring flame plume (zero box seams!)
+		float wide = mix(0.24, 0.78, pow(h, 0.62)) * (1.0 - smoothstep(0.72, 1.0, h) * 0.28);
+		float base_fade = smoothstep(0.0, 0.025, h);
+		float d = smoothstep(0.0, 0.36, 1.0 - rr / wide - (1.0 - v) * mix(0.20, 0.96, h))
+			* (1.0 - smoothstep(reach * 0.62, reach, h + (1.0 - v) * 0.14)) * base_fade;
+		float hot = b.z * d * (1.0 - smoothstep(0.22, 0.94, h)) * (0.90 + 0.75 * v);
+		return vec2(d * mix(1.0, 0.24, clamp(b.z, 0.0, 1.0)), hot);
 	}
 
 	// 5: SHOCKWAVE — soft, wispy, irregular ground dust veil swept forward/outward by muzzle blast & explosions (never a hard dark donut!)

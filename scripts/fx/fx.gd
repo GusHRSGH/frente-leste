@@ -128,41 +128,44 @@ func tracer(a: Vector3, b: Vector3) -> void:
 	m.scale = Vector3(0.75, 0.75, seg_len)
 
 
-## Heavy luminous anti-aircraft tracer bolt (20mm Flakvierling / 37mm 61-K / quad Maxim) streaking skyward!
-func aa_tracer(a: Vector3, b: Vector3, heavy := false) -> void:
+## Heavy luminous anti-aircraft tracer bolt scaled cleanly by caliber (7.62mm Maxim / 20mm Flakvierling / 37mm 61-K)!
+func aa_tracer(a: Vector3, b: Vector3, caliber_mm := 20.0, start_offset := 0.0) -> void:
 	var d := b - a
 	var length := d.length()
 	if length < 2.0:
 		return
 	var dir := d / length
-	var seg_len := clampf(randf_range(4.2, 6.8) if heavy else randf_range(3.2, 5.2), 2.5, length * 0.42)
-	var speed := 125.0
-	var travel := maxf(1.0, length - seg_len * 0.5)
-	var life := clampf(travel / speed, 0.08, 0.65)
-	var start_pos := a + dir * (seg_len * 0.5)
+	var seg_len := clampf(lerpf(4.8, 7.6, clampf((caliber_mm - 7.62) / 30.0, 0.0, 1.0)), 4.4, length * 0.42)
+	var speed := 62.0
+	var off := clampf(start_offset, 0.0, maxf(0.0, length - seg_len))
+	var travel := maxf(1.0, length - off - seg_len * 0.5)
+	var life := clampf(travel / speed, 0.18, 1.15)
+	var start_pos := a + dir * (off + seg_len * 0.48)
 	var m := _spawn(_tracer_mesh, _tracer_mat, start_pos, life, dir * speed)
+	if not _items.is_empty():
+		_items[_items.size() - 1]["skip_first_move"] = true
 	var up_v := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.96 else Vector3.RIGHT
 	m.look_at(b, up_v)
-	var w := 2.4 if heavy else 1.75
+	var w := 2.4 if caliber_mm < 12.0 else (3.6 if caliber_mm < 30.0 else 4.6)
 	m.scale = Vector3(w, w, seg_len)
 
 
 func muzzle_flash(p: Vector3, dir: Vector3 = Vector3.ZERO, anchor: Node3D = null) -> void:
 	var valid_anc: Node3D = anchor if (anchor != null and is_instance_valid(anchor)) else null
-	var dur := randf_range(0.04, 0.065)
+	var dur := randf_range(0.045, 0.070)
 	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.76, 0.42)
-	light.light_energy = randf_range(1.8, 2.6)
-	light.omni_range = 2.8
+	light.light_color = Color(1.0, 0.80, 0.46)
+	light.light_energy = randf_range(1.1, 1.55)
+	light.omni_range = 1.65
 	light.shadow_enabled = false
 	add_child(light)
 	var anc_off := valid_anc.global_transform.affine_inverse() * p if valid_anc != null else Vector3.ZERO
 	light.global_position = p
 	_lights.append({"node": light, "life": dur, "anchor": valid_anc, "anchor_off": anc_off})
 	# Crisp local muzzle flash quad strictly anchored to MuzzleSocket/weapon
-	var sz := randf_range(0.22, 0.36)
+	var sz := randf_range(0.28, 0.44)
 	var flash_pos := p + (dir.normalized() * 0.08 if dir.length_squared() > 0.01 else Vector3.ZERO)
-	_puff(_puff_fire, flash_pos, sz, dur, Vector3.ZERO, 1.8)
+	_puff(_puff_fire, flash_pos, sz, dur, Vector3.ZERO, 1.6)
 	if valid_anc != null and not _items.is_empty():
 		var last_it: Dictionary = _items[_items.size() - 1]
 		last_it["anchor"] = valid_anc
@@ -315,10 +318,13 @@ func _process(delta: float) -> void:
 		if anc != null and is_instance_valid(anc):
 			n.global_position = (anc as Node3D).global_transform * (it["anchor_off"] as Vector3)
 		else:
-			var v: Vector3 = it["vel"]
-			n.global_position += v * delta
-			if it.has("life0") and not it.has("keep_vel"):
-				it["vel"] = v * (1.0 - minf(0.9, delta * 1.2))
+			if bool(it.get("skip_first_move", false)):
+				it["skip_first_move"] = false
+			else:
+				var v: Vector3 = it["vel"]
+				n.global_position += v * delta
+				if it.has("life0") and not it.has("keep_vel"):
+					it["vel"] = v * (1.0 - minf(0.9, delta * 1.2))
 		var g: float = it["grow"]
 		if g != 0.0:
 			n.scale += Vector3(g, g, g) * delta
