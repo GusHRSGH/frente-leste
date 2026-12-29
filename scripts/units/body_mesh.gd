@@ -312,15 +312,18 @@ void fragment() {
 	c = mix(c, vec3(0.074, 0.055, 0.036) * (0.7 + fine * 0.6), mud * 0.86 * (1.0 - skin));
 	rough = mix(rough, 0.95, mud * (1.0 - skin));
 	c = mix(c, vec3(0.32, 0.27, 0.19), weather.z * (0.18 + 0.3 * big) * (1.0 - skin * 0.7));
-	// Authentic 1941-42 Winter snow smocks (Schneetarn / Soviet maskhalat) on WINTER maps (works on BOTH German & Soviet uniforms!)
+	// Gritty, damp, mud-spattered 1941-42 Eastern Front winter smocks (Schneetarn / Soviet maskhalat) with dark muddy hems, boots & webbing for crisp silhouette readability!
 	if (winter_coat > 0.01) {
-		float cloth_w = smoothstep(0.08, 0.45, cloth) * (1.0 - skin) * (1.0 - aux.b * 0.85);
-		float upper_smock = smoothstep(0.32, 0.95, at.y);
-		float snow_cov = smoothstep(0.10, 0.58, big * 0.42 + fine * 0.28 + upper_smock * 0.55);
-		vec3 coat_c = field_grey ? vec3(0.78, 0.82, 0.87) : vec3(0.86, 0.85, 0.80);
-		float wc_k = clamp(winter_coat * snow_cov * cloth_w, 0.0, 0.90);
-		c = mix(c, coat_c * (0.78 + 0.28 * ao), wc_k);
-		rough = mix(rough, 0.96, wc_k * 0.6);
+		float cloth_w = smoothstep(0.12, 0.48, cloth) * (1.0 - skin) * (1.0 - aux.b * 0.90);
+		float upper_smock = smoothstep(0.46, 1.04, at.y);
+		float snow_cov = smoothstep(0.16, 0.64, big * 0.42 + fine * 0.28 + upper_smock * 0.55);
+		vec3 coat_c = field_grey ? vec3(0.48, 0.51, 0.55) : vec3(0.54, 0.51, 0.46);
+		float wc_k = clamp(winter_coat * snow_cov * cloth_w, 0.0, 0.74);
+		c = mix(c, coat_c * (0.56 + 0.46 * ao) * (0.86 + 0.20 * fine), wc_k);
+		// Frozen mud & damp grime on knees, elbows and lower coat hem
+		float hem_mud = (1.0 - smoothstep(0.30, 0.74, at.y + (big - 0.5) * 0.14)) * (1.0 - skin);
+		c = mix(c, vec3(0.068, 0.054, 0.042), hem_mud * winter_coat * 0.52);
+		rough = mix(rough, 0.96, wc_k * 0.65);
 	}
 	// Rain soaks the cloth: darker and with a dull sheen.
 	c *= mix(1.0, 0.62, weather.y * (1.0 - skin));
@@ -351,7 +354,7 @@ void fragment() {
 	RIM = cloth * 0.26 * (1.0 - weather.y);
 	RIM_TINT = 0.8;
 	BACKLIGHT = vec3(0.16, 0.05, 0.03) * skin;
-	EMISSION = c * fill * mix(1.30, 1.6, skin) * ao * ao * (1.0 - shade) * (1.0 - weather.w * 0.7);
+	EMISSION = c * fill * mix(1.0, 0.52, winter_coat) * mix(1.30, 1.6, skin) * ao * ao * (1.0 - shade) * (1.0 - weather.w * 0.7);
 }
 """
 ## What hangs over the uniform (field_kit.gd): coloured per vertex. The instance uniforms are those of

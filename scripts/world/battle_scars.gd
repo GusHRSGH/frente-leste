@@ -47,12 +47,16 @@ func setup(terr) -> void:
 	_wet_img.fill(Color(0.0, 0.0, 0.0, 1.0))
 	_wet_tex = ImageTexture.create_from_image(_wet_img)
 
-	# Bind persistent textures directly to terrain shader
+	# Bind persistent textures directly to terrain shader AND winter 3D snowbanks
 	if terrain.material is ShaderMaterial:
 		var sm: ShaderMaterial = terrain.material
 		sm.set_shader_parameter("tex_scars", _splat_tex)
 		sm.set_shader_parameter("tex_blood_wet", _wet_tex)
 		sm.set_shader_parameter("map_half", _half)
+	if "snowbank_mat" in terrain and terrain.snowbank_mat != null:
+		terrain.snowbank_mat.set_shader_parameter("tex_scars", _splat_tex)
+		terrain.snowbank_mat.set_shader_parameter("has_scars", true)
+		terrain.snowbank_mat.set_shader_parameter("map_half", _half)
 
 	# Paint pre-generated terrain craters into the context-aware splatmap (pure rural earth in open fields)
 	if "craters" in terrain:
@@ -283,15 +287,15 @@ func stamp_track(world_pos: Vector3, forward_dir: Vector3, half_track_width: flo
 	fwd = fwd.normalized()
 	var right := fwd.orthogonal()
 	var px_per_m := float(_res) / (_half * 2.0)
-	# Full authentic heavy-tank tread width (~0.70m per Tiger/T-34 track!) with crisp intact snow/grass strip down the middle
-	var tread_half_m := clampf(maxf(0.46, half_track_width * 0.40), 0.34, 0.52)
-	var rut_r := clampf(tread_half_m * px_per_m, 1.15, 3.2)
+	# Authentic steel tread width flush under tank tracks (ZERO wide blurry charcoal halo spilling past hulls!)
+	var tread_half_m := clampf(half_track_width * 0.28, 0.25, 0.37)
+	var rut_r := clampf(tread_half_m * px_per_m, 0.95, 2.35)
 	var rut_px := int(ceilf(rut_r)) + 1
 
 	for side_v in [-1.0, 1.0]:
 		var side: float = float(side_v)
 		var p: Vector2 = Vector2(world_pos.x, world_pos.z) + right * (side * half_track_width)
-		# True sub-pixel floating-point distance -> smooth anti-aliased curving twin tracks (ZERO Bresenham stair-step zigzags!)
+		# True sub-pixel floating-point distance -> crisp tight curving twin tracks
 		var fx := (p.x + _half) * px_per_m
 		var fz := (p.y + _half) * px_per_m
 		var cx := int(floorf(fx))
@@ -302,7 +306,7 @@ func stamp_track(world_pos: Vector3, forward_dir: Vector3, half_track_width: flo
 				if px < 0 or px >= _res or pz < 0 or pz >= _res:
 					continue
 				var dist := Vector2(float(px) + 0.5 - fx, float(pz) + 0.5 - fz).length()
-				var fall := clampf(1.0 - dist / (rut_r + 0.55), 0.0, 1.0)
+				var fall := clampf(1.0 - dist / (rut_r + 0.28), 0.0, 1.0)
 				fall = fall * fall * (3.0 - 2.0 * fall)
 				if fall > 0.03:
 					var cur := _splat_img.get_pixel(px, pz)

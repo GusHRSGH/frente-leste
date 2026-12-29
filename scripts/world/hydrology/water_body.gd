@@ -13,6 +13,7 @@ uniform sampler2D depth_tex : hint_depth_texture, filter_linear_mipmap, repeat_d
 uniform vec3 silt : source_color = vec3(0.25, 0.205, 0.135);
 uniform vec3 deep : source_color = vec3(0.105, 0.115, 0.075);
 uniform float flow_speed = 0.35;
+uniform float winter_ice = 0.0;
 varying vec3 at;
 
 float h(vec2 p) {
@@ -64,11 +65,28 @@ void fragment() {
 	// Gentle Fresnel cool sky reflection along glancing viewing angles
 	float fresnel = pow(1.0 - clamp(dot(up, VIEW), 0.0, 1.0), 3.2);
 	c = mix(c, vec3(0.36, 0.42, 0.46), fresnel * 0.28 * k);
-	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-g.x, 1.0, -g.y)), 0.0)).xyz);
-	ALBEDO = c;
-	ALPHA = clamp(smoothstep(0.0, 0.16, down) * mix(0.56, 0.97, k) + edge * 0.28, 0.0, 0.98);
-	ROUGHNESS = mix(0.11, 0.32, edge);
-	SPECULAR = 0.55;
+	if (winter_ice > 0.5) {
+		// Bleak frozen Eastern Front winter river: dark glacial slate-black water center, frosted cracked ice shelves & drifted snow along banks (ZERO pastel cyan!)
+		float bank_edge = abs(UV.x * 2.0 - 1.0);
+		float ice_n = n(at.xz * 0.22) * 0.55 + n(at.xz * 0.72 + vec2(4.1, 7.3)) * 0.45;
+		float ice_shelf = smoothstep(0.30, 0.78, bank_edge + (ice_n - 0.5) * 0.36);
+		float crack_v = abs(n(at.xz * 1.45 + vec2(n(at.xz * 0.45) * 2.2, 3.1)) - 0.5);
+		float crack = (1.0 - smoothstep(0.015, 0.065, crack_v)) * ice_shelf;
+		vec3 dark_icy_water = mix(vec3(0.032, 0.044, 0.056), vec3(0.068, 0.088, 0.108), fresnel * 0.65 + patchy * 0.25);
+		vec3 frosted_ice = mix(vec3(0.26, 0.32, 0.39), vec3(0.62, 0.67, 0.73), smoothstep(0.38, 0.85, bank_edge * 0.75 + ice_n * 0.45));
+		frosted_ice = mix(frosted_ice, vec3(0.14, 0.18, 0.23), crack * 0.62);
+		ALBEDO = mix(dark_icy_water, frosted_ice, ice_shelf);
+		ALPHA = clamp(smoothstep(0.0, 0.12, down) * mix(0.86, 0.98, ice_shelf) + ice_shelf * 0.45, 0.0, 0.98);
+		ROUGHNESS = mix(0.14, 0.58, ice_shelf);
+		SPECULAR = mix(0.55, 0.26, ice_shelf);
+		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-g.x * (1.0 - ice_shelf * 0.85), 1.0, -g.y * (1.0 - ice_shelf * 0.85))), 0.0)).xyz);
+	} else {
+		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-g.x, 1.0, -g.y)), 0.0)).xyz);
+		ALBEDO = c;
+		ALPHA = clamp(smoothstep(0.0, 0.16, down) * mix(0.56, 0.97, k) + edge * 0.28, 0.0, 0.98);
+		ROUGHNESS = mix(0.11, 0.32, edge);
+		SPECULAR = 0.55;
+	}
 }
 """
 
@@ -89,6 +107,8 @@ func build(parent: Node3D, hydro: Hydrology, terrain) -> void:
 	sh.code = EASTERN_WATER_SHADER
 	var wmat := ShaderMaterial.new()
 	wmat.shader = sh
+	var is_win: bool = terrain != null and terrain.blueprint != null and str(terrain.blueprint.params.get("biome", "")).to_upper() == "WINTER"
+	wmat.set_shader_parameter("winter_ice", 1.0 if is_win else 0.0)
 
 	# 1. Variable-width main river surface mesh
 	_build_ribbon(hydro.river_nodes, hydro.water_y, wmat, 1.4)

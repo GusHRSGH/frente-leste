@@ -24,7 +24,7 @@ static func get_map(id: String, seed_v := 1941) -> Dictionary:
 			cfg.merge({
 				"size": "LARGE" if winter else "MEDIUM", "biome": "WINTER" if winter else "SUMMER",
 				"cities": 0, "industry": 0 if winter else 1, "towns": 3 if winter else 5,
-				"rivers": "NONE", "hills": "SOME", "woods": "NONE" if winter else "DENSE",
+				"rivers": "NONE", "hills": "SOME", "woods": "SOME" if winter else "DENSE",
 				"seed_suffix": MapCode.increment_suffix("WEST" if winter else "PINE", absi(seed_v)),
 			}, true)
 		var bp := MapBlueprintGen.generate(cfg)

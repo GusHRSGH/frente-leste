@@ -87,27 +87,29 @@ vec2 shape(vec3 p, bool fine) {
 		return vec2(max(fan, skirt * 0.75 * (1.0 - age * 0.85)), flash * (0.55 + v));
 	}
 
-	if (kind < 2.5) {  // 2: COLUMN — sculpted volumetric burning smoke + lively licking flames in wind
-		vec2 off = p.xz - vec2(b.x, b.y) * pow(h, 1.35);
-		float r0 = 0.19;
-		float wide = mix(r0, 0.74, pow(h, 0.68));
-		float v = fbm3(w * vec3(1.25, 0.85, 1.25) - vec3(0.0, boil * 1.15, 0.0), fine);
+	if (kind < 2.5) {  // 2: COLUMN — sculpted turbulent billowing dark oil smoke + crisp licking fiery-orange flames leaning hard in wind
+		vec2 off = p.xz - vec2(b.x, b.y) * pow(h, 1.12);
+		float r0 = 0.16;
+		float wide = mix(r0, 0.66, pow(h, 0.62));
+		// High-detail turbulent 3D cauliflower smoke noise (eliminates smooth airbrushed dark cones!)
+		float v = fbm3(w * vec3(2.25, 1.45, 2.25) - vec3(0.0, boil * 1.45, 0.0), fine);
+		float v_puff = fbm3(w * vec3(3.8, 2.4, 3.8) - vec3(0.0, boil * 2.1, 0.0), fine);
+		float turb = v * 0.66 + v_puff * 0.34;
 		float body = 1.0 - length(off) / wide;
-		// Billowy sculpted edges (stronger turbulence breaks up any flat black blob silhouette)
-		float d = smoothstep(0.0, 0.38, body - (1.0 - v) * mix(0.62, 0.86, h))
-			* (1.0 - smoothstep(0.45, 0.99, h + (1.0 - v) * 0.24))
-			* mix(1.35, 0.55, h);
+		float d = smoothstep(0.0, 0.32, body - (1.0 - turb) * mix(0.46, 0.74, h))
+			* (1.0 - smoothstep(0.58, 0.99, h + (1.0 - turb) * 0.20))
+			* mix(1.75, 0.85, h);
 		float tongue = 0.0;
 		if (b.z > 0.01) {
-			float reach = 0.42 * min(b.z, 1.35);
+			float reach = 0.19 * min(b.z, 1.15);
 			float u = h / max(reach, 0.01);
-			vec2 sway = (texture(noise, vec3(a.z, h * 1.9 - clock * 0.65, a.z * 0.7)).rg - 0.5) * 0.34 * u;
-			float f = fbm3(vec3(w.x * 4.6, w.y * 2.1 - boil * 5.4, w.z * 4.6), fine);
-			float rf = r0 * 2.35 * max(0.08, 1.0 - 0.65 * u);
-			float in_ = 1.0 - length(p.xz + sway - vec2(b.x, b.y) * h * 0.45) / rf;
-			tongue = smoothstep(0.0, 0.44, in_ - (1.0 - f) * mix(0.72, 1.65, u)) * (1.0 - smoothstep(0.68, 1.08, u)) * (1.05 + 0.55 * b.z);
-			// Keep smoke slightly thinner right inside the live flame zone so flames glow cleanly without being buried in soot
-			d *= smoothstep(0.04, reach * 0.85, h) * 0.82 + 0.18;
+			vec2 sway = (texture(noise, vec3(a.z, h * 2.4 - clock * 0.85, a.z * 0.7)).rg - 0.5) * 0.22 * u;
+			float f = fbm3(vec3(w.x * 5.8, w.y * 2.8 - boil * 6.2, w.z * 5.8), fine);
+			float rf = r0 * 1.85 * max(0.08, 1.0 - 0.68 * u);
+			float in_ = 1.0 - length(p.xz + sway - vec2(b.x, b.y) * pow(h, 1.05) * 1.25) / rf;
+			tongue = smoothstep(0.0, 0.34, in_ - (1.0 - f) * mix(0.58, 1.45, u)) * (1.0 - smoothstep(0.56, 1.00, u)) * (0.95 + 0.30 * b.z);
+			// Thick turbulent black oil smoke pours immediately out from the top of the orange flames!
+			d *= smoothstep(0.02, reach * 0.62, h) * 0.92 + 0.08;
 		}
 		return vec2(d, tongue);
 	}
@@ -205,18 +207,18 @@ void fragment() {
 			shade = mix(0.26, 1.0, beer * powder);
 		}
 		float up = 0.62 + 0.38 * clamp(p.y, -1.0, 1.0);
-		// Natural height gradient on burning smoke columns: dark oily soot at base -> sunlit charcoal-grey upper billows
+		// Natural height gradient on burning smoke columns: deep charcoal-black oil soot at base -> cool dark storm-grey upper billows (NEVER muddy brown!)
 		float h_col = p.y * 0.5 + 0.5;
-		vec3 base_col = (a.x > 1.5 && a.x < 2.5) ? mix(tint.rgb, tint.rgb * 2.3 + vec3(0.055), smoothstep(0.22, 0.88, h_col)) : tint.rgb;
+		vec3 base_col = (a.x > 1.5 && a.x < 2.5) ? mix(tint.rgb, tint.rgb * 1.85 + vec3(0.038, 0.042, 0.048), smoothstep(0.28, 0.90, h_col)) : tint.rgb;
 		vec3 lit = base_col * (sun_col * shade * gleam + sky_col * up);
 
-		// Multi-temperature blackbody fire ramp: deep ember red -> bright flame orange -> incandescent white-gold core
-		float hot = clamp(s.y, 0.0, 2.2);
-		vec3 fire_lo = mix(vec3(0.82, 0.09, 0.01), vec3(1.15, 0.44, 0.05), smoothstep(0.04, 0.68, hot));
-		vec3 fire = mix(fire_lo, vec3(1.65, 1.38, 0.88), smoothstep(0.78, 1.55, hot)) * (0.65 + 1.15 * hot);
-		// Warm fiery under-glow illuminating the lower rolling soot billows right above the flames
-		float glow_up = b.z * (1.0 - smoothstep(-0.95, 0.05, p.y)) * (a.x > 1.5 && a.x < 2.5 ? 2.6 : 0.0);
-		vec3 c = mix(lit + (base_col + vec3(0.04)) * vec3(1.0, 0.34, 0.06) * glow_up, fire, clamp(s.y * 2.4, 0.0, 1.0));
+		// ACES-safe deep fiery blackbody ramp: deep ember red -> sizzling fiery orange-amber (green <= 0.52, blue <= 0.04 -> ZERO blown-out #FFF9D6 white torch!)
+		float hot = clamp(s.y, 0.0, 1.35);
+		vec3 fire_lo = mix(vec3(0.65, 0.045, 0.004), vec3(1.32, 0.28, 0.012), smoothstep(0.04, 0.56, hot));
+		vec3 fire = mix(fire_lo, vec3(1.82, 0.52, 0.042), smoothstep(0.60, 1.30, hot));
+		// Tight fiery under-glow illuminating ONLY the lowest rolling oil-soot billows right above the flames
+		float glow_up = b.z * (1.0 - smoothstep(-0.96, -0.44, p.y)) * (a.x > 1.5 && a.x < 2.5 ? 2.2 : 0.0);
+		vec3 c = mix(lit + (base_col + vec3(0.03)) * vec3(1.0, 0.28, 0.04) * glow_up, fire, clamp(s.y * 1.85, 0.0, 1.0));
 
 		float cover = 1.0 - exp(-(k * 0.92 + s.y * 2.2) * step_ * 2.0);
 		sum += clear * cover * c;

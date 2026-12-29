@@ -19,10 +19,13 @@ uniform float alpha_scissor : hint_range(0.1, 0.9) = 0.45;
 uniform float wind_strength = 0.11;
 uniform float wind_speed = 1.15;
 uniform float sss_strength = 0.28;
+uniform float winter_snow = 0.0;
 
 instance uniform vec3 own_tint : source_color = vec3(0.45, 0.42, 0.18);  // for a tree that stands alone
 varying vec3 v_tint;
 varying float v_ao;
+varying vec3 v_wnorm;
+varying vec3 v_wpos;
 uniform vec4 men[16];  // who must be seen through the leaves: place, and how far they have opened for him
 uniform int men_n = 0;
 varying float v_open;
@@ -48,6 +51,8 @@ void vertex() {
 
 	// Gentle wind displacement on outer canopy tips (leaves trunk/base anchored)
 	vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_wpos = wpos;
+	v_wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float h_factor = clamp((VERTEX.y - 1.2) / 5.0, 0.0, 1.0);
 	float wave = sin(TIME * wind_speed + wpos.x * 0.22 + wpos.z * 0.19);
 	float gust = cos(TIME * wind_speed * 0.67 + wpos.x * 0.11 - wpos.z * 0.25) * 0.5;
@@ -66,11 +71,23 @@ void fragment() {
 		NORMAL = -NORMAL;  // the crown shades as one ball, whichever side of a card shows
 	}
 	// Combine high-detail leaf cluster shading, per-instance seasonal tint and baked canopy AO
-	ALBEDO = tex.rgb * v_tint * v_ao;
-	ROUGHNESS = 0.84;
-	SPECULAR = 0.14;
-	// Soft warm subsurface translucency for backlit golden-hour crowns
-	BACKLIGHT = v_tint * sss_strength;
+	vec3 base_c = tex.rgb * v_tint * v_ao;
+	if (winter_snow > 0.5) {
+		// Bleak Eastern Front boreal spruce: near-black dark needles underneath, smooth organic heavy storm-lit snow clumped ONLY on upper sky-facing boughs!
+		float clump_n = 0.5 + 0.28 * sin(v_wpos.x * 2.1 + v_wpos.z * 1.7 + v_wpos.y * 1.4) + 0.22 * cos(v_wpos.x * 3.7 - v_wpos.z * 2.9);
+		float top_sn = smoothstep(0.30, 0.72, v_wnorm.y + (clump_n - 0.5) * 0.30) * smoothstep(0.44, 0.90, v_ao);
+		vec3 snow_bough = mix(vec3(0.36, 0.42, 0.49), vec3(0.65, 0.70, 0.76), clamp(v_ao * 0.85, 0.0, 1.0));
+		ALBEDO = mix(base_c * 0.86, snow_bough, top_sn * 0.76);
+		ROUGHNESS = mix(0.90, 0.76, top_sn);
+		SPECULAR = mix(0.10, 0.26, top_sn);
+		BACKLIGHT = v_tint * sss_strength * 0.20;
+	} else {
+		ALBEDO = base_c;
+		ROUGHNESS = 0.84;
+		SPECULAR = 0.14;
+		// Soft warm subsurface translucency for backlit golden-hour crowns
+		BACKLIGHT = v_tint * sss_strength;
+	}
 }
 """
 
@@ -118,7 +135,7 @@ static func populate(parent: Node3D, placements: Array, _biome: String) -> void:
 	parent.add_child(holder)
 	_tree_cells.clear()
 	_holder_ref = holder
-	_populate_chunked_proxies(holder, placements, chunk_sz, 0.0, q_tier)
+	_populate_chunked_proxies(holder, placements, chunk_sz, 0.0, q_tier, _biome)
 
 
 static var _solo_trunk: StandardMaterial3D
@@ -273,22 +290,36 @@ static func single(sp: String, col: Color, variant := 0) -> Node3D:
 	t.material_override = _solo_trunk
 	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	n.add_child(t)
-	var l := MeshInstance3D.new()
-	l.mesh = pack["leaves"]
-	l.material_override = _solo_leaves[card]
-	l.set_instance_shader_parameter("own_tint", Vector3(col.r, col.g, col.b))
-	n.add_child(l)
+	if pack["leaves"] != null:
+		var l := MeshInstance3D.new()
+		l.mesh = pack["leaves"]
+		l.material_override = _solo_leaves[card]
+		l.set_instance_shader_parameter("own_tint", Vector3(col.r, col.g, col.b))
+		n.add_child(l)
+	elif base_sp == "dead":
+		# Ground standalone shattered winter dead trunks with a soft drifted snow-collar mound so base NEVER floats!
+		var cmi := MeshInstance3D.new()
+		cmi.mesh = _build_winter_tree_collar_mesh()
+		cmi.position = Vector3(0.0, 0.04, 0.0)
+		cmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(cmi)
 	return n
 
 
-static func _populate_chunked_proxies(holder: Node3D, placements: Array, chunk_sz: float, vis_begin: float, q_tier: int) -> void:
+static func _populate_chunked_proxies(holder: Node3D, placements: Array, chunk_sz: float, vis_begin: float, q_tier: int, biome: String = "") -> void:
+	var is_win := biome.to_upper() == "WINTER"
 	var trunk_mat := StandardMaterial3D.new()
 	trunk_mat.vertex_color_use_as_albedo = true
 	trunk_mat.vertex_color_is_srgb = true
-	trunk_mat.roughness = 0.94
+	trunk_mat.roughness = 0.96
+	if is_win:
+		trunk_mat.albedo_color = Color(0.58, 0.56, 0.57)  # weathered dark grey-brown wet Eastern Front winter bark (zero #050404 pitch black!)
 	var mats := {}
 	for t in _cached_cards:
-		mats[t] = _make_leaf_material(_cached_cards[t])
+		var lm := _make_leaf_material(_cached_cards[t])
+		if is_win:
+			lm.set_shader_parameter("winter_snow", 1.0)
+		mats[t] = lm
 
 	var chunks: Dictionary = {}
 	for pl in placements:
@@ -325,7 +356,7 @@ static func _populate_chunked_proxies(holder: Node3D, placements: Array, chunk_s
 		var t_mi := MultiMeshInstance3D.new()
 		t_mi.multimesh = t_mm
 		t_mi.material_override = trunk_mat
-		t_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		t_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (vis_begin == 0.0 and (pack["leaves"] == null or is_win)) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if vis_begin > 0.0:
 			t_mi.visibility_range_begin = vis_begin
 		holder.add_child(t_mi)
@@ -372,6 +403,83 @@ static func _populate_chunked_proxies(holder: Node3D, placements: Array, chunk_s
 				"pos": xf_r.origin, "xf": xf_r, "sp": sp, "col": list[i]["color"],
 				"t_mm": t_mm, "l_mm": l_mm, "idx": i, "alive": true,
 			})
+	if is_win:
+		_spawn_winter_tree_collars(holder, placements)
+
+
+static var _cached_collar_mesh: ArrayMesh = null
+
+
+static func _build_winter_tree_collar_mesh() -> ArrayMesh:
+	if _cached_collar_mesh != null:
+		return _cached_collar_mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var segs := 20
+	var rings := [[0.14, 0.24, 0.0], [0.46, 0.14, 0.35], [0.85, 0.04, 0.72], [1.22, 0.005, 1.0]]
+	for ri in range(rings.size() - 1):
+		var r0: float = float(rings[ri][0]); var y0: float = float(rings[ri][1]); var t0: float = float(rings[ri][2])
+		var r1: float = float(rings[ri + 1][0]); var y1: float = float(rings[ri + 1][1]); var t1: float = float(rings[ri + 1][2])
+		for si in range(segs):
+			var a0 := float(si) * TAU / float(segs)
+			var a1 := float(si + 1) * TAU / float(segs)
+			var n0 := 1.0 + 0.14 * sin(a0 * 3.0 + 0.7) + 0.08 * cos(a0 * 5.0)
+			var n1 := 1.0 + 0.14 * sin(a1 * 3.0 + 0.7) + 0.08 * cos(a1 * 5.0)
+			var p00 := Vector3(cos(a0) * r0 * n0, y0, sin(a0) * r0 * n0)
+			var p10 := Vector3(cos(a1) * r0 * n1, y0, sin(a1) * r0 * n1)
+			var p01 := Vector3(cos(a0) * r1 * n0, y1, sin(a0) * r1 * n0)
+			var p11 := Vector3(cos(a1) * r1 * n1, y1, sin(a1) * r1 * n1)
+			st.set_color(Color(t0, 0.0, 0.0)); st.add_vertex(p00)
+			st.set_color(Color(t1, 0.0, 0.0)); st.add_vertex(p01)
+			st.set_color(Color(t1, 0.0, 0.0)); st.add_vertex(p11)
+			st.set_color(Color(t0, 0.0, 0.0)); st.add_vertex(p00)
+			st.set_color(Color(t1, 0.0, 0.0)); st.add_vertex(p11)
+			st.set_color(Color(t0, 0.0, 0.0)); st.add_vertex(p10)
+	st.index()
+	st.generate_normals()
+	var cmesh := st.commit()
+	var csh := Shader.new()
+	csh.code = """
+shader_type spatial;
+render_mode blend_mix, cull_back, depth_draw_opaque;
+void fragment() {
+	float fade = smoothstep(1.0, 0.25, COLOR.r);
+	float inner_shadow = smoothstep(0.0, 0.34, COLOR.r);
+	vec3 sn = mix(vec3(0.32, 0.37, 0.44), vec3(0.66, 0.71, 0.77), inner_shadow);
+	ALBEDO = mix(sn, vec3(0.52, 0.58, 0.65), COLOR.r * 0.45);
+	ALPHA = fade * 0.88;
+	ROUGHNESS = 0.84;
+	SPECULAR = 0.18;
+}
+"""
+	var cmat := ShaderMaterial.new()
+	cmat.shader = csh
+	cmesh.surface_set_material(0, cmat)
+	_cached_collar_mesh = cmesh
+	return cmesh
+
+
+## Soft wind-drifted basal snow collars grounding every winter tree trunk into the snowfield (eliminates sharp bare-cylinder seams!).
+static func _spawn_winter_tree_collars(holder: Node3D, placements: Array) -> void:
+	if placements.is_empty():
+		return
+	var cmesh := _build_winter_tree_collar_mesh()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = cmesh
+	mm.instance_count = placements.size()
+	for i in range(placements.size()):
+		var xf: Transform3D = placements[i]["xf"]
+		var sc_x := xf.basis.x.length() * WorldMetrics.TREE_SCALE
+		var c_xf := Transform3D(Basis(Vector3.UP, float(i) * 1.73).scaled(Vector3(sc_x, sc_x, sc_x)), xf.origin + Vector3(0.0, 0.04, 0.0))
+		mm.set_instance_transform(i, c_xf)
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "WinterTreeCollars"
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 185.0
+	holder.add_child(mi)
 
 
 static func _make_leaf_material(tex: Texture2D) -> ShaderMaterial:
@@ -580,6 +688,7 @@ static func _grow(s: Dictionary) -> Dictionary:
 	var from: float = s["from"]
 	var t_st := SurfaceTool.new()
 	t_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	t_st.set_smooth_group(0)
 	var pts: Array[Vector3] = [Vector3(0, -0.3, 0)]
 	var sway := rng.randf() * TAU
 	for i in range(1, 5):
@@ -617,6 +726,7 @@ static func _grow(s: Dictionary) -> Dictionary:
 		_add_branch_seg(t_st, p0, p1, r * 0.42 * (1.0 - 0.5 * t), r * 0.1, b1, b1)
 		lobes.append([p1, float(s["lobe"]) * (1.0 - 0.38 * up) * rng.randf_range(0.85, 1.15)])
 	lobes.append([at.call(0.97) + Vector3(0, float(s["lobe"]) * 0.4, 0), float(s["lobe"]) * 0.8])
+	t_st.index()
 	t_st.generate_normals()
 	var low := INF
 	var high := -INF
@@ -652,24 +762,41 @@ static func _grow(s: Dictionary) -> Dictionary:
 	return {"trunk": t_st.commit(), "leaves": l_st.commit()}
 
 
-## A shelled tree: black, snapped off, a few stubs of branches.
+## A shelled tree: flared root buttresses + weathered furrowed charcoal-grey splintered trunk + asymmetric staggered broken stubs!
 static func _build_dead() -> Dictionary:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 881
+	rng.seed = 883
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var c0 := Color(0.05, 0.043, 0.038)
-	var c1 := Color(0.1, 0.085, 0.07)
-	_add_branch_seg(st, Vector3(0, -0.3, 0), Vector3(0.1, 2.0, 0.05), 0.19, 0.14, c0, c1)
-	_add_branch_seg(st, Vector3(0.1, 2.0, 0.05), Vector3(0.0, 3.7, 0.2), 0.14, 0.07, c1, c0)
-	for i in range(3):  # splinters at the break
-		_add_branch_seg(st, Vector3(0.0, 3.6, 0.2), Vector3(rng.randf_range(-0.14, 0.14), rng.randf_range(4.0, 4.5), 0.2 + rng.randf_range(-0.14, 0.14)), 0.045, 0.005, Color(0.36, 0.28, 0.18), Color(0.42, 0.33, 0.22))
-	for i in range(6):
-		var a := rng.randf() * TAU
-		var p0 := Vector3(0.05, rng.randf_range(1.6, 3.4), 0.1)
-		var p1 := p0 + Vector3(cos(a), rng.randf_range(0.2, 0.9), sin(a)) * rng.randf_range(0.5, 1.3)
-		_add_branch_seg(st, p0, p1, 0.06, 0.025, c0, c1)
-		_add_branch_seg(st, p1, p1 + Vector3(cos(a + 0.7), 0.6, sin(a + 0.7)) * 0.45, 0.025, 0.008, c1, c1)
+	st.set_smooth_group(0)
+	var c0 := Color(0.26, 0.24, 0.22)
+	var c1 := Color(0.38, 0.36, 0.33)
+	var c_frost := Color(0.54, 0.57, 0.61)
+	# Flared root buttresses grounding the trunk organically into drifted snow
+	for ri in range(4):
+		var ra := float(ri) * TAU / 4.0 + rng.randf_range(-0.25, 0.25)
+		var rp0 := Vector3(cos(ra) * 0.10, 0.52, sin(ra) * 0.10)
+		var rp1 := Vector3(cos(ra) * 0.46, -0.22, sin(ra) * 0.46)
+		_add_branch_seg(st, rp0, rp1, 0.11, 0.055, c0, c0)
+	# Tapered curved trunk with subtle bend
+	_add_branch_seg(st, Vector3(0.0, -0.35, 0.0), Vector3(0.05, 0.75, 0.02), 0.30, 0.20, c0, c1)
+	_add_branch_seg(st, Vector3(0.05, 0.75, 0.02), Vector3(0.11, 2.05, 0.08), 0.20, 0.145, c1, c1)
+	_add_branch_seg(st, Vector3(0.11, 2.05, 0.08), Vector3(0.04, 3.25, 0.15), 0.145, 0.085, c1, c_frost)
+	# Asymmetric jagged snapped heartwood crest (no symmetrical 4-prong fork!)
+	_add_branch_seg(st, Vector3(0.04, 3.15, 0.15), Vector3(0.08, 3.78, 0.18), 0.055, 0.010, Color(0.52, 0.45, 0.37), Color(0.62, 0.55, 0.46))
+	_add_branch_seg(st, Vector3(0.02, 3.12, 0.14), Vector3(-0.04, 3.52, 0.12), 0.042, 0.008, Color(0.46, 0.40, 0.33), Color(0.56, 0.50, 0.42))
+	# Staggered asymmetric broken bough stubs at distinct heights (ZERO symmetrical 45-degree Y-slingshot!)
+	var stub_heights := [1.25, 1.88, 2.48, 2.92]
+	var stub_angles := [0.4, 2.35, 4.15, 5.45]
+	for i in range(stub_heights.size()):
+		var y0: float = stub_heights[i]
+		var a: float = stub_angles[i] + rng.randf_range(-0.2, 0.2)
+		var p0 := Vector3(0.08, y0, 0.08)
+		var elev := rng.randf_range(0.18, 0.55)
+		var d_out := Vector3(cos(a), elev, sin(a)).normalized()
+		var p1 := p0 + d_out * rng.randf_range(0.32, 0.72)
+		_add_branch_seg(st, p0, p1, 0.055 - float(i) * 0.006, 0.018, c1, c_frost)
+	st.index()
 	st.generate_normals()
 	return {"trunk": st.commit(), "leaves": null}
 
@@ -680,7 +807,9 @@ static func _grow_spruce(seed_v: int) -> Dictionary:
 	rng.seed = seed_v
 	var t_st := SurfaceTool.new()
 	t_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	t_st.set_smooth_group(0)
 	_add_branch_seg(t_st, Vector3(0, -0.25, 0), Vector3(0.05, 8.3, -0.04), 0.21, 0.025, Color(0.16, 0.12, 0.09), Color(0.28, 0.21, 0.15))
+	t_st.index()
 	t_st.generate_normals()
 	var l_st := SurfaceTool.new()
 	l_st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -701,8 +830,9 @@ static func _grow_spruce(seed_v: int) -> Dictionary:
 			_add_foliage_card(l_st, pos, Vector3(0, y - 0.9, 0), len * 1.18, PI * 0.5 - ang, 2.12 + rng.randf_range(-0.1, 0.12), ao)
 			if ti % 2 == 0 or ti > 8:  # needles hanging under it, so that it is not a shelf from the side
 				_add_foliage_card(l_st, pos - Vector3(0, len * 0.16, 0), Vector3(0, y - 0.9, 0), len * 0.8, -ang + rng.randf_range(-0.3, 0.3), PI + 0.2, ao * 0.72)
-	_add_foliage_card(l_st, Vector3(0.05, 8.25, -0.04), Vector3(0, 7.4, 0), 0.8, 0.4, 0.0, 1.05)
-	_add_foliage_card(l_st, Vector3(0.05, 8.25, -0.04), Vector3(0, 7.4, 0), 0.8, 1.97, 0.0, 1.05)
+	# Tapered narrow spruce leader tip (ZERO bright-white dandelion pom-pom starburst!)
+	_add_foliage_card(l_st, Vector3(0.05, 8.10, -0.04), Vector3(0, 7.6, 0), 0.42, 0.4, 0.35, 0.68)
+	_add_foliage_card(l_st, Vector3(0.05, 8.10, -0.04), Vector3(0, 7.6, 0), 0.42, 1.97, 0.35, 0.68)
 	return {"trunk": t_st.commit(), "leaves": l_st.commit()}
 
 
@@ -712,6 +842,7 @@ static func _build_bare_tree() -> Dictionary:
 	rng.seed = 7744
 	var t_st := SurfaceTool.new()
 	t_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	t_st.set_smooth_group(0)
 	var c_base := Color(0.26, 0.24, 0.21)
 	var c_pale := Color(0.46, 0.43, 0.38)
 	_add_branch_seg(t_st, Vector3(0, -0.25, 0), Vector3(0.12, 3.5, -0.06), 0.17, 0.08, c_base, c_pale)
@@ -723,6 +854,7 @@ static func _build_bare_tree() -> Dictionary:
 		# Sub-twig
 		var p2 := p0.lerp(p1, 0.6) + Vector3(cos(ba + 0.6) * 0.75, 0.9, sin(ba + 0.6) * 0.75)
 		_add_branch_seg(t_st, p0.lerp(p1, 0.6), p2, 0.04, 0.015, c_pale, c_pale)
+	t_st.index()
 	t_st.generate_normals()
 	return {"trunk": t_st.commit(), "leaves": null}
 
@@ -732,7 +864,7 @@ static func _add_branch_seg(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, 
 	var ref := Vector3.RIGHT if absf(up.x) < 0.8 else Vector3.FORWARD
 	var t1 := up.cross(ref).normalized()
 	var t2 := up.cross(t1).normalized()
-	var segs := 5
+	var segs := 8
 	for i in range(segs):
 		var a0 := float(i) * TAU / float(segs)
 		var a1 := float(i + 1) * TAU / float(segs)

@@ -102,11 +102,11 @@ const BIOME_MODS := {
 		"backdrop": Color(0.66, 0.64, 0.58),
 	},
 	"WINTER": {
-		"sun_tint": Color(1.04, 1.00, 0.94),
-		"ambient_tint": Color(0.82, 1.04, 1.24),
-		"sat_mul": 1.05,
-		"fog_mul": 0.88,
-		"backdrop": Color(0.82, 0.87, 0.93),
+		"sun_tint": Color(0.92, 0.95, 1.00),
+		"ambient_tint": Color(0.76, 0.88, 1.02),
+		"sat_mul": 0.92,
+		"fog_mul": 1.25,
+		"backdrop": Color(0.28, 0.32, 0.37),
 	},
 	"SUMMER": {
 		"sun_tint": Color(1.02, 1.00, 0.96),
@@ -149,23 +149,26 @@ static func resolve(time_key: String, biome_key: String) -> Dictionary:
 	base["saturation"] = clampf(float(base["saturation"]) * float(bmod["sat_mul"]), 0.55, 1.10)
 	base["fog_density"] = float(base["fog_density"]) * float(bmod["fog_mul"])
 	base["backdrop"] = bmod["backdrop"]
-	# Crisp sunny Eastern Front winter daylight: strong low raking sun + clean cerulean sky fill (ZERO lavender overcast!)
+	# Grim, oppressive 1941-42 Eastern Front storm-overcast winter: soft low pale overcast break, rich cold steel-slate ambient fill (ZERO #000000 lunar black crush AND ZERO ski-resort blue!)
 	if bk == "WINTER" and tk != "NIGHT":
-		base["sun_elev"] = 22.0
-		base["sun_color"] = Color(1.0, 0.97, 0.91)
-		base["sun_energy"] = 2.30
-		base["sky_top"] = Color(0.22, 0.44, 0.76)
-		base["sky_horizon"] = Color(0.76, 0.84, 0.93)
-		base["ground_horizon"] = Color(0.68, 0.75, 0.84)
-		base["ground_bottom"] = Color(0.42, 0.48, 0.56)
-		base["ambient_color"] = Color(0.30, 0.54, 0.86)
-		base["ambient_energy"] = 0.76
-		base["ambient_sky_contrib"] = 0.56
-		base["exposure"] = 1.04
-		base["contrast"] = 1.12
-		base["saturation"] = 0.88
-		base["brightness"] = 1.01
-		base["fog_color"] = Color(0.76, 0.83, 0.92)
+		base["sun_elev"] = 20.5
+		base["sun_azim"] = 34.0
+		base["sun_color"] = Color(0.88, 0.91, 0.96)
+		base["sun_energy"] = 1.24
+		base["sky_top"] = Color(0.11, 0.145, 0.20)
+		base["sky_horizon"] = Color(0.36, 0.41, 0.47)
+		base["ground_horizon"] = Color(0.35, 0.40, 0.46)
+		base["ground_bottom"] = Color(0.20, 0.24, 0.29)
+		base["ambient_color"] = Color(0.32, 0.40, 0.50)
+		base["ambient_energy"] = 1.04
+		base["ambient_sky_contrib"] = 0.26
+		base["exposure"] = 0.95
+		base["contrast"] = 1.11
+		base["saturation"] = 0.76
+		base["brightness"] = 0.99
+		base["fog_color"] = Color(0.36, 0.41, 0.47)
+		base["fog_density"] = 0.00145
+		base["fog_sky_affect"] = 0.86
 	return base
 
 

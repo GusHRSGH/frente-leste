@@ -171,8 +171,11 @@ func _box(mesh: Mesh, mat: Material) -> MeshInstance3D:
 
 func get_wind_vector() -> Vector3:
 	var w := VfxConfig.DEFAULT_WIND_DIR.normalized() * VfxConfig.DEFAULT_WIND_STRENGTH
-	if battle != null and battle.weather != null and battle.weather.raining:
-		w *= 1.45
+	if battle != null and battle.weather != null:
+		if battle.weather.raining:
+			w *= 1.45
+		elif battle.weather.env_ctrl != null and battle.weather.env_ctrl.current_biome == "WINTER":
+			w = Vector3(0.84, 0.0, 0.36).normalized() * (VfxConfig.DEFAULT_WIND_STRENGTH * 2.1)
 	return w
 
 
@@ -319,8 +322,9 @@ func carry(holder: Node3D, size: Vector2, col: Color, dense: float, fire: float,
 	var light: OmniLight3D = null
 	if fire > 0.0:
 		light = OmniLight3D.new()
-		light.light_color = Color(1.0, 0.52, 0.18)
-		light.omni_range = size.x * 1.7
+		light.light_color = Color(1.0, 0.44, 0.12)
+		light.omni_range = size.x * 2.4
+		light.omni_attenuation = 1.55
 		add_child(light)
 	_carried.append({"holder": holder, "mi": mi, "light": light, "size": size, "fire": fire, "dense": dense, "seed": randf() * 10.0, "age": 60.0 if horizon else 0.0, "horizon": horizon, "ember": 0.0, "out": 0.0, "at": holder.global_position})
 	if _carried.size() > VfxConfig.MAX_SMOKE_COLUMNS:
@@ -598,7 +602,7 @@ func _update_smoke_pots(dt: float, wind: Vector3) -> void:
 
 func _burn(dt: float) -> void:
 	var wind := get_wind_vector()
-	var blow := wind.normalized() * minf(0.36, wind.length() * 0.25)
+	var blow := wind.normalized() * minf(0.84, wind.length() * 0.48)
 	var keep: Array = []
 	for e in _carried:
 		e["age"] += dt
@@ -623,7 +627,7 @@ func _burn(dt: float) -> void:
 		if e["light"] != null:
 			var l: OmniLight3D = e["light"]
 			l.global_position = e["at"] + Vector3(0.0, size.x * 0.22, 0.0)
-			l.light_energy = fire * (2.0 + 0.7 * sin(_clock * 11.0 + e["seed"] * 9.0) + 0.5 * sin(_clock * 23.0 + e["seed"]))
+			l.light_energy = fire * (4.0 + 1.1 * sin(_clock * 11.0 + e["seed"] * 9.0) + 0.7 * sin(_clock * 23.0 + e["seed"]))
 		e["ember"] -= dt
 		if fire > 0.4 and e["ember"] <= 0.0:
 			e["ember"] = randf_range(0.11, 0.38)
@@ -943,12 +947,12 @@ func gun_blast(p: Vector3, dir: Vector3, k := 1.0, anchor: Node3D = null) -> voi
 		"life": 0.12, "col": Color(0.55, 0.42, 0.28), "dense": 4.2, "fire": 2.1, "dir": f, "boil": 10.0, "instant": true,
 		"anchor": valid_anc, "anchor_off": anc_off, "anchor_dir": valid_anc != null,
 	})
-	# 2. Translucent rolling propellant smoke plume strictly aligned with the muzzle exit
-	cloud(JET, p + f * 0.10, Vector3(2.0, 3.8, 2.0) * k, {"life": 2.8, "col": Color(0.68, 0.66, 0.62), "dense": 2.0, "grow": 1.8, "dir": f, "vel": f * 1.4 + Vector3(0.0, 0.32, 0.0), "wind": 0.28, "boil": 1.35, "grain": 0.55})
-	# 3. Delicate lingering cordite haze rising gently from the exact barrel tip
-	cloud(PUFF, p + f * 0.06, Vector3(0.42, 0.42, 0.42) * k, {
-		"life": 2.8, "col": Color(0.72, 0.71, 0.68), "dense": 0.62, "grow": 3.0,
-		"vel": f * 0.25 + Vector3(0.0, 0.45, 0.0), "wind": 0.30, "boil": 0.85, "grain": 0.95
+	# 2. Gritty dark-edged turbulent cordite propellant smoke (ZERO opaque white cotton-ball pillow!)
+	cloud(JET, p + f * 0.10, Vector3(1.85, 3.6, 1.85) * k, {"life": 2.6, "col": Color(0.34, 0.33, 0.31), "dense": 1.42, "grow": 1.85, "dir": f, "vel": f * 1.5 + Vector3(0.0, 0.34, 0.0), "wind": 0.32, "boil": 1.65, "grain": 0.85})
+	# 3. Delicate lingering dark cordite haze rising gently from the exact barrel tip
+	cloud(PUFF, p + f * 0.06, Vector3(0.40, 0.40, 0.40) * k, {
+		"life": 2.6, "col": Color(0.38, 0.37, 0.35), "dense": 0.48, "grow": 2.8,
+		"vel": f * 0.25 + Vector3(0.0, 0.45, 0.0), "wind": 0.34, "boil": 1.05, "grain": 1.10
 	})
 	# 4. Hot unburnt propellant embers blown out of the barrel
 	for _i in 10:

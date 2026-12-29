@@ -246,6 +246,8 @@ func build_visuals(parent: Node3D) -> void:
 	sh.code = WaterBody.EASTERN_WATER_SHADER
 	var wmat := ShaderMaterial.new()
 	wmat.shader = sh
+	var is_win: bool = _terrain_ref != null and _terrain_ref.blueprint != null and str(_terrain_ref.blueprint.params.get("biome", "")).to_upper() == "WINTER"
+	wmat.set_shader_parameter("winter_ice", 1.0 if is_win else 0.0)
 	water_mi.material_override = wmat
 	water_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water_mi)

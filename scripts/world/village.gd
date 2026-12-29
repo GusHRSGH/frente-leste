@@ -283,6 +283,8 @@ func _by_war(p: Vector2) -> bool:
 
 
 func _plant_trees() -> void:
+	if terrain.blueprint != null:
+		return  # Blueprint maps own 100% of biome-accurate trees via terrain._build_blueprint_organic_trees() (prevents duplicate summer birches/green bushes on winter maps!)
 	var hyd = terrain.layout.get("hydrology", null)
 	var spacing := 5.4 if terrain.HALF > 350.0 else 4.5
 	spacing += clampf(float((terrain.layout.get("country", {}) as Dictionary).get("woods", 0.0)) - 0.35, 0.0, 0.4) * 2.5  # a great forest has to be drawn too

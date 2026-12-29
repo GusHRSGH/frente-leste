@@ -796,30 +796,40 @@ void vertex() {
 void fragment() {
 	vec3 o = texture(orm, UV).rgb;
 	vec3 c = texture(col, UV).rgb * tint * gain;
-	float big = n3(lp * 2.3 + 7.0);
-	float grit = n3(lp * 19.0);
-	// Authentic 1941-42 Eastern Front field-applied lime whitewash on winter maps (scuffed warm-grey chalk darker than crisp sunlit snow!)
+	float big = n3(lp * 4.5 + 7.0);
+	float grit = n3(lp * 38.0);
+	float micro = n3(lp * 92.0);
+	// Authentic war-torn 1941-42 Eastern Front field whitewash: crisp fractal hand-brushed/chipped paint flakes (ZERO blurry blocky texel squares up close!)
 	float ww_k = 0.0;
 	if (whitewash > 0.01) {
-		float ww_patch = smoothstep(0.12, 0.64, big * 0.60 + grit * 0.40 + smoothstep(0.15, 0.85, up) * 0.28);
-		ww_k = clamp(whitewash * ww_patch * smoothstep(0.14, 0.72, o.r) * (1.0 - o.b * 0.55) * smoothstep(0.06, 0.32, vy), 0.0, 0.86);
-		vec3 lime = vec3(0.72, 0.73, 0.71) * (0.86 + 0.20 * grit);
+		vec3 wp_warp = lp + vec3(big - 0.5, grit - 0.5, big - 0.5) * 0.14;
+		float brush_h = n3(vec3(wp_warp.x * 16.0, wp_warp.y * 54.0, wp_warp.z * 16.0));
+		float chip_f = n3(wp_warp * 15.0) * 0.46 + grit * 0.34 + micro * 0.20;
+		float ww_field = big * 0.30 + brush_h * 0.34 + chip_f * 0.36 + smoothstep(0.25, 0.90, up) * 0.18;
+		float ww_patch = smoothstep(0.42, 0.62, ww_field);
+		ww_k = clamp(whitewash * (1.0 - scorch * 0.92) * ww_patch * smoothstep(0.18, 0.72, o.r) * (1.0 - o.b * 0.65) * smoothstep(0.36, 0.90, vy), 0.0, 0.72);
+		vec3 lime = vec3(0.57, 0.60, 0.63) * (0.84 + 0.14 * brush_h + 0.14 * micro);
 		c = mix(c, lime, ww_k);
+		// Subtle caked packed-snow & frozen-mud dusting on upper edges of roadwheels/tracks/fenders (vy < 0.75) so running gear reads with crisp winter texture!
+		float wheel_frost = smoothstep(0.78, 0.12, vy) * smoothstep(0.36, 0.78, grit * 0.55 + micro * 0.45) * smoothstep(0.18, 0.72, o.r) * (1.0 - scorch * 0.90);
+		c = mix(c, vec3(0.36, 0.39, 0.43), wheel_frost * whitewash * 0.38);
 	}
-	// Dust settles on flat tops and in the corners; mud dries dark low on the hull and the wheels.
+	// Dust settles on flat tops and in corners; in winter it is gritty frozen slush rather than bright white chalk!
 	float d = dust * (0.08 + 0.5 * smoothstep(0.55, 0.98, up) * (0.35 + 0.65 * grit) + 0.35 * (1.0 - o.r)) * (0.45 + big);
-	vec3 dust_col = mix(vec3(0.27, 0.225, 0.155), vec3(0.74, 0.78, 0.84), whitewash);
-	c = mix(c, dust_col, clamp(d, 0.0, 0.6));
-	float mud = smoothstep(0.95, 0.25, vy + (big - 0.5) * 0.5 + (grit - 0.5) * 0.25) * (0.2 + dust * 0.6);
-	c = mix(c, vec3(0.135, 0.105, 0.07), clamp(mud, 0.0, 0.7));
+	vec3 dust_col = mix(vec3(0.27, 0.225, 0.155), vec3(0.24, 0.25, 0.27), whitewash);
+	c = mix(c, dust_col, clamp(d, 0.0, 0.54));
+	float mud_h = mix(0.95, 1.15, whitewash);
+	float mud = smoothstep(mud_h, 0.22, vy + (big - 0.5) * 0.5 + (grit - 0.5) * 0.25) * (0.24 + dust * 0.58 + whitewash * 0.24);
+	vec3 mud_c = mix(vec3(0.135, 0.105, 0.07), vec3(0.072, 0.058, 0.046), whitewash);
+	c = mix(c, mud_c, clamp(mud, 0.0, 0.78));
 	float lum = dot(c, vec3(0.33));
-	vec3 burnt = mix(vec3(0.03, 0.027, 0.025), vec3(0.13, 0.066, 0.036), clamp(lum * 1.6 * smoothstep(0.35, 0.7, big * 0.6 + grit * 0.4), 0.0, 1.0));
+	vec3 burnt = mix(vec3(0.030, 0.029, 0.030), vec3(0.088, 0.054, 0.038), clamp(lum * 1.35 * smoothstep(0.38, 0.72, big * 0.6 + grit * 0.4), 0.0, 1.0));
 	// The burn spreads in patches, first where the flames lick up, and blisters the paint at its edge.
 	float char_ = smoothstep(0.0, 0.30, scorch * 1.45 - (1.0 - (big * 0.6 + grit * 0.4)) * 0.85 - (0.5 - 0.5 * up) * 0.2);
 	c = mix(c, c * vec3(0.55, 0.42, 0.34), smoothstep(0.0, 0.25, char_) * (1.0 - char_));
 	c = mix(c, burnt, char_);
-	ALBEDO = c * mix(0.72, 1.0, o.r);
-	float eff_fill = fill * mix(1.0, 0.36, whitewash);
+	ALBEDO = max(c * mix(mix(0.72, 0.64, whitewash), 1.0, o.r), vec3(0.024, 0.026, 0.029));
+	float eff_fill = fill * mix(1.0, 0.34, whitewash);
 	EMISSION = c * eff_fill * (1.0 - scorch * 0.7) * mix(0.25, 1.0, o.r) + vec3(1.0, 0.24, 0.04) * heat * char_ * smoothstep(0.45, 0.9, 1.0 - o.r) * grit * 0.35;
 	NORMAL_MAP = texture(nrm, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.0;

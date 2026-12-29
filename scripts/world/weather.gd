@@ -17,6 +17,9 @@ var visibility := 1.0
 var raining := false
 var time_key := "DAY"  # DAWN, DAY, DUSK or NIGHT, as the light is
 var rain: CPUParticles3D
+var snow_fall: CPUParticles3D
+var spindrift: CPUParticles3D
+var _vignette_layer: CanvasLayer
 var _t := 0.0
 var _lift_logged := false
 var _fog0 := 0.0
@@ -183,9 +186,12 @@ func _rain() -> void:
 	raining = true
 
 
-## Rain falls around the camera; wet ground is darker and shinier.
+## Rain or winter blizzard flurries & ground spindrift around the camera; dark filmic vignette on bleak fronts.
 func dress(camera_rig: Node3D, terrain_mat: Material) -> void:
 	_cam_rig = camera_rig
+	var is_win := env_ctrl != null and env_ctrl.current_biome == "WINTER"
+	if is_win:
+		_dress_winter_storm(camera_rig)
 	if not raining:
 		return
 	if terrain_mat is ShaderMaterial:
@@ -216,6 +222,131 @@ func dress(camera_rig: Node3D, terrain_mat: Material) -> void:
 	rain.local_coords = false
 	rain.position = Vector3(0.0, 28.0, 0.0)
 	camera_rig.add_child(rain)
+
+
+## Builds wind-driven diagonal snowfall flurries, low ground-hugging spindrift haze, and subtle dark war-film edge vignette.
+func _dress_winter_storm(camera_rig: Node3D) -> void:
+	# 1. 3D crossed-quad wind-slanted blizzard snow streaks (NEVER edge-on from overhead OR low angle!)
+	var fl_img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	for py in range(32):
+		for px in range(32):
+			var nx := (float(px) - 15.5) / 15.5
+			var ny := (float(py) - 15.5) / 15.5
+			var d := Vector2(nx * 1.15, ny * 0.92).length()
+			var a := clampf(pow(maxf(0.0, 1.0 - d), 1.65), 0.0, 1.0)
+			fl_img.set_pixel(px, py, Color(1.0, 1.0, 1.0, a))
+	var fl_tex := ImageTexture.create_from_image(fl_img)
+
+	var fst := SurfaceTool.new()
+	fst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hw := 0.036; var hh := 0.145
+	for plane_i in range(2):
+		var c0 := Vector3(-hw, -hh, 0.0) if plane_i == 0 else Vector3(0.0, -hh, -hw)
+		var c1 := Vector3(hw, -hh, 0.0) if plane_i == 0 else Vector3(0.0, -hh, hw)
+		var c2 := Vector3(hw, hh, 0.0) if plane_i == 0 else Vector3(0.0, hh, hw)
+		var c3 := Vector3(-hw, hh, 0.0) if plane_i == 0 else Vector3(0.0, hh, -hw)
+		fst.set_uv(Vector2(0, 1)); fst.add_vertex(c0)
+		fst.set_uv(Vector2(1, 1)); fst.add_vertex(c1)
+		fst.set_uv(Vector2(1, 0)); fst.add_vertex(c2)
+		fst.set_uv(Vector2(0, 1)); fst.add_vertex(c0)
+		fst.set_uv(Vector2(1, 0)); fst.add_vertex(c2)
+		fst.set_uv(Vector2(0, 0)); fst.add_vertex(c3)
+	var fl_mesh := fst.commit()
+
+	snow_fall = CPUParticles3D.new()
+	snow_fall.mesh = fl_mesh
+	var fl_mat := StandardMaterial3D.new()
+	fl_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fl_mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+	fl_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	fl_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	fl_mat.albedo_texture = fl_tex
+	fl_mat.albedo_color = Color(0.88, 0.92, 0.98, 0.78)
+	snow_fall.material_override = fl_mat
+	snow_fall.particle_flag_align_y = true
+	snow_fall.amount = 2600
+	snow_fall.lifetime = 2.0
+	snow_fall.preprocess = 2.0
+	snow_fall.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	snow_fall.emission_box_extents = Vector3(18.0, 9.5, 18.0)
+	snow_fall.direction = Vector3(0.84, -0.44, 0.36)
+	snow_fall.spread = 9.0
+	snow_fall.gravity = Vector3(1.4, -0.6, 0.6)
+	snow_fall.initial_velocity_min = 10.5
+	snow_fall.initial_velocity_max = 16.0
+	snow_fall.scale_amount_min = 0.70
+	snow_fall.scale_amount_max = 1.45
+	snow_fall.local_coords = false
+	snow_fall.position = Vector3(0.0, 12.0, 0.0)
+	camera_rig.add_child(snow_fall)
+
+	# 2. Ultra-delicate horizontal wind-stretched spindrift mist streaks (ZERO solid white cotton balls!)
+	var sp_img := Image.create(64, 32, false, Image.FORMAT_RGBA8)
+	for py in range(32):
+		for px in range(64):
+			var nx := (float(px) - 31.5) / 31.5
+			var ny := (float(py) - 15.5) / 15.5
+			var streak_n := 0.78 + 0.22 * sin(float(px) * 0.35 + float(py) * 0.55)
+			var d := Vector2(nx * 0.96, ny * 1.15).length()
+			var a := clampf(pow(maxf(0.0, 1.0 - d), 2.8) * streak_n, 0.0, 1.0)
+			sp_img.set_pixel(px, py, Color(1.0, 1.0, 1.0, a))
+	var sp_tex := ImageTexture.create_from_image(sp_img)
+
+	spindrift = CPUParticles3D.new()
+	var sp_quad := QuadMesh.new()
+	sp_quad.size = Vector2(11.5, 1.35)
+	spindrift.mesh = sp_quad
+	var sp_mat := StandardMaterial3D.new()
+	sp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sp_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	sp_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	sp_mat.vertex_color_use_as_albedo = true
+	sp_mat.albedo_texture = sp_tex
+	sp_mat.albedo_color = Color(0.68, 0.74, 0.82, 1.0)
+	spindrift.material_override = sp_mat
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.28, 0.72, 1.0])
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.055), Color(1, 1, 1, 0.042), Color(1, 1, 1, 0.0)])
+	spindrift.color_ramp = ramp
+	spindrift.amount = 42
+	spindrift.lifetime = 3.8
+	spindrift.preprocess = 3.8
+	spindrift.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	spindrift.emission_box_extents = Vector3(26.0, 0.65, 26.0)
+	spindrift.direction = Vector3(0.84, 0.02, 0.36)
+	spindrift.spread = 6.0
+	spindrift.gravity = Vector3.ZERO
+	spindrift.initial_velocity_min = 7.5
+	spindrift.initial_velocity_max = 11.5
+	spindrift.scale_amount_min = 0.75
+	spindrift.scale_amount_max = 1.45
+	spindrift.local_coords = false
+	spindrift.position = Vector3(0.0, 1.4, 0.0)
+	camera_rig.add_child(spindrift)
+
+	# 3. Subtle dark cold-slate cinematic lens vignette strictly behind HUD (layer 5 < HUD layer 20)
+	if _vignette_layer == null:
+		_vignette_layer = CanvasLayer.new()
+		_vignette_layer.layer = 5
+		var vr := ColorRect.new()
+		vr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		vr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var vsh := Shader.new()
+		vsh.code = """
+shader_type canvas_item;
+void fragment() {
+	vec2 d = (UV - vec2(0.5)) * vec2(1.12, 1.18);
+	float vig = smoothstep(0.46, 1.06, length(d)) * 0.30;
+	COLOR = vec4(0.015, 0.022, 0.032, vig);
+}
+"""
+		var vmat := ShaderMaterial.new()
+		vmat.shader = vsh
+		vr.material = vmat
+		_vignette_layer.add_child(vr)
+		add_child(_vignette_layer)
 
 
 func display_name() -> String:
@@ -250,3 +381,27 @@ func _process(delta: float) -> void:
 			var h := top - ground
 			rain.emission_box_extents = Vector3(55.0, h * 0.5, 55.0)
 			rain.global_position = Vector3(rain.get_parent().global_position.x, ground + h * 0.5 + 12.0, rain.get_parent().global_position.z)
+	if snow_fall != null or spindrift != null:
+		var paused_now := get_tree().paused
+		var cam_w: Camera3D = get_viewport().get_camera_3d()
+		var gx := _cam_rig.global_position.x if (_cam_rig != null and is_instance_valid(_cam_rig)) else 0.0
+		var gz := _cam_rig.global_position.z if (_cam_rig != null and is_instance_valid(_cam_rig)) else 0.0
+		var gy := 0.0
+		if battle != null and "terrain" in battle and battle.terrain != null:
+			gy = float(battle.terrain.height_at(gx, gz))
+		if snow_fall != null:
+			snow_fall.visible = not paused_now
+			if cam_w != null:
+				# Center the blizzard emitter directly 11m ahead of the live camera frustum -> visible driving snow at EVERY zoom & pitch!
+				var fwd := -cam_w.global_transform.basis.z
+				var box_c := cam_w.global_position + fwd * 11.5 - Vector3(6.5, -2.5, 2.8)
+				box_c.y = maxf(box_c.y, gy + 4.5)
+				snow_fall.emission_box_extents = Vector3(17.0, 8.5, 17.0)
+				snow_fall.global_position = box_c
+			else:
+				snow_fall.global_position = Vector3(gx - 7.0, gy + 9.0, gz - 3.0)
+		if spindrift != null:
+			spindrift.visible = not paused_now
+			var sp_x := lerpf(gx, cam_w.global_position.x, 0.32) if cam_w != null else gx
+			var sp_z := lerpf(gz, cam_w.global_position.z, 0.32) if cam_w != null else gz
+			spindrift.global_position = Vector3(sp_x - 8.5, gy + 0.72, sp_z - 3.5)

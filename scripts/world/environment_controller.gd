@@ -57,14 +57,16 @@ func apply_in_game(time_key: String, biome_key: String, is_rain: bool = false) -
 	env.ambient_light_energy = float(cfg["ambient_energy"])
 	env.ambient_light_sky_contribution = float(cfg["ambient_sky_contrib"])
 
-	# The soldiers' own shadow fill: 0.6 by day, hardly anything at night
-	BodyMesh.set_shadow_fill(0.65 * clampf(float(cfg["sun_energy"]) / 1.55, 0.0, 1.0) ** 1.5 * (0.8 if is_rain else 1.0))
+	# The soldiers' own shadow fill: legible in cold overcast winter shade, hardly anything at night
+	var win_fill_mul := 0.88 if current_biome == "WINTER" else 1.0
+	BodyMesh.set_shadow_fill(0.65 * clampf(float(cfg["sun_energy"]) / 1.55, 0.0, 1.0) ** 1.25 * (0.8 if is_rain else 1.0) * win_fill_mul)
 
 	# 3. Contact SSAO (quality-tiered: OFF on Low, balanced on Medium, full on High)
 	var q_tier := clampi(int(Settings.video.get("quality", 1)), 0, 2)
+	var win_ssao_mul := 1.06 if current_biome == "WINTER" else 1.0
 	env.ssao_enabled = q_tier >= 1
 	env.ssao_radius = AtmosphereConfig.SSAO_RADIUS
-	env.ssao_intensity = AtmosphereConfig.SSAO_INTENSITY * (0.85 if q_tier == 1 else 1.0)
+	env.ssao_intensity = AtmosphereConfig.SSAO_INTENSITY * (0.85 if q_tier == 1 else 1.0) * win_ssao_mul
 	env.ssao_power = AtmosphereConfig.SSAO_POWER
 	env.ssao_detail = 0.35 if q_tier == 1 else AtmosphereConfig.SSAO_DETAIL
 	env.ssao_horizon = AtmosphereConfig.SSAO_HORIZON
@@ -97,10 +99,10 @@ func apply_in_game(time_key: String, biome_key: String, is_rain: bool = false) -
 	sun.light_energy = float(cfg["sun_energy"]) * (0.72 if is_rain else 1.0)
 	var sh_opt := int(Settings.video.get("shadows", 2))
 	sun.shadow_enabled = sh_opt > 0
-	sun.shadow_opacity = 0.86 if not is_rain else 0.65
+	sun.shadow_opacity = 0.68 if (current_biome == "WINTER" and not is_rain) else (0.86 if not is_rain else 0.65)
 	sun.shadow_bias = 0.035
 	sun.shadow_normal_bias = 1.35
-	sun.shadow_blur = 1.0 if q_tier <= 1 else 1.15
+	sun.shadow_blur = 2.05 if current_biome == "WINTER" else (1.0 if q_tier <= 1 else 1.15)
 	if q_tier >= 2 and sh_opt >= 2:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		sun.directional_shadow_split_1 = 0.10
@@ -121,12 +123,20 @@ func update_for_camera(cam_dist: float, map_half: float) -> void:
 		var target_shadow := clampf(cam_dist * 2.15 + 32.0, WorldMetrics.SHADOW_DIST_MIN, WorldMetrics.SHADOW_DIST_MAX)
 		sun.directional_shadow_max_distance = lerpf(sun.directional_shadow_max_distance, target_shadow, 0.25)
 	if env != null and env.fog_enabled and env.fog_mode == Environment.FOG_MODE_DEPTH:
-		# Push fog start beyond the far edge of the playable diamond from the camera's viewpoint
-		var arena_diag := map_half * 1.48
-		var fog_start := maxf(cam_dist + arena_diag * 0.72, 220.0)
-		var fog_end := fog_start + maxf(map_half * 1.6, 380.0)
-		env.fog_depth_begin = lerpf(env.fog_depth_begin, fog_start, 0.25)
-		env.fog_depth_end = lerpf(env.fog_depth_end, fog_end, 0.25)
+		if current_biome == "WINTER":
+			# Foreground combat stays razor-sharp while distant winter woods & sky melt into bleak storm mist
+			var w_start := maxf(cam_dist + 44.0, 90.0)
+			var w_end := w_start + maxf(map_half * 0.72, 185.0)
+			env.fog_depth_curve = 1.42
+			env.fog_depth_begin = lerpf(env.fog_depth_begin, w_start, 0.25)
+			env.fog_depth_end = lerpf(env.fog_depth_end, w_end, 0.25)
+		else:
+			# Push fog start beyond the far edge of the playable diamond from the camera's viewpoint
+			var arena_diag := map_half * 1.48
+			var fog_start := maxf(cam_dist + arena_diag * 0.72, 220.0)
+			var fog_end := fog_start + maxf(map_half * 1.6, 380.0)
+			env.fog_depth_begin = lerpf(env.fog_depth_begin, fog_start, 0.25)
+			env.fog_depth_end = lerpf(env.fog_depth_end, fog_end, 0.25)
 
 
 ## Main menu preset: dramatic golden hour + warm lantern + shared ACES/SSAO.

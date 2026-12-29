@@ -275,11 +275,11 @@ func shell_dirt(p: Vector3) -> void:
 
 ## Flames and sculpted volumetric smoke on something that burns; free the node to put it out, scale it for size.
 func fire(parent: Node3D, offset: Vector3) -> Node3D:
-	return _burner(parent, offset, Vector2(6.4, 12.0), Color(0.28, 0.265, 0.245), 3.6, 1.15)
+	return _burner(parent, offset, Vector2(9.6, 12.8), Color(0.026, 0.028, 0.033), 6.2, 1.15)
 
 
 func smoke_column(parent: Node3D, offset: Vector3) -> Node3D:
-	return _burner(parent, offset, Vector2(3.8, 8.8), Color(0.36, 0.35, 0.33), 2.2, 0.0)
+	return _burner(parent, offset, Vector2(3.8, 8.8), Color(0.24, 0.23, 0.22), 2.4, 0.0)
 
 
 func _burner(parent: Node3D, offset: Vector3, size: Vector2, col: Color, dense: float, blaze: float) -> Node3D:

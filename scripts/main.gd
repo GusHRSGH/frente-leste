@@ -895,7 +895,9 @@ func _spawn_tanks(team: int) -> void:
 	var f: Dictionary = factions[FACTION_IDS[team]]
 	var kinds: Array = f.get("tanks", []).duplicate()
 	if get_tree().has_meta("front_battle"):
-		kinds = kinds.slice(0, int(get_tree().get_meta("front_battle").armour[team]))
+		var fb: Dictionary = get_tree().get_meta("front_battle")
+		if fb.has("armour"):
+			kinds = kinds.slice(0, int(fb["armour"][team]))
 	# Test flag: --tanks=GERMAN,IDS|SOVIET,IDS overrides the starting tanks.
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--tanks="):

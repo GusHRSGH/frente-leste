@@ -63,10 +63,10 @@ func build(parent: Node3D, terrain, weather_preset: int, fx, structures = null) 
 	var biome := str(terrain.blueprint.params.get("biome", "")) if terrain.blueprint != null else ""
 	var is_winter := biome == "WINTER"
 	if is_winter:
-		# Authentic Eastern Front winter steppe: snow-capped rocks + sparse frost-rimmed dry winter reeds/grass tufts!
+		# Grim Eastern Front winter steppe: wet-basalt frosted rocks, stark dark-umber frosted sedge, brooding horizon battle smoke!
 		_winter_steppe_tufts(root, terrain, windy)
 		_stones(root, terrain, true)
-		_far_smoke(root, fx)
+		_far_smoke(root, fx, true)
 		return
 	if not biome in ["WINTER", "DESERT"] and terrain.crops != null:
 		var gf := GrassField.new()
@@ -438,13 +438,13 @@ func _winter_steppe_tufts(root: Node3D, terrain, windy: bool) -> void:
 	noise.seed = int(terrain.layout.get("seed", 1941)) + 911
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	noise.frequency = 0.052
-	var straw_warm := Color(0.68, 0.59, 0.44)
-	var straw_frost := Color(0.84, 0.87, 0.90)
-	var step_m := 6.2 if H > 350.0 else 4.6
+	var straw_warm := Color(0.56, 0.48, 0.36)
+	var straw_frost := Color(0.76, 0.80, 0.85)
+	var step_m := 5.6 if H > 350.0 else 4.2
 	var x0 := -H + 8.0
-	while x0 < H - 8.0 and xforms.size() < 22000:
+	while x0 < H - 8.0 and xforms.size() < 24000:
 		var z0 := -H + 8.0
-		while z0 < H - 8.0 and xforms.size() < 22000:
+		while z0 < H - 8.0 and xforms.size() < 24000:
 			var x := x0 + _rng.randf_range(-step_m * 0.44, step_m * 0.44)
 			var z := z0 + _rng.randf_range(-step_m * 0.44, step_m * 0.44)
 			z0 += step_m
@@ -453,7 +453,7 @@ func _winter_steppe_tufts(root: Node3D, terrain, windy: bool) -> void:
 			if terrain.road_coverage(x, z) > 0.22:
 				continue
 			var nv := noise.get_noise_2d(x, z) * 0.5 + 0.5
-			if nv < 0.60:
+			if nv < 0.54:
 				continue
 			var cluster_n := _rng.randi_range(3, 5)
 			for _c in range(cluster_n):
@@ -475,9 +475,9 @@ func _winter_steppe_tufts(root: Node3D, terrain, windy: bool) -> void:
 	img.fill(Color(0, 0, 0, 0))
 	var srng := RandomNumberGenerator.new()
 	srng.seed = 194199
-	var c_base := Color(0.34, 0.29, 0.22, 1.0)
-	var c_mid := Color(0.68, 0.61, 0.47, 1.0)
-	var c_tip := Color(0.86, 0.90, 0.95, 1.0)
+	var c_base := Color(0.38, 0.34, 0.27, 1.0)
+	var c_mid := Color(0.62, 0.56, 0.46, 1.0)
+	var c_tip := Color(0.82, 0.85, 0.90, 1.0)
 	for _bi in range(34):
 		var bx0 := srng.randf_range(58.0, float(w - 58))
 		var bh := srng.randf_range(110.0, 228.0)
@@ -523,10 +523,10 @@ void fragment() {
 	vec4 t = texture(sedge_tex, UV);
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.38;
-	ALBEDO = clamp(t.rgb * mix(vec3(1.0), v_col * 1.25, 0.35), vec3(0.18), vec3(0.90));
-	ROUGHNESS = 0.86;
-	SPECULAR = 0.16;
-	BACKLIGHT = vec3(0.38, 0.36, 0.32);
+	ALBEDO = clamp(t.rgb * mix(vec3(1.0), v_col * 1.15, 0.22), vec3(0.24), vec3(0.82));
+	ROUGHNESS = 0.88;
+	SPECULAR = 0.14;
+	BACKLIGHT = vec3(0.26, 0.25, 0.22);
 }
 """
 	var wmat := ShaderMaterial.new()
@@ -571,19 +571,21 @@ void fragment() {
 	float crag_a = rfbm(v_wpos.xz * 4.2 + vec2(v_wpos.y * 3.4, -v_wpos.y * 2.7));
 	float crag_b = rfbm(v_wpos.xy * 7.5 + vec2(v_wpos.z * 4.8, 1.7));
 	float crag = crag_a * 0.55 + crag_b * 0.45;
-	// Rich medium-dark craggy matte granite-grey sides (~0.16..0.28 linear -> crisp granite facets, NEVER pitch-black coal AND NEVER pale ice snowball!)
-	vec3 cold_rock = (vec3(0.095, 0.102, 0.115) + mix(vec3(rl), rc, 0.30) * vec3(0.38, 0.41, 0.45)) * (0.72 + 0.52 * crag);
-	// Tight crevice-only top snow dusting (~25-35% coverage on flat top shelves, leaving 65-75% craggy granite exposed!)
-	float ledge_n = v_wnorm.y + (crag - 0.58) * 0.44 + (rl - 0.50) * 0.18;
-	float snow_k = smoothstep(0.76, 0.84, ledge_n);
-	vec3 snow_c = mix(vec3(0.62, 0.74, 0.88), vec3(0.84, 0.88, 0.92), clamp(v_wnorm.y * 0.65 + crag_a * 0.35, 0.0, 1.0));
+	// Chiseled matte neutral-slate granite (multi-frequency angular crag facets — ZERO smooth glossy purple capsules!)
+	float crag_hi = rfbm(v_wpos.xz * 12.5 + vec2(v_wpos.y * 9.2, -v_wpos.x * 6.4));
+	float crag_all = crag * 0.58 + crag_hi * 0.42;
+	vec3 cold_rock = (vec3(0.16, 0.168, 0.174) + mix(vec3(rl), rc, 0.22) * vec3(0.42, 0.43, 0.44)) * (0.64 + 0.68 * crag_all);
+	// Organic crevice-only snow dusting on upward rock ledges (~30% coverage, chiseled granite exposed!)
+	float ledge_n = v_wnorm.y + (crag_all - 0.54) * 0.54 + (rl - 0.50) * 0.20;
+	float snow_k = smoothstep(0.68, 0.86, ledge_n);
+	vec3 snow_c = mix(vec3(0.44, 0.50, 0.58), vec3(0.74, 0.78, 0.83), clamp(v_wnorm.y * 0.65 + crag_a * 0.35, 0.0, 1.0));
 	ALBEDO = mix(cold_rock, snow_c, snow_k);
 	if (has_nor) {
 		NORMAL_MAP = texture(rock_nor, UV).rgb;
-		NORMAL_MAP_DEPTH = mix(1.45, 0.42, snow_k);
+		NORMAL_MAP_DEPTH = mix(1.85, 0.42, snow_k);
 	}
-	ROUGHNESS = mix(0.97, 0.76, snow_k);
-	SPECULAR = mix(0.05, 0.28, snow_k);
+	ROUGHNESS = mix(0.94, 0.82, snow_k);
+	SPECULAR = mix(0.08, 0.18, snow_k);
 }
 """
 	var sm := ShaderMaterial.new()
@@ -633,10 +635,12 @@ shader_type spatial;
 render_mode blend_mix, cull_back, depth_draw_opaque;
 void fragment() {
 	float fade = smoothstep(1.0, 0.28, COLOR.r);
-	ALBEDO = mix(vec3(0.86, 0.90, 0.95), vec3(0.80, 0.86, 0.93), COLOR.r * 0.6);
+	float grit = smoothstep(0.0, 0.32, COLOR.r);
+	vec3 sn = mix(vec3(0.24, 0.27, 0.31), vec3(0.62, 0.66, 0.72), grit);
+	ALBEDO = mix(sn, vec3(0.46, 0.51, 0.58), COLOR.r * 0.55);
 	ALPHA = fade * 0.90;
-	ROUGHNESS = 0.78;
-	SPECULAR = 0.28;
+	ROUGHNESS = 0.80;
+	SPECULAR = 0.24;
 }
 """
 	var cmat := ShaderMaterial.new()
@@ -838,12 +842,22 @@ func _nettles(root: Node3D, terrain) -> void:
 
 
 ## Burning villages and wrecks beyond the map: the war goes on around this field.
-func _far_smoke(root: Node3D, fx) -> void:
+func _far_smoke(root: Node3D, fx, is_winter := false) -> void:
 	if fx == null:
 		return
-	for p in [Vector3(230.0, 0.0, 140.0), Vector3(-260.0, 0.0, -110.0), Vector3(190.0, 0.0, -230.0)]:
+	var pts := [Vector3(230.0, 0.0, 140.0), Vector3(-260.0, 0.0, -110.0), Vector3(190.0, 0.0, -230.0)]
+	var smoke_col := Color(0.44, 0.42, 0.40)
+	var smoke_sz := Vector2(48.0, 85.0)
+	if is_winter:
+		pts = [
+			Vector3(210.0, 0.0, 130.0), Vector3(-235.0, 0.0, -95.0), Vector3(165.0, 0.0, -205.0),
+			Vector3(-140.0, 0.0, 215.0), Vector3(60.0, 0.0, -240.0), Vector3(-210.0, 0.0, 155.0),
+		]
+		smoke_col = Color(0.11, 0.115, 0.125)  # brooding dark-charcoal warfront smoke columns against bleak winter mist
+		smoke_sz = Vector2(56.0, 108.0)
+	for p in pts:
 		var holder := Node3D.new()
 		root.add_child(holder)
 		holder.position = p * (H / 150.0)
 		holder.position.y = fx.battle.terrain.height_at(clampf(holder.position.x, 1.0 - H, H - 1.0), clampf(holder.position.z, 1.0 - H, H - 1.0)) - 4.0
-		fx.battle.vfx.carry(holder, Vector2(48.0, 85.0) * (H / 150.0), Color(0.44, 0.42, 0.40), 1.0, 0.0, true)
+		fx.battle.vfx.carry(holder, smoke_sz * (H / 150.0), smoke_col, 1.0, 0.0, true)
