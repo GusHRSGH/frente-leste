@@ -49,6 +49,8 @@ func intent(pos: Vector2) -> Dictionary:
 	var enemy = battle.enemy_at(pos)
 	if armed == "grenade":
 		return {"kind": "grenade", "note": "GRENADE"}
+	if armed == "barrage":
+		return {"kind": "aim", "note": "BARRAGE TARGET"}
 	if enemy != null and (armed == "" or armed == "attack"):
 		return {"kind": "aim", "target": enemy, "note": "ATTACK"}
 	var fl = battle.flag_under(pos) if armed == "" else null

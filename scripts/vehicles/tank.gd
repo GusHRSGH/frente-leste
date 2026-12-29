@@ -142,8 +142,19 @@ var _exhaust_t := 0.0
 # Wave 2 transport, tank riders, supply truck & towing
 var passengers: Array = []   # embarked live Soldiers
 var towed_gun = null         # Wave 3 towed FieldGun hooked behind trucks/halftracks
-var supply_left := 0         # mobile field ammo supply charges (Opel Blitz / ZiS-5)
+var supply_left := 0         # mobile field ammo supply charges (Opel Blitz / ZiS-5 / Studebaker)
 var _supply_tick := 0.0
+# Wave 4 special vehicle mechanics (flamethrower, field rocket launcher, SP mortar, SPAA)
+var flame_fuel := 0
+var _flame_t := 0.0
+var _flame_sfx_t := 0.0
+var _flame_active := false
+var barrage_goal = null      # Vector3 ground target for field rocket / SP mortar barrage
+var barrage_left := 0        # rockets remaining in active salvo
+var barrage_cd := 0.0        # per-rocket / per-mortar-round interval timer
+var barrage_salvo_cd := 0.0  # full rack reload cooldown after a rocket salvo
+var aa_lock_until := -10.0
+var aa_aim_pos := Vector3.ZERO
 
 
 func setup(b, t: int, k: String, d: Dictionary, f: Dictionary, num: int, pos: Vector3, crew_names: Array) -> void:
@@ -162,7 +173,9 @@ func setup(b, t: int, k: String, d: Dictionary, f: Dictionary, num: int, pos: Ve
 	var am: Dictionary = d.get("gun", {}).get("ammo", {})
 	for key in am.keys():
 		ammo[key] = int(am[key]["count"])
-	supply_left = int(d.get("supply_charges", 0))
+	supply_left = int(d.get("supply_charges", 12 if bool(d.get("supply_truck", false)) else 0))
+	if d.has("flamethrower"):
+		flame_fuel = int((d["flamethrower"] as Dictionary).get("fuel", 320))
 	coax_def = battle.weapons.get(d.get("coax", ""), {})
 	hull_def = battle.weapons.get(d.get("hull_mg", ""), {})
 	coax_ammo = int(coax_def.get("reserve", 0)) + int(coax_def.get("mag", 0))
@@ -234,6 +247,61 @@ func is_supply_truck() -> bool:
 	return bool(def.get("supply_truck", false))
 
 
+func is_flamethrower() -> bool:
+	return def.has("flamethrower")
+
+
+func is_rocket_artillery() -> bool:
+	return def.has("rocket_artillery")
+
+
+func is_indirect_mortar() -> bool:
+	return def.has("indirect_mortar")
+
+
+func is_spaa() -> bool:
+	return bool(def.get("spaa", false))
+
+
+func has_barrage_order() -> bool:
+	return is_rocket_artillery() or is_indirect_mortar()
+
+
+func aim_at_air_target(air_pos: Vector3) -> void:
+	aa_aim_pos = air_pos
+	aa_lock_until = battle.sim_time + 0.55
+
+
+func order_barrage(world_pos: Vector3) -> void:
+	if not has_barrage_order() or not is_active():
+		return
+	var g: Vector3 = battle.terrain.on_ground(battle.clamp_to_map(world_pos))
+	barrage_goal = g
+	stop()
+	order_goal = null
+	hold_position = true
+	if is_rocket_artillery():
+		var rdef: Dictionary = def["rocket_artillery"]
+		var avail: int = int(ammo.get("HE", 0)) + (1 if loaded == "HE" else 0)
+		if avail <= 0:
+			if team == battle.player_team and battle.hud != null:
+				battle.hud.flash("%s: OUT OF ROCKETS (RESUPPLY NEEDED)" % short_name)
+			barrage_goal = null
+			return
+		if barrage_salvo_cd > 0.0:
+			if team == battle.player_team and battle.hud != null:
+				battle.hud.flash("%s: RELOADING RACK (%ds)" % [short_name, ceili(barrage_salvo_cd)])
+			return
+		barrage_left = mini(int(rdef.get("salvo", 12)), avail)
+		barrage_cd = 0.25
+		if team == battle.player_team and battle.hud != null:
+			battle.hud.flash("%s: FIRING %d-ROCKET SALVO!" % [short_name, barrage_left])
+	elif is_indirect_mortar():
+		barrage_cd = 0.35
+		if team == battle.player_team and battle.hud != null:
+			battle.hud.flash("%s: INDIRECT MORTAR BARRAGE ON TARGET" % short_name)
+
+
 func can_tow() -> bool:
 	return bool(def.get("can_tow", false)) and towed_gun == null and is_active()
 
@@ -255,6 +323,11 @@ func can_board(s) -> bool:
 
 
 func _seat_local(idx: int) -> Vector3:
+	if def.has("seat_box"):
+		var sb: Array = def["seat_box"]
+		var side_s := -float(sb[0]) if idx % 2 == 0 else float(sb[0])
+		var row_s := idx / 2
+		return Vector3(side_s, float(sb[1]), float(sb[2]) + float(row_s) * float(sb[3]))
 	if bool(def.get("halftrack_seats", false)):
 		var side := -0.58 if idx % 2 == 0 else 0.58
 		var row := idx / 2
@@ -352,7 +425,8 @@ func _update_passengers(_delta: float) -> void:
 		s.global_position = global_transform * local_p
 		s.posture = s.Posture.CROUCH
 		s.visible = is_open_rider()
-		var out_dir: Vector3 = global_transform.basis * Vector3(-1.0 if local_p.x < 0.0 else 1.0, 0.0, -0.35).normalized()
+		var jitter := (float((i * 37) % 11) / 10.0 - 0.5) * 0.55
+		var out_dir: Vector3 = global_transform.basis * Vector3(-1.0 if local_p.x < 0.0 else 1.0, 0.0, -0.35).rotated(Vector3.UP, jitter).normalized()
 		out_dir.y = 0.0
 		if out_dir.length_squared() > 0.01:
 			s.facing = out_dir.normalized()
@@ -402,8 +476,17 @@ func _update_supply_truck(delta: float) -> void:
 		for ak in am_def.keys():
 			var cap_a: int = int(am_def[ak]["count"])
 			if int(tk.ammo.get(ak, 0)) < cap_a:
-				tk.ammo[ak] = mini(cap_a, int(tk.ammo.get(ak, 0)) + 4)
+				var add_n := 8 if tk.is_rocket_artillery() else 4
+				tk.ammo[ak] = mini(cap_a, int(tk.ammo.get(ak, 0)) + add_n)
 				ref_tk = true
+		if tk.is_flamethrower():
+			var fcap: int = int((tk.def["flamethrower"] as Dictionary).get("fuel", 320))
+			if tk.flame_fuel < fcap:
+				tk.flame_fuel = mini(fcap, tk.flame_fuel + 80)
+				ref_tk = true
+		if tk.is_rocket_artillery() and tk.barrage_salvo_cd > 4.0:
+			tk.barrage_salvo_cd = maxf(0.0, tk.barrage_salvo_cd - 14.0)
+			ref_tk = true
 		if ref_tk:
 			supply_left -= 1
 			did_any = true
@@ -629,10 +712,21 @@ func status_text() -> String:
 			parts.append("moving")
 		else:
 			parts.append("ready")
-	if not passengers.is_empty():
-		parts.append("TROOPS %d/%d" % [passengers.size(), transport_capacity()])
 	if is_supply_truck():
 		parts.append("SUPPLY %d" % supply_left)
+	if is_flamethrower():
+		parts.append("FLAMING" if _flame_active else "FLAME %d" % flame_fuel)
+	if is_rocket_artillery():
+		if barrage_left > 0:
+			parts.append("FIRING SALVO (%d)" % barrage_left)
+		elif barrage_salvo_cd > 0.0:
+			parts.append("RELOADING RACK %ds" % ceili(barrage_salvo_cd))
+		else:
+			parts.append("ROCKETS READY")
+	if is_indirect_mortar():
+		parts.append("MORTAR BARRAGE" if barrage_goal != null else "INDIRECT MORTAR")
+	if is_spaa():
+		parts.append("ENGAGING AIR" if battle.sim_time < aa_lock_until else "SPAA READY")
 	if towed_gun != null and is_instance_valid(towed_gun):
 		parts.append("TOWING")
 	var res := ", ".join(parts)
@@ -728,6 +822,9 @@ func _physics_process(delta: float) -> void:
 		_drive(delta)
 	_aim_and_fire(delta)
 	_machine_guns(delta)
+	_update_flamethrower(delta)
+	_update_rocket_artillery(delta)
+	_update_indirect_mortar(delta)
 	_update_passengers(delta)
 	_update_supply_truck(delta)
 	if towed_gun != null and is_instance_valid(towed_gun) and towed_gun.has_method("update_tow"):
@@ -932,10 +1029,14 @@ func _plan_movement() -> void:
 			elif path.is_empty():
 				_plan_to(order_goal, false)
 		return
+	if barrage_goal != null or barrage_left > 0:
+		stop()
+		return
 	var target_tank = target if target != null and target.has_method("is_tank") else null
 	# Crippled, critically hit or shaken: pop defensive smoke & pull back in TACTICAL REVERSE (front armor toward threat!).
 	var shaken := nerve < 45.0 or _reverse_pullback_t > 0.0 or (fate == "retreating" and nerve < 62.0)
-	if (gun_state >= 2 or ammo_total() <= 0 and loaded == "") or shaken:
+	var out_of_ordnance := (ammo_total() <= 0 and loaded == "" and flame_fuel <= 0)
+	if (gun_state >= 2 or out_of_ordnance) or shaken:
 		var threat = battle.latest_threat_pos(team, global_position, 280.0, 22.0)
 		if threat == null and target_tank != null:
 			threat = target_tank.global_position
@@ -1533,6 +1634,11 @@ func _crush_check() -> void:
 func _aim_and_fire(delta: float) -> void:
 	if is_unarmed():
 		return
+	if is_rocket_artillery() or is_indirect_mortar():
+		return
+	if is_flamethrower() and def.get("gun", {}).get("caliber", 0) <= 20:
+		# Pure flame vehicles (Sd.Kfz. 251/16) fire via _update_flamethrower, not kinetic shells
+		return
 	_load_gun(delta)
 	_aim_ai(delta)
 
@@ -1566,7 +1672,11 @@ func _aim_ai(delta: float) -> void:
 	if target != null and (not is_instance_valid(target) or not target.is_active()):
 		target = null
 	var aim_at = null
-	if target != null and battle.is_visible_to(team, target):
+	var air_mode: bool = is_spaa() and float(battle.sim_time) < aa_lock_until
+	if air_mode:
+		target = null
+		aim_at = aa_aim_pos
+	elif target != null and battle.is_visible_to(team, target):
 		aim_at = _lead_point(target)
 	var traverse := deg_to_rad(float(def["traverse"]))
 	if not gun_manned():
@@ -1579,7 +1689,8 @@ func _aim_ai(delta: float) -> void:
 		var rel := local - piv
 		var want_yaw := atan2(-rel.x, -rel.z)
 		var horiz := Vector2(rel.x, rel.z).length()
-		var want_pitch := clampf(atan2(rel.y, horiz), deg_to_rad(-8.0), deg_to_rad(20.0))
+		var max_elev := deg_to_rad(75.0) if is_spaa() else deg_to_rad(20.0)
+		var want_pitch := clampf(atan2(rel.y, horiz), deg_to_rad(-8.0), max_elev)
 		var dy := wrapf(want_yaw - turret_yaw, -PI, PI)
 		turret_yaw = wrapf(turret_yaw + clampf(dy, -traverse * delta, traverse * delta), -PI, PI)
 		var need_hull_turn := turret_jammed
@@ -1588,16 +1699,19 @@ func _aim_ai(delta: float) -> void:
 			turret_yaw = clampf(turret_yaw, -arc, arc)
 			if absf(want_yaw) > arc * 0.85:
 				need_hull_turn = true
-		gun_pitch = move_toward(gun_pitch, want_pitch, deg_to_rad(8.0) * delta)
+		var pitch_rate := deg_to_rad(42.0) if is_spaa() else deg_to_rad(8.0)
+		gun_pitch = move_toward(gun_pitch, want_pitch, pitch_rate * delta)
 		if model != null:
 			model.set_aim(turret_yaw, gun_pitch)
+		if air_mode:
+			return
 		if need_hull_turn and absf(dy) > 0.05 and can_move() and not is_moving():
 			_turn_toward(heading + want_yaw, delta)
 		aim_time -= delta
 		if OS.get_cmdline_user_args().has("--debug-tanks") and Engine.get_physics_frames() % 30 == 0:
 			print("[tank] %s t=%.0f tgt=%s d=%.0f yawerr=%.3f pitcherr=%.3f aim_time=%.1f loaded=%s reload=%.1f speed=%.1f halt=%.1f gunner=%s" % [display_name, battle.sim_time, target.display_name, global_position.distance_to(target.global_position), wrapf(want_yaw - turret_yaw, -PI, PI), want_pitch - gun_pitch, aim_time, loaded, reload_left, speed, halt_timer, manned("commander")])
-		var on_target := absf(wrapf(want_yaw - turret_yaw, -PI, PI)) < 0.012 and absf(want_pitch - gun_pitch) < 0.01
-		var main_gun_job: bool = target.has_method("is_tank") or (loaded == "HE" and global_position.distance_to(target.global_position) > 60.0)
+		var on_target := absf(wrapf(want_yaw - turret_yaw, -PI, PI)) < (0.045 if is_spaa() else 0.012) and absf(want_pitch - gun_pitch) < (0.045 if is_spaa() else 0.01)
+		var main_gun_job: bool = target.has_method("is_tank") or is_spaa() or float(def.get("gun", {}).get("caliber", 50)) <= 20.0 or (loaded == "HE" and global_position.distance_to(target.global_position) > 60.0)
 		if target.has_method("is_tank"):
 			blocked_time = 0.0 if clear_shot else blocked_time + delta
 		if on_target and main_gun_job and (clear_shot or not target.has_method("is_tank")) and aim_time <= 0.0 and loaded != "" and gun_state < 2 and gun_manned() and roe_allows_fire(target):
@@ -1742,6 +1856,13 @@ func _fire_main(aim_at: Vector3) -> void:
 		s.on_result = func(r):
 			print("[manual shot] from=%s aim=%s => %s at %s" % [mz.snapped(Vector3.ONE * 0.1), (aim_dbg as Vector3).snapped(Vector3.ONE * 0.1) if aim_dbg != null else "-", r.get("result", "?"), s.global_position.snapped(Vector3.ONE * 0.1)])
 	battle.on_tank_fired(self, muzzle, barrel_dir)
+	var multi_b: int = int(def.get("multi_barrel", 1))
+	if multi_b >= 2 and battle.fx != null:
+		var side_r := barrel_dir.cross(Vector3.UP).normalized()
+		for bi in range(1, mini(multi_b, 4)):
+			var ox := (-0.28 if bi % 2 == 1 else 0.28)
+			var oy := (0.14 if bi >= 2 else -0.14)
+			battle.fx.tracer(muzzle + side_r * ox + Vector3(0.0, oy, 0.0), aim_at + Vector3(randf_range(-1.4, 1.4), randf_range(-0.6, 0.8), randf_range(-1.4, 1.4)))
 	if model != null and model.has_method("kick_recoil"):
 		model.kick_recoil(clampf(float(def["gun"]["caliber"]) / 260.0, 0.14, 0.36))
 	loaded = ""
@@ -1848,6 +1969,219 @@ func _in_hull_mg_arc(hull_pos: Vector3, aim_pt: Vector3) -> bool:
 	if absf(to.y) / maxf(to_h.length(), 0.01) > 0.27:
 		return false
 	return battle.has_los(hull_pos, aim_pt, [get_rid()])
+
+
+# ---------------------------------------------------------------- Wave 4 special vehicle weapons
+
+## Vehicular Flamethrower (Sd.Kfz. 251/16 Flammpanzerwagen & OT-34 ATO-41):
+## Streams a continuous arched jet of burning napalm/flammoel, incinerating infantry & bunkers!
+func _update_flamethrower(delta: float) -> void:
+	_flame_active = false
+	if not is_flamethrower() or state != "active" or flame_fuel <= 0 or gun_state >= 2 or not gun_manned():
+		return
+	var fdef: Dictionary = def["flamethrower"]
+	var rng: float = float(fdef.get("range", 44.0))
+	var arc_rad := deg_to_rad(float(fdef.get("arc_deg", 180.0)))
+	var dual: bool = bool(fdef.get("dual", false))
+	# Pick closest visible enemy (prefer infantry/field guns/open vehicles inside flame range)
+	var pick = null
+	var best_d := rng
+	for e in battle.soldiers:
+		if not is_instance_valid(e) or not e.is_active() or e.team == team or not roe_allows_fire(e):
+			continue
+		var d: float = global_position.distance_to(e.global_position)
+		if d < best_d:
+			var loc: Vector3 = global_transform.affine_inverse() * e.global_position
+			var wy := atan2(-loc.x, -loc.z)
+			if absf(wy) <= arc_rad or arc_rad >= PI * 0.95:
+				if battle.is_visible_to(team, e) or battle.has_los(global_position + Vector3(0.0, 1.5, 0.0), e.aim_point(), [get_rid()]):
+					best_d = d
+					pick = e
+	if pick == null and battle.get("field_guns") != null:
+		for fg in battle.field_guns:
+			if is_instance_valid(fg) and fg.is_active() and fg.team != team and roe_allows_fire(fg):
+				var d: float = global_position.distance_to(fg.global_position)
+				if d < best_d:
+					best_d = d
+					pick = fg
+	if pick == null:
+		return
+	var aim_pt: Vector3 = pick.global_position + Vector3(0.0, 0.75, 0.0)
+	var nozzle: Vector3 = muzzle_position() if dual else (global_transform * (Vector3(0.52, 1.26, -2.96) * SCALE))
+	if dual and model != null:
+		var loc_t: Vector3 = global_transform.affine_inverse() * aim_pt
+		var wy_t := atan2(-loc_t.x, -loc_t.z)
+		var tr_rad := deg_to_rad(float(def.get("traverse", 42.0)))
+		turret_yaw = wrapf(turret_yaw + clampf(wrapf(wy_t - turret_yaw, -PI, PI), -tr_rad * delta, tr_rad * delta), -PI, PI)
+		model.set_aim(turret_yaw, 0.02)
+		if absf(wrapf(wy_t - turret_yaw, -PI, PI)) > 0.28:
+			return
+	_flame_active = true
+	_flame_t -= delta
+	_flame_sfx_t -= delta
+	if _flame_sfx_t <= 0.0:
+		_flame_sfx_t = 0.55
+		if battle.sound != null:
+			battle.sound.play("explosion", nozzle.lerp(aim_pt, 0.35), -8.0)
+	if _flame_t > 0.0:
+		return
+	_flame_t = 0.085
+	flame_fuel = maxi(0, flame_fuel - 2)
+	# Render a single unified, roaring liquid-fire stream from nozzle to target (18 tightly overlapping puffs + subtle arc + warm charcoal smoke)!
+	var steps := 18
+	var to_t := aim_pt - nozzle
+	var dist_f := maxf(3.0, to_t.length())
+	var dir_f := to_t / dist_f
+	var right_v := dir_f.cross(Vector3.UP).normalized() if dir_f.length_squared() > 0.1 else Vector3.RIGHT
+	var nozzles: Array = [nozzle - right_v * 0.22, nozzle + right_v * 0.22] if dual else [nozzle]
+	if battle.vfx != null:
+		for raw_nz in nozzles:
+			var nz: Vector3 = raw_nz
+			battle.vfx.flash(nz, Color(1.0, 0.62, 0.16), 4.2, 14.0, 0.14)
+			for k in range(steps):
+				var u := lerpf(0.02, 1.0, float(k) / float(steps - 1))
+				var pt: Vector3 = nz.lerp(aim_pt, u) + Vector3(randf_range(-0.22, 0.22) * u, sin(u * PI) * 0.45 - u * 0.10, randf_range(-0.22, 0.22) * u)
+				var sz := lerpf(0.92, 2.45, pow(u, 0.72))
+				var fcol := Color(1.0, lerpf(0.92, 0.34, u), lerpf(0.42, 0.05, u))
+				battle.vfx.cloud(VfxManager.PUFF, pt, Vector3.ONE * sz, {"col": fcol, "life": 0.22 + u * 0.18, "vel": dir_f * 5.2 + Vector3(0.0, 1.0 + u * 1.4, 0.0), "dense": 5.0, "fire": 0.96, "boil": 2.0, "grow": 1.32})
+				if k >= steps - 3:
+					battle.vfx.cloud(VfxManager.PUFF, pt + Vector3(0.0, 0.95, 0.0), Vector3.ONE * (sz * 1.2), {"col": Color(0.28, 0.25, 0.22), "life": 1.15, "vel": Vector3(0.0, 2.4, 0.0), "dense": 2.0, "fire": 0.18, "grow": 1.75})
+	# Apply lethal AoE fire & extreme suppression at target impact zone!
+	var burn_r: float = float(fdef.get("burn_r", 4.5))
+	var dmg: float = float(fdef.get("dps", 125.0)) * 0.10
+	var sup: float = float(fdef.get("suppress", 90.0)) * 0.12
+	for e in battle.soldiers:
+		if not is_instance_valid(e) or not e.is_active() or e.team == team:
+			continue
+		if e.global_position.distance_to(aim_pt) <= burn_r:
+			e.add_suppression(sup, global_position)
+			e.take_blast(dmg, 0.0, aim_pt, self)
+			if battle.vfx != null and battle.vfx.has_method("man_alight"):
+				battle.vfx.man_alight(e, 3.0)
+	if battle.get("field_guns") != null:
+		for fg in battle.field_guns:
+			if is_instance_valid(fg) and fg.is_active() and fg.team != team and fg.global_position.distance_to(aim_pt) <= burn_r + 1.5:
+				fg.take_blast(dmg * 1.4, burn_r, aim_pt, self)
+	for tk in battle.active_tanks(1 - team):
+		if is_instance_valid(tk) and tk.global_position.distance_to(aim_pt) <= burn_r + 1.5:
+			if float(tk.def.get("armor", {}).get("hull", {}).get("front", [40])[0]) <= 20.0:
+				tk.on_fire = true
+				tk.fire_left = maxf(tk.fire_left, 8.0)
+
+
+## Field Rocket Launcher Vehicle (BM-13N Katyusha / Panzerwerfer 42):
+## Elevates physical launch rails/tubes and fires screaming parabolic rocket salvos on map targets!
+func _update_rocket_artillery(delta: float) -> void:
+	if not is_rocket_artillery() or state != "active" or gun_state >= 2 or not gun_manned():
+		return
+	if barrage_salvo_cd > 0.0:
+		barrage_salvo_cd = maxf(0.0, barrage_salvo_cd - delta)
+	var rdef: Dictionary = def["rocket_artillery"]
+	# Auto-acquire spotted enemy cluster if FIRE FREE, idle, stationary & rack loaded
+	if barrage_goal == null and barrage_left <= 0 and barrage_salvo_cd <= 0.0 and roe == 0 and absf(speed) < 0.4:
+		var avail: int = int(ammo.get("HE", 0)) + (1 if loaded == "HE" else 0)
+		if avail >= 4:
+			var min_r: float = float(rdef.get("min_range", 50.0))
+			var max_r: float = float(rdef.get("max_range", 390.0))
+			for e in battle.visible_enemies(team):
+				if not is_instance_valid(e) or not e.is_active():
+					continue
+				var d: float = global_position.distance_to(e.global_position)
+				if d >= min_r and d <= max_r:
+					barrage_goal = battle.terrain.on_ground(e.global_position)
+					barrage_left = mini(int(rdef.get("salvo", 10)), avail)
+					barrage_cd = 0.6
+					break
+	if barrage_goal == null or barrage_left <= 0:
+		if model != null:
+			gun_pitch = move_toward(gun_pitch, deg_to_rad(12.0), deg_to_rad(15.0) * delta)
+			model.set_aim(turret_yaw, gun_pitch)
+		return
+	var g: Vector3 = barrage_goal
+	var loc: Vector3 = global_transform.affine_inverse() * g
+	var want_yaw := atan2(-loc.x, -loc.z)
+	var traverse := deg_to_rad(float(def.get("traverse", 20.0)))
+	if is_casemate():
+		var arc := deg_to_rad(float(def.get("gun_arc_deg", 18.0)))
+		turret_yaw = clampf(turret_yaw + clampf(want_yaw - turret_yaw, -traverse * delta, traverse * delta), -arc, arc)
+		if absf(want_yaw) > arc * 0.9 and can_move():
+			_turn_toward(heading + want_yaw, delta)
+	else:
+		var dy := wrapf(want_yaw - turret_yaw, -PI, PI)
+		turret_yaw = wrapf(turret_yaw + clampf(dy, -traverse * delta, traverse * delta), -PI, PI)
+	# Elevate launch rack skyward!
+	gun_pitch = move_toward(gun_pitch, deg_to_rad(28.0), deg_to_rad(32.0) * delta)
+	if model != null:
+		model.set_aim(turret_yaw, gun_pitch)
+	if absf(wrapf(want_yaw - turret_yaw, -PI, PI)) > 0.35:
+		return
+	barrage_cd -= delta
+	if barrage_cd > 0.0:
+		return
+	barrage_cd = float(rdef.get("interval", 0.30))
+	barrage_left -= 1
+	if int(ammo.get("HE", 0)) > 0:
+		ammo["HE"] = int(ammo["HE"]) - 1
+	elif loaded == "HE":
+		loaded = ""
+	var sp: float = float(rdef.get("spread", 28.0))
+	var ang := randf() * TAU
+	var rr := sqrt(randf()) * sp
+	var imp: Vector3 = battle.terrain.on_ground(battle.clamp_to_map(g + Vector3(cos(ang) * rr, 0.0, sin(ang) * rr)))
+	var mz := muzzle_position() + Vector3(randf_range(-0.55, 0.55), randf_range(-0.12, 0.25), 0.0)
+	if battle.support != null and battle.support.has_method("spawn_ballistic_rocket"):
+		battle.support.spawn_ballistic_rocket(mz, imp, rdef, team, 88.0, 36.0)
+	last_fired_time = battle.sim_time
+	if barrage_left <= 0:
+		barrage_goal = null
+		barrage_salvo_cd = float(rdef.get("reload_salvo", 42.0))
+
+
+## Self-Propelled Indirect Mortar (Sd.Kfz. 251/2 Granatwerfer 81mm):
+## Lobs high-arc parabolic mortar bombs over houses, trees & hills onto spotted targets or BARRAGE point!
+func _update_indirect_mortar(delta: float) -> void:
+	if not is_indirect_mortar() or state != "active" or gun_state >= 2 or not gun_manned():
+		return
+	var mdef: Dictionary = def["indirect_mortar"]
+	if barrage_cd > 0.0:
+		barrage_cd = maxf(0.0, barrage_cd - delta)
+	var avail: int = int(ammo.get("HE", 0)) + (1 if loaded == "HE" else 0)
+	if avail <= 0:
+		barrage_goal = null
+		return
+	var tgt_p = barrage_goal
+	var min_r: float = float(mdef.get("min_range", 32.0))
+	var max_r: float = float(mdef.get("max_range", 310.0))
+	if tgt_p == null and roe == 0 and absf(speed) < 0.4:
+		var best_d := max_r
+		for e in battle.visible_enemies(team):
+			if not is_instance_valid(e) or not e.is_active():
+				continue
+			var d: float = global_position.distance_to(e.global_position)
+			if d >= min_r and d < best_d:
+				best_d = d
+				tgt_p = battle.terrain.on_ground(e.global_position)
+	if tgt_p == null:
+		return
+	var g: Vector3 = tgt_p
+	var dist := global_position.distance_to(g)
+	if dist < min_r or dist > max_r:
+		return
+	if barrage_cd > 0.0:
+		return
+	barrage_cd = float(mdef.get("reload", 4.2))
+	if int(ammo.get("HE", 0)) > 0:
+		ammo["HE"] = int(ammo["HE"]) - 1
+	elif loaded == "HE":
+		loaded = ""
+	var sp: float = float(mdef.get("spread", 11.5))
+	var ang := randf() * TAU
+	var rr := sqrt(randf()) * sp
+	var imp: Vector3 = battle.terrain.on_ground(battle.clamp_to_map(g + Vector3(cos(ang) * rr, 0.0, sin(ang) * rr)))
+	var mz := global_transform * (Vector3(0.0, 2.25, -0.15) * SCALE)
+	if battle.support != null and battle.support.has_method("spawn_ballistic_mortar"):
+		battle.support.spawn_ballistic_mortar(mz, imp, mdef, team, 58.0, 48.0)
+	last_fired_time = battle.sim_time
 
 
 func _hull_mg_pos() -> Vector3:

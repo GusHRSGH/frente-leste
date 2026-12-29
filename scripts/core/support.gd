@@ -314,6 +314,173 @@ func spawn_rocket(start_p: Vector3, target_p: Vector3, item: Dictionary, team: i
 	})
 
 
+const ROCKET_TRAIL_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+varying vec4 v_col;
+varying vec2 v_uv;
+void vertex() {
+	v_col = COLOR;
+	v_uv = UV;
+}
+void fragment() {
+	float edge = pow(max(sin(clamp(v_uv.x, 0.0, 1.0) * 3.14159265), 0.0), 1.9);
+	float w1 = sin(v_uv.y * 26.0 + v_uv.x * 5.2) * 0.5 + 0.5;
+	float w2 = sin(v_uv.y * 59.0 - v_uv.x * 8.7) * 0.5 + 0.5;
+	float billow = mix(0.58, 1.18, w1 * 0.65 + w2 * 0.35);
+	float tail = smoothstep(0.0, 0.58, v_uv.y);
+	float glow = smoothstep(0.86, 1.0, v_uv.y);
+	ALBEDO = mix(v_col.rgb * (0.84 + 0.24 * w1), v_col.rgb * 1.9, glow);
+	ALPHA = clamp(v_col.a * edge * tail * billow, 0.0, 0.54);
+}
+"""
+static var _trail_mat: ShaderMaterial
+
+
+func _get_trail_mat() -> ShaderMaterial:
+	if _trail_mat == null:
+		var sh := Shader.new()
+		sh.code = ROCKET_TRAIL_SHADER
+		_trail_mat = ShaderMaterial.new()
+		_trail_mat.shader = sh
+	return _trail_mat
+
+
+## Wave 4: Launches a parabolic 3D rocket physically from a field vehicle launcher (BM-13N Katyusha / Panzerwerfer 42)!
+func spawn_ballistic_rocket(start_p: Vector3, target_p: Vector3, item: Dictionary, team: int, speed := 86.0, arc_h := 34.0) -> void:
+	var root := Node3D.new()
+	battle.add_child(root)
+	root.global_position = start_p
+	var body := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.052
+	cyl.bottom_radius = 0.060
+	cyl.height = 1.05
+	cyl.radial_segments = 10
+	body.mesh = cyl
+	body.rotation.x = -PI * 0.5
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.18, 0.20, 0.17)
+	bmat.roughness = 0.65
+	body.material_override = bmat
+	root.add_child(body)
+	var rdef: Dictionary = item.get("rocket", {})
+	var fl_arr: Array = rdef.get("flame", [1.0, 0.48, 0.10])
+	var fcol := Color(float(fl_arr[0]), float(fl_arr[1]), float(fl_arr[2]))
+	var tc_arr: Array = rdef.get("trail_col", [0.90, 0.88, 0.84])
+	var trail_col := Color(float(tc_arr[0]), float(tc_arr[1]), float(tc_arr[2]))
+	var flame := MeshInstance3D.new()
+	var fc := CylinderMesh.new()
+	fc.top_radius = 0.11
+	fc.bottom_radius = 0.02
+	fc.height = 2.4
+	flame.mesh = fc
+	flame.rotation.x = -PI * 0.5
+	flame.position = Vector3(0.0, 0.0, 1.55)
+	var fmat := StandardMaterial3D.new()
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.albedo_color = Color(fcol.r * 3.0, fcol.g * 2.2, fcol.b * 1.2, 0.98)
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	flame.material_override = fmat
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(flame)
+	# Real continuous soft wispy curved 3D smoke ribbon mesh following the parabolic flight path!
+	var trail_im := ImmediateMesh.new()
+	var trail_mi := MeshInstance3D.new()
+	trail_mi.mesh = trail_im
+	trail_mi.material_override = _get_trail_mat()
+	trail_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	battle.add_child(trail_mi)
+	var dist := maxf(20.0, start_p.distance_to(target_p))
+	var dur := clampf(dist / maxf(speed, 40.0), 0.75, 4.8)
+	var eff_arc := clampf(arc_h * (dist / 140.0), 14.0, 58.0)
+	if battle.vfx != null:
+		battle.vfx.cloud(VfxManager.PUFF, start_p, Vector3.ONE * 1.8, {"col": Color(0.84, 0.80, 0.74), "life": 1.3, "vel": Vector3(0.0, 1.5, 0.0), "dense": 3.0, "fire": 0.45, "grow": 1.7})
+		battle.vfx.flash(start_p, fcol, 3.5, 14.0, 0.14)
+	if battle.sound != null:
+		battle.sound.cannon(150.0, start_p)
+		battle.sound.play("whistle", target_p + Vector3(0.0, 14.0, 0.0), -4.0)
+	_rockets.append({
+		"node": root, "pos": start_p, "start": start_p, "target": target_p, "vel": Vector3.UP,
+		"ballistic": true, "t": 0.0, "dur": dur, "arc_h": eff_arc, "is_bomb": false,
+		"item": item, "team": team, "trail_col": trail_col, "flame_col": fcol, "smoke_t": 0.0,
+		"trail_mi": trail_mi, "trail_im": trail_im, "pts": PackedVector3Array([start_p]),
+	})
+
+
+func _rebuild_curved_trail(im: ImmediateMesh, pts: PackedVector3Array, fcol: Color, tcol: Color, half_w := 0.28) -> void:
+	im.clear_surfaces()
+	var n := pts.size()
+	if n < 2:
+		return
+	var cam: Camera3D = battle.get_viewport().get_camera_3d()
+	var cam_pos: Vector3 = cam.global_position if cam != null else (pts[n - 1] + Vector3(0.0, 35.0, 35.0))
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in range(n):
+		var u := float(i) / float(n - 1)  # 0 = oldest fading tail, 1 = rocket nozzle
+		var p := pts[i]
+		var tang := (pts[mini(n - 1, i + 1)] - pts[maxi(0, i - 1)]).normalized()
+		if tang.length_squared() < 0.001:
+			tang = Vector3.UP
+		var view_d: Vector3 = (cam_pos - p).normalized()
+		var side := tang.cross(view_d).normalized()
+		if side.length_squared() < 0.001:
+			side = Vector3.RIGHT
+		var w := lerpf(half_w * 2.1, half_w * 0.42, pow(u, 1.15)) * (0.86 + 0.24 * sin(float(i) * 1.35))
+		var drift := side * sin(float(i) * 0.85) * (1.0 - u) * 0.14
+		var col := tcol.lerp(fcol * 1.4, smoothstep(0.84, 1.0, u))
+		col.a = clampf(lerpf(0.18, 0.72, u), 0.0, 0.72)
+		im.surface_set_color(col)
+		im.surface_set_uv(Vector2(0.0, u))
+		im.surface_add_vertex(p + drift - side * w)
+		im.surface_set_color(col)
+		im.surface_set_uv(Vector2(1.0, u))
+		im.surface_add_vertex(p + drift + side * w)
+	im.surface_end()
+
+
+## Wave 4: Launches a high-arc indirect mortar bomb physically from an SP mortar halftrack (Sd.Kfz. 251/2)!
+func spawn_ballistic_mortar(start_p: Vector3, target_p: Vector3, item: Dictionary, team: int, speed := 58.0, arc_h := 46.0) -> void:
+	var root := Node3D.new()
+	battle.add_child(root)
+	root.global_position = start_p
+	var body := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.042
+	cyl.bottom_radius = 0.055
+	cyl.height = 0.52
+	cyl.radial_segments = 8
+	body.mesh = cyl
+	body.rotation.x = -PI * 0.5
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.22, 0.23, 0.21)
+	bmat.roughness = 0.55
+	body.material_override = bmat
+	root.add_child(body)
+	var dist := maxf(18.0, start_p.distance_to(target_p))
+	var dur := clampf(dist / maxf(speed, 35.0), 1.15, 5.2)
+	var eff_arc := clampf(arc_h * clampf(dist / 120.0, 0.55, 1.45), 24.0, 74.0)
+	if battle.vfx != null:
+		battle.vfx.cloud(VfxManager.PUFF, start_p, Vector3.ONE * 1.2, {"col": Color(0.86, 0.86, 0.84), "life": 1.1, "vel": Vector3(0.0, 2.8, 0.0), "dense": 3.0, "grow": 1.6})
+		battle.vfx.flash(start_p, Color(1.0, 0.78, 0.36), 2.4, 10.0, 0.10)
+	if battle.sound != null:
+		battle.sound.cannon(50.0, start_p)
+		battle.sound.play("whistle", target_p + Vector3(0.0, 18.0, 0.0), -5.0)
+	var trail_im := ImmediateMesh.new()
+	var trail_mi := MeshInstance3D.new()
+	trail_mi.mesh = trail_im
+	trail_mi.material_override = _get_trail_mat()
+	trail_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	battle.add_child(trail_mi)
+	_rockets.append({
+		"node": root, "pos": start_p, "start": start_p, "target": target_p, "vel": Vector3.UP,
+		"ballistic": true, "t": 0.0, "dur": dur, "arc_h": eff_arc, "is_bomb": true,
+		"item": item, "team": team, "trail_col": Color(0.86, 0.85, 0.82), "flame_col": Color(0.92, 0.84, 0.62), "smoke_t": 0.0,
+		"trail_mi": trail_mi, "trail_im": trail_im, "pts": PackedVector3Array([start_p]),
+	})
+
+
 func _run_rockets(delta: float) -> void:
 	if _rockets.is_empty():
 		return
@@ -322,8 +489,39 @@ func _run_rockets(delta: float) -> void:
 		var node: Node3D = rk["node"]
 		if not is_instance_valid(node):
 			continue
-		var pos: Vector3 = rk["pos"]
 		var tgt: Vector3 = rk["target"]
+		if bool(rk.get("ballistic", false)):
+			var nt: float = float(rk["t"]) + delta
+			var dur: float = maxf(0.1, float(rk["dur"]))
+			var u := clampf(nt / dur, 0.0, 1.0)
+			var st: Vector3 = rk["start"]
+			var prev_p: Vector3 = rk["pos"]
+			var pos := st.lerp(tgt, u)
+			pos.y += sin(u * PI) * float(rk["arc_h"])
+			rk["t"] = nt
+			rk["pos"] = pos
+			node.global_position = pos
+			var mv := pos - prev_p
+			if mv.length_squared() > 0.0004:
+				rk["vel"] = mv / maxf(delta, 0.001)
+				node.look_at(pos + mv.normalized() * 6.0, Vector3.UP)
+			if u >= 1.0 or (u > 0.25 and pos.y <= battle.terrain.h(pos) + 0.25):
+				node.queue_free()
+				if rk.has("trail_mi") and is_instance_valid(rk["trail_mi"]):
+					(rk["trail_mi"] as Node).queue_free()
+				_land(tgt, rk["item"], int(rk["team"]))
+				continue
+			if rk.has("trail_im") and is_instance_valid(rk.get("trail_mi")):
+				var pts: PackedVector3Array = rk["pts"]
+				if pts.is_empty() or pts[pts.size() - 1].distance_to(pos) > 0.75:
+					pts.append(pos)
+					if pts.size() > 24:
+						pts = pts.slice(pts.size() - 24)
+					rk["pts"] = pts
+				_rebuild_curved_trail(rk["trail_im"], pts, rk["flame_col"], rk["trail_col"], 0.11 if bool(rk.get("is_bomb", false)) else 0.28)
+			keep.append(rk)
+			continue
+		var pos: Vector3 = rk["pos"]
 		var vel: Vector3 = rk["vel"]
 		var step := vel * delta
 		var rem := pos.distance_to(tgt)
@@ -387,7 +585,8 @@ func launch_airstrike(team: int, item: Dictionary, target_p: Vector3) -> Node3D:
 	_aircraft.append({
 		"node": plane, "prop": prop, "kind": kind, "team": team, "item": item, "adef": adef,
 		"pos": start_pos, "target": tgt_g, "dir_x": dir_x, "t": 0.0, "dur": 7.6,
-		"dropped": false, "rockets_fired": 0, "cannon_t": 0.0, "aa_t": 0.25, "bomb": null,
+		"dropped": false, "rockets_fired": 0, "cannon_t": 0.0, "aa_t": 0.16, "bomb": null,
+		"hp": 100.0, "shot_down": false, "crash_vel": Vector3.ZERO, "smoke_t": 0.0,
 	})
 	return plane
 
@@ -426,6 +625,34 @@ func _run_aircraft(delta: float) -> void:
 		var kind: String = str(ac["kind"])
 		var prev_pos: Vector3 = ac["pos"]
 		var pos := prev_pos
+
+		if bool(ac.get("shot_down", false)):
+			var cv: Vector3 = ac["crash_vel"]
+			cv.y -= 18.0 * delta
+			ac["crash_vel"] = cv
+			pos = prev_pos + cv * delta
+			ac["pos"] = pos
+			node.global_position = pos
+			if cv.length_squared() > 0.1:
+				node.look_at(pos + cv.normalized() * 10.0, Vector3.UP)
+				node.rotate_object_local(Vector3.FORWARD, t * 4.5)
+			ac["smoke_t"] = float(ac.get("smoke_t", 0.0)) - delta
+			if float(ac["smoke_t"]) <= 0.0 and battle.vfx != null:
+				ac["smoke_t"] = 0.065
+				battle.vfx.cloud(VfxManager.PUFF, pos, Vector3.ONE * 2.4, {"col": Color(0.24, 0.22, 0.20), "life": 1.9, "vel": Vector3(0.0, 2.0, 0.0), "dense": 2.4, "fire": 0.18, "grow": 2.2})
+				battle.vfx.cloud(VfxManager.PUFF, pos, Vector3.ONE * 1.5, {"col": Color(1.0, 0.48, 0.10), "life": 0.36, "vel": Vector3.ZERO, "dense": 4.2, "fire": 0.96, "grow": 1.4})
+			var gy: float = battle.terrain.h(pos)
+			if pos.y <= gy + 0.8 or t >= dur + 3.5:
+				var crash_p := Vector3(pos.x, gy, pos.z)
+				if battle.vfx != null and battle.vfx.has_method("contextual_explosion"):
+					battle.vfx.contextual_explosion(crash_p, "heavy", 1.55)
+				if battle.sound != null:
+					battle.sound.explosion(crash_p, 180.0)
+				battle.blast(crash_p, {"damage": 240.0, "radius": 11.0, "suppress_radius": 26.0, "struct_power": 520.0, "own_audio": true}, 1 - int(ac["team"]), null)
+				node.queue_free()
+				continue
+			keep.append(ac)
+			continue
 
 		if kind == "stuka":
 			# Dramatic Ju-87 Stuka dive down to 16m treetop pull-out altitude (clearly visible in RTS camera!), SC 250 bomb drop!
@@ -486,16 +713,63 @@ func _run_aircraft(delta: float) -> void:
 		if prop != null and is_instance_valid(prop):
 			prop.rotate_z(delta * 48.0)
 
-		# Enemy AA Field Guns (FlaK 38 / 37mm 61-K) fire dramatic AA tracer streams up at the aircraft!
+		# Enemy AA Field Guns (FlaK 38 / 37mm 61-K) & Wave 4 SPAA Vehicles (Wirbelwind / SdKfz 7/1 / GAZ-AAA 4M / ZSU-37)!
 		ac["aa_t"] = float(ac["aa_t"]) - delta
-		if float(ac["aa_t"]) <= 0.0 and battle.get("field_guns") != null:
-			ac["aa_t"] = 0.22
-			for fg in battle.field_guns:
-				if is_instance_valid(fg) and fg.is_active() and fg.team != int(ac["team"]) and fg.kind in ["flak38", "aa37"]:
-					if fg.global_position.distance_to(pos) < 340.0 and battle.fx != null:
-						battle.fx.tracer(fg.muzzle_world_position(), pos + Vector3(randf_range(-8, 8), randf_range(-5, 5), randf_range(-8, 8)))
-						if battle.sound != null:
-							battle.sound.cannon(float(fg.def.get("gun", {}).get("caliber", 20.0)), fg.global_position)
+		if float(ac["aa_t"]) <= 0.0:
+			ac["aa_t"] = 0.08
+			var aa_hit_dmg := 0.0
+			var killer_name := ""
+			if battle.get("field_guns") != null:
+				for fg in battle.field_guns:
+					if is_instance_valid(fg) and fg.is_active() and fg.team != int(ac["team"]) and fg.kind in ["flak38", "aa37"]:
+						if fg.global_position.distance_to(pos) < 360.0 and battle.fx != null:
+							battle.fx.tracer(fg.muzzle_world_position(), pos + Vector3(randf_range(-6, 6), randf_range(-4, 4), randf_range(-6, 6)))
+							if battle.sound != null and randf() < 0.5:
+								battle.sound.cannon(float(fg.def.get("gun", {}).get("caliber", 20.0)), fg.global_position)
+							aa_hit_dmg += 1.6
+							killer_name = fg.short_name
+			for tk in battle.active_tanks(1 - int(ac["team"])):
+				if not is_instance_valid(tk) or not tk.has_method("is_spaa") or not tk.is_spaa():
+					continue
+				if not tk.gun_manned() or tk.gun_state >= 2 or tk.ammo_total() <= 0 or tk.roe == 2:
+					continue
+				var aa_rng: float = float(tk.def.get("aa_range", 380.0))
+				if tk.global_position.distance_to(pos) <= aa_rng:
+					tk.aim_at_air_target(pos)
+					var barrels: int = maxi(1, int(tk.def.get("multi_barrel", 1)))
+					var mz: Vector3 = tk.muzzle_position()
+					var spread := 4.2 if barrels > 1 else 3.2
+					for _bi in range(mini(barrels, 4)):
+						var off := Vector3(randf_range(-0.35, 0.35), randf_range(-0.22, 0.22), 0.0)
+						var aim_p := pos + Vector3(randf_range(-spread, spread), randf_range(-spread * 0.7, spread * 0.7), randf_range(-spread, spread))
+						if battle.fx != null:
+							if battle.fx.has_method("aa_tracer"):
+								battle.fx.aa_tracer(mz + off, aim_p, barrels == 1)
+							else:
+								battle.fx.tracer(mz + off, aim_p)
+					if battle.vfx != null:
+						battle.vfx.flash(mz, Color(1.0, 0.78, 0.32), 3.4, 12.0, 0.09)
+						battle.vfx.cloud(VfxManager.PUFF, mz, Vector3.ONE * 1.15, {"col": Color(1.0, 0.76, 0.28), "life": 0.14, "vel": Vector3(0.0, 1.5, 0.0), "dense": 4.2, "fire": 0.95, "grow": 1.25})
+					if battle.sound != null and randf() < 0.45:
+						battle.sound.cannon(float(tk.def.get("gun", {}).get("caliber", 20.0)), tk.global_position)
+					aa_hit_dmg += float(tk.def.get("aa_dps", 30.0)) * 0.08
+					killer_name = tk.short_name
+			if aa_hit_dmg > 0.0:
+				ac["hp"] = float(ac.get("hp", 100.0)) - aa_hit_dmg
+				if battle.vfx != null and randf() < 0.55:
+					battle.vfx.cloud(VfxManager.PUFF, pos + Vector3(randf_range(-2.5, 2.5), randf_range(-1.5, 1.5), randf_range(-2.5, 2.5)), Vector3.ONE * 1.9, {"col": Color(0.28, 0.26, 0.24), "life": 0.65, "vel": Vector3.ZERO, "dense": 2.2, "fire": 0.32, "grow": 1.7})
+				if float(ac["hp"]) <= 0.0 and not bool(ac.get("shot_down", false)):
+					ac["shot_down"] = true
+					ac["crash_vel"] = (move_v / maxf(delta, 0.001)) * 0.72 + Vector3(0.0, -8.0, 0.0)
+					if battle.vfx != null:
+						battle.vfx.flash(pos, Color(1.0, 0.55, 0.12), 8.0, 32.0, 0.26)
+						battle.vfx.cloud(VfxManager.PUFF, pos, Vector3.ONE * 4.2, {"col": Color(0.26, 0.22, 0.18), "life": 2.4, "vel": Vector3(0.0, 2.0, 0.0), "dense": 2.8, "fire": 0.88, "grow": 2.2})
+					if battle.sound != null:
+						battle.sound.explosion(pos, 140.0)
+					var aname := "JU-87 STUKA" if kind == "stuka" else "IL-2 STURMOVIK"
+					battle.log_event("%s shot down by %s!" % [aname, killer_name])
+					if battle.hud != null and battle.hud.has_method("push_alert"):
+						battle.hud.push_alert("%s SHOT DOWN!" % aname, "DESTROYED BY %s AA FIRE" % killer_name.to_upper(), pos, UiKit.C_GOOD if int(ac["team"]) != battle.player_team else UiKit.C_BAD, 5.0)
 
 		if t >= dur:
 			node.queue_free()

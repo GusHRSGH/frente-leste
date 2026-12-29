@@ -250,7 +250,7 @@ func _build_right_menu() -> void:
 	var wrap := VBoxContainer.new()
 	_build_panel = wrap
 	wrap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	wrap.offset_left = -298
+	wrap.offset_left = -318
 	wrap.offset_top = -132
 	wrap.offset_right = -10
 	wrap.offset_bottom = -124
@@ -259,16 +259,17 @@ func _build_right_menu() -> void:
 	wrap.add_theme_constant_override("separation", 6)
 	add_child(wrap)
 
-	# Category tabs (ONLY functional tactical reinforcements & support — non-functional STRUCT removed!)
+	# 4 clean tactical categories: INFANTRY (foot + mech), VEHICLES (transports/recon/SPAA/guns), ARMOR (tanks/TDs/flame/rockets), SUPPORT (off-map)
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 4)
-	var tnames := ["INFANTRY", "ARMOR", "SUPPORT"]
+	tabs.add_theme_constant_override("separation", 3)
+	var tnames := ["INFANTRY", "VEHICLES", "ARMOR", "SUPPORT"]
 	for i in range(tnames.size()):
 		var idx := i
 		var tb := _mini_btn(tnames[i], func():
 			_build_tab = idx
 			_rebuild_build_grid()
 			_refresh())
+		tb.add_theme_font_size_override("font_size", 10)
 		_tab_btns.append(tb)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tabs.add_child(tb)
@@ -281,7 +282,7 @@ func _build_right_menu() -> void:
 	_build_scroll = ScrollContainer.new()
 	_build_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_build_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	_build_scroll.custom_minimum_size = Vector2(288.0, 210.0)
+	_build_scroll.custom_minimum_size = Vector2(296.0, 210.0)
 	p.add_child(_build_scroll)
 
 	_build_grid = GridContainer.new()
@@ -290,6 +291,18 @@ func _build_right_menu() -> void:
 	_build_grid.add_theme_constant_override("v_separation", 6)
 	_build_scroll.add_child(_build_grid)
 	_rebuild_build_grid()
+
+
+func _item_tab(it: Dictionary) -> int:
+	if it.has("field_gun"):
+		return 1
+	if it.has("tank"):
+		var tk_id := str(it["tank"])
+		var vdef: Dictionary = battle.vehicle_defs.get(tk_id, {}) if battle != null else {}
+		if str(vdef.get("category", "")) == "vehicle" or tk_id in ["opel_blitz", "zis5", "sdkfz251", "sdkfz222", "ba10"]:
+			return 1
+		return 2
+	return 0
 
 
 ## The cards are what this side can really call for: factions.json, through Capture or Platoon.
@@ -301,16 +314,16 @@ func _rebuild_build_grid() -> void:
 		return
 	var team: int = battle.player_team
 	var items: Array = []
-	if _build_tab == 2:
+	if _build_tab == 3:
 		items = battle.support.catalog(team)
 	elif battle.army() != null:
-		items = battle.army().catalog(team).filter(func(it): return (it.has("tank") or it.has("field_gun")) == (_build_tab == 1))
+		items = battle.army().catalog(team).filter(func(it): return _item_tab(it) == _build_tab)
 	for it in items:
 		_build_grid.add_child(_buy_card(it, team))
 	if _build_scroll != null:
 		var rows := maxi(1, ceili(float(items.size()) / 3.0))
 		var want_h := clampf(float(rows) * 102.0 + 4.0, 104.0, 316.0)
-		_build_scroll.custom_minimum_size = Vector2(288.0, want_h)
+		_build_scroll.custom_minimum_size = Vector2(296.0, want_h)
 		_build_scroll.scroll_vertical = 0
 
 
@@ -327,7 +340,7 @@ func _buy_card(it: Dictionary, team: int) -> Button:
 	card.add_theme_stylebox_override("hover", hov)
 	card.add_theme_stylebox_override("pressed", hov)
 	var pic: Texture2D = null
-	if _build_tab != 2:
+	if _build_tab != 3:
 		pic = ArmyPicker.thumb(team, it["id"])
 	else:
 		var iid := str(it.get("id", "")).to_lower()
@@ -382,7 +395,7 @@ func _buy_card(it: Dictionary, team: int) -> Button:
 	cost_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(cost_l)
 	var label_txt := str(it["name"]).to_upper()
-	if _build_tab == 2:
+	if _build_tab == 3:
 		label_txt = label_txt.replace(" MM ", "MM ").replace(" CM ", "CM ").replace(" MORTAR BARRAGE", " MORTAR")
 	var nm := UiKit.label(label_txt, 9, UiKit.C_TEXT, true)
 	nm.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -395,7 +408,7 @@ func _buy_card(it: Dictionary, team: int) -> Button:
 	nm.clip_text = true
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(nm)
-	card.tooltip_text = str(it["name"]) if _build_tab == 2 else ArmyPicker.describe(team, it)
+	card.tooltip_text = str(it["name"]) if _build_tab == 3 else ArmyPicker.describe(team, it)
 	var tab := _build_tab
 	card.pressed.connect(func(): _use_card(it, tab))
 	_cards.append([card, it])
@@ -406,13 +419,13 @@ func build_open() -> bool:
 	return _build_panel.visible
 
 
-## Opens the cards on a tab (0 infantry, 1 armour, 2 support); asked for again, closes them.
+## Opens the cards on a tab (0 infantry, 1 vehicles, 2 armor, 3 support); asked for again, closes them.
 func toggle_build(tab := 0) -> void:
 	if battle.spectator or battle.autobattle or battle.game_over:
 		return
-	if tab != 2 and battle.army() == null:
-		tab = 2
-	var same := (_build_tab == 2) == (tab == 2)
+	if tab != 3 and battle.army() == null:
+		tab = 3
+	var same := (_build_tab == 3) == (tab == 3)
 	if build_open() and same:
 		_build_panel.visible = false
 		return
@@ -428,7 +441,7 @@ func _use_card(it: Dictionary, tab: int) -> void:
 		return
 	var team: int = battle.player_team
 	var why := ""
-	if tab == 2:
+	if tab == 3:
 		why = battle.support.cannot_call(team, it)
 		if why == "":
 			battle.support.pending = it
@@ -511,7 +524,7 @@ func _refresh() -> void:
 
 	# What there is to spend: only where something can be bought.
 	var army = battle.army()
-	if _build_tab == 2 and battle.support != null:
+	if _build_tab == 3 and battle.support != null:
 		_supply_val.text = str(int(battle.support.points(team)))
 		_supply_cap.text = "FIRE SUPPORT"
 		_supply_rate.text = "" if battle.capture != null else "+%d/MIN" % int(Support.INCOME * 60.0)
@@ -519,16 +532,16 @@ func _refresh() -> void:
 		_supply_val.text = str(int(army.cp[team]))
 		_supply_cap.text = "SUPPLY" if battle.platoon == null else "RESERVE"
 		_supply_rate.text = "+%d/MIN" % int((1.0 + 0.25 * army.owned(team)) * 60.0) if battle.platoon == null else ""
-	_supply_box.visible = army != null or _build_tab == 2
-	if _cards_for != army or (_cards.is_empty() and battle.support != null and (army != null or _build_tab == 2)):
+	_supply_box.visible = army != null or _build_tab == 3
+	if _cards_for != army or (_cards.is_empty() and battle.support != null and (army != null or _build_tab == 3)):
 		_cards_for = army
 		_rebuild_build_grid()
 	for ci in _cards:
-		var bad: String = battle.support.cannot_call(team, ci[1]) if _build_tab == 2 else army.cannot_buy(team, ci[1])
+		var bad: String = battle.support.cannot_call(team, ci[1]) if _build_tab == 3 else army.cannot_buy(team, ci[1])
 		(ci[0] as Button).modulate.a = 1.0 if bad == "" else 0.42
 
 	for i in range(_tab_btns.size()):
-		_tab_btns[i].visible = i == 2 or army != null
+		_tab_btns[i].visible = i == 3 or army != null
 		_tab_btns[i].add_theme_color_override("font_color", UiKit.C_ACCENT if i == _build_tab else UiKit.C_DIM)
 	_men_val.text = str(alive_ally)
 	_army_val.text = str(battle.active_tanks(team).size())

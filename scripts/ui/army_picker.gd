@@ -137,6 +137,14 @@ static func thumb(for_team: int, id: String) -> Texture2D:
 	var key := id
 	if key == "pz3_f":
 		key = "pz3"
+	elif key == "mot_pioniere":
+		key = "sdkfz250"
+	elif key == "mech_pzgren":
+		key = "sdkfz251"
+	elif key == "mot_assault":
+		key = "m3_scout"
+	elif key == "mech_guards":
+		key = "m3_halftrack"
 	var side: String = ["de", "su"][for_team]
 	# Prefer the dark 2D chiaroscuro unit portraits (both infantry & tanks)
 	for p in [
@@ -153,6 +161,9 @@ static func thumb(for_team: int, id: String) -> Texture2D:
 
 ## What comes with a card, for its tooltip: "Assault squad: 6 men, 4x MP 40, 2x Kar98k".
 static func describe(for_team: int, item: Dictionary) -> String:
+	if item.has("transport"):
+		var slots_m: Array = item["slots"] if item["slots"] is Array else []
+		return "%s: mounted squad (%d troops inside %s)" % [item["name"], slots_m.size(), str(item["transport"]).to_upper()]
 	if item.has("tank"):
 		return "%s: 1 vehicle" % item["name"]
 	if item.has("field_gun"):

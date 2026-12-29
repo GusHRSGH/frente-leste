@@ -2393,7 +2393,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed("drive_tank"):
 			_take_tank()
 		elif event.is_action_pressed("support"):
-			hud.diorama_hud.toggle_build(2)
+			hud.diorama_hud.toggle_build(3)
 		elif event.keycode == KEY_U:
 			if selected.any(func(u): return is_instance_valid(u) and u.has_method("is_tank") and u.passengers.size() > 0):
 				order_unload_vehicles()
@@ -2636,6 +2636,17 @@ func give_order(id: String, from_key := false) -> void:
 			order_unload_vehicles()
 		"unhook":
 			order_unhook_vehicles()
+		"barrage":
+			if not selected.any(func(u): return is_instance_valid(u) and u.has_method("has_barrage_order") and u.has_barrage_order()):
+				return
+			if armed_order != id:
+				armed_order = id
+				if hud != null:
+					hud.flash("BARRAGE: click target area on the battlefield (RMB cancels)")
+			elif from_key:
+				_place_order(get_viewport().get_mouse_position(), false)
+			else:
+				armed_order = ""
 		_:
 			if not selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank")):
 				return
@@ -2662,6 +2673,16 @@ func _place_order(pos: Vector2, keep: bool) -> void:
 		return
 	if id == "flare":
 		_order_manual_flare(pos)
+		return
+	if id == "barrage":
+		var gb = mouse_ground(pos)
+		if gb != null:
+			var pt: Vector3 = terrain.on_ground(clamp_to_map(gb))
+			for u in selected:
+				if is_instance_valid(u) and u.has_method("has_barrage_order") and u.has_barrage_order():
+					u.order_barrage(pt)
+			if order_cursor != null:
+				order_cursor.ping("attack", pt)
 		return
 	var enemy = enemy_at(pos)
 	if id == "attack" and enemy != null:

@@ -590,6 +590,180 @@
         "arrive": 22,
         "era": 1941,
         "field_gun": "mg34_tripod"
+      },
+      {
+        "id": "mot_pioniere",
+        "name": "Mot. Pioneers",
+        "label": "Mot. Pioniere",
+        "cost": 255,
+        "arrive": 28,
+        "era": 1941,
+        "transport": "sdkfz250",
+        "slots": [
+          {
+            "role": "engineer",
+            "weapon": "mp40"
+          },
+          {
+            "role": "engineer",
+            "weapon": "kar98k"
+          },
+          {
+            "role": "engineer",
+            "weapon": "kar98k"
+          },
+          {
+            "role": "engineer",
+            "weapon": "kar98k"
+          },
+          {
+            "role": "engineer",
+            "weapon": "kar98k"
+          }
+        ]
+      },
+      {
+        "id": "mech_pzgren",
+        "name": "Mech. PzGren",
+        "label": "Mech. PzGren",
+        "cost": 345,
+        "arrive": 34,
+        "era": 1943,
+        "transport": "sdkfz251",
+        "slots": [
+          {
+            "role": "officer",
+            "weapon": "stg44",
+            "vet": 0.85
+          },
+          {
+            "role": "mg",
+            "weapon": "mg42",
+            "vet": 0.85
+          },
+          {
+            "role": "assistant",
+            "weapon": "g43",
+            "vet": 0.82
+          },
+          {
+            "role": "rifleman",
+            "weapon": "stg44",
+            "vet": 0.84
+          },
+          {
+            "role": "rifleman",
+            "weapon": "stg44",
+            "vet": 0.84
+          },
+          {
+            "role": "rifleman",
+            "weapon": "g43",
+            "vet": 0.82
+          },
+          {
+            "role": "rifleman",
+            "weapon": "g43",
+            "vet": 0.82,
+            "at": {
+              "item": "bundle_de",
+              "count": 1
+            }
+          },
+          {
+            "role": "atr",
+            "weapon": "panzerfaust",
+            "vet": 0.85
+          }
+        ]
+      },
+      {
+        "id": "kubelwagen",
+        "name": "Kübelwagen",
+        "cost": 75,
+        "arrive": 18,
+        "era": 1941,
+        "tank": "kubelwagen"
+      },
+      {
+        "id": "horch70",
+        "name": "Horch 70",
+        "cost": 95,
+        "arrive": 22,
+        "era": 1941,
+        "tank": "horch70"
+      },
+      {
+        "id": "sdkfz250",
+        "name": "Sd.Kfz. 250/1",
+        "cost": 145,
+        "arrive": 26,
+        "era": 1941,
+        "tank": "sdkfz250"
+      },
+      {
+        "id": "sdkfz251_2",
+        "name": "251/2 Mortar",
+        "cost": 220,
+        "arrive": 34,
+        "era": 1941,
+        "tank": "sdkfz251_2"
+      },
+      {
+        "id": "sdkfz7_1",
+        "name": "SdKfz 7/1 AA",
+        "cost": 230,
+        "arrive": 34,
+        "era": 1941,
+        "tank": "sdkfz7_1"
+      },
+      {
+        "id": "sdkfz251_9",
+        "name": "251/9 Stummel",
+        "cost": 245,
+        "arrive": 36,
+        "era": 1942,
+        "tank": "sdkfz251_9"
+      },
+      {
+        "id": "sdkfz251_16",
+        "name": "251/16 Flamm",
+        "cost": 260,
+        "arrive": 38,
+        "era": 1943,
+        "tank": "sdkfz251_16"
+      },
+      {
+        "id": "brummbar",
+        "name": "Brummbär",
+        "cost": 430,
+        "arrive": 56,
+        "era": 1943,
+        "tank": "brummbar"
+      },
+      {
+        "id": "panzerwerfer",
+        "name": "Panzerwerfer",
+        "cost": 360,
+        "arrive": 48,
+        "era": 1943,
+        "tank": "panzerwerfer"
+      },
+      {
+        "id": "puma",
+        "name": "Puma 8x8",
+        "cost": 290,
+        "arrive": 40,
+        "era": 1944,
+        "tank": "puma"
+      },
+      {
+        "id": "wirbelwind",
+        "name": "Wirbelwind",
+        "cost": 310,
+        "arrive": 44,
+        "era": 1944,
+        "tank": "wirbelwind"
       }
     ],
     "squad_name_fmt": "%d. Gruppe",
@@ -656,8 +830,16 @@
         "interval": 0.42,
         "struct": 580,
         "rocket": {
-          "trail_col": [0.92, 0.90, 0.86],
-          "flame": [1.0, 0.56, 0.14]
+          "trail_col": [
+            0.92,
+            0.9,
+            0.86
+          ],
+          "flame": [
+            1.0,
+            0.56,
+            0.14
+          ]
         },
         "he": {
           "damage": 340.0,
@@ -1333,6 +1515,192 @@
         "arrive": 22,
         "era": 1941,
         "field_gun": "maxim"
+      },
+      {
+        "id": "mot_assault",
+        "name": "Mot. Assault",
+        "label": "Mot. Assault",
+        "cost": 275,
+        "arrive": 28,
+        "era": 1942,
+        "transport": "m3_scout",
+        "slots": [
+          {
+            "role": "officer",
+            "weapon": "svt40"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "ppsh41"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "ppsh41"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "ppsh41"
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin",
+            "at": {
+              "item": "molotov",
+              "count": 2
+            }
+          },
+          {
+            "role": "rifleman",
+            "weapon": "mosin",
+            "at": {
+              "item": "bundle_su",
+              "count": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "mech_guards",
+        "name": "Mech. Guards",
+        "label": "Mech. Guards",
+        "cost": 335,
+        "arrive": 34,
+        "era": 1943,
+        "transport": "m3_halftrack",
+        "slots": [
+          {
+            "role": "officer",
+            "weapon": "pps43",
+            "vet": 0.85
+          },
+          {
+            "role": "mg",
+            "weapon": "dp28",
+            "vet": 0.85
+          },
+          {
+            "role": "assistant",
+            "weapon": "svt40",
+            "vet": 0.82
+          },
+          {
+            "role": "rifleman",
+            "weapon": "pps43",
+            "vet": 0.84
+          },
+          {
+            "role": "rifleman",
+            "weapon": "pps43",
+            "vet": 0.84
+          },
+          {
+            "role": "rifleman",
+            "weapon": "svt40",
+            "vet": 0.82
+          },
+          {
+            "role": "rifleman",
+            "weapon": "svt40",
+            "vet": 0.82,
+            "at": {
+              "item": "bundle_su",
+              "count": 1
+            }
+          },
+          {
+            "role": "rifleman",
+            "weapon": "ppsh41",
+            "vet": 0.85
+          }
+        ]
+      },
+      {
+        "id": "gaz67",
+        "name": "GAZ-67B",
+        "cost": 75,
+        "arrive": 18,
+        "era": 1941,
+        "tank": "gaz67"
+      },
+      {
+        "id": "gaz_aaa_4m",
+        "name": "GAZ-AAA 4M",
+        "cost": 155,
+        "arrive": 26,
+        "era": 1941,
+        "tank": "gaz_aaa_4m"
+      },
+      {
+        "id": "kv2",
+        "name": "KV-2 152mm",
+        "cost": 470,
+        "arrive": 66,
+        "era": 1941,
+        "tank": "kv2"
+      },
+      {
+        "id": "bm13_katyusha",
+        "name": "BM-13 Katyusha",
+        "cost": 370,
+        "arrive": 48,
+        "era": 1941,
+        "tank": "bm13_katyusha"
+      },
+      {
+        "id": "ba64",
+        "name": "BA-64B",
+        "cost": 120,
+        "arrive": 24,
+        "era": 1942,
+        "tank": "ba64"
+      },
+      {
+        "id": "m3_scout",
+        "name": "M3 Scout Car",
+        "cost": 165,
+        "arrive": 28,
+        "era": 1942,
+        "tank": "m3_scout"
+      },
+      {
+        "id": "m3_halftrack",
+        "name": "M3 Halftrack",
+        "cost": 185,
+        "arrive": 32,
+        "era": 1942,
+        "tank": "m3_halftrack"
+      },
+      {
+        "id": "studebaker",
+        "name": "Studebaker 6x6",
+        "cost": 135,
+        "arrive": 26,
+        "era": 1942,
+        "tank": "studebaker"
+      },
+      {
+        "id": "ot34",
+        "name": "OT-34 Flamm",
+        "cost": 410,
+        "arrive": 56,
+        "era": 1942,
+        "tank": "ot34"
+      },
+      {
+        "id": "zsu37",
+        "name": "ZSU-37 AA",
+        "cost": 295,
+        "arrive": 42,
+        "era": 1944,
+        "tank": "zsu37"
+      },
+      {
+        "id": "isu152",
+        "name": "ISU-152",
+        "cost": 495,
+        "arrive": 65,
+        "era": 1944,
+        "tank": "isu152"
       }
     ],
     "squad_name_fmt": "Section %d",
@@ -1399,8 +1767,16 @@
         "interval": 0.24,
         "struct": 520,
         "rocket": {
-          "trail_col": [0.98, 0.62, 0.22],
-          "flame": [1.0, 0.44, 0.08]
+          "trail_col": [
+            0.98,
+            0.62,
+            0.22
+          ],
+          "flame": [
+            1.0,
+            0.44,
+            0.08
+          ]
         },
         "he": {
           "damage": 310.0,

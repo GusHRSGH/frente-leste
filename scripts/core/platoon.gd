@@ -90,9 +90,11 @@ static func random_tanks(cat: Array, points: int, most: int) -> Dictionary:
 
 
 static func item_men(item: Dictionary) -> int:
+	if item.has("slots"):
+		return 10 if item["slots"] is String else (item["slots"] as Array).size()
 	if item.has("tank") or item.has("field_gun"):
 		return 0
-	return 10 if item["slots"] is String else (item["slots"] as Array).size()
+	return 0
 
 
 func setup(b) -> void:
@@ -136,11 +138,14 @@ func look_of(team: int) -> Vector3:
 
 func _field(team: int, roster: Dictionary) -> void:
 	var foot: Array = []
+	var mech: Array = []
 	var armour: Array = []
 	var guns: Array = []
 	for item in catalog(team):
 		for k in range(int(roster.get(item["id"], 0))):
-			if item.has("tank"):
+			if item.has("transport"):
+				mech.append(item)
+			elif item.has("tank"):
 				armour.append(item)
 			elif item.has("field_gun"):
 				guns.append(item)
@@ -154,6 +159,13 @@ func _field(team: int, roster: Dictionary) -> void:
 		var row := i % 2
 		var z := (i - (foot.size() - 1) * 0.5) * 17.0
 		battle.spawn_squad(team, _slots(team, foot[i]), at - fwd * 14.0 * row + across * z, _label(team, foot[i]), fwd)
+	for i in range(mech.size()):
+		var z := (i - (mech.size() - 1) * 0.5) * 24.0
+		var t = _tank_at(team, str(mech[i]["transport"]), at + fwd * 12.0 + across * z)
+		var sq: int = battle.spawn_squad(team, _slots(team, mech[i]), t.global_position if t != null else (at + across * z), _label(team, mech[i]), fwd)
+		if t != null:
+			for s in battle.squad_members(team, sq):
+				t.embark_soldier(s)
 	for i in range(armour.size()):
 		var z := (i - (armour.size() - 1) * 0.5) * 26.0
 		_tank_at(team, str(armour[i]["tank"]), at + fwd * 16.0 + across * z)
@@ -243,7 +255,16 @@ func place(p: Vector3, keep: bool) -> void:
 	var team: int = battle.player_team
 	cp[team] -= float(item["cost"])
 	bought[team] += 1
-	if item.has("tank"):
+	if item.has("transport"):
+		var t = _tank_at(team, str(item["transport"]), p)
+		var sq: int = battle.spawn_squad(team, _slots(team, item), t.global_position if t != null else p, _label(team, item), look_of(team))
+		if t != null:
+			for s in battle.squad_members(team, sq):
+				t.embark_soldier(s)
+			battle._select([t], false)
+		else:
+			battle._select(battle.squad_members(team, sq), false)
+	elif item.has("tank"):
 		var t = _tank_at(team, str(item["tank"]), p)
 		if t != null:
 			battle._select([t], false)

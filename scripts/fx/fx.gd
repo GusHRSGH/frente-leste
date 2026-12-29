@@ -128,6 +128,25 @@ func tracer(a: Vector3, b: Vector3) -> void:
 	m.scale = Vector3(0.75, 0.75, seg_len)
 
 
+## Heavy luminous anti-aircraft tracer bolt (20mm Flakvierling / 37mm 61-K / quad Maxim) streaking skyward!
+func aa_tracer(a: Vector3, b: Vector3, heavy := false) -> void:
+	var d := b - a
+	var length := d.length()
+	if length < 2.0:
+		return
+	var dir := d / length
+	var seg_len := clampf(randf_range(4.2, 6.8) if heavy else randf_range(3.2, 5.2), 2.5, length * 0.42)
+	var speed := 125.0
+	var travel := maxf(1.0, length - seg_len * 0.5)
+	var life := clampf(travel / speed, 0.08, 0.65)
+	var start_pos := a + dir * (seg_len * 0.5)
+	var m := _spawn(_tracer_mesh, _tracer_mat, start_pos, life, dir * speed)
+	var up_v := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.96 else Vector3.RIGHT
+	m.look_at(b, up_v)
+	var w := 2.4 if heavy else 1.75
+	m.scale = Vector3(w, w, seg_len)
+
+
 func muzzle_flash(p: Vector3, dir: Vector3 = Vector3.ZERO, anchor: Node3D = null) -> void:
 	var valid_anc: Node3D = anchor if (anchor != null and is_instance_valid(anchor)) else null
 	var dur := randf_range(0.04, 0.065)

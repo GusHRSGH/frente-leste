@@ -56,6 +56,7 @@ const ENG_ORDERS := [
 const FLARE_ORDER := ["flare", "FLARE", "", true, "Fire an illumination parachute flare to light up the battlefield"]
 const UNLOAD_ORDER := ["unload", "UNLOAD", "", false, "Disembark all infantry passengers from this vehicle (U)"]
 const UNHOOK_ORDER := ["unhook", "UNHOOK", "", false, "Unhook and deploy the towed field gun"]
+const BARRAGE_ORDER := ["barrage", "BARRAGE", "", true, "Fire indirect rocket salvo or mortar barrage on target area"]
 const TANK_ORDERS := [
 	["hold", "HOLD", "hold", false, "Stop and stay put"],
 	["roe", "FIRE FREE", "", false, "Cycle Rules of Engagement: Fire Free / Return Fire / Hold Fire"],
@@ -304,8 +305,10 @@ func _card(r: Rect2, u: Dictionary) -> void:
 				_text(Vector2(r.end.x - 6.0 - _width(count, st_fs, _mono), r.end.y - 13.0), count, st_fs, C_INK, -1, _mono)
 			else:
 				draw_rect(Rect2(r.position.x + 1, r.end.y - 23, r.size.x - 2, 15), Color(0.04, 0.05, 0.06, 0.94))
-				_text(Vector2(r.position.x + 4, r.end.y - 11), full, 9, C_INK, r.size.x - 32.0)
-				_text(Vector2(r.end.x - 4 - _width("%d/%d" % [units.size(), men.size()], 9, _mono), r.end.y - 11), "%d/%d" % [units.size(), men.size()], 9, C_DIM, -1, _mono)
+				var cnt_s := "%d/%d" % [units.size(), men.size()]
+				var cw_n := _width(cnt_s, 9, _mono) + 8.0
+				_text(Vector2(r.position.x + 4, r.end.y - 11), full, 9, C_INK, maxf(14.0, r.size.x - 6.0 - cw_n))
+				_text(Vector2(r.end.x - 4 - _width(cnt_s, 9, _mono), r.end.y - 11), cnt_s, 9, C_DIM, -1, _mono)
 			tip = "%s: %d / %d, %s" % [full, units.size(), men.size(), L.w(st[0])]
 			var mor := 0.0
 			for s in units:
@@ -570,7 +573,7 @@ func _reinforce_button(vs: Vector2) -> void:
 	_keycap(Vector2(r.position.x + 8, r.position.y + 9), Settings.key_name(act))
 	_text(Vector2(r.position.x + 32, r.position.y + 22), txt, 12, C_INK)
 	_text(Vector2(r.end.x - 9 - _width(pts, 13, _mono), r.position.y + 22), pts, 13, C_SEL, -1, _mono)
-	_hits.append([r, func(_d): hud.toggle_build(0 if troops else 2), L.t("Call for troops, tanks, artillery and smoke")])
+	_hits.append([r, func(_d): hud.toggle_build(0 if troops else 3), L.t("Call for troops, tanks, artillery and smoke")])
 
 
 func _keycap(p: Vector2, k: String, active := false) -> void:
@@ -602,6 +605,8 @@ func _selection(sel: Array, vs: Vector2) -> void:
 		if men.any(func(s): return s.inv.count("flare_gun") > 0):
 			orders.append(FLARE_ORDER)
 	elif not veh.is_empty():
+		if veh.any(func(v): return is_instance_valid(v) and v.has_method("has_barrage_order") and v.has_barrage_order()):
+			orders.append(BARRAGE_ORDER)
 		if veh.any(func(v): return is_instance_valid(v) and v.passengers.size() > 0):
 			orders.append(UNLOAD_ORDER)
 		if veh.any(func(v): return is_instance_valid(v) and v.towed_gun != null):
@@ -687,9 +692,9 @@ func _order_button(r: Rect2, o: Array, men: Array, veh: Array) -> void:
 				"flare": cnt_it += s.inv.count("flare_gun")
 		off = cnt_it <= 0
 	var hov := _hover(r) and not off
-	var icon_id := id
+	var icon_id := "aim" if id == "barrage" else id
 	var label := L.t(o[1])
-	var accent: Color = TacticalIcons.accent_for(id, C_SEL)
+	var accent: Color = TacticalIcons.accent_for("attack" if id == "barrage" else id, C_SEL)
 	if id == "roe":
 		var all := men + veh
 		var cur_roe: int = int(all[0].roe) if not all.is_empty() else 0
@@ -851,6 +856,18 @@ func _info_tank(r: Rect2, t) -> float:
 	if t.is_unarmed():
 		line1 = "SUPPLY %d CR" % int(t.supply_left) if t.is_supply_truck() else "UNARMED TRANSPORT"
 		line2 = "TROOPS %d/%d" % [t.passengers.size(), t.transport_capacity()] if t.transport_capacity() > 0 else ""
+	elif t.has_method("is_rocket_artillery") and t.is_rocket_artillery():
+		line1 = "ROCKETS %d" % int(t.ammo.get("HE", 0))
+		line2 = "CLICK BARRAGE TO FIRE"
+	elif t.has_method("is_indirect_mortar") and t.is_indirect_mortar():
+		line1 = "81MM HE %d" % int(t.ammo.get("HE", 0))
+		line2 = "TROOPS %d/%d" % [t.passengers.size(), t.transport_capacity()] if t.transport_capacity() > 0 else "INDIRECT FIRE"
+	elif t.has_method("is_flamethrower") and t.is_flamethrower():
+		line1 = ("AP %d · FUEL %d" % [t.ammo.get("AP", 0), int(t.flame_fuel)]) if int(t.ammo.get("AP", 0)) > 0 else ("FLAME FUEL %d" % int(t.flame_fuel))
+		line2 = "TROOPS %d/%d" % [t.passengers.size(), t.transport_capacity()] if t.transport_capacity() > 0 else "FLAMETHROWER"
+	elif t.has_method("is_spaa") and t.is_spaa():
+		line1 = "HE %d · AP %d [AA]" % [t.ammo.get("HE", 0), t.ammo.get("AP", 0)]
+		line2 = "TROOPS %d/%d" % [t.passengers.size(), t.transport_capacity()] if t.transport_capacity() > 0 else "ANTI-AIR / INFANTRY"
 	elif t.transport_capacity() > 0:
 		line2 = "TROOPS %d/%d" % [t.passengers.size(), t.transport_capacity()]
 	_text(r.position + Vector2(174, 34), line1, 11, C_INK, 186, _mono)

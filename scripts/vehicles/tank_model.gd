@@ -577,8 +577,8 @@ func _markings(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 			_box(self, Vector3(0.02, 0.1, 0.36), p, white)
 			_box(self, Vector3(0.03, 0.3, 0.05), p, black)
 			_box(self, Vector3(0.03, 0.05, 0.3), p, black)
-	# Turret number (white numerals were common on both sides in 1941; skip on unarmed cargo trucks).
-	if bool(def.get("unarmed", false)) or turret == null:
+	# Turret number (white numerals were common on both sides in 1941; skip on unarmed/open-top vehicles without turret side plates).
+	if bool(def.get("unarmed", false)) or turret == null or (hq and not _gear.has("num")):
 		return
 	for side in [-1.0, 1.0]:
 		var l := Label3D.new()

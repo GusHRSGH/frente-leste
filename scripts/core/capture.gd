@@ -131,7 +131,7 @@ func men_count(team: int) -> int:
 		if s.team == team and s.role != "crew" and (s.is_active() or s.is_down()):
 			n += 1
 	for q in queue:
-		if q["team"] == team and not q["item"].has("tank") and not q["item"].has("field_gun"):
+		if q["team"] == team and (q["item"].has("slots") or (not q["item"].has("tank") and not q["item"].has("field_gun"))):
 			n += _slots(team, q["item"]).size()
 	return n
 
@@ -139,7 +139,7 @@ func men_count(team: int) -> int:
 func tank_count(team: int) -> int:
 	var n: int = battle.active_tanks(team).size()
 	for q in queue:
-		if q["team"] == team and q["item"].has("tank"):
+		if q["team"] == team and (q["item"].has("tank") or q["item"].has("transport")):
 			n += 1
 	return n
 
@@ -150,7 +150,12 @@ func cannot_buy(team: int, item: Dictionary) -> String:
 		return "battle over"
 	if cp[team] < float(item["cost"]):
 		return "not enough command points"
-	if item.has("tank"):
+	if item.has("transport"):
+		if tank_count(team) >= max_tanks:
+			return "tank limit reached"
+		if men_count(team) + _slots(team, item).size() > MAX_MEN:
+			return "troop limit reached"
+	elif item.has("tank"):
 		if tank_count(team) >= max_tanks:
 			return "tank limit reached"
 	elif item.has("field_gun"):
@@ -457,6 +462,16 @@ func arrival_point(team: int) -> Vector3:
 func _arrive(team: int, item: Dictionary) -> void:
 	var at := arrival_point(team)
 	var label := _label(team, item)
+	if item.has("transport"):
+		var t = battle.spawn_tank(team, str(item["transport"]), at.z)
+		var sq: int = battle.spawn_squad(team, _slots(team, item), t.global_position if t != null else at, label)
+		if t != null:
+			for s in battle.squad_members(team, sq):
+				t.embark_soldier(s)
+		battle.log_event("%s: %s arrived mounted" % [battle.team_name(team), battle.squad_name(team, sq)])
+		if team == battle.player_team and not battle.spectator:
+			battle.hud.flash("%s arrived mounted in %s" % [battle.squad_name(team, sq), t.short_name if t != null else "transport"])
+		return
 	if item.has("tank"):
 		var t = battle.spawn_tank(team, str(item["tank"]), at.z)
 		if t != null:
