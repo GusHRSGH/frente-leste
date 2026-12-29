@@ -2006,8 +2006,18 @@ func _on_game_over() -> void:
 				lost[tank.team] += 1
 		var wrecks := [[], []]  # by the names the campaign has for them
 		var survivors := [[], []]  # Grand Campaign 2.0: persistent veteran crews, kills & nicknames!
+		var gone := [[], []]  # what the campaign had attached and lost here: no loss of the company's own tanks
+		var brought: Dictionary = handoff.get("attached", {}).duplicate(true)
+		for u in tanks + field_guns:
+			if is_instance_valid(u) and u.state in ["knocked_out", "destroyed"] and brought.get(u.team, []).has(str(u.kind)):
+				brought[u.team].erase(str(u.kind))
+				gone[u.team].append(str(u.kind))
+		var apart: Array = gone.duplicate(true)
 		for tank in tanks:
 			if tank.state == "knocked_out":
+				if apart[tank.team].has(str(tank.kind)):
+					apart[tank.team].erase(str(tank.kind))
+					continue
 				wrecks[tank.team].append(str(tank.kind).get_slice("_", 0).replace("t60", "t40").replace("kv1e", "kv1"))
 			elif tank.is_active():
 				survivors[tank.team].append({
@@ -2022,7 +2032,7 @@ func _on_game_over() -> void:
 					"kills": int(s.kills), "vet": int(s.vet_level()) if s.has_method("vet_level") else 1,
 					"hull_pct": int(s.health),
 				})
-		handoff["outcome"] = [winner, dead, lost, men, armour, wrecks, survivors]
+		handoff["outcome"] = [winner, dead, lost, men, armour, wrecks, survivors, gone]
 	if headless_test:
 		return
 	if background:

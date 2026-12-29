@@ -1348,6 +1348,20 @@ func promote_company(i: int) -> bool:
 
 
 ## Grand Campaign 2.0 Company Management: attach Wave 1-4 specialty support (AT gun, SPAA, Rocket Arty, Flamethrower).
+const COMPANY_ATTACHMENTS_1941 := {
+	0: [
+		{"id": "pak36", "label": "+ PaK 36 AT", "cost": [1, 0, 0, 1, 1]},
+		{"id": "sdkfz7_1", "label": "+ Sd.Kfz. 7/1 AA", "cost": [2, 1, 0, 1, 1]},
+		{"id": "sdkfz251_2", "label": "+ 251/2 Mortar", "cost": [2, 1, 0, 1, 1]},
+		{"id": "sdkfz222", "label": "+ Sd.Kfz. 222", "cost": [1, 1, 0, 1, 1]},
+	],
+	1: [
+		{"id": "m45_at", "label": "+ 45 mm AT", "cost": [1, 0, 0, 1, 1]},
+		{"id": "gaz_aaa_4m", "label": "+ GAZ-AAA AA", "cost": [1, 1, 0, 1, 1]},
+		{"id": "bm13_katyusha", "label": "+ Katyusha", "cost": [3, 1, 0, 1, 2]},
+		{"id": "kv2", "label": "+ KV-2", "cost": [4, 2, 0, 1, 2]},
+	],
+}
 const COMPANY_ATTACHMENTS := {
 	0: [
 		{"id": "pak40", "label": "+ PaK 40 AT", "cost": [2, 0, 0, 1, 1]},
@@ -1364,6 +1378,18 @@ const COMPANY_ATTACHMENTS := {
 }
 
 
+## What a side can attach in the year of this campaign.
+func support_for(team: int) -> Array:
+	return (COMPANY_ATTACHMENTS_1941 if scenario == 0 else COMPANY_ATTACHMENTS).get(team, [])
+
+
+## Attachments destroyed in a battle in 3D are gone; the company's own tanks do not pay for them.
+func lose_support(i: int, ids: Array) -> void:
+	var atts: Array = units[i].get("attachments", [])
+	for id in ids:
+		atts.erase(id)
+
+
 func attach_support(i: int, slot_idx: int) -> bool:
 	if i < 0 or i >= units.size() or engaged(i):
 		return false
@@ -1371,7 +1397,7 @@ func attach_support(i: int, slot_idx: int) -> bool:
 	if depot(i) < 0:
 		note = "Move near a depot to attach specialty support."
 		return false
-	var opts: Array = COMPANY_ATTACHMENTS.get(u.team, [])
+	var opts: Array = support_for(u.team)
 	if slot_idx < 0 or slot_idx >= opts.size():
 		return false
 	var atts: Array = u.get("attachments", [])
@@ -1384,7 +1410,7 @@ func attach_support(i: int, slot_idx: int) -> bool:
 		return false
 	atts.append(str(spec["id"]))
 	u["attachments"] = atts
-	note = "Attached %s to %s (deploys in next 3D battle)." % [str(spec["label"]).trim_prefix("+ "), title(i)]
+	note = "Attached %s to %s (with it in battle until lost)." % [str(spec["label"]).trim_prefix("+ "), title(i)]
 	return true
 
 ## The way back for a beaten formation: away from the enemy, over its own ground.
@@ -1680,6 +1706,12 @@ func split(i):
 		w.full_tanks/=2
 		_count(w)
 	v.route=PackedVector2Array()
+	for key in ["attachments","company_veterans"]:  # each goes with one half, never with both
+		var every:Array=u.get(key,[])
+		if every.is_empty(): continue
+		u[key]=[]
+		v[key]=[]
+		for k in every.size(): (v if k%2 else u)[key].append(every[k])
 	units.append(v)
 	_seen=[null,null]
 	_calm=[null,null]
@@ -1701,6 +1733,8 @@ func merge(i,j):
 	v.full_tanks+=u.full_tanks
 	for k in u.kinds: v.kinds[k]=int(v.kinds.get(k,0))+u.kinds[k]
 	_count(v)
+	for key in ["attachments","company_veterans"]:
+		if not u.get(key,[]).is_empty(): v[key]=v.get(key,[])+u[key]
 	v.rank=maxi(0,mini(v.rank,u.rank)-1)
 	v.won+=u.won
 	v.lost+=u.lost

@@ -2,6 +2,33 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Combined arms, winter and a company of your own (29 Dec 2026)
+
+**Troops and vehicles**
+- **56 vehicle types**: transports, scout cars, armoured cars, self-propelled guns, anti-aircraft vehicles, flamethrowers and rocket launchers, with 43 reinforcement cards per side.
+- **Eight field guns with real crews**: PaK 36, PaK 40, Flak 38, a tripod MG 34, 45 mm, ZiS-3, 37 mm AA and Maxim. They can be pushed, towed, abandoned and manned again.
+- **Men ride**: soldiers board transports and tanks, and motorised squads arrive in their own vehicle.
+- **Engineers** lay mines, build sandbag walls, set demolition charges and repair tanks.
+- **Aircraft and rockets**: Stuka and Il-2 strikes, and rocket salvos.
+
+**Battle**
+- **Ambush**: units hold their fire arc. Tanks and guns wait for whatever enters the cone.
+- **Direct control of field guns**, as with tanks.
+- **Trees fall** to tanks and heavy shells.
+- The enemy uses its infantry, armour, guns and support together.
+- Sandbox places every unit in the game and can let the computer command both sides.
+- Battle sounds remastered.
+
+**Maps**
+- **Winter Steppe** reworked: storm light, ploughed roads with ruts and tank tracks, snowbanks, a frozen river, snowed spruces and winter coats.
+- **Rasputitsa Mud**: the autumn roads of 1941.
+
+**Grand campaign**
+- Crews and men who made a name keep it, with their kills, from battle to battle.
+- A company at a depot can refit, decorate its veterans and attach up to three special weapons.
+- **Fixed: attachments now reach the battle.** Nearly all of them were paid for and then left behind. The 1941 campaign offers weapons that existed in 1941.
+- An attachment lost in battle is gone, and no longer costs the company four of its own tanks. Splitting a company shares its attachments out instead of doubling them, and combining two keeps them all.
+
 ## Marching songs as funeral marches, and a quieter menu (27 Dec 2026)
 
 - **Six songs both armies knew, slow, in minor and played by recorded instruments**: Korobeiniki, The Internationale and Smelo, tovarishchi; Ein Heller und ein Batzen, Wenn die Soldaten and Der gute Kamerad. Each comes out of the dark on one instrument over low strings, muffled drums and boots, passes with the whole orchestra and goes. The melodies are in the public domain; the instruments are the VSCO 2 Community Edition (CC0). With "All in turn", every piece plays once before any returns.

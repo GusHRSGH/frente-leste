@@ -65,7 +65,7 @@ func open(b, mode_id: String, roster: Dictionary) -> void:
 	var mid: Vector3 = spots[1]
 	var far: Vector3 = spots[2]
 	var out := Vector3(-1.0 if me == 0 else 1.0, 0.0, 0.0)  # from the enemy towards home
-	spent = cost_of(catalog(me), roster)
+	spent = _bill(me, roster)
 	cp[me] = float(maxi(0, int(rules.get("points", BUDGET)) - spent))
 	var share: float = [0.8, 1.0, 1.2][battle.difficulty]
 	_look[me] = -out
@@ -279,7 +279,7 @@ func _split(team: int, roster: Dictionary, shares: Array) -> Array:
 	for _s in shares:
 		parts.append({})
 		cost.append(0.0)
-	for item in catalog(team):
+	for item in armoury(team):
 		for _k in range(int(roster.get(item["id"], 0))):
 			var to := 0
 			for i in range(shares.size()):
@@ -295,7 +295,7 @@ func _field_in_parts(team: int, roster: Dictionary) -> void:
 	var parts := _split(team, roster, [0.45, 0.3, 0.25])
 	_field(team, parts[0])
 	for i in [1, 2]:
-		for item in catalog(team):
+		for item in armoury(team):
 			for _k in range(int(parts[i].get(item["id"], 0))):
 				queue.append({"team": team, "item": item, "eta": 120.0 * i, "total": 120.0 * i})
 

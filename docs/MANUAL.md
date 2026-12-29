@@ -42,7 +42,7 @@ These are the default bindings. Reassign keys in Options except for number keys,
 | Right-drag | Draw a formation line. Soldiers keep their relative order. |
 | Shift + right-click | Queue waypoints. Soldiers seek cover at the final destination. |
 | Hold right mouse button | Open the order wheel and release over a command. |
-| U | Assault: half the squad fires while the other half runs. |
+| U | Assault: half the squad fires while the other half runs. With a loaded transport selected: everybody out. With a towing vehicle: unhook the gun. |
 | R / Y | Run without stopping, or sneak crouched. |
 | I / O | Defend a position, or fall back to one. |
 | G | Throw a grenade with the nearest selected soldier or order four mortar rounds. |
@@ -51,7 +51,7 @@ These are the default bindings. Reassign keys in Options except for number keys,
 | J | Start or stop digging at the current position. Use Dig In on the wheel to pick another site. |
 | K | Send one or two of the selected soldiers to raise the nearest flag, or stop them. |
 | B / N | Open the reinforcement cards or fire support. |
-| T | Take or release direct control of a selected tank. |
+| T | Take or release direct control of a selected tank or field gun. |
 | M | Toggle the minimap. Left-click it to move the camera or right-click to send units. |
 | WASD / arrows | Pan the camera, faster with Shift. Edge scrolling is optional. |
 | Q / E or middle-drag | Rotate the camera. |
@@ -88,6 +88,22 @@ Pausing preserves the selected speed. New contact after a lull or the appearance
 | Raid | Send one or two men to the pole of each of three depots to set the charges, then leave within ten seconds. The first explosion alerts the enemy. |
 | Armour Clash | Spend up to 2,600 points on a force of up to seven tanks per side. |
 
+### Grand campaign: your company
+
+Select a formation on the campaign map to see its roster.
+
+- **Veterans.** Crews and soldiers who survive a battle with kills to their name come back in the next one.
+- **Refit & Repair** at a depot fills ammunition, fuel and food and lifts morale.
+- **Promote Veterans** costs food and men, and raises experience and morale.
+- **Attachments** are bought at a depot, up to three per company. They fight in every battle of that company until they are destroyed. In a meeting engagement some of them arrive with the later waves.
+
+| Campaign | Germany | Soviet Union |
+| --- | --- | --- |
+| 1941 | PaK 36, Sd.Kfz. 7/1, Sd.Kfz. 251/2 mortar, Sd.Kfz. 222 | 45 mm gun, GAZ-AAA 4M, BM-13 Katyusha, KV-2 |
+| 1944 | PaK 40, Wirbelwind, Panzerwerfer, Sd.Kfz. 251/16 | ZiS-3, GAZ-AAA 4M, BM-13 Katyusha, OT-34 |
+
+Detach half shares the attachments out between the two halves. Combine brings them together.
+
 ## Objectives
 
 Germany starts with the flags nearest its map edge, the Soviet side with those nearest its own. The middle is neutral. Standing in the circle takes nothing. Select one or two soldiers and right-click the flagpole, or press K for the nearest one: they go to the rope and haul. An enemy flag has to come down before yours goes up.
@@ -105,7 +121,14 @@ Command points accumulate faster for each flag held. Press B to order riflemen, 
 
 ## Terrain and visibility
 
-Battles are fought on Eastern Sector 1941, a 1,200 m field crossed by a river. Sandbox also offers an empty field. A winter map is planned.
+Choose the map in Customize:
+
+- **Eastern Sector 1941.** A 1,200 m field crossed by a river, with villages, wheat and woods.
+- **Winter Steppe.** Open snow with ploughed roads and little cover. Troops wear winter coats.
+- **Pine Ridge.** Dense summer forest.
+- **Rasputitsa Mud.** Autumn mud at dusk.
+
+Sandbox also offers an empty field.
 
 - **Open country.** Ridges, ravines and crater rims can block sight and bullets. Wheat hides prone troops but does not stop fire. Tree trunks provide physical protection.
 
@@ -128,6 +151,14 @@ A soldier behind cover has to look over or around it to spot targets. Incoming r
 Motion capture drives stride length. Soldiers turn before moving through sharp angles, brace heavy weapons and adjust their posture to fire from cover. Use J to dig individual fighting positions. A low stone wall can be vaulted if that route is faster than going around.
 
 Soldiers can recover compatible ammunition from casualties. German riflemen can use 7.92 mm ammunition from an MG 34 and Soviet riflemen can use 7.62 mm from a DP-28. Automatic weapons conserve their last ammunition by switching to aimed single shots. When a man has nothing left to fire, he takes the weapon from his back or draws the pistol from its holster.
+
+### Ambush
+
+Open the order wheel over the ground you want covered and choose **Ambush**. Tanks and field guns stop, are harder to spot and fire only at what enters a cone of 35 degrees to either side. Infantry crouches, holds and watches that way. A move order ends the ambush of a tank; a field gun keeps its cone.
+
+### Engineers
+
+With an engineer selected, the order bar offers anti-tank and anti-personnel mines, sandbags, an ammunition crate and a satchel charge, as far as he carries them, and **Repair** for the nearest damaged tank. A right-click on a damaged friendly tank does the same.
 
 ### Inventory
 
@@ -157,6 +188,14 @@ The sight ring tracks the actual gun direction. Green means aligned and ready. Y
 
 The Pz. 38(t) Ausf. E has 50 mm of frontal protection compared with 25 mm on the Ausf. C. Impact angle matters as well as thickness. A penetrating round can hit crew and internal components. A broken track stops movement, while damage to fuel or engine components can start a fire.
 
+### Riding along
+
+With soldiers selected, right-click a friendly transport or tank with free seats: they climb aboard. Press U with the vehicle selected to let them out. Motorised squads arrive already mounted.
+
+### Field guns
+
+Field guns come with their crew. They can be pushed by hand with a move order or towed by a truck or half-track. A gun without a crew can be manned again, by either side. Press T to aim and fire a gun yourself.
+
 ### Indirect fire
 
 Light mortars cost 100 points and take about six seconds to deploy. Select a mortar and press G over a target for a four-round mission. The crew corrects aim after the first round and avoids firing close to friendly troops.
@@ -182,7 +221,7 @@ Pass game options after `--`. Scenario tests such as `--test-grenade` also need 
 | Forces | `--play-soviet`, `--no-tanks`, `--swap-squads`, `--squads=1\|2\|3` |
 | Session | `--difficulty=0\|1\|2`, `--spectator`, `--lang=pt\|en` |
 | Operation | `--mode=hold\|last_stand\|breakthrough\|defence\|crossing\|meeting\|encircled\|raid\|armour` |
-| Terrain | `--map=eastern_sector_1941\|sandbox_flat\|blueprint`, `--map-seed=N` |
+| Terrain | `--map=eastern_sector_1941\|winter_steppe\|summer_forest\|rasputitsa_1941\|sandbox_flat\|blueprint`, `--map-seed=N` |
 | Infantry | `--test-orders`, `--test-grenade`, `--test-rescue`, `--test-vault` |
 | Tanks | `--test-armor`, `--test-at`, `--test-drive`, `--test-drive=sight` |
 | Support | `--test-buy=atr,mortar`, `--test-support` |

@@ -61,6 +61,25 @@ func _init() -> void:
 	if half >= 0:
 		m.merge(half, i)
 		ok("and comes together again", m.units[i].men == whole)
+	# What is attached to a company
+	m.units[i]["attachments"] = ["ot34", "zis3", "ot34"]
+	half = m.split(i)
+	if half >= 0:
+		ok("attachments go with one half, not with both", m.units[i].attachments.size() + m.units[half].attachments.size() == 3)
+		m.merge(half, i)
+		ok("and are all there when it comes together", m.units[i].attachments.size() == 3)
+	m.lose_support(i, ["ot34"])
+	ok("one lost in battle is gone, the others stay", m.units[i].attachments.size() == 2 and m.units[i].attachments.count("ot34") == 1)
+	m.units[i].erase("attachments")
+	var shop: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/factions.json"))
+	for s in 2:
+		m.scenario = s
+		for t in 2:
+			var known := {}
+			for e in shop[["germany", "soviet"][t]].reinforcements:
+				known[e.id] = int(e.get("era", 1941))
+			ok("everything side %d can attach in %d exists by then" % [t, [1941, 1944][s]], m.support_for(t).size() == 4 and m.support_for(t).all(func(e): return known.get(e.id, 9999) <= [1941, 1944][s]))
+	m.scenario = 1
 	# Saves: the campaign goes on exactly as it would have
 	m.auto = [true, true]
 	for _h in 60:

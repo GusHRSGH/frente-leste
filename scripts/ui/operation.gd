@@ -385,6 +385,9 @@ func resolve(data: Dictionary) -> void:
 	for t in 2:
 		share[t] = o[1][t] / float(maxi(1, o[3][t]))
 	var surv: Array = o[6] if o.size() > 6 else [[], []]
+	if o.size() > 7:
+		for i in data.pair:
+			m.lose_support(i, o[7][m.units[i].team])
 	m.led(fight, data.pair[0], o[0], share, o[5], surv)
 	var ours: bool = o[0] == m.side
 	m.note = "Your battle was %s. %s" % ["won" if ours else ("lost" if o[0] == 1 - m.side else "undecided"),
@@ -574,9 +577,11 @@ func _to_battle(watching: bool) -> void:
 	var nerve := [0.0, 0.0]
 	var reserve := [1.0, 1.0]
 	var veterans := {}
+	var attached := {}
 	for k in [i, j]:
 		var u = m.units[k]
 		army[u.team] = m.platoon(k)
+		attached[u.team] = u.get("attachments", []).duplicate()
 		kinds[u.team] = u.kinds.keys().filter(func(q): return u.kinds[q] > 0)
 		for q in kinds[u.team]:
 			armour[u.team] += int(army[u.team].get(q, 0))
@@ -598,7 +603,7 @@ func _to_battle(watching: bool) -> void:
 		battle_map = "rasputitsa_1941"
 	battle.emit({"mode": kind, "map": battle_map, "seed": 1941 + n * 7 + m.hour / 6, "weather": op_weather, "squads": 2, "difficulty": 1, "side": m.side, "spectator": watching,
 		"year": 1941 if m.scenario == 0 else 1944, "tanks": armour.max() > 0, "armour": armour, "roster": army, "kinds": kinds, "country": m.country(spot), "xp": xp, "nerve": nerve, "reserve": reserve,
-		"veterans": veterans, "pair": [i, j], "fight": m.fights.find(fight), "snapshot": m.snapshot().duplicate(true)})
+		"veterans": veterans, "attached": attached, "pair": [i, j], "fight": m.fights.find(fight), "snapshot": m.snapshot().duplicate(true)})
 
 
 # ---------------------------------------------------------------- the mouse
@@ -1422,7 +1427,7 @@ func _unit_sheet() -> void:
 			_btn("promote_co", "Promote Veterans", false, not m.engaged(i), 11),
 		]))
 		if atts.size() < 3:
-			var opts: Array = m.COMPANY_ATTACHMENTS.get(u.team, [])
+			var opts: Array = m.support_for(u.team)
 			if opts.size() >= 4:
 				_body.add_child(_row([_btn("attach_co:0", str(opts[0]["label"]), false, at_depot, 11), _btn("attach_co:1", str(opts[1]["label"]), false, at_depot, 11)]))
 				_body.add_child(_row([_btn("attach_co:2", str(opts[2]["label"]), false, at_depot, 11), _btn("attach_co:3", str(opts[3]["label"]), false, at_depot, 11)]))

@@ -106,13 +106,36 @@ func setup(b) -> void:
 func deploy(roster: Dictionary) -> void:
 	var p: int = battle.player_team
 	var e := 1 - p
-	var spent := cost_of(catalog(p), roster)
+	var spent := _bill(p, roster)
 	cp[p] = float(maxi(0, BUDGET - spent))
 	var share: float = [0.8, 1.0, 1.2][battle.difficulty]
 	cp[e] = cp[p] * share
 	_field(p, roster)
 	_field(e, _sent(e, random_roster(catalog(e), int(spent * share), not battle.no_tanks)))
 	_reserves()
+
+
+## What a grand campaign attached to a side's company: paid for there, whatever the shop here sells.
+func _attached(team: int) -> Array:
+	return battle.get_tree().get_meta("front_battle", {}).get("attached", {}).get(team, [])
+
+
+## Everything a side can field: the shop, and what its company brings along.
+func armoury(team: int) -> Array:
+	var out := catalog(team)
+	var brought := _attached(team)
+	for item in battle.factions[battle.FACTION_IDS[team]].get("reinforcements", []):
+		if item["id"] in brought and not item in out:
+			out.append(item)
+	return out
+
+
+## What a roster costs here. The company's own attachments are paid for already.
+func _bill(team: int, roster: Dictionary) -> int:
+	var rest := roster.duplicate()
+	for id in _attached(team):
+		rest[id] = maxi(0, int(rest.get(id, 0)) - 1)
+	return cost_of(catalog(team), rest)
 
 
 ## The men a grand campaign sent to this battle, if one did.
@@ -141,7 +164,7 @@ func _field(team: int, roster: Dictionary) -> void:
 	var mech: Array = []
 	var armour: Array = []
 	var guns: Array = []
-	for item in catalog(team):
+	for item in armoury(team):
 		for k in range(int(roster.get(item["id"], 0))):
 			if item.has("transport"):
 				mech.append(item)
