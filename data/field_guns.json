@@ -1,0 +1,206 @@
+{
+  "pak36": {
+    "id": "pak36",
+    "side": "germany",
+    "name": "3.7 cm PaK 36",
+    "short": "PaK 36",
+    "era": 1941,
+    "crew": 3,
+    "towable": true,
+    "push_speed": 1.65,
+    "gun_y": 0.74,
+    "muzzle_z": -1.78,
+    "arc_deg": 28.0,
+    "shield_armor": 8.0,
+    "hp": 260.0,
+    "gun": {
+      "caliber": 37,
+      "reload": 3.2,
+      "dispersion": 0.45,
+      "range": 260.0,
+      "ammo": {
+        "AP": {"count": 48, "velocity": 760.0, "pen100": 50.0, "pen500": 34.0, "damage": 95.0},
+        "HE": {"count": 24, "velocity": 745.0, "damage": 75.0, "radius": 3.8, "suppress_radius": 11.0}
+      }
+    }
+  },
+  "pak40": {
+    "id": "pak40",
+    "side": "germany",
+    "name": "7.5 cm PaK 40",
+    "short": "PaK 40",
+    "era": 1942,
+    "crew": 3,
+    "towable": true,
+    "push_speed": 1.25,
+    "gun_y": 0.88,
+    "muzzle_z": -3.45,
+    "arc_deg": 32.0,
+    "shield_armor": 12.0,
+    "hp": 340.0,
+    "gun": {
+      "caliber": 75,
+      "reload": 4.8,
+      "dispersion": 0.35,
+      "range": 340.0,
+      "ammo": {
+        "AP": {"count": 42, "velocity": 930.0, "pen100": 135.0, "pen500": 114.0, "damage": 245.0},
+        "HE": {"count": 20, "velocity": 550.0, "damage": 145.0, "radius": 6.4, "suppress_radius": 18.0}
+      }
+    }
+  },
+  "flak38": {
+    "id": "flak38",
+    "side": "germany",
+    "name": "2 cm FlaK 38",
+    "short": "FlaK 38",
+    "era": 1941,
+    "crew": 3,
+    "towable": true,
+    "push_speed": 1.15,
+    "gun_y": 1.06,
+    "muzzle_z": -2.14,
+    "arc_deg": 180.0,
+    "shield_armor": 10.0,
+    "hp": 290.0,
+    "gun": {
+      "caliber": 20,
+      "reload": 0.24,
+      "clip": 20,
+      "clip_reload": 2.8,
+      "dispersion": 0.85,
+      "range": 250.0,
+      "ammo": {
+        "AP": {"count": 140, "velocity": 830.0, "pen100": 32.0, "pen500": 20.0, "damage": 48.0},
+        "HE": {"count": 220, "velocity": 900.0, "damage": 48.0, "radius": 2.9, "suppress_radius": 11.0}
+      }
+    }
+  },
+  "mg34_tripod": {
+    "id": "mg34_tripod",
+    "side": "germany",
+    "name": "sMG 34 Lafette",
+    "short": "sMG 34",
+    "era": 1941,
+    "crew": 2,
+    "towable": false,
+    "push_speed": 1.95,
+    "gun_y": 0.82,
+    "muzzle_z": -0.92,
+    "arc_deg": 42.0,
+    "shield_armor": 0.0,
+    "hp": 180.0,
+    "is_mg": true,
+    "mg": {
+      "weapon_id": "mg34",
+      "rpm": 820.0,
+      "burst": 9,
+      "range": 215.0,
+      "damage": 35.0,
+      "suppress": 24.0,
+      "ammo": 1500
+    }
+  },
+  "m45_at": {
+    "id": "m45_at",
+    "side": "soviet",
+    "name": "45 mm 53-K",
+    "short": "45mm AT",
+    "era": 1941,
+    "crew": 3,
+    "towable": true,
+    "push_speed": 1.55,
+    "gun_y": 0.78,
+    "muzzle_z": -2.05,
+    "arc_deg": 30.0,
+    "shield_armor": 8.0,
+    "hp": 260.0,
+    "gun": {
+      "caliber": 45,
+      "reload": 3.4,
+      "dispersion": 0.46,
+      "range": 265.0,
+      "ammo": {
+        "AP": {"count": 48, "velocity": 760.0, "pen100": 56.0, "pen500": 38.0, "damage": 110.0},
+        "HE": {"count": 28, "velocity": 340.0, "damage": 82.0, "radius": 4.2, "suppress_radius": 12.0}
+      }
+    }
+  },
+  "zis3": {
+    "id": "zis3",
+    "side": "soviet",
+    "name": "76.2 mm ZiS-3",
+    "short": "ZiS-3",
+    "era": 1942,
+    "crew": 3,
+    "towable": true,
+    "push_speed": 1.25,
+    "gun_y": 0.92,
+    "muzzle_z": -3.42,
+    "arc_deg": 27.0,
+    "shield_armor": 10.0,
+    "hp": 340.0,
+    "gun": {
+      "caliber": 76,
+      "reload": 4.6,
+      "dispersion": 0.40,
+      "range": 330.0,
+      "ammo": {
+        "AP": {"count": 38, "velocity": 680.0, "pen100": 86.0, "pen500": 70.0, "damage": 225.0},
+        "HE": {"count": 36, "velocity": 680.0, "damage": 175.0, "radius": 7.6, "suppress_radius": 20.0}
+      }
+    }
+  },
+  "aa37": {
+    "id": "aa37",
+    "side": "soviet",
+    "name": "37 mm 61-K",
+    "short": "37mm AA",
+    "era": 1941,
+    "crew": 3,
+    "towable": true,
+    "push_speed": 1.05,
+    "gun_y": 1.24,
+    "muzzle_z": -2.76,
+    "arc_deg": 180.0,
+    "shield_armor": 10.0,
+    "hp": 310.0,
+    "gun": {
+      "caliber": 37,
+      "reload": 0.42,
+      "clip": 5,
+      "clip_reload": 2.1,
+      "dispersion": 0.72,
+      "range": 275.0,
+      "ammo": {
+        "AP": {"count": 100, "velocity": 880.0, "pen100": 50.0, "pen500": 34.0, "damage": 88.0},
+        "HE": {"count": 160, "velocity": 880.0, "damage": 78.0, "radius": 3.8, "suppress_radius": 13.0}
+      }
+    }
+  },
+  "maxim": {
+    "id": "maxim",
+    "side": "soviet",
+    "name": "PM M1910 Maxim",
+    "short": "Maxim",
+    "era": 1941,
+    "crew": 2,
+    "towable": false,
+    "push_speed": 1.85,
+    "gun_y": 0.64,
+    "muzzle_z": -0.84,
+    "arc_deg": 38.0,
+    "shield_armor": 8.0,
+    "hp": 195.0,
+    "is_mg": true,
+    "mg": {
+      "weapon_id": "dp28",
+      "rpm": 600.0,
+      "burst": 10,
+      "range": 205.0,
+      "damage": 36.0,
+      "suppress": 26.0,
+      "ammo": 1500
+    }
+  }
+}

@@ -50,7 +50,7 @@ var _t := 0.0
 
 
 static func can_open(s) -> bool:
-	return is_instance_valid(s) and not s.has_method("is_tank") and s.is_active()
+	return is_instance_valid(s) and not s.has_method("is_tank") and not s.has_method("is_field_gun") and s.is_active()
 
 
 func _ready() -> void:

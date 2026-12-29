@@ -64,6 +64,17 @@ static func portrait_for_tank(tank) -> Texture2D:
 	return t
 
 
+static func portrait_for_gun(fg) -> Texture2D:
+	var k := str(fg.kind)
+	var side_def := "de_" if str(fg.def.get("side", "germany")) == "germany" else "su_"
+	var side_cur := "de_" if int(fg.team) == 0 else "su_"
+	for cand in [side_def + k, side_cur + k, k]:
+		var p_jpg: String = PORTRAIT_DIR + cand + ".jpg"
+		if ResourceLoader.exists(p_jpg):
+			return portrait(cand)
+	return null
+
+
 static func for_tank(tank) -> String:
 	var k := str(tank.kind)
 	if tex(k) != null:

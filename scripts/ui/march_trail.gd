@@ -104,7 +104,7 @@ func _lay() -> void:
 	var trails := {}
 	for s in battle.selected:
 		if is_instance_valid(s):
-			trails[s if s.has_method("is_tank") else s.squad_id] = true
+			trails[s if (s.has_method("is_tank") or s.has_method("is_field_gun")) else s.squad_id] = true
 	var each := clampi(480 / maxi(1, trails.size()), 50, PER_TRAIL)
 	var now := {}
 	var led := {}
@@ -112,7 +112,7 @@ func _lay() -> void:
 		for s in battle.selected:
 			if not is_instance_valid(s) or not s.is_active():
 				continue
-			var tank: bool = s.has_method("is_tank")
+			var tank: bool = s.has_method("is_tank") or s.has_method("is_field_gun")
 			var first: bool = tank or not led.has(s.squad_id)
 			var way := _way(s, tank)
 			if way.size() < 2:
@@ -129,13 +129,13 @@ func _lay() -> void:
 		for u in plan.keys():
 			var face: Vector3 = plan[u].get("face", Vector3.FORWARD)
 			var marks := []
-			if u.has_method("is_tank"):
+			if u.has_method("is_tank") or u.has_method("is_field_gun"):
 				for k in range(-3, 4):
 					_links(marks, plan[u]["pos"] + face.normalized() * 0.6 * k, face, u, 0.6)
 			else:
 				_foot(marks, plan[u]["pos"], face, _boot(), -1.0, 0, 0.45)
 				_foot(marks, plan[u]["pos"], face, _boot(), 1.0, 0, 0.45)
-			_put(n, "track" if u.has_method("is_tank") else "boot", marks, 0, SNEAK if plan[u].get("cover", false) else MOVE, 0.8, false)
+			_put(n, "track" if (u.has_method("is_tank") or u.has_method("is_field_gun")) else "boot", marks, 0, SNEAK if plan[u].get("cover", false) else MOVE, 0.8, false)
 	for k in _mm:
 		_mm[k].visible_instance_count = n[k]
 

@@ -57,7 +57,7 @@ func _process(delta: float) -> void:
 	if Settings.game.get("move_ghosts", true) and not direct and not battle.selected.is_empty() and not battle.game_over:
 		_look_ahead(real)
 		for u in battle.selected:
-			if want.size() >= MOST or not is_instance_valid(u) or not u.is_active() or u.has_method("is_tank"):
+			if want.size() >= MOST or not is_instance_valid(u) or not u.is_active() or u.has_method("is_tank") or u.has_method("is_field_gun"):
 				continue
 			var going = battle.order_plan.get(u)
 			if going != null and _there(u, going):

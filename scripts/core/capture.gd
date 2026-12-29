@@ -131,7 +131,7 @@ func men_count(team: int) -> int:
 		if s.team == team and s.role != "crew" and (s.is_active() or s.is_down()):
 			n += 1
 	for q in queue:
-		if q["team"] == team and not q["item"].has("tank"):
+		if q["team"] == team and not q["item"].has("tank") and not q["item"].has("field_gun"):
 			n += _slots(team, q["item"]).size()
 	return n
 
@@ -153,6 +153,9 @@ func cannot_buy(team: int, item: Dictionary) -> String:
 	if item.has("tank"):
 		if tank_count(team) >= max_tanks:
 			return "tank limit reached"
+	elif item.has("field_gun"):
+		if battle.active_field_guns(team).size() >= 6:
+			return "field gun limit reached"
 	elif men_count(team) + _slots(team, item).size() > MAX_MEN:
 		return "troop limit reached"
 	return ""
@@ -460,6 +463,13 @@ func _arrive(team: int, item: Dictionary) -> void:
 			battle.log_event("%s arrived" % t.display_name)
 			if team == battle.player_team and not battle.spectator:
 				battle.hud.flash(L.tf("%s arrived", [t.display_name]))
+		return
+	if item.has("field_gun"):
+		var fg = battle.spawn_field_gun(team, str(item["field_gun"]), at)
+		if fg != null:
+			battle.log_event("%s arrived" % fg.display_name)
+			if team == battle.player_team and not battle.spectator:
+				battle.hud.flash(L.tf("%s arrived", [fg.display_name]))
 		return
 	var sq: int = battle.spawn_squad(team, _slots(team, item), at, label)
 	battle.log_event("%s: %s arrived" % [battle.team_name(team), battle.squad_name(team, sq)])

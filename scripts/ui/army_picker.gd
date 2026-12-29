@@ -154,7 +154,9 @@ static func thumb(for_team: int, id: String) -> Texture2D:
 ## What comes with a card, for its tooltip: "Assault squad: 6 men, 4x MP 40, 2x Kar98k".
 static func describe(for_team: int, item: Dictionary) -> String:
 	if item.has("tank"):
-		return "%s: 1 tank" % item["name"]
+		return "%s: 1 vehicle" % item["name"]
+	if item.has("field_gun"):
+		return "%s: emplaced crewed field gun (towable)" % item["name"]
 	var f: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/factions.json"))
 	var w: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/weapons.json"))
 	var slots: Array = f[["germany", "soviet"][for_team]]["squad"] if item["slots"] is String else item["slots"]

@@ -682,20 +682,20 @@ func contextual_explosion(pos: Vector3, caliber: String = "artillery", k := -1.0
 	var lean := Vector2(wind.x, wind.z) * 0.12
 	if pos.y - ground < 1.0:
 		var foot := Vector3(pos.x, ground - 0.10, pos.z)
-		# 2. Sharp bright-amber hot core flash (very short: 0.15s)
-		cloud(PUFF, foot + Vector3(0.0, 0.55 * k, 0.0), Vector3(1.8, 2.2, 1.8) * k, {
-			"life": 0.16, "col": Color(0.55, 0.36, 0.18), "dense": 5.5, "fire": 2.1,
-			"grow": 1.45, "vel": Vector3(0.0, 2.2, 0.0), "boil": 9.0,
+		# 2. Broad hemispherical fiery detonation core (warm rounded fireball, never a skinny needle!)
+		cloud(PUFF, foot + Vector3(0.0, 0.85 * k, 0.0), Vector3(4.2, 3.1, 4.2) * k, {
+			"life": 0.28, "col": Color(0.62, 0.34, 0.14), "dense": 5.2, "fire": 1.85,
+			"grow": 1.55, "vel": Vector3(0.0, 1.8, 0.0), "boil": 7.5,
 		})
-		# 3. Tall, narrow vertical geyser of dark dirt / mud / masonry blasting skyward
-		cloud(JET, foot, Vector3(2.8, 12.8, 2.8) * k, {
-			"life": 2.4 + 1.1 * k, "col": dirt.darkened(0.22), "dense": 8.6, "fire": 0.55,
-			"dir": (Vector3.UP + Vector3(randf_range(-0.08, 0.08), 0.0, randf_range(-0.08, 0.08))).normalized(),
-			"grow": 1.38, "vel": Vector3(0.0, 1.4, 0.0), "wind": 0.22, "boil": 2.2, "grain": 0.18 / maxf(0.45, k),
+		# 3. Broad dark earth/mud/masonry eruption plume (grounded & rounded, fire=0.06 so no vertical gas-torch spikes!)
+		cloud(JET, foot, Vector3(4.8, 7.2, 4.8) * k, {
+			"life": 1.65 + 0.65 * k, "col": dirt.darkened(0.24), "dense": 7.4, "fire": 0.06,
+			"dir": (Vector3.UP + Vector3(randf_range(-0.14, 0.14), 0.0, randf_range(-0.14, 0.14))).normalized(),
+			"grow": 1.48, "vel": Vector3(0.0, 1.1, 0.0), "wind": 0.26, "boil": 2.0, "grain": 0.20 / maxf(0.45, k),
 		})
-		cloud(BURST, foot, Vector3(7.4, 10.6, 7.4) * k, {
-			"life": 4.2 + 1.8 * k, "col": dirt, "dense": 9.6, "fire": 0.95,
-			"lean": lean, "boil": 1.45, "grain": 0.11 / maxf(0.45, k),
+		cloud(BURST, foot, Vector3(8.2, 7.8, 8.2) * k, {
+			"life": 4.2 + 1.8 * k, "col": dirt, "dense": 8.4, "fire": 0.42,
+			"lean": lean, "boil": 1.45, "grain": 0.12 / maxf(0.45, k),
 		})
 		# 4. Low, wide ground-hugging shockwave dust ring sweeping outward over crops/grass
 		cloud(SHOCKWAVE, foot + Vector3(0.0, 0.06, 0.0), Vector3(11.8, 1.85, 11.8) * k, {

@@ -65,6 +65,8 @@ var manual_loot_target = null  # 1-click contextual resupply/loot target body
 var eng_job: Dictionary = {}   # active engineering task: {kind, pos, tank, work_left, spark_t}
 var riding_vehicle = null      # vehicle currently transporting this soldier (truck / halftrack / tank desant)
 var board_target = null        # friendly vehicle this soldier is running to board
+var manned_gun = null          # emplaced FieldGun this soldier is currently crewing
+var crew_gun_target = null     # unmanned/under-crewed FieldGun this soldier is running to crew
 var selected := false
 var seen := true
 var kills := 0
@@ -819,6 +821,10 @@ func status_text() -> String:
 		s = "Riding %s" % riding_vehicle.short_name
 	elif board_target != null and is_instance_valid(board_target):
 		s = "Boarding %s" % board_target.short_name
+	elif manned_gun != null and is_instance_valid(manned_gun):
+		s = "Manning %s" % manned_gun.short_name
+	elif crew_gun_target != null and is_instance_valid(crew_gun_target):
+		s = "Crewing %s" % crew_gun_target.short_name
 	elif is_moving():
 		s = "Moving"
 	elif current_cover() != null:
@@ -882,6 +888,11 @@ func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
 			visible = true
 			collision_layer = 2
 			collision_mask = 1
+	if from_player and manned_gun != null:
+		if is_instance_valid(manned_gun) and manned_gun.has_method("release_crewman"):
+			manned_gun.release_crewman(self)
+		else:
+			manned_gun = null
 	if not busy() and not act.begins_with("signal") and act != "tap_shoulder":
 		act = ""
 	if from_player and state == State.PANIC:
@@ -914,6 +925,8 @@ func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
 				eng_job.clear()
 		if board_target != null and (not is_instance_valid(board_target) or goal.distance_to(board_target.global_position) > 4.5):
 			board_target = null
+		if crew_gun_target != null and (not is_instance_valid(crew_gun_target) or goal.distance_to(crew_gun_target.global_position) > 4.0):
+			crew_gun_target = null
 	return true
 
 
@@ -1685,6 +1698,23 @@ func _physics_process(delta: float) -> void:
 			return
 		elif not is_moving():
 			order_move(board_target.global_position, false, false)
+	if manned_gun != null:
+		if not is_instance_valid(manned_gun) or not manned_gun.is_alive():
+			manned_gun = null
+		else:
+			posture = Posture.CROUCH
+			_cur_vel_speed = 0.0
+			_move_speed = 0.0
+			_update_visuals()
+			return
+	if crew_gun_target != null:
+		if not is_instance_valid(crew_gun_target) or not crew_gun_target.is_alive() or crew_gun_target.crew_needed() <= 0:
+			crew_gun_target = null
+		elif global_position.distance_to(crew_gun_target.global_position) <= 3.8:
+			crew_gun_target.assign_crewman(self)
+			return
+		elif not is_moving():
+			order_move(crew_gun_target.global_position, false, false)
 	var now: float = battle.sim_time
 	if now - last_suppressed_time > 0.7:
 		suppression = maxf(0.0, suppression - 14.0 * delta)
@@ -1813,7 +1843,7 @@ func _think(now: float) -> void:
 			_choose_target(threats)
 		return
 	# Dedicated Field Engineering orders (repair, mines, sandbags, supply, satchel): never hijack with auto-cover or tank hunt!
-	if not eng_job.is_empty() or riding_vehicle != null or board_target != null:
+	if not eng_job.is_empty() or riding_vehicle != null or board_target != null or manned_gun != null or crew_gun_target != null:
 		return
 	# Explicit 1-click RESUPPLY / LOOT order from the player.
 	if manual_loot_target != null:

@@ -90,7 +90,7 @@ static func random_tanks(cat: Array, points: int, most: int) -> Dictionary:
 
 
 static func item_men(item: Dictionary) -> int:
-	if item.has("tank"):
+	if item.has("tank") or item.has("field_gun"):
 		return 0
 	return 10 if item["slots"] is String else (item["slots"] as Array).size()
 
@@ -137,10 +137,13 @@ func look_of(team: int) -> Vector3:
 func _field(team: int, roster: Dictionary) -> void:
 	var foot: Array = []
 	var armour: Array = []
+	var guns: Array = []
 	for item in catalog(team):
 		for k in range(int(roster.get(item["id"], 0))):
 			if item.has("tank"):
 				armour.append(item)
+			elif item.has("field_gun"):
+				guns.append(item)
 			else:
 				foot.append(item)
 	var at := start_of(team)
@@ -154,6 +157,9 @@ func _field(team: int, roster: Dictionary) -> void:
 	for i in range(armour.size()):
 		var z := (i - (armour.size() - 1) * 0.5) * 26.0
 		_tank_at(team, str(armour[i]["tank"]), at + fwd * 16.0 + across * z)
+	for i in range(guns.size()):
+		var z := (i - (guns.size() - 1) * 0.5) * 22.0
+		battle.spawn_field_gun(team, str(guns[i]["field_gun"]), at + fwd * 6.0 + across * z)
 
 
 ## The nearest spot where a tank does not stand in a tree, a house or another tank.
@@ -241,6 +247,10 @@ func place(p: Vector3, keep: bool) -> void:
 		var t = _tank_at(team, str(item["tank"]), p)
 		if t != null:
 			battle._select([t], false)
+	elif item.has("field_gun"):
+		var fg = battle.spawn_field_gun(team, str(item["field_gun"]), p)
+		if fg != null:
+			battle._select([fg], false)
 	else:
 		var sq: int = battle.spawn_squad(team, _slots(team, item), p, _label(team, item), look_of(team))
 		battle._select(battle.squad_members(team, sq), false)

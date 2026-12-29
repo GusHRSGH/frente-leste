@@ -36,7 +36,7 @@ func toggle() -> void:
 		stop()
 		return
 	var sel: Array = battle.selected.filter(func(u): return is_instance_valid(u) and u.is_active())
-	var men: Array = sel.filter(func(u): return not u.has_method("is_tank"))
+	var men: Array = sel.filter(func(u): return not u.has_method("is_tank") and not u.has_method("is_field_gun"))
 	if men.size() == 1 or (men.is_empty() and not sel.is_empty()):
 		start([sel[0]])
 	elif men.size() > 1:
@@ -49,7 +49,7 @@ func toggle() -> void:
 
 func start(units: Array) -> void:
 	var u = units[0]
-	_kind = "tank" if u.has_method("is_tank") else ("man" if units.size() == 1 else "squad")
+	_kind = "tank" if (u.has_method("is_tank") or u.has_method("is_field_gun")) else ("man" if units.size() == 1 else "squad")
 	_lost = 0.0
 	battle.camera_rig.start_follow(units, _kind)
 	battle.log_event("Camera follows %s" % (battle.squad_name(u.team, u.squad_id) if _kind == "squad" else u.display_name))

@@ -106,17 +106,30 @@ func _ready() -> void:
 
 
 func _portrait_for(item: Dictionary) -> Texture2D:
+	var id := str(item.get("id", "")).to_lower()
 	var nm := str(item.get("name", "")).to_lower()
-	var path := "res://assets/ui/unit_portraits/support_barrage.png"
-	if item.has("smoke") or nm.contains("smoke"):
-		path = "res://assets/ui/unit_portraits/support_smoke.png"
+	var cands: Array[String] = []
+	if id == "katyusha" or nm.contains("katyusha"):
+		cands.append("res://assets/ui/unit_portraits/support_katyusha.jpg")
+	elif id == "nebelwerfer" or nm.contains("nebelwerfer"):
+		cands.append("res://assets/ui/unit_portraits/support_nebelwerfer.jpg")
+	elif id == "stuka" or nm.contains("stuka"):
+		cands.append("res://assets/ui/unit_portraits/support_stuka.jpg")
+	elif id == "il2" or nm.contains("sturmovik") or nm.contains("il-2"):
+		cands.append("res://assets/ui/unit_portraits/support_il2.jpg")
+	elif item.has("smoke") or nm.contains("smoke"):
+		cands.append("res://assets/ui/unit_portraits/support_smoke.png")
 	elif item.has("flare") or nm.contains("flare"):
-		path = "res://assets/ui/unit_portraits/support_mortar.png"
+		cands.append("res://assets/ui/unit_portraits/support_mortar.png")
 	elif nm.contains("howitzer") or nm.contains("105") or nm.contains("122") or float(item.get("caliber", 80.0)) >= 100.0:
-		path = "res://assets/ui/unit_portraits/support_howitzer.png"
+		cands.append("res://assets/ui/unit_portraits/support_howitzer.png")
 	elif nm.contains("mortar") or nm.contains("81") or nm.contains("82"):
-		path = "res://assets/ui/unit_portraits/support_mortar.png"
-	return load(path) as Texture2D if ResourceLoader.exists(path) else null
+		cands.append("res://assets/ui/unit_portraits/support_mortar.png")
+	cands.append("res://assets/ui/unit_portraits/support_barrage.png")
+	for path in cands:
+		if ResourceLoader.exists(path):
+			return load(path) as Texture2D
+	return null
 
 
 func _make_support_card(item: Dictionary) -> Dictionary:
@@ -171,6 +184,11 @@ func _make_support_card(item: Dictionary) -> Dictionary:
 		sub_txt = "SMOKE SCREEN · %dS COVER · %dS DELAY" % [int(item["smoke"].get("life", 60)), int(item.get("delay", 20))]
 	elif item.has("flare"):
 		sub_txt = "PARACHUTE FLARE · %dS LIGHT · %dS DELAY" % [int(item["flare"].get("life", 36)), int(item.get("delay", 6))]
+	elif item.has("rocket"):
+		sub_txt = "%d ROCKETS · SPREAD %dM · %dS DELAY" % [int(item.get("rounds", 12)), int(item.get("spread", 48)), int(item.get("delay", 22))]
+	elif item.has("airstrike"):
+		var ak := str(item["airstrike"].get("kind", "stuka"))
+		sub_txt = ("DIVE BOMBER · SC 250 BOMB · %dS DELAY" if ak == "stuka" else "CAS STRAFE · 23MM + 4x RS-82 · %dS DELAY") % [int(item.get("delay", 14))]
 	var sub_lbl := UiKit.label(sub_txt, 10, C_DIM, true)
 	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mid.add_child(sub_lbl)

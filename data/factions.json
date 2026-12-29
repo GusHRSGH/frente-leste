@@ -558,6 +558,38 @@
         "arrive": 75,
         "era": 1943,
         "tank": "tiger1"
+      },
+      {
+        "id": "pak36",
+        "name": "3.7 cm PaK 36",
+        "cost": 110,
+        "arrive": 24,
+        "era": 1941,
+        "field_gun": "pak36"
+      },
+      {
+        "id": "pak40",
+        "name": "7.5 cm PaK 40",
+        "cost": 190,
+        "arrive": 32,
+        "era": 1942,
+        "field_gun": "pak40"
+      },
+      {
+        "id": "flak38",
+        "name": "2 cm FlaK 38",
+        "cost": 155,
+        "arrive": 28,
+        "era": 1941,
+        "field_gun": "flak38"
+      },
+      {
+        "id": "mg34_tripod",
+        "name": "sMG 34 Tripod",
+        "cost": 95,
+        "arrive": 22,
+        "era": 1941,
+        "field_gun": "mg34_tripod"
       }
     ],
     "squad_name_fmt": "%d. Gruppe",
@@ -609,6 +641,48 @@
         "smoke": {
           "life": 60.0,
           "r": 9.0
+        }
+      },
+      {
+        "id": "nebelwerfer",
+        "name": "Nebelwerfer 41",
+        "cost": 290,
+        "era": 1942,
+        "caliber": 150,
+        "delay": 24,
+        "rounds": 12,
+        "spread": 48,
+        "error": 32,
+        "interval": 0.42,
+        "struct": 580,
+        "rocket": {
+          "trail_col": [0.92, 0.90, 0.86],
+          "flame": [1.0, 0.56, 0.14]
+        },
+        "he": {
+          "damage": 340.0,
+          "radius": 15.0,
+          "suppress_radius": 42.0
+        }
+      },
+      {
+        "id": "stuka",
+        "name": "Ju-87 Stuka",
+        "cost": 340,
+        "era": 1941,
+        "caliber": 250,
+        "delay": 14,
+        "rounds": 1,
+        "spread": 18,
+        "error": 14,
+        "interval": 1.0,
+        "struct": 2000,
+        "airstrike": {
+          "kind": "stuka",
+          "model": "ju87_stuka",
+          "bomb_dmg": 650.0,
+          "bomb_radius": 20.0,
+          "suppress_radius": 52.0
         }
       }
     ]
@@ -1227,6 +1301,38 @@
         "arrive": 75,
         "era": 1944,
         "tank": "is2"
+      },
+      {
+        "id": "m45_at",
+        "name": "45 mm 53-K",
+        "cost": 115,
+        "arrive": 24,
+        "era": 1941,
+        "field_gun": "m45_at"
+      },
+      {
+        "id": "zis3",
+        "name": "76.2 mm ZiS-3",
+        "cost": 195,
+        "arrive": 32,
+        "era": 1942,
+        "field_gun": "zis3"
+      },
+      {
+        "id": "aa37",
+        "name": "37 mm 61-K",
+        "cost": 165,
+        "arrive": 28,
+        "era": 1941,
+        "field_gun": "aa37"
+      },
+      {
+        "id": "maxim",
+        "name": "PM M1910 Maxim",
+        "cost": 95,
+        "arrive": 22,
+        "era": 1941,
+        "field_gun": "maxim"
       }
     ],
     "squad_name_fmt": "Section %d",
@@ -1278,6 +1384,50 @@
         "smoke": {
           "life": 60.0,
           "r": 9.0
+        }
+      },
+      {
+        "id": "katyusha",
+        "name": "BM-13 Katyusha",
+        "cost": 310,
+        "era": 1941,
+        "caliber": 132,
+        "delay": 22,
+        "rounds": 16,
+        "spread": 54,
+        "error": 38,
+        "interval": 0.24,
+        "struct": 520,
+        "rocket": {
+          "trail_col": [0.98, 0.62, 0.22],
+          "flame": [1.0, 0.44, 0.08]
+        },
+        "he": {
+          "damage": 310.0,
+          "radius": 14.0,
+          "suppress_radius": 44.0
+        }
+      },
+      {
+        "id": "il2",
+        "name": "IL-2 Sturmovik",
+        "cost": 330,
+        "era": 1941,
+        "caliber": 82,
+        "delay": 14,
+        "rounds": 4,
+        "spread": 26,
+        "error": 18,
+        "interval": 0.35,
+        "struct": 680,
+        "airstrike": {
+          "kind": "il2",
+          "model": "il2_sturmovik",
+          "cannon_bursts": 14,
+          "rockets": 4,
+          "rocket_dmg": 340.0,
+          "rocket_radius": 12.0,
+          "suppress_radius": 44.0
         }
       }
     ]

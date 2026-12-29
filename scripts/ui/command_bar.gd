@@ -63,6 +63,11 @@ const TANK_ORDERS := [
 	["drive", "DRIVE", "drive_tank", false, "Drive this tank yourself"],
 	["follow", "FOLLOW", "follow", false, "The camera goes down behind them and stays with them; again to stop"],
 ]
+const GUN_ORDERS := [
+	["hold", "HOLD", "hold", false, "Hold emplacement"],
+	["roe", "FIRE FREE", "", false, "Cycle Rules of Engagement: Fire Free / Return Fire / Hold Fire"],
+	["follow", "FOLLOW", "follow", false, "The camera goes down behind this gun; again to stop"],
+]
 
 var battle
 var _sans: Font
@@ -184,6 +189,11 @@ func _collect() -> void:
 			var ti := count + k
 			_units.append({"kind": "tank", "i": ti, "key": -1 if taken.has(ti) else ti, "tank": t, "units": [t]})
 		k += 1
+	for fg in battle.field_guns:
+		if is_instance_valid(fg) and fg.team == team and fg.is_active():
+			var gi := count + k
+			_units.append({"kind": "gun", "i": gi, "key": -1 if taken.has(gi) else gi, "gun": fg, "units": [fg]})
+			k += 1
 
 
 # ---------------------------------------------------------------- drawing
@@ -256,6 +266,11 @@ func _card(r: Rect2, u: Dictionary) -> void:
 		if not narrow:
 			draw_line(Vector2(r.position.x + TANK_W + 1.0, r.position.y + 2.0), Vector2(r.position.x + TANK_W + 1.0, r.end.y - 2.0), Color(1.0, 1.0, 1.0, 0.12), 1.0)
 			x = r.position.x + TANK_W + 8.0
+	if str(u["kind"]) == "gun":
+		_gun_face(r, u["gun"], narrow, sel)
+		if not narrow:
+			draw_line(Vector2(r.position.x + TANK_W + 1.0, r.position.y + 2.0), Vector2(r.position.x + TANK_W + 1.0, r.end.y - 2.0), Color(1.0, 1.0, 1.0, 0.12), 1.0)
+			x = r.position.x + TANK_W + 8.0
 	if int(u["key"]) >= 0 and int(u["key"]) < 9:
 		_text(Vector2(x, r.position.y + 16), str(int(u["key"]) + 1), 13, C_SEL if sel else C_DIM, -1, _mono)
 		x += 12.0
@@ -289,7 +304,8 @@ func _card(r: Rect2, u: Dictionary) -> void:
 				_text(Vector2(r.end.x - 6.0 - _width(count, st_fs, _mono), r.end.y - 13.0), count, st_fs, C_INK, -1, _mono)
 			else:
 				draw_rect(Rect2(r.position.x + 1, r.end.y - 23, r.size.x - 2, 15), Color(0.04, 0.05, 0.06, 0.94))
-				_text(Vector2(r.position.x + 5, r.end.y - 11), "%d/%d" % [units.size(), men.size()], 10, C_INK, -1, _mono)
+				_text(Vector2(r.position.x + 4, r.end.y - 11), full, 9, C_INK, r.size.x - 32.0)
+				_text(Vector2(r.end.x - 4 - _width("%d/%d" % [units.size(), men.size()], 9, _mono), r.end.y - 11), "%d/%d" % [units.size(), men.size()], 9, C_DIM, -1, _mono)
 			tip = "%s: %d / %d, %s" % [full, units.size(), men.size(), L.w(st[0])]
 			var mor := 0.0
 			for s in units:
@@ -341,12 +357,39 @@ func _card(r: Rect2, u: Dictionary) -> void:
 					am = "%d SH" % (int(t.ammo.get("AP", 0)) + int(t.ammo.get("HE", 0)))
 				_text(Vector2(r.position.x + TANK_W + 8.0, r.end.y - 13.0), role_lbl, 10, C_BAD if t.on_fire else (C_GOOD if t.passengers.size() > 0 or t.is_supply_truck() else C_DIM), -1, _mono)
 				_text(Vector2(r.end.x - 6.0 - _width(am, 10, _mono), r.end.y - 13.0), am, 10, C_INK, -1, _mono)
+			else:
+				draw_rect(Rect2(r.position.x + 1, r.end.y - 23, r.size.x - 2, 15), Color(0.04, 0.05, 0.06, 0.94))
+				_text(Vector2(r.position.x + 4, r.end.y - 11), str(t.short_name), 9, C_INK, r.size.x - 8.0)
 			var crew_f := float(t.crew_alive()) / maxf(1.0, float(t.crew.size()))
 			var tx := r.position.x + (4.0 if narrow else TANK_W + 8.0)
 			var tb := Rect2(tx, r.end.y - 6, r.end.x - 6 - tx, 2)
 			draw_rect(tb, Color(1, 1, 1, 0.12))
 			draw_rect(Rect2(tb.position, Vector2(tb.size.x * clampf(crew_f, 0.0, 1.0), 2)), C_GOOD if crew_f > 0.6 else (C_WARN if crew_f > 0.3 else C_BAD))
 			tip = "%s: %s" % [t.display_name, L.parts(t.status_text(), ", ")]
+		"gun":
+			var fg = u["gun"]
+			if not narrow:
+				_text(Vector2(x, r.position.y + 17), str(fg.short_name), 12, C_INK, name_w)
+			var gx := r.position.x + TANK_W + 13.0
+			var c_max := int(fg.def.get("crew", 3))
+			var c_live: int = fg.crew_alive()
+			for ci in range(c_max if not narrow else 0):
+				_man(Vector2(gx, r.position.y + 34.0), C_INK if ci < c_live else Color(0.30, 0.31, 0.33, 0.72), false)
+				gx += 13.0
+			if not narrow:
+				var glbl := "TOWED" if fg.towed_by != null else ("MG" if fg.is_mg() else "GUN")
+				_text(Vector2(r.position.x + TANK_W + 8.0, r.end.y - 13.0), glbl, 10, C_GOOD if fg.towed_by != null else C_DIM, -1, _mono)
+				var gam: String = fg.ammo_summary()
+				_text(Vector2(r.end.x - 6.0 - _width(gam, 9, _mono), r.end.y - 13.0), gam, 9, C_INK, -1, _mono)
+			else:
+				draw_rect(Rect2(r.position.x + 1, r.end.y - 23, r.size.x - 2, 15), Color(0.04, 0.05, 0.06, 0.94))
+				_text(Vector2(r.position.x + 4, r.end.y - 11), str(fg.short_name), 9, C_INK, r.size.x - 8.0)
+			var g_f := clampf(float(fg.hp) / maxf(1.0, float(fg.max_hp)), 0.0, 1.0)
+			var gbx := r.position.x + (4.0 if narrow else TANK_W + 8.0)
+			var gb := Rect2(gbx, r.end.y - 6, r.end.x - 6 - gbx, 2)
+			draw_rect(gb, Color(1, 1, 1, 0.12))
+			draw_rect(Rect2(gb.position, Vector2(gb.size.x * g_f, 2)), C_GOOD if g_f > 0.6 else (C_WARN if g_f > 0.3 else C_BAD))
+			tip = "%s: %s" % [fg.display_name, fg.status_text()]
 	if sel or under_fire:
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 3)), C_BAD if under_fire else C_SEL)
 	var i: int = u["i"]
@@ -415,6 +458,21 @@ func _tank_face(r: Rect2, tank, narrow: bool, sel: bool) -> void:
 	var fac_c := Color(0.54, 0.62, 0.68, 0.85) if battle.player_team == 0 else Color(0.76, 0.34, 0.26, 0.88)
 	draw_rect(Rect2(box.position, Vector2(2.0, box.size.y)), fac_c)
 	_class_diamond(box.position + Vector2(11.0, 11.0), "armor")
+
+
+func _gun_face(r: Rect2, fg, narrow: bool, sel: bool) -> void:
+	var h := r.size.y - 2.0
+	var box := Rect2(r.position + Vector2(1, 1), Vector2(minf(TANK_W, r.size.x - 2.0) if not narrow else r.size.x - 2.0, h))
+	draw_rect(box, Color(0.05, 0.055, 0.062, 1.0))
+	var t := UnitIcon.portrait_for_gun(fg)
+	if t != null:
+		var side := minf(float(t.get_width()), float(t.get_height()) * box.size.x / box.size.y)
+		var sh := side * box.size.y / box.size.x
+		var src := Rect2((t.get_width() - side) * 0.5, (t.get_height() - sh) * 0.5, side, sh)
+		draw_texture_rect_region(t, box, src, Color(1.06, 1.02, 0.96) if sel else Color(0.96, 0.96, 0.94))
+	var fac_c := Color(0.54, 0.62, 0.68, 0.85) if battle.player_team == 0 else Color(0.76, 0.34, 0.26, 0.88)
+	draw_rect(Rect2(box.position, Vector2(2.0, box.size.y)), fac_c)
+	_class_diamond(box.position + Vector2(11.0, 11.0), "crew_gun")
 
 
 func _class_diamond(c: Vector2, role_id: String) -> void:
@@ -529,9 +587,10 @@ func _keycap(p: Vector2, k: String, active := false) -> void:
 # ---------------------------------------------------------------- the selection
 
 func _selection(sel: Array, vs: Vector2) -> void:
-	var men: Array = sel.filter(func(u): return not u.has_method("is_tank"))
+	var men: Array = sel.filter(func(u): return not u.has_method("is_tank") and not u.has_method("is_field_gun"))
 	var veh: Array = sel.filter(func(u): return u.has_method("is_tank"))
-	var orders: Array = ORDERS.duplicate() if not men.is_empty() else TANK_ORDERS.duplicate()
+	var guns: Array = sel.filter(func(u): return u.has_method("is_field_gun"))
+	var orders: Array = ORDERS.duplicate() if not men.is_empty() else (GUN_ORDERS.duplicate() if veh.is_empty() and not guns.is_empty() else TANK_ORDERS.duplicate())
 	if not men.is_empty() and (battle.capture == null or not battle.capture.flags.any(func(f): return not f.locked)):
 		orders = orders.filter(func(o): return o[0] != "flag_up")  # no flag to raise in this battle
 	# Context-aware specialist toolkit: unlock engineering buttons when Engineers are selected,
@@ -542,7 +601,7 @@ func _selection(sel: Array, vs: Vector2) -> void:
 				orders.append(eo)
 		if men.any(func(s): return s.inv.count("flare_gun") > 0):
 			orders.append(FLARE_ORDER)
-	else:
+	elif not veh.is_empty():
 		if veh.any(func(v): return is_instance_valid(v) and v.passengers.size() > 0):
 			orders.append(UNLOAD_ORDER)
 		if veh.any(func(v): return is_instance_valid(v) and v.towed_gun != null):
@@ -552,7 +611,7 @@ func _selection(sel: Array, vs: Vector2) -> void:
 	var h := 2 * BTN.y + GAP
 	var y := top - h - GAP * 2.0
 	var info := Rect2(EDGE, y, 0, h)
-	info.size.x = _info(info, men, veh)
+	info.size.x = _info(info, men, veh + guns)
 	if not men.is_empty() and info.size.x >= 310.0:
 		_readiness(Rect2(info.position - Vector2(0, 33), Vector2(info.size.x, 30)), men)
 	var ox := info.end.x + GAP * 2.0
@@ -691,7 +750,7 @@ func _info(r: Rect2, men: Array, veh: Array) -> float:
 	if men.size() == 1 and veh.is_empty():
 		return _info_man(r, men[0])
 	if men.is_empty() and veh.size() == 1:
-		return _info_tank(r, veh[0])
+		return _info_gun(r, veh[0]) if veh[0].has_method("is_field_gun") else _info_tank(r, veh[0])
 	if squads.size() == 1 and veh.is_empty():
 		return _info_squad(r, men)
 	r.size.x = 170.0
@@ -799,4 +858,15 @@ func _info_tank(r: Rect2, t) -> float:
 		_text(r.position + Vector2(174, 48), line2, 10, C_GOOD if t.passengers.size() > 0 else C_DIM, 186, _mono)
 	var status: String = L.parts(t.status_text(), ", ")
 	draw_multiline_string(_sans, r.position + Vector2(174, 62 if line2 != "" else 52), status, HORIZONTAL_ALIGNMENT_LEFT, 186, 10, 2, C_WARN if t.on_fire or t.gun_state > 0 else C_DIM)
+	return r.size.x
+
+
+func _info_gun(r: Rect2, fg) -> float:
+	r.size.x = 344.0
+	_panel(r)
+	_text(r.position + Vector2(8, 16), "%s   %s" % [fg.display_name, str(fg.def.get("name", ""))], 12, C_INK, 328)
+	_text(r.position + Vector2(8, 36), "CREW %d/%d   HP %d%%" % [fg.crew_alive(), int(fg.def.get("crew", 3)), int(100.0 * fg.hp / maxf(1.0, fg.max_hp))], 11, C_INK, 180, _mono)
+	_text(r.position + Vector2(8, 54), fg.ammo_summary(), 11, C_GOOD, 180, _mono)
+	var st: String = fg.status_text()
+	_text(r.position + Vector2(8, 72), st, 10, C_DIM, 328)
 	return r.size.x

@@ -56,12 +56,15 @@ func intent(pos: Vector2) -> Dictionary:
 		if battle.capture.charges():
 			return {"kind": "flag", "note": L.t("SET THE CHARGES  (up to 2 men)")}
 		return {"kind": "flag", "note": L.tf("RAISE FLAG %s  (up to 2 men)", [fl.letter])}
-	var on_foot: bool = battle.selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank"))
+	var on_foot: bool = battle.selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank") and not u.has_method("is_field_gun"))
 	if on_foot and armed == "":
-		if battle.selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank") and u.role == "engineer"):
+		if battle.selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank") and not u.has_method("is_field_gun") and u.role == "engineer"):
 			var dmg_tk = battle.damaged_ally_tank_at(pos)
 			if dmg_tk != null:
 				return {"kind": "repair", "target": dmg_tk, "note": "REPAIR " + String(dmg_tk.display_name).to_upper(), "done": true}
+		var crew_fg = battle.unmanned_gun_at(pos)
+		if crew_fg != null:
+			return {"kind": "crew_gun", "target": crew_fg, "note": "CREW " + String(crew_fg.short_name).to_upper(), "done": true}
 		var board_tk = battle.boardable_ally_tank_at(pos)
 		if board_tk != null:
 			return {"kind": "board", "target": board_tk, "note": "BOARD %s (%d/%d)" % [String(board_tk.short_name).to_upper(), board_tk.passengers.size(), board_tk.transport_capacity()], "done": true}
@@ -71,6 +74,12 @@ func intent(pos: Vector2) -> Dictionary:
 		var body = battle.lootable_body_at(pos)
 		if body != null:
 			return {"kind": "resupply", "target": body, "note": "RESUPPLY / LOOT", "done": true}
+	elif not on_foot and armed == "":
+		for u in battle.selected:
+			if is_instance_valid(u) and u.has_method("is_tank") and u.can_tow():
+				var tfg = battle.towable_gun_at(pos, u)
+				if tfg != null:
+					return {"kind": "tow", "target": tfg, "note": "TOW " + String(tfg.short_name).to_upper(), "done": true}
 	var g = battle.mouse_ground(pos)
 	if g == null:
 		return {"kind": "no"}

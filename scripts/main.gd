@@ -101,6 +101,9 @@ var _armor_log: Array = []
 var weapons: Dictionary = {}
 var factions: Dictionary = {}
 var grenade_defs: Dictionary = {}
+var field_gun_defs: Dictionary = {}
+var field_guns: Array = []
+var _gun_num := [1, 1]
 var live_grenades: Array = []
 var last_team_grenade := [-100.0, -100.0]
 var covering_fire_until := [-100.0, -100.0]
@@ -266,6 +269,7 @@ func _ready() -> void:
 		factions["soviet"]["squad"] = other
 	grenade_defs = _load_json("res://data/grenades.json")
 	vehicle_defs = _load_json("res://data/vehicles.json")
+	field_gun_defs = _load_json("res://data/field_guns.json")
 
 	world_root = Node3D.new()
 	world_root.name = "World"
@@ -2850,6 +2854,109 @@ func order_unhook_vehicles() -> void:
 		hud.flash(L.t("Field gun unhooked and deployed"))
 
 
+# ---------------------------------------------------------------- field guns (Wave 3)
+
+func spawn_field_gun(team: int, kind: String, pos: Vector3, spawn_crew := true):
+	var d: Dictionary = field_gun_defs.get(kind, {})
+	if d.is_empty():
+		push_error("[Main] Unknown field gun kind: " + kind)
+		return null
+	var fg := FieldGun.new()
+	world_root.add_child(fg)
+	var num: int = _gun_num[team]
+	_gun_num[team] += 1
+	fg.setup(self, team, kind, d, terrain.on_ground(clamp_to_map(pos)), num, spawn_crew)
+	field_guns.append(fg)
+	return fg
+
+
+func active_field_guns(team: int) -> Array:
+	var out: Array = []
+	for fg in field_guns:
+		if is_instance_valid(fg) and fg.team == team and fg.is_active():
+			out.append(fg)
+	return out
+
+
+func _gun_pick(pos: Vector2, team: int, only_seen: bool):
+	var cam: Camera3D = camera_rig.cam
+	var best = null
+	var best_d := 42.0
+	for fg in field_guns:
+		if not is_instance_valid(fg) or not fg.is_alive():
+			continue
+		if team >= 0 and fg.team != team:
+			continue
+		if only_seen and not fg.seen:
+			continue
+		if cam.is_position_behind(fg.aim_point()):
+			continue
+		var d := cam.unproject_position(fg.aim_point()).distance_to(pos)
+		if d < best_d:
+			best_d = d
+			best = fg
+	return best
+
+
+func unmanned_gun_at(pos: Vector2):
+	var fg = _gun_pick(pos, -1, false)
+	if fg != null and (fg.is_unmanned() or (fg.team == player_team and fg.crew_needed() > 0)):
+		return fg
+	return null
+
+
+func towable_gun_at(pos: Vector2, veh):
+	var fg = _gun_pick(pos, -1, false)
+	if fg != null and fg.can_tow_me(veh):
+		return fg
+	return null
+
+
+func order_crew_gun(fg) -> void:
+	if fg == null or not is_instance_valid(fg) or not fg.is_alive():
+		return
+	var need: int = fg.crew_needed()
+	if need <= 0:
+		hud.flash(L.t("Field gun is already fully crewed"))
+		return
+	var men: Array = selected.filter(func(u): return is_instance_valid(u) and u.is_active() and not u.has_method("is_tank") and not u.has_method("is_field_gun") and u.manned_gun == null)
+	if men.is_empty():
+		return
+	men.sort_custom(func(a, b): return a.global_position.distance_squared_to(fg.global_position) < b.global_position.distance_squared_to(fg.global_position))
+	var sent: Array = []
+	var places := {}
+	for i in range(mini(need, men.size())):
+		var s = men[i]
+		s.hold_position = false
+		s.waypoints.clear()
+		s.crew_gun_target = fg
+		if s.global_position.distance_to(fg.global_position) <= 3.8:
+			fg.assign_crewman(s)
+		else:
+			s.order_move(fg.global_position, false, true)
+		sent.append(s)
+		places[s] = fg.global_position
+	if not sent.is_empty():
+		sound.play_ui("order_confirm", -6.0)
+		sound.answer("move", sent)
+		_show_order("crew_gun", fg.global_position, places)
+		hud.flash("%d soldier(s) crewing %s" % [sent.size(), fg.short_name])
+
+
+func order_tow_gun(veh, fg) -> void:
+	if veh == null or fg == null or not is_instance_valid(veh) or not is_instance_valid(fg):
+		return
+	if not fg.can_tow_me(veh):
+		return
+	if veh.global_position.distance_to(fg.global_position) <= 9.5:
+		fg.hook_to(veh)
+	else:
+		veh.order_move(fg.global_position, false, true)
+		hud.flash("%s moving to hook %s" % [veh.short_name, fg.short_name])
+	sound.play_ui("order_confirm", -6.0)
+	_show_order("tow", fg.global_position, {veh: fg.global_position})
+
+
 func _order_repair_nearest() -> void:
 	var best_t = null
 	var best_d := INF
@@ -3050,7 +3157,12 @@ func order_resupply_from(body) -> void:
 ## The enemy we can see under the mouse.
 func enemy_at(pos: Vector2):
 	var enemy = _tank_pick(pos, 1 - player_team, true)
-	return enemy if enemy != null else _screen_pick(pos, 1 - player_team, true)
+	if enemy != null:
+		return enemy
+	var egun = _gun_pick(pos, 1 - player_team, true)
+	if egun != null and egun.is_active():
+		return egun
+	return _screen_pick(pos, 1 - player_team, true)
 
 
 func _order_fire_at(enemy) -> void:
@@ -3320,9 +3432,12 @@ func _tank_pick(pos: Vector2, team: int, only_seen: bool):
 func _click_select(pos: Vector2, add: bool, one := false) -> void:
 	var list: Array = []
 	var tk = _tank_pick(pos, player_team, false)
+	var fg = _gun_pick(pos, player_team, false)
 	var s = _screen_pick(pos, player_team, false)
 	if tk != null:
 		list = [tk]
+	elif fg != null and fg.is_active():
+		list = [fg]
 	elif s != null:
 		list = [s] if one else squad_members(player_team, s.squad_id)
 	else:
@@ -3338,7 +3453,7 @@ func _click_select(pos: Vector2, add: bool, one := false) -> void:
 func _box_select(rect: Rect2, add: bool) -> void:
 	var cam: Camera3D = camera_rig.cam
 	var list: Array = []
-	for s in active_soldiers(player_team) + active_tanks(player_team):
+	for s in active_soldiers(player_team) + active_tanks(player_team) + active_field_guns(player_team):
 		if not cam.is_position_behind(s.aim_point()) and rect.has_point(cam.unproject_position(s.aim_point())):
 			list.append(s)
 	_select(list, add)
@@ -3355,14 +3470,18 @@ func _command(pos: Vector2) -> void:
 	if fl != null:
 		order_flag(fl)
 		return
-	var has_inf: bool = selected.any(func(u): return is_instance_valid(u) and u.is_active() and not u.has_method("is_tank"))
+	var has_inf: bool = selected.any(func(u): return is_instance_valid(u) and u.is_active() and not u.has_method("is_tank") and not u.has_method("is_field_gun"))
 	if has_inf and not Input.is_key_pressed(KEY_SHIFT):
-		var has_eng: bool = selected.any(func(u): return is_instance_valid(u) and u.is_active() and not u.has_method("is_tank") and u.role == "engineer")
+		var has_eng: bool = selected.any(func(u): return is_instance_valid(u) and u.is_active() and not u.has_method("is_tank") and not u.has_method("is_field_gun") and u.role == "engineer")
 		if has_eng:
 			var dmg_tk = damaged_ally_tank_at(pos)
 			if dmg_tk != null:
 				order_repair_tank(dmg_tk)
 				return
+		var crew_fg = unmanned_gun_at(pos)
+		if crew_fg != null:
+			order_crew_gun(crew_fg)
+			return
 		var board_tk = boardable_ally_tank_at(pos)
 		if board_tk != null:
 			order_board_vehicle(board_tk)
@@ -3375,6 +3494,13 @@ func _command(pos: Vector2) -> void:
 		if body != null:
 			order_resupply_from(body)
 			return
+	elif not has_inf and not Input.is_key_pressed(KEY_SHIFT):
+		for u in selected:
+			if is_instance_valid(u) and u.has_method("is_tank") and u.can_tow():
+				var tfg = towable_gun_at(pos, u)
+				if tfg != null:
+					order_tow_gun(u, tfg)
+					return
 	var g = mouse_ground(pos)
 	if g != null:
 		sound.play_ui("order_confirm", -9.0)
@@ -3396,7 +3522,7 @@ func command_world(point: Vector3, queue := false, line_a = null, line_b = null)
 	for x in selected:
 		if not is_instance_valid(x) or not x.is_active():
 			continue
-		if x.has_method("is_tank"):
+		if x.has_method("is_tank") or x.has_method("is_field_gun"):
 			veh.append(x)
 		else:
 			men.append(x)
@@ -3428,7 +3554,7 @@ func command_world(point: Vector3, queue := false, line_a = null, line_b = null)
 			u.waypoints.append(goal)
 			continue
 		u.waypoints.clear()
-		if u.has_method("is_tank"):
+		if u.has_method("is_tank") or u.has_method("is_field_gun"):
 			u.order_move(goal, false, true)
 		else:
 			on_foot.append(u)
@@ -3452,7 +3578,7 @@ func plan_move(point: Vector3, kind: String, queue := false, line_a = null, line
 		veh = []
 		for x in selected:
 			if is_instance_valid(x) and x.is_active():
-				(veh if x.has_method("is_tank") else men).append(x)
+				(veh if (x.has_method("is_tank") or x.has_method("is_field_gun")) else men).append(x)
 		if line_a == null and not queue and not men.is_empty():
 			var inside := _house_plan(men, point)
 			if not inside.is_empty():
@@ -3865,6 +3991,9 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 	for t in tanks:
 		if t != skip_tank:
 			t.blast_hit(p, gd, thrower)
+	for fg in field_guns:
+		if is_instance_valid(fg) and fg.is_alive():
+			fg.take_blast(p, float(gd.get("damage", 180.0)), radius, team)
 	for s in soldiers.duplicate():
 		if not s.is_active() and not s.is_down():
 			continue

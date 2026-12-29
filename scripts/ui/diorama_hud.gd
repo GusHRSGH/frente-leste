@@ -304,7 +304,7 @@ func _rebuild_build_grid() -> void:
 	if _build_tab == 2:
 		items = battle.support.catalog(team)
 	elif battle.army() != null:
-		items = battle.army().catalog(team).filter(func(it): return it.has("tank") == (_build_tab == 1))
+		items = battle.army().catalog(team).filter(func(it): return (it.has("tank") or it.has("field_gun")) == (_build_tab == 1))
 	for it in items:
 		_build_grid.add_child(_buy_card(it, team))
 	if _build_scroll != null:
@@ -330,7 +330,20 @@ func _buy_card(it: Dictionary, team: int) -> Button:
 	if _build_tab != 2:
 		pic = ArmyPicker.thumb(team, it["id"])
 	else:
-		var sid := "support_smoke" if it.has("smoke") else ("support_mortar" if str(it["id"]).contains("mortar") else "support_howitzer")
+		var iid := str(it.get("id", "")).to_lower()
+		var sid := "support_howitzer"
+		if iid == "katyusha":
+			sid = "support_katyusha"
+		elif iid == "nebelwerfer":
+			sid = "support_nebelwerfer"
+		elif iid == "stuka":
+			sid = "support_stuka"
+		elif iid == "il2":
+			sid = "support_il2"
+		elif it.has("smoke"):
+			sid = "support_smoke"
+		elif iid.contains("mortar") or it.has("flare"):
+			sid = "support_mortar"
 		pic = UnitIcon.portrait(sid)
 		if pic == null:
 			pic = UnitIcon.portrait("support_barrage")
