@@ -31,6 +31,11 @@ const ACCENT := {
 	"satchel": Color(0.95, 0.34, 0.24),
 	"repair": Color(0.42, 0.84, 0.56),
 	"flare": Color(0.98, 0.88, 0.46),
+	"board": Color(0.46, 0.82, 0.58),
+	"unload": Color(0.94, 0.66, 0.28),
+	"tow": Color(0.56, 0.78, 0.96),
+	"unhook": Color(0.94, 0.66, 0.28),
+	"crew_gun": Color(0.46, 0.82, 0.58),
 	"sprint": Color(0.93, 0.65, 0.26),
 	"move": Color(0.93, 0.65, 0.26),
 	"tactical": Color(0.76, 0.80, 0.78),
@@ -99,6 +104,11 @@ const GLYPHS := {
 	"satchel": "<rect x='11' y='16' width='26' height='22' rx='3' fill='#fff'/><path fill='none' stroke='#fff' stroke-width='3' stroke-linecap='round' d='M24 16c0-5 5-7 9-5'/><circle cx='35' cy='11' r='3' fill='#fff'/>",
 	"repair": "<path fill='#fff' d='M33 10a8 8 0 0 0-9.6 9.8L11 32.2a3.2 3.2 0 1 0 4.5 4.5l12.4-12.4A8 8 0 0 0 38 15l-4.5 4.5-4.5-4.5L33 10z'/>",
 	"flare": "<circle cx='24' cy='16' r='6.5' fill='#fff'/><path stroke='#fff' stroke-width='3' stroke-linecap='round' d='M24 5v3M12 16h3M33 16h3M15.5 7.5l2 2M32.5 7.5l-2 2M24 23v16'/>",
+	"board": "<rect x='17' y='10' width='22' height='28' rx='3' fill='none' stroke='#fff' stroke-width='3.2'/><path fill='#fff' d='M7 22h14v-5l8 7-8 7v-5H7z'/>",
+	"unload": "<rect x='9' y='10' width='20' height='28' rx='3' fill='none' stroke='#fff' stroke-width='3.2'/><path fill='#fff' d='M22 22h12v-5l8 7-8 7v-5H22z'/>",
+	"tow": "<circle cx='14' cy='24' r='7.5' fill='none' stroke='#fff' stroke-width='3.4'/><circle cx='34' cy='24' r='7.5' fill='none' stroke='#fff' stroke-width='3.4'/><path stroke='#fff' stroke-width='3.6' stroke-linecap='round' d='M19 24h10'/>",
+	"unhook": "<circle cx='13' cy='24' r='7' fill='none' stroke='#fff' stroke-width='3.2'/><circle cx='35' cy='24' r='7' fill='none' stroke='#fff' stroke-width='3.2'/><path stroke='#fff' stroke-width='3.2' stroke-linecap='round' d='M24 14v20'/>",
+	"crew_gun": "<circle cx='18' cy='29' r='7.5' fill='none' stroke='#fff' stroke-width='3.4'/><path stroke='#fff' stroke-width='4' stroke-linecap='round' d='M16 25L39 14'/><path stroke='#fff' stroke-width='3.4' stroke-linecap='round' d='M10 34l-4 4'/>",
 	# Anchor / hold-position octagon with crisp bar (replaces plain square)
 	"hold": "<path fill='#fff' d='M17 8h14l9 9v14l-9 9H17l-9-9V17l9-9zm1.8 4.2L12.2 18.8v10.4l6.6 6.6h10.4l6.6-6.6V18.8l-6.6-6.6H18.8z'/><rect x='18.5' y='18.5' width='11' height='11' rx='1.5' fill='#fff'/>",
 	# Entrenching spade (Klappspaten)
@@ -204,6 +214,11 @@ static func pointer(kind: String, col: Color) -> ImageTexture:
 		"satchel": "<rect x='12' y='17' width='24' height='20' rx='2'/><path d='M24 17c0-5 5-7 9-5'/>",
 		"repair": "<path d='M33 10a7.5 7.5 0 0 0-9 9L12 31a3 3 0 1 0 4 4l12-12a7.5 7.5 0 0 0 9-9l-4 4-4-4z'/>",
 		"flare": "<circle cx='24' cy='16' r='6'/><path d='M24 6v3M13 16h3M32 16h3M24 23v16'/>",
+		"board": "<rect x='18' y='11' width='20' height='26' rx='2'/><path d='M7 24h18M19 18l7 6-7 6'/>",
+		"unload": "<rect x='10' y='11' width='18' height='26' rx='2'/><path d='M22 24h18M34 18l7 6-7 6'/>",
+		"tow": "<circle cx='14' cy='24' r='7'/><circle cx='34' cy='24' r='7'/><path d='M20 24h8'/>",
+		"unhook": "<circle cx='13' cy='24' r='6.5'/><circle cx='35' cy='24' r='6.5'/><path d='M24 14v20'/>",
+		"crew_gun": "<circle cx='18' cy='29' r='7'/><path d='M16 25L39 14M10 34l-4 4'/>",
 		"no": "<circle cx='24' cy='24' r='13'/><path d='M15 15l18 18'/>",
 	}
 	var body: String = shapes.get(kind, shapes["move"])

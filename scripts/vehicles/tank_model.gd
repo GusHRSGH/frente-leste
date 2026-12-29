@@ -53,10 +53,14 @@ var hq := false
 var height_fn: Callable  # world point -> ground height, set by the tank before build()
 var body: Node3D  # hull, turret and stowage: pitches when braking and accelerating
 var _gear: Dictionary = {}
-var _wheels_hq := [[], []]  # per side: [{"mi", "z", "dy"}]
+var _wheels_hq := [[], []]  # per side: [{"mi", "z", "dy", "steer"}]
+var _front_wheels_hq: Array = []  # halftrack steerable front wheels: [{"mi", "side", "x", "y", "z", "r"}]
 var _ends_hq := [[], []]  # per side: [sprocket mi, idler mi]
 var _rollers_hq := [[], []]  # per side: [mi, z, y, r] return rollers
 var _links := [[null, null], [null, null]]  # per side: [LinkA, LinkB] MultiMeshInstance3D
+var _wheeled := false
+var _halftrack := false
+var _steer_angle := 0.0
 var _track_s := [0.0, 0.0]  # how far each track has run
 var _wheel_a := [0.0, 0.0]
 var _last_speed := 0.0
@@ -573,7 +577,9 @@ func _markings(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 			_box(self, Vector3(0.02, 0.1, 0.36), p, white)
 			_box(self, Vector3(0.03, 0.3, 0.05), p, black)
 			_box(self, Vector3(0.03, 0.05, 0.3), p, black)
-	# Turret number (white numerals were common on both sides in 1941).
+	# Turret number (white numerals were common on both sides in 1941; skip on unarmed cargo trucks).
+	if bool(def.get("unarmed", false)) or turret == null:
+		return
 	for side in [-1.0, 1.0]:
 		var l := Label3D.new()
 		l.text = str(number)
@@ -699,6 +705,8 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 	hq = true
 	_kind = kind
 	_gear = def["gear"]
+	_wheeled = bool(_gear.get("wheeled", false))
+	_halftrack = bool(_gear.get("halftrack", false))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = number * 7919 + kind.hash()
 	var scn: Node = (load(HQ_DIR + kind + ".glb") as PackedScene).instantiate()
@@ -714,24 +722,36 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 	var htname: String = def.get("hatch_model", "Hatch")
 	var hull := _part(body, parts, hname, Vector3.ZERO, cache, dust, tint)
 	turret = Node3D.new()
-	turret.position = parts[tname].position
-	body.add_child(turret)
-	turret_parts.append(_part(turret, parts, tname, Vector3.ZERO, cache, dust, tint, turret.position.y))
-	_measure_ring(hull, turret_parts[-1], kind + tname)
+	if parts.has(tname):
+		turret.position = parts[tname].position
+		body.add_child(turret)
+		turret_parts.append(_part(turret, parts, tname, Vector3.ZERO, cache, dust, tint, turret.position.y))
+		if not _wheeled and not bool(def.get("casemate", false)):
+			_measure_ring(hull, turret_parts[-1], kind + tname)
+	else:
+		var tp_arr: Array = def.get("turret", {}).get("pos", [0.0, float(def.get("hull_height", 1.5)), 0.0])
+		turret.position = Vector3(float(tp_arr[0]), float(tp_arr[1]), float(tp_arr[2]))
+		body.add_child(turret)
 	var gname := "Gun_" + String(def.get("gun_model", "f34"))
 	if not parts.has(gname):
 		for k in parts.keys():
 			if String(k).begins_with("Gun_"):
 				gname = k
 				break
-	gun = Node3D.new()
-	gun.position = parts[gname].position - turret.position
-	turret.add_child(gun)
-	turret_parts.append(_part(gun, parts, gname, Vector3.ZERO, cache, dust, tint, parts[gname].position.y))
-	hatch = Node3D.new()
-	hatch.position = parts[htname].position - turret.position
-	turret.add_child(hatch)
-	turret_parts.append(_part(hatch, parts, htname, Vector3.ZERO, cache, dust, tint, parts[htname].position.y))
+	if parts.has(gname):
+		gun = Node3D.new()
+		gun.position = parts[gname].position - turret.position
+		turret.add_child(gun)
+		turret_parts.append(_part(gun, parts, gname, Vector3.ZERO, cache, dust, tint, parts[gname].position.y))
+	else:
+		gun = null
+	if parts.has(htname):
+		hatch = Node3D.new()
+		hatch.position = parts[htname].position - turret.position
+		turret.add_child(hatch)
+		turret_parts.append(_part(hatch, parts, htname, Vector3.ZERO, cache, dust, tint, parts[htname].position.y))
+	else:
+		hatch = null
 	# Stowage: each tank carries its own mix.
 	for k in parts.keys():
 		if String(k).begins_with("Opt_") and rng.randf() < 0.5:
@@ -742,7 +762,7 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 			turret_parts.append(tmi)
 		elif String(k).begins_with("Var_") and String(k).substr(4) in def.get("show", []):
 			_part(body, parts, k, Vector3.ZERO, cache, dust, tint)
-	# Running gear.
+	# Running gear (wheeled, halftrack, or full tracked).
 	var tx: float = _gear["track_x"]
 	var wy: float = _gear["wheel_y"]
 	for si in 2:
@@ -750,36 +770,48 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 		var tn := Node3D.new()
 		add_child(tn)
 		track_nodes[si] = tn
-		for z in _gear["wheels_z"]:
-			var mi := _part(tn, parts, "Wheel", Vector3(side * tx, wy, z), cache, dust, tint, wy)
-			_wheels_hq[si].append({"mi": mi, "z": float(z), "dy": 0.0})
-		var spd: Array = _gear["sprocket"]
-		var idl: Array = _gear["idler"]
-		if parts.has("Roller"):
-			for rd in _gear.get("rollers", []):
-				var rmi := _part(tn, parts, "Roller", Vector3(side * tx, rd[1], rd[0]), cache, dust, tint, rd[1])
-				_rollers_hq[si].append([rmi, float(rd[0]), float(rd[1]), float(rd[2])])
-		_ends_hq[si] = [_part(tn, parts, "Sprocket", Vector3(side * tx, spd[1], spd[0]), cache, dust, tint, spd[1]),
-			_part(tn, parts, "Idler", Vector3(side * tx, idl[1], idl[0]), cache, dust, tint, idl[1])]
-		var n: int = int(_gear.get("links", 72))
-		for li in 2:
-			var src: MeshInstance3D = parts["LinkA" if li == 0 else "LinkB"]
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = src.mesh
-			mm.instance_count = n / 2
-			var mmi := MultiMeshInstance3D.new()
-			mmi.multimesh = mm
-			mmi.material_override = _hq_mat(kind, cache, dust, tint)
-			mmi.position = Vector3(side * tx, 0.0, 0.0)
-			tn.add_child(mmi)
-			_links[si][li] = mmi
+		var wzs: Array = _gear["wheels_z"]
+		for wi in range(wzs.size()):
+			var z: float = float(wzs[wi])
+			var wpart := "FrontWheel" if (_wheeled and wi == 0 and parts.has("FrontWheel")) else "Wheel"
+			var mi := _part(tn, parts, wpart, Vector3(side * tx, wy, z), cache, dust, tint, wy)
+			_wheels_hq[si].append({"mi": mi, "z": z, "dy": 0.0, "steer": _wheeled and wi == 0})
+		if not _wheeled:
+			var spd: Array = _gear["sprocket"]
+			var idl: Array = _gear["idler"]
+			if parts.has("Roller"):
+				for rd in _gear.get("rollers", []):
+					var rmi := _part(tn, parts, "Roller", Vector3(side * tx, rd[1], rd[0]), cache, dust, tint, rd[1])
+					_rollers_hq[si].append([rmi, float(rd[0]), float(rd[1]), float(rd[2])])
+			_ends_hq[si] = [_part(tn, parts, "Sprocket", Vector3(side * tx, spd[1], spd[0]), cache, dust, tint, spd[1]),
+				_part(tn, parts, "Idler", Vector3(side * tx, idl[1], idl[0]), cache, dust, tint, idl[1])]
+			var n: int = int(_gear.get("links", 72))
+			for li in 2:
+				var src: MeshInstance3D = parts["LinkA" if li == 0 else "LinkB"]
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.mesh = src.mesh
+				mm.instance_count = n / 2
+				var mmi := MultiMeshInstance3D.new()
+				mmi.multimesh = mm
+				mmi.material_override = _hq_mat(kind, cache, dust, tint)
+				mmi.position = Vector3(side * tx, 0.0, 0.0)
+				tn.add_child(mmi)
+				_links[si][li] = mmi
+			if _halftrack and parts.has("FrontWheel"):
+				var fx_v: float = float(_gear.get("front_x", tx))
+				var fy_v: float = float(_gear.get("front_y", 0.42))
+				var fz_v: float = float(_gear.get("front_z", -1.95))
+				var fr_v: float = float(_gear.get("front_r", 0.42))
+				var fmi := _part(tn, parts, "FrontWheel", Vector3(side * fx_v, fy_v, fz_v), cache, dust, tint, fy_v)
+				_front_wheels_hq.append({"mi": fmi, "side": side, "si": si, "x": fx_v, "y": fy_v, "z": fz_v, "r": fr_v})
 	scn.free()
 	_update_gear(0.0, true)
 	_markings(def, faction, number, kind)
-	_commander(faction, def)
-	var cp: Array = _gear.get("cmd", [-0.22, 0.95, 0.25])
-	commander_fig.position = Vector3(cp[0], cp[1], cp[2])
+	if hatch != null and not bool(def.get("unarmed", false)):
+		_commander(faction, def)
+		var cp: Array = _gear.get("cmd", [-0.22, 0.95, 0.25])
+		commander_fig.position = Vector3(cp[0], cp[1], cp[2])
 	_crosses(faction)
 	set_hatch_open(false)
 
@@ -856,6 +888,7 @@ func tick(delta: float, speed: float) -> void:
 		w = wrapf(yaw - _last_yaw, -PI, PI) / delta
 	_last_yaw = yaw
 	var tx: float = _gear["track_x"]
+	_steer_angle = lerpf(_steer_angle, clampf(w * 0.42, -0.45, 0.45), minf(1.0, delta * 9.0))
 	# Left turn (w > 0): the left track slows, the right one speeds up.
 	var v := [speed - w * tx, speed + w * tx]
 	for si in 2:
@@ -887,12 +920,27 @@ func track_broken_hq(si: int) -> bool:
 func _update_gear(delta: float, first: bool) -> void:
 	var r: float = _gear["wheel_r"]
 	var wy: float = _gear["wheel_y"]
-	var lt: float = _gear["link_t"]
+	var lt: float = float(_gear.get("link_t", 0.0))
 	var tx: float = _gear["track_x"]
-	var spd: Array = _gear["sprocket"]
-	var idl: Array = _gear["idler"]
 	var inv := global_transform.affine_inverse() if is_inside_tree() else Transform3D()
 	var k := 1.0 if first else clampf(delta * 14.0, 0.0, 1.0)
+	if _wheeled:
+		for si in 2:
+			var side := -1.0 if si == 0 else 1.0
+			var base := Basis(Vector3.UP, PI) if si == 0 else Basis()
+			var spin: float = _wheel_a[si] / maxf(r, 0.1)
+			for wd in _wheels_hq[si]:
+				if is_inside_tree() and height_fn.is_valid():
+					var gp: Vector3 = global_transform * Vector3(side * tx, 0.0, wd["z"])
+					var g: float = height_fn.call(gp)
+					var ly: float = (inv * Vector3(gp.x, g, gp.z)).y
+					wd["dy"] = lerpf(wd["dy"], clampf(ly + r - wy, -0.1, 0.16), k)
+				var steer_b := Basis(Vector3.UP, _steer_angle) if bool(wd.get("steer", false)) else Basis()
+				var mi: MeshInstance3D = wd["mi"]
+				mi.transform = Transform3D(steer_b * base * Basis(Vector3.RIGHT, spin if si == 0 else -spin), Vector3(side * tx, wy + wd["dy"], wd["z"]))
+		return
+	var spd: Array = _gear["sprocket"]
+	var idl: Array = _gear["idler"]
 	for si in 2:
 		var side := -1.0 if si == 0 else 1.0
 		var base := Basis(Vector3.UP, PI) if si == 0 else Basis()
@@ -922,6 +970,15 @@ func _update_gear(delta: float, first: bool) -> void:
 			Vector3(side * tx, idl[1], idl[0]))
 		if not _shed[si]:
 			_lay_links(si, circles)
+	for fw in _front_wheels_hq:
+		var fsi: int = int(fw["si"])
+		var fside: float = float(fw["side"])
+		var fbase := Basis(Vector3.UP, PI) if fsi == 0 else Basis()
+		var fspin: float = _wheel_a[fsi] / maxf(float(fw["r"]), 0.1)
+		(fw["mi"] as MeshInstance3D).transform = Transform3D(
+			Basis(Vector3.UP, _steer_angle) * fbase * Basis(Vector3.RIGHT, fspin if fsi == 0 else -fspin),
+			Vector3(fside * float(fw["x"]), float(fw["y"]), float(fw["z"]))
+		)
 
 
 ## Lay the links around the convex outline of the wheels (the track is under tension).
@@ -1063,7 +1120,7 @@ func kick_recoil(amount: float = 0.24) -> void:
 
 
 func set_aim(yaw: float, pitch: float) -> void:
-	if turret_off:
+	if turret_off or turret == null:
 		return
 	turret.rotation = Vector3(0.0, yaw, 0.0)
 	if gun != null:
@@ -1073,7 +1130,7 @@ func set_aim(yaw: float, pitch: float) -> void:
 
 ## Where the hatch is, or was.
 func hatch_place() -> Vector3:
-	return turret.global_transform * _hatch_rest
+	return turret.global_transform * _hatch_rest if turret != null else global_position + Vector3.UP * 1.4
 
 
 ## The explosion lifts the turret off its ring and drops it back crooked, or leaves it with the gun hanging.
@@ -1204,6 +1261,8 @@ func roll_wheels(dist: float) -> void:
 
 
 func break_track(side: int) -> void:
+	if _wheeled:
+		return
 	var tn: Node3D = track_nodes[side]
 	if tn == null:
 		return
@@ -1218,6 +1277,8 @@ func break_track(side: int) -> void:
 
 ## The broken track runs off its wheels and lies flat behind them, a little askew.
 func _lay_down(si: int) -> void:
+	if _wheeled or not _gear.has("sprocket") or not _gear.has("idler") or _links[si][0] == null:
+		return
 	var n: int = int(_gear.get("links", 72))
 	var r: float = _gear["wheel_r"]
 	var front := 0.0

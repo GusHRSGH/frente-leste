@@ -54,6 +54,8 @@ const ENG_ORDERS := [
 	["repair", "REPAIR", "", false, "Send an engineer to repair the nearest damaged allied tank"],
 ]
 const FLARE_ORDER := ["flare", "FLARE", "", true, "Fire an illumination parachute flare to light up the battlefield"]
+const UNLOAD_ORDER := ["unload", "UNLOAD", "", false, "Disembark all infantry passengers from this vehicle (U)"]
+const UNHOOK_ORDER := ["unhook", "UNHOOK", "", false, "Unhook and deploy the towed field gun"]
 const TANK_ORDERS := [
 	["hold", "HOLD", "hold", false, "Stop and stay put"],
 	["roe", "FIRE FREE", "", false, "Cycle Rules of Engagement: Fire Free / Return Fire / Hold Fire"],
@@ -279,10 +281,12 @@ func _card(r: Rect2, u: Dictionary) -> void:
 				_men_dots(r, men)
 			var st := _squad_state(units)
 			if not narrow:
+				var st_fs := 9 if r.size.x < 168.0 else 10
 				var status: String = "UNDER FIRE" if under_fire else str(st[0]).to_upper()
-				_text(Vector2(r.position.x + FACE_W + 8.0, r.end.y - 13.0), status, 10, C_BAD if under_fire else st[2], r.size.x - FACE_W - 48.0, _mono)
 				var count := "%d/%d" % [units.size(), men.size()]
-				_text(Vector2(r.end.x - 6.0 - _width(count, 10, _mono), r.end.y - 13.0), count, 10, C_INK, -1, _mono)
+				var cw_c := _width(count, st_fs, _mono) + 8.0
+				_text(Vector2(r.position.x + FACE_W + 8.0, r.end.y - 13.0), status, st_fs, C_BAD if under_fire else st[2], r.size.x - FACE_W - 12.0 - cw_c, _mono)
+				_text(Vector2(r.end.x - 6.0 - _width(count, st_fs, _mono), r.end.y - 13.0), count, st_fs, C_INK, -1, _mono)
 			else:
 				draw_rect(Rect2(r.position.x + 1, r.end.y - 23, r.size.x - 2, 15), Color(0.04, 0.05, 0.06, 0.94))
 				_text(Vector2(r.position.x + 5, r.end.y - 11), "%d/%d" % [units.size(), men.size()], 10, C_INK, -1, _mono)
@@ -320,8 +324,22 @@ func _card(r: Rect2, u: Dictionary) -> void:
 			if trouble:
 				TacticalIcons.draw(self, "panic", Vector2(r.end.x - 12, r.position.y + 13), 6.0, C_BAD, true)
 			elif not narrow:
-				var am := "%d SH" % (int(t.ammo.get("AP", 0)) + int(t.ammo.get("HE", 0)))
-				_text(Vector2(r.position.x + TANK_W + 8.0, r.end.y - 13.0), "ARMOR" if not t.on_fire else "BURNING", 10, C_BAD if t.on_fire else C_DIM, -1, _mono)
+				var am := ""
+				var role_lbl := "ARMOR"
+				if t.on_fire:
+					role_lbl = "BURNING"
+				elif t.is_supply_truck():
+					role_lbl = "SUPPLY"
+					am = "%d CR" % int(t.supply_left)
+				elif t.transport_capacity() > 0 and t.passengers.size() > 0:
+					role_lbl = "TROOPS"
+					am = "%d/%d" % [t.passengers.size(), t.transport_capacity()]
+				elif t.is_unarmed():
+					role_lbl = "TRUCK"
+					am = "%d/%d" % [t.passengers.size(), t.transport_capacity()]
+				else:
+					am = "%d SH" % (int(t.ammo.get("AP", 0)) + int(t.ammo.get("HE", 0)))
+				_text(Vector2(r.position.x + TANK_W + 8.0, r.end.y - 13.0), role_lbl, 10, C_BAD if t.on_fire else (C_GOOD if t.passengers.size() > 0 or t.is_supply_truck() else C_DIM), -1, _mono)
 				_text(Vector2(r.end.x - 6.0 - _width(am, 10, _mono), r.end.y - 13.0), am, 10, C_INK, -1, _mono)
 			var crew_f := float(t.crew_alive()) / maxf(1.0, float(t.crew.size()))
 			var tx := r.position.x + (4.0 if narrow else TANK_W + 8.0)
@@ -423,8 +441,9 @@ func _class_diamond(c: Vector2, role_id: String) -> void:
 
 
 func _men_dots(r: Rect2, men: Array) -> void:
-	var x := r.position.x + FACE_W + 12.0
-	var step := minf(9.2, (r.size.x - FACE_W - 28.0) / maxf(1.0, men.size() - 1))
+	var x := r.position.x + FACE_W + 11.0
+	var avail := maxf(18.0, r.size.x - FACE_W - 38.0)
+	var step := minf(8.8, avail / maxf(1.0, men.size() - 1))
 	for s in men:
 		var c := C_INK
 		if s.is_down():
@@ -512,7 +531,7 @@ func _keycap(p: Vector2, k: String, active := false) -> void:
 func _selection(sel: Array, vs: Vector2) -> void:
 	var men: Array = sel.filter(func(u): return not u.has_method("is_tank"))
 	var veh: Array = sel.filter(func(u): return u.has_method("is_tank"))
-	var orders: Array = ORDERS.duplicate() if not men.is_empty() else TANK_ORDERS
+	var orders: Array = ORDERS.duplicate() if not men.is_empty() else TANK_ORDERS.duplicate()
 	if not men.is_empty() and (battle.capture == null or not battle.capture.flags.any(func(f): return not f.locked)):
 		orders = orders.filter(func(o): return o[0] != "flag_up")  # no flag to raise in this battle
 	# Context-aware specialist toolkit: unlock engineering buttons when Engineers are selected,
@@ -523,6 +542,11 @@ func _selection(sel: Array, vs: Vector2) -> void:
 				orders.append(eo)
 		if men.any(func(s): return s.inv.count("flare_gun") > 0):
 			orders.append(FLARE_ORDER)
+	else:
+		if veh.any(func(v): return is_instance_valid(v) and v.passengers.size() > 0):
+			orders.append(UNLOAD_ORDER)
+		if veh.any(func(v): return is_instance_valid(v) and v.towed_gun != null):
+			orders.append(UNHOOK_ORDER)
 	var cols := ceili(orders.size() / 2.0) if not men.is_empty() else (3 if orders.size() > 4 else 2)
 	var rows := ceili(float(orders.size()) / cols)
 	var h := 2 * BTN.y + GAP
@@ -747,9 +771,9 @@ func _info_man(r: Rect2, s) -> float:
 
 
 func _info_tank(r: Rect2, t) -> float:
-	r.size.x = 330.0
+	r.size.x = 368.0
 	_panel(r)
-	_text(r.position + Vector2(8, 16), "%s   %s" % [t.display_name, t.def["name"]], 12, C_INK, 314)
+	_text(r.position + Vector2(8, 16), "%s   %s" % [t.display_name, t.def["name"]], 12, C_INK, 352)
 	var y := 32.0
 	for c in t.crew.slice(0, 5):
 		var ink := C_INK
@@ -763,7 +787,16 @@ func _info_tank(r: Rect2, t) -> float:
 		_text(r.position + Vector2(8, y), L.w(str(c["title"]).to_lower()), 10, ink, 100)
 		_text(r.position + Vector2(112, y), word, 10, ink, 50, _mono)
 		y += 11.5
-	_text(r.position + Vector2(172, 34), "AP %d   HE %d" % [t.ammo.get("AP", 0), t.ammo.get("HE", 0)], 12, C_INK, 150, _mono)
+	var line1 := "AP %d · HE %d" % [t.ammo.get("AP", 0), t.ammo.get("HE", 0)]
+	var line2 := ""
+	if t.is_unarmed():
+		line1 = "SUPPLY %d CR" % int(t.supply_left) if t.is_supply_truck() else "UNARMED TRANSPORT"
+		line2 = "TROOPS %d/%d" % [t.passengers.size(), t.transport_capacity()] if t.transport_capacity() > 0 else ""
+	elif t.transport_capacity() > 0:
+		line2 = "TROOPS %d/%d" % [t.passengers.size(), t.transport_capacity()]
+	_text(r.position + Vector2(174, 34), line1, 11, C_INK, 186, _mono)
+	if line2 != "":
+		_text(r.position + Vector2(174, 48), line2, 10, C_GOOD if t.passengers.size() > 0 else C_DIM, 186, _mono)
 	var status: String = L.parts(t.status_text(), ", ")
-	draw_multiline_string(_sans, r.position + Vector2(172, 52), status, HORIZONTAL_ALIGNMENT_LEFT, 150, 10, 3, C_WARN if t.on_fire or t.gun_state > 0 else C_DIM)
+	draw_multiline_string(_sans, r.position + Vector2(174, 62 if line2 != "" else 52), status, HORIZONTAL_ALIGNMENT_LEFT, 186, 10, 2, C_WARN if t.on_fire or t.gun_state > 0 else C_DIM)
 	return r.size.x

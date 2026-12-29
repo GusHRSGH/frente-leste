@@ -494,6 +494,70 @@
             "weapon": "kar98k"
           }
         ]
+      },
+      {
+        "id": "opel_blitz",
+        "name": "Opel Blitz",
+        "cost": 120,
+        "arrive": 25,
+        "era": 1941,
+        "tank": "opel_blitz"
+      },
+      {
+        "id": "sdkfz251",
+        "name": "Sd.Kfz. 251/1",
+        "cost": 175,
+        "arrive": 32,
+        "era": 1941,
+        "tank": "sdkfz251"
+      },
+      {
+        "id": "sdkfz222",
+        "name": "Sd.Kfz. 222",
+        "cost": 165,
+        "arrive": 30,
+        "era": 1941,
+        "tank": "sdkfz222"
+      },
+      {
+        "id": "stug3",
+        "name": "StuG III G",
+        "cost": 340,
+        "arrive": 50,
+        "era": 1942,
+        "tank": "stug3"
+      },
+      {
+        "id": "marder2",
+        "name": "Marder II",
+        "cost": 270,
+        "arrive": 42,
+        "era": 1942,
+        "tank": "marder2"
+      },
+      {
+        "id": "pz4_h",
+        "name": "Pz IV H",
+        "cost": 380,
+        "arrive": 55,
+        "era": 1943,
+        "tank": "pz4_h"
+      },
+      {
+        "id": "panther",
+        "name": "Panther A",
+        "cost": 490,
+        "arrive": 65,
+        "era": 1943,
+        "tank": "panther"
+      },
+      {
+        "id": "tiger1",
+        "name": "Tiger I E",
+        "cost": 560,
+        "arrive": 75,
+        "era": 1943,
+        "tank": "tiger1"
       }
     ],
     "squad_name_fmt": "%d. Gruppe",
@@ -1115,6 +1179,54 @@
             "weapon": "mosin"
           }
         ]
+      },
+      {
+        "id": "zis5",
+        "name": "ZiS-5 Truck",
+        "cost": 120,
+        "arrive": 25,
+        "era": 1941,
+        "tank": "zis5"
+      },
+      {
+        "id": "ba10",
+        "name": "BA-10M",
+        "cost": 170,
+        "arrive": 30,
+        "era": 1941,
+        "tank": "ba10"
+      },
+      {
+        "id": "su76",
+        "name": "SU-76M",
+        "cost": 260,
+        "arrive": 42,
+        "era": 1942,
+        "tank": "su76"
+      },
+      {
+        "id": "su85",
+        "name": "SU-85",
+        "cost": 370,
+        "arrive": 52,
+        "era": 1943,
+        "tank": "su85"
+      },
+      {
+        "id": "t34_85",
+        "name": "T-34-85",
+        "cost": 420,
+        "arrive": 58,
+        "era": 1944,
+        "tank": "t34_85"
+      },
+      {
+        "id": "is2",
+        "name": "IS-2",
+        "cost": 550,
+        "arrive": 75,
+        "era": 1944,
+        "tank": "is2"
       }
     ],
     "squad_name_fmt": "Section %d",

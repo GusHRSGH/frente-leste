@@ -47,14 +47,31 @@ static func portrait(id: String) -> Texture2D:
 
 
 static func portrait_for_tank(tank) -> Texture2D:
-	var t := portrait(str(tank.kind))
+	var side := "de_" if int(tank.team) == 0 else "su_"
+	var k := str(tank.kind)
+	var mdl := str(tank.def.get("model", ""))
+	for cand in [side + k, k, side + mdl, mdl]:
+		var cs := str(cand)
+		if cs == "" or cs == side:
+			continue
+		var p_png: String = PORTRAIT_DIR + cs + ".png"
+		var p_jpg: String = PORTRAIT_DIR + cs + ".jpg"
+		if ResourceLoader.exists(p_png) or ResourceLoader.exists(p_jpg):
+			return portrait(cs)
+	var t := portrait(k)
 	if t == null:
-		t = portrait(str(tank.def.get("model", "")))
+		t = portrait(mdl)
 	return t
 
 
 static func for_tank(tank) -> String:
-	return str(tank.kind) if tex(str(tank.kind)) != null else str(tank.def.get("model", ""))
+	var k := str(tank.kind)
+	if tex(k) != null:
+		return k
+	var mdl := str(tank.def.get("model", ""))
+	if mdl != "" and tex(mdl) != null:
+		return mdl
+	return "pz4" if int(tank.team) == 0 else "t34"
 
 
 ## What a squad is, from what its men carry (guaranteed to match an existing white silhouette PNG).

@@ -139,6 +139,11 @@ var force_fate := ""  # for tests
 var _charred := 0.0  # how far the paint has burnt
 var _track_dist := 0.0
 var _exhaust_t := 0.0
+# Wave 2 transport, tank riders, supply truck & towing
+var passengers: Array = []   # embarked live Soldiers
+var towed_gun = null         # Wave 3 towed FieldGun hooked behind trucks/halftracks
+var supply_left := 0         # mobile field ammo supply charges (Opel Blitz / ZiS-5)
+var _supply_tick := 0.0
 
 
 func setup(b, t: int, k: String, d: Dictionary, f: Dictionary, num: int, pos: Vector3, crew_names: Array) -> void:
@@ -154,9 +159,10 @@ func setup(b, t: int, k: String, d: Dictionary, f: Dictionary, num: int, pos: Ve
 	heading = -PI * 0.5 if team == 0 else PI * 0.5  # face the enemy (east for team 0)
 	home_x = pos.x
 	lane_z = pos.z
-	var am: Dictionary = d["gun"]["ammo"]
+	var am: Dictionary = d.get("gun", {}).get("ammo", {})
 	for key in am.keys():
 		ammo[key] = int(am[key]["count"])
+	supply_left = int(d.get("supply_charges", 0))
 	coax_def = battle.weapons.get(d.get("coax", ""), {})
 	hull_def = battle.weapons.get(d.get("hull_mg", ""), {})
 	coax_ammo = int(coax_def.get("reserve", 0)) + int(coax_def.get("mag", 0))
@@ -183,9 +189,15 @@ func setup(b, t: int, k: String, d: Dictionary, f: Dictionary, num: int, pos: Ve
 	for c in d["crew"]:
 		if c["station"] == "gunner":
 			has_gunner = true
-	clip_left = int(d["gun"].get("clip", 0))
-	loaded = "AP"
-	ammo["AP"] -= 1
+	clip_left = int(d.get("gun", {}).get("clip", 0))
+	if ammo.has("AP") and int(ammo["AP"]) > 0:
+		loaded = "AP"
+		ammo["AP"] -= 1
+	elif ammo.has("HE") and int(ammo["HE"]) > 0:
+		loaded = "HE"
+		ammo["HE"] -= 1
+	else:
+		loaded = ""
 	_build()
 	_y = battle.terrain.h(pos)
 	global_position = Vector3(pos.x, _y, pos.z)
@@ -208,6 +220,197 @@ func is_tank() -> bool:
 
 func is_moving() -> bool:
 	return absf(speed) > 0.5
+
+
+func is_unarmed() -> bool:
+	return bool(def.get("unarmed", false))
+
+
+func is_casemate() -> bool:
+	return bool(def.get("casemate", false))
+
+
+func is_supply_truck() -> bool:
+	return bool(def.get("supply_truck", false))
+
+
+func can_tow() -> bool:
+	return bool(def.get("can_tow", false)) and towed_gun == null and is_active()
+
+
+func transport_capacity() -> int:
+	return int(def.get("transport_cap", 0))
+
+
+func free_seats() -> int:
+	return maxi(0, transport_capacity() - passengers.size())
+
+
+func is_open_rider() -> bool:
+	return bool(def.get("open_riders", false))
+
+
+func can_board(s) -> bool:
+	return is_active() and not on_fire and s != null and is_instance_valid(s) and s.is_active() and s.team == team and free_seats() > 0
+
+
+func _seat_local(idx: int) -> Vector3:
+	if bool(def.get("halftrack_seats", false)):
+		var side := -0.58 if idx % 2 == 0 else 0.58
+		var row := idx / 2
+		return Vector3(side, 1.05, 0.25 + float(row) * 0.56)
+	# Tank desant riders seated on rear engine deck (left & right)
+	var side_t := -0.78 if idx % 2 == 0 else 0.78
+	var row_t := idx / 2
+	var deck_y: float = float(def.get("hull_height", 1.5)) + 0.04
+	return Vector3(side_t, deck_y, 0.65 + float(row_t) * 0.62)
+
+
+func embark_soldier(s) -> bool:
+	if not can_board(s) or passengers.has(s):
+		return false
+	s.stop()
+	s.waypoints.clear()
+	s.riding_vehicle = self
+	s.board_target = null
+	s.collision_layer = 2 if is_open_rider() else 0
+	s.collision_mask = 0
+	s.visible = is_open_rider()
+	s.posture = s.Posture.CROUCH
+	passengers.append(s)
+	battle.sound.foley("cloth", global_position, -4.0)
+	if team == battle.player_team and battle.hud != null:
+		battle.hud.flash("%s BOARDED %s (%d/%d)" % [s.display_name, short_name, passengers.size(), transport_capacity()])
+	return true
+
+
+func disembark_one(s) -> void:
+	if not passengers.has(s):
+		return
+	passengers.erase(s)
+	if not is_instance_valid(s):
+		return
+	s.riding_vehicle = null
+	s.visible = true
+	s.collision_layer = 2
+	s.collision_mask = 1
+	var back := -hull_forward()
+	var drop: Vector3 = battle.terrain.on_ground(battle.clamp_to_map(global_position + back * (float(def.get("length", 5.0)) * 0.56)))
+	if battle.grid != null:
+		var cell: Vector2i = battle.grid.nearest_walkable(battle.grid.world_to_cell(drop), {})
+		if cell.x >= 0:
+			drop = battle.terrain.on_ground(battle.grid.cell_to_world(cell))
+	s.global_position = drop
+	s.facing = hull_forward()
+
+
+func disembark_all(emergency := false) -> void:
+	if passengers.is_empty():
+		return
+	var list := passengers.duplicate()
+	passengers.clear()
+	var back := -hull_forward()
+	var right := back.cross(Vector3.UP).normalized()
+	for i in range(list.size()):
+		var s = list[i]
+		if not is_instance_valid(s):
+			continue
+		s.riding_vehicle = null
+		s.visible = true
+		s.collision_layer = 2
+		s.collision_mask = 1
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var rank := i / 2
+		var drop: Vector3 = global_position + back * (float(def.get("length", 5.0)) * 0.58 + float(rank) * 0.95) + right * (side * (1.1 + float(rank) * 0.35))
+		drop = battle.terrain.on_ground(battle.clamp_to_map(drop))
+		if battle.grid != null:
+			var cell: Vector2i = battle.grid.nearest_walkable(battle.grid.world_to_cell(drop), {})
+			if cell.x >= 0:
+				drop = battle.terrain.on_ground(battle.grid.cell_to_world(cell))
+		s.global_position = drop
+		s.facing = hull_forward()
+		if emergency and s.is_active():
+			s.add_suppression(35.0, global_position)
+	battle.sound.foley("cloth", global_position, -2.0)
+	if not emergency and team == battle.player_team and battle.hud != null:
+		battle.hud.flash("%s DISEMBARKED %d TROOPS" % [short_name, list.size()])
+
+
+func _update_passengers(_delta: float) -> void:
+	if passengers.is_empty():
+		return
+	if state != "active" or on_fire:
+		disembark_all(true)
+		return
+	var keep: Array = []
+	for i in range(passengers.size()):
+		var s = passengers[i]
+		if not is_instance_valid(s) or not s.is_active():
+			continue
+		keep.append(s)
+		var local_p := _seat_local(keep.size() - 1) * SCALE
+		s.global_position = global_transform * local_p
+		s.posture = s.Posture.CROUCH
+		s.visible = is_open_rider()
+		var out_dir: Vector3 = global_transform.basis * Vector3(-1.0 if local_p.x < 0.0 else 1.0, 0.0, -0.35).normalized()
+		out_dir.y = 0.0
+		if out_dir.length_squared() > 0.01:
+			s.facing = out_dir.normalized()
+	passengers = keep
+
+
+func _update_supply_truck(delta: float) -> void:
+	if not is_supply_truck() or supply_left <= 0 or state != "active" or absf(speed) > 1.2:
+		return
+	_supply_tick -= delta
+	if _supply_tick > 0.0:
+		return
+	_supply_tick = 2.2
+	var rad: float = float(def.get("supply_radius", 14.0))
+	var did_any := false
+	for s in battle.active_soldiers(team):
+		if supply_left <= 0:
+			break
+		if s.global_position.distance_to(global_position) > rad:
+			continue
+		var max_res: int = int(s.weapon.get("reserve", 60))
+		var refilled := false
+		if s.ammo_reserve < max_res and s._feed != "":
+			s.inv.add(s._feed, mini(max_res - s.ammo_reserve, maxi(int(s.weapon.get("mag", 5)) * 2, 12)))
+			refilled = true
+		if s.grenades < 2:
+			s.inv.add(s.grenade_kind(), 1)
+			refilled = true
+		if s.smoke_grenades < 1:
+			s.smoke_grenades = 1
+			refilled = true
+		if s.inv.count("bandage") < 2:
+			s.inv.add("bandage", 1)
+			refilled = true
+		if refilled:
+			supply_left -= 1
+			did_any = true
+	for tk in battle.active_tanks(team):
+		if supply_left <= 0:
+			break
+		if tk == self or tk.is_unarmed():
+			continue
+		if tk.global_position.distance_to(global_position) > rad + 2.5:
+			continue
+		var am_def: Dictionary = tk.def.get("gun", {}).get("ammo", {})
+		var ref_tk := false
+		for ak in am_def.keys():
+			var cap_a: int = int(am_def[ak]["count"])
+			if int(tk.ammo.get(ak, 0)) < cap_a:
+				tk.ammo[ak] = mini(cap_a, int(tk.ammo.get(ak, 0)) + 4)
+				ref_tk = true
+		if ref_tk:
+			supply_left -= 1
+			did_any = true
+			if tk.has_method("_callout"):
+				tk._callout(tk.global_position + Vector3(0.0, 2.0, 0.0), "AMMO RESUPPLIED", Color(0.45, 0.88, 0.56), 0.95)
+	if did_any:
+		battle.sound.foley("mag", global_position, -4.0)
 
 
 func crew_alive() -> int:
@@ -252,6 +455,8 @@ func can_move() -> bool:
 
 
 func can_fire() -> bool:
+	if is_unarmed():
+		return false
 	return is_active() and gun_state < 2 and gun_manned() and (loaded != "" or ammo_total() > 0)
 
 
@@ -357,6 +562,7 @@ func concealment_factor() -> float:
 ## How far the crew can see, and in which directions.
 func view_range() -> float:
 	var r := 140.0 if not buttoned and manned("commander") else 75.0
+	r *= float(def.get("recon_mult", 1.0))
 	var dmg := 0
 	for k in vision_damage.keys():
 		dmg += vision_damage[k]
@@ -423,6 +629,12 @@ func status_text() -> String:
 			parts.append("moving")
 		else:
 			parts.append("ready")
+	if not passengers.is_empty():
+		parts.append("TROOPS %d/%d" % [passengers.size(), transport_capacity()])
+	if is_supply_truck():
+		parts.append("SUPPLY %d" % supply_left)
+	if towed_gun != null and is_instance_valid(towed_gun):
+		parts.append("TOWING")
 	var res := ", ".join(parts)
 	if roe == 2:
 		res += " [HOLD FIRE]"
@@ -504,6 +716,10 @@ func _physics_process(delta: float) -> void:
 		_manual_drive(delta)
 		_manual_gun(delta)
 		_machine_guns(delta)
+		_update_passengers(delta)
+		_update_supply_truck(delta)
+		if towed_gun != null and is_instance_valid(towed_gun) and towed_gun.has_method("update_tow"):
+			towed_gun.update_tow(self, delta)
 		_repair(delta)
 		_check_bail()
 		_update_visuals(delta)
@@ -512,6 +728,10 @@ func _physics_process(delta: float) -> void:
 		_drive(delta)
 	_aim_and_fire(delta)
 	_machine_guns(delta)
+	_update_passengers(delta)
+	_update_supply_truck(delta)
+	if towed_gun != null and is_instance_valid(towed_gun) and towed_gun.has_method("update_tow"):
+		towed_gun.update_tow(self, delta)
 	_repair(delta)
 	_check_bail()
 	_update_visuals(delta)
@@ -571,6 +791,10 @@ func _think() -> void:
 
 ## Targets: enemy tanks first (the one that can hurt us most), then infantry.
 func _pick_target() -> void:
+	if is_unarmed():
+		target = null
+		mg_target = null
+		return
 	if roe == 2 and (focus_target == null or not is_instance_valid(focus_target) or not focus_target.is_active()):
 		target = null
 		mg_target = null
@@ -697,6 +921,16 @@ func deploy_defensive_smoke(threat_pos = null) -> bool:
 func _plan_movement() -> void:
 	if not can_move():
 		stop()
+		return
+	if is_unarmed():
+		if order_goal != null:
+			if global_position.distance_to(order_goal) < 4.0:
+				order_goal = null
+				hold_position = true
+				if not waypoints.is_empty():
+					order_move(waypoints.pop_front())
+			elif path.is_empty():
+				_plan_to(order_goal, false)
 		return
 	var target_tank = target if target != null and target.has_method("is_tank") else null
 	# Crippled, critically hit or shaken: pop defensive smoke & pull back in TACTICAL REVERSE (front armor toward threat!).
@@ -951,7 +1185,7 @@ func _capture_escort(flag: Vector3, dir: float) -> Vector3:
 
 
 func _can_penetrate(e, d: float) -> bool:
-	var ap: Dictionary = def["gun"]["ammo"].get("AP", {})
+	var ap: Dictionary = def.get("gun", {}).get("ammo", {}).get("AP", {})
 	if ap.is_empty():
 		return false
 	var pen := pen_at(ap, d)
@@ -972,7 +1206,7 @@ func _angle_hull(e) -> void:
 	var to: Vector3 = e.global_position - global_position
 	to.y = 0.0
 	var want := atan2(-to.x, -to.z)
-	var their: Dictionary = e.def["gun"]["ammo"].get("AP", {})
+	var their: Dictionary = e.def.get("gun", {}).get("ammo", {}).get("AP", {})
 	var d := to.length()
 	var my_front: Array = def["armor"]["hull"]["front"]
 	# Angle hull ~22 degrees when their AP gun threatens our frontal armor (maximizes effective thickness & ricochets).
@@ -1033,7 +1267,7 @@ func fire_block() -> String:
 
 ## The player picked a round: if another one is in the breech, the loader swaps it.
 func select_round(r: String) -> void:
-	if not def["gun"]["ammo"].has(r):
+	if is_unarmed() or not def.get("gun", {}).get("ammo", {}).has(r):
 		return
 	want_round = r
 	if loaded != "" and loaded != r and ammo.get(r, 0) > 0 and gun_state < 2:
@@ -1085,6 +1319,8 @@ func _manual_drive(delta: float) -> void:
 
 
 func _manual_gun(delta: float) -> void:
+	if is_unarmed():
+		return
 	_load_gun(delta)
 	var traverse := deg_to_rad(float(def["traverse"]))
 	if not gun_manned() or turret_jammed:
@@ -1101,6 +1337,9 @@ func _manual_gun(delta: float) -> void:
 		var want_pitch := clampf(atan2(rel.y, Vector2(rel.x, rel.z).length()), deg_to_rad(-8.0), deg_to_rad(20.0))
 		var dy := wrapf(want_yaw - turret_yaw, -PI, PI)
 		turret_yaw = wrapf(turret_yaw + clampf(dy, -traverse * delta, traverse * delta), -PI, PI)
+		if is_casemate():
+			var arc := deg_to_rad(float(def.get("gun_arc_deg", 12.0)))
+			turret_yaw = clampf(turret_yaw, -arc, arc)
 		if gun_manned():
 			gun_pitch = move_toward(gun_pitch, want_pitch, deg_to_rad(10.0) * delta)
 	if model != null:
@@ -1292,6 +1531,8 @@ func _crush_check() -> void:
 # ---------------------------------------------------------------- gunnery
 
 func _aim_and_fire(delta: float) -> void:
+	if is_unarmed():
+		return
 	_load_gun(delta)
 	_aim_ai(delta)
 
@@ -1341,11 +1582,17 @@ func _aim_ai(delta: float) -> void:
 		var want_pitch := clampf(atan2(rel.y, horiz), deg_to_rad(-8.0), deg_to_rad(20.0))
 		var dy := wrapf(want_yaw - turret_yaw, -PI, PI)
 		turret_yaw = wrapf(turret_yaw + clampf(dy, -traverse * delta, traverse * delta), -PI, PI)
+		var need_hull_turn := turret_jammed
+		if is_casemate():
+			var arc := deg_to_rad(float(def.get("gun_arc_deg", 12.0)))
+			turret_yaw = clampf(turret_yaw, -arc, arc)
+			if absf(want_yaw) > arc * 0.85:
+				need_hull_turn = true
 		gun_pitch = move_toward(gun_pitch, want_pitch, deg_to_rad(8.0) * delta)
 		if model != null:
 			model.set_aim(turret_yaw, gun_pitch)
-		if turret_jammed and absf(dy) > 0.05 and can_move() and not is_moving():
-			_turn_toward(heading + dy, delta)
+		if need_hull_turn and absf(dy) > 0.05 and can_move() and not is_moving():
+			_turn_toward(heading + want_yaw, delta)
 		aim_time -= delta
 		if OS.get_cmdline_user_args().has("--debug-tanks") and Engine.get_physics_frames() % 30 == 0:
 			print("[tank] %s t=%.0f tgt=%s d=%.0f yawerr=%.3f pitcherr=%.3f aim_time=%.1f loaded=%s reload=%.1f speed=%.1f halt=%.1f gunner=%s" % [display_name, battle.sim_time, target.display_name, global_position.distance_to(target.global_position), wrapf(want_yaw - turret_yaw, -PI, PI), want_pitch - gun_pitch, aim_time, loaded, reload_left, speed, halt_timer, manned("commander")])
@@ -1516,6 +1763,8 @@ func _fire_main(aim_at: Vector3) -> void:
 ## Coax MG (follows the turret & gun elevation) and hull MG (fixed front glacis ball-mount,
 ## ±18° horizontal / ±15° vertical arc) against infantry.
 func _machine_guns(delta: float) -> void:
+	if is_unarmed():
+		return
 	coax_cool -= delta
 	hull_cool -= delta
 	if model != null and not model.turret_off:
@@ -2296,6 +2545,10 @@ func _knock_out(reason: String, by) -> void:
 	var was_active := state == "active"
 	state = "knocked_out"
 	fate = reason
+	disembark_all(true)
+	if towed_gun != null and is_instance_valid(towed_gun) and towed_gun.has_method("unhook"):
+		towed_gun.unhook()
+	towed_gun = null
 	if reason != "ammunition explosion":
 		battle.sound.tank_destroyed(global_position + Vector3.UP, false)
 	target = null
@@ -2453,27 +2706,31 @@ func _update_drive_audio(delta: float) -> void:
 	var response := 1.0 - exp(-delta * 8.0)
 	engine_sound.pitch_scale = lerpf(engine_sound.pitch_scale, revs, 1.0 - exp(-delta * 4.2))
 	engine_sound.volume_db = lerpf(engine_sound.volume_db, -13.0 + minf(8.0, v * 1.8 + pull * 4.0 + turning * 2.5), response)
-	if v > 0.15:
-		if not track_sound.playing and track_sound.stream != null:
-			track_sound.play()
-		_link_travel += v * delta
-		if _link_travel >= 0.92:
-			_link_travel = fmod(_link_travel, 0.92)
-			battle.sound.tread(global_position, v, turning)
-	var roll := clampf(v / 2.4, 0.0, 1.0) if v > 0.15 else 0.0
-	track_sound.pitch_scale = lerpf(track_sound.pitch_scale, clampf(0.70 + v * 0.064 + turning * 0.12, 0.70, 1.42), response)
-	var gain := lerpf(db_to_linear(track_sound.volume_db), roll * (0.44 + turning * 0.13), response)
-	track_sound.volume_db = linear_to_db(maxf(gain, 0.001))
-	if roll == 0.0 and track_sound.volume_db < -48.0:
+	var is_wheeled: bool = bool(def.get("gear", {}).get("wheeled", false))
+	if not is_wheeled:
+		if v > 0.15:
+			if not track_sound.playing and track_sound.stream != null:
+				track_sound.play()
+			_link_travel += v * delta
+			if _link_travel >= 0.92:
+				_link_travel = fmod(_link_travel, 0.92)
+				battle.sound.tread(global_position, v, turning)
+		var roll := clampf(v / 2.4, 0.0, 1.0) if v > 0.15 else 0.0
+		track_sound.pitch_scale = lerpf(track_sound.pitch_scale, clampf(0.70 + v * 0.064 + turning * 0.12, 0.70, 1.42), response)
+		var gain := lerpf(db_to_linear(track_sound.volume_db), roll * (0.44 + turning * 0.13), response)
+		track_sound.volume_db = linear_to_db(maxf(gain, 0.001))
+		if roll == 0.0 and track_sound.volume_db < -48.0:
+			track_sound.stop()
+	elif track_sound.playing:
 		track_sound.stop()
 
 
-## The T-34 and KV ran on diesel; the small tanks had small engines.
+## The T-34, KV, SU-85 and IS-2 ran on diesel; light vehicles and trucks used smaller engines.
 func _engine_kind() -> String:
 	var n := display_name.to_upper()
-	if n.contains("T-34") or n.contains("KV"):
+	if n.contains("T-34") or n.contains("KV") or n.contains("IS-2") or n.contains("SU-85"):
 		return "diesel"
-	for s in ["T-26", "T-40", "T-60", "38(T)", "PZ II ", "PANZER II "]:
+	for s in ["T-26", "T-40", "T-60", "38(T)", "PZ II ", "PANZER II ", "BLITZ", "ZIS-5", "222", "BA-10", "251", "MARDER", "SU-76"]:
 		if (n + " ").contains(s):
 			return "light"
 	return "petrol"

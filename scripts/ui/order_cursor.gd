@@ -13,7 +13,8 @@ const GREEN := Color(0.40, 0.80, 0.50)
 const BLUE := Color(0.45, 0.72, 0.98)
 const COLOURS := {"move": AMBER, "attack": RED, "aim": RED, "sprint": AMBER, "tactical": INK, "defend": BLUE, "retreat": Color(0.78, 0.62, 0.92),
 	"grenade": RED, "dig": Color(0.84, 0.67, 0.44), "occupy": GREEN, "flag": GREEN, "cover": GREEN, "auto_cover": AMBER, "rescue": GREEN, "resupply": AMBER,
-	"mine_at": AMBER, "mine_ap": RED, "sandbags": Color(0.84, 0.72, 0.46), "supply": GREEN, "satchel": RED, "repair": GREEN, "flare": Color(0.98, 0.88, 0.46), "no": Color(0.70, 0.70, 0.70)}
+	"mine_at": AMBER, "mine_ap": RED, "sandbags": Color(0.84, 0.72, 0.46), "supply": GREEN, "satchel": RED, "repair": GREEN, "flare": Color(0.98, 0.88, 0.46),
+	"board": GREEN, "unload": AMBER, "tow": BLUE, "unhook": AMBER, "crew_gun": GREEN, "no": Color(0.70, 0.70, 0.70)}
 const NOTE := {"attack": "ASSAULT", "sprint": "RUN", "tactical": "SNEAK", "defend": "DEFEND", "retreat": "FALL BACK", "grenade": "GRENADE",
 	"mine_at": "PLANT AT MINE", "mine_ap": "PLANT AP MINE", "sandbags": "BUILD SANDBAGS", "supply": "DROP AMMO CRATE", "satchel": "PLANT SATCHEL", "flare": "FIRE FLARE"}
 const PING_TIME := 1.6
@@ -61,6 +62,9 @@ func intent(pos: Vector2) -> Dictionary:
 			var dmg_tk = battle.damaged_ally_tank_at(pos)
 			if dmg_tk != null:
 				return {"kind": "repair", "target": dmg_tk, "note": "REPAIR " + String(dmg_tk.display_name).to_upper(), "done": true}
+		var board_tk = battle.boardable_ally_tank_at(pos)
+		if board_tk != null:
+			return {"kind": "board", "target": board_tk, "note": "BOARD %s (%d/%d)" % [String(board_tk.short_name).to_upper(), board_tk.passengers.size(), board_tk.transport_capacity()], "done": true}
 		var downed = battle.downed_friend_at(pos)
 		if downed != null:
 			return {"kind": "rescue", "target": downed, "note": "RESCUE " + String(downed.display_name).to_upper(), "done": true}

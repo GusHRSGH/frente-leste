@@ -1160,6 +1160,8 @@ func visible_enemies(team: int) -> Array:
 	var out: Array = []
 	for e in visible_to[team].keys():
 		if is_instance_valid(e) and e.is_active():
+			if "riding_vehicle" in e and e.riding_vehicle != null and is_instance_valid(e.riding_vehicle) and not e.riding_vehicle.is_open_rider():
+				continue
 			out.append(e)
 	return out
 
@@ -1444,11 +1446,15 @@ func _update_visibility() -> void:
 		var my_tanks := active_tanks(team)
 		var base_range := VIEW_RANGE * weather.visibility
 		for e in active_soldiers(1 - team):
+			if e.riding_vehicle != null and is_instance_valid(e.riding_vehicle) and not e.riding_vehicle.is_open_rider():
+				continue
 			var firing: bool = sim_time - e.last_fired_time < 1.0
 			var e_conc: float = e.concealment_factor()
 			var e_pos: Vector3 = e.global_position
 			var lit: bool = is_illuminated(e_pos)
 			for s in mine:
+				if s.riding_vehicle != null and is_instance_valid(s.riding_vehicle) and not s.riding_vehicle.is_open_rider():
+					continue
 				var r: float = (VIEW_RANGE if lit else base_range) * (1.0 if lit else e_conc)
 				if lit:
 					r = maxf(r, 175.0)
@@ -2384,6 +2390,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_take_tank()
 		elif event.is_action_pressed("support"):
 			hud.diorama_hud.toggle_build(2)
+		elif event.keycode == KEY_U:
+			if selected.any(func(u): return is_instance_valid(u) and u.has_method("is_tank") and u.passengers.size() > 0):
+				order_unload_vehicles()
+			elif selected.any(func(u): return is_instance_valid(u) and u.has_method("is_tank") and u.towed_gun != null):
+				order_unhook_vehicles()
 		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
 			var gidx: int = event.keycode - KEY_1
 			if event.ctrl_pressed:
@@ -2617,6 +2628,10 @@ func give_order(id: String, from_key := false) -> void:
 					return
 		"repair":
 			_order_repair_nearest()
+		"unload":
+			order_unload_vehicles()
+		"unhook":
+			order_unhook_vehicles()
 		_:
 			if not selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank")):
 				return
@@ -2770,6 +2785,69 @@ func order_repair_tank(tk) -> void:
 		sound.answer("move", [eng])
 		_show_order("repair", tk.global_position, {eng: tk.global_position})
 		hud.flash("%s repairing %s" % [eng.display_name, tk.display_name])
+
+
+## Allied transport or tank with free passenger seats under the cursor (for 1-click BOARD).
+func boardable_ally_tank_at(pos: Vector2):
+	var t = _tank_pick(pos, player_team, false)
+	if t != null and t.is_active() and not t.on_fire and t.free_seats() > 0:
+		return t
+	return null
+
+
+func order_board_vehicle(tk) -> void:
+	if tk == null or not is_instance_valid(tk) or tk.free_seats() <= 0:
+		hud.flash(L.t("Vehicle has no free seats"))
+		return
+	var men: Array = selected.filter(func(u): return is_instance_valid(u) and u.is_active() and not u.has_method("is_tank") and u.riding_vehicle == null)
+	if men.is_empty():
+		return
+	men.sort_custom(func(a, b): return a.global_position.distance_squared_to(tk.global_position) < b.global_position.distance_squared_to(tk.global_position))
+	var slots: int = tk.free_seats()
+	var sent: Array = []
+	var places := {}
+	for i in range(mini(slots, men.size())):
+		var s = men[i]
+		s.hold_position = false
+		s.waypoints.clear()
+		s.board_target = tk
+		if s.global_position.distance_to(tk.global_position) <= 4.8:
+			tk.embark_soldier(s)
+		else:
+			s.order_move(tk.global_position, false, true)
+		sent.append(s)
+		places[s] = tk.global_position
+	if not sent.is_empty():
+		sound.play_ui("order_confirm", -6.0)
+		sound.answer("move", sent)
+		_show_order("board", tk.global_position, places)
+		hud.flash("%d soldier(s) boarding %s" % [sent.size(), tk.short_name])
+
+
+func order_unload_vehicles() -> void:
+	var unloaded := 0
+	for u in selected:
+		if is_instance_valid(u) and u.has_method("is_tank") and u.passengers.size() > 0:
+			unloaded += u.passengers.size()
+			u.disembark_all(false)
+	if unloaded > 0:
+		sound.play_ui("order_confirm", -6.0)
+	else:
+		hud.flash(L.t("No passengers on board"))
+
+
+func order_unhook_vehicles() -> void:
+	var unhooked := 0
+	for u in selected:
+		if is_instance_valid(u) and u.has_method("is_tank") and u.towed_gun != null:
+			if is_instance_valid(u.towed_gun) and u.towed_gun.has_method("unhook"):
+				u.towed_gun.unhook()
+			else:
+				u.towed_gun = null
+			unhooked += 1
+	if unhooked > 0:
+		sound.play_ui("order_confirm", -6.0)
+		hud.flash(L.t("Field gun unhooked and deployed"))
 
 
 func _order_repair_nearest() -> void:
@@ -3285,6 +3363,10 @@ func _command(pos: Vector2) -> void:
 			if dmg_tk != null:
 				order_repair_tank(dmg_tk)
 				return
+		var board_tk = boardable_ally_tank_at(pos)
+		if board_tk != null:
+			order_board_vehicle(board_tk)
+			return
 		var downed = downed_friend_at(pos)
 		if downed != null:
 			order_rescue_target(downed)

@@ -99,6 +99,8 @@ func _on_draw() -> void:
 	for s in battle.soldiers:
 		if not is_instance_valid(s) or not (s.is_active() or s.is_down()):
 			continue
+		if not s.visible or s.riding_vehicle != null:
+			continue
 		var hostile: bool = s.team != battle.player_team
 		if hostile and (not s.seen or not s.visible or not s.is_active() or cam_dist > 85.0):
 			continue

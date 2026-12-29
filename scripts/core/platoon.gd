@@ -42,13 +42,15 @@ static func random_roster(cat: Array, points: int, with_tanks: bool) -> Dictiona
 	var left := points
 	var weights := {"rifle": 3.0, "patrol": 0.8, "assault": 2.0, "mg": 2.0, "atr": 1.0, "mortar": 1.0, "sniper": 0.8, "medics": 0.7,
 		"pioniere": 0.9, "sappers": 0.9, "panzerjaeger": 0.9, "tank_hunters": 0.9, "observer": 0.7, "panzergrenadier": 1.2, "guards": 1.2, "shtrafbat": 1.0, "mortar_med": 0.7}
+	var tank_weights := {"opel_blitz": 0.35, "zis5": 0.35, "sdkfz251": 0.75, "sdkfz222": 0.85, "ba10": 0.85,
+		"stug3": 1.35, "marder2": 1.15, "su76": 1.15, "su85": 1.35, "pz4_h": 1.4, "panther": 1.15, "tiger1": 0.95, "t34_85": 1.4, "is2": 0.95}
 	while true:
 		var pool: Array = []
 		var total := 0.0
 		for item in cat:
 			var w: float = weights.get(item["id"], 0.0)
 			if item.has("tank"):
-				w = 1.3 if with_tanks and armour < 3 and men >= 10 else 0.0
+				w = float(tank_weights.get(item["id"], 1.3)) if with_tanks and armour < 3 and men >= 10 else 0.0
 			elif men + item_men(item) > MAX_MEN or int(out.get(item["id"], 0)) >= (3 if item["id"] == "rifle" else 2):
 				w = 0.0
 			if out.is_empty():

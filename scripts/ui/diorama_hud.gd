@@ -403,7 +403,7 @@ func toggle_build(tab := 0) -> void:
 	if build_open() and same:
 		_build_panel.visible = false
 		return
-	if not same or _cards.is_empty():
+	if not build_open() or not same or _cards.is_empty():
 		_build_tab = tab
 		_rebuild_build_grid()
 	_build_panel.visible = true
