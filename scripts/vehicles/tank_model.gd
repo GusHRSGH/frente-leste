@@ -798,12 +798,12 @@ void fragment() {
 	vec3 c = texture(col, UV).rgb * tint * gain;
 	float big = n3(lp * 2.3 + 7.0);
 	float grit = n3(lp * 19.0);
-	// Authentic 1941-42 Eastern Front field-applied lime whitewash on winter maps (chipped edges, dark steel crevices!)
+	// Authentic 1941-42 Eastern Front field-applied lime whitewash on winter maps (scuffed warm-grey chalk darker than crisp sunlit snow!)
 	float ww_k = 0.0;
 	if (whitewash > 0.01) {
-		float ww_patch = smoothstep(0.10, 0.62, big * 0.60 + grit * 0.40 + smoothstep(0.15, 0.85, up) * 0.28);
-		ww_k = clamp(whitewash * ww_patch * smoothstep(0.14, 0.72, o.r) * (1.0 - o.b * 0.55) * smoothstep(0.06, 0.32, vy), 0.0, 0.88);
-		vec3 lime = vec3(0.83, 0.85, 0.87) * (0.88 + 0.18 * grit);
+		float ww_patch = smoothstep(0.12, 0.64, big * 0.60 + grit * 0.40 + smoothstep(0.15, 0.85, up) * 0.28);
+		ww_k = clamp(whitewash * ww_patch * smoothstep(0.14, 0.72, o.r) * (1.0 - o.b * 0.55) * smoothstep(0.06, 0.32, vy), 0.0, 0.86);
+		vec3 lime = vec3(0.72, 0.73, 0.71) * (0.86 + 0.20 * grit);
 		c = mix(c, lime, ww_k);
 	}
 	// Dust settles on flat tops and in the corners; mud dries dark low on the hull and the wheels.
@@ -819,7 +819,8 @@ void fragment() {
 	c = mix(c, c * vec3(0.55, 0.42, 0.34), smoothstep(0.0, 0.25, char_) * (1.0 - char_));
 	c = mix(c, burnt, char_);
 	ALBEDO = c * mix(0.72, 1.0, o.r);
-	EMISSION = c * fill * (1.0 - scorch * 0.7) * mix(0.25, 1.0, o.r) + vec3(1.0, 0.24, 0.04) * heat * char_ * smoothstep(0.45, 0.9, 1.0 - o.r) * grit * 0.35;
+	float eff_fill = fill * mix(1.0, 0.36, whitewash);
+	EMISSION = c * eff_fill * (1.0 - scorch * 0.7) * mix(0.25, 1.0, o.r) + vec3(1.0, 0.24, 0.04) * heat * char_ * smoothstep(0.45, 0.9, 1.0 - o.r) * grit * 0.35;
 	NORMAL_MAP = texture(nrm, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.0;
 	METALLIC = o.b * (1.0 - scorch) * (1.0 - clamp(d + mud, 0.0, 1.0));

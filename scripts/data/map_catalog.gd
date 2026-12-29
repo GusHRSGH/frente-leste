@@ -68,19 +68,6 @@ const ENTRIES: Array[Dictionary] = [
 		"column": 1,
 		"is_generator": false,
 	},
-	{
-		"id": "stalingrad_factory",
-		"display_name": "STALINGRAD RUINS",
-		"subtitle": "Dense industrial brick blocks, railway yards & close-quarters urban street combat.",
-		"size_m": 620,
-		"biome": "AUTUMN",
-		"default_weather": 3,
-		"preset_config": {"mode": "capture"},
-		"status": STATUS_AVAILABLE,
-		"show_in_choose_map": true,
-		"column": 1,
-		"is_generator": false,
-	},
 ]
 
 

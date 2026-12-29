@@ -61,9 +61,11 @@ func build(parent: Node3D, terrain, weather_preset: int, fx, structures = null) 
 	var windy := weather_preset == 3
 	var wet := weather_preset == 3
 	var biome := str(terrain.blueprint.params.get("biome", "")) if terrain.blueprint != null else ""
-	var is_stalingrad := str(terrain.layout.get("id", "")) == "stalingrad_factory"
-	if is_stalingrad:
-		# Stalingrad 1942 urban battlefield: ZERO rural grass, garden sprouts, river weeds or meadow boulders!
+	var is_winter := biome == "WINTER"
+	if is_winter:
+		# Authentic Eastern Front winter steppe: snow-capped rocks + sparse frost-rimmed dry winter reeds/grass tufts!
+		_winter_steppe_tufts(root, terrain, windy)
+		_stones(root, terrain, true)
 		_far_smoke(root, fx)
 		return
 	if not biome in ["WINTER", "DESERT"] and terrain.crops != null:
@@ -78,7 +80,7 @@ func build(parent: Node3D, terrain, weather_preset: int, fx, structures = null) 
 		_grass(root, terrain, windy, wet, weather_preset)
 	_verges(root, terrain)
 	_gardens(root, terrain)
-	_stones(root, terrain)
+	_stones(root, terrain, false)
 	_shrubs(root, terrain, windy, wet)
 	_pbr_flora(root, terrain)
 	_waterside(root, terrain, windy, wet)
@@ -428,25 +430,247 @@ func _gardens(root: Node3D, terrain) -> void:
 		_multimesh_chunked(root, st.commit(), m, xf[kind], cols[kind], false, 150.0, 48.0)
 
 
-func _stones(root: Node3D, terrain) -> void:
+func _winter_steppe_tufts(root: Node3D, terrain, windy: bool) -> void:
+	# Natural organic dry ochre-straw winter steppe reeds poking through snowdrifts (ZERO dark barcode spikes!)
+	var xforms: Array = []
+	var colors: Array = []
+	var noise := FastNoiseLite.new()
+	noise.seed = int(terrain.layout.get("seed", 1941)) + 911
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = 0.052
+	var straw_warm := Color(0.68, 0.59, 0.44)
+	var straw_frost := Color(0.84, 0.87, 0.90)
+	var step_m := 6.2 if H > 350.0 else 4.6
+	var x0 := -H + 8.0
+	while x0 < H - 8.0 and xforms.size() < 22000:
+		var z0 := -H + 8.0
+		while z0 < H - 8.0 and xforms.size() < 22000:
+			var x := x0 + _rng.randf_range(-step_m * 0.44, step_m * 0.44)
+			var z := z0 + _rng.randf_range(-step_m * 0.44, step_m * 0.44)
+			z0 += step_m
+			if not _open_ground(terrain, x, z):
+				continue
+			if terrain.road_coverage(x, z) > 0.22:
+				continue
+			var nv := noise.get_noise_2d(x, z) * 0.5 + 0.5
+			if nv < 0.60:
+				continue
+			var cluster_n := _rng.randi_range(3, 5)
+			for _c in range(cluster_n):
+				var ox := x + _rng.randf_range(-0.95, 0.95)
+				var oz := z + _rng.randf_range(-0.95, 0.95)
+				var oy: float = terrain.height_at(ox, oz)
+				var s := _rng.randf_range(0.75, 1.35)
+				var tilt := Basis(Vector3.RIGHT, _rng.randf_range(-0.18, 0.18)) * Basis(Vector3.FORWARD, _rng.randf_range(-0.18, 0.18))
+				var b := Basis(Vector3.UP, _rng.randf() * TAU) * tilt
+				b = b.scaled(Vector3(s, s * _rng.randf_range(0.65, 1.05), s))
+				xforms.append(Transform3D(b, Vector3(ox, oy - 0.04, oz)))
+				colors.append(straw_warm.lerp(straw_frost, _rng.randf_range(0.15, 0.58)))
+		x0 += step_m
+	if xforms.is_empty():
+		return
+	# Fine wispy alpha-cutout frosted winter sedge stalks (36 curved hair-fine blades with dry root -> pale golden straw -> frosted tips, ZERO solid origami triangles!)
+	var w := 256; var h := 256
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var srng := RandomNumberGenerator.new()
+	srng.seed = 194199
+	var c_base := Color(0.34, 0.29, 0.22, 1.0)
+	var c_mid := Color(0.68, 0.61, 0.47, 1.0)
+	var c_tip := Color(0.86, 0.90, 0.95, 1.0)
+	for _bi in range(34):
+		var bx0 := srng.randf_range(58.0, float(w - 58))
+		var bh := srng.randf_range(110.0, 228.0)
+		var bhw := srng.randf_range(1.4, 2.6)
+		var splay := (bx0 - float(w) * 0.5) * srng.randf_range(0.65, 1.35) + srng.randf_range(-28.0, 28.0)
+		var tint := srng.randf_range(0.88, 1.12)
+		for iy in range(int(bh)):
+			var t := float(iy) / bh
+			var py := h - 1 - iy
+			var cx := bx0 + splay * t * t
+			var hw := maxf(0.6, bhw * (1.0 - pow(t, 1.15)))
+			var col := c_base.lerp(c_mid, clampf(t * 1.45, 0.0, 1.0))
+			if t > 0.55:
+				col = col.lerp(c_tip, (t - 0.55) / 0.45)
+			col = Color(clampf(col.r * tint, 0.0, 1.0), clampf(col.g * tint, 0.0, 1.0), clampf(col.b * tint, 0.0, 1.0), 1.0)
+			for px in range(maxi(0, int(floor(cx - hw))), mini(w - 1, int(ceil(cx + hw))) + 1):
+				var edge := 1.0 - clampf((absf(float(px) - cx) - (hw - 0.6)) / 0.9, 0.0, 1.0)
+				if edge > 0.08 and edge >= img.get_pixel(px, py).a:
+					img.set_pixel(px, py, Color(col.r, col.g, col.b, edge))
+	var sedge_tex := ImageTexture.create_from_image(img)
+	var mesh := _build_menu_tall_grass_mesh()
+	# Scale down the tall menu grass card height to compact natural 0.36m winter steppe sedge clumps
+	for i in range(xforms.size()):
+		var xf_i: Transform3D = xforms[i]
+		xforms[i] = Transform3D(xf_i.basis.scaled(Vector3(0.75, 0.55, 0.75)), xf_i.origin)
+	var wsh := Shader.new()
+	wsh.code = """
+shader_type spatial;
+render_mode cull_disabled, depth_draw_opaque;
+uniform sampler2D sedge_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform float wind_strength = 0.07;
+varying vec3 v_col;
+void vertex() {
+	v_col = COLOR.rgb;
+	float ht = clamp(1.0 - UV.y, 0.0, 1.0);
+	vec3 wp = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	float disp = sin(TIME * 1.4 + wp.x * 0.28 + wp.z * 0.22) * wind_strength * ht * ht;
+	VERTEX.x += disp;
+	VERTEX.z += disp * 0.5;
+	NORMAL = vec3(0.0, 1.0, 0.0);
+}
+void fragment() {
+	vec4 t = texture(sedge_tex, UV);
+	ALPHA = t.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.38;
+	ALBEDO = clamp(t.rgb * mix(vec3(1.0), v_col * 1.25, 0.35), vec3(0.18), vec3(0.90));
+	ROUGHNESS = 0.86;
+	SPECULAR = 0.16;
+	BACKLIGHT = vec3(0.38, 0.36, 0.32);
+}
+"""
+	var wmat := ShaderMaterial.new()
+	wmat.shader = wsh
+	wmat.set_shader_parameter("sedge_tex", sedge_tex)
+	wmat.set_shader_parameter("wind_strength", 0.10 if windy else 0.05)
+	_multimesh_chunked(root, mesh, wmat, xforms, colors, false, 120.0, 64.0)
+
+
+func _make_winter_rock_mat(base_mat: Material) -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque;
+uniform sampler2D rock_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_nor : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform bool has_tex = false;
+uniform bool has_nor = false;
+uniform vec3 base_col = vec3(0.24, 0.25, 0.28);
+varying vec3 v_wnorm;
+varying vec3 v_wpos;
+float rh(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+float rn(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(rh(i), rh(i + vec2(1.0, 0.0)), f.x), mix(rh(i + vec2(0.0, 1.0)), rh(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float rfbm(vec2 p) {
+	return 0.52 * rn(p) + 0.30 * rn(p * 2.17 + vec2(4.1, 7.3)) + 0.18 * rn(p * 4.63 + vec2(11.7, 2.9));
+}
+void vertex() {
+	v_wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec3 rc = has_tex ? texture(rock_tex, UV).rgb : base_col;
+	float rl = dot(rc, vec3(0.30, 0.55, 0.15));
+	// Craggy multi-octave 3D crevice breakup so 70% of dark matte basalt rock stays exposed, with snow ONLY on flat top ledges & rocky crevices!
+	float crag_a = rfbm(v_wpos.xz * 4.2 + vec2(v_wpos.y * 3.4, -v_wpos.y * 2.7));
+	float crag_b = rfbm(v_wpos.xy * 7.5 + vec2(v_wpos.z * 4.8, 1.7));
+	float crag = crag_a * 0.55 + crag_b * 0.45;
+	// Rich medium-dark craggy matte granite-grey sides (~0.16..0.28 linear -> crisp granite facets, NEVER pitch-black coal AND NEVER pale ice snowball!)
+	vec3 cold_rock = (vec3(0.095, 0.102, 0.115) + mix(vec3(rl), rc, 0.30) * vec3(0.38, 0.41, 0.45)) * (0.72 + 0.52 * crag);
+	// Tight crevice-only top snow dusting (~25-35% coverage on flat top shelves, leaving 65-75% craggy granite exposed!)
+	float ledge_n = v_wnorm.y + (crag - 0.58) * 0.44 + (rl - 0.50) * 0.18;
+	float snow_k = smoothstep(0.76, 0.84, ledge_n);
+	vec3 snow_c = mix(vec3(0.62, 0.74, 0.88), vec3(0.84, 0.88, 0.92), clamp(v_wnorm.y * 0.65 + crag_a * 0.35, 0.0, 1.0));
+	ALBEDO = mix(cold_rock, snow_c, snow_k);
+	if (has_nor) {
+		NORMAL_MAP = texture(rock_nor, UV).rgb;
+		NORMAL_MAP_DEPTH = mix(1.45, 0.42, snow_k);
+	}
+	ROUGHNESS = mix(0.97, 0.76, snow_k);
+	SPECULAR = mix(0.05, 0.28, snow_k);
+}
+"""
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	if base_mat is BaseMaterial3D:
+		var bm := base_mat as BaseMaterial3D
+		if bm.albedo_texture != null:
+			sm.set_shader_parameter("rock_tex", bm.albedo_texture)
+			sm.set_shader_parameter("has_tex", true)
+		if bm.normal_texture != null:
+			sm.set_shader_parameter("rock_nor", bm.normal_texture)
+			sm.set_shader_parameter("has_nor", true)
+	return sm
+
+
+## Tight, smooth 28-segment alpha-feathered micro snow-drift skirt hugging each boulder base (ZERO giant polygonal white cone!)
+func _spawn_winter_rock_collars(parent: Node3D, rock_xfs: Array) -> void:
+	if rock_xfs.is_empty():
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 28
+	var rings := [[0.18, 0.16, 0.0], [0.48, 0.11, 0.35], [0.76, 0.04, 0.72], [1.02, 0.01, 1.0]]
+	for ri in range(rings.size() - 1):
+		var r0: float = rings[ri][0]; var y0: float = rings[ri][1]; var t0: float = rings[ri][2]
+		var r1: float = rings[ri + 1][0]; var y1: float = rings[ri + 1][1]; var t1: float = rings[ri + 1][2]
+		for si in range(segs):
+			var a0 := float(si) * TAU / float(segs)
+			var a1 := float(si + 1) * TAU / float(segs)
+			var n0 := 1.0 + 0.11 * sin(a0 * 3.0 + 0.4) + 0.06 * cos(a0 * 5.0)
+			var n1 := 1.0 + 0.11 * sin(a1 * 3.0 + 0.4) + 0.06 * cos(a1 * 5.0)
+			var p00 := Vector3(cos(a0) * r0 * n0, y0, sin(a0) * r0 * n0)
+			var p10 := Vector3(cos(a1) * r0 * n1, y0, sin(a1) * r0 * n1)
+			var p01 := Vector3(cos(a0) * r1 * n0, y1, sin(a0) * r1 * n0)
+			var p11 := Vector3(cos(a1) * r1 * n1, y1, sin(a1) * r1 * n1)
+			st.set_color(Color(t0, 0.0, 0.0)); st.add_vertex(p00)
+			st.set_color(Color(t1, 0.0, 0.0)); st.add_vertex(p01)
+			st.set_color(Color(t1, 0.0, 0.0)); st.add_vertex(p11)
+			st.set_color(Color(t0, 0.0, 0.0)); st.add_vertex(p00)
+			st.set_color(Color(t1, 0.0, 0.0)); st.add_vertex(p11)
+			st.set_color(Color(t0, 0.0, 0.0)); st.add_vertex(p10)
+	st.generate_normals()
+	var collar_mesh := st.commit()
+	var csh := Shader.new()
+	csh.code = """
+shader_type spatial;
+render_mode blend_mix, cull_back, depth_draw_opaque;
+void fragment() {
+	float fade = smoothstep(1.0, 0.28, COLOR.r);
+	ALBEDO = mix(vec3(0.86, 0.90, 0.95), vec3(0.80, 0.86, 0.93), COLOR.r * 0.6);
+	ALPHA = fade * 0.90;
+	ROUGHNESS = 0.78;
+	SPECULAR = 0.28;
+}
+"""
+	var cmat := ShaderMaterial.new()
+	cmat.shader = csh
+	collar_mesh.surface_set_material(0, cmat)
+	FoliageLib.spawn_multimesh(parent, collar_mesh, rock_xfs, false, 145.0)
+
+
+func _stones(root: Node3D, terrain, is_winter := false) -> void:
 	var rock_mesh := FoliageLib.get_mesh("rock_moss_set_01")
 	var stump_mesh := FoliageLib.get_mesh("tree_stump_01")
 	if rock_mesh != null:
+		var use_rock_mesh: Mesh = rock_mesh
+		if is_winter:
+			use_rock_mesh = rock_mesh.duplicate()
+			for si in range(use_rock_mesh.get_surface_count()):
+				use_rock_mesh.surface_set_material(si, _make_winter_rock_mat(use_rock_mesh.surface_get_material(si)))
 		var rock_xf: Array = []
 		var stump_xf: Array = []
-		for _i in range(int(420 * minf(K, 2.5))):
+		for _i in range(int((360 if is_winter else 420) * minf(K, 2.5))):
 			var x := _rng.randf_range(-H + 4.0, H - 4.0)
 			var z := _rng.randf_range(-H + 4.0, H - 4.0)
 			if not _open_ground(terrain, x, z):
 				continue
 			var y: float = terrain.height_at(x, z)
 			var s := _rng.randf_range(0.65, 1.45)
-			var xf := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, y - 0.04, z))
-			if stump_mesh != null and terrain.zone_map != null and (terrain.zone_map.zone_at(x, z) == ZoneMap.Zone.FOREST or terrain.zone_map.zone_at(x, z) == ZoneMap.Zone.GROVE) and _rng.randf() < 0.45:
+			var xf := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, y - (0.10 if is_winter else 0.04), z))
+			if not is_winter and stump_mesh != null and terrain.zone_map != null and (terrain.zone_map.zone_at(x, z) == ZoneMap.Zone.FOREST or terrain.zone_map.zone_at(x, z) == ZoneMap.Zone.GROVE) and _rng.randf() < 0.45:
 				stump_xf.append(xf)
 			else:
 				rock_xf.append(xf)
-		FoliageLib.spawn_multimesh(root, rock_mesh, rock_xf, true, 145.0)
+		FoliageLib.spawn_multimesh(root, use_rock_mesh, rock_xf, true, 145.0)
+		if is_winter:
+			_spawn_winter_rock_collars(root, rock_xf)
 		FoliageLib.spawn_multimesh(root, stump_mesh, stump_xf, true, 160.0)
 		return
 	var sm := SphereMesh.new()

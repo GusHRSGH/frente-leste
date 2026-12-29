@@ -73,12 +73,22 @@ uniform sampler2D tex_crater_earth : source_color, filter_linear_mipmap, repeat_
 uniform sampler2D tex_cliff_rock : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D nor_cliff_rock : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_asphalt_cracked : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_snow_fresh : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nor_snow_fresh : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rou_snow_fresh : filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_snow_trampled : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nor_snow_trampled : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rou_snow_trampled : filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_snow_aerial : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nor_snow_aerial : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rou_snow_aerial : filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_scars : filter_linear, repeat_disable;
 uniform sampler2D tex_blood_wet : filter_linear, repeat_disable;
+uniform sampler2D road_sdf_map : filter_linear, repeat_disable;
+uniform bool has_road_sdf = false;
 uniform float map_half = 150.0;
 uniform float wet = 0.0;
 uniform float is_winter_biome = 0.0;
-uniform float is_stalingrad = 0.0;
 
 // Intelligent Relief & Triplanar Rock parameters (driven by TerrainReliefConfig)
 uniform float mid_slope_start = 0.11;
@@ -146,6 +156,16 @@ float gfbm(vec2 p) {
 		amp *= 0.50;
 	}
 	return v;
+}
+// Pure organic domain-warped wind-carved snowdrifts & snow pillows (ZERO periodic sine/corduroy stripes!)
+float snow_drift_h(vec2 p) {
+	vec2 wp = p * 0.044;
+	vec2 wd = vec2(gfbm(wp + vec2(2.3, 6.7)), gfbm(wp + vec2(8.1, 1.9))) - 0.5;
+	vec2 wd2 = vec2(gfbm(wp * 2.15 + wd * 1.65 + vec2(5.4, 1.2)), gfbm(wp * 2.15 + wd * 1.65 + vec2(1.9, 6.3))) - 0.5;
+	float macro_drift = gfbm(wp * 0.88 + wd * 1.85);
+	float meso_pillow = gfbm(p * 0.115 + wd * 1.60 + wd2 * 1.20);
+	float micro_crust = gfbm(p * 0.27 + wd2 * 1.15);
+	return macro_drift * 0.50 + meso_pillow * 0.34 + micro_crust * 0.16;
 }
 //CROPS//
 vec3 triplanar_rock(sampler2D t, vec3 p, vec3 n, float sc, float sharp) {
@@ -333,31 +353,6 @@ void fragment() {
 		col = mix(col, rock_col, rock_k);
 	}
 
-	// Stalingrad 1942 urban industrial ground: cracked mid-charcoal concrete, worn cobblestones & warm brick/plaster debris (ZERO snow look!)
-	if (is_stalingrad > 0.5) {
-		vec3 conc_a = texture(tex_asphalt_cracked, wpos.xz * 0.16).rgb;
-		vec3 conc_b = texture(tex_asphalt_cracked, uv2 * 1.15).rgb;
-		vec3 rub_g = texture(tex_rubble, wpos.xz * 0.28).rgb;
-		float u_var = fbm3(wpos.xz * 0.09 + warp * 0.8);
-		float u_grit = fbm3(wpos.xz * 0.55);
-		vec3 urb_conc = mix(conc_a, conc_b, 0.45) * vec3(0.76, 0.74, 0.70) + vec3(0.10, 0.095, 0.09);
-		vec3 urb_brick = mix(rub_g * vec3(0.72, 0.48, 0.38), vec3(0.32, 0.29, 0.26), 0.48);
-		vec3 urb_road = urb_conc * 0.68 + vec3(0.05, 0.05, 0.055);
-		vec3 st_col = mix(urb_conc, urb_brick, smoothstep(0.34, 0.72, u_var * 0.62 + u_grit * 0.38) * 0.66);
-		st_col = mix(st_col, urb_road, road_mask * 0.78);
-		col = clamp(st_col, vec3(0.14), vec3(0.46));
-	}
-
-	// Wind-blown snow thins over roads, rock and footpaths. Tracks and craters cut through it.
-	if (is_winter_biome > 0.5) {
-		float drift = fbm3(wpos.xz * vec2(0.09, 0.23));
-		float flakes = vnoise(wpos.xz * 7.0);
-		float cover = smoothstep(0.08, 0.45, drift + 0.09 * flakes - slope * 0.6);
-		cover *= (1.0 - road_mask * 0.84) * (1.0 - rock_k) * (1.0 - trail * 0.65);
-		vec3 snow = vec3(0.60, 0.68, 0.76) * (0.68 + 0.28 * drift + 0.10 * flakes);
-		col = mix(col, snow, cover * 0.94);
-	}
-
 	// Vehicle tracks (B channel) with jagged churned-mud clods & tread breakup (ZERO smooth airbrushed bands!)
 	float rut_clod = gfbm(wpos.xz * 1.85 + vec2(4.2, 1.9));
 	float rut_fine = fbm3(wpos.xz * 5.2 + vec2(9.1, 3.4));
@@ -368,8 +363,197 @@ void fragment() {
 	float rut_berm = smoothstep(0.06, 0.34, sc_broken) * (1.0 - smoothstep(0.42, 0.78, sc_broken));
 	vec3 mud_trough = mix(vec3(0.135, 0.098, 0.064), vec3(0.21, 0.155, 0.102), rut_fine * 0.62 + rut_grit * 0.38);
 	vec3 mud_berm_col = mix(vec3(0.19, 0.142, 0.094), vec3(0.26, 0.195, 0.130), rut_clod * 0.6 + rut_grit * 0.4);
-	col = mix(col, mud_berm_col * (0.78 + m.r * 0.45), clamp(rut_berm * 0.85, 0.0, 0.85));
-	col = mix(col, mud_trough * (0.76 + m.r * 0.48), clamp(rut_core * 0.90, 0.0, 0.90));
+	if (is_winter_biome < 0.5) {
+		col = mix(col, mud_berm_col * (0.78 + m.r * 0.45), clamp(rut_berm * 0.85, 0.0, 0.85));
+		col = mix(col, mud_trough * (0.76 + m.r * 0.48), clamp(rut_core * 0.90, 0.0, 0.90));
+	}
+
+	// AAA Eastern Front Winter Terrain (Poly Haven 2K CC0 PBR snow_02 + snow_03 + snow_field_aerial):
+	// Rotated anti-tiling + 3D finite-diff sastrugi dunes + height-blended frozen mud/snowbanks + crisp cleat tracks + clean craters!
+	float snow_cover_out = 0.0;
+	float win_rough_out = 0.78;
+	float win_ice_out = 0.0;
+	float win_sparkle_out = 0.0;
+	float win_road_out = 0.0;
+	vec3 win_normal_map = vec3(0.5, 0.5, 1.0);
+	if (is_winter_biome > 0.5) {
+		// All UV planes use distinct non-orthogonal rotations -> ZERO horizontal combed grain or axis-aligned tiling!
+		mat2 rot29 = mat2(vec2(0.8746, -0.4848), vec2(0.4848, 0.8746));
+		mat2 rot71 = mat2(vec2(0.3256, -0.9455), vec2(0.9455, 0.3256));
+		mat2 rot118 = mat2(vec2(-0.4695, -0.8829), vec2(0.8829, -0.4695));
+		vec2 suv_m1 = (rot29 * wpos.xz) * 0.032;
+		vec2 suv_m2 = (rot118 * wpos.xz) * 0.022 + vec2(0.41, 0.67);
+		vec2 suv_f1 = (rot71 * wpos.xz) * 0.095 + vec2(0.17, 0.31);
+		vec2 suv_f2 = (rot118 * wpos.xz) * 0.068 + vec2(0.53, 0.19);
+		vec2 suv_hi = (rot29 * wpos.xz) * 0.21 + vec2(0.71, 0.13);
+		vec2 suv_tr1 = (rot29 * wpos.xz) * 0.135;
+		vec2 suv_tr2 = (rot71 * wpos.xz) * 0.092 + vec2(0.31, 0.82);
+
+		// 1. Real photogrammetric 2K snow albedo, normal & roughness maps
+		vec3 s_aer = mix(texture(tex_snow_aerial, suv_m1).rgb, texture(tex_snow_aerial, suv_m2).rgb, 0.48);
+		vec3 ns_aer = mix(texture(nor_snow_aerial, suv_m1).rgb, texture(nor_snow_aerial, suv_m2).rgb, 0.48);
+		float rs_aer = mix(texture(rou_snow_aerial, suv_m1).r, texture(rou_snow_aerial, suv_m2).r, 0.48);
+
+		vec3 s_fre = mix(texture(tex_snow_fresh, suv_f1).rgb, texture(tex_snow_fresh, suv_f2).rgb, 0.46);
+		vec3 ns_fre = mix(texture(nor_snow_fresh, suv_f1).rgb, texture(nor_snow_fresh, suv_f2).rgb, 0.46);
+		float rs_fre = mix(texture(rou_snow_fresh, suv_f1).r, texture(rou_snow_fresh, suv_f2).r, 0.46);
+		s_fre = mix(s_fre, texture(tex_snow_fresh, suv_hi).rgb, (1.0 - far_k) * 0.22);
+		ns_fre = mix(ns_fre, texture(nor_snow_fresh, suv_hi).rgb, (1.0 - far_k) * 0.26);
+
+		vec3 s_trm = mix(texture(tex_snow_trampled, suv_tr1).rgb, texture(tex_snow_trampled, suv_tr2).rgb, 0.46);
+		vec3 ns_trm = mix(texture(nor_snow_trampled, suv_tr1).rgb, texture(nor_snow_trampled, suv_tr2).rgb, 0.46);
+		float rs_trm = mix(texture(rou_snow_trampled, suv_tr1).r, texture(rou_snow_trampled, suv_tr2).r, 0.46);
+
+		// 2. Real 3D finite-difference wind-carved snowdrifts & meso sastrugi height field (0.35m tap captures crisp close-up wind ripples!)
+		float d_h0 = snow_drift_h(wpos.xz);
+		float d_hx = snow_drift_h(wpos.xz + vec2(0.35, 0.0));
+		float d_hz = snow_drift_h(wpos.xz + vec2(0.0, 0.35));
+		float drift_macro = gfbm(wpos.xz * 0.020 + vec2(3.1, 7.4));
+		float drift_meso = gfbm(wpos.xz * 0.072 + vec2(9.2, 1.8));
+
+		// 3. Frozen umber-clay Eastern Front mud (rich natural mid-dark frozen earth, NEVER pitch-black tar!)
+		float mud_luma = dot(m, vec3(0.30, 0.52, 0.18));
+		vec3 frozen_mud = mix(vec3(0.044, 0.034, 0.026), vec3(0.095, 0.076, 0.058), smoothstep(0.12, 0.56, mud_luma)) * (0.86 + 0.28 * drift_meso);
+
+		// 4. Crisp luminous winter snow calibrated BELOW white-clip (0.86 linear crest -> preserves full sunlit sastrugi & snowbank shading while staying brighter than weathered whitewash armor!)
+		float fre_luma = dot(s_fre, vec3(0.30, 0.55, 0.15));
+		float aer_luma = dot(s_aer, vec3(0.30, 0.55, 0.15));
+		float snow_tex_v = clamp(fre_luma * 0.62 + aer_luma * 0.38, 0.30, 1.0);
+		vec3 snow_trough = vec3(0.56, 0.69, 0.85);
+		vec3 snow_crest = vec3(0.84, 0.87, 0.91);
+		float crest_k = clamp(0.14 + d_h0 * 0.86 + (snow_tex_v - 0.62) * 0.38, 0.0, 1.0);
+		vec3 clean_snow = mix(snow_trough, snow_crest, crest_k) * (0.90 + 0.16 * snow_tex_v);
+		clean_snow = mix(clean_snow, clamp(s_fre * 1.02, vec3(0.62), vec3(0.88)) * vec3(0.96, 0.99, 1.02), 0.22);
+
+		// 5. Winter road via 2048px sub-decimeter road SDF (100% UNBROKEN center snow crown + soft slush-graded frost-dusted frozen clay wheel ruts + bold 3D snowbanks!)
+		float road_d_m = 99.0;
+		float d_m_px = 99.0; float d_m_nx = 99.0; float d_m_pz = 99.0; float d_m_nz = 99.0;
+		if (has_road_sdf) {
+			float rs_v = texture(road_sdf_map, scar_uv).r;
+			road_d_m = (1.0 - rs_v) * 5.5;
+			float rd_eps = 0.28 / max(1.0, map_half * 2.0);
+			d_m_px = (1.0 - texture(road_sdf_map, scar_uv + vec2(rd_eps, 0.0)).r) * 5.5;
+			d_m_nx = (1.0 - texture(road_sdf_map, scar_uv - vec2(rd_eps, 0.0)).r) * 5.5;
+			d_m_pz = (1.0 - texture(road_sdf_map, scar_uv + vec2(0.0, rd_eps)).r) * 5.5;
+			d_m_nz = (1.0 - texture(road_sdf_map, scar_uv - vec2(0.0, rd_eps)).r) * 5.5;
+		} else {
+			road_d_m = (1.0 - road_raw) * 4.8;
+		}
+		// Gentle organic edge modulation (+/- 11cm max) so edges look natural yet NEVER form zipper-teeth or bridge across the center crown!
+		float edge_jit_m = (gfbm(wpos.xz * 0.45) - 0.5) * 0.18 + (rut_fine - 0.5) * 0.08;
+		float d_jit = road_d_m + edge_jit_m;
+		// Graded slush-to-snow road boundary (~4.2m wide rural winter lane with soft compacted-slush shoulder!)
+		float road_cut = 1.0 - smoothstep(1.82, 2.24, d_jit);
+		// 100% UNBROKEN compacted-snow center crown (d_m in 0.0..0.64m, max waviness +/-5cm -> mathematically impossible to sever or notch!)
+		float crown_jit = (gfbm(wpos.xz * 0.35 + vec2(4.2, 8.1)) - 0.5) * 0.10;
+		float road_crown_w = 1.0 - smoothstep(0.50, 0.78, road_d_m + crown_jit);
+		// Twin parallel frost-dusted frozen-clay wheel ruts centered at +/-1.12m (EXACT 2.24m WWII vehicle gauge!)
+		float road_ruts_w = smoothstep(0.62, 0.86, road_d_m + crown_jit * 0.5) * (1.0 - smoothstep(1.38, 1.72, road_d_m + edge_jit_m * 0.4));
+		// Road shoulder snowbank strip backing our tall 3D plowed snowbank ribbon mesh
+		float road_berm = smoothstep(1.92, 2.22, road_d_m) * (1.0 - smoothstep(3.15, 3.75, road_d_m));
+		float road_berm_crest = smoothstep(2.15, 2.55, road_d_m) * (1.0 - smoothstep(2.75, 3.30, road_d_m));
+		win_road_out = road_cut;
+
+		// Continuous winter snow blanket on flat steppe (NO isolated brown cow-pat ovals on flat ground!)
+		float steep_bare = smoothstep(0.14, 0.30, slope + (drift_meso - 0.5) * 0.08);
+		float h_snow = clamp(0.92 + (d_h0 - 0.5) * 0.24 + road_berm * 0.40 - steep_bare * 0.78 - slope * 0.95, 0.0, 1.0);
+		float h_ground = clamp(0.30 + mud_luma * 0.26 + (rut_fine - 0.5) * 0.16 + rock_k * 0.62, 0.0, 1.0);
+		float snow_cov = smoothstep(-0.04, 0.06, h_snow - h_ground);
+		float frost_rim = smoothstep(-0.10, 0.01, h_snow - h_ground) * (1.0 - snow_cov);
+		snow_cov = clamp(snow_cov * (1.0 - road_cut) + road_berm * 0.98, 0.0, 1.0) * (1.0 - rock_k * 0.88) * (1.0 - trail * 0.50);
+
+		vec3 frost_earth = mix(frozen_mud, clean_snow * 0.78, 0.42);
+		vec3 wcol = mix(frozen_mud, frost_earth, clamp(frost_rim * 0.82, 0.0, 1.0));
+		wcol = mix(wcol, clean_snow, snow_cov);
+
+		// Winter road interior: natural frost-dusted frozen clay-umber ruts (NO black tar!) + graded slush shoulders + unbroken compacted-snow center crown!
+		float r_tex_l = dot(r_base, vec3(0.30, 0.52, 0.18));
+		float slush_fleck = smoothstep(0.46, 0.78, rut_fine * 0.58 + rut_grit * 0.42);
+		vec3 road_slush_shoulder = mix(vec3(0.115, 0.095, 0.078), vec3(0.28, 0.27, 0.27), smoothstep(0.18, 0.68, r_tex_l) * 0.65 + slush_fleck * 0.35);
+		road_slush_shoulder = mix(road_slush_shoulder, clean_snow * 0.80, 0.34);
+		vec3 road_crown_snow = mix(clean_snow * 0.88, vec3(0.40, 0.38, 0.36), 0.10 + 0.14 * rut_clod);
+		// Natural warm frozen clay-umber wheel ruts (0.048..0.105 linear -> rich earthy brown even from wide view, NEVER black tar or cold slate!)
+		vec3 road_rut_mud = mix(vec3(0.050, 0.036, 0.025), vec3(0.112, 0.086, 0.062), rut_fine * 0.55 + r_tex_l * 0.45);
+		road_rut_mud = mix(road_rut_mud, vec3(0.30, 0.32, 0.36), slush_fleck * 0.22);
+		vec3 road_col = mix(road_slush_shoulder, road_rut_mud, clamp(road_ruts_w * 0.90, 0.0, 0.90));
+		road_col = mix(road_col, road_crown_snow, clamp(road_crown_w * 0.96, 0.0, 0.96));
+		// Isolated smooth glazed ice sheets ONLY in 10% of recessed wheel rut bottoms
+		float ice_patch = road_ruts_w * road_cut * smoothstep(0.73, 0.83, gfbm(wpos.xz * 0.26 + vec2(4.7, 2.3)));
+		road_col = mix(road_col, vec3(0.16, 0.24, 0.34), ice_patch * 0.52);
+		wcol = mix(wcol, road_col, road_cut);
+		wcol = mix(wcol, snow_crest * vec3(1.01, 1.02, 1.03), clamp(road_berm_crest * 0.65, 0.0, 0.65));
+
+		// Twin full-width dark frozen-umber armored treads cutting cleanly through snow (Pass-6 AAA standout preserved!)
+		float sc_eps = 0.28 / max(1.0, map_half * 2.0);
+		float sc_b_px = texture(tex_scars, scar_uv + vec2(sc_eps, 0.0)).b;
+		float sc_b_nx = texture(tex_scars, scar_uv - vec2(sc_eps, 0.0)).b;
+		float sc_b_pz = texture(tex_scars, scar_uv + vec2(0.0, sc_eps)).b;
+		float sc_b_nz = texture(tex_scars, scar_uv - vec2(0.0, sc_eps)).b;
+		float trk_edge_jit = (rut_clod - 0.5) * 0.14 + (rut_fine - 0.5) * 0.08;
+		float trk_cut = smoothstep(0.16, 0.40, sc.b + trk_edge_jit * step(0.06, sc.b));
+		float trk_lip = smoothstep(0.07, 0.16, sc.b) * (1.0 - smoothstep(0.18, 0.28, sc.b)) * (1.0 - road_cut);
+		vec2 trk_grad = vec2(sc_b_px - sc_b_nx, sc_b_pz - sc_b_nz);
+		vec2 trk_tan = length(trk_grad) > 0.002 ? normalize(vec2(-trk_grad.y, trk_grad.x)) : vec2(0.707, 0.707);
+		float cleat_wave = sin(dot(wpos.xz, trk_tan) * 14.5 + rut_clod * 0.8);
+		float cleat_bar = smoothstep(-0.20, 0.30, cleat_wave);
+		vec3 trk_mud_deep = vec3(0.022, 0.017, 0.013) * (0.85 + 0.30 * rut_fine);
+		vec3 trk_mud_ridge = mix(vec3(0.056, 0.044, 0.034), vec3(0.098, 0.084, 0.070), rut_clod * 0.60 + rut_grit * 0.40);
+		vec3 trk_trough = mix(trk_mud_deep, trk_mud_ridge, cleat_bar * 0.78);
+		wcol = mix(wcol, snow_crest * 1.04, clamp(trk_lip * 0.82 * snow_cov, 0.0, 0.82));
+		float trk_blend = trk_cut * mix(0.96, 0.62, road_cut);
+		wcol = mix(wcol, trk_trough, clamp(trk_blend, 0.0, 0.96));
+		snow_cov *= (1.0 - trk_cut * 0.94);
+
+		// Rock outcrops stay cold frost-dusted granite with crisp snow on horizontal ledges
+		if (rock_k > 0.01) {
+			vec3 frost_rock = col * vec3(0.86, 0.90, 0.96);
+			float ledge_snow = smoothstep(0.54, 0.84, n.y + (drift_meso - 0.5) * 0.20);
+			wcol = mix(wcol, mix(frost_rock, clean_snow * 0.96, ledge_snow * 0.74), rock_k);
+		}
+
+		// Sculpt BOLD 3D view-space normals from macro+meso sastrugi wind ripples + recessed twin wheel-rut walls + tight track cleat/wall bevel!
+		float rut_wall_slope = 0.0;
+		vec2 rd_dir = vec2(0.0);
+		if (has_road_sdf && road_d_m < 3.6) {
+			vec2 raw_g = vec2(d_m_px - d_m_nx, d_m_pz - d_m_nz);
+			if (length(raw_g) > 0.002) {
+				rd_dir = normalize(raw_g);
+				float in_wall = smoothstep(0.56, 0.84, road_d_m) * (1.0 - smoothstep(0.88, 1.12, road_d_m));
+				float out_wall = smoothstep(1.22, 1.50, road_d_m) * (1.0 - smoothstep(1.62, 1.92, road_d_m));
+				rut_wall_slope = (in_wall * 0.60 - out_wall * 0.70) * road_cut;
+			}
+		}
+		float cleat_n = cleat_wave * 0.36 * trk_cut;
+		float h_total_x = (d_h0 - d_hx) * 3.10 * (1.0 - road_cut * 0.78) + rd_dir.x * rut_wall_slope + (sc_b_px - sc_b_nx) * 0.34 + trk_tan.x * cleat_n;
+		float h_total_z = (d_h0 - d_hz) * 3.10 * (1.0 - road_cut * 0.78) + rd_dir.y * rut_wall_slope + (sc_b_pz - sc_b_nz) * 0.34 + trk_tan.y * cleat_n;
+		vec3 s_norm_w = normalize(vec3(wnorm.x + h_total_x, max(0.30, wnorm.y), wnorm.z + h_total_z));
+		vec3 s_norm_v = normalize((VIEW_MATRIX * vec4(s_norm_w, 0.0)).xyz);
+		NORMAL = normalize(mix(NORMAL, s_norm_v, clamp(snow_cov * 0.86 + road_cut * 0.65 + trk_cut * 0.62, 0.0, 0.90)));
+
+		// Clean smooth photogrammetric normals: gentle snow_02/aerial on snow, earthy dirt_road on frozen ruts, NEVER noisy snow_03 static!
+		vec3 n_snow_mix = mix(ns_fre, ns_aer, far_k * 0.45 + 0.24);
+		vec3 n_road_w = mix(nr, n_snow_mix, road_crown_w * 0.78);
+		win_normal_map = mix(mix(nm, n_road_w, road_cut), n_snow_mix, snow_cov);
+
+		// Physically grounded matte/satin PBR roughness (ZERO metallic static!): matte mud (0.80-0.92), snow (0.64-0.84), smooth ice ONLY on flat ice_patch (0.14)!
+		float snow_r = mix(clamp(rs_fre * 0.72 + rs_aer * 0.28, 0.60, 0.86), 0.50, smoothstep(0.60, 0.86, d_h0) * 0.42);
+		float road_r = mix(0.86, 0.76, road_ruts_w);
+		win_ice_out = clamp(ice_patch, 0.0, 0.85);
+		win_rough_out = mix(mix(0.88, road_r, road_cut), snow_r, snow_cov);
+		win_rough_out = mix(win_rough_out, 0.14, win_ice_out);
+
+		// Ultra-subtle sunlit snow-crystal micro-glint (only close-up on clean sunlit snow crests!)
+		vec2 sp_cell = floor(wpos.xz * 22.0);
+		vec2 sp_rnd = hash22(sp_cell);
+		vec3 sp_n = normalize(vec3(sp_rnd.x * 0.45, 1.0, sp_rnd.y * 0.45));
+		vec3 view_w = normalize(CAMERA_POSITION_WORLD - wpos);
+		float sp_hit = pow(max(0.0, dot(reflect(-view_w, sp_n), normalize(vec3(0.48, 0.42, 0.76)))), 56.0);
+		win_sparkle_out = smoothstep(0.62, 0.98, sp_hit) * snow_cov * (1.0 - smoothstep(10.0, 38.0, cam_dist));
+		wcol += vec3(0.16, 0.18, 0.20) * win_sparkle_out;
+
+		col = wcol;
+		snow_cover_out = snow_cov;
+	}
 
 	// Context-aware crater surface texturing:
 	//   - Rural field/grass/dirt: ONLY dark churned earth, damp bottom mud & subtle soot (ZERO bricks/concrete/tiles)
@@ -396,22 +580,41 @@ void fragment() {
 			vec3 rub_tex = texture(tex_rubble, uv1 * 1.6).rgb * 0.82;
 			crater_col = mix(crater_col, rub_tex, urban_rubble_k * 0.85);
 		}
-		// Winter biome dirty snow + frozen dark earth on outer splash rim
+		// Winter biome: soft powdery blast-soot halo fading smoothly over white snow -> granular frozen clay-umber bowl -> charred core (ZERO inkblot cutout!)
 		if (is_winter_biome > 0.5) {
-			float rim_snow = clamp(sc.r * (1.0 - sc.g) * 0.65, 0.0, 0.55);
-			crater_col = mix(crater_col, vec3(0.42, 0.44, 0.46), rim_snow);
+			float clod_hi = gfbm(wpos.xz * 3.8 + vec2(3.1, 7.2));
+			float clod_micro = vnoise(wpos.xz * 14.5 + vec2(7.3, 2.1));
+			float clod_ej = smoothstep(0.20, 0.78, clod_hi * 0.55 + clod_micro * 0.45);
+			float earth_l = dot(earth_tex, vec3(0.30, 0.52, 0.18));
+			vec3 dark_frozen = mix(vec3(0.036, 0.028, 0.021), vec3(0.102, 0.082, 0.062), clod_ej) * (0.78 + 0.46 * earth_l);
+			// 1. Broad, soft-falloff powdery blast soot/ash halo fading smoothly from 0% -> 58% across 1.2x..2.0x crater radius!
+			float soot_halo = smoothstep(0.01, 0.52, sc.r) * (0.62 + 0.38 * clod_hi);
+			vec3 soot_snow = mix(col, vec3(0.22, 0.20, 0.19) * (0.85 + 0.30 * clod_micro), clamp(soot_halo * 0.62, 0.0, 0.62));
+			col = mix(col, soot_snow, clamp(soot_halo, 0.0, 1.0));
+			// 2. Softly feathered frozen-earth crater bowl (wide 0.44 smoothstep -> ZERO 3px wet-inkblot edge!) + fine scattered dirt specks
+			float bowl_soft = smoothstep(0.36, 0.80, sc.r + (clod_hi - 0.5) * 0.24);
+			float fine_specks = smoothstep(0.68, 0.88, sc.r * 0.55 + clod_micro * 0.52 + clod_hi * 0.20) * smoothstep(0.12, 0.42, sc.r) * 0.68;
+			float dirt_blend = clamp(max(bowl_soft, fine_specks), 0.0, 0.94);
+			vec3 scorch_core = vec3(0.024, 0.020, 0.017) * (0.82 + 0.38 * rut_fine);
+			col = mix(col, dark_frozen, dirt_blend);
+			col = mix(col, scorch_core, clamp(smoothstep(0.30, 0.86, sc.g) * 0.78, 0.0, 0.78));
+		} else {
+			// Blend churned earth rim + shaded damp crater floor (never crushed #000000 black!)
+			col = mix(col, crater_col, clamp(sc.r * 0.96, 0.0, 0.96));
+			vec3 pit_floor = crater_col * 0.56 + vec3(0.055, 0.044, 0.032);
+			col = mix(col, pit_floor, clamp(sc.g * 0.78, 0.0, 0.78));
 		}
-		// Blend churned earth rim + shaded damp crater floor (never crushed #000000 black!)
-		col = mix(col, crater_col, clamp(sc.r * 0.96, 0.0, 0.96));
-		vec3 pit_floor = crater_col * 0.56 + vec3(0.055, 0.044, 0.032);
-		col = mix(col, pit_floor, clamp(sc.g * 0.78, 0.0, 0.78));
 	}
 
-	// Blend photogrammetric normal maps (grass -> road -> mud -> cliff rock) for crisp grazing sunlight relief
+	// Blend photogrammetric normal maps (grass -> road -> mud -> cliff rock; or dedicated 2K snow maps in winter!)
 	vec3 n_surf = mix(ng, nr, road_mask);
 	n_surf = mix(n_surf, nm, clamp(max(UV.y, max(rut_core, rut_berm) * 0.95), 0.0, 1.0));
 	vec3 n_cliff = texture(nor_cliff_rock, wpos.xz * triplanar_scale).rgb;
 	n_surf = mix(n_surf, n_cliff, rock_k);
+	if (is_winter_biome > 0.5) {
+		n_surf = mix(win_normal_map, n_cliff, rock_k * 0.75);
+		n_surf = mix(n_surf, nm, clamp(crater_mask * 0.90, 0.0, 0.90));
+	}
 	// Rasputitsa organic rainwater puddles: C2 quintic gradient-noise domain warp (ZERO straight/polygonal edges!) + gravity-level water normals!
 	float puddle = 0.0;
 	float mud_rim = 0.0;
@@ -452,28 +655,45 @@ void fragment() {
 		n_surf = mix(n_surf, nm, mud_rim * 0.85);
 	}
 	NORMAL_MAP = n_surf;
-	NORMAL_MAP_DEPTH = mix(mix(0.85, 1.35, max(road_mask, rock_k)), 1.55, mud_rim) * (1.0 - puddle);
+	float base_ndepth = mix(mix(0.85, 1.35, max(road_mask, rock_k)), 1.55, mud_rim) * (1.0 - puddle);
+	// Crisp icy crust snow normal (0.64), natural frozen mud (0.68), chunky craters (1.35), FLAT (0.04) on ice puddles!
+	float win_ndepth = mix(mix(0.68, 0.64, snow_cover_out), 1.35, clamp(crater_mask + rock_k, 0.0, 1.0)) * (1.0 - win_ice_out * 0.96);
+	NORMAL_MAP_DEPTH = is_winter_biome > 0.5 ? win_ndepth : base_ndepth;
 
 	// MaterialStandard albedo clamp (no pure white or crushed black)
 	// Bare wet earth where the mud weight is full (trench floors), and no orange soil anywhere.
 	col = mix(col, vec3(0.2, 0.158, 0.11) * (0.65 + m.g * 0.9), smoothstep(0.8, 1.0, UV.y) * 0.85);
-	float warm = clamp((col.r - col.b) / max(col.r, 0.02) - 0.5, 0.0, 0.5) * 2.0;
-	col = mix(col, dot(col, vec3(0.299, 0.587, 0.114)) * vec3(1.1, 0.98, 0.72), warm);
-	// Drifting soft cloud shadows across the diorama (cinematic depth & cool overcast shade)
+	if (is_winter_biome < 0.5) {
+		float warm = clamp((col.r - col.b) / max(col.r, 0.02) - 0.5, 0.0, 0.5) * 2.0;
+		col = mix(col, dot(col, vec3(0.299, 0.587, 0.114)) * vec3(1.1, 0.98, 0.72), warm);
+	}
+	// Drifting soft cloud shadows across the diorama (gentle sky-blue drift shade in winter; overcast shade in autumn/summer)
 	vec2 cloud_uv = wpos.xz * 0.0054 + vec2(TIME * 0.012, TIME * 0.007);
 	vec2 cloud_w = vec2(fbm3(cloud_uv * 0.85 + vec2(3.1, 1.7)), fbm3(cloud_uv * 0.85 + vec2(8.4, 5.2))) - 0.5;
 	float cloud_n = fbm3(cloud_uv + cloud_w * 0.95);
 	float cloud_shadow = smoothstep(0.45, 0.76, cloud_n);
-	col *= mix(vec3(1.0), vec3(0.68, 0.73, 0.80), cloud_shadow * 0.54);
-	ALBEDO = clamp(col * mix(1.0, 0.82, wet), vec3(0.045), vec3(0.82));
-	// Matte dry earth rim (0.90..0.96) -> glossy glistening wet-mud shoreline/ruts (0.12) -> mirror-glossy rainwater puddles (0.025)
-	float base_rough = clamp(mix(0.94, 0.58, wet) - (1.0 - dry_k) * 0.04 - road_mask * 0.07 + rock_k * 0.03, 0.52, 0.97);
-	float crater_rough = mix(0.93, 0.62, clamp(sc.g * 1.15, 0.0, 1.0));
-	ROUGHNESS = mix(mix(mix(base_rough, 0.12, mud_rim * 0.92), crater_rough, crater_mask), 0.025, puddle);
-	METALLIC = puddle * 0.24;
-	SPECULAR = mix(mix(mix(0.12, 0.90, max(wet * 0.50, mud_rim)) + road_mask * 0.08, mix(0.10, 0.28, sc.g), crater_mask), 1.0, puddle);
-	CLEARCOAT = max(puddle, mud_rim * 0.85);
-	CLEARCOAT_ROUGHNESS = mix(0.06, 0.015, puddle);
+	if (is_winter_biome > 0.5) {
+		col *= mix(vec3(1.0), vec3(0.84, 0.90, 0.98), cloud_shadow * 0.16);
+		// True linear floor 0.012 unlocks rich dark frozen chernozem mud, charred blast craters & deep wheel ruts under 2.3x winter sun!
+		ALBEDO = clamp(col, vec3(0.012), vec3(0.96));
+		float cr_r = mix(0.92, 0.68, clamp(sc.g * 1.15, 0.0, 1.0));
+		ROUGHNESS = mix(win_rough_out, cr_r, crater_mask);
+		METALLIC = win_ice_out * 0.14;
+		SPECULAR = clamp(mix(0.28, 0.48, snow_cover_out) + win_ice_out * 0.48 + win_sparkle_out * 0.30, 0.16, 0.96);
+		CLEARCOAT = clamp(win_ice_out * 0.78 + win_sparkle_out * 0.32, 0.0, 0.90);
+		CLEARCOAT_ROUGHNESS = mix(0.24, 0.04, win_ice_out);
+	} else {
+		col *= mix(vec3(1.0), vec3(0.68, 0.73, 0.80), cloud_shadow * 0.54);
+		ALBEDO = clamp(col * mix(1.0, 0.82, wet), vec3(0.045), vec3(0.82));
+		// Matte dry earth rim (0.90..0.96) -> glossy glistening wet-mud shoreline/ruts (0.12) -> mirror-glossy rainwater puddles (0.025)
+		float base_rough = clamp(mix(0.94, 0.58, wet) - (1.0 - dry_k) * 0.04 - road_mask * 0.07 + rock_k * 0.03, 0.52, 0.97);
+		float crater_rough = mix(0.93, 0.62, clamp(sc.g * 1.15, 0.0, 1.0));
+		ROUGHNESS = mix(mix(mix(base_rough, 0.12, mud_rim * 0.92), crater_rough, crater_mask), 0.025, puddle);
+		METALLIC = puddle * 0.24;
+		SPECULAR = mix(mix(mix(0.12, 0.90, max(wet * 0.50, mud_rim)) + road_mask * 0.08, mix(0.10, 0.28, sc.g), crater_mask), 1.0, puddle);
+		CLEARCOAT = max(puddle, mud_rim * 0.85);
+		CLEARCOAT_ROUGHNESS = mix(0.06, 0.015, puddle);
+	}
 }
 """
 
@@ -785,9 +1005,19 @@ func in_ravine(p: Vector3) -> bool:
 var dug := {}  # foxholes by 2 m square (Foxholes keeps it)
 
 
-## Ground height at any point, foxholes included.
+## Ground height at any point, foxholes & 3D winter plowed road snowbanks included.
 func height_at(x: float, z: float) -> float:
 	var y := base_at(x, z)
+	if _winter_road_sdf_img != null:
+		var res := _winter_road_sdf_img.get_width()
+		var px := clampi(int(((x + HALF) / (HALF * 2.0)) * float(res)), 0, res - 1)
+		var pz := clampi(int(((z + HALF) / (HALF * 2.0)) * float(res)), 0, res - 1)
+		var rv := _winter_road_sdf_img.get_pixel(px, pz).r
+		if rv > 0.02:
+			var d_m := (1.0 - rv) * 5.5
+			if d_m > 1.76 and d_m < 3.38:
+				var lift := smoothstep(1.76, 2.38, d_m) * (1.0 - smoothstep(2.42, 3.38, d_m))
+				y += lift * 0.34
 	for dk in decks:
 		if (dk["box"] as Rect2).has_point(Vector2(x, z)):
 			y = maxf(y, _deck_y(dk, x, z, y))
@@ -961,6 +1191,11 @@ func build(parent: Node3D) -> void:
 		material.set_shader_parameter("plan_map", plan_map.tex)
 		material.set_shader_parameter("has_plan", true)
 		material.set_shader_parameter("map_half", HALF)
+	if blueprint != null and not blueprint.roads.is_empty():
+		var rsdf_tex := _bake_blueprint_road_sdf()
+		material.set_shader_parameter("road_sdf_map", rsdf_tex)
+		material.set_shader_parameter("has_road_sdf", true)
+		material.set_shader_parameter("map_half", HALF)
 	_body = StaticBody3D.new()
 	_body.name = "Terrain"
 	_body.collision_layer = MASK_WORLD
@@ -1075,76 +1310,205 @@ func _build_blueprint_features(parent: Node3D) -> void:
 			mi.rotation.y = -atan2(d.y, d.x)
 			root.add_child(mi)
 
-	# 3. Real 3D buildings in blueprint positions (Stalingrad brick industrial ruins OR rural Eastern Front villages!)
+	# 3. Real 3D buildings in blueprint positions (rural Eastern Front villages)
 	if not blueprint.buildings.is_empty():
 		var rng_b := RandomNumberGenerator.new()
 		rng_b.seed = MapCode.hash_string(blueprint.code + "_bldgs") & 0x7FFFFFFF
-		var is_stal := str(layout.get("id", "")) == "stalingrad_factory"
-		var b_idx := 0
 		for b in blueprint.buildings:
 			var p: Vector2 = b["pos"]
 			var kind: String = str(b["kind"])
 			var t_kind := "modular_civic" if kind == "civic" else ("modular_barn" if kind == "factory" else "modular_house")
-			var style_k := "plaster"
-			var dmg_v := 0
-			if is_stal:
-				# Guaranteed rich Stalingrad urban mix in EVERY district: factory halls + 3-story bombed apartments + jagged brick ruins!
-				match b_idx % 3:
-					0:
-						t_kind = "stalingrad_factory_hall"
-					1:
-						t_kind = "stalingrad_apartment"
-					_:
-						t_kind = "stalingrad_ruin"
-				style_k = "stalingrad_brick"
-				dmg_v = 1 if rng_b.randf() < 0.45 else 2
-			b_idx += 1
-			var entry := {"t": t_kind, "c": p, "yaw": -float(b["yaw"]), "style": style_k, "damage": dmg_v}
+			var entry := {"t": t_kind, "c": p, "yaw": -float(b["yaw"]), "style": "plaster", "damage": 0}
 			ModularBuildingKit.build_entry(root, entry, self, rng_b)
 			layout["blueprint_buildings"].append(entry)
-		# On Stalingrad, cluster real sunlit multi-piece 3D stepped red-brick & broken concrete rubble mounds beside building walls!
-		if is_stal:
-			var rub_brick := MaterialLibrary.get_triplanar_material("brick", Color(1.0, 0.84, 0.76), 1.2)
-			var rub_conc := MaterialLibrary.get_triplanar_material("concrete", Color(0.90, 0.88, 0.84), 1.15)
-			var rub_soot := MaterialLibrary.get_triplanar_material("brick", Color(0.84, 0.70, 0.62), 1.3)
-			for m_mat in [rub_brick, rub_conc, rub_soot]:
-				if m_mat is StandardMaterial3D:
-					m_mat.emission_enabled = true
-					m_mat.emission = m_mat.albedo_color * 0.22
-					m_mat.emission_energy_multiplier = 0.55
-			for b_ent in layout["blueprint_buildings"]:
-				var bc: Vector2 = b_ent["c"]
-				var bh: Vector2 = b_ent.get("half", Vector2(5.5, 4.5))
-				var ang_m := rng_b.randf_range(0.0, TAU)
-				var edge_r := maxf(bh.x, bh.y) + rng_b.randf_range(1.2, 2.8)
-				var mx := bc.x + cos(ang_m) * edge_r
-				var mz := bc.y + sin(ang_m) * edge_r
-				var my := height_at(mx, mz)
-				var mound := Node3D.new()
-				mound.position = Vector3(mx, my, mz)
-				root.add_child(mound)
-				# Multi-piece organic 3D broken brick & concrete masonry rubble pile (ZERO single low-poly cone!)
-				for ci in range(9):
-					var ca := float(ci) * (TAU / 9.0) + rng_b.randf_range(-0.28, 0.28)
-					var is_core := ci < 3
-					var cr := rng_b.randf_range(0.0, 0.75) if is_core else rng_b.randf_range(0.7, 2.05)
-					var cmi := MeshInstance3D.new()
-					var cbm := BoxMesh.new()
-					cbm.size = Vector3(rng_b.randf_range(0.85, 1.85), rng_b.randf_range(0.42, 0.95), rng_b.randf_range(0.75, 1.55)) if is_core else Vector3(rng_b.randf_range(0.55, 1.35), rng_b.randf_range(0.28, 0.68), rng_b.randf_range(0.50, 1.15))
-					cmi.mesh = cbm
-					cmi.material_override = rub_brick if ci % 3 == 0 else (rub_conc if ci % 3 == 1 else rub_soot)
-					cmi.position = Vector3(cos(ca) * cr, (0.48 if is_core else 0.22) + rng_b.randf_range(0.0, 0.22), sin(ca) * cr)
-					cmi.rotation = Vector3(rng_b.randf_range(-0.45, 0.45), rng_b.randf_range(0.0, TAU), rng_b.randf_range(-0.45, 0.45))
-					mound.add_child(cmi)
 
 	# 4 & 5. Replace geometric hedgerow blocks and sphere forests with GPU-instanced OrganicTrees
 	_build_blueprint_organic_trees(root)
+	# 6. On Winter maps, build smooth 3D shadow-casting plowed snowbank ribbons flanking BOTH sides of every road!
+	if str(blueprint.params.get("biome", "")) == "WINTER" and not blueprint.roads.is_empty():
+		_build_winter_road_snowbanks(root)
+
+
+var _winter_road_sdf_img: Image = null
+
+
+## 2-pass Chaikin corner-cutting smoother so winter road bends & 3D snowbanks sweep gracefully with ZERO sharp angular polyline kinks!
+func _smooth_road_chain(raw_pts: PackedVector2Array) -> PackedVector2Array:
+	if raw_pts.size() < 3:
+		return raw_pts
+	var pts: Array[Vector2] = []
+	for p in raw_pts:
+		pts.append(p)
+	for _pass in range(2):
+		var nxt: Array[Vector2] = [pts[0]]
+		for i in range(pts.size() - 1):
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			nxt.append(a.lerp(b, 0.25))
+			nxt.append(a.lerp(b, 0.75))
+		nxt.append(pts[pts.size() - 1])
+		pts = nxt
+	return PackedVector2Array(pts)
+
+
+## Fast 2048x2048 sub-decimeter road Euclidean SDF texture (uses Chaikin-smoothed road splines -> silky curves, ZERO kinks!).
+func _bake_blueprint_road_sdf() -> ImageTexture:
+	const RES := 2048
+	const MAX_D := 5.5
+	var img := Image.create(RES, RES, false, Image.FORMAT_R8)
+	img.fill(Color(0.0, 0.0, 0.0, 1.0))
+	var px_per_m := float(RES) / (HALF * 2.0)
+	var pad_px := ceili(MAX_D * px_per_m) + 2
+	for rd in blueprint.roads:
+		var pts := _smooth_road_chain(rd["pts"])
+		for si in range(pts.size() - 1):
+			var a: Vector2 = pts[si]
+			var b: Vector2 = pts[si + 1]
+			var x0 := clampi(floori((minf(a.x, b.x) + HALF) * px_per_m) - pad_px, 0, RES - 1)
+			var x1 := clampi(ceili((maxf(a.x, b.x) + HALF) * px_per_m) + pad_px, 0, RES - 1)
+			var z0 := clampi(floori((minf(a.y, b.y) + HALF) * px_per_m) - pad_px, 0, RES - 1)
+			var z1 := clampi(ceili((maxf(a.y, b.y) + HALF) * px_per_m) + pad_px, 0, RES - 1)
+			var ab := b - a
+			var ab2 := maxf(0.0001, ab.length_squared())
+			for pz in range(z0, z1 + 1):
+				var wz := (float(pz) + 0.5) / px_per_m - HALF
+				for px in range(x0, x1 + 1):
+					var wx := (float(px) + 0.5) / px_per_m - HALF
+					var ap := Vector2(wx, wz) - a
+					var t := clampf(ap.dot(ab) / ab2, 0.0, 1.0)
+					var d := ap.distance_to(ab * t)
+					if d < MAX_D:
+						var v := clampf(1.0 - d / MAX_D, 0.0, 1.0)
+						var cur := img.get_pixel(px, pz).r
+						if v > cur:
+							img.set_pixel(px, pz, Color(v, 0.0, 0.0, 1.0))
+	if str(blueprint.params.get("biome", "")) == "WINTER":
+		_winter_road_sdf_img = img
+	return ImageTexture.create_from_image(img)
+
+
+## Builds sculpted, Chaikin-smoothed, shadow-casting 3D plowed snowbank berms along BOTH shoulders of every winter road!
+func _build_winter_road_snowbanks(root: Node3D) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Sleek 0.34m plowed snowbank cross-section (casts crisp directional shadows while matching height_at() so soldiers NEVER clip inside!)
+	var prof := [
+		[1.76, -0.06, 1.0],
+		[2.06, 0.24, 0.42],
+		[2.38, 0.34, 0.06],
+		[2.82, 0.17, 0.0],
+		[3.38, -0.06, 0.0],
+	]
+	var n_prof := prof.size()
+	var smooth_roads: Array[PackedVector2Array] = []
+	for rd in blueprint.roads:
+		smooth_roads.append(_smooth_road_chain(rd["pts"]))
+	for r_idx in range(smooth_roads.size()):
+		var raw_pts: PackedVector2Array = smooth_roads[r_idx]
+		if raw_pts.size() < 2:
+			continue
+		var chain: Array[Vector2] = []
+		for si in range(raw_pts.size() - 1):
+			var p0: Vector2 = raw_pts[si]
+			var p1: Vector2 = raw_pts[si + 1]
+			var steps := maxi(1, int(ceilf(p0.distance_to(p1) / 1.6)))
+			for k in range(steps):
+				chain.append(p0.lerp(p1, float(k) / float(steps)))
+		chain.append(raw_pts[raw_pts.size() - 1])
+		if chain.size() < 3:
+			continue
+		for side_sgn in [-1.0, 1.0]:
+			var rings: Array = []
+			for i in range(chain.size()):
+				var p: Vector2 = chain[i]
+				var p_prev: Vector2 = chain[maxi(0, i - 1)]
+				var p_next: Vector2 = chain[mini(chain.size() - 1, i + 1)]
+				var tangent := (p_next - p_prev).normalized()
+				var right := Vector2(-tangent.y, tangent.x) * float(side_sgn)
+				var end_fade := minf(clampf(float(i) / 3.0, 0.0, 1.0), clampf(float(chain.size() - 1 - i) / 3.0, 0.0, 1.0))
+				var crest_2d := p + right * 2.38
+				var cross_clear := 1.0
+				for o_idx in range(smooth_roads.size()):
+					if o_idx == r_idx:
+						continue
+					var opts: PackedVector2Array = smooth_roads[o_idx]
+					for oi in range(opts.size() - 1):
+						var cl := Geometry2D.get_closest_point_to_segment(crest_2d, opts[oi], opts[oi + 1])
+						var od := crest_2d.distance_to(cl)
+						if od < 3.8:
+							cross_clear = minf(cross_clear, smoothstep(2.0, 3.8, od))
+				var clump := 0.86 + 0.24 * sin(float(i) * 0.65 + side_sgn * 1.9) + 0.14 * cos(float(i) * 1.45 - side_sgn * 0.8)
+				var h_mul := end_fade * cross_clear * clump
+				var ring: Array = []
+				for pi in range(n_prof):
+					var off_m: float = float(prof[pi][0]) + sin(float(i) * 0.50 + float(pi) * 1.1) * 0.10
+					var dy: float = float(prof[pi][1])
+					var toe_w: float = float(prof[pi][2])
+					var wp2 := p + right * off_m
+					var gy := base_at(wp2.x, wp2.y)
+					var y_pos := gy + (dy * h_mul if dy > 0.0 else dy)
+					ring.append([Vector3(wp2.x, y_pos, wp2.y), toe_w])
+				rings.append(ring)
+			for i in range(rings.size() - 1):
+				var r0: Array = rings[i]
+				var r1: Array = rings[i + 1]
+				for pi in range(n_prof - 1):
+					var v00: Vector3 = r0[pi][0]; var c00 := Color(float(r0[pi][1]), 0.0, 0.0)
+					var v01: Vector3 = r0[pi + 1][0]; var c01 := Color(float(r0[pi + 1][1]), 0.0, 0.0)
+					var v10: Vector3 = r1[pi][0]; var c10 := Color(float(r1[pi][1]), 0.0, 0.0)
+					var v11: Vector3 = r1[pi + 1][0]; var c11 := Color(float(r1[pi + 1][1]), 0.0, 0.0)
+					if side_sgn > 0.0:
+						st.set_color(c00); st.add_vertex(v00); st.set_color(c10); st.add_vertex(v10); st.set_color(c11); st.add_vertex(v11)
+						st.set_color(c00); st.add_vertex(v00); st.set_color(c11); st.add_vertex(v11); st.set_color(c01); st.add_vertex(v01)
+					else:
+						st.set_color(c00); st.add_vertex(v00); st.set_color(c01); st.add_vertex(v01); st.set_color(c11); st.add_vertex(v11)
+						st.set_color(c00); st.add_vertex(v00); st.set_color(c11); st.add_vertex(v11); st.set_color(c10); st.add_vertex(v10)
+	st.generate_normals()
+	var mesh := st.commit()
+	if mesh == null or mesh.get_surface_count() == 0:
+		return
+	var bsh := Shader.new()
+	bsh.code = """
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque;
+uniform sampler2D tex_snow : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nor_snow : hint_normal, filter_linear_mipmap, repeat_enable;
+varying vec3 wpos;
+varying vec3 wnorm;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec2 uv_s = wpos.xz * 0.16;
+	vec3 stex = texture(tex_snow, uv_s).rgb;
+	float luma = dot(stex, vec3(0.30, 0.55, 0.15));
+	// Crisp sunlit snowbank white crest (below white-clip!) + cool cerulean lee slope + slush-scuffed road-facing inner toe!
+	vec3 bank_col = mix(vec3(0.58, 0.71, 0.87), vec3(0.87, 0.90, 0.94), clamp(wnorm.y * 0.70 + luma * 0.30, 0.0, 1.0));
+	float scuff = clamp(COLOR.r * (0.55 + 0.45 * sin(wpos.x * 2.1 + wpos.z * 1.9)), 0.0, 0.75);
+	bank_col = mix(bank_col, vec3(0.24, 0.22, 0.20), scuff * 0.58);
+	ALBEDO = bank_col * (0.92 + 0.14 * luma);
+	NORMAL_MAP = texture(nor_snow, uv_s).rgb;
+	NORMAL_MAP_DEPTH = 0.68;
+	ROUGHNESS = 0.74;
+	SPECULAR = 0.38;
+}
+"""
+	var bmat := ShaderMaterial.new()
+	bmat.shader = bsh
+	const PBR_DIR := "res://assets/textures/pbr_cc0/"
+	if ResourceLoader.exists(PBR_DIR + "snow_02_albedo.jpg"):
+		bmat.set_shader_parameter("tex_snow", load(PBR_DIR + "snow_02_albedo.jpg"))
+		bmat.set_shader_parameter("nor_snow", load(PBR_DIR + "snow_02_normal.jpg"))
+	var mi := MeshInstance3D.new()
+	mi.name = "WinterRoadSnowbanks"
+	mi.mesh = mesh
+	mi.material_override = bmat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	root.add_child(mi)
 
 
 func _build_blueprint_organic_trees(root: Node3D) -> void:
-	# Stalingrad 1942 shattered factory district: ZERO lush rural trees or hedgerows!
-	if str(layout.get("id", "")) == "stalingrad_factory":
-		return
 	var biome_k := str(blueprint.params.get("biome", "AUTUMN"))
 	var pal: Array = FoliageConfig.AUTUMN_CANOPY_COLORS
 	if biome_k == "SUMMER":
@@ -1169,13 +1533,15 @@ func _build_blueprint_organic_trees(root: Node3D) -> void:
 			if absf(p.x) > HALF - 4.0 or absf(p.y) > HALF - 4.0 or blueprint.sample_river(p.x, p.y) > 0.06:
 				continue
 			var sp := _pick_weighted_species(rng, FoliageConfig.HEDGE_WEIGHTS)
+			if biome_k == "WINTER" and sp == "bare_autumn":
+				sp = "conifer" if rng.randf() < 0.55 else "broadleaf_slim"
 			var sc := rng.randf_range(0.68, 1.18)
 			var h_sc := sc * rng.randf_range(0.85, 1.28)
 			var gy := height_at(p.x, p.y)
 			var tilt := Basis(Vector3.RIGHT, rng.randf_range(-0.06, 0.06)) * Basis(Vector3.FORWARD, rng.randf_range(-0.06, 0.06))
 			var basis := Basis(Vector3.UP, rng.randf() * TAU) * tilt
 			var xf := Transform3D(basis.scaled(Vector3(sc, h_sc, sc)), Vector3(p.x, gy - 0.05, p.y))
-			var col: Color = (FoliageConfig.CONIFER_COLORS[rng.randi() % FoliageConfig.CONIFER_COLORS.size()] if sp == "conifer" else pal[rng.randi() % pal.size()]) * rng.randf_range(0.86, 1.14)
+			var col: Color = (FoliageConfig.CONIFER_COLORS[rng.randi() % FoliageConfig.CONIFER_COLORS.size()] if (sp == "conifer" and biome_k != "WINTER") else pal[rng.randi() % pal.size()]) * rng.randf_range(0.86, 1.14)
 			placements.append({"species": sp, "xf": xf, "color": col})
 
 	# B. Domain-warped organic forest groves (taller dense core -> shorter sparse edges)
@@ -1190,13 +1556,15 @@ func _build_blueprint_organic_trees(root: Node3D) -> void:
 				var jz := z + rng.randf_range(-3.0, 3.0)
 				if blueprint.sample_river(jx, jz) < 0.06:
 					var sp := _pick_weighted_species(rng, FoliageConfig.FOREST_WEIGHTS)
+					if biome_k == "WINTER" and sp == "bare_autumn":
+						sp = "conifer" if rng.randf() < 0.60 else "broadleaf_slim"
 					var sc := lerpf(0.65, 1.42, wd) * rng.randf_range(0.84, 1.22)
 					var h_sc := sc * rng.randf_range(0.88, 1.26)
 					var gy := height_at(jx, jz)
 					var tilt := Basis(Vector3.RIGHT, rng.randf_range(-0.07, 0.07)) * Basis(Vector3.FORWARD, rng.randf_range(-0.07, 0.07))
 					var basis := Basis(Vector3.UP, rng.randf() * TAU) * tilt
 					var xf := Transform3D(basis.scaled(Vector3(sc, h_sc, sc)), Vector3(jx, gy - 0.05, jz))
-					var col: Color = (FoliageConfig.CONIFER_COLORS[rng.randi() % FoliageConfig.CONIFER_COLORS.size()] if sp == "conifer" else pal[rng.randi() % pal.size()]) * rng.randf_range(0.85, 1.15)
+					var col: Color = (FoliageConfig.CONIFER_COLORS[rng.randi() % FoliageConfig.CONIFER_COLORS.size()] if (sp == "conifer" and biome_k != "WINTER") else pal[rng.randi() % pal.size()]) * rng.randf_range(0.85, 1.15)
 					placements.append({"species": sp, "xf": xf, "color": col})
 			x += step_m
 		z += step_m
@@ -1487,6 +1855,11 @@ func _color(x: float, z: float) -> Color:
 			var m2 := 0.5 + 0.5 * _noise2.get_noise_2d(x * 3.8 + 41.0, z * 3.8 - 17.0)
 			var mud_patch := smoothstep(0.32, 0.72, m1 * 0.62 + m2 * 0.38)
 			c = Color(0.25, 0.27, 0.14).lerp(Color(0.20, 0.16, 0.11), mud_patch) * (0.86 + 0.22 * m2)
+		elif biome_k == "WINTER":
+			# Continuous organic frozen chernozem steppe (ZERO rectangular BSP lot seams slicing across the snow!)
+			var w1 := 0.5 + 0.5 * _noise.get_noise_2d(x * 1.6, z * 1.6)
+			var w2 := 0.5 + 0.5 * _noise2.get_noise_2d(x * 3.2 - 19.0, z * 3.2 + 27.0)
+			c = Color(0.22, 0.19, 0.16).lerp(Color(0.34, 0.32, 0.29), smoothstep(0.28, 0.74, w1 * 0.65 + w2 * 0.35)) * (0.90 + 0.16 * w2)
 		else:
 			var lot := blueprint.sample_lot(x, z)
 			if not lot.is_empty():
@@ -1538,21 +1911,23 @@ func road_coverage(x: float, z: float) -> float:
 	if road_net != null:
 		road_w = 0.0 if layout.has("plots") else maxf(road_w, road_net.road_weight(x, z))
 	if blueprint != null and not blueprint.roads.is_empty():
-		# Smooth true Euclidean distance to blueprint road polylines (ZERO 12.5m 90-degree square grid blocks!)
+		# Smooth true Euclidean distance to blueprint road polylines (authentic WWII Eastern Front 4.4m road + 2.0m axle gauge + 2.4m plowed snowbanks!)
+		var is_win_r := str(blueprint.params.get("biome", "")) == "WINTER"
 		var pt2 := Vector2(x, z)
 		var min_d := 1e9
-		var best_hw := 3.6
+		var best_hw := 2.4 if is_win_r else 3.6
 		for rd in blueprint.roads:
 			var pts: PackedVector2Array = rd["pts"]
-			var hw := 4.0 if int(rd.get("tier", 2)) == 1 else 2.8
+			var hw := (2.4 if int(rd.get("tier", 2)) == 1 else 1.9) if is_win_r else (4.0 if int(rd.get("tier", 2)) == 1 else 2.8)
 			for si in range(pts.size() - 1):
 				var cl := Geometry2D.get_closest_point_to_segment(pt2, pts[si], pts[si + 1])
 				var dd := pt2.distance_to(cl)
 				if dd < min_d:
 					min_d = dd
 					best_hw = hw
-		if min_d < best_hw + 2.5:
-			road_w = maxf(road_w, 1.0 - smoothstep(best_hw * 0.65, best_hw + 2.2, min_d))
+		var env_w := best_hw + (2.4 if is_win_r else 2.2)
+		if min_d < env_w:
+			road_w = maxf(road_w, clampf(1.0 - min_d / env_w, 0.0, 1.0))
 	return road_w
 
 
@@ -1610,6 +1985,15 @@ func _make_material() -> Material:
 		"tex_cliff_rock": NAMA_DIR + "cliff_side_albedo.jpg" if ResourceLoader.exists(NAMA_DIR + "cliff_side_albedo.jpg") else "res://assets/textures/terrain/cliff_rock_albedo.png",
 		"nor_cliff_rock": NAMA_DIR + "cliff_side_normal.jpg",
 		"tex_asphalt_cracked": "res://assets/textures/terrain/asphalt_cracked_albedo.png",
+		"tex_snow_fresh": PBR_DIR + "snow_02_albedo.jpg",
+		"nor_snow_fresh": PBR_DIR + "snow_02_normal.jpg",
+		"rou_snow_fresh": PBR_DIR + "snow_02_roughness.jpg",
+		"tex_snow_trampled": PBR_DIR + "snow_03_albedo.jpg",
+		"nor_snow_trampled": PBR_DIR + "snow_03_normal.jpg",
+		"rou_snow_trampled": PBR_DIR + "snow_03_roughness.jpg",
+		"tex_snow_aerial": PBR_DIR + "snow_field_aerial_albedo.jpg",
+		"nor_snow_aerial": PBR_DIR + "snow_field_aerial_normal.jpg",
+		"rou_snow_aerial": PBR_DIR + "snow_field_aerial_roughness.jpg",
 	}
 	for ek in extra_tex.keys():
 		var ep: String = extra_tex[ek]
@@ -1619,8 +2003,6 @@ func _make_material() -> Material:
 			sm.set_shader_parameter(ek, load(paths["tex_mud"]))
 	var is_win := 1.0 if (blueprint != null and str(blueprint.params.get("biome", "")) == "WINTER") else 0.0
 	sm.set_shader_parameter("is_winter_biome", is_win)
-	var is_stal_f := 1.0 if str(layout.get("id", "")) == "stalingrad_factory" else 0.0
-	sm.set_shader_parameter("is_stalingrad", is_stal_f)
 	var rcfg := TerrainReliefConfig.default_config()
 	sm.set_shader_parameter("mid_slope_start", rcfg.mid_slope_start)
 	sm.set_shader_parameter("rock_slope_start", rcfg.rock_slope_start)

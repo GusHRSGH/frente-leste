@@ -31,8 +31,10 @@ var _dry_acc := 0.0
 func setup(terr) -> void:
 	terrain = terr
 	_half = float(terr.HALF)
-	if _half > 220.0:
-		_res = BattleScarsConfig.SPLAT_RES * 2  # crisp ~0.5m/px twin track ruts on medium & large maps!
+	if _half > 300.0:
+		_res = BattleScarsConfig.SPLAT_RES * 4  # crisp ~0.37m/px twin separated tank tracks on 760m+ maps!
+	elif _half > 220.0:
+		_res = BattleScarsConfig.SPLAT_RES * 2  # crisp ~0.5m/px twin track ruts on medium maps!
 	_noise.seed = 194177
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_noise.frequency = 0.22
@@ -172,7 +174,7 @@ func _dist_point_rect(p: Vector2, r: Rect2) -> float:
 func _paint_crater_splat(world_pos: Vector3, rad: float, phase: float, urban_w: float, n_shrapnel: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(absf(world_pos.x * 73.1 + world_pos.z * 139.7) * 100.0) + _crater_log.size() * 31
-	var splash_r := rad * BattleScarsConfig.CRATER_SPLASH_MULT
+	var splash_r := rad * maxf(2.05, BattleScarsConfig.CRATER_SPLASH_MULT)
 	var px_per_m := float(_res) / (_half * 2.0)
 	var cx := int(round((world_pos.x + _half) * px_per_m))
 	var cz := int(round((world_pos.z + _half) * px_per_m))
@@ -190,20 +192,21 @@ func _paint_crater_splat(world_pos: Vector3, rad: float, phase: float, urban_w: 
 			var ang := atan2(dz, dx)
 			var jag := sin(ang * 5.0 + phase) * 0.14 + cos(ang * 9.0 - phase * 1.3) * 0.11 + _noise.get_noise_2d(wx * 1.4, wz * 1.4) * BattleScarsConfig.CRATER_NOISE_AMOUNT
 			var eff_d := dist / maxf(0.25, rad * (1.0 + jag))
-			if eff_d > 1.75:
+			if eff_d > 2.05:
 				continue
 			var cur := _splat_img.get_pixel(px, pz)
-			var dirt := clampf(1.0 - smoothstep(0.65, 1.65, eff_d), 0.0, 1.0)
-			var scorch := clampf(1.0 - smoothstep(0.15, 0.92, eff_d), 0.0, 1.0)
+			var dirt := pow(clampf(1.0 - smoothstep(0.42, 2.02, eff_d), 0.0, 1.0), 1.35)
+			var scorch := clampf(1.0 - smoothstep(0.14, 0.90, eff_d), 0.0, 1.0)
 			var track_keep := cur.b * smoothstep(0.55, 1.15, eff_d)
 			# Channel A stores contextual urban rubble weight (0.0 in open field!)
 			var rub_a := maxf(cur.a, urban_w * dirt)
 			_splat_img.set_pixel(px, pz, Color(maxf(cur.r, dirt), maxf(cur.g, scorch), track_keep, rub_a))
 
-	for _s in range(n_shrapnel):
+	# Keep shrapnel streaks tight around the crater's own dirt apron (0.85..1.28x rad -> NEVER giant detached dark fingers slicing across nearby roads!)
+	for _s in range(mini(n_shrapnel, 5)):
 		var a := rng.randf_range(0.0, TAU)
-		var d := rng.randf_range(rad * 1.15, rad * 2.9)
-		_paint_shrapnel_gash(world_pos.x + cos(a) * d, world_pos.z + sin(a) * d, a, rng.randf_range(0.35, 1.15), rng.randf_range(0.22, 0.45))
+		var d := rng.randf_range(rad * 0.85, rad * 1.28)
+		_paint_shrapnel_gash(world_pos.x + cos(a) * d, world_pos.z + sin(a) * d, a, rng.randf_range(0.25, 0.65), rng.randf_range(0.12, 0.22))
 
 
 func clear_plants(p: Vector3, radius: float) -> void:
@@ -267,7 +270,7 @@ func _paint_shrapnel_gash(wx: float, wz: float, ang: float, length: float, width
 				var fall := clampf(1.0 - Vector2(float(ox), float(oz)).length() / maxf(1.0, float(pr) + 0.5), 0.0, 1.0)
 				if fall > 0.05:
 					var cur := _splat_img.get_pixel(px, pz)
-					_splat_img.set_pixel(px, pz, Color(maxf(cur.r, fall * 0.72), maxf(cur.g, fall * 0.65), cur.b, cur.a))
+					_splat_img.set_pixel(px, pz, Color(maxf(cur.r, fall * 0.44), maxf(cur.g, fall * 0.34), cur.b, cur.a))
 
 
 ## Stamps two parallel vehicle track/wheel ruts with an intact grass/soil strip between them.
@@ -280,7 +283,9 @@ func stamp_track(world_pos: Vector3, forward_dir: Vector3, half_track_width: flo
 	fwd = fwd.normalized()
 	var right := fwd.orthogonal()
 	var px_per_m := float(_res) / (_half * 2.0)
-	var rut_r := maxf(0.85, BattleScarsConfig.TRACK_RUT_WIDTH_M * 0.52 * px_per_m)
+	# Full authentic heavy-tank tread width (~0.70m per Tiger/T-34 track!) with crisp intact snow/grass strip down the middle
+	var tread_half_m := clampf(maxf(0.46, half_track_width * 0.40), 0.34, 0.52)
+	var rut_r := clampf(tread_half_m * px_per_m, 1.15, 3.2)
 	var rut_px := int(ceilf(rut_r)) + 1
 
 	for side_v in [-1.0, 1.0]:

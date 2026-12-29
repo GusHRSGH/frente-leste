@@ -3,25 +3,17 @@ extends RefCounted
 ## Map layouts: the battlefield, the empty Sandbox field and the maps of the generator.
 ## Rect2 areas are (x0, z0, width, depth).
 
-const IDS := ["eastern_sector_1941", "winter_steppe", "summer_forest", "rasputitsa_1941", "stalingrad_factory", "sandbox_flat", "blueprint"]
+const IDS := ["eastern_sector_1941", "winter_steppe", "summer_forest", "rasputitsa_1941", "sandbox_flat", "blueprint"]
 ## Maps drawn anew from a seed every battle.
-const GENERATED := ["eastern_sector_1941", "winter_steppe", "summer_forest", "rasputitsa_1941", "stalingrad_factory", "blueprint"]
+const GENERATED := ["eastern_sector_1941", "winter_steppe", "summer_forest", "rasputitsa_1941", "blueprint"]
 
 
 static func get_map(id: String, seed_v := 1941) -> Dictionary:
-	if id in ["winter_steppe", "summer_forest", "rasputitsa_1941", "stalingrad_factory"]:
+	if id in ["winter_steppe", "summer_forest", "rasputitsa_1941"]:
 		var winter := id == "winter_steppe"
 		var rasp := id == "rasputitsa_1941"
-		var stal := id == "stalingrad_factory"
 		var cfg := MapGenConfig.default_params()
-		if stal:
-			cfg.merge({
-				"size": "MEDIUM", "biome": "AUTUMN", "time": "DAY",
-				"cities": 2, "industry": 3, "towns": 2,
-				"rivers": "NONE", "hills": "FLAT", "woods": "NONE",
-				"seed_suffix": MapCode.increment_suffix("STAL", absi(seed_v)),
-			}, true)
-		elif rasp:
+		if rasp:
 			cfg.merge({
 				"size": "MEDIUM", "biome": "AUTUMN", "time": "DUSK",
 				"cities": 0, "industry": 1, "towns": 4,
@@ -36,12 +28,7 @@ static func get_map(id: String, seed_v := 1941) -> Dictionary:
 				"seed_suffix": MapCode.increment_suffix("WEST" if winter else "PINE", absi(seed_v)),
 			}, true)
 		var bp := MapBlueprintGen.generate(cfg)
-		if stal:
-			bp.map_name = "STALINGRAD"
-			var stal_names := ["STALINGRAD TRACTOR WORKS", "RED OCTOBER PLANT", "BARRIKADY WORKS", "MAMAJEV SECTOR", "VOLGA QUAY", "RAILWAY YARD"]
-			for si in range(bp.settlements.size()):
-				bp.settlements[si]["name"] = stal_names[si % stal_names.size()]
-		elif rasp:
+		if rasp:
 			bp.map_name = "RASPUTITSA 1941"
 		elif winter:
 			bp.map_name = "WINTER STEPPE"

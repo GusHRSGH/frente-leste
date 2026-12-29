@@ -590,14 +590,12 @@ func _to_battle(watching: bool) -> void:
 	var kind := "crossing" if town or m.units[j].dig > 50.0 else ("meeting" if m.units[j].dig < 8.0 else "platoon")
 	var st_hr: int = m.stamp().hour
 	var op_weather: int = 4 if (st_hr >= 22 or st_hr < 5) else (3 if m.sky >= 2 else (2 if st_hr < 9 or st_hr >= 20 else 1))
-	# Choose contextual Eastern Front theatre matching campaign weather & terrain!
+	# Choose contextual Eastern Front theatre matching campaign weather & season!
 	var battle_map := "eastern_sector_1941"
-	if m.sky >= 2:
-		battle_map = "rasputitsa_1941"
-	elif town and n >= 0 and m.NAMES[n] in ["Moscow", "Kyiv", "Minsk", "Smolensk", "Kharkiv", "Stalingrad"]:
-		battle_map = "stalingrad_factory"
-	elif m.stamp().month >= 11 or m.stamp().month <= 3:
+	if m.stamp().month >= 11 or m.stamp().month <= 3:
 		battle_map = "winter_steppe"
+	elif m.sky >= 2:
+		battle_map = "rasputitsa_1941"
 	battle.emit({"mode": kind, "map": battle_map, "seed": 1941 + n * 7 + m.hour / 6, "weather": op_weather, "squads": 2, "difficulty": 1, "side": m.side, "spectator": watching,
 		"year": 1941 if m.scenario == 0 else 1944, "tanks": armour.max() > 0, "armour": armour, "roster": army, "kinds": kinds, "country": m.country(spot), "xp": xp, "nerve": nerve, "reserve": reserve,
 		"veterans": veterans, "pair": [i, j], "fight": m.fights.find(fight), "snapshot": m.snapshot().duplicate(true)})

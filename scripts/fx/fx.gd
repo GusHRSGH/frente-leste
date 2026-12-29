@@ -245,6 +245,13 @@ func blood_spray(p: Vector3, dir: Vector3, heavy := false) -> void:
 
 ## Dust kicked up when a man throws himself down, a body hits the ground or a wall gives way.
 func dust_puff(p: Vector3, size: float) -> void:
+	var is_win: bool = battle != null and "terrain" in battle and battle.terrain != null and battle.terrain.blueprint != null and str(battle.terrain.blueprint.params.get("biome", "")) == "WINTER"
+	if is_win:
+		# Soft pale powder-snow puff when diving prone in snow (never a fuzzy brown mud blob over winter soldiers!)
+		battle.vfx.cloud(VfxManager.PUFF, p, Vector3.ONE * (size * 0.85), {
+			"col": Color(0.84, 0.89, 0.95), "life": 0.65, "vel": Vector3(0.0, 0.45, 0.0), "dense": 0.42, "grow": 0.8,
+		})
+		return
 	battle.vfx.dust(p, size * 1.2, 1.0 + size * 0.5)
 
 

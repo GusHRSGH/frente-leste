@@ -47,12 +47,17 @@ func _bake() -> void:
 	var img := Image.create(RES, RES, false, Image.FORMAT_RGB8)
 	var t = battle.terrain
 	var road_net = t.road_net if (t != null and "road_net" in t) else null
+	var is_win: bool = t != null and t.blueprint != null and str(t.blueprint.params.get("biome", "")) == "WINTER"
 	var step := _half * 2.0 / float(RES)
 	for iy in range(RES):
 		var z := -_half + (float(iy) + 0.5) * step
 		for ix in range(RES):
 			var x := -_half + (float(ix) + 0.5) * step
 			var c: Color = t._color(x, z)
+			if is_win:
+				# Crisp winter topographic snowfield palette with contrasting dark frozen-mud roads!
+				var rw_m: float = t.road_coverage(x, z)
+				c = Color(0.76, 0.82, 0.89).lerp(Color(0.38, 0.33, 0.28), clampf(rw_m * 0.92, 0.0, 0.92))
 			var h: float = t.height_at(x, z)
 			var dh: float = t.height_at(x - 1.6, z - 1.6) - t.height_at(x + 1.6, z + 1.6)
 			c = c.lightened(clampf(dh * 0.14, 0.0, 0.36)) if dh > 0.0 else c.darkened(clampf(-dh * 0.14, 0.0, 0.36))
@@ -64,8 +69,8 @@ func _bake() -> void:
 			if road_net != null:
 				var rd: float = road_net.distance_to_road(Vector2(x, z), RoadNetwork.Level.SECONDARY)
 				if rd < 2.2:
-					c = c.lerp(Color(0.58, 0.53, 0.42), 0.58)
-			img.set_pixel(ix, iy, c.lightened(0.10))
+					c = c.lerp(Color(0.42, 0.37, 0.31) if is_win else Color(0.58, 0.53, 0.42), 0.58)
+			img.set_pixel(ix, iy, c.lightened(0.06 if is_win else 0.10))
 	# Buildings with dark crisp roof edge
 	if battle.structures != null:
 		for b in battle.structures.buildings:

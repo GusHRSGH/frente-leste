@@ -108,7 +108,12 @@ func _on_draw() -> void:
 		var hostile: bool = s.team != battle.player_team
 		if hostile and (not s.seen or not s.visible or not s.is_active() or cam_dist > 85.0):
 			continue
-		var head: Vector3 = s.global_position + Vector3(0.0, SoldierMoveConfig.HEAD_TAG_HEIGHT_OFFSET, 0.0)
+		var h_off: float = SoldierMoveConfig.HEAD_TAG_HEIGHT_OFFSET
+		if "posture" in s and s.posture == s.Posture.PRONE:
+			h_off = 0.68
+		elif "posture" in s and s.posture == s.Posture.CROUCH:
+			h_off = 1.38
+		var head: Vector3 = s.global_position + Vector3(0.0, h_off, 0.0)
 		if cam.is_position_behind(head):
 			continue
 		var p := cam.unproject_position(head)
