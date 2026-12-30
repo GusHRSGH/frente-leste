@@ -80,6 +80,25 @@ func _init() -> void:
 				known[e.id] = int(e.get("era", 1941))
 			ok("everything side %d can attach in %d exists by then" % [t, [1941, 1944][s]], m.support_for(t).size() == 4 and m.support_for(t).all(func(e): return known.get(e.id, 9999) <= [1941, 1944][s]))
 	m.scenario = 1
+	# Repairs give tanks back, for a price, and not without end
+	m.new_game(1, 1, 1)
+	for k in m.units.size():
+		if m.units[k].tanks > 20 and m.depot(k) >= 0 and not m.engaged(k):
+			var u = m.units[k]
+			u.kinds[u.kinds.keys()[0]] -= 10
+			m._count(u)
+			u.ammo = 30.0
+			m.stock[u.team] = [50, 50, 50, 50, 50]
+			var had: int = u.tanks
+			ok("a refit repairs four tanks", m.repair_company(k) and u.tanks == had + 4 and u.ammo == 100.0)
+			m._count(u)
+			ok("and they stay", u.tanks == had + 4)
+			var left: int = m.stock[u.team][0]
+			ok("not twice at once, and nothing is charged for a refusal", not m.repair_company(k) and u.tanks == had + 4 and m.stock[u.team][0] == left)
+			var xp: float = u.xp
+			ok("decorating raises experience", m.promote_company(k) and u.xp > xp)
+			ok("support is bought and paid for", m.attach_support(k, 0) and u.attachments == [m.support_for(u.team)[0].id] and m.stock[u.team][0] == left - int(m.support_for(u.team)[0].cost[0]))
+			break
 	# Saves: the campaign goes on exactly as it would have
 	m.auto = [true, true]
 	for _h in 60:

@@ -93,7 +93,7 @@ Pausing preserves the selected speed. New contact after a lull or the appearance
 Select a formation on the campaign map to see its roster.
 
 - **Veterans.** Crews and soldiers who survive a battle with kills to their name come back in the next one.
-- **Refit & Repair** at a depot fills ammunition, fuel and food and lifts morale.
+- **Refit & Repair** at a depot fills ammunition, fuel and food, lifts morale and repairs up to four tanks. Once every 12 hours.
 - **Promote Veterans** costs food and men, and raises experience and morale.
 - **Attachments** are bought at a depot, up to three per company. They fight in every battle of that company until they are destroyed. In a meeting engagement some of them arrive with the later waves.
 

@@ -26,7 +26,8 @@
 **Grand campaign**
 - Crews and men who made a name keep it, with their kills, from battle to battle.
 - A company at a depot can refit, decorate its veterans and attach up to three special weapons.
-- **Fixed: attachments now reach the battle.** Nearly all of them were paid for and then left behind. The 1941 campaign offers weapons that existed in 1941.
+- **Fixed: refitting, decorating and attaching now work.** The three buttons stopped with an error when it came to paying, and nearly all attachments would have been left behind before the battle. The 1941 campaign offers weapons that existed in 1941.
+- **Fixed: Refit & Repair really gives tanks back**, up to four at a time, once every 12 hours. It charges nothing when a company lacks nothing.
 - An attachment lost in battle is gone, and no longer costs the company four of its own tanks. Splitting a company shares its attachments out instead of doubling them, and combining two keeps them all.
 
 ## Marching songs as funeral marches, and a quieter menu (27 Dec 2026)

@@ -1306,19 +1306,33 @@ func repair_company(i: int) -> bool:
 	if depot(i) < 0:
 		note = "Move near a supplied depot to repair and refit."
 		return false
-	if not pay(u.team, [1, 1, 0, 0, 1]):
+	if hour < int(u.get("mended", 0)):
+		note = "The workshops are still busy with it: again in %d hours." % (int(u.mended) - hour)
+		return false
+	var short: int = u.full_tanks - u.tanks if u.tanks > 0 else 0
+	if short <= 0 and minf(minf(u.ammo, u.fuel), u.food) >= 99.0 and u.morale >= 99.0:
+		note = "%s lacks nothing." % title(i)
+		return false
+	if not pay([1, 1, 0, 0, 1], u.team):
 		note = "Need 1 steel, 1 oil, 1 industry to refit the company."
 		return false
 	u.ammo = 100.0
 	u.fuel = 100.0
 	u.food = 100.0
 	u.morale = minf(100.0, float(u.morale) + 12.0)
-	if u.tanks < u.full_tanks:
-		u.tanks = mini(u.full_tanks, u.tanks + 4)
+	var back := mini(4, short)
+	if back > 0:  # wrecks towed in: of the kind it has most of
+		var most: String = u.kinds.keys()[0]
+		for k in u.kinds:
+			if u.kinds[k] > u.kinds[most]:
+				most = k
+		u.kinds[most] += back
+		_count(u)
+	u["mended"] = hour + 12
 	for v in u.get("company_veterans", []):
 		if v is Dictionary:
 			v["hull_pct"] = 100
-	note = "%s refitted: full ammo, fuel & repaired armor." % title(i)
+	note = "%s refitted: ammunition, fuel and food full%s." % [title(i), ", %d tanks repaired" % back if back > 0 else ""]
 	return true
 
 
@@ -1327,7 +1341,7 @@ func promote_company(i: int) -> bool:
 	if i < 0 or i >= units.size() or engaged(i):
 		return false
 	var u = units[i]
-	if not pay(u.team, [0, 0, 1, 1, 0]):
+	if not pay([0, 0, 1, 1, 0], u.team):
 		note = "Need 1 food and 1 manpower reserve to decorate and rotate veterans."
 		return false
 	u.xp = minf(95.0, float(u.xp) + 6.0)
@@ -1405,7 +1419,7 @@ func attach_support(i: int, slot_idx: int) -> bool:
 		note = "Company already holds maximum 3 specialty attachments."
 		return false
 	var spec: Dictionary = opts[slot_idx]
-	if not pay(u.team, spec["cost"]):
+	if not pay(spec["cost"], u.team):
 		note = "Insufficient campaign stocks for %s." % str(spec["label"])
 		return false
 	atts.append(str(spec["id"]))
