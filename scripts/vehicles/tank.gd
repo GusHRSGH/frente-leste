@@ -1093,7 +1093,7 @@ func deploy_defensive_smoke(threat_pos = null) -> bool:
 		if to_t.length_squared() > 1.0:
 			dir = to_t.normalized()
 	var right := dir.cross(Vector3.UP).normalized()
-	var launch_y := float(def["hull_height"]) + 0.55
+	var launch_y := (float(def["hull_height"]) + 0.55) * SCALE
 	var orig_l := global_position + Vector3(0.0, launch_y, 0.0) - right * 0.65
 	var orig_r := global_position + Vector3(0.0, launch_y, 0.0) + right * 0.65
 	var p1: Vector3 = battle.clamp_to_map(global_position + dir * 8.2 - right * 3.1)
@@ -2868,7 +2868,7 @@ func _start_fire(where: String, by) -> void:
 	on_fire = true
 	fire_left = randf_range(40.0, 90.0)
 	battle.log_event("%s is on fire! (%s)" % [display_name, where])
-	fire_fx = battle.fx.fire(self, Vector3(0.0, float(def["hull_height"]) + 0.1, float(def["length"]) * 0.25))
+	fire_fx = battle.fx.fire(self, Vector3(0.0, float(def["hull_height"]) - 0.1, float(def["length"]) * 0.25) * SCALE)
 	if state == "active":
 		_bail_out("fire", by)
 
@@ -2902,7 +2902,7 @@ func _update_cook(delta: float) -> void:
 	if _cook_in > 0.0:
 		return
 	_cook_in = -1.0
-	var p: Vector3 = global_transform * (_turret_pivot_local() + Vector3(0, 0.4, 0))
+	var p: Vector3 = global_transform * ((_turret_pivot_local() + Vector3(0, 0.4, 0)) * SCALE)
 	battle.sound.tank_destroyed(p, true)
 	battle.blast(p, {"damage": 120.0, "radius": 8.0, "suppress_radius": 25.0, "own_audio": true, "own_fx": true}, team, null, self)
 	var luck := randf()
@@ -2919,7 +2919,7 @@ func _update_cook(delta: float) -> void:
 		model.break_track(side)
 	if fire_fx != null:
 		fire_fx.queue_free()
-	var flames := _turret_pivot_local() - Vector3(0.0, 0.25, 0.0)  # out of the empty turret ring
+	var flames := (_turret_pivot_local() - Vector3(0.0, 0.25, 0.0)) * SCALE  # out of the empty turret ring
 	if turret_fate != "thrown":  # or out of the open hatch
 		flames = to_local(model.hatch_place()) - Vector3(0.0, 0.15, 0.0)
 	fire_fx = battle.fx.fire(self, flames)
@@ -2949,7 +2949,7 @@ func _update_fire(delta: float) -> void:
 			fire_fx.queue_free()
 			fire_fx = null
 		if smoke_fx == null:
-			smoke_fx = battle.fx.smoke_column(self, Vector3(0.0, float(def["hull_height"]), 0.0))
+			smoke_fx = battle.fx.smoke_column(self, Vector3(0.0, float(def["hull_height"]), 0.0) * SCALE)
 
 
 ## Small-arms fire: sparks, the crew buttons up, and vision slits can be smashed.
@@ -3052,7 +3052,7 @@ func _wreck_hit(shell) -> void:
 	if shell != null and shell.round_kind == "AP" and not on_fire and randf() < 0.1:
 		on_fire = true
 		fire_left = randf_range(30.0, 60.0)
-		fire_fx = battle.fx.fire(self, Vector3(0.0, float(def["hull_height"]), 0.0))
+		fire_fx = battle.fx.fire(self, Vector3(0.0, float(def["hull_height"]) - 0.1, 0.0) * SCALE)
 
 
 # ---------------------------------------------------------------- crew decisions
@@ -3128,6 +3128,7 @@ func _bail_out(reason: String, by) -> void:
 		c["out"] = true
 		k += 1
 	model.set_hatch_open(true, false)
+	disembark_all(true)  # nobody stays sitting in a vehicle its crew has left
 
 
 ## Off the map: the tank got home.
@@ -3174,7 +3175,7 @@ func _knock_out(reason: String, by) -> void:
 		_charred = maxf(_charred, 0.12)
 		model.scorch(_charred)
 		if smoke_fx == null:
-			smoke_fx = battle.fx.smoke_column(self, Vector3(0.0, float(def["hull_height"]) * 0.9, 0.0))
+			smoke_fx = battle.fx.smoke_column(self, Vector3(0.0, float(def["hull_height"]) * 0.9, 0.0) * SCALE)
 
 
 

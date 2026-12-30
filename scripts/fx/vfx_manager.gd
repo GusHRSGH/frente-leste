@@ -1060,7 +1060,7 @@ func on_tank_destroyed(tank) -> void:
 ## The charges catch: pressurised incandescent flame jet & ember shower LOCKED directly to the turret hatch!
 func hatch_jets(tank, secs: float) -> void:
 	var anchor: Node3D = tank
-	var a_off := Vector3(0.0, float(tank.def["hull_height"]) + 0.42, 0.0)
+	var a_off := Vector3(0.0, (float(tank.def["hull_height"]) + 0.42) * WorldMetrics.VEHICLE_SCALE, 0.0)
 	if tank.model != null and tank.model.turret != null:
 		anchor = tank.model.turret
 		a_off = Vector3(0.0, 0.34, 0.0)
@@ -1166,7 +1166,9 @@ func _fly(dt: float) -> void:
 			var flat: Vector3 = (e["box"] as AABB).size
 			for k in 3:
 				var w := absf(up[k]) / maxf(0.15, flat[k] / flat[flat.max_axis_index()])
-				if k == 1 and up.y > 0.0 and e["big"]:
+				if k == 1 and e["big"] and flat.y < 0.5 * flat[flat.max_axis_index()]:
+					w *= 3.0  # a gun ring or a plate does not stay on its edge
+				elif k == 1 and up.y > 0.0 and e["big"]:
 					w *= 0.45  # a turret seldom comes down on its ring
 				if w > absf(side[side.abs().max_axis_index()]):
 					side = Vector3.ZERO

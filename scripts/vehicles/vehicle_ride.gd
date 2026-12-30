@@ -495,8 +495,9 @@ func _step(s, m: Dictionary, delta: float, body: Transform3D, yaw: float) -> boo
 					m["world"] = t.battle.terrain.on_ground((m["world"] as Vector3) + on.normalized() * minf(on.length(), 1.5 * (1.0 - k) * delta))
 					return true
 				s.global_position = m["world"]
-				s.prone_timer = randf_range(0.8, 2.2)
+				s.prone_timer = randf_range(0.8, 2.2) if not t.on_fire else 0.0
 				forget(s)
+				_get_clear(s)
 				return true
 			if float(m["u"]) < 0.28:  # his knees take it
 				s.ride_p = {"pose": "crouch", "moving": false, "gun": "low"}
@@ -504,8 +505,19 @@ func _step(s, m: Dictionary, delta: float, body: Transform3D, yaw: float) -> boo
 			if _walk(s, m, m["drop"], RUN if fast > 1.0 else WALK, delta, yaw) or float(m["u"]) > 5.0:
 				s.global_position = m["drop"]
 				forget(s)
+				_get_clear(s)
 			return true
 	return false
+
+
+## Nobody stands about next to a fire that may reach the ammunition.
+func _get_clear(s) -> void:
+	if not t.on_fire or not s.is_active():
+		return
+	var away: Vector3 = s.global_position - t.global_position
+	away.y = 0.0
+	away = away.normalized().rotated(Vector3.UP, randf_range(-0.5, 0.5)) if away.length() > 0.1 else Vector3.RIGHT
+	s.order_move(t._drop_place(s.global_position + away * randf_range(8.0, 12.0)), true, false)
 
 
 ## He does not land on his feet. Out of a burning vehicle some are scorched or alight.

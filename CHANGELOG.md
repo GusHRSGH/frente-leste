@@ -9,6 +9,11 @@
 - **What the war leaves behind.** The dead of the first fight, dropped helmets and rifles, stretchers by the village, graves with a helmet on the cross, and the carts and bundles of people who fled.
 - **Closed skies**: colder, lower light, drizzle in about half of the daytime battles, ash in the air near fires, thicker smoke on the horizon.
 
+**Fixed**
+- Troops stayed in their seats when the crew abandoned a burning vehicle. Now they go over the side at once and run clear of the fire.
+- Flames and smoke of vehicles rose from a metre above them; they come out of the hull.
+- Torn-off gun rings no longer stand on edge.
+
 ## Doors, hatches and close combat (30 Dec 2026)
 
 **Vehicles**
