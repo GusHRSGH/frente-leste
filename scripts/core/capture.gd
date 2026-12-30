@@ -467,7 +467,7 @@ func _arrive(team: int, item: Dictionary) -> void:
 		var sq: int = battle.spawn_squad(team, _slots(team, item), t.global_position if t != null else at, label)
 		if t != null:
 			for s in battle.squad_members(team, sq):
-				t.embark_soldier(s)
+				t.embark_soldier(s, true)
 		battle.log_event("%s: %s arrived mounted" % [battle.team_name(team), battle.squad_name(team, sq)])
 		if team == battle.player_team and not battle.spectator:
 			battle.hud.flash("%s arrived mounted in %s" % [battle.squad_name(team, sq), t.short_name if t != null else "transport"])

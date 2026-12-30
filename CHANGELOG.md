@@ -2,6 +2,12 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Crews and passengers (30 Dec 2026)
+
+- **Open vehicles have their crew at work.** The driver's hands turn with the steering wheel, gunners hold the grips of their guns and loaders sit by them. A man who is killed slumps where he sits.
+- **Getting in and out is seen.** Men walk to the door or tailboard, climb over it, step to their seat and sit with the rifle between their knees. The vehicle waits for them. They used to appear and vanish.
+- **Elegy, Lacrimosa and Chorus are new recordings**, played by sampled strings, organ and brass with real singers in place of synthesised voices.
+
 ## The light vehicles (30 Dec 2026)
 
 - **The other 18 vehicles rebuilt to the same standard**: Sd.Kfz. 251 (troop carrier, mortar, 7.5 cm gun and flamethrower), Sd.Kfz. 250, 222, Puma, the four-barrelled Sd.Kfz. 7/1, Panzerwerfer, Kübelwagen, Horch, BA-10, ZiS-5, Studebaker, the quad Maxim truck, Katyusha, M3 scout car and M3 half-track. No vehicle in the game is a crude block any more.

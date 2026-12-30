@@ -956,7 +956,7 @@ func _page_wiki() -> void:
 
 func _page_credits() -> void:
 	_modal_body.add_child(UiKit.label("CREDITS", 20, UiKit.C_TEXT))
-	_modal_body.add_child(UiKit.label("UNDER ORDERS: OSTFRONT\nCreator and project lead: Gustavo Henrique Rodrigues Santana\nEngine: Godot 4.3\nVoices: The Shtooka Project, Jeuwre, Church of emacs, Longbow4u, qubodup,\nboomerangquest, marc3122 and Thogarma via balloonhead\nFlora: Poly Haven, CC0\nCampaign map: War Office GSGS 4464 (1944), scans IGiPZ PAN / RCIN, public domain\nForests: HILDA+, Winkler et al. 2020, doi.org/10.1594/PANGAEA.921846, CC BY 4.0, adapted\nField audio: YleArkisto, Lubini, juskiddink, nicStage and others\nVoice licenses: CC BY, CC BY-SA, CC0 and public domain. Edits and sources\nat github.com/GusHRSGH/frente-leste/blob/prototype/eastern-front/docs/FIELD_AUDIO.md", 13, UiKit.C_DIM, true))
+	_modal_body.add_child(UiKit.label("UNDER ORDERS: OSTFRONT\nCreator and project lead: Gustavo Henrique Rodrigues Santana\nEngine: Godot 4.3\nVoices: The Shtooka Project, Jeuwre, Church of emacs, Longbow4u, qubodup,\nboomerangquest, marc3122 and Thogarma via balloonhead\nFlora: Poly Haven, CC0\nCampaign map: War Office GSGS 4464 (1944), scans IGiPZ PAN / RCIN, public domain\nForests: HILDA+, Winkler et al. 2020, doi.org/10.1594/PANGAEA.921846, CC BY 4.0, adapted\nMenu music: our own arrangements, played by VSCO 2 CE and VCSL (CC0)\nand the singers of VocalSet 1.2, Wilkins et al., CC BY 4.0, adapted\nField audio: YleArkisto, Lubini, juskiddink, nicStage and others\nVoice licenses: CC BY, CC BY-SA, CC0 and public domain. Edits and sources\nat github.com/GusHRSGH/frente-leste/blob/prototype/eastern-front/docs/FIELD_AUDIO.md", 13, UiKit.C_DIM, true))
 	var back := UiKit.button("BACK", 14, 120.0)
 	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.pressed.connect(func(): _open_page("home"))
@@ -999,6 +999,8 @@ func _launch_lab() -> void:
 func _page_patch_notes() -> void:
 	_modal_body.add_child(UiKit.label("PATCH NOTES %s (30 DEC)" % VERSION, 20, UiKit.C_ACCENT))
 	var notes := "\n".join([
+		"- Drivers hold the wheel, gunners the gun. Men walk to the door, climb in, sit down, and climb out again.",
+		"- Elegy, Lacrimosa and Chorus are played by recorded instruments and singers.",
 		"- The 18 light vehicles rebuilt: half-tracks, armoured cars, trucks and rocket launchers. Troops sit inside them.",
 		"- 23 vehicles and six aircraft rebuilt from detailed models. Every vehicle has its own weight, shows its damage and has a job of its own.",
 		"- Aircraft fly, fight, miss and get shot down. Fighters of both sides turn up by themselves.",

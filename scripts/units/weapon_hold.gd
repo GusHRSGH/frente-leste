@@ -286,6 +286,15 @@ func target(p: Dictionary) -> Transform3D:
 				return Transform3D(Basis.looking_at(Vector3(-0.25, 0.45, -1.0).normalized(), Vector3(-0.3, 1.0, 0.0)), ch * Vector3(0.07, 0.02, -0.30))
 			var dir6 := Vector3(-0.34, 0.34, -1.0).normalized()
 			return Transform3D(Basis.looking_at(dir6, Vector3(-0.30, 1.0, 0.0)), ch * Vector3(0.125, -0.085, -0.205))
+		"sit":
+			var pel: Transform3D = m._glob[m.PELVIS]
+			if type == "smg":
+				# across his lap, muzzle to the left
+				return Transform3D(Basis.looking_at(Vector3(-0.86, 0.16, -0.48).normalized(), Vector3(0.1, 1.0, 0.2)), pel.origin + Vector3(0.15, 0.17, -0.27))
+			# butt on the floor between his boots, barrel upright before his shoulder
+			var lean_r: float = [0.06, 0.10, 0.02][(int(m._seed) >> 3) % 3]
+			var b8 := Basis.looking_at(Vector3(lean_r, 1.0, 0.09).normalized(), Vector3(0.0, 0.0, 1.0))
+			return Transform3D(b8, Vector3(0.05, 0.05, -0.40) - b8 * Vector3(0.0, butt_y, butt))
 		"slung", "sling":
 			if type in ["smg", "pistol"]:
 				return Transform3D(Basis.looking_at(Vector3(0.7, -0.7, 0.0).normalized(), Vector3(0, 0, -1)), ch * Vector3(-0.08, 0.02, -0.15))
@@ -701,6 +710,23 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 			for side in range(2):
 				if free[side]:
 					using[side] = false
+	elif mode == "sit":
+		if type == "smg":
+			hands[1] = _grasp(1, gun)
+			hands[0] = _grasp(0, gun)
+			curl = [bend(0.024), bend(0.0165)]
+			thumb = [Vector3(0.5, 0.0, 0.6), Vector3(0.45, 0.0, 1.0)]
+		else:
+			# one fist over the other round the fore-end
+			var thick_s := 0.030 if type == "mg" else 0.022
+			for side in range(2):
+				var up_s := 0.74 if side == 1 else 0.60
+				var cs: Vector3 = gun * Vector3(0.0, -0.006, float(d.get("butt", 0.35)) - up_s)
+				var in_s := 1.0 if side == 0 else -1.0
+				hands[side] = _ease_wrist(side, fist(side, cs, gun.basis.z, Vector3(in_s * 0.55, 0.0, -0.85), thick_s), cs, gun.basis.z, 0.9)
+				curl[side] = bend(thick_s)
+				thumb[side] = Vector3(0.5, 0.0, 0.9)
+		using = [true, true]
 	elif mode in ["trail", "hip", "pistol_low"]:
 		# The hand carries; it only turns to lie along what it holds.
 		var cp := _carry_point()
@@ -788,6 +814,31 @@ func _left_hand(dt: float, p: Dictionary, wound: String) -> void:
 func _work_hands(p: Dictionary) -> bool:
 	if p.has("lay"):
 		_rest_hands(p["lay"])
+		return true
+	if p.has("grips"):
+		# A steering wheel, the grips of a machine gun, a handwheel: rods in the world to close his fists round.
+		var inv: Transform3D = m.skel.global_transform.affine_inverse()
+		var size: float = inv.basis.get_scale().x
+		for side in range(2):
+			var g: Dictionary = p["grips"][side]
+			var gc: Vector3 = inv * (g["at"] as Vector3)
+			var gr: float = float(g["r"]) * WorldMetrics.VEHICLE_SCALE * size
+			var ga: Vector3 = inv.basis * (g["axis"] as Vector3)
+			hands[side] = _ease_wrist(side, fist(side, gc, ga, inv.basis * (g["to"] as Vector3), gr), gc, ga, 1.2)
+			curl[side] = bend(gr)
+			thumb[side] = Vector3(0.5, 0.0, 0.9)
+		using = [true, true]
+		m._ik_arms = [true, true]
+		return true
+	if p.has("sit") and mode in ["slung", "sling", "holster", "none"] and float(p["sit"].get("w", 1.0)) > 0.6 and float(p["sit"]["lean"]) < 0.7:
+		# Nothing to hold: his hands lie on his knees.
+		for side in range(2):
+			var knee: Vector3 = (m._glob[m.SH_L if side == 0 else m.SH_R] as Transform3D).origin
+			hands[side] = cup(side, knee + Vector3(0.0, 0.075, 0.07), Vector3(0.0, -1.0, -0.12), Vector3(0.25 if side == 0 else -0.25, -0.15, -1.0))
+			curl[side] = Vector2(0.35, 0.35)
+			thumb[side] = Vector3(0.3, 0.0, 0.4)
+		using = [true, true]
+		m._ik_arms = [true, true]
 		return true
 	if m._haul_u >= 0.0 and String(p.get("act", "")) == "haul":
 		for side in range(2):

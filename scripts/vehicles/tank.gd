@@ -46,6 +46,7 @@ var order_goal = null  # player's move order
 var waypoints: Array = []  # queued move points (Shift + right click)
 var hold_position := false
 var halt_timer := 0.0
+var ride := VehicleRide.new(self)  # passengers getting in, sitting and getting out
 var stuck_timer := 0.0
 var _met_tank := false
 var _detour := false  # driving round something before going on to order_goal
@@ -334,40 +335,29 @@ func can_board(s) -> bool:
 	return is_active() and not on_fire and s != null and is_instance_valid(s) and s.is_active() and s.team == team and free_seats() > 0
 
 
-## Where a passenger's feet go. `seats` lists the real places of vehicles men sit inside.
-func _seat_local(idx: int) -> Vector3:
-	if def.has("seats"):
-		var sl: Array = def["seats"]
-		var st: Array = sl[idx % sl.size()]
-		return Vector3(float(st[0]), float(st[1]), float(st[2]))
+## Where a man sits on the deck of a tank (his feet, model metres). Vehicles men sit inside have `seats` (VehicleRide).
+func seat_deck(idx: int) -> Vector3:
 	if def.has("seat_box"):
 		var sb: Array = def["seat_box"]
 		var side_s := -float(sb[0]) if idx % 2 == 0 else float(sb[0])
-		var row_s := idx / 2
-		return Vector3(side_s, float(sb[1]), float(sb[2]) + float(row_s) * float(sb[3]))
-	if bool(def.get("halftrack_seats", false)):
-		var side := -0.58 if idx % 2 == 0 else 0.58
-		var row := idx / 2
-		return Vector3(side, 1.05, 0.25 + float(row) * 0.56)
-	# Tank desant riders seated on rear engine deck (left & right)
+		return Vector3(side_s, float(sb[1]), float(sb[2]) + float(idx / 2) * float(sb[3]))
 	var side_t := -0.78 if idx % 2 == 0 else 0.78
-	var row_t := idx / 2
-	var deck_y: float = float(def.get("hull_height", 1.5)) + 0.04
-	return Vector3(side_t, deck_y, 0.65 + float(row_t) * 0.62)
+	return Vector3(side_t, float(def.get("hull_height", 1.5)) + 0.04, 0.65 + float(idx / 2) * 0.62)
 
 
-func embark_soldier(s) -> bool:
+## seated: he is in his place at once (men who arrive mounted); otherwise he walks to a door and climbs in.
+func embark_soldier(s, seated := false) -> bool:
 	if not can_board(s) or passengers.has(s):
 		return false
 	s.stop()
 	s.waypoints.clear()
 	s.riding_vehicle = self
 	s.board_target = null
-	s.collision_layer = 2 if is_open_rider() else 0
+	s.collision_layer = 2 if is_open_rider() or not seated else 0
 	s.collision_mask = 0
-	s.visible = is_open_rider()
 	s.posture = s.Posture.CROUCH
 	passengers.append(s)
+	ride.board(s, seated)
 	battle.sound.foley("cloth", global_position, -4.0)
 	if team == battle.player_team and battle.hud != null:
 		battle.hud.flash("%s BOARDED %s (%d/%d)" % [s.display_name, short_name, passengers.size(), transport_capacity()])
@@ -385,13 +375,21 @@ func disembark_one(s) -> void:
 	s.collision_layer = 2
 	s.collision_mask = 1
 	var back := -hull_forward()
-	var drop: Vector3 = battle.terrain.on_ground(battle.clamp_to_map(global_position + back * (float(def.get("length", 5.0)) * 0.56)))
+	var drop: Vector3 = _drop_place(global_position + back * (float(def.get("length", 5.0)) * 0.56))
+	if s.is_active() and ride.leave(s, drop, false):
+		return
+	ride.forget(s)
+	s.global_position = drop
+	s.facing = hull_forward()
+
+
+func _drop_place(p: Vector3) -> Vector3:
+	var drop: Vector3 = battle.terrain.on_ground(battle.clamp_to_map(p))
 	if battle.grid != null:
 		var cell: Vector2i = battle.grid.nearest_walkable(battle.grid.world_to_cell(drop), {})
 		if cell.x >= 0:
 			drop = battle.terrain.on_ground(battle.grid.cell_to_world(cell))
-	s.global_position = drop
-	s.facing = hull_forward()
+	return drop
 
 
 func disembark_all(emergency := false) -> void:
@@ -412,13 +410,11 @@ func disembark_all(emergency := false) -> void:
 		var side := -1.0 if i % 2 == 0 else 1.0
 		var rank := i / 2
 		var drop: Vector3 = global_position + back * (float(def.get("length", 5.0)) * 0.58 + float(rank) * 0.95) + right * (side * (1.1 + float(rank) * 0.35))
-		drop = battle.terrain.on_ground(battle.clamp_to_map(drop))
-		if battle.grid != null:
-			var cell: Vector2i = battle.grid.nearest_walkable(battle.grid.world_to_cell(drop), {})
-			if cell.x >= 0:
-				drop = battle.terrain.on_ground(battle.grid.cell_to_world(cell))
-		s.global_position = drop
-		s.facing = hull_forward()
+		drop = _drop_place(drop)
+		if not (s.is_active() and ride.leave(s, drop, emergency)):
+			ride.forget(s)
+			s.global_position = drop
+			s.facing = hull_forward()
 		if emergency and s.is_active():
 			s.add_suppression(35.0, global_position)
 	battle.sound.foley("cloth", global_position, -2.0)
@@ -427,34 +423,19 @@ func disembark_all(emergency := false) -> void:
 
 
 func _update_passengers(_delta: float) -> void:
-	if passengers.is_empty():
-		return
-	if state != "active" or on_fire:
-		disembark_all(true)
-		return
-	var keep: Array = []
-	for s in passengers.duplicate():
-		if is_instance_valid(s) and not s.is_active():
-			disembark_one(s)  # hit on board: his comrades set him down
-	for i in range(passengers.size()):
-		var s = passengers[i]
-		if not is_instance_valid(s):
-			continue
-		keep.append(s)
-		var local_p := _seat_local(keep.size() - 1) * SCALE
-		s.global_position = global_transform * local_p
-		s.posture = s.Posture.CROUCH
-		s.visible = is_open_rider()
-		var jitter := (float((i * 37) % 11) / 10.0 - 0.5) * 0.55
-		var look := Vector3(-1.0 if local_p.x < 0.0 else 1.0, 0.0, -0.35)
-		match str(def.get("seat_face", "out")):  # benches face each other, car seats face the road
-			"in": look = Vector3(-look.x, 0.0, -0.1)
-			"fwd": look = Vector3(0.0, 0.0, -1.0)
-		var out_dir: Vector3 = global_transform.basis * look.rotated(Vector3.UP, jitter).normalized()
-		out_dir.y = 0.0
-		if out_dir.length_squared() > 0.01:
-			s.facing = out_dir.normalized()
-	passengers = keep
+	if not passengers.is_empty():
+		if state != "active" or on_fire:
+			disembark_all(true)
+		else:
+			for s in passengers.duplicate():
+				if not is_instance_valid(s):
+					passengers.erase(s)
+				elif not s.is_active():
+					disembark_one(s)  # hit on board: his comrades set him down
+				else:
+					s.posture = s.Posture.CROUCH
+	if ride.holds():
+		halt_timer = maxf(halt_timer, 0.2)
 
 
 func _update_supply_truck(delta: float) -> void:
@@ -3325,8 +3306,11 @@ func set_seen(b: bool) -> void:
 func _update_visuals(_delta: float) -> void:
 	_sync_turret_shape()
 	model.set_aim(turret_yaw, gun_pitch)
+	model.crew_now = crew
+	model.crew_active = state == "active"
 	model.tick(_delta, speed / SCALE if state == "active" else 0.0)
 	model.capture_sync(turret_yaw, gun_pitch)
+	ride.tick(_delta)
 	if state == "active" and absf(speed) > 0.25 and battle != null and battle.battle_scars != null:
 		_track_dist += absf(speed) * _delta
 		if _track_dist >= BattleScarsConfig.TRACK_STAMP_SPACING_M:

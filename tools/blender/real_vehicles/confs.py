@@ -1,3 +1,4 @@
+import math
 import numpy as np
 A=np.abs
 def g(y0,hw,z=(1.2,9),gx=0): return lambda X,Y,Z,dx,dy,dz:(Z<y0)&(A(X-gx)<hw)&(dx/2<hw)&(Y>z[0])&(Y<z[1])
@@ -224,6 +225,15 @@ def hood(X,Y,Z,dx,dy,dz): return (A(X+.22)<.03)&(A(Y-1.05)<.04)&(A(Z+.8)<.06)&(d
 CONF["gaz67"].update(mirror=hood,drop=[lambda X,Y,Z,dx,dy,dz:(X>.02)&(Y>1.18)&(Z<-.5)&(Z>-1.32)&(dx<.6)])
 def dp_mount(G,out,M):
     o=G["graft"]("gaz67","Gun_dp28_mount",G["MATS"]); [setattr(p,"material_index",2) for p in o.data.polygons]; o.name="Gun_dp28_mount"; out["Gun_dp28_mount"]=o; print("   dp",o.location)
+    # butt and pistol grip for the gunner's hands
+    l=G["lib"]; p=part(G); l.hull(p,[(x*s,y,z) for x,y,z in((.016,1.445,.16),(.016,1.385,.16),(.02,1.43,.50),(.02,1.31,.50)) for s in(-1,1)],M.wood); l.hull(p,[(x*s,y,z) for x,y,z in((.013,1.39,.15),(.013,1.39,.20),(.013,1.28,.19),(.013,1.28,.24)) for s in(-1,1)],M.wood); add(G,out,"Gun_dp28_mount",p)
+    # the source model is empty inside: rear floor, seats, steering wheel
+    p=part(G); l.box(p,(0,.46,1.03),(1.06,.03,.86),M.paint)
+    for x,z,w in((-.33,.40,.42),(.33,.40,.42),(0,1.18,1.04)):
+        y=.70 if z<1 else .78; l.box(p,(x,y,z),(w,.09,.40),M.canvas); l.box(p,(x,y+.24,z+.22),(w,.36,.07),M.canvas,-.2); l.box(p,(x,(y+.44)/2-.01,z),(w*.8,y-.50,.30),M.paint)
+    c=(-.33,1.04,.03); t=.85; cs,sn=math.cos(t),math.sin(t); q=lambda a,r:(c[0]+math.cos(a)*r,c[1]+math.sin(a)*r*sn,c[2]-math.sin(a)*r*cs)
+    l.path_tube(p,[q(i*math.pi/10,.18) for i in range(21)],.013,M.black,seg=6); l.tube(p,c,(c[0],c[1]-cs*.5,c[2]-sn*.5),.02,M.steel,seg=8); [l.tube(p,c,q(a,.18),.008,M.steel,seg=6) for a in(.5,math.pi-.5,math.pi*1.5)]
+    add(G,out,"Hull",p)
 CONF["gaz67"].update(post=dp_mount,gunid="dp28_mount",gp=(0,1.3,0),cw=.26)
 for k,v in dict(pz2=(0,.59,.21),pz3=(.03,.93,.51),pz4=(0,.95,.6),pz4_h=(0,.95,.6),tiger1=(-.55,1.02,.54),panther=(-.31,.98,.55),t34=(-.3,.78,.5),ot34=(-.3,.78,.5),t34_85=(-.26,1.02,.42),kv1=(0,.85,.6),kv2=(.47,1.46,-.15),is2=(-.42,1.0,.74),stug3=(-.54,.62,1.0),brummbar=(-.48,.69,1.7),su85=(.28,.64,.72),isu152=(-.8,.8,.2),marder2=(.4,.2,.9),wirbelwind=(0,.75,.85)).items(): CONF[k]["cmd"]=list(v)
 for k in("stug3","su85","su76","isu152"): CONF[k]["numhull"]=True

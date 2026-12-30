@@ -1573,6 +1573,8 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 			_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.UP, pyaw * 0.42)
 			_q[NECK] = (_q[NECK] as Quaternion) * Quaternion(Vector3.UP, pyaw * 0.12)
 			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion(Vector3.UP, pyaw * 0.08)
+	if p.has("sit"):
+		_sit(p["sit"])
 	if p.has("bend"):  # leaning over something
 		var bend: float = p["bend"]
 		# From the hips, the back stays nearly straight: a tunic folds there, not across the chest.
@@ -1595,7 +1597,10 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 		_eyes_on(p["eyes"], dt, first)
 	var cam_d := 0.0 if near_always else (global_position.distance_to(_cam_pos) if _cam != null else 999.0)
 	if _rd_w < 0.05 and not _rd_dead:
-		if lod < 2 and cam_d < FEET_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"] and (_act_whole.is_empty() or _pelvis_cur.y > 0.75):
+		if p.has("afloat"):  # his feet are on a vehicle, not on the ground
+			_foot_state = [0, 0]
+			_bank = 0.0
+		elif lod < 2 and cam_d < FEET_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"] and (_act_whole.is_empty() or _pelvis_cur.y > 0.75):
 			_feet(dt, p)
 		else:
 			_foot_state = [0, 0]
@@ -1634,6 +1639,43 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 		for i in range(NMAIN, NB):
 			skel.set_bone_pose_rotation(i, _q[i])
 		_fingers_stale = false
+
+
+## Sitting on a seat, or standing with bent knees at a gun: hips at a given height, feet on the floor.
+## s: hip (height), feet (how far in front of the hips), wide (each foot from the middle), lean (forward), w (how far down he is).
+func _sit(s: Dictionary) -> void:
+	var w: float = s.get("w", 1.0)
+	if w <= 0.0:
+		return
+	var was: Array = _q.slice(0, NMAIN)
+	var lean: float = s.get("lean", 0.05)
+	var hip: float = s["hip"]
+	var feet: float = s.get("feet", 0.4)
+	var wide: float = s.get("wide", 0.12)
+	_pelvis_cur = _pelvis_cur.lerp(Vector3(0.0, hip, 0.0), w)
+	_q[PELVIS] = Quaternion(Vector3.RIGHT, -0.35 * lean + (0.12 if hip < 0.7 else 0.0))
+	_q[SPINE] = Quaternion(Vector3.RIGHT, -0.40 * lean - 0.04)
+	_q[CHEST] = Quaternion(Vector3.RIGHT, -0.35 * lean - 0.04)
+	_q[NECK] = (was[NECK] as Quaternion).slerp(Quaternion.IDENTITY, 0.6)
+	_q[HEAD] = (was[HEAD] as Quaternion) * Quaternion(Vector3.RIGHT, 0.45 * lean if lean < 0.6 else -0.5)
+	_fk(0, NMAIN)
+	for side in range(2):
+		var th := TH_L if side == 0 else TH_R
+		var sx := -1.0 if side == 0 else 1.0
+		var res := _two_bone((_glob[th] as Transform3D).origin, Vector3(sx * wide, 0.085, -feet), THIGH, SHIN, Vector3(sx * 0.18, 0.7, -1.0), true)
+		_set_ik(th, th + 1, -1, res[0], res[1], true)
+	if w < 1.0:
+		for i in range(NMAIN):
+			_q[i] = (was[i] as Quaternion).slerp(_q[i], w)
+	for i in [UA_L, FA_L, UA_R, FA_R]:
+		_q[i] = was[i]
+	if s.get("arms_down", true):
+		# arms that hold nothing rest on the thighs
+		for side in range(2):
+			var ua := UA_L if side == 0 else UA_R
+			var sx := -1.0 if side == 0 else 1.0
+			_q[ua] = (was[ua] as Quaternion).slerp(Quaternion.from_euler(Vector3(0.45, 0.0, sx * 0.10)), w)
+			_q[ua + 1] = (was[ua + 1] as Quaternion).slerp(Quaternion.from_euler(Vector3(0.85, sx * -0.35, 0.0)), w)
 
 
 var _eyes_q := Quaternion.IDENTITY

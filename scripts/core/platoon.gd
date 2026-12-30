@@ -196,7 +196,7 @@ func _field(team: int, roster: Dictionary) -> void:
 		var sq: int = battle.spawn_squad(team, _slots(team, mech[i]), t.global_position if t != null else (at + across * z), _label(team, mech[i]), fwd)
 		if t != null:
 			for s in battle.squad_members(team, sq):
-				t.embark_soldier(s)
+				t.embark_soldier(s, true)
 	for i in range(armour.size()):
 		var z := (i - (armour.size() - 1) * 0.5) * 26.0
 		_tank_at(team, str(armour[i]["tank"]), at + fwd * 16.0 + across * z)
@@ -291,7 +291,7 @@ func place(p: Vector3, keep: bool) -> void:
 		var sq: int = battle.spawn_squad(team, _slots(team, item), t.global_position if t != null else p, _label(team, item), look_of(team))
 		if t != null:
 			for s in battle.squad_members(team, sq):
-				t.embark_soldier(s)
+				t.embark_soldier(s, true)
 			battle._select([t], false)
 		else:
 			battle._select(battle.squad_members(team, sq), false)

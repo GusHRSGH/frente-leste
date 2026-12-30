@@ -206,7 +206,7 @@ The Pz. 38(t) Ausf. E has 50 mm of frontal protection compared with 25 mm on the
 
 ### Riding along
 
-With soldiers selected, right-click a friendly transport or tank with free seats: they climb aboard. Press U with the vehicle selected to let them out. Motorised squads arrive already mounted.
+With soldiers selected, right-click a friendly transport or tank with free seats: they walk to the door or tailboard and climb aboard, and the vehicle waits until they are seated. Press U with the vehicle selected to let them out; it stands still until the last man is down. Motorised squads arrive already mounted.
 
 ### Field guns
 

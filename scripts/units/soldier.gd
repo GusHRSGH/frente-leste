@@ -208,6 +208,9 @@ var _flag_wait := 0.0
 var _spading := false      # the spade is in his hands
 var _dig_t := 0.0
 var act_t := 0.0
+var ride_p := {}  # set by VehicleRide while he gets in, sits in a vehicle or gets out: what his body does
+var ride_tilt := Basis.IDENTITY
+var leaving = null  # the vehicle he is climbing out of
 var act_secs := 0.0  # 0 = until something else happens
 var halt_until := -1.0
 var _boosted := false
@@ -904,7 +907,8 @@ func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
 		stop_digging()
 	if from_player and rescuing != null:
 		_end_rescue()
-	var p: PackedVector3Array = battle.grid.find_path(global_position, goal)
+	var start: Vector3 = leaving.ride.men[self]["drop"] if leaving != null and is_instance_valid(leaving) and leaving.ride.men.has(self) else global_position
+	var p: PackedVector3Array = battle.grid.find_path(start, goal)
 	if p.is_empty():
 		return false
 	path = p
@@ -1705,8 +1709,14 @@ func _physics_process(delta: float) -> void:
 			posture = Posture.CROUCH
 			_cur_vel_speed = 0.0
 			_move_speed = 0.0
-			_update_visuals()
+			return  # the vehicle moves and draws him (VehicleRide.tick)
+	if leaving != null:
+		if is_instance_valid(leaving) and leaving.is_physics_processing() and leaving.ride.men.has(self):
+			_cur_vel_speed = 0.0
 			return
+		leaving = null
+		ride_p = {}
+		ride_tilt = Basis.IDENTITY
 	if board_target != null:
 		if not is_instance_valid(board_target) or not board_target.can_board(self):
 			board_target = null
@@ -4095,7 +4105,7 @@ func _update_visuals() -> void:
 		ring.visible = false
 		status_label.visible = false
 		return
-	var lift: float = battle.grid.vault_lift(global_position)
+	var lift: float = battle.grid.vault_lift(global_position) if ride_p.is_empty() else 0.0
 	# Tight physical step-out (<= 0.22m) combined with torso/shoulder lean in soldier_model.gd (zero cover sliding).
 	var clear := 0.0
 	if lean != Vector3.ZERO and posture != Posture.PRONE:
@@ -4154,6 +4164,9 @@ func _update_visuals() -> void:
 			tgt_basis = Basis(right_s, up_clamped, -fwd_s).orthonormalized()
 	_prone_slope_basis = _prone_slope_basis.slerp(tgt_basis, minf(1.0, dt * 7.5)).orthonormalized()
 	pivot.basis = _prone_slope_basis
+	if not ride_p.is_empty():
+		pivot.position = Vector3.ZERO
+		pivot.basis = ride_tilt * Basis(Vector3.UP, _body_yaw)
 	if seen or team == battle.player_team or model.is_ragdoll():
 		model.animate(dt, _model_pose())
 		_update_env(dt)
@@ -4280,6 +4293,10 @@ func _model_pose() -> Dictionary:
 		p["pose"] = "stand" if _high_cover() and not moving and (peeking() or lean.length() > 0.14 or not is_pinned()) else "crouch"
 	if p.has("pose_hint") and p["pose"] in ["stand", "crouch"]:
 		p["pose"] = p["pose_hint"]
+	if not ride_p.is_empty() and state != State.DOWN:
+		for k in ["act", "act_t", "gait", "steps", "corner", "rise", "hidden", "rest", "reload_t", "vault", "panic", "wall"]:
+			p.erase(k)
+		p.merge(ride_p, true)
 	return p
 
 

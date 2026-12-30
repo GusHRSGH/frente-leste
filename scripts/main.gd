@@ -747,7 +747,7 @@ func spawn_sandbox_unit(team: int, unit_id: String, at: Vector3, yaw := 0.0, src
 		var sq_id: int = spawn_squad(team, slots_arr, t.global_position if t != null else at, str(reinf_item.get("label", reinf_item.get("name", unit_id))))
 		if t != null:
 			for s in squad_members(team, sq_id):
-				t.embark_soldier(s)
+				t.embark_soldier(s, true)
 		return t
 	# 2. Towed/crewed Field Gun (all 8 guns)
 	var fg_key: String = str(reinf_item.get("field_gun", unit_id if field_gun_defs.has(unit_id) else ""))
@@ -1555,7 +1555,8 @@ func after_signal(men: Array, given: bool, what: Callable) -> void:
 func _run_pending_orders() -> void:
 	while not _pending_orders.is_empty() and float(_pending_orders[0][0]) <= sim_time:
 		var o: Array = _pending_orders.pop_front()
-		o[1].call(o[2].filter(func(s): return is_instance_valid(s) and s.is_active()))
+		if (o[1] as Callable).is_valid():
+			o[1].call(o[2].filter(func(s): return is_instance_valid(s) and s.is_active()))
 
 
 ## Which hand signal suits a move order.
@@ -4451,6 +4452,8 @@ func spawn_crewman(t, c: Dictionary, pos: Vector3, wait := 0.0) -> void:
 		s._flee()
 		# Up through the hatch, over the side and down; then he runs.
 		var from: Vector3 = t.model.hatch.global_position if t.model.hatch != null else pos
+		if t.model.posts != null and t.model.posts.place_of(c["seat"]) != null:
+			from = t.model.posts.place_of(c["seat"]) + Vector3(0.0, 0.35, 0.0)  # up from his seat
 		s.do_act("hatch_out")
 		s.act_t = -wait
 		s.act_from = from - s.global_position + Vector3(0.0, -0.35, 0.0)

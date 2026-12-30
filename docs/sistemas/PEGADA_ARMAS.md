@@ -136,3 +136,10 @@ O que saiu daí:
 | Flanqueado | 66 | 42 |
 
 Deitada, a metralhadora ficou mais precisa; a dispersão base subiu para compensar (MG 34 de 1,4 para 1,8; DP-28 de 1,5 para 1,9). Avanço, quina, sacos, trincheira e janela foram medidos antes dessa compensação.
+
+## Dentro dos veículos (30/dez/2026)
+
+- **Tripulação à vista:** `vehicle_crew.gd`, só em veículo aberto. As mãos vão para o volante (que gira) ou para os punhos da arma, pontos medidos no modelo e guardados em `def.men` do `measures.json`.
+- **Passageiros:** `vehicle_ride.gd`. Entrar: anda até a porta, espera a vez, sobe, passa por cima, senta. Sair: levanta, passa, desce. Enquanto `holds()` for verdadeiro o veículo fica parado; todo teste que manda andar logo depois do embarque precisa esperar por isso.
+- **Sentado:** arma no modo `"sit"` (`weapon_hold.gd`): fuzil em pé entre os joelhos, submetralhadora no colo, mãos nos joelhos se não há arma.
+- Quem chega já embarcado usa `embark_soldier(s, true)`, sem a cena de subir.

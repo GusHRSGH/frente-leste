@@ -22,6 +22,9 @@ var number_seed := 0
 var _cmd_belt := 0.9
 var _cmd_up := 0.0
 var _cmd_wanted := false
+var posts: VehicleCrew     # driver and gunner of an open vehicle
+var crew_now: Array = []    # the tank's own list of men, set by it
+var crew_active := true
 var _cmd_time := 0.0
 var _recoil_offset := 0.0
 var _gun_rest_z := 0.0
@@ -995,6 +998,8 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 		commander_fig.position = Vector3(cp[0], cp[1], cp[2])
 		if hatch.get_parent() == body:
 			commander_fig.position += turret.position
+	if def.has("men"):
+		posts = VehicleCrew.new(self, body, faction, def, number_seed)
 	_crosses(faction)
 	set_hatch_open(false)
 
@@ -1212,6 +1217,8 @@ func tick(delta: float, speed: float) -> void:
 	_pitch = clampf(_pitch, -0.10, 0.10)
 	body.transform = Transform3D(Basis(), Vector3(0.0, 0.9, 0.0)) * Transform3D(Basis(Vector3.RIGHT, _pitch) * Basis(Vector3.BACK, _roll), Vector3.ZERO) \
 		* Transform3D(Basis(), Vector3(0.0, -0.9, 0.0))
+	if posts != null:
+		posts.tick(delta, crew_now, crew_active and not turret_off, _steer_angle)
 	if not is_visible_in_tree():
 		return
 	# Far away nobody sees the links: update less often, and not at all past 140 m.

@@ -16,7 +16,7 @@ Os 18 leves (família 251, 250, 222, Puma, 7/1, Panzerwerfer, Kübelwagen, Horch
 1. `blender -b --factory-startup -P light_parts.py` tira dos modelos de `src/` os pneus e a MG 34 e grava `tyres.blend` (não vai para o Git).
 2. `light.py` é a caixa de ferramentas; `light_de.py` e `light_su.py` têm uma função por veículo.
 3. `python ld.py sdkfz251 puma` faz rascunhos com fotos em `lv/sheet.jpg`; `python ld.py final sdkfz251 puma` pinta e exporta para `out/`.
-4. O passo 4 acima vale igual. A chave `def` em `measures.json` vai direto para o veículo: `seats` são os lugares (pés de cada homem) e `seat_face` diz para onde olham (`in`, `fwd` ou `out`).
+4. O passo 4 acima vale igual. A chave `def` em `measures.json` vai direto para o veículo: `seats` são os lugares `[x, piso, z, altura do assento, rumo em graus]`, `doors` são os pontos de subida `[x, z, altura da borda]` e `men` são os tripulantes à vista (posto, quadril, volante ou punhos da arma). Quem desenha a tripulação é `scripts/vehicles/vehicle_crew.gd`; quem embarca e desembarca é `vehicle_ride.gd`.
 
 As fichas das unidades são fotografadas no próprio jogo: `godot --path . --resolution 1024x1024 -s res://tools/unit_portraits.gd`.
 
