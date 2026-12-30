@@ -2,6 +2,14 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Skirmish: you and the computer, up to 3 v 3 (30 Dec 2026)
+
+- **Skirmish.** PLAY, then SKIRMISH: one to three commanders a side, also uneven (1 v 3, 2 v 3). Each has points, troops and limits of his own; the flags and victory points belong to the side. You are always the first commander of yours.
+- **Four levels, one for each computer**: Easy, Normal, Hard and Veteran, or one click for all of them. The level sets how fast he decides and how seasoned his men are; Easy also earns a fifth less, Veteran a quarter more. He can favour infantry, armour or guns.
+- **Allies of their own mind.** They buy, attack and call fire support by themselves and spread over other flags than yours. Their men carry their colour on the map; clicking them tells you whose they are.
+- **A list of commanders** at the top left, and a line for each in the final report. WATCH THE COMPUTERS lets them fight it out alone.
+- **Big battles run faster.** 130 men in a firefight went from 10–20 to 42–59 FPS on an RTX 4050 laptop: men far from the camera or out of the picture think less often, and the front line is worked out on another core.
+
 ## Screams, shells and honest hit boxes (30 Dec 2026)
 
 - **Men scream.** Hit, burning or blown over, they cry out in some 80 recordings of real men, picked and tuned to be low and rough, never shrill; the wounded moan where they lie, and an assault goes in shouting. Eight dictionary-flat takes are gone.

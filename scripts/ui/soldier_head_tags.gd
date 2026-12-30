@@ -129,11 +129,13 @@ func _on_draw() -> void:
 		if s.selected or cam_dist < 65.0:
 			var pos := p - Vector2(0, 4)
 			var rad_o := 4.4 if s.selected else 3.0
-			var core_c := Color(0.95, 0.72, 0.28, a) if s.selected else Color(0.56, 0.84, 0.98, 0.92 * a)
+			var core_c := Color(0.95, 0.72, 0.28, a) if s.selected else (Color(0.56, 0.84, 0.98, 0.92 * a) if s.cmdr == 0 else Color(Skirmish.COLOURS[s.cmdr], 0.92 * a))
 			_canvas.draw_circle(pos + Vector2(0, 0.8), rad_o, Color(0.02, 0.03, 0.04, 0.75 * a))
 			_canvas.draw_circle(pos, rad_o - 1.4, core_c)
 			if s.selected:
 				_canvas.draw_arc(pos, rad_o + 1.4, 0.0, TAU, 16, Color(0.95, 0.72, 0.28, 0.55 * a), 1.0, true)
+		if s.cmdr != 0:
+			continue  # an ally's man is his own business
 		men.append([s, p])
 		var d := p.distance_to(mouse)
 		if d < best and not on_ui:

@@ -40,6 +40,7 @@ var _leaving := false
 var _choose_box: Control
 var _sandbox_page: SandboxSetupPage
 var _mapgen_return_page := "choose_map"
+var _setup_page := "new"  # whose map is being chosen: "new" or "skirmish"
 var _mapgen_modal: MapGeneratorModal
 var _modal_wrap: Control  # the sheet of the open page; the one before it leaves while the new one comes
 var _modal_body: VBoxContainer
@@ -459,7 +460,7 @@ func _build_choose_map_layout() -> void:
 	_choose_back_btn = UiKit.ghost_button("←  BACK", 14, true)
 	_choose_back_btn.custom_minimum_size = Vector2(140, 32)
 	_choose_back_btn.add_theme_color_override("font_color", UiKit.C_DIM)
-	_choose_back_btn.pressed.connect(func(): _open_page("new"))
+	_choose_back_btn.pressed.connect(func(): _open_page(_setup_page))
 	col1.add_child(_choose_back_btn)
 
 	# Bottom-left responsive 2-line footer (never clips on 720p / 900p / 1080p)
@@ -622,7 +623,7 @@ func _pick_preset_map(map_id: String) -> void:
 	var pcfg: Dictionary = entry.get("preset_config", {})
 	if pcfg.has("mode"):
 		_form["mode"] = str(pcfg["mode"])
-	_open_page("new")
+	_open_page(_setup_page)
 
 
 func _build_modal_container() -> void:
@@ -699,7 +700,7 @@ func _open_page(name: String) -> void:
 	_modal_wrap.visible = false
 
 	_diorama.go_to(name if name != "campaign" else "home")
-	_diorama.table.taken = {"new": "custom", "patch_notes": "news", "choose_map": "custom", "map_gen": "custom"}.get(name, name)
+	_diorama.table.taken = {"new": "custom", "skirmish": "custom", "patch_notes": "news", "choose_map": "custom", "map_gen": "custom"}.get(name, name)
 	_diorama.table.active = name == "home" and _diorama.at_table()
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
@@ -740,7 +741,7 @@ func _open_page(name: String) -> void:
 				_sandbox_page.set_blueprint_map(str(bp.code))
 				_open_page("sandbox")
 			else:
-				_open_page("new"))
+				_open_page(_setup_page))
 		_mapgen_modal.cancelled.connect(func(): _open_page(_mapgen_return_page))
 		_root.add_child(_mapgen_modal)
 		return
@@ -757,13 +758,15 @@ func _open_page(name: String) -> void:
 			get_tree().set_meta("front_battle", config)
 			_curtain_then(0.5, func(): get_tree().change_scene_to_file(BATTLE_SCENE)))
 		return
+	if name in ["new", "skirmish"]:
+		_setup_page = name
 	_modal_wrap.visible = true
 	if name != was:
 		_come_in(_modal_wrap, 0.42 if was == "home" or was == "" else 0.16)
 	match name:
 		"play":
 			_modal_body.add_child(UiKit.title("PLAY", 30))
-			for entry in [["GRAND CAMPAIGN    /    Eastern Front", "campaign"], ["CUSTOM BATTLE", "new"], ["QUICK BATTLE    /    Last settings", "quick"], ["BACK", "home"]]:
+			for entry in [["GRAND CAMPAIGN    /    Eastern Front", "campaign"], ["SKIRMISH    /    You and the computer, up to 3 v 3", "skirmish"], ["CUSTOM BATTLE", "new"], ["QUICK BATTLE    /    Last settings", "quick"], ["BACK", "home"]]:
 				var option := UiKit.button(entry[0], 17, 460)
 				var target := str(entry[1])
 				option.pressed.connect(func():
@@ -774,6 +777,14 @@ func _open_page(name: String) -> void:
 				_modal_body.add_child(option)
 		"new":
 			_page_battle(false)
+		"skirmish":
+			var page := SkirmishPage.open(_form)
+			page.change_map.connect(func(): _open_page("choose_map"))
+			page.back.connect(func(): _open_page("play"))
+			page.start.connect(func(b):
+				_sound.stamp()
+				_go(b))
+			_modal_body.add_child(page)
 		"watch":
 			_page_battle(true)
 		"options":
@@ -825,6 +836,8 @@ func _page_battle(watch: bool) -> void:
 	mc_row.add_child(chg_btn)
 	_modal_body.add_child(map_card)
 
+	if _form.get("mode") == "versus":
+		_form["mode"] = "capture"
 	var mode: Dictionary = BattleModes.get_mode(str(_form.get("mode", "platoon")))
 	var ids: Array = BattleModes.LIST.map(func(m): return m["id"])
 	var modes := UiKit.choice_row(BattleModes.LIST.map(func(m): return m["name"]), ids.find(mode["id"]), func(i):
@@ -1107,7 +1120,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif _page == "map_gen":
 				_open_page(_mapgen_return_page)
 			elif _page == "choose_map":
-				_open_page("new")
+				_open_page(_setup_page)
 			else:
 				_open_page("home")
 			get_viewport().set_input_as_handled()

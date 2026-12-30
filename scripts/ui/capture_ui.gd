@@ -145,7 +145,7 @@ func _update_panel() -> void:
 		b.tooltip_text = L.t(why) if why != "" else L.tf("Arrives in about %d s", [int(item.get("arrive", 30))])
 	var q: Array[String] = []
 	for it in capture.queue:
-		if it["team"] == team:
+		if it["team"] == team and it["cmdr"] == 0:
 			q.append("%s · %dS" % [L.w(str(it["item"]["name"])).to_upper(), ceili(it["eta"])])
 	_queue_label.visible = not q.is_empty()
 	_queue_label.text = ("INBOUND:\n  " + "\n  ".join(q)) if not q.is_empty() else ""
@@ -171,8 +171,8 @@ func _draw() -> void:
 	var x0 := (vs.x - BAR_W) * 0.5
 	var y0 := 10.0
 	var half := BAR_W * 0.5 - 6.0
-	var vp0: float = capture.vp[0] / Capture.START_VP
-	var vp1: float = capture.vp[1] / Capture.START_VP
+	var vp0: float = capture.vp[0] / capture.start_vp
+	var vp1: float = capture.vp[1] / capture.start_vp
 	draw_rect(Rect2(x0, y0, BAR_W, 46), Color(0.05, 0.05, 0.04, 0.72))
 	draw_rect(Rect2(x0 + 4 + half * (1.0 - vp0), y0 + 4, half * vp0, 6), C_DE)
 	draw_rect(Rect2(x0 + BAR_W * 0.5 + 2, y0 + 4, half * vp1, 6), C_SU)

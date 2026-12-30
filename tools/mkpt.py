@@ -1,5 +1,15 @@
 import json
 ui = {
+# skirmish
+"SKIRMISH": "ESCARAMUÇA", "Skirmish": "Escaramuça", "SKIRMISH    /    You and the computer, up to 3 v 3": "ESCARAMUÇA    /    Você e o computador, até 3 x 3",
+"Players": "Jogadores", "All computers": "Todas as IAs", "Veteran": "Veterano", "Balanced": "Equilibrado", "Infantry": "Infantaria", "Armour": "Blindados", "Guns": "Canhões",
+"+ ADD COMPUTER": "+ PÔR UMA IA", "YOUR SIDE": "SEU LADO", "YOU": "VOCÊ", "Starting points": "Pontos iniciais", "Income": "Renda", "Victory points": "Pontos de vitória",
+"Short": "Curta", "Long": "Longa", "Low": "Baixa", "High": "Alta", "Very high": "Muito alta", "WATCH THE COMPUTERS": "ASSISTIR ÀS IAS",
+"Green troops, slow decisions and a fifth less income": "Tropa verde, decisões lentas e um quinto a menos de renda", "Plays by the same rules as you": "Joga com as mesmas regras que você",
+"Quick decisions and seasoned troops, the same income as you": "Decisões rápidas e tropa experiente, com a mesma renda que você",
+"Never lets go: the best troops, the fastest decisions and a quarter more income": "Não dá folga: a melhor tropa, as decisões mais rápidas e um quarto a mais de renda",
+"Up to three commanders a side, each with points and troops of his own. Take the flags and hold them.": "Até três comandantes de cada lado, cada um com seus pontos e sua tropa. Tome as bandeiras e segure-as.",
+"These are the men of %s": "Estes homens são de %s", "%d men  %d tk": "%d hom.  %d tq", "lost %d": "perdeu %d", "%d kills": "%d mortes", "%d men, %d tanks lost": "%d homens e %d tanques perdidos",
 # aircraft
 "JU-87 STUKA DIVING!": "STUKA JU-87 MERGULHANDO!", "IL-2 STURMOVIK STRAFE!": "ATAQUE DE IL-2 STURMOVIK!", "CLOSE AIR SUPPORT ON TARGET": "APOIO AÉREO SOBRE O ALVO",
 "ENEMY AIRCRAFT!": "AVIÃO INIMIGO!", "TAKE COVER": "PROTEJAM-SE", "AIRCRAFT OVERHEAD": "AVIÕES NO CÉU", "FIGHTERS OF BOTH SIDES": "CAÇAS DOS DOIS LADOS",

@@ -77,6 +77,7 @@ Pausing preserves the selected speed. New contact after a lull or the appearance
 | Mode | Objective |
 | --- | --- |
 | Platoon Battle | Break the opposing platoon before yours collapses. |
+| Skirmish | Point capture with one to three commanders a side, you and the computer. Its own page under PLAY: set level (Easy to Veteran) and taste (balanced, infantry, armour, guns) for each computer, starting points, income and length. You command only your own men; allies fight by themselves. |
 | Capture Points | Control five flags and spend command points on reinforcements. |
 | Hold the Line | Defend the village against five, six or seven waves, depending on difficulty. |
 | Last Stand | Survive endless waves and beat your saved record. |

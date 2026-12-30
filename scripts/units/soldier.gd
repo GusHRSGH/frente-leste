@@ -23,6 +23,13 @@ const PINNED_AT := 65.0
 
 var battle
 var team := 0
+const FAR := 100.0  # metres from the camera beyond which a step may be skipped (see _physics_process)
+var _saved := 0.0
+var _step_dt := 0.0
+var _officer_look := 0.0
+var _officer_by := false
+## Which commander of the side leads it (Skirmish); 0 is the player on his side.
+var cmdr := 0
 var squad_index := 0
 var squad_id := 0
 var faction: Dictionary = {}
@@ -892,7 +899,7 @@ func roe_allows_fire(now: float, tgt = null) -> bool:
 
 
 func is_player_obedient(now: float) -> bool:
-	return team == battle.player_team and not battle.autobattle and (hold_position or now < player_order_lock_until)
+	return not battle.ai_led(self) and (hold_position or now < player_order_lock_until)
 
 
 # ---------------------------------------------------------------- orders
@@ -1089,7 +1096,7 @@ func _grapple() -> void:
 
 
 func _fire_spell() -> float:
-	return (14.0 if _needs_support() else 7.0) + (3.5 if squad_index % 2 == 1 else 0.0) + (3.0 if team == battle.player_team and not battle.autobattle else 0.0)
+	return (14.0 if _needs_support() else 7.0) + (3.5 if squad_index % 2 == 1 else 0.0) + (3.0 if not battle.ai_led(self) else 0.0)
 
 
 func _go_on(now: float) -> void:
@@ -1942,6 +1949,18 @@ func _physics_process(delta: float) -> void:
 			return
 		elif not is_moving() and not halted:
 			order_move(crew_gun_target.global_position, false, false)
+	# In a big battle those far from the camera take every second or third step, a longer one.
+	_saved += delta
+	if battle.crowded and not manual and melee == null and not diving:
+		var away: float = battle.eye.distance_squared_to(global_position)
+		var every := 1 if away < FAR * FAR else (2 if away < FAR * FAR * 3.0 else 3)
+		if every < 3 and away > 900.0 and not battle.on_screen(global_position):
+			every = 3
+		if every > 1 and (roundi(battle.sim_time * 30.0) + squad_index) % every != 0:
+			return
+	delta = _saved
+	_step_dt = delta
+	_saved = 0.0
 	var now: float = battle.sim_time
 	if now - last_suppressed_time > 0.7:
 		suppression = maxf(0.0, suppression - 14.0 * delta)
@@ -2043,7 +2062,10 @@ func _update_morale(delta: float, now: float) -> void:
 		morale -= 2.5 * delta * (suppression / 100.0) * (1.3 - experience * 0.6)
 	elif suppression < 15.0 and now - last_suppressed_time > 4.0:
 		var rate := 1.2
-		if battle.officer_near(self, 15.0):
+		if now >= _officer_look:  # no need to look round for him thirty times a second
+			_officer_look = now + 0.6 + 0.05 * (squad_index % 8)
+			_officer_by = battle.officer_near(self, 15.0)
+		if _officer_by:
 			rate += 2.0
 		morale = minf(base_morale, morale + rate * delta)
 	morale = clampf(morale, 0.0, 100.0)
@@ -2132,7 +2154,7 @@ func _think(now: float) -> void:
 			battle.log_event("%s is low on ammo, going for %s's rounds" % [display_name, body.display_name])
 			say("low_ammo", false)
 			return
-		if total_ammo() == 0 and battle.find_ammo_body(self, 60.0) == null and (team != battle.player_team or battle.autobattle):
+		if total_ammo() == 0 and battle.find_ammo_body(self, 60.0) == null and battle.ai_led(self):
 			# Nothing left to fight with: withdraw off the map.
 			state = State.PANIC
 			morale = minf(morale, 30.0)
@@ -2157,7 +2179,7 @@ func _think(now: float) -> void:
 		return
 	if role == "sniper" and _sniper_think(threats):
 		return
-	if is_moving() and _needs_support() and rescue_phase == "" and suppression < 40.0 and (team != battle.player_team or battle.autobattle):
+	if is_moving() and _needs_support() and rescue_phase == "" and suppression < 40.0 and battle.ai_led(self):
 		# The squad's machine gun does not walk past a good shot: down, and cover the others.
 		for e in battle.visible_enemies(team):
 			if global_position.distance_to(e.global_position) < 150.0 and _sees_part(_muzzle_h(POSTURE_HEIGHT[Posture.PRONE]), e):
@@ -2885,7 +2907,6 @@ func _choose_target(threats: Array) -> void:
 		suppress_pos = null
 		return
 	var best = null
-	var best_score := INF
 	var rng := float(weapon["range"])
 	var best_lean := Vector3.ZERO
 	var best_stand := false
@@ -2916,6 +2937,7 @@ func _choose_target(threats: Array) -> void:
 			suppress_pos = null
 			return
 		rng = minf(rng, 200.0)
+	var list: Array = []
 	for e in battle.visible_enemies(team):
 		var d: float = global_position.distance_to(e.global_position)
 		if d > rng or (e.melee != null and d > 2.0):  # locked with one of ours: nobody shoots into that
@@ -2933,15 +2955,18 @@ func _choose_target(threats: Array) -> void:
 		elif e.role == "officer":
 			score -= 8.0
 		score += battle.cover.protection_at(e.global_position, [global_position]) * 20.0
-		if score >= best_score:
-			continue
+		list.append([score, e])
+	# The best first, and the first one he can hit it is. In a big battle he does not try them all.
+	list.sort_custom(func(a, b): return a[0] < b[0])
+	for it in (list.slice(0, 6) if battle.crowded else list):
+		var e = it[1]
 		if _can_hit(e):
 			best = e
-			best_score = score
 			best_lean = _lean_choice
 			best_stand = _stand_choice
 			best_h = _peek_choice_h
 			best_high = _aim_high
+			break
 	if best == null:
 		best = _tank_slit_target()
 	if best != target:
@@ -3621,7 +3646,7 @@ func _arrived() -> void:
 	pending_cover = null
 	_set_cover(cp if cp != null else battle.cover.point_near(global_position))
 	_slam(cp)
-	if team == battle.player_team and not battle.autobattle and battle.sim_time < player_order_lock_until + 5.0:
+	if not battle.ai_led(self) and battle.sim_time < player_order_lock_until + 5.0:
 		player_order_lock_until = maxf(player_order_lock_until, battle.sim_time + 35.0)
 	if dig_there:
 		dig_there = false
@@ -4436,9 +4461,13 @@ func _build() -> void:
 
 
 func _apply_shape() -> void:
+	# Told to the physics only when it changes: that is dear with a hundred men.
 	var h := maxf(body_height(), 0.5)
-	capsule.height = h
-	col.position = lean * LEAN_BODY + Vector3(0.0, h * 0.5, 0.0)
+	if absf(capsule.height - h) > 0.005:
+		capsule.height = h
+	var at := lean * LEAN_BODY + Vector3(0.0, h * 0.5, 0.0)
+	if not col.position.is_equal_approx(at):
+		col.position = at
 
 
 func set_seen(b: bool) -> void:
@@ -4470,7 +4499,8 @@ func _update_visuals() -> void:
 	pivot.position = out + Vector3(0.0, lift, 0.0)
 	if state == State.DOWN and rescuer != null and is_instance_valid(rescuer) and rescuer.carrying and rescuer.rescue_phase == "drag":
 		pivot.position.y += 0.93 * WorldMetrics.SOLDIER_SCALE / 0.7
-	var dt := get_physics_process_delta_time()
+	var dt := _step_dt if _step_dt > 0.0 else get_physics_process_delta_time()
+	_step_dt = 0.0
 	if dt > 0.0:
 		var mv := global_position - _last_pos
 		mv.y = 0.0
@@ -4516,7 +4546,7 @@ func _update_visuals() -> void:
 		_update_env(dt)
 	if is_mortar() and (seen or team == battle.player_team):
 		_update_mortar_mesh()
-	if team != battle.player_team:
+	if not battle.mine(self):
 		ring.visible = false
 		status_label.visible = false
 		return

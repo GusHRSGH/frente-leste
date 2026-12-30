@@ -419,6 +419,7 @@ func show_report(r: Dictionary) -> void:
 	var hright := UiKit.vbox(3)
 	hright.alignment = BoxContainer.ALIGNMENT_CENTER
 	hdr.add_child(hright)
+	var a_c: Array = r["sides"][pt].get("commanders", [])
 	var diff_lbl := L.t(["Easy", "Normal", "Hard"][clampi(int(r["difficulty"]), 0, 2)]).to_upper()
 	var time_lbl := UiKit.label("DURATION  %s" % str(r["time"]), 13, UiKit.C_ACCENT, true)
 	time_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -426,6 +427,8 @@ func show_report(r: Dictionary) -> void:
 	var dif_l := UiKit.label("DIFFICULTY  %s" % diff_lbl, 11, UiKit.C_DIM, true)
 	dif_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hright.add_child(dif_l)
+	if a_c.size() > 0:
+		dif_l.text = "%d v %d" % [a_c.size(), (r["sides"][1 - pt]["commanders"] as Array).size()]
 
 	# Side-by-side Faction Executive Summary Cards
 	var a: Dictionary = r["sides"][pt]
@@ -462,6 +465,13 @@ func show_report(r: Dictionary) -> void:
 	if not a["tanks"].is_empty() or not b["tanks"].is_empty():
 		_row(grid, L.t("Tank gunnery (shots: hit / pen)"), "%d: %d / %d" % [int(a["tank_shots"]), int(a["tank_hits"]), int(a["pens"])],
 			"%d: %d / %d" % [int(b["tank_shots"]), int(b["tank_hits"]), int(b["pens"])])
+
+	# Skirmish: how each commander did
+	for team in ([pt, 1 - pt] if a_c.size() + (b.get("commanders", []) as Array).size() > 2 else []):
+		for e in r["sides"][team]["commanders"]:
+			var t_c: Dictionary = e[1]
+			_row(grid, "YOU" if e[0]["human"] else "%s  ·  %s" % [e[0]["name"], L.t(Skirmish.LEVELS[e[0]["level"]])],
+				L.tf("%d kills", [t_c["kills"]]), L.tf("%d men, %d tanks lost", [t_c["lost"], t_c["tanks_lost"]]), UiKit.C_GOOD if team == pt else UiKit.C_BAD)
 
 	# Armored Losses & Kills Ledger (compact side-by-side scrollable ledger if tanks participated)
 	if not a["tanks"].is_empty() or not b["tanks"].is_empty():

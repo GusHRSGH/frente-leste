@@ -187,11 +187,14 @@ func _physics_process(delta: float) -> void:
 				keep_f.append(fl)
 		battle.active_flares = keep_f
 	for team in [0, 1]:
-		if team != battle.player_team or battle.autobattle:
+		if team != battle.player_team or battle.autobattle or battle.seats[team].size() > 1:
 			_ai_timer[team] -= delta
 			if _ai_timer[team] <= 0.0:
 				_ai_timer[team] = randf_range(8.0, 14.0)
-				_ai_think(team)
+				if battle.capture is Skirmish:
+					battle.capture.lend(team, _ai_think)
+				else:
+					_ai_think(team)
 
 
 func _run_missions(delta: float) -> void:

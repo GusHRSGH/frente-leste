@@ -86,6 +86,7 @@ const SHOW_FULL := 0.9
 var _initialized := false
 const STEP_S := 0.12  # the line creeps: this often is enough
 var _step := 0.0
+var _task := -1  # the solver at work on another core
 var _stale := 0.0  # seconds it has not been kept up
 var _headless := DisplayServer.get_name() == "headless"
 
@@ -149,13 +150,23 @@ func _process(delta: float) -> void:
 	visible = zf > 0.0
 	if _headless:
 		return
+	if _task != -1:
+		_stale += delta
+		if not WorkerThreadPool.is_task_completed(_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
 	if not visible:
 		# Keep solver gently updated (~1.8 Hz) while zoomed in so the diamond minimap stays live
 		_stale += delta
 		if _stale >= 0.55:
-			solver.solve(_collect_emitters(), false)
-			solver.step_temporal(_stale)
+			# 25 ms of sums: on another core, or the picture hitches twice a second.
+			var who := _collect_emitters()
+			var dt := _stale
 			_stale = 0.0
+			_task = WorkerThreadPool.add_task(func():
+				solver.solve(who, false)
+				solver.step_temporal(dt))
 		return
 	_mat.set_shader_parameter("zoom_fade", zf)
 	_acc += delta
@@ -169,6 +180,12 @@ func _process(delta: float) -> void:
 	_step = 0.0
 	_stale = 0.0
 	_upload_texture()
+
+
+func _exit_tree() -> void:
+	if _task != -1:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
 
 
 func _collect_emitters() -> Array:

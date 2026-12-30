@@ -24,6 +24,8 @@ const STATION_ORDER := ["commander", "gunner", "driver", "loader", "radio"]
 
 var battle
 var team := 0
+## Which commander of the side leads it (Skirmish); 0 is the player on his side.
+var cmdr := 0
 var def: Dictionary = {}
 var kind := ""
 var faction: Dictionary = {}
@@ -374,6 +376,8 @@ func take_post(s) -> void:
 	c["moving"] = 0.0
 	c["seat"] = c["home"]
 	battle.absorb_soldier(s)
+	if state == "abandoned":
+		cmdr = s.cmdr
 	if state == "abandoned" and crew_alive() >= mini(2, crew.size()):
 		state = "active"
 		fate = ""
@@ -1129,7 +1133,7 @@ func _plan_movement() -> void:
 		return
 	var target_tank = target if target != null and target.has_method("is_tank") else null
 	# AI Mechanized/Motorized transports: rush toward objective and auto-dismount embarked infantry near combat or flag!
-	if not passengers.is_empty() and battle.commander_teams().has(team):
+	if not passengers.is_empty() and battle.ai_led(self):
 		var near_foe: bool = _enemy_infantry_near(62.0) or (target_tank != null and global_position.distance_to(target_tank.global_position) < 95.0)
 		var near_flag: bool = capture_goal != null and global_position.distance_to(capture_goal) < 44.0
 		var under_fire: bool = float(battle.sim_time) - last_hit_time < 4.5

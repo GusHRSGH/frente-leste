@@ -10,6 +10,8 @@ A road cuts through the village. Your infantry can cross in seconds, but the tan
 
 In **Under Orders: Ostfront**, you command German or Soviet forces in World War II. Plan orders while paused, watch them unfold across a miniature battlefield and take the controls of a tank when the angle of a single shot matters.
 
+Choose **Skirmish** to fight the computer from 1 v 1 to 3 v 3, with a difficulty for each opponent and ally.
+
 Choose **Custom Battle** to fight on Winter Steppe or Pine Ridge, or generate a battlefield from a map code. Both sides can field four-man patrols. Germany adds the Panzer III Ausf. F and the Soviet roster adds the T-60.
 
 ## Your first engagement

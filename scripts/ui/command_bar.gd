@@ -165,33 +165,35 @@ func _collect() -> void:
 	var team: int = battle.player_team
 	var squads := {}
 	for s in battle.soldiers:
-		if is_instance_valid(s) and s.team == team and s.role != "crew":
+		if is_instance_valid(s) and s.team == team and s.cmdr == 0 and s.role != "crew":
 			if not squads.has(s.squad_id):
 				squads[s.squad_id] = []
 			squads[s.squad_id].append(s)
-	var count: int = battle.team_squads[team]
+	var mine: Array = battle.my_squads()
+	var count := mine.size()
 	for i in battle.control_groups.keys():
 		var alive: Array = battle.control_groups[i].filter(func(u): return is_instance_valid(u) and u.is_active())
 		if not alive.is_empty():
 			_units.append({"kind": "group", "i": i, "key": i, "units": alive})
 	_units.sort_custom(func(a, b): return a["i"] < b["i"])
 	var taken: Array = _units.map(func(u): return u["i"])
-	for sq in range(count):
+	for n in range(count):
+		var sq: int = mine[n]
 		var men: Array = squads.get(sq, [])
 		var up: Array = men.filter(func(s): return s.is_active())
 		if up.is_empty() and not men.any(func(s): return s.is_down()):
 			continue
-		_units.append({"kind": "squad", "i": sq, "key": -1 if taken.has(sq) else sq, "men": men, "units": up})
+		_units.append({"kind": "squad", "i": n, "sq": sq, "key": -1 if taken.has(n) else n, "men": men, "units": up})
 	var k := 0
 	for t in battle.tanks:
-		if t.team != team:
+		if t.team != team or t.cmdr != 0:
 			continue
 		if t.is_active():
 			var ti := count + k
 			_units.append({"kind": "tank", "i": ti, "key": -1 if taken.has(ti) else ti, "tank": t, "units": [t]})
 		k += 1
 	for fg in battle.field_guns:
-		if is_instance_valid(fg) and fg.team == team and fg.is_active():
+		if is_instance_valid(fg) and fg.team == team and fg.cmdr == 0 and fg.is_active():
 			var gi := count + k
 			_units.append({"kind": "gun", "i": gi, "key": -1 if taken.has(gi) else gi, "gun": fg, "units": [fg]})
 			k += 1
@@ -300,7 +302,7 @@ func _card(r: Rect2, u: Dictionary) -> void:
 			tip = L.tf("Your group %d (Ctrl + %d replaces it)", [int(u["i"]) + 1, int(u["i"]) + 1])
 		"squad":
 			var men: Array = u["men"]
-			var full: String = L.w(battle.squad_name(battle.player_team, int(u["i"])))
+			var full: String = L.w(battle.squad_name(battle.player_team, int(u["sq"])))
 			if not narrow:
 				var sq_fs := 11 if _width(full, 12) > name_w else 12
 				var sq_lbl := _compact_card_name(full, name_w, sq_fs)

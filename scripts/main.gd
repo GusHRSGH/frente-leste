@@ -118,6 +118,19 @@ var visible_to: Array = [{}, {}]
 var last_known: Array = [{}, {}]
 var vis_timer := 0.0
 var commanders: Array = []
+var _threats := [[], []]
+var _threats_at := [-1.0, -1.0]
+## Where the player looks from, and whether there are so many men that those far away think less often.
+var eye := Vector3.ZERO
+var crowded := false
+var _frustum: Array[Plane] = []
+const CROWD := 80
+## Skirmish: the commanders of each side (see Skirmish.seats_from), what was set up for it, whose squad is
+## whose, and for whom troops are being put on the field right now.
+var seats := [[], []]
+var versus := {}
+var squad_cmdr := [{}, {}]
+var spawning := 0
 var selected: Array = []
 var event_log: Array = []
 var ready_done := false
@@ -164,6 +177,7 @@ func _ready() -> void:
 		map_id = str(b.get("map", "eastern_sector_1941"))
 		map_seed = int(b.get("seed", -1))
 		mode = str(b.get("mode", "skirmish"))
+		versus = b.get("versus", {}).duplicate(true)
 		if mode == "platoon" or BattleModes.is_operation(mode):
 			_roster = b.get("tank_roster" if mode == "armour" else "roster", {}).get(player_team, null) if not spectator or get_tree().has_meta("front_battle") else null
 			if _roster == null or (_roster as Dictionary).is_empty():
@@ -205,6 +219,11 @@ func _ready() -> void:
 			Settings.game["language"] = a.get_slice("=", 1)
 		elif a.begins_with("--mode="):
 			mode = a.get_slice("=", 1)
+		elif a.begins_with("--seats="):
+			# --seats=2x3:hard:1000  how many a side, how good, points to start with (tests)
+			versus["seats"] = Skirmish.seats_of_text(a.get_slice("=", 1))
+			if a.get_slice_count(":") > 2:
+				versus["cp"] = int(a.get_slice(":", 2))
 		elif a.begins_with("--map="):
 			map_id = a.get_slice("=", 1)
 		elif a.begins_with("--map-seed="):
@@ -262,6 +281,13 @@ func _ready() -> void:
 	team_squads = [squad_count, squad_count]
 	if difficulty == 2:
 		team_squads[1 - player_team] = squad_count + 1
+	if mode == "versus":
+		difficulty = 1  # every computer commander has his own
+		seats = Skirmish.seats_from(versus, player_team, autobattle)
+		for t in 2:
+			team_squads[t] = seats[t].size() * Skirmish.SQUADS
+			for sq in team_squads[t]:
+				squad_cmdr[t][sq] = sq / Skirmish.SQUADS
 	weapons = _load_json("res://data/weapons.json")
 	factions = _load_json("res://data/factions.json")
 	if OS.get_cmdline_user_args().has("--swap-squads"):
@@ -509,7 +535,7 @@ func _ready() -> void:
 		sandbox_ctrl = SandboxController.new()
 		add_child(sandbox_ctrl)
 		sandbox_ctrl.setup(self)
-	elif mode != "capture" and (_roster != null or BattleModes.is_operation(mode)):
+	elif mode not in ["capture", "versus"] and (_roster != null or BattleModes.is_operation(mode)):
 		if _roster == null:
 			_roster = Platoon.default_roster(player_team, mode)
 		team_squads = [0, 0]
@@ -533,29 +559,32 @@ func _ready() -> void:
 	else:
 		_spawn_team(0)
 		_spawn_team(1)
-		if not no_tanks:
+		if not no_tanks and mode != "versus":  # there they are bought
 			_spawn_tanks(0)
 			_spawn_tanks(1)
 		for sq in range(team_squads[1 - player_team]):
 			var enemy_ai = Commander.new(self, 1 - player_team, sq)
 			if not autobattle:
 				enemy_ai.timer = 10.0 + sq * 4.0  # the enemy waits a little before moving out
-			enemy_ai.think_interval = [4.5, 3.0, 2.2][difficulty]
-			enemy_ai.flank_interval = [16.0, 10.0, 7.0][difficulty]
+			_set_pace(enemy_ai)
 			commanders.append(enemy_ai)
-		if autobattle:
-			for sq in range(team_squads[player_team]):
-				commanders.append(Commander.new(self, player_team, sq))
+		for sq in range(team_squads[player_team]):
+			if autobattle or squad_cmdr[player_team].get(sq, 0) != 0:
+				var own_ai = Commander.new(self, player_team, sq)
+				_set_pace(own_ai)
+				commanders.append(own_ai)
 	if platoon == null:  # its units are toughened as they appear
 		_apply_difficulty()
-	if mode == "capture":
-		capture = Capture.new()
+	if mode in ["capture", "versus"]:
+		capture = Skirmish.new() if mode == "versus" else Capture.new()
 		capture.name = "Capture"
 		world_root.add_child(capture)
 		capture.setup(self)
 		var cui := CaptureUi.new(self)
 		hud.add_child(cui)
 		hud.capture_ui = cui
+		if mode == "versus":
+			hud.diorama_hud.add_child(CommandersPanel.new(self))
 		hud._build_help()
 		if background:
 			cui.visible = false
@@ -601,9 +630,9 @@ func army() -> Capture:
 
 ## The battle opens looking at our own troops, not at an empty field.
 func _look_at_own_men() -> void:
-	var own: Array = active_soldiers(player_team)
+	var own: Array = active_soldiers(player_team).filter(mine)
 	if own.is_empty():
-		own = active_tanks(player_team)
+		own = active_tanks(player_team).filter(mine)
 	if own.is_empty():
 		return
 	var c := Vector3.ZERO
@@ -654,11 +683,11 @@ func _spawn_team(team: int) -> void:
 		var at := Vector3(x, 0.0, lane_for(team, sq))
 		# In large capture battles, the point squad has already marched to
 		# the approaches. The remaining squads and reinforcements use the rear.
-		if mode == "capture" and MAP_HALF >= 500.0 and not get_tree().has_meta("front_battle") and not test_at:
+		if mode in ["capture", "versus"] and MAP_HALF >= 500.0 and not get_tree().has_meta("front_battle") and not test_at:
 			var flags: Array = map_def["flags"]
 			var centre: Vector2 = flags[flags.size() / 2][1]
 			var side := -1.0 if team == 0 else 1.0
-			var forward := Vector3(clampf(centre.x, -85.0, 85.0) + side * (112.0 + 55.0 * sq), 0.0, centre.y + clampf(at.z, -60.0, 60.0))
+			var forward := Vector3(clampf(centre.x, -85.0, 85.0) + side * (112.0 + 55.0 * (sq if seats[team].is_empty() else sq % 2)), 0.0, centre.y + clampf(at.z, -60.0, 60.0))
 			var cell: Vector2i = grid.nearest_walkable(grid.world_to_cell(clamp_to_map(forward)))
 			if cell.x >= 0:
 				var spot: Vector3 = grid.cell_to_world(cell)
@@ -695,6 +724,7 @@ func _place_squad(team: int, sq: int, slots: Array, at: Vector3, look := Vector3
 		var s = Soldier.new()
 		s.name = "%s_%d_%d" % [FACTION_IDS[team], sq, i]
 		s.squad_id = sq
+		s.cmdr = squad_cmdr[team].get(sq, 0)
 		units_root.add_child(s)
 		spawned.append({"s": s, "slot": slot, "i": i})
 	var men_nodes: Array = []
@@ -710,7 +740,7 @@ func _place_squad(team: int, sq: int, slots: Array, at: Vector3, look := Vector3
 		s.watch_dir = spots[s]["watch"]
 		s.facing = spots[s]["watch"]
 		soldiers.append(s)
-		if team != player_team and difficulty != 1:
+		if level_of(team, s.cmdr) != 1:
 			_harden(s)
 		_from_campaign(s)
 
@@ -719,14 +749,13 @@ func _place_squad(team: int, sq: int, slots: Array, at: Vector3, look := Vector3
 func spawn_squad(team: int, slots: Array, at: Vector3, label: String, look := Vector3.ZERO, form := -1) -> int:
 	var sq: int = team_squads[team]
 	team_squads[team] += 1
+	squad_cmdr[team][sq] = spawning
 	if label != "":
 		squad_labels[team][sq] = label
 	_place_squad(team, sq, slots, at, look, form)
-	if commander_teams().has(team):
+	if commander_teams().has(team) and (spawning != 0 or team != player_team or autobattle or sandbox_ai_vs_ai):
 		var c = Commander.new(self, team, sq)
-		if team != player_team:
-			c.think_interval = [4.5, 3.0, 2.2][difficulty]
-			c.flank_interval = [16.0, 10.0, 7.0][difficulty]
+		_set_pace(c)
 		commanders.append(c)
 		if capture != null:
 			capture.plan.call_deferred(team)
@@ -804,6 +833,7 @@ func clear_sandbox_units() -> void:
 	commanders.clear()
 	team_squads = [0, 0]
 	squad_labels = [{}, {}]
+	squad_cmdr = [{}, {}]
 	if engineering != null and engineering.has_method("clear_all"):
 		engineering.clear_all()
 	if foxholes != null and foxholes.has_method("clear"):
@@ -872,7 +902,35 @@ func spawn_sandbox_tank(team: int, kind: String, at: Vector3, yaw := 0.0):
 
 ## Which teams the AI commands: always the enemy, and the player's side when nobody plays it (or Sandbox AI vs AI).
 func commander_teams() -> Array:
-	return [0, 1] if (autobattle or sandbox_ai_vs_ai) else [1 - player_team]
+	return [0, 1] if (autobattle or sandbox_ai_vs_ai or seats[player_team].size() > 1) else [1 - player_team]
+
+
+## Is it the player's own to select and order? An ally's troops are not.
+func mine(u) -> bool:
+	return u.team == player_team and u.cmdr == 0
+
+
+## Does the computer lead this man, tank or gun?
+func ai_led(u) -> bool:
+	return autobattle or sandbox_ai_vs_ai or u.team != player_team or u.cmdr != 0
+
+
+## The player's squads in the order they came, the fallen ones too: 1, 2, 3 on the keys.
+func my_squads() -> Array:
+	return range(team_squads[player_team]).filter(func(sq): return squad_cmdr[player_team].get(sq, 0) == 0)
+
+
+## How good the computer is in a commander's place: 0 easy, 1 normal (also the player's own men), 2 hard, 3 veteran.
+func level_of(team: int, cmdr: int) -> int:
+	if cmdr < seats[team].size():
+		return int(seats[team][cmdr]["level"])
+	return difficulty if team != player_team else 1
+
+
+func _set_pace(c) -> void:
+	var level := level_of(c.team, squad_cmdr[c.team].get(c.squad, 0))
+	c.think_interval = [4.5, 3.0, 2.2, 1.7][level]
+	c.flank_interval = [16.0, 10.0, 7.0, 5.0][level]
 
 
 ## Toggles live AI vs AI autonomous command in Sandbox 2.0, attaching/detaching SquadCommanders for player_team squads.
@@ -999,10 +1057,11 @@ func spawn_tank(team: int, kind: String, z: float):
 	num = maxi(num + 1, int(nums[0]) if not nums.is_empty() else 100)
 	var t = Tank.new()
 	t.name = "%s_tank_r%d" % [FACTION_IDS[team], num]
+	t.cmdr = spawning
 	units_root.add_child(t)
 	t.setup(self, team, kind, vehicle_defs[kind], f, num, _tank_spawn_point(team, z), names)
 	tanks.append(t)
-	if team != player_team and difficulty != 1:
+	if level_of(team, t.cmdr) != 1:
 		_harden(t)
 	_from_campaign(t)
 	return t
@@ -1333,9 +1392,22 @@ func visible_enemies(team: int) -> Array:
 	return out
 
 
+## Within the picture, with a few metres to spare.
+func on_screen(p: Vector3) -> bool:
+	for f in _frustum:
+		if f.distance_to(p) > 8.0:
+			return false
+	return true
+
+
 ## Positions of enemies this team has seen or heard in the last 20 seconds.
+## Everybody asks for this several times a step: worked out once, so do not change the list.
 func threat_positions(team: int) -> Array:
+	if _threats_at[team] == sim_time:
+		return _threats[team]
 	var out: Array = []
+	_threats[team] = out
+	_threats_at[team] = sim_time
 	var lk: Dictionary = last_known[team]
 	for e in lk.keys():
 		if not is_instance_valid(e) or not e.is_active():
@@ -1446,6 +1518,12 @@ func _physics_process(delta: float) -> void:
 	if vis_timer <= 0.0:
 		vis_timer = 0.20
 		_update_visibility()
+		_threats_at = [-1.0, -1.0]
+		crowded = soldiers.size() > CROWD and soldiers.reduce(func(n, s): return n + int(s.is_active()), 0) > CROWD
+	if camera_rig != null and camera_rig.cam != null:
+		eye = camera_rig.cam.global_position
+		if crowded:
+			_frustum = camera_rig.cam.get_frustum()
 	for c in commanders:
 		c.update(delta)
 	_rescue_timer -= delta
@@ -1459,8 +1537,8 @@ func _physics_process(delta: float) -> void:
 				print("[vis] t=%.0f %s(%.0f,%.0f) <-> %s(%.0f,%.0f) d=%.0f  G sees R: %s (los %s)  R sees G: %s (los %s) Rbuttoned %s Rview %.0f" % [sim_time, a1.display_name, a1.global_position.x, a1.global_position.z, b1.display_name, b1.global_position.x, b1.global_position.z,
 					a1.global_position.distance_to(b1.global_position), visible_tanks[0].has(b1), tank_los(a1.observer_eye(), b1, [a1.get_rid()]),
 					visible_tanks[1].has(a1), tank_los(b1.observer_eye(), a1, [b1.get_rid()]), b1.buttoned, b1.view_range()])
-	for s in soldiers:
-		if s.is_active() and not threat_positions(s.team).is_empty() and Engine.get_physics_frames() % 15 == 0:
+	for s in (soldiers if Engine.get_physics_frames() % 15 == 0 else []):
+		if s.is_active() and not threat_positions(s.team).is_empty():
 			stats["engaged"][s.team] += 1
 			if s.current_cover() != null:
 				stats["covered"][s.team] += 1
@@ -1901,7 +1979,7 @@ func on_soldier_down(s, by) -> void:
 	if by != null and is_instance_valid(by) and by.team != s.team:
 		by.on_kill()
 	log_event("%s is down!" % s.display_name)
-	if s.team == player_team:
+	if mine(s):
 		_autopause("autopause_down", "%s is down!" % s.display_name)
 	selected.erase(s)
 	s.selected = false
@@ -2018,7 +2096,7 @@ func set_speed(v: float, silent := false) -> void:
 	sim_speed = clampf(v, SPEEDS[0], SPEEDS[-1])
 	Engine.time_scale = sim_speed
 	Engine.physics_ticks_per_second = int(TICKS * clampf(sim_speed, 1.0, 2.0))
-	Engine.max_physics_steps_per_frame = 8 if sim_speed <= 1.0 else 4
+	Engine.max_physics_steps_per_frame = 3 if sim_speed <= 1.0 else 4
 	if not silent:
 		hud.flash("Speed x%s" % str(sim_speed))
 
@@ -2026,7 +2104,7 @@ func set_speed(v: float, silent := false) -> void:
 func _normal_time() -> void:
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = TICKS
-	Engine.max_physics_steps_per_frame = 8
+	Engine.max_physics_steps_per_frame = 3
 
 
 ## Running fast and something happens: back to normal time (Options > Game).
@@ -2152,10 +2230,12 @@ func build_report() -> Dictionary:
 			"grenades": stats["grenades"][team], "at_throws": stats["at_throws"][team],
 			"tank_shots": stats["tank_shots"][team], "tank_hits": stats["tank_hits"][team], "pens": stats["pens"][team],
 			"tanks": tank_lines, "mvp": mvp, "mvp_kills": mvp_kills})
-		if mode == "capture":
+		if mode in ["capture", "versus"]:
 			sides[team]["vp"] = int(ceil(capture.vp[team]))
 			sides[team]["flags"] = capture.owned(team)
 			sides[team]["bought"] = capture.bought[team]
+		if capture is Skirmish:
+			sides[team]["commanders"] = range(seats[team].size()).map(func(c): return [seats[team][c], capture.tally(team, c)])
 	return {"winner": winner, "player_team": player_team, "spectator": spectator, "reason": end_reason,
 		"time": time_string(), "sides": sides, "difficulty": difficulty}
 
@@ -2171,7 +2251,7 @@ func _apply_difficulty() -> void:
 
 ## Enemy quality from the difficulty, for one man or tank (also for reinforcements).
 func _harden(u) -> void:
-	var dx: float = [-0.15, 0.0, 0.1][difficulty]
+	var dx: float = [-0.15, 0.0, 0.1, 0.18][level_of(u.team, u.cmdr)]
 	if u.has_method("is_tank"):
 		u.experience = clampf(u.experience + dx, 0.1, 0.9)
 		return
@@ -2603,7 +2683,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				give_order(o[0], true)
 				return
 		if event.is_action_pressed("select_all"):
-			_select(active_soldiers(player_team) + active_tanks(player_team), false)
+			_select((active_soldiers(player_team) + active_tanks(player_team)).filter(mine), false)
 			sound.answer("select", selected)
 		elif event.is_action_pressed("reinforce"):
 			hud.diorama_hud.toggle_build(0)
@@ -3043,7 +3123,7 @@ func order_repair_tank(tk) -> void:
 ## Allied transport or tank with free passenger seats under the cursor (for 1-click BOARD).
 func boardable_ally_tank_at(pos: Vector2):
 	var t = _tank_pick(pos, player_team, false)
-	if t != null and t.is_active() and not t.on_fire and t.free_seats() > 0:
+	if t != null and mine(t) and t.is_active() and not t.on_fire and t.free_seats() > 0:
 		return t
 	# A tank its crew gave up, sound enough to be manned again.
 	var cam: Camera3D = camera_rig.cam
@@ -3119,6 +3199,7 @@ func spawn_field_gun(team: int, kind: String, pos: Vector3, spawn_crew := true):
 		push_error("[Main] Unknown field gun kind: " + kind)
 		return null
 	var fg := FieldGun.new()
+	fg.cmdr = spawning
 	world_root.add_child(fg)
 	var num: int = _gun_num[team]
 	_gun_num[team] += 1
@@ -3483,24 +3564,22 @@ func _select_by_number(i: int, add: bool) -> void:
 			_select(grp, add)
 			sound.answer("select", grp)
 			return
-	var squad_count: int = team_squads[player_team]
+	var my_sq := my_squads()
+	var squad_count := my_sq.size()
 	if i >= squad_count:
 		# 4, 5, 6...: the platoon's tanks.
-		var mine: Array = []
-		for t in tanks:
-			if t.team == player_team:
-				mine.append(t)
+		var own: Array = tanks.filter(mine)
 		var k := i - squad_count
-		if k < mine.size() and mine[k].is_active():
+		if k < own.size() and own[k].is_active():
 			var now2 := Time.get_ticks_msec() / 1000.0
 			if _last_number == i and now2 - _last_number_time < 0.4:
-				look_at_units([mine[k]])
+				look_at_units([own[k]])
 			_last_number = i
 			_last_number_time = now2
-			_select([mine[k]], add)
-			sound.answer("select", [mine[k]])
+			_select([own[k]], add)
+			sound.answer("select", [own[k]])
 		return
-	var men := squad_members(player_team, i)
+	var men := squad_members(player_team, my_sq[i])
 	if men.is_empty():
 		return
 	var now := Time.get_ticks_msec() / 1000.0
@@ -3565,11 +3644,11 @@ func _take_tank() -> void:
 	if pick_man != null and soldier_driver != null:
 		soldier_driver.take(pick_man)
 		return
-	var mine := active_tanks(player_team)
-	if mine.size() == 1 and driver != null:
-		driver.take(mine[0])
+	var own := active_tanks(player_team).filter(mine)
+	if own.size() == 1 and driver != null:
+		driver.take(own[0])
 		return
-	var my_guns := active_field_guns(player_team)
+	var my_guns := active_field_guns(player_team).filter(mine)
 	if my_guns.size() == 1 and driver != null:
 		driver.take(my_guns[0])
 		return
@@ -3737,6 +3816,9 @@ func _click_select(pos: Vector2, add: bool, one := false) -> void:
 		list = [s] if one else squad_members(player_team, s.squad_id)
 	else:
 		list = hud.diorama_hud.badge_at(pos)
+	if not list.is_empty() and not mine(list[0]):
+		hud.flash(L.tf("These are the men of %s", [seats[player_team][list[0].cmdr]["name"]]))
+		list = []
 	if add and not list.is_empty() and list.all(func(u): return selected.has(u)):
 		for u in list:
 			u.selected = false
@@ -3748,7 +3830,7 @@ func _click_select(pos: Vector2, add: bool, one := false) -> void:
 func _box_select(rect: Rect2, add: bool) -> void:
 	var cam: Camera3D = camera_rig.cam
 	var list: Array = []
-	for s in active_soldiers(player_team) + active_tanks(player_team) + active_field_guns(player_team):
+	for s in (active_soldiers(player_team) + active_tanks(player_team) + active_field_guns(player_team)).filter(mine):
 		if not cam.is_position_behind(s.aim_point()) and rect.has_point(cam.unproject_position(s.aim_point())):
 			list.append(s)
 	_select(list, add)
@@ -4483,6 +4565,7 @@ func spawn_crewman(t, c: Dictionary, pos: Vector3, wait := 0.0, side := 1.0) -> 
 	var s = Soldier.new()
 	s.name = "%s_crew_%d" % [FACTION_IDS[t.team], soldiers.size()]
 	s.squad_id = -1
+	s.cmdr = t.cmdr
 	units_root.add_child(s)
 	var p := pos
 	# The wreck is registered after the last crewman exits. Reserve it now.

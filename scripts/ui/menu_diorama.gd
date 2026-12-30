@@ -47,6 +47,7 @@ const TRIP := 1.25  # seconds from one place at the table to the next
 const PLACES := {
 	"play": [Vector3(-0.44, 0.74, 1.02), Vector3(-0.36, 0.0, 0.14), 47.0],
 	"new": [Vector3(0.12, 0.96, 1.00), Vector3(0.26, 0.0, -0.02), 48.0],
+	"skirmish": [Vector3(0.12, 0.96, 1.00), Vector3(0.26, 0.0, -0.02), 48.0],
 	"watch": [Vector3(0.62, 0.66, 1.00), Vector3(0.80, 0.0, 0.24), 47.0],
 	"options": [Vector3(0.36, 0.40, 0.34), Vector3(0.50, 0.13, -0.46), 44.0],
 	"wiki": [Vector3(-0.58, 0.58, 0.36), Vector3(-0.42, 0.0, -0.36), 48.0],

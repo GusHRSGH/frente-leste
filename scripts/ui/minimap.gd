@@ -250,7 +250,7 @@ func _draw() -> void:
 		var mine: bool = s.team == me
 		if not mine and not (battle.spectator or battle.is_visible_to(me, s)):
 			continue
-		var c2 := col_sel if (mine and s.selected) else (col_me if mine else col_foe)
+		var c2: Color = col_sel if (mine and s.selected) else ((col_me if s.cmdr == 0 else Skirmish.COLOURS[s.cmdr]) if mine else col_foe)
 		var sp := _to_map(s.global_position)
 		draw_circle(sp, 2.3, Color(0.0, 0.0, 0.0, 0.72))
 		draw_circle(sp, 1.6, c2)
@@ -262,7 +262,7 @@ func _draw() -> void:
 		var mine2: bool = t.team == me
 		if not mine2 and not (battle.spectator or battle.is_visible_to(me, t)):
 			continue
-		var c3 := col_sel if (mine2 and t.selected) else (col_me if mine2 else col_foe)
+		var c3: Color = col_sel if (mine2 and t.selected) else ((col_me if t.cmdr == 0 else Skirmish.COLOURS[t.cmdr]) if mine2 else col_foe)
 		var tp := _to_map(t.global_position)
 		var hf: Vector3 = t.hull_forward()
 		var hd := Vector2(hf.x, hf.z)

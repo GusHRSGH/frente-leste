@@ -31,7 +31,14 @@ const LIST: Array[Dictionary] = [
 ]
 
 
+## Set up on a page of its own (SkirmishPage), so it is not in LIST.
+const VERSUS := {"id": "versus", "name": "Skirmish", "army": "",
+	"brief": "Up to three commanders a side, each with points and troops of his own. Take the flags and hold them."}
+
+
 static func get_mode(id: String) -> Dictionary:
+	if id == "versus":
+		return VERSUS
 	for m in LIST:
 		if m["id"] == id:
 			return m
@@ -40,4 +47,4 @@ static func get_mode(id: String) -> Dictionary:
 
 ## Is it one of the modes run by Operation?
 static func is_operation(id: String) -> bool:
-	return id not in ["platoon", "capture"] and not get_mode(id).is_empty()
+	return id not in ["platoon", "capture", "versus"] and not get_mode(id).is_empty()

@@ -502,7 +502,7 @@ func _refresh() -> void:
 	for u in battle.soldiers:
 		if u != null and is_instance_valid(u) and u.is_alive():
 			if int(u.team) == team:
-				alive_ally += 1
+				alive_ally += 1 if u.cmdr == 0 or battle.spectator else 0
 			else:
 				alive_enemy += 1
 		elif u != null and is_instance_valid(u) and int(u.team) != team and u.role != "crew":
@@ -531,7 +531,7 @@ func _refresh() -> void:
 	elif army != null:
 		_supply_val.text = str(int(army.cp[team]))
 		_supply_cap.text = "SUPPLY" if battle.platoon == null else "RESERVE"
-		_supply_rate.text = "+%d/MIN" % int((1.0 + 0.25 * army.owned(team)) * 60.0) if battle.platoon == null else ""
+		_supply_rate.text = "+%d/MIN" % int(army.income(team) * 60.0) if battle.platoon == null else ""
 	_supply_box.visible = army != null or _build_tab == 3
 	if _cards_for != army or (_cards.is_empty() and battle.support != null and (army != null or _build_tab == 3)):
 		_cards_for = army
@@ -544,7 +544,7 @@ func _refresh() -> void:
 		_tab_btns[i].visible = i == 3 or army != null
 		_tab_btns[i].add_theme_color_override("font_color", UiKit.C_ACCENT if i == _build_tab else UiKit.C_DIM)
 	_men_val.text = str(alive_ally)
-	_army_val.text = str(battle.active_tanks(team).size())
+	_army_val.text = str(battle.active_tanks(team).filter(func(t): return t.cmdr == 0 or battle.spectator).size())
 
 	var sec := int(battle.sim_time) if "sim_time" in battle else 0
 	var in_sight: bool = battle.camera_rig != null and battle.camera_rig.sight
@@ -562,7 +562,7 @@ func _refresh() -> void:
 	if army != null and not laying_out:
 		var shown := 0
 		for q in army.queue:
-			if q["team"] == team and shown < 3:
+			if q["team"] == team and int(q.get("cmdr", 0)) == 0 and shown < 3:
 				shown += 1
 				line += "  |  %s IN %d S" % [str(q["item"]["name"]).to_upper(), ceili(q["eta"])]
 	_sub_status.text = line
@@ -623,7 +623,7 @@ func _draw() -> void:
 			continue
 		var key := "%d_%d" % [int(u.team), int(u.squad_id)]
 		if not groups.has(key):
-			groups[key] = {"team": int(u.team), "sq": int(u.squad_id), "sum": Vector3.ZERO, "n": 0, "hp": 0.0, "sel": false, "men": []}
+			groups[key] = {"team": int(u.team), "sq": int(u.squad_id), "sum": Vector3.ZERO, "n": 0, "hp": 0.0, "sel": false, "men": [], "cmdr": int(u.cmdr)}
 		var g: Dictionary = groups[key]
 		g["sum"] = (g["sum"] as Vector3) + u.global_position
 		g["n"] = int(g["n"]) + 1
@@ -648,7 +648,7 @@ func _draw() -> void:
 		if near < 0.05:
 			continue
 		sp = _free_spot(sp, Vector2(86, 30))
-		_draw_squad_badge(sp, font, UnitIcon.for_men(g["men"], int(g["team"])), int(g["sq"]) + 1, n, hp_avg, is_ally, is_sel)
+		_draw_squad_badge(sp, font, UnitIcon.for_men(g["men"], int(g["team"])), battle.my_squads().find(int(g["sq"])) + 1, n, hp_avg, is_ally, is_sel, int(g["cmdr"]))
 		_badges.append([Rect2(sp - Vector2(43, 34), Vector2(86, 30)), int(g["team"]), int(g["sq"])])
 
 	# 2. Active & visible tanks
@@ -667,7 +667,7 @@ func _draw() -> void:
 		var is_ally := int(tk.team) == pteam
 		var crew_f := float(tk.crew_alive()) / maxf(1.0, float(tk.crew.size()))
 		sp = _free_spot(sp, Vector2(78, 24))
-		_draw_tank_badge(sp, font, UnitIcon.for_tank(tk), str(tk.short_name), crew_f, is_ally, bool(tk.selected))
+		_draw_tank_badge(sp, font, UnitIcon.for_tank(tk), str(tk.short_name), crew_f, is_ally, bool(tk.selected), int(tk.cmdr))
 		_badges.append([Rect2(sp - Vector2(39, 28), Vector2(78, 24)), int(tk.team), tk])
 
 	if battle.platoon != null and battle.platoon.deploying:
@@ -812,11 +812,12 @@ func _draw_settlement_labels(cam: Camera3D, vp: Rect2, font: Font) -> void:
 			draw_rect(Rect2(r.position.x + 2.0, r.end.y - 2.0, (tw - 4.0) * float(e["prog"]), 2.0), StrategicConfig.FRONTLINE_BLUE_COLOR, true)
 
 
-func _draw_squad_badge(p: Vector2, font: Font, icon: String, sq_num: int, count: int, hp_f: float, is_ally: bool, is_sel: bool) -> void:
-	var w := 86.0 if is_ally else 72.0
+func _draw_squad_badge(p: Vector2, font: Font, icon: String, sq_num: int, count: int, hp_f: float, is_ally: bool, is_sel: bool, cmdr := 0) -> void:
+	var numbered := is_ally and cmdr == 0
+	var w := 86.0 if numbered else 72.0
 	var h := 26.0
 	var r := Rect2(p.x - w * 0.5, p.y - h - 6.0, w, h)
-	var accent := Color(0.94, 0.64, 0.26) if is_sel else (Color(0.50, 0.74, 0.94) if is_ally else Color(0.90, 0.38, 0.32))
+	var accent: Color = Color(0.94, 0.64, 0.26) if is_sel else (Skirmish.COLOURS[cmdr] if is_ally else Color(0.90, 0.38, 0.32))
 	var bg := Color(0.058, 0.068, 0.080, 0.90) if is_ally else Color(0.14, 0.08, 0.08, 0.86)
 	if is_sel:
 		bg = Color(0.11, 0.095, 0.075, 0.95)
@@ -832,7 +833,7 @@ func _draw_squad_badge(p: Vector2, font: Font, icon: String, sq_num: int, count:
 	var ic := Color(0.95, 0.94, 0.90, 0.96)
 	var left_x := r.position.x + 5.0
 	# Integrated squad number chip for player squads (clean, never pokes outside the plate)
-	if is_ally:
+	if numbered:
 		var chip := Rect2(r.position.x + 3.0, r.position.y + 2.0, 14.0, r.size.y - 8.0)
 		draw_rect(chip, Color(1.0, 1.0, 1.0, 0.07), true)
 		var sqs := str(sq_num)
@@ -862,12 +863,12 @@ func _draw_squad_badge(p: Vector2, font: Font, icon: String, sq_num: int, count:
 	draw_rect(Rect2(bx, by, bw * hp_f, 2.2), bcol, true)
 
 
-func _draw_tank_badge(p: Vector2, font: Font, icon: String, label_txt: String, crew_f: float, is_ally: bool, is_sel: bool) -> void:
+func _draw_tank_badge(p: Vector2, font: Font, icon: String, label_txt: String, crew_f: float, is_ally: bool, is_sel: bool, cmdr := 0) -> void:
 	var txt_u := label_txt.to_upper()
 	var w := 46.0 + font.get_string_size(txt_u, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 	var h := 23.0
 	var r := Rect2(p.x - w * 0.5, p.y - h - 6.0, w, h)
-	var accent := Color(0.94, 0.64, 0.26) if is_sel else (Color(0.50, 0.74, 0.94) if is_ally else Color(0.90, 0.38, 0.32))
+	var accent: Color = Color(0.94, 0.64, 0.26) if is_sel else (Skirmish.COLOURS[cmdr] if is_ally else Color(0.90, 0.38, 0.32))
 	var bg := Color(0.058, 0.068, 0.080, 0.88) if is_ally else Color(0.14, 0.08, 0.08, 0.84)
 	if is_sel:
 		bg = Color(0.11, 0.095, 0.075, 0.94)

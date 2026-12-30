@@ -13,6 +13,8 @@ const SCALE := WorldMetrics.VEHICLE_SCALE
 
 var battle
 var team := 0
+## Which commander of the side leads it (Skirmish); 0 is the player on his side.
+var cmdr := 0
 var kind := "pak36"
 var def: Dictionary = {}
 var short_name := "PaK 36"
@@ -523,6 +525,8 @@ func assign_crewman(s) -> bool:
 	if crew_alive() >= int(def.get("crew", 3)):
 		return false
 	var was_unmanned := is_unmanned()
+	if was_unmanned:
+		cmdr = s.cmdr
 	if was_unmanned and s.team != team:
 		team = s.team
 		if battle.hud != null and team == battle.player_team:
@@ -552,6 +556,7 @@ func hook_to(veh) -> bool:
 	towed_by = veh
 	veh.towed_gun = self
 	team = veh.team
+	cmdr = veh.cmdr
 	# Embark gun crew into prime mover if seats are available so they travel safely with the gun!
 	for s in crew.duplicate():
 		if is_instance_valid(s) and s.is_active():

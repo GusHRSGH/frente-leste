@@ -31,6 +31,11 @@ const LOSS_TANK := 8.0
 
 var battle
 var max_tanks := MAX_TANKS
+var max_men := MAX_MEN
+var max_guns := 6
+var start_vp := START_VP
+## Which commander of each side has the word (Skirmish); 0 where a side has only one.
+var seat := [0, 0]
 var flags: Array = []
 var vp := [START_VP, START_VP]
 var cp := [START_CP, START_CP]
@@ -128,18 +133,18 @@ func owned(team: int) -> int:
 func men_count(team: int) -> int:
 	var n := 0
 	for s in battle.soldiers:
-		if s.team == team and s.role != "crew" and (s.is_active() or s.is_down()):
+		if s.team == team and s.cmdr == seat[team] and s.role != "crew" and (s.is_active() or s.is_down()):
 			n += 1
 	for q in queue:
-		if q["team"] == team and (q["item"].has("slots") or (not q["item"].has("tank") and not q["item"].has("field_gun"))):
+		if q["team"] == team and q["cmdr"] == seat[team] and (q["item"].has("slots") or (not q["item"].has("tank") and not q["item"].has("field_gun"))):
 			n += _slots(team, q["item"]).size()
 	return n
 
 
 func tank_count(team: int) -> int:
-	var n: int = battle.active_tanks(team).size()
+	var n: int = battle.active_tanks(team).filter(func(t): return t.cmdr == seat[team]).size()
 	for q in queue:
-		if q["team"] == team and (q["item"].has("tank") or q["item"].has("transport")):
+		if q["team"] == team and q["cmdr"] == seat[team] and (q["item"].has("tank") or q["item"].has("transport")):
 			n += 1
 	return n
 
@@ -153,15 +158,15 @@ func cannot_buy(team: int, item: Dictionary) -> String:
 	if item.has("transport"):
 		if tank_count(team) >= max_tanks:
 			return "tank limit reached"
-		if men_count(team) + _slots(team, item).size() > MAX_MEN:
+		if men_count(team) + _slots(team, item).size() > max_men:
 			return "troop limit reached"
 	elif item.has("tank"):
 		if tank_count(team) >= max_tanks:
 			return "tank limit reached"
 	elif item.has("field_gun"):
-		if battle.active_field_guns(team).size() >= 6:
+		if battle.active_field_guns(team).filter(func(g): return g.cmdr == seat[team]).size() >= max_guns:
 			return "field gun limit reached"
-	elif men_count(team) + _slots(team, item).size() > MAX_MEN:
+	elif men_count(team) + _slots(team, item).size() > max_men:
 		return "troop limit reached"
 	return ""
 
@@ -171,7 +176,7 @@ func buy(team: int, item: Dictionary) -> bool:
 		return false
 	cp[team] -= float(item["cost"])
 	var t := float(item.get("arrive", 30))
-	queue.append({"team": team, "item": item, "eta": t, "total": t})
+	queue.append({"team": team, "cmdr": seat[team], "item": item, "eta": t, "total": t})
 	bought[team] += 1
 	battle.log_event("%s: %s on the way" % [battle.team_name(team), item["name"]])
 	return true
@@ -201,7 +206,9 @@ func _physics_process(delta: float) -> void:
 		q["eta"] -= delta
 		if q["eta"] <= 0.0:
 			queue.erase(q)
+			battle.spawning = int(q.get("cmdr", 0))
 			_arrive(q["team"], q["item"])
+			battle.spawning = 0
 	for team in range(2):
 		if battle.commander_teams().has(team):
 			_plan_timer[team] -= delta
@@ -364,7 +371,7 @@ func _man_ropes(team: int) -> void:
 		var near: Array = []
 		for s in battle.active_soldiers(team):
 			var d := Vector2(s.global_position.x - f.pos.x, s.global_position.z - f.pos.z).length()
-			if d < f.radius and s.can_haul() and s.flag_job == null and s.suppression < 20.0 and not s.is_mortar():
+			if d < f.radius and battle.ai_led(s) and s.can_haul() and s.flag_job == null and s.suppression < 20.0 and not s.is_mortar():
 				near.append(s)
 		if near.size() < 4 and not f.crew[team].is_empty():
 			continue  # somebody has to keep watch
@@ -400,18 +407,23 @@ func _flag_changed(f: Flag, before: int) -> void:
 			battle.hud.push_alert("SECTOR %s LOST" % f.letter, "ENEMY TOOK POSITION · CLICK TO JUMP", f.pos, UiKit.C_BAD)
 
 
+## Command points a second.
+func income(team: int) -> float:
+	return 1.0 + 0.25 * owned(team)
+
+
 func _economy(dt: float) -> void:
 	var o := [owned(0), owned(1)]
 	for team in range(2):
 		# Most of the income is the same for both: losing ground must not mean losing the war.
-		cp[team] += (1.0 + 0.25 * o[team]) * dt
+		cp[team] += income(team) * dt
 		var diff: int = o[1 - team] - o[team]
 		if diff > 0:
 			var bleed := BLEED_PER_FLAG * diff
 			if o[1 - team] == flags.size():
 				bleed += 0.2  # holding every flag finishes it sooner
 			vp[team] = maxf(0.0, vp[team] - bleed * dt)
-		if vp[team] < START_VP * 0.25 and not _warned[team]:
+		if vp[team] < start_vp * 0.25 and not _warned[team]:
 			_warned[team] = true
 			battle.log_event("%s is close to defeat" % battle.team_name(team))
 
@@ -434,7 +446,7 @@ func _check_end() -> void:
 
 ## What the top of the screen shows; see Operation.board.
 func board(team: int) -> Array:
-	return [str(int(vp[team])), "TICKETS", str(int(vp[1 - team])), "ENEMY", vp[team] / START_VP, vp[1 - team] / START_VP]
+	return [str(int(vp[team])), "TICKETS", str(int(vp[1 - team])), "ENEMY", vp[team] / start_vp, vp[1 - team] / start_vp]
 
 
 func task(team: int) -> String:
@@ -456,10 +468,16 @@ func arrival_point(team: int) -> Vector3:
 		if f.owner == team and absf(f.pos.x - home_x) < best:
 			best = absf(f.pos.x - home_x)
 			z = f.pos.z
+	z += _lane(team)
 	return Vector3(signf(home_x) * minf(battle.rear_x(team), absf(home_x)), 0.0, z)
 
 
+func _lane(_team: int) -> float:
+	return 0.0
+
+
 func _arrive(team: int, item: Dictionary) -> void:
+	var ours: bool = team == battle.player_team and battle.spawning == 0 and not battle.spectator
 	var at := arrival_point(team)
 	var label := _label(team, item)
 	if item.has("transport"):
@@ -469,26 +487,26 @@ func _arrive(team: int, item: Dictionary) -> void:
 			for s in battle.squad_members(team, sq):
 				t.embark_soldier(s, true)
 		battle.log_event("%s: %s arrived mounted" % [battle.team_name(team), battle.squad_name(team, sq)])
-		if team == battle.player_team and not battle.spectator:
+		if ours:
 			battle.hud.flash("%s arrived mounted in %s" % [battle.squad_name(team, sq), t.short_name if t != null else "transport"])
 		return
 	if item.has("tank"):
 		var t = battle.spawn_tank(team, str(item["tank"]), at.z)
 		if t != null:
 			battle.log_event("%s arrived" % t.display_name)
-			if team == battle.player_team and not battle.spectator:
+			if ours:
 				battle.hud.flash(L.tf("%s arrived", [t.display_name]))
 		return
 	if item.has("field_gun"):
 		var fg = battle.spawn_field_gun(team, str(item["field_gun"]), at)
 		if fg != null:
 			battle.log_event("%s arrived" % fg.display_name)
-			if team == battle.player_team and not battle.spectator:
+			if ours:
 				battle.hud.flash(L.tf("%s arrived", [fg.display_name]))
 		return
 	var sq: int = battle.spawn_squad(team, _slots(team, item), at, label)
 	battle.log_event("%s: %s arrived" % [battle.team_name(team), battle.squad_name(team, sq)])
-	if team == battle.player_team and not battle.spectator:
+	if ours:
 		battle.hud.flash(L.tf("%s arrived", [battle.squad_name(team, sq)]))
 
 
@@ -561,7 +579,7 @@ func _ai_buy(team: int) -> void:
 			var w := 0.0
 			if item.has("transport"):
 				# Mounted mechanized / motorized squads rush objectives in halftracks & scout cars!
-				if not battle.no_tanks and my_tanks < max_tanks and men_count(team) + _slots(team, item).size() <= MAX_MEN:
+				if not battle.no_tanks and my_tanks < max_tanks and men_count(team) + _slots(team, item).size() <= max_men:
 					w = 2.1 if owned(team) <= owned(foe) else 1.25
 			elif item.has("field_gun"):
 				if my_guns < 3:
@@ -596,6 +614,7 @@ func _ai_buy(team: int) -> void:
 				w = float(inf_weights.get(iid, 1.0))
 				if iid in ["medics", "mortar", "mortar_med", "sniper"] and _has_support(team, iid):
 					w = 0.0
+			w *= _taste(team, item)
 			if w > 0.0 and cannot_buy(team, item) == "":
 				# Slight preference for items we can actually afford soon
 				if cp[team] >= float(item["cost"]):
@@ -617,9 +636,18 @@ func _ai_buy(team: int) -> void:
 	if why == "":
 		buy(team, wish)
 		_ai_wish[team] = null
-		_ai_wait[team] = [34.0, 22.0, 13.0][battle.difficulty] if team != battle.player_team else 22.0
+		_ai_wait[team] = _ai_pause(team)
 	elif why != "not enough command points":
 		_ai_wish[team] = null
+
+
+func _ai_pause(team: int) -> float:
+	return [34.0, 22.0, 13.0][battle.difficulty] if team != battle.player_team else 22.0
+
+
+## How much this commander likes what he could buy.
+func _taste(_team: int, _item: Dictionary) -> float:
+	return 1.0
 
 
 func _has_support(team: int, id: String) -> bool:
@@ -745,7 +773,7 @@ func plan(team: int) -> void:
 			best_ec = cnt
 			enemy_cluster = e.global_position
 	for t in battle.active_tanks(team):
-		if t.manual:
+		if t.manual or not battle.ai_led(t):
 			continue
 		var tf: Flag = active[0]
 		var near := INF
@@ -791,7 +819,7 @@ func plan(team: int) -> void:
 	# AI Field Guns: push emplaced guns out of spawn edge to defensive overwatch spots behind the forward held flag!
 	var fg_idx := 0
 	for fg in battle.active_field_guns(team):
-		if not is_instance_valid(fg) or not fg.is_active() or fg.towed_by != null:
+		if not is_instance_valid(fg) or not fg.is_active() or fg.towed_by != null or not battle.ai_led(fg):
 			continue
 		var z_off := (float(fg_idx % 3) - 1.0) * 28.0
 		fg_idx += 1
