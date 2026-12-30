@@ -299,22 +299,28 @@ static func _gen_settlements(bp: MapBlueprint, rng: MapCode.Mulberry32) -> void:
 			bp.settlements.append({"kind": "industry", "center": pos, "radius": rad, "yaw": rng.range_f(0.0, PI), "name": "FACTORY"})
 			_flatten_circle(bp, pos, rad * 1.25, 4)
 
-	# Place Towns
+	# Place Towns, one on each side in turn: neither army starts with all the villages at its back.
+	var side := 1.0 if rng.range_f(0.0, 1.0) < 0.5 else -1.0
 	for _i in range(n_towns):
-		var pos := _find_settlement_spot(bp, rng, margin, bp.size_m * MapGenConfig.MIN_TOWN_DIST_NORM, false)
+		var pos := _find_settlement_spot(bp, rng, margin, bp.size_m * MapGenConfig.MIN_TOWN_DIST_NORM, false, side)
+		if pos == Vector2.INF:
+			pos = _find_settlement_spot(bp, rng, margin, bp.size_m * MapGenConfig.MIN_TOWN_DIST_NORM, false)
+		side = -signf(pos.x) if pos != Vector2.INF else -side
 		if pos != Vector2.INF:
 			var rad := bp.size_m * rng.range_f(0.052, 0.072)
 			bp.settlements.append({"kind": "town", "center": pos, "radius": rad, "yaw": rng.range_f(0.0, PI), "name": _gen_map_name(rng)})
 			_flatten_circle(bp, pos, rad * 1.2, 4)
 
 
-static func _find_settlement_spot(bp: MapBlueprint, rng: MapCode.Mulberry32, margin: float, min_dist: float, prefer_center: bool) -> Vector2:
+static func _find_settlement_spot(bp: MapBlueprint, rng: MapCode.Mulberry32, margin: float, min_dist: float, prefer_center: bool, side := 0.0) -> Vector2:
 	var lo := -bp.half_m + margin
 	var hi := bp.half_m - margin
 	for _try in range(60):
 		var p := Vector2(rng.range_f(lo, hi), rng.range_f(lo, hi))
 		if prefer_center:
 			p = Vector2(rng.range_f(-bp.half_m * 0.28, bp.half_m * 0.28), rng.range_f(-bp.half_m * 0.28, bp.half_m * 0.28))
+		if side != 0.0 and p.x * side < bp.half_m * 0.12:
+			continue
 		if bp.sample_river(p.x, p.y) > 0.05:
 			continue
 		var ok := true

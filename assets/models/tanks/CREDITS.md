@@ -11,6 +11,31 @@ Poly Haven supplies these assets under CC0. The project uses 1K versions from th
 - `assets/models/foliage/grass_01.glb` — Poly Haven `grass_medium_01` (CC0)
 - `assets/models/foliage/grass_02.glb` — Poly Haven `grass_medium_02` (CC0)
 
+## Vehicles built from real models
+
+Sketchfab models under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed for Ostfront: brought to true scale, cut into hull, turret, gun, wheels and tracks, simplified, repaired, partly rebuilt and repainted from scratch by `tools/blender/real_vehicles`. The files are in `assets/models/vehicles/`. No endorsement is implied.
+
+| Vehicle | Model | Author |
+|---|---|---|
+| pz2, marder2 | [Panzer II Light Tank - Toshueyi](https://sketchfab.com/3d-models/panzer-ii-light-tank-toshueyi-e237b8939e4343aba3b9c55afed86321) | Joanthan To |
+| pz3 | [PzKpfw III Ausf. J](https://sketchfab.com/3d-models/pzkpfw-iii-ausf-j-154de167f29b4387b92c83a7b54cb2bc) | OnlyPalantir |
+| pz4, pz4_h, wirbelwind (hull), brummbar (hull) | [Panzer IV Ausf H Medium Tank - Toshueyi](https://sketchfab.com/3d-models/panzer-iv-ausf-h-medium-tank-toshueyi-6bf5b3574e74428d8514889c048142a9) | Joanthan To |
+| tiger1 | [Tiger I (PzKpfw VI Ausf. E)](https://sketchfab.com/3d-models/tiger-i-pzkpfw-vi-ausf-e-5dde7ae017584613a823784f744935fc) | M1RON |
+| panther | [Panther G](https://sketchfab.com/3d-models/panther-g-f76129fb212e4f70b76dbb34d770d823) | brow.wes |
+| stug3 | [Stug3F_XYZ_Dz(Detailed)_[1]](https://sketchfab.com/3d-models/stug3f-xyz-dzdetailed-1-b89c60df08de44dfb06c2a47cb07ffaf) | lireagoraf |
+| wirbelwind (turret) | [FlakPanzer IV Wirbelwind](https://sketchfab.com/3d-models/flakpanzer-iv-wirbelwind-0995d38d4b1f4648b5c1bc1384f4eeaf) | Prak |
+| t34, ot34 | [Soviet T-34/76 medium tank (mod. 1942)](https://sketchfab.com/3d-models/soviet-t-3476-medium-tank-mod-1942-1b931275d2b4416cb5d9a0f1034de1e8) | Basic Hsu |
+| t34_85 | [Soviet T-34/85 medium tank](https://sketchfab.com/3d-models/soviet-t-3485-medium-tank-626f280cddf04ff6bb75a586b07d518f) | Basic Hsu |
+| su85 | [SU-85 (Samokhodnaya Ustanovka-85)](https://sketchfab.com/3d-models/su-85-samokhodnaya-ustanovka-85-2fb9d8a5caa247bbb5a5eb2518f3e0b2) | Basic Hsu |
+| kv1, running gear of is2 and isu152 | [Kv-1](https://sketchfab.com/3d-models/kv-1-0b4b1d75606f458390379bf0616eed3b) | ironcladmax501 |
+| kv2 | [Kv-2](https://sketchfab.com/3d-models/kv-2-d6546fa309e2436f85f59c596f4f1a9c) | ironcladmax501 |
+| su76, zsu37 | [Su 76](https://sketchfab.com/3d-models/su-76-0d66c3fa83e546af83dd817842d53625) | NASCAR |
+| isu152, is2 (hull) | [ISU-152](https://sketchfab.com/3d-models/isu-152-6038174ed25d483d9360a8fd102a9095) | Milo Schnack |
+| ba64 | [BA-64](https://sketchfab.com/3d-models/ba-64-4140c251acb9462d8a421a9d215b029b) | Stas Maltsev |
+| gaz67 | [GAZ 67](https://sketchfab.com/3d-models/gaz-67-41d1668b1dad444ba50cb82113c1dfa6) | Jorma Rysky |
+| opel_blitz | [Opel blitz](https://sketchfab.com/3d-models/opel-blitz-2db84191428b4ac2bae885ee80cd5fed) | tim.akhmerov |
+| marder2 (gun) | [Pak 40 Zis 3 Anti- Tank Gun](https://sketchfab.com/3d-models/pak-40-zis-3-anti-tank-gun-2c1247a637a247b3aae49e664646bc68) | Pavluha |
+
 ## Articulated tanks
 
 Models in `assets/models/tanks/` override those in `assets/models/vehicles/` at every level of detail. Each entry lists the triangle count and moving parts.

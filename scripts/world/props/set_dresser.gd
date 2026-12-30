@@ -474,7 +474,11 @@ func _woods() -> void:
 
 ## The open snow of a map made from a blueprint: yards round the houses, snow fences along the roads, ricks in
 ## the fields, timber at the woods and what the retreat left on the road. Returns the rifle pits, [place, facing].
-func build_steppe(field: PropField, ground, battle_scars, seed_v: int) -> Array:
+var snow := true  # build_steppe: a winter map
+
+
+func build_steppe(field: PropField, ground, battle_scars, seed_v: int, winter := true) -> Array:
+	snow = winter
 	f = field
 	terrain = ground
 	scars = battle_scars
@@ -601,7 +605,7 @@ func _winter_road(l: Dictionary) -> void:
 						wires.append([last, last_ang, q, ang])
 					last = Vector2.INF if broken else q
 					last_ang = ang
-			if fence_in <= 0.0:
+			if fence_in <= 0.0 and snow:
 				# A snow fence: a few boards across the wind, a dozen paces off the road.
 				fence_in = _r.randf_range(30.0, 58.0)
 				var o := p - n * (half + _r.randf_range(9.0, 13.0))

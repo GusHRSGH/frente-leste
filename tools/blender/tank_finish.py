@@ -190,7 +190,7 @@ class N:
         return self.node("ShaderNodeAmbientOcclusion", {"Distance": dist}, samples=8, only_local=local).outputs["AO"]
 
 
-def _surface(kind, base, seed, geared):
+def _surface(kind, base, seed, geared, camo=0.0):
     """Returns build(N) -> (colour, roughness, metal, bump height, bump strength, bevel radius)."""
 
     def common(n, r):
@@ -208,6 +208,12 @@ def _surface(kind, base, seed, geared):
         upright = n.m("SUBTRACT", 1.0, n.step(n.m("ABSOLUTE", nz), 0.45, 0.85))
         big, mid, fine = n.noise(1.3, 4, off=seed), n.noise(7.0, 5, off=seed + 3), n.noise(38.0, 4, off=seed + 5)
         c = n.gain(base, n.m("MULTIPLY_ADD", big, 0.95, 0.53))
+        if camo and not geared:
+            # Olive green and red brown sprayed by the crew over the dark yellow, soft at the edges.
+            for col, off, lo in (((0.062, 0.078, 0.036), 40, 0.54), ((0.105, 0.046, 0.026), 71, 0.58)):
+                band = n.noise(1.05, 2, (1.0, 0.62, 1.0), seed + off)
+                k = n.mul(n.step(band, lo, lo + 0.035), camo)
+                c = n.mix(c, n.gain(col, n.m("MULTIPLY_ADD", big, 0.95, 0.6)), k)
         # Sun-bleached on top, and the colour drifts a little toward the primer in patches.
         c = n.mix(c, n.gain(n.mix(base, (0.26, 0.24, 0.19), 0.24), 1.1), n.mul(n.step(nz, 0.3, 0.95), n.step(mid, 0.35, 0.75), 0.55))
         # Rain takes dust and grease down the upright plates.
@@ -281,7 +287,7 @@ def _material(src, images, seed, geared):
     src["base"] = base
     mat = bpy.data.materials.new("bake_%s_%d" % (kind, geared))
     n = N(mat)
-    c, rough, metal, h, strength, bev = _surface(kind, base, seed, geared)(n)
+    c, rough, metal, h, strength, bev = _surface(kind, base, seed, geared, float(src.get("camo", 0.0)))(n)
     nrm = bev
     if strength:
         nrm = n.node("ShaderNodeBump", {"Height": h, "Distance": strength, "Strength": 1.0, "Normal": bev}).outputs[0]

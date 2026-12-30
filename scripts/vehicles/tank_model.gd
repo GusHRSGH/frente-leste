@@ -727,7 +727,7 @@ func _markings(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 ## the infantry, standing in the turret. He climbs up when the hatch opens and drops down when it shuts.
 func _commander(faction: Dictionary, def: Dictionary) -> void:
 	commander_fig = Node3D.new()
-	turret.add_child(commander_fig)
+	hatch.get_parent().add_child(commander_fig)
 	var p: Vector3 = hatch.position
 	commander_fig.position = Vector3(p.x + 0.27 if def.get("model", "") == "pz38t" else 0.35, p.y + 0.12, 0.25 if def.get("model", "") == "pz38t" else 0.0)
 	# The model puts itself back at its own place every frame, so it is this stand that goes up and down.
@@ -888,8 +888,10 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 		gun = null
 	if parts.has(htname):
 		hatch = Node3D.new()
-		hatch.position = parts[htname].position - turret.position
-		turret.add_child(hatch)
+		# On a casemate the hatch is in the fixed roof, not on the gun that swings under it.
+		var roof: Node3D = body if bool(def.get("casemate", false)) else turret
+		hatch.position = parts[htname].position - (turret.position if roof == turret else Vector3.ZERO)
+		roof.add_child(hatch)
 		turret_parts.append(_part(hatch, parts, htname, Vector3.ZERO, cache, dust, tint, parts[htname].position.y))
 	else:
 		hatch = null
@@ -901,8 +903,20 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 			var tmi := _part(turret, parts, k, Vector3.ZERO, cache, dust, tint, turret.position.y)
 			tmi.position = parts[k].position - turret.position
 			turret_parts.append(tmi)
+		elif String(k).begins_with("Skirt_"):
+			var sk := _part(body, parts, k, parts[k].position, cache, dust, tint)
+			var bx := sk.get_aabb()
+			skirts[0 if String(k)[6] == "L" else 1].append({"mi": sk, "z0": sk.position.z + bx.position.z, "z1": sk.position.z + bx.end.z,
+				"y0": sk.position.y + bx.position.y, "y1": sk.position.y + bx.end.y})
 		elif String(k).begins_with("Var_") and String(k).substr(4) in def.get("show", []):
 			_part(body, parts, k, Vector3.ZERO, cache, dust, tint)
+	for row: Array in skirts:  # where two plates overlap, each answers for its own half
+		row.sort_custom(func(p, q): return p["z0"] + p["z1"] < q["z0"] + q["z1"])
+		for i in range(1, row.size()):
+			if float(row[i]["z0"]) < float(row[i - 1]["z1"]):
+				var m := (float(row[i]["z0"]) + float(row[i - 1]["z1"])) * 0.5
+				row[i]["z0"] = m
+				row[i - 1]["z1"] = m
 	# Running gear (wheeled, halftrack, or full tracked).
 	var tx: float = _gear["track_x"]
 	var wy: float = _gear["wheel_y"]
@@ -915,6 +929,8 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 		for wi in range(wzs.size()):
 			var z: float = float(wzs[wi])
 			var wpart := "FrontWheel" if (_wheeled and wi == 0 and parts.has("FrontWheel")) else "Wheel"
+			if wi % 2 == 1 and parts.has("WheelB"):
+				wpart = "WheelB"  # interleaved wheels: every other one sits further out
 			var mi := _part(tn, parts, wpart, Vector3(side * tx, wy, z), cache, dust, tint, wy)
 			_wheels_hq[si].append({"mi": mi, "z": z, "dy": 0.0, "steer": _wheeled and wi == 0})
 		if not _wheeled:
@@ -953,8 +969,13 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 		_commander(faction, def)
 		var cp: Array = _gear.get("cmd", [-0.22, 0.95, 0.25])
 		commander_fig.position = Vector3(cp[0], cp[1], cp[2])
+		if hatch.get_parent() == body:
+			commander_fig.position += turret.position
 	_crosses(faction)
 	set_hatch_open(false)
+
+
+var _cross_nodes: Array = []
 
 
 ## Balkenkreuz on both hull sides (1941: white outline round a black cross), where the
@@ -968,10 +989,11 @@ func _crosses(_faction: Dictionary) -> void:
 	var s: float = float(cp[3]) if cp.size() > 3 else 0.34
 	for side in [-1.0, 1.0]:
 		var p := Vector3(side * float(cp[0]), float(cp[1]), float(cp[2]))
-		_box(body, Vector3(0.012, s, s * 0.28), p, white)
-		_box(body, Vector3(0.012, s * 0.28, s), p, white)
-		_box(body, Vector3(0.02, s * 0.84, s * 0.14), p, black)
-		_box(body, Vector3(0.02, s * 0.14, s * 0.84), p, black)
+		var lean := Vector3(0.0, 0.0, side * float(_gear.get("cross_lean", 0.0)))  # painted flat on a sloped plate
+		_cross_nodes.append(_box(body, Vector3(0.012, s, s * 0.28), p, white, lean))
+		_cross_nodes.append(_box(body, Vector3(0.012, s * 0.28, s), p, white, lean))
+		_cross_nodes.append(_box(body, Vector3(0.02, s * 0.84, s * 0.14), p, black, lean))
+		_cross_nodes.append(_box(body, Vector3(0.02, s * 0.14, s * 0.84), p, black, lean))
 
 
 func _collect(n: Node, out: Dictionary) -> void:
@@ -1016,6 +1038,123 @@ func _hq_mat(kind: String, cache: Dictionary, dust: float, tint: Color) -> Mater
 	return sm
 
 
+var skirts := [[], []]  # per side: {mi, z0, z1, y0, y1}
+var _roll := 0.0
+var _roll_v := 0.0
+var _marks: Array = []
+static var _mark_tex := {}
+
+
+## A shove along `dir` (hull frame): the springs take it up and give it back.
+func rock(dir: Vector3, amount: float) -> void:
+	_pitch_v -= dir.z * amount * 12.0
+	_roll_v += dir.x * amount * 12.0
+
+
+func spin_tracks(d: float) -> void:
+	for si in 2:
+		if not _shed[si]:
+			_track_s[si] += d
+			_wheel_a[si] += d
+
+
+## Which side plate covers this point of the hull, or -1.
+func skirt_at(side: int, z: float, y: float) -> int:
+	for i in skirts[side].size():
+		var p: Dictionary = skirts[side][i]
+		if p["mi"] != null and z > float(p["z0"]) and z < float(p["z1"]) and y > float(p["y0"]) - 0.05 and y < float(p["y1"]) + 0.05:
+			return i
+	return -1
+
+
+## Knocked off its rail, the plate drops beside the tank and stays there.
+func drop_skirt(side: int, i: int, blow: Vector3) -> void:
+	var p: Dictionary = skirts[side][i]
+	var mi: MeshInstance3D = p["mi"]
+	p["mi"] = null
+	for c in _cross_nodes:
+		if is_instance_valid(c) and (c.position.x < 0.0) == (side == 0) and c.position.z > float(p["z0"]) - 0.1 and c.position.z < float(p["z1"]) + 0.1:
+			c.visible = false
+	if not is_inside_tree() or not is_visible_in_tree():
+		mi.visible = false
+		return
+	var from := mi.global_transform
+	mi.top_level = true
+	mi.global_transform = from
+	var s := -1.0 if side == 0 else 1.0
+	var out := global_transform.basis.x.normalized() * s
+	var to := from.origin + out * randf_range(0.7, 1.3) + global_transform.basis.z.normalized() * randf_range(-0.4, 0.4)
+	to.y = (height_fn.call(to) if height_fn.is_valid() else global_position.y) + 0.05
+	var flat := Basis(global_transform.basis.z.normalized(), s * (PI * 0.5 + randf_range(-0.08, 0.08))) * from.basis
+	flat = Basis(Vector3.UP, randf_range(-0.35, 0.35)) * flat
+	var tw := create_tween()
+	tw.tween_property(mi, "global_position", to + Vector3(0, 0.02, 0), 0.55).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.parallel().tween_property(mi, "global_basis", flat, 0.55).set_ease(Tween.EASE_IN)
+	tw.tween_property(mi, "global_position", to, 0.08)
+
+
+## The scar a hit leaves on the plate: a hole with a bright rim, a gouge, a dent or a black star.
+func hit_mark(at: Vector3, normal: Vector3, dir: Vector3, cal: float, what: String, high: bool) -> void:
+	if normal.length_squared() < 0.5:
+		return
+	if _marks.size() >= 14:
+		var old: Decal = _marks.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
+	var d := Decal.new()
+	d.texture_albedo = _mark_texture(what)
+	var w: float = {"pen": 3.6, "ricochet": 3.4, "dent": 3.0, "burst": 9.0}.get(what, 3.0) * maxf(cal, 14.0) * 0.001
+	d.size = Vector3(w, 0.35, w * (2.8 if what == "ricochet" else 1.0))
+	d.distance_fade_enabled = true
+	d.distance_fade_begin = 70.0
+	d.distance_fade_length = 20.0
+	d.upper_fade = 0.02
+	d.lower_fade = 0.02
+	(turret if high and turret != null and not turret_off else body).add_child(d)
+	var up := normal.normalized()
+	var along := dir - up * dir.dot(up)
+	if along.length_squared() < 0.01:
+		along = up.cross(Vector3.UP if absf(up.y) < 0.9 else Vector3.RIGHT)
+	along = along.normalized()
+	d.global_transform = Transform3D(Basis(up.cross(along), up, along).orthonormalized(), at)
+	if what != "ricochet":
+		d.rotate_object_local(Vector3.UP, randf() * TAU)
+	_marks.append(d)
+
+
+static func _mark_texture(what: String) -> Texture2D:
+	if _mark_tex.has(what):
+		return _mark_tex[what]
+	var n := FastNoiseLite.new()
+	n.seed = what.hash()
+	n.frequency = 0.11
+	var img := Image.create(64, 64, true, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var p := Vector2(x - 31.5, y - 31.5) / 32.0
+			var r := p.length() + n.get_noise_2d(x * 1.5, y * 1.5) * 0.16
+			var c := Color(0, 0, 0, 0)
+			match what:
+				"pen":
+					if r < 0.34:
+						c = Color(0.008, 0.008, 0.008, 1.0)
+					elif r < 0.50:
+						c = Color(0.42, 0.40, 0.37, 1.0)
+					else:
+						c = Color(0.10, 0.075, 0.055, clampf(1.6 - r * 1.8, 0.0, 0.85))
+				"dent":
+					c = Color(0.30, 0.285, 0.26, clampf(2.4 - r * 4.0, 0.0, 1.0)) if r < 0.6 else Color(0.09, 0.07, 0.055, clampf(1.9 - r * 2.2, 0.0, 0.6))
+				"ricochet":
+					var q := absf(p.x) * 2.2 + maxf(0.0, absf(p.y) - 0.55) * 2.0 + n.get_noise_2d(x * 3.0, y * 0.6) * 0.35
+					c = Color(0.46, 0.44, 0.41, clampf(1.6 - q * 2.2, 0.0, 1.0))
+				_:
+					c = Color(0.02, 0.018, 0.016, clampf(1.05 - r * 1.15, 0.0, 0.8))
+			img.set_pixel(x, y, c)
+	img.generate_mipmaps()
+	_mark_tex[what] = ImageTexture.create_from_image(img)
+	return _mark_tex[what]
+
+
 ## Called every frame by the tank: track travel, wheel spin, suspension, hull pitch, gun recoil decay.
 func tick(delta: float, speed: float) -> void:
 	_tick_commander(delta)
@@ -1043,7 +1182,11 @@ func tick(delta: float, speed: float) -> void:
 	var want := clampf(acc * 0.012, -0.045, 0.035)
 	_pitch_v += ((want - _pitch) * 45.0 - _pitch_v * 8.0) * delta
 	_pitch += _pitch_v * delta
-	body.transform = Transform3D(Basis(), Vector3(0.0, 0.9, 0.0)) * Transform3D(Basis(Vector3.RIGHT, _pitch), Vector3.ZERO) \
+	# In a turn she leans outward on her springs.
+	_roll_v += ((clampf(-w * speed * 0.014, -0.05, 0.05) - _roll) * 45.0 - _roll_v * 7.0) * delta
+	_roll = clampf(_roll + _roll_v * delta, -0.09, 0.09)
+	_pitch = clampf(_pitch, -0.10, 0.10)
+	body.transform = Transform3D(Basis(), Vector3(0.0, 0.9, 0.0)) * Transform3D(Basis(Vector3.RIGHT, _pitch) * Basis(Vector3.BACK, _roll), Vector3.ZERO) \
 		* Transform3D(Basis(), Vector3(0.0, -0.9, 0.0))
 	if not is_visible_in_tree():
 		return

@@ -157,6 +157,7 @@ var aa_lock_until := -10.0
 var aa_aim_pos := Vector3.ZERO
 var _aa_barrel_idx := 0
 var _rocket_slot_idx := 0
+var traits: TankTraits
 
 
 func setup(b, t: int, k: String, d: Dictionary, f: Dictionary, num: int, pos: Vector3, crew_names: Array) -> void:
@@ -213,6 +214,7 @@ func setup(b, t: int, k: String, d: Dictionary, f: Dictionary, num: int, pos: Ve
 		ammo["HE"] -= 1
 	else:
 		loaded = ""
+	traits = TankTraits.new(self)
 	_build()
 	_y = battle.terrain.h(pos)
 	global_position = Vector3(pos.x, _y, pos.z)
@@ -682,7 +684,7 @@ func in_ambush_sector(world_pt: Vector3) -> bool:
 
 
 func concealment_factor() -> float:
-	var f := 1.9
+	var f := 1.9 * traits.profile()
 	if is_moving():
 		f *= 1.25
 	elif ambush_half_arc > 0.001:
@@ -751,6 +753,8 @@ func status_text() -> String:
 		parts.append("no driver")
 	if not manned("commander"):
 		parts.append("no gunner")
+	if traits.words() != "":
+		parts.append(traits.words())
 	if parts.is_empty():
 		if reload_left > 0.0:
 			parts.append("loading %s" % want_round)
@@ -768,7 +772,7 @@ func status_text() -> String:
 		if barrage_left > 0:
 			parts.append("FIRING SALVO (%d)" % barrage_left)
 		elif barrage_salvo_cd > 0.0:
-			parts.append("RELOADING RACK %ds" % ceili(barrage_salvo_cd))
+			parts.append("RELOADING RACK %ds" % ceili(barrage_salvo_cd) if traits.may_reload_rack() else "PULL BACK TO RELOAD")
 		else:
 			parts.append("ROCKETS READY")
 	if is_indirect_mortar():
@@ -845,6 +849,7 @@ func _physics_process(delta: float) -> void:
 		speed = move_toward(speed, 0.0, 6.0 * delta)
 		_update_visuals(delta)
 		return
+	traits.update(delta)
 	shock_timer = maxf(0.0, shock_timer - delta)
 	halt_timer = maxf(0.0, halt_timer - delta)
 	_smoke_cd = maxf(0.0, _smoke_cd - delta)
@@ -1609,7 +1614,7 @@ func _drive(delta: float) -> void:
 			elif bool(g_d.get("halftrack", false)):
 				max_v *= 0.78 if is_muddy else 0.84
 			else:
-				max_v *= 0.90 if is_muddy else 0.92
+				max_v *= traits.ground_speed(is_muddy, is_snowy)
 	var back_v: float = float(def["reverse"]) * SCALE
 	if not engine_ok:
 		max_v *= 0.5
@@ -1653,7 +1658,8 @@ func _drive(delta: float) -> void:
 		want_yaw = _turn_goal
 	if want_yaw != null:
 		var diff2 := wrapf(float(want_yaw) - heading, -PI, PI)
-		var rate := deg_to_rad(float(def["turn_rate"])) * (0.6 if not engine_ok else 1.0)
+		var rate := traits.turn_rate(deg_to_rad(float(def["turn_rate"])) * (0.6 if not engine_ok else 1.0), absf(diff2) > 0.03, delta)
+		rate = maxf(rate, 0.05)
 		heading = wrapf(heading + clampf(diff2, -rate * delta, rate * delta), -PI, PI)
 		if absf(diff2) < 0.02 and _turn_goal != null and path_index >= path.size():
 			_turn_goal = null
@@ -1689,7 +1695,9 @@ func _drive(delta: float) -> void:
 	var grade: float = (battle.terrain.h(global_position + fwd * 2.0) - battle.terrain.h(global_position - fwd * 2.0)) / 4.0
 	if want_v > 0.0 and grade > 0.05:
 		want_v *= clampf(1.0 - grade * 3.0, 0.3, 1.0)
-	var acc := (1.3 if absf(want_v) > absf(speed) else 3.5) * SCALE
+	var acc := (1.3 * traits.pull() if absf(want_v) > absf(speed) else 3.5 * traits.brake()) * SCALE
+	if traits.bogged > 0.0:
+		want_v = 0.0
 	speed = move_toward(speed, want_v, acc * delta)
 	if absf(speed) > 0.01:
 		var step := fwd * speed * delta
@@ -1965,6 +1973,7 @@ func _fire_main(aim_at: Vector3) -> void:
 		sigma *= 0.8
 		if is_moving():
 			sigma *= 3.0 + absf(speed) / SCALE * 0.5
+	sigma *= traits.sigma(target)
 	var yaw := randfn(0.0, sigma) * 0.001
 	var pitch := randfn(0.0, sigma) * 0.001
 	dir = dir.rotated(Vector3.UP, yaw)
@@ -2003,6 +2012,8 @@ func _fire_main(aim_at: Vector3) -> void:
 			battle.fx.muzzle_flash(tip_b, barrel_dir, model.muzzle_socket_at(bi))
 	if model != null and model.has_method("kick_recoil"):
 		model.kick_recoil(clampf(float(def["gun"]["caliber"]) / 260.0, 0.14, 0.36))
+	if model != null:
+		traits.recoil()
 	loaded = ""
 	reload_left = float(def["gun"]["reload"])
 	if def["gun"].has("clip"):
@@ -2241,7 +2252,7 @@ func _update_flamethrower(delta: float) -> void:
 func _update_rocket_artillery(delta: float) -> void:
 	if not is_rocket_artillery() or state != "active" or gun_state >= 2 or not gun_manned():
 		return
-	if barrage_salvo_cd > 0.0:
+	if barrage_salvo_cd > 0.0 and traits.may_reload_rack():
 		barrage_salvo_cd = maxf(0.0, barrage_salvo_cd - delta)
 	var rdef: Dictionary = def["rocket_artillery"]
 	var is_katy := str(def.get("model", "")) == "bm13_katyusha"
@@ -2338,6 +2349,7 @@ func _update_rocket_artillery(delta: float) -> void:
 	if barrage_left <= 0:
 		barrage_goal = null
 		barrage_salvo_cd = float(rdef.get("reload_salvo", 42.0))
+		traits.after_salvo()
 
 
 ## Self-Propelled Indirect Mortar (Sd.Kfz. 251/2 Granatwerfer 81mm):
@@ -2521,6 +2533,7 @@ func shell_hit(point: Vector3, normal: Vector3, dir: Vector3, shell) -> Dictiona
 			_break_track(info["side"])
 			res["track"] = true
 		pen -= 10.0  # road wheels and track links soak part of it
+	pen = traits.plates(info, pen, cal, kind_s)
 	var t: float = info["thick"]
 	var angle: float = info["angle"]
 	var overmatch := cal / maxf(t, 1.0)
@@ -2535,6 +2548,7 @@ func shell_hit(point: Vector3, normal: Vector3, dir: Vector3, shell) -> Dictiona
 		p_rico *= 0.6
 	if kind_s != "HE" and randf() < p_rico:
 		res["result"] = "ricochet"
+		traits.mark(point, normal, dir, cal, "ricochet")
 		battle.log_tank_hit(shell, self, res)
 		_callout(point, "RICOCHET · %d°" % roundi(angle), Color(0.96, 0.78, 0.32), 1.0)
 		_shock(2.0, 3.0)
@@ -2542,6 +2556,7 @@ func shell_hit(point: Vector3, normal: Vector3, dir: Vector3, shell) -> Dictiona
 	var eff := t / maxf(info["cos"], 0.05)
 	res["eff"] = eff
 	var roll := pen * randfn(1.0, 0.05)
+	traits.mark(point, normal, dir, cal, "pen" if roll > eff else ("burst" if kind_s == "HE" else "dent"))
 	if roll > eff:
 		res["result"] = "pen"
 		pens_taken += 1
@@ -2740,7 +2755,7 @@ func _damage_module(m: Dictionary, level: int, fire_mult: float, shell) -> void:
 			if changed:
 				battle.log_event("%s: engine %s" % [display_name, "destroyed" if m["state"] == 2 else "damaged"])
 				_callout(global_position + Vector3(0, 1.0, 0), "ENGINE DESTROYED" if m["state"] == 2 else "ENGINE HIT", Color(0.95, 0.42, 0.22), 1.05)
-			if randf() < (0.35 if m["state"] == 2 else 0.12) * fire_mult * 1.3:
+			if randf() < (0.35 if m["state"] == 2 else 0.12) * fire_mult * (0.8 if _engine_kind() == "diesel" else 1.4):
 				_start_fire("engine", shooter)
 		"fuel":
 			if changed:
@@ -2798,6 +2813,7 @@ func _break_track(side: int) -> void:
 	track_broken[side] = true
 	track_repair = 0.0
 	model.break_track(side)
+	traits.track_broken(side)
 	battle.log_event("%s: %s track broken - immobilised!" % [display_name, "left" if side == 0 else "right"])
 	_callout(global_position + Vector3(0, 0.6, 0), "TRACK BROKEN · IMMOBILISED", Color(0.95, 0.68, 0.26), 1.0)
 	stop()
@@ -2938,6 +2954,7 @@ func blast_hit(p: Vector3, def_b: Dictionary, by) -> void:
 	var q := Vector3(clampf(lp.x, -W * 0.5, W * 0.5), clampf(lp.y, 0.0, hh), clampf(lp.z, -L * 0.5, L * 0.5))
 	var gap := lp.distance_to(q)
 	var cpen := float(def_b.get("contact_pen", 3.0))
+	traits.splinters(gap, lp.y > hh, by)
 	if gap > 1.6:
 		return
 	last_hit_time = battle.sim_time
@@ -3277,7 +3294,7 @@ func _update_drive_audio(delta: float) -> void:
 ## The T-34, KV, SU-85 and IS-2 ran on diesel; light vehicles and trucks used smaller engines.
 func _engine_kind() -> String:
 	var n := display_name.to_upper()
-	if n.contains("T-34") or n.contains("KV") or n.contains("IS-2") or n.contains("SU-85"):
+	if n.contains("T-34") or n.contains("KV") or n.contains("IS-2") or n.contains("SU-85") or n.contains("ISU"):
 		return "diesel"
 	for s in ["T-26", "T-40", "T-60", "38(T)", "PZ II ", "PANZER II ", "BLITZ", "ZIS-5", "222", "BA-10", "251", "MARDER", "SU-76"]:
 		if (n + " ").contains(s):

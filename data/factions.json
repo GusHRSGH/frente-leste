@@ -774,14 +774,14 @@
         "cost": 120,
         "caliber": 81,
         "delay": 20,
-        "rounds": 10,
-        "spread": 28,
-        "error": 35,
+        "rounds": 14,
+        "spread": 20,
+        "error": 28,
         "interval": 1.0,
         "struct": 200,
         "he": {
-          "damage": 230.0,
-          "radius": 10.0,
+          "damage": 260.0,
+          "radius": 13.0, "falloff": 1.35,
           "suppress_radius": 26.0
         }
       },
@@ -791,14 +791,14 @@
         "cost": 230,
         "caliber": 105,
         "delay": 35,
-        "rounds": 8,
-        "spread": 40,
-        "error": 50,
+        "rounds": 12,
+        "spread": 28,
+        "error": 36,
         "interval": 1.4,
         "struct": 450,
         "he": {
-          "damage": 320.0,
-          "radius": 15.0,
+          "damage": 400.0,
+          "radius": 20.0, "falloff": 1.35,
           "suppress_radius": 38.0
         }
       },
@@ -825,7 +825,7 @@
         "caliber": 150,
         "delay": 24,
         "rounds": 12,
-        "spread": 48,
+        "spread": 40,
         "error": 32,
         "interval": 0.42,
         "struct": 580,
@@ -843,7 +843,7 @@
         },
         "he": {
           "damage": 340.0,
-          "radius": 15.0,
+          "radius": 15.0, "falloff": 1.35,
           "suppress_radius": 42.0
         }
       },
@@ -1711,14 +1711,14 @@
         "cost": 120,
         "caliber": 82,
         "delay": 22,
-        "rounds": 10,
-        "spread": 32,
-        "error": 40,
+        "rounds": 14,
+        "spread": 22,
+        "error": 32,
         "interval": 1.0,
         "struct": 200,
         "he": {
-          "damage": 235.0,
-          "radius": 10.0,
+          "damage": 265.0,
+          "radius": 13.0, "falloff": 1.35,
           "suppress_radius": 26.0
         }
       },
@@ -1728,14 +1728,14 @@
         "cost": 250,
         "caliber": 122,
         "delay": 40,
-        "rounds": 8,
-        "spread": 45,
-        "error": 55,
+        "rounds": 12,
+        "spread": 31,
+        "error": 40,
         "interval": 1.6,
         "struct": 550,
         "he": {
-          "damage": 360.0,
-          "radius": 17.0,
+          "damage": 440.0,
+          "radius": 22.0, "falloff": 1.35,
           "suppress_radius": 42.0
         }
       },
@@ -1762,7 +1762,7 @@
         "caliber": 132,
         "delay": 22,
         "rounds": 16,
-        "spread": 54,
+        "spread": 46,
         "error": 38,
         "interval": 0.24,
         "struct": 520,
@@ -1780,7 +1780,7 @@
         },
         "he": {
           "damage": 310.0,
-          "radius": 14.0,
+          "radius": 14.0, "falloff": 1.35,
           "suppress_radius": 44.0
         }
       },

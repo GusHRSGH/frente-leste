@@ -14,6 +14,10 @@ ui = {
 "Victory points / Flags held": "Pontos de vitória / Bandeiras", "Reinforcements deployed": "Reforços enviados", "Wounded saved / Bled out": "Feridos salvos / Mortos por sangramento",
 "Fled / Surrendered": "Fugiram / Renderam-se", "Small-arms accuracy": "Precisão das armas leves", "Grenades / Anti-tank throws": "Granadas / Arremessos antitanque",
 "Tank gunnery (shots: hit / pen)": "Tiros de tanque (acertos / penetrações)", "Inspect battlefield (ESC)": "Ver o campo de batalha (ESC)", "%s found nothing usable on %s": "%s não achou nada útil em %s",
+# endings and what each vehicle is for
+"YOUR FORCE IS BROKEN": "SUA FORÇA FOI QUEBRADA", "THE ENEMY BREAKS AND RUNS": "O INIMIGO QUEBROU E FOGE", "the force breaks": "a força se desfaz",
+"YOUR FORCE IS CLOSE TO BREAKING": "SUA FORÇA ESTÁ PERTO DE QUEBRAR",
+"BOGGED DOWN": "ATOLADO", "FREE AGAIN": "DESATOLOU", "lying in wait": "de tocaia", "PULL BACK TO RELOAD": "RECUE PARA RECARREGAR",
 # inventory
 "KIT": "EQUIP.", "Inventory": "Inventário", "What this man wears and carries, and what lies within his reach": "O que este soldado veste e carrega, e o que está ao alcance dele",
 "VICINITY": "AO REDOR", "CARRIED": "COM ELE", "On the ground": "No chão", "fallen": "morto", "wounded": "ferido", "prisoner": "prisioneiro", "comrade": "companheiro",
@@ -259,6 +263,8 @@ ui = {
 "KNOCKED OUT": "DESTRUÍDO",
 }
 log = {
+"%s broke and fled the field.": "{0}: tropa quebrada, fugiu do campo.", "%s is spent and leaves the field.": "{0}: tropa esgotada, deixa o campo.",
+"Both sides are spent. Nobody can go on.": "Os dois lados estão esgotados. Ninguém consegue continuar.", "%s: bogged down": "{0}: atolou",
 "%s is out of rounds and draws the %s": "{0} ficou sem tiros e saca a {1}",
 "%s: %s on the way": "{0}: {1} a caminho",
 "%s lost flag %s": "{0} perdeu a bandeira {1}",

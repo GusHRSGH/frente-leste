@@ -318,12 +318,13 @@ func _ready() -> void:
 	foxholes.setup(self)
 	for building in map_def.get("blueprint_buildings", []):
 		ModularBuildingKit.block_ground(grid, building)
-	if map_def.has("blueprint") and str(map_def["blueprint"].params.get("biome", "")) == "WINTER":
+	if map_def.has("blueprint"):
+		var snow := str(map_def["blueprint"].params.get("biome", "")) == "WINTER"
 		var wf := PropField.new()
 		world_root.add_child(wf)
 		wf.setup(structures, terrain, grid)
-		wf.snowed = true
-		for pit in SetDresser.new().build_steppe(wf, terrain, battle_scars, map_seed):
+		wf.snowed = snow
+		for pit in SetDresser.new().build_steppe(wf, terrain, battle_scars, map_seed, snow):
 			var at: Vector3 = terrain.on_ground(Vector3(pit[0].x, 0.0, pit[0].y))
 			if foxholes._free(grid.world_to_cell(at), at, null):
 				foxholes.dig(foxholes.begin(at, Vector3(pit[1].x, 0.0, pit[1].y), null), 1.0)
@@ -543,6 +544,7 @@ func _ready() -> void:
 	support.name = "Support"
 	world_root.add_child(support)
 	support.setup(self)
+	collapse.setup(self)
 	if not background:
 		var sp := SupportPanel.new(self)
 		hud.add_child(sp)
@@ -1503,6 +1505,8 @@ func _physics_process(delta: float) -> void:
 		print("[test] %s is down: %s" % [w.display_name, w.is_down()])
 	if not game_over:
 		_check_end()
+	if not is_sandbox and (capture == null or str(capture.get("kind")) in ["breakthrough", "defence", "crossing", "meeting"]):
+		collapse.update(delta)
 	if headless_test and (sim_time >= autobattle_seconds or (game_over and sim_time > 1.0)):
 		_finish_autobattle()
 
@@ -1958,6 +1962,7 @@ var end_reason := ""
 var sim_speed := 1.0
 var _user_paused := false
 var _last_contact := -99.0
+var collapse := preload("res://scripts/core/collapse.gd").new()
 
 
 ## Space bar pause (orders still work). The deployment phase is this same pause.
@@ -4268,7 +4273,7 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 		s.add_suppression(sup * (0.5 + 0.5 * exposed), p)
 		if exposed <= 0.0 or d > radius:
 			continue
-		var dmg := float(gd.get("damage", 180.0)) * pow(1.0 - d / radius, 2.0) * exposed
+		var dmg := float(gd.get("damage", 180.0)) * pow(1.0 - d / radius, float(gd.get("falloff", 2.0))) * exposed
 		if s.posture == Soldier.Posture.PRONE and d > 1.5:
 			dmg *= 0.45  # fragments fly up and out; lying flat is the drill
 		s.take_blast(dmg, d / radius, p, thrower)

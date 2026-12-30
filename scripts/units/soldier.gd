@@ -76,6 +76,7 @@ var manual_sprint := false
 var manual_aim_point := Vector3.ZERO
 var manual_facing := Vector3(1, 0, 0)
 var home_x := 0.0
+var withdrawing := false
 
 var path := PackedVector3Array()
 var path_index := 0
@@ -1368,6 +1369,11 @@ func _consider_surrender() -> bool:
 			break
 	if not close:
 		return false
+	give_up()
+	return true
+
+
+func give_up() -> void:
 	state = State.SURRENDERED
 	act = ""
 	look_t = 0.0
@@ -1388,7 +1394,18 @@ func _consider_surrender() -> bool:
 	battle.on_soldier_surrendered(self)
 	_apply_shape()
 	_update_visuals()
-	return true
+
+
+## The battle is lost: he makes for his own edge and nothing stops him.
+func withdraw() -> void:
+	withdrawing = true
+	manual = false
+	hold_position = false
+	digging = false
+	board_target = null
+	crew_gun_target = null
+	_end_rescue()
+	_flee()
 
 
 func can_rescue() -> bool:
@@ -1811,6 +1828,10 @@ func _update_morale(delta: float, now: float) -> void:
 
 func _think(now: float) -> void:
 	var threats: Array = battle.threat_positions(team)
+	if withdrawing:
+		if not is_moving():
+			_flee()
+		return
 	_measure_cover(threats)
 	# Morale state machine.
 	if state != State.PANIC and morale < 10.0:
