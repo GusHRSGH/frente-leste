@@ -2,6 +2,17 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Screams, shells and honest hit boxes (30 Dec 2026)
+
+- **Men scream.** Hit, burning or blown over, they cry out in some 50 new recordings by real people; the wounded moan where they lie, and an assault goes in shouting. The spoken combat lines are faster, higher and rougher, and eight dictionary-flat ones are gone.
+- **Shell bursts that hit you.** Crack, blow, report and falling earth, each its own recording. A big one right beside the view dulls your hearing for a second or two. On screen: a white flash, earth thrown up in ragged jets that rain back, dust swept low over the ground, and a dirty cloud that drifts off.
+- **What you see is what you hit.** The hit box of every vehicle is the size of the model on screen. It used to be the full-size vehicle, half as big again.
+- **Lorries finished.** Glass, radiator, lamps, louvres and proper wheels on the Opel Blitz and ZiS-5.
+- **SNEAK is a careful walk**: upright, weapon ready, stooping only when the enemy is near or shooting.
+
+**Fixed**
+- Crews that jumped from a tank lay with a raised trunk and slid away. They land, crouch, get up and run.
+
 ## Men you can count, voices you can tell apart (30 Dec 2026)
 
 - **Lorries show their load.** The Opel Blitz, ZiS-5 and Studebaker carry their men on open benches, 10 to 12 of them, in plain sight.

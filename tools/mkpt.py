@@ -56,7 +56,7 @@ ui = {
 "ASSAULT": "ATACAR", "RUN": "CORRER", "SNEAK": "FURTIVO", "DEFEND": "DEFENDER", "FALL BACK": "RECUAR", "GRENADE": "GRANADA", "ATTACK": "ATACAR",
 "HOLD": "PARAR", "DIG IN": "CAVAR", "STAND": "EM PÉ", "CROUCH": "AGACHAR", "PRONE": "DEITAR", "AUTO": "AUTO", "DRIVE": "DIRIGIR", "FOLLOW": "SEGUIR",
 "Advance on a point in bounds: half of them fire while the others run": "Avançar por lances: metade atira enquanto a outra corre",
-"Run there without stopping": "Correr até lá sem parar", "Go there slowly and crouched": "Ir devagar e agachado",
+"Run there without stopping": "Correr até lá sem parar", "Go there at a careful walk, stooping when the enemy is near": "Ir andando com cuidado, abaixado quando o inimigo está perto",
 "Go there and hold that position": "Ir até lá e segurar a posição", "Run back to that point": "Voltar correndo até lá",
 "Throw a grenade there (a mortar fires on that point)": "Jogar uma granada ali (um morteiro atira nesse ponto)",
 "Stop and stay put, without looking for other cover": "Parar e ficar no lugar, sem procurar outra cobertura",

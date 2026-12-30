@@ -1842,6 +1842,7 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 	_rise = clampf(_rise + _rise_v * dt, 0.0, 1.0)
 	_corner = lerpf(_corner, float(p.get("corner", 0.0)), 1.0 - exp(-dt * 7.0))
 	_clip_pick_shot(pose, going, p)
+	_stoop = move_toward(_stoop, 1.0 if pose == "crouch" and not gait.is_empty() and ClipLibrary.kind(gait[0]) == "walk" else 0.0, dt * 3.5)
 	_run_moods(dt, p)
 	var act: String = p.get("act", "")
 	var info: Dictionary = SoldierActs.T.get(act, {})
@@ -2112,6 +2113,9 @@ func _stand_idle(p: Dictionary) -> String:
 	return IDLES_ALL[posmod(_seed + k * 5, IDLES_ALL.size())]
 
 
+var _stoop := 0.0  # walking on bent knees, back low, eyes up
+
+
 ## What the captures leave out: the hips dropping and turning with each step, the shoulders going
 ## against them, and the whole man leaning into a run. The legs stay where the capture has them.
 func _clip_weight(loops: Array, w: float, amp: float) -> void:
@@ -2125,7 +2129,8 @@ func _clip_weight(loops: Array, w: float, amp: float) -> void:
 			lean = lerpf(0.10, 0.17, w)
 			roll = lerpf(0.055, 0.050, w)
 			yaw = lerpf(0.060, 0.095, w)
-			_hips_up = 0.014 * (1.0 - w) * amp
+			_hips_up = 0.014 * (1.0 - w) * amp - 0.15 * _stoop
+			lean += 0.34 * _stoop
 		"run":
 			run = 1.0
 			lean = lerpf(0.17, 0.26, w)

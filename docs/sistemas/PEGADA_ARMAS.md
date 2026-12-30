@@ -146,5 +146,8 @@ Deitada, a metralhadora ficou mais precisa; a dispersão base subiu para compens
 - **Tripulação abandonando:** `crew_out` (30/12/2026). O homem nasce **dentro** do veículo, espera a vez (`inside`), sai pela escotilha (`emerge`) ou do banco (`over`) e percorre cada metro. Nunca o crie no chão com o corpo puxado: é o teleporte que o usuário viu. Nenhum homem pode andar mais de ~0,22 m num tique.
 - **Caminhões:** sem lona, homens à vista nos bancos (`tools/blender/real_vehicles/troop_beds.py`). Tripulação usa a porta da cabine (`_cab`).
 - **Pular pela lateral:** andando (até `JUMP_BELOW`) ou pegando fogo, ninguém faz fila: `door` -1 ou -2, na altura `side_h`.
+- **Depois de pular** (30/12/2026): ele cai, fica de joelho ou agachado um instante (`_tumble`) e sai correndo com os próprios passos. Não volte com `dive_cover` nem com o corpo puxado: deitava torto e deslizava.
+- **Vidro, grade e rodas** do Opel e do ZiS-5 são pintura na textura: `tools/blender/real_vehicles/lorry_paint.py`, uma vez depois de assar.
+- **Área de acerto = modelo na tela** (pedido do usuário): tudo em `tank.gd` que vira posição no mundo leva `VEHICLE_SCALE`; os dados (`def`, blindagem) ficam em metros reais e o ponto do tiro é dividido por ela em `hit_info`.
 - **Voltar ao tanque:** `man_up` (subir, `cross`, `hatch`), ver `IA_COMBATE.md`.
 - Quem chega já embarcado usa `embark_soldier(s, true)`, sem a cena de subir.

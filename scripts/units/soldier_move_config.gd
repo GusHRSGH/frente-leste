@@ -20,7 +20,7 @@ const AIM_RAISE_TIME_S := 0.55        # mandatory raise-and-aim time after stopp
 # he cannot go faster than his legs.
 # A small man steps faster than a tall one (by the root of the size: 1.34 for 0.56). At the pace of the
 # full-sized capture the figures looked as if filmed in slow motion (30 Dec 2026).
-const SPEED_CROUCH := 0.68
+const SPEED_CROUCH := 0.88            # bent low, but with whole strides
 const SPEED_SLOW_TACTICAL := 1.00     # walk
 const SPEED_JOG := 2.25               # combat trot
 const SPEED_SPRINT := 2.90            # sprint order only

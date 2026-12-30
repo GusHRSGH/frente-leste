@@ -133,6 +133,29 @@ vec2 shape(vec3 p, bool fine) {
 		return vec2(d * mix(1.0, 0.24, clamp(b.z, 0.0, 1.0)), hot);
 	}
 
+	if (kind > 5.5) {  // 6: ERUPT — earth thrown up by a shell: many ragged jets out of one hole, that hang, tear and rain back
+		float up_ = 1.0 - exp(-age * 9.0);
+		vec3 q = vec3(p.x, h * 1.25 + 0.015, p.z);
+		float r = length(q);
+		vec3 way = q / r;
+		// each direction has a jet of its own length; the middle ones go highest
+		float jet = texture(noise, way * 0.62 + seed_off).r * 0.62 + texture(noise, way * 1.55 + seed_off.zxy).g * 0.38;
+		jet = smoothstep(0.30, 0.68, jet);
+		float steep = smoothstep(0.30, 0.90, way.y);
+		float reach = up_ * (0.18 + 1.02 * steep * (0.30 + 0.70 * jet));
+		float tear = fbm3(w * 1.25 - way * up_ * 0.9 - vec3(0.0, boil * 0.4, 0.0), fine);
+		float edge = r - reach * (0.62 + 0.46 * tear);
+		float d = 1.0 - smoothstep(-0.20 - 0.10 * age, 0.02, edge);
+		// it opens into strands as it rises, then the tops come down first
+		float strands = mix(1.0, smoothstep(0.26, 0.62, jet * 0.55 + tear * 0.60), smoothstep(0.10, 0.55, r));
+		float falling = smoothstep(0.30, 0.95, age);
+		d *= strands * mix(1.35, 0.55, smoothstep(0.1, 0.9, r)) * (1.0 - smoothstep(1.02 - falling * 0.92, 1.22 - falling * 0.80, h + (1.0 - tear) * 0.22));
+		// the lip of the crater, low and thick
+		float lip = smoothstep(0.0, 0.30, 1.0 - rr / (0.16 + 0.42 * up_ + 0.16 * age) - h * 4.2 - (1.0 - tear) * 0.55);
+		float hot = b.z * (1.0 - smoothstep(0.02, 0.085, age)) * smoothstep(0.42, 0.05, r);
+		return vec2(max(d, lip * 0.8 * (1.0 - age * 0.7)), hot * (0.5 + tear));
+	}
+
 	// 5: SHOCKWAVE — soft, wispy, irregular ground dust veil swept forward/outward by muzzle blast & explosions (never a hard dark donut!)
 	float open = 1.0 - exp(-age * 5.2);
 	vec2 rdir = rr > 0.001 ? p.xz / rr : vec2(1.0, 0.0);

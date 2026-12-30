@@ -28,7 +28,7 @@ const RADIAL_ORDERS: Array[Dictionary] = [
 	{"id": "auto_cover", "label": "MOVE", "sub": "TAKE COVER", "accent": Color(0.35, 0.76, 0.44)},
 	{"id": "attack",     "label": "ASSAULT",    "sub": "FIRE + MOVE",     "accent": Color(0.88, 0.34, 0.28)},
 	{"id": "sprint",     "label": "RUN",  "sub": "NO STOPPING",     "accent": Color(0.92, 0.62, 0.24)},
-	{"id": "tactical",   "label": "SNEAK",  "sub": "CROUCHED",   "accent": Color(0.78, 0.82, 0.88)},
+	{"id": "tactical",   "label": "SNEAK",  "sub": "CAREFUL",   "accent": Color(0.78, 0.82, 0.88)},
 	{"id": "defend",     "label": "DEFEND",     "sub": "HOLD LINE",  "accent": Color(0.34, 0.66, 0.96)},
 	{"id": "ambush",     "label": "AMBUSH",     "sub": "FIRE SECTOR", "accent": Color(0.96, 0.72, 0.22)},
 	{"id": "dig",        "label": "DIG IN",     "sub": "FOXHOLE",    "accent": Color(0.80, 0.62, 0.40)},

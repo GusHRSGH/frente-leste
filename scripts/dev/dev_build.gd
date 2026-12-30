@@ -317,7 +317,7 @@ func _foot(it: Dictionary) -> Dictionary:
 	var h := 2.4
 	if it["kind"] == "tank":
 		var d: Dictionary = battle.vehicle_defs[it["what"]]
-		b = Vector2(d["width"], d["length"]) * 0.5
+		b = Vector2(d["width"], d["length"]) * 0.5 * WorldMetrics.VEHICLE_SCALE
 		a = -b
 	else:
 		a = Vector2(INF, INF)

@@ -2772,6 +2772,12 @@ const ORDER_HOW := {
 
 
 func _set_order_mode(how: Array) -> void:
+	if how[0] == "assault" and not selected.is_empty() and selected[0].has_method("is_active"):
+		# They answer first, then go in shouting.
+		var first = selected[0]
+		get_tree().create_timer(1.6, false).timeout.connect(func():
+			if is_instance_valid(first) and first.is_active() and first.has_method("set_tactical_mode"):
+				sound.cry("warcry", first))
 	for u in selected:
 		if not is_instance_valid(u) or not u.has_method("set_tactical_mode"):
 			continue
@@ -4268,7 +4274,7 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 	var out := [0, 0]
 	var power := float(gd.get("struct_power", float(gd.get("damage", 180.0)) * 0.9))
 	if not gd.get("own_fx", false):
-		fx.explosion(p, "artillery", clampf(pow(power / 1365.0, 0.8), 0.36, 1.25))
+		fx.explosion(p, "artillery", clampf(float(gd.get("burst", pow(power / 1365.0, 0.65))), 0.36, 1.25))
 		if p.y - terrain.h(p) < 0.8:
 			battle_scars.burn_ground(p, clampf(power / 420.0, 0.8, 3.4))
 	if not gd.get("own_audio", false):
@@ -4444,7 +4450,7 @@ func _make_wreck_cover(t) -> void:
 	var footprint := _wreck_footprint(t)
 	var centre: Vector3 = footprint[0]
 	var size: Vector3 = footprint[1]
-	var radius := maxf(t.def["length"], t.def["width"]) + 3.0
+	var radius := maxf(t.def["length"], t.def["width"]) * WorldMetrics.VEHICLE_SCALE + 3.0
 	grid.block_box(centre, size)
 	vgrid.block_box(centre, size + Vector3(2.0, 0.0, 2.0))
 	t.set_meta("wreck", [centre, size, radius])
@@ -4452,8 +4458,8 @@ func _make_wreck_cover(t) -> void:
 
 
 func _wreck_footprint(t) -> Array[Vector3]:
-	var L: float = t.def["length"]
-	var W: float = t.def["width"]
+	var L: float = t.def["length"] * WorldMetrics.VEHICLE_SCALE
+	var W: float = t.def["width"] * WorldMetrics.VEHICLE_SCALE
 	var corners: Array = []
 	for cx in [-W * 0.45, W * 0.45]:
 		for cz in [-L * 0.45, L * 0.45]:
@@ -4543,7 +4549,7 @@ func molotov_burst(g, collider, p: Vector3) -> void:
 	if hit_tank == null:
 		for t in tanks:
 			var lp: Vector3 = t.global_transform.affine_inverse() * p
-			if absf(lp.x) < float(t.def["width"]) * 0.5 + 0.6 and absf(lp.z) < float(t.def["length"]) * 0.5 + 0.6 and lp.y < float(t.def["hull_height"]) + 1.0:
+			if absf(lp.x) < float(t.def["width"]) * 0.5 * WorldMetrics.VEHICLE_SCALE + 0.6 and absf(lp.z) < float(t.def["length"]) * 0.5 * WorldMetrics.VEHICLE_SCALE + 0.6 and lp.y < float(t.def["hull_height"]) * WorldMetrics.VEHICLE_SCALE + 1.0:
 				hit_tank = t
 	if hit_tank != null:
 		hit_tank.molotov_hit(p, thrower)
@@ -4638,7 +4644,7 @@ func _armor_shot(sd: Dictionary, td: Dictionary, steam: int, fs: Dictionary, ft:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var box := [{"result": "miss"}, false]
-	var muzzle: Vector3 = shooter.global_transform * Vector3(0.0, float(sd["turret"]["pos"][1]) + 0.35, -float(sd["muzzle"]))
+	var muzzle: Vector3 = shooter.global_transform * (Vector3(0.0, float(sd["turret"]["pos"][1]) + 0.35, -float(sd["muzzle"])) * WorldMetrics.VEHICLE_SCALE)
 	# Aim at the middle of the face being tested (a real gunner aims centre of mass;
 	# here we want the plate itself).
 	var lz := randf_range(-0.6, 0.6)
@@ -4646,7 +4652,7 @@ func _armor_shot(sd: Dictionary, td: Dictionary, steam: int, fs: Dictionary, ft:
 		lz = -float(td["length"]) * 0.42
 	elif face == "rear":
 		lz = float(td["length"]) * 0.42
-	var aim: Vector3 = target.global_transform * Vector3(0.0, (float(td["track_top"]) + float(td["hull_height"])) * 0.5 + randf_range(-0.15, 0.25), lz)
+	var aim: Vector3 = target.global_transform * (Vector3(0.0, (float(td["track_top"]) + float(td["hull_height"])) * 0.5 + randf_range(-0.15, 0.25), lz) * WorldMetrics.VEHICLE_SCALE)
 	var am: Dictionary = sd["gun"]["ammo"]["AP"]
 	var t := muzzle.distance_to(aim) / float(am["velocity"])
 	aim.y += 0.5 * 9.8 * t * t

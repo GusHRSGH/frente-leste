@@ -423,7 +423,7 @@ func disembark_one(s) -> void:
 	var back := -hull_forward()
 	if absf(speed) / SCALE > VehicleRide.JUMP_BELOW:
 		speed = move_toward(speed, 0.0, 0.5)
-	var drop: Vector3 = _drop_place(global_position + back * (float(def.get("length", 5.0)) * 0.56))
+	var drop: Vector3 = _drop_place(global_position + back * (float(def.get("length", 5.0)) * 0.5 * SCALE + 0.7))
 	if s.is_active() and ride.leave(s, drop, false):
 		return
 	ride.forget(s)
@@ -457,7 +457,7 @@ func disembark_all(emergency := false) -> void:
 		s.collision_mask = 1
 		var side := -1.0 if i % 2 == 0 else 1.0
 		var rank := i / 2
-		var drop: Vector3 = global_position + back * (float(def.get("length", 5.0)) * 0.58 + float(rank) * 0.95) + right * (side * (1.1 + float(rank) * 0.35))
+		var drop: Vector3 = global_position + back * (float(def.get("length", 5.0)) * 0.5 * SCALE + 0.8 + float(rank) * 0.95) + right * (side * (1.1 + float(rank) * 0.35))
 		drop = _drop_place(drop)
 		if not (s.is_active() and ride.leave(s, drop, emergency)):
 			ride.forget(s)
@@ -635,23 +635,23 @@ func muzzle_position() -> Vector3:
 func observer_eye() -> Vector3:
 	var tp := _turret_pivot_local()
 	var h: float = def["turret"]["size"][1]
-	return global_transform * (tp + Vector3(0.0, h + 0.45, 0.0))
+	return global_transform * ((tp + Vector3(0.0, h + 0.45, 0.0)) * SCALE)
 
 
 func head_position() -> Vector3:
 	var tp := _turret_pivot_local()
 	var h: float = def["turret"]["size"][1]
-	return global_transform * (tp + Vector3(0.0, h + 0.08, 0.0))
+	return global_transform * ((tp + Vector3(0.0, h + 0.08, 0.0)) * SCALE)
 
 
 ## A point just above the engine deck: with head_position, what an observer looks for.
 func deck_point() -> Vector3:
 	var hh: float = def["hull_height"]
-	return global_transform * Vector3(0.0, hh + 0.08, float(def["length"]) * 0.3)
+	return global_transform * (Vector3(0.0, hh + 0.08, float(def["length"]) * 0.3) * SCALE)
 
 
 func aim_point() -> Vector3:
-	return global_transform * Vector3(0.0, float(def["hull_height"]) * 0.7, 0.0)
+	return global_transform * Vector3(0.0, float(def["hull_height"]) * 0.7 * SCALE, 0.0)
 
 
 func center() -> Vector3:
@@ -679,7 +679,7 @@ func _vision_global(v: Dictionary) -> Vector3:
 	var lp := Vector3(p[0], p[1], p[2])
 	if lp.y > float(def["hull_height"]) - 0.05:
 		lp = _rotate_turret(lp)
-	return global_transform * lp
+	return global_transform * (lp * SCALE)
 
 
 func _rotate_turret(lp: Vector3) -> Vector3:
@@ -1268,8 +1268,8 @@ func _clear_spot(e) -> Vector3:
 	var lat := to.cross(Vector3.UP)
 	var tp: Array = e.def["turret"]["pos"]
 	var ts: Array = e.def["turret"]["size"]
-	var at: Vector3 = e.global_transform * Vector3(tp[0], float(tp[1]) + float(ts[1]) * 0.45, tp[2])
-	var up: float = float(def["turret"]["pos"][1]) + 0.4
+	var at: Vector3 = e.global_transform * (Vector3(tp[0], float(tp[1]) + float(ts[1]) * 0.45, tp[2]) * SCALE)
+	var up: float = (float(def["turret"]["pos"][1]) + 0.4) * SCALE
 	var best: Vector3 = battle.clamp_to_map(global_position + to * 18.0)
 	var best_cost := INF
 	for f in [0.0, 6.0, 12.0, 18.0, 26.0, 34.0, 44.0]:
@@ -1305,10 +1305,10 @@ func _seek_hull_down(e) -> bool:
 	var lat := to.cross(Vector3.UP)
 	var etp: Array = e.def["turret"]["pos"]
 	var ets: Array = e.def["turret"]["size"]
-	var their_turret: Vector3 = e.global_transform * Vector3(etp[0], float(etp[1]) + float(ets[1]) * 0.45, etp[2])
+	var their_turret: Vector3 = e.global_transform * (Vector3(etp[0], float(etp[1]) + float(ets[1]) * 0.45, etp[2]) * SCALE)
 	var their_eye: Vector3 = e.observer_eye()
-	var muzzle_h: float = float(def["turret"]["pos"][1]) + 0.4
-	var hull_h: float = float(def["hull_height"]) * 0.6
+	var muzzle_h: float = (float(def["turret"]["pos"][1]) + 0.4) * SCALE
+	var hull_h: float = float(def["hull_height"]) * 0.6 * SCALE
 	var space := get_world_3d().direct_space_state
 	var best = null
 	var best_score := -INF
@@ -1703,7 +1703,7 @@ func _drive(delta: float) -> void:
 			_turn_goal = null
 	# Uphill slows; obstacles and other tanks stop us.
 	var fwd := Vector3(-sin(heading), 0.0, -cos(heading))
-	var probe: Vector3 = global_position + fwd * signf(want_v) * (float(def["length"]) * 0.5 + 1.5)
+	var probe: Vector3 = global_position + fwd * signf(want_v) * (float(def["length"]) * 0.5 * SCALE + 1.5)
 	if want_v != 0.0:
 		if not battle.vgrid.is_walkable_world(probe) and battle.vgrid.is_walkable_world(global_position):
 			want_v = 0.0
@@ -1762,8 +1762,8 @@ func _drive(delta: float) -> void:
 
 ## Sit on the terrain: pitch and roll from the ground under the four corners.
 func _align(delta: float) -> void:
-	var L: float = def["length"] * 0.42
-	var W: float = def["width"] * 0.42
+	var L: float = def["length"] * 0.42 * SCALE
+	var W: float = def["width"] * 0.42 * SCALE
 	var fwd := Vector3(-sin(heading), 0.0, -cos(heading))
 	var right := Vector3(cos(heading), 0.0, -sin(heading))
 	var p: Vector3 = global_position
@@ -1791,8 +1791,8 @@ func _crush_check() -> void:
 	if absf(speed) < 0.6:
 		return
 	var inv := global_transform.affine_inverse()
-	var hl: float = def["length"] * 0.5 + 0.3
-	var hw: float = def["width"] * 0.5 + 0.2
+	var hl: float = def["length"] * 0.5 * SCALE + 0.2
+	var hw: float = def["width"] * 0.5 * SCALE + 0.15
 	if battle.structures != null:
 		battle.structures.crush(global_transform, hl, hw)
 	# Heavy/medium tracked tanks physically knock down trees in their path!
@@ -1938,9 +1938,9 @@ func _tank_aim(e) -> Vector3:
 	cands.append(e.aim_point())
 	var tp: Array = e.def["turret"]["pos"]
 	var ts: Array = e.def["turret"]["size"]
-	cands.append(e.global_transform * Vector3(tp[0], float(tp[1]) + float(ts[1]) * 0.45, tp[2]))
+	cands.append(e.global_transform * (Vector3(tp[0], float(tp[1]) + float(ts[1]) * 0.45, tp[2]) * SCALE))
 	# Hull down: only the top of the turret shows over the crest.
-	cands.append(e.global_transform * Vector3(tp[0], float(tp[1]) + float(ts[1]) * 0.8, tp[2]))
+	cands.append(e.global_transform * (Vector3(tp[0], float(tp[1]) + float(ts[1]) * 0.8, tp[2]) * SCALE))
 	var from := muzzle_position()
 	for c in cands:
 		if _clear_to(from, c, e):
@@ -1970,7 +1970,7 @@ func _track_aim(e) -> Vector3:
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var lp := Vector3(sx * (W * 0.5 - 0.22), tt * 0.5, sz * L * 0.5)
-			var gp: Vector3 = e.global_transform * lp
+			var gp: Vector3 = e.global_transform * (lp * SCALE)
 			var d: float = gp.distance_to(global_position)
 			if d < best_d:
 				best_d = d
@@ -2012,6 +2012,8 @@ func _fire_main(aim_at: Vector3) -> void:
 		if is_moving():
 			sigma *= 3.0 + absf(speed) / SCALE * 0.5
 	sigma *= traits.sigma(target)
+	if manual or (target != null and target.has_method("is_tank")):
+		sigma *= SCALE  # the target is a model to scale: the spread that a real gun has against a real tank
 	var yaw := randfn(0.0, sigma) * 0.001
 	var pitch := randfn(0.0, sigma) * 0.001
 	dir = dir.rotated(Vector3.UP, yaw)
@@ -2506,7 +2508,7 @@ func on_kill() -> void:
 ## Collision point -> which plate was hit, how thick and how steep along the shell's path.
 func hit_info(point: Vector3, normal: Vector3, dir: Vector3) -> Dictionary:
 	var inv := global_transform.affine_inverse()
-	var lp: Vector3 = inv * point
+	var lp: Vector3 = inv * point / SCALE  # plates, crew and modules are given in real metres
 	var hh: float = def["hull_height"]
 	var part := "turret" if lp.y > hh + 0.02 else "hull"
 	var frame: Basis = global_transform.basis
@@ -2958,7 +2960,7 @@ func bullet_hit(point: Vector3, dir: Vector3, shooter) -> void:
 	battle.fx.sparks(point, -dir)
 	if state != "active":
 		return
-	var lp: Vector3 = global_transform.affine_inverse() * point
+	var lp: Vector3 = global_transform.affine_inverse() * point / SCALE
 	if not buttoned:
 		var cv := _rotate_turret(Vector3(0.0, 0.0, 0.0))
 		for v in def.get("vision", []):
@@ -2984,13 +2986,13 @@ func blast_hit(p: Vector3, def_b: Dictionary, by) -> void:
 	if state != "active":
 		return
 	var inv := global_transform.affine_inverse()
-	var lp: Vector3 = inv * p
+	var lp: Vector3 = inv * p / SCALE
 	var L: float = def["length"]
 	var W: float = def["width"]
 	var hh: float = def["hull_height"]
 	# Distance from the blast to the hull box.
 	var q := Vector3(clampf(lp.x, -W * 0.5, W * 0.5), clampf(lp.y, 0.0, hh), clampf(lp.z, -L * 0.5, L * 0.5))
-	var gap := lp.distance_to(q)
+	var gap := lp.distance_to(q) * SCALE
 	var cpen := float(def_b.get("contact_pen", 3.0))
 	traits.splinters(gap, lp.y > hh, by)
 	if gap > 1.6:
@@ -3028,7 +3030,7 @@ func blast_hit(p: Vector3, def_b: Dictionary, by) -> void:
 func molotov_hit(p: Vector3, by) -> void:
 	if state != "active":
 		return
-	var lp: Vector3 = global_transform.affine_inverse() * p
+	var lp: Vector3 = global_transform.affine_inverse() * p / SCALE
 	var L: float = def["length"]
 	var hh: float = def["hull_height"]
 	_shock(2.0, 12.0)
@@ -3111,7 +3113,7 @@ func _bail_out(reason: String, by) -> void:
 			UiKit.C_BAD if is_ours else UiKit.C_ACCENT
 		)
 	battle.on_tank_lost(self, by)
-	var hatch_y := float(def["hull_height"]) + 0.4
+	var hatch_y := (float(def["hull_height"]) + 0.4) * SCALE
 	var side_dir := 1.0
 	var threat = battle.latest_threat_pos(team, global_position, 300.0, 30.0)
 	if threat != null:
@@ -3121,7 +3123,7 @@ func _bail_out(reason: String, by) -> void:
 	for c in crew:
 		if not c["alive"]:
 			continue
-		var off := Vector3(side_dir * (float(def["width"]) * 0.5 + 1.2), 0.0, -1.0 + k * 1.1)
+		var off := Vector3(side_dir * (float(def["width"]) * 0.5 * SCALE + 0.9), 0.0, -0.8 + k * 0.9)
 		var p: Vector3 = global_transform * off
 		p.y = hatch_y
 		battle.spawn_crewman(self, c, p, k * 0.75, side_dir)
@@ -3215,14 +3217,14 @@ func _build() -> void:
 	var W: float = def["width"]
 	var hh: float = def["hull_height"]
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(W, hh - 0.15, L)
+	bs.size = Vector3(W, hh - 0.15, L) * SCALE  # what is hit is what is seen
 	hull_shape = CollisionShape3D.new()
 	hull_shape.shape = bs
-	hull_shape.position = Vector3(0.0, (hh + 0.15) * 0.5, 0.0)
+	hull_shape.position = Vector3(0.0, (hh + 0.15) * 0.5 * SCALE, 0.0)
 	add_child(hull_shape)
 	var ts: Array = def["turret"]["size"]
 	var tb := BoxShape3D.new()
-	tb.size = Vector3(ts[0], ts[1], ts[2])
+	tb.size = Vector3(ts[0], ts[1], ts[2]) * SCALE
 	turret_shape = CollisionShape3D.new()
 	turret_shape.shape = tb
 	add_child(turret_shape)
@@ -3233,8 +3235,8 @@ func _build() -> void:
 	_sync_turret_shape()
 	ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()
-	tm.inner_radius = maxf(L, W) * 0.44
-	tm.outer_radius = maxf(L, W) * 0.44 + 0.08
+	tm.inner_radius = maxf(L, W) * 0.55 * SCALE
+	tm.outer_radius = maxf(L, W) * 0.55 * SCALE + 0.06
 	ring.mesh = tm
 	ring.scale = Vector3(1.0, 0.05, 1.0)
 	ring_mat = StandardMaterial3D.new()
@@ -3251,7 +3253,7 @@ func _build() -> void:
 	status_label.pixel_size = 0.0007
 	status_label.font_size = 22
 	status_label.outline_size = 8
-	status_label.position = Vector3(0.0, hh + 1.9, 0.0)
+	status_label.position = Vector3(0.0, hh * SCALE + 1.3, 0.0)
 	add_child(status_label)
 	_setup_drive_audio()
 
@@ -3344,7 +3346,7 @@ func _engine_kind() -> String:
 func _sync_turret_shape() -> void:
 	var ts: Array = def["turret"]["size"]
 	var piv := _turret_pivot_local()
-	turret_shape.transform = Transform3D(Basis(Vector3.UP, turret_yaw), piv) * Transform3D(Basis(), Vector3(0.0, float(ts[1]) * 0.5, 0.0))
+	turret_shape.transform = Transform3D(Basis(Vector3.UP, turret_yaw), piv * SCALE) * Transform3D(Basis(), Vector3(0.0, float(ts[1]) * 0.5 * SCALE, 0.0))
 
 
 func set_seen(b: bool) -> void:
@@ -3365,10 +3367,10 @@ func _update_visuals(_delta: float) -> void:
 		if _track_dist >= BattleScarsConfig.TRACK_STAMP_SPACING_M:
 			_track_dist = 0.0
 			var fwd := Vector3(-sin(heading), 0.0, -cos(heading))
-			var hw := float(def.get("width", 2.2)) * 0.44
+			var hw := float(def.get("width", 2.2)) * 0.44 * SCALE
 			battle.battle_scars.stamp_track(global_position, fwd, hw)
 			if "vfx" in battle and battle.vfx != null:
-				battle.vfx.emit_track_dust(global_position, fwd, hw * WorldMetrics.VEHICLE_SCALE, speed)
+				battle.vfx.emit_track_dust(global_position, fwd, hw, speed)
 	if state == "active" and battle != null and "vfx" in battle and battle.vfx != null and module_state("engine") < 2:
 		var is_moving_now := absf(speed) > 0.35 or absf(drive_throttle) > 0.1
 		_exhaust_t -= _delta

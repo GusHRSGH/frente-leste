@@ -249,6 +249,7 @@ var _blind_left := 0
 var _blind_at := Vector3.ZERO
 var _surrender_t := 0.0
 var _dazed_len := 1.0
+var _moan_in := 5.0
 var _throw_low := false
 var carrying := false  # the wounded man goes over his shoulders instead of along the ground
 var _in_house = null
@@ -1487,7 +1488,10 @@ func _go_down(by) -> void:
 	_blind_left = 0
 	times_downed += 1
 	health = 1.0
-	battle.sound.shout("pain", self)
+	battle.sound.cry("scream", self)
+	if randf() < 0.4:
+		battle.sound.shout("pain", self)  # and then he says where
+	_moan_in = randf_range(3.0, 7.0)
 	wounded = true
 	bleed_left = randf_range(45.0, 80.0) / float(times_downed)
 	medic_call_timer = randf_range(0.5, 1.5)
@@ -1533,6 +1537,10 @@ func _process_down(delta: float) -> void:
 			battle.stats["bled_out"][team] += 1
 			_die(null)
 			return
+	_moan_in -= delta
+	if _moan_in <= 0.0:
+		_moan_in = randf_range(5.0, 12.0)
+		battle.sound.cry("moan", self, -2.0)
 	medic_call_timer -= delta
 	if medic_call_timer <= 0.0:
 		medic_call_timer = randf_range(7.0, 12.0)
@@ -2551,7 +2559,7 @@ func _avoid_tanks() -> bool:
 		fwd = fwd.normalized()
 		var ahead := rel.dot(fwd)
 		var lateral := absf(rel.dot(fwd.cross(Vector3.UP)))
-		if ahead > 0.0 and lateral < float(t.def["width"]) * 0.5 + 1.5:
+		if ahead > 0.0 and lateral < float(t.def["width"]) * 0.5 * WorldMetrics.VEHICLE_SCALE + 1.5:
 			var side: Vector3 = fwd.cross(Vector3.UP) * (1.0 if rel.dot(fwd.cross(Vector3.UP)) >= 0.0 else -1.0)
 			for dist in [5.0, 3.5]:
 				var p: Vector3 = global_position + side * dist
@@ -2622,7 +2630,7 @@ func _tank_hunt() -> bool:
 	if lay and _charge_until < 0.0:
 		_charge_until = battle.sim_time + 9.0
 	lay = lay and battle.sim_time < _charge_until
-	if d2 <= (float(best.def["width"]) * 0.5 + 2.2 if lay else rmax) and (lay or d2 >= 3.0) and battle.has_los(eye_position(), best.deck_point(), [best.get_rid()]):
+	if d2 <= (float(best.def["width"]) * 0.5 * WorldMetrics.VEHICLE_SCALE + 2.2 if lay else rmax) and (lay or d2 >= 3.0) and battle.has_los(eye_position(), best.deck_point(), [best.get_rid()]):
 		return _start_at_throw(best)
 	# Close in on the blind side: freeze in cover while the turret looks our way,
 	# and crawl the last stretch.
@@ -2642,7 +2650,7 @@ func _tank_hunt() -> bool:
 		if side.dot(away) < 0.0:
 			side = -side
 		var dir := (side + away - tf * 0.6).normalized()
-		var goal: Vector3 = battle.clamp_to_map(tp + dir * (float(best.def["width"]) * 0.5 + 1.3 if lay else maxf(rmax - 4.0, 5.0)))
+		var goal: Vector3 = battle.clamp_to_map(tp + dir * (float(best.def["width"]) * 0.5 * WorldMetrics.VEHICLE_SCALE + 1.1 if lay else maxf(rmax - 4.0, 5.0)))
 		if lay:
 			order_move(goal, false, false)
 			return true
@@ -2683,7 +2691,7 @@ func _start_at_throw(t) -> bool:
 	throw_target = t.deck_point()
 	throw_windup = 1.1 * (1.2 - experience * 0.4)
 	_throw_low = false
-	var laying: bool = at_item != "molotov" and global_position.distance_to(t.global_position) < float(t.def["width"]) * 0.5 + 2.3
+	var laying: bool = at_item != "molotov" and global_position.distance_to(t.global_position) < float(t.def["width"]) * 0.5 * WorldMetrics.VEHICLE_SCALE + 2.3
 	if laying:
 		throw_windup = 1.7
 	throw_windup_total = throw_windup
@@ -3454,7 +3462,8 @@ func _pick_gait(v: float) -> Array:
 	if diving:
 		return [_own_gait("run"), _own_gait("sprint"), 1.0]
 	if posture == Posture.CROUCH and rescue_phase != "drag":
-		var low := _own_gait("crouch_walk")
+		# Real walking strides on bent knees (SoldierModel._stoop); the captured crouch only shuffled.
+		var low := _own_gait("walk")
 		return [low, low, 0.0]
 	if v < 1.7:
 		return [_own_gait("walk"), _own_gait("run"), smoothstep(1.06, 1.5, v)]
@@ -3693,6 +3702,19 @@ func pose_there(cp, forced: int, threats: Array) -> Dictionary:
 	return p
 
 
+## Going carefully he walks like anybody else, weapon ready. He only bends down once there is a reason:
+## fire about his ears, or somebody near enough to see him.
+var _stoop_on := false
+var _stoop_look := 0.0
+
+
+func _stoops() -> bool:
+	if battle.sim_time > _stoop_look:
+		_stoop_look = battle.sim_time + 0.5
+		_stoop_on = suppression > 12.0 or _shot_at() or _nearest_dist(battle.threat_positions(team)) < (62.0 if _stoop_on else 50.0)
+	return _stoop_on
+
+
 func look_rank() -> String:
 	return _rank_kind()
 
@@ -3733,7 +3755,7 @@ func _update_posture() -> void:
 	elif is_moving() and _bounding:
 		want = Posture.CROUCH
 	elif is_moving():
-		want = Posture.CROUCH if (suppression > 30.0 or move_mode == "tactical") else Posture.STAND
+		want = Posture.CROUCH if (suppression > 30.0 or (move_mode == "tactical" and _stoops())) else Posture.STAND
 	elif _feeds_mg() != null:
 		want = Posture.PRONE
 	elif battle.sim_time < _flat_until and _cover_top <= 0.0:
@@ -4286,6 +4308,8 @@ func _die(killer) -> void:
 	stop_digging()
 	leave_flag()
 	var was_down := state == State.DOWN
+	if not was_down and _hit_region != "head" and (_hit_blast > 0.0 or randf() < 0.35):
+		battle.sound.cry("scream", self)
 	state = State.DEAD
 	health = 0.0
 	collision_layer = 0

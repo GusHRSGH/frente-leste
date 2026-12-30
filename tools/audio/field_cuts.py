@@ -3,11 +3,12 @@
     python tools/audio/field_cuts.py FOLDER_WITH_THE_RECORDINGS [name ...]
 
 The recordings are named by their Freesound number (505999.ogg, ...); which goes where is in field_cuts.json, whose
-sources are credited in docs/FIELD_AUDIO.md. Needs ffmpeg and numpy. Four kinds of cut:
+sources are credited in docs/FIELD_AUDIO.md. Needs ffmpeg and numpy. Five kinds of cut:
   call  the passages that stand out most from their surroundings (an animal, a gust, thunder)
   hit   single short events, each from its attack until it has died away (a step, a bolt, a case on the ground)
   pass  an aircraft going over, its loudest moment 2.2 s in
   bed   the steadiest stretch, its end faded into its beginning, for a loop
+  take  the exact passages listed as [recording, from, to] in seconds
 A new cut takes the loudness of the file it replaces, so the mix stays as it was.
 A name that ends in + adds takes to a bank and leaves the ones it has: they are numbered from 21.
 """
@@ -135,7 +136,10 @@ def main():
         ref = float(np.median([loud(load(p)) for p in old])) if old else j.get("level", .1)
         chain = f"highpass=f={j.get('hp', 60)},lowpass=f={j.get('lp', 14000)}"
         got = []
-        for i, s in enumerate(j["src"]):
+        if j["kind"] == "take":
+            got = [(1.0, fade(load(src / f"{s}.ogg", chain)[int(a * SR):int(b * SR)], j.get("rise", .012), min(.6, (b - a) * .3))) for s, a, b in j["takes"]]
+            count = len(got)
+        for i, s in enumerate(j.get("src", [])):
             x = load(src / f"{s}.ogg", chain)
             if "cut" in j and str(s) in j["cut"]:
                 a, b = j["cut"][str(s)]
@@ -150,7 +154,8 @@ def main():
             else:
                 got.append(sorted((calls if j["kind"] == "call" else hits)(x, j["secs"], max(3, count)), key=lambda g: -g[0]))
         # One from each recording in turn, the clearest first.
-        got = [g[i] for i in range(count) for g in got if i < len(g)][:count]
+        if j["kind"] != "take":
+            got = [g[i] for i in range(count) for g in got if i < len(g)][:count]
         ext = old[0].suffix if old else ".ogg"
         names = [p.name for p in old] or [f"{stem}_{i + 1:02d}{ext}" for i in range(count)]
         if more:

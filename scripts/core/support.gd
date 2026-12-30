@@ -641,6 +641,7 @@ func _land(p: Vector3, item: Dictionary, team: int) -> void:
 	he["struct_power"] = float(item.get("struct", 300.0))
 	he["struct_radius"] = 2.5 + float(item.get("caliber", 80.0)) / 40.0
 	he["fire"] = 0.25
+	he["burst"] = 0.9 * pow(float(item.get("caliber", 80.0)) / 105.0, 0.6)  # what a shell of that weight looks like
 	battle.blast(p + Vector3(0.0, 0.1, 0.0), he, team, null)
 	if float(item.get("caliber", 80.0)) >= 100.0:
 		battle.sound.explosion(p, true, 8.0)

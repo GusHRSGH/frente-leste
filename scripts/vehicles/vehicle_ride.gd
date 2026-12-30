@@ -568,21 +568,10 @@ func _step(s, m: Dictionary, delta: float, body: Transform3D, yaw: float) -> boo
 			return false
 		"off":
 			m["u"] = float(m["u"]) + delta
-			if float(m.get("tumble", 0.0)) > 0.0:
-				var k: float = clampf(float(m["u"]) / float(m["tumble"]), 0.0, 1.0)
-				s.ride_p = {"pose": "crouch", "moving": false, "gun": "low", "afloat": true, "act": "dive_cover", "act_t": lerpf(0.25, 1.0, k)}
-				if k < 1.0:
-					var on: Vector3 = (m["drop"] as Vector3) - (m["world"] as Vector3)
-					on.y = 0.0
-					m["world"] = t.battle.terrain.on_ground((m["world"] as Vector3) + on.normalized() * minf(on.length(), 1.5 * (1.0 - k) * delta))
-					return true
-				s.global_position = m["world"]
-				s.prone_timer = randf_range(0.8, 2.2) if not t.on_fire else 0.0
-				forget(s)
-				_get_clear(s)
-				return true
-			if float(m["u"]) < 0.28:  # his knees take it
-				s.ride_p = {"pose": "crouch", "moving": false, "gun": "low"}
+			# His knees take it; after a bad landing he is down on one knee a moment, then up and away
+			# on his own feet. He never lies down here and nothing pushes him along the ground.
+			if float(m["u"]) < maxf(0.28, float(m.get("tumble", 0.0))):
+				s.ride_p = {"pose": "kneel" if m.has("tumble") else "crouch", "moving": false, "gun": "low"}
 				return true
 			if _walk(s, m, m["drop"], RUN if fast > 1.0 else WALK, delta, yaw) or float(m["u"]) > 5.0:
 				forget(s)  # where he stands: he is never put anywhere he has not walked to
@@ -601,15 +590,15 @@ func _get_clear(s) -> void:
 	s.order_move(t._drop_place(s.global_position + away * randf_range(8.0, 12.0)), true, false)
 
 
-## He does not land on his feet. Out of a burning vehicle some are scorched or alight.
+## He lands badly. Out of a burning vehicle some are scorched or alight.
 func _tumble(s, m: Dictionary) -> void:
 	if randf() < 0.65:
-		m["tumble"] = randf_range(0.75, 1.0)
+		m["tumble"] = randf_range(0.45, 0.8)
 	if m.get("hurry", false) and t.on_fire:
 		s.model.set_burning(randf_range(0.3, 0.7))
 		if randf() < 0.3:
 			t.battle.vfx.man_alight(s, randf_range(1.5, 3.5))
-			s.say("pain", false)
+			t.battle.sound.cry("scream", s, 2.0)
 			s.take_hit(randf_range(15.0, 45.0), false, null, "torso", Vector3.ZERO)
 
 

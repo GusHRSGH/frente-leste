@@ -344,6 +344,8 @@ func _engage(men: Array, threats: Array) -> void:
 			if s.move_to_cover(cp, false):
 				moved += 1
 		if moved > 0:
+			if verb == "assaulting":
+				battle.sound.cry("warcry", maneuver[0])
 			battle.signal_group(men, "signal_flank")
 			battle.log_event("%s: %d men %s" % [battle.team_name(team) + " " + battle.squad_name(team, squad), moved, verb])
 		elif not in_place:

@@ -17,7 +17,8 @@ const TYPES := {"rifle": "kar98k", "mg": "mg34", "smg": "mp40", "pistol": "pisto
 const FOLEY_REACH := 48.0  # from the middle of the view
 const FOLEY_CAM := 170.0  # higher than this nobody's boots are heard
 ## Least time between two sounds of one kind, so a platoon marching is a texture, not a hundred voices.
-const GAP := {"step": 0.065, "cloth": 0.12, "kit": 0.15, "strap": 0.18, "crawl": 0.18, "pain": 0.45, "effort": 0.6, "breath": 0.5}
+const GAP := {"step": 0.065, "cloth": 0.12, "kit": 0.15, "strap": 0.18, "crawl": 0.18, "pain": 0.45, "effort": 0.6, "breath": 0.5,
+	"scream": 1.0, "moan": 2.4, "warcry": 5.0}
 
 var focus: Node3D
 var manager: AudioManager
@@ -36,6 +37,9 @@ var _rumble: Array = []
 var _echo: Array = []
 var _foley: Array = []
 var _treads: Array = []
+var _cries: Array = []
+var _deaf := 0.0  # a shell just burst beside the view: the ears close, then open again
+var _ears: AudioEffectLowPassFilter
 var _turn := {}
 var _late: Array = []  # [seconds left, player pool, stream, place, db, pitch, distance, bus]
 var _rng := RandomNumberGenerator.new()
@@ -54,11 +58,37 @@ func _ready() -> void:
 	# Rifle volleys must not steal the attack or decay of an artillery hit.
 	_heavy = _pool(12, 56.0, 1550.0, 9000.0)
 	_wrecks = _pool(6, 68.0, 1700.0, 9500.0)
-	_rumble = _pool(5, 55.0, 720.0, 2600.0)
+	_rumble = _pool(16, 55.0, 900.0, 9000.0)
 	_far = _pool(18, 55.0, 1500.0, 3200.0)
 	_echo = _pool(6, 40.0, 700.0, 3400.0)
 	_foley = _pool(26, 10.0, 260.0, 8000.0)
 	_treads = _pool(10, 38.0, 210.0, 6200.0)
+	_cries = _pool(4, 40.0, 420.0, 9000.0)
+	var sfx := AudioServer.get_bus_index("SFX")
+	for i in AudioServer.get_bus_effect_count(sfx):
+		if AudioServer.get_bus_effect(sfx, i) is AudioEffectLowPassFilter:
+			_ears = AudioServer.get_bus_effect(sfx, i)
+	if _ears == null and sfx >= 0:
+		_ears = AudioEffectLowPassFilter.new()
+		_ears.resonance = 0.35
+		AudioServer.add_bus_effect(sfx, _ears, 0)
+	_hear(0.0)
+
+
+func _exit_tree() -> void:
+	_hear(0.0)
+
+
+## 0 = normal hearing, 1 = everything dull and far away.
+func _hear(dull: float) -> void:
+	_deaf = dull
+	var sfx := AudioServer.get_bus_index("SFX")
+	if _ears == null or sfx < 0:
+		return
+	for i in AudioServer.get_bus_effect_count(sfx):
+		if AudioServer.get_bus_effect(sfx, i) == _ears and AudioServer.is_bus_effect_enabled(sfx, i) != (dull > 0.0):
+			AudioServer.set_bus_effect_enabled(sfx, i, dull > 0.0)
+	_ears.cutoff_hz = 19000.0 * pow(0.06, clampf(dull, 0.0, 1.0))
 
 
 func _pool(n: int, unit: float, reach: float, cutoff: float) -> Array:
@@ -89,6 +119,8 @@ func setup(b, focus_node: Node3D, hour: String, raining: bool) -> void:
 func _process(delta: float) -> void:
 	_crack_cooldown -= delta
 	combat = maxf(0.0, combat - delta * (0.06 + combat * 0.02))
+	if _deaf > 0.0:
+		_hear(maxf(0.0, _deaf - delta * 0.55))
 	for k in _gaps:
 		_gaps[k] -= delta
 	for i in range(_late.size() - 1, -1, -1):
@@ -282,11 +314,33 @@ func cannon(caliber: float, pos: Vector3) -> void:
 
 func explosion(pos: Vector3, big: bool, db := 6.0) -> void:
 	var d := _dist(pos)
-	_bang("burst_%s_%s" % ["big" if big else "small", "near" if d < MID else "far"], pos, db - (4.5 if big else 7.5), d, 0.024)
+	_bang("burst_%s_%s" % ["big" if big else "small", "near" if d < MID else "far"], pos, db - (4.5 if big else 7.5), d, 0.07)
+	# What makes a shell frightening near by: the snap of the air, the blow in the chest, then the earth coming down.
+	if d < MID:
+		_layer("blast_crack", pos, (1.0 if big else -3.5) - d * 0.045, d, 0.0, 0.08)
+		_layer("blast_low", pos, (2.5 if big else -4.0) - d * 0.02, d, 0.015, 0.12)
+	if d < 120.0 and _falls_on_earth(pos):
+		_layer("debris", pos, (0.0 if big else -5.0) - d * 0.05, d, 0.75 if big else 0.4, 0.16)
+	if big and d < 26.0 and focus != null and focus.distance < 70.0:
+		_hear(clampf(1.15 - d / 40.0 - focus.distance / 140.0, 0.0, 1.0))
 	if big:
 		_tail("burst_far", pos, d)
 	_answer(pos, d, -6.5)
 	_stir(d, 1.2)
+
+
+## One more voice of the same event, `after` seconds behind the first.
+func _layer(key: String, pos: Vector3, db: float, d: float, after: float, spread: float) -> void:
+	var st := bank.pick_stream("field/" + key)
+	if st != null:
+		heard[key] = int(heard.get(key, 0)) + 1
+		_propagate(_rumble, st, pos, db + _rng.randf_range(-1.5, 1.0), _rng.randf_range(1.0 - spread, 1.0 + spread), d, after)
+
+
+func _falls_on_earth(pos: Vector3) -> bool:
+	if battle == null or battle.terrain == null or pos.y - battle.terrain.height_at(pos.x, pos.z) > 3.0:
+		return false
+	return battle.river == null or not battle.river.water_state_at(pos.x, pos.z) in ["deep", "ford"]
 
 
 func armor_hit(pos: Vector3, result: String, caliber: float) -> void:
@@ -304,6 +358,10 @@ func armor_hit(pos: Vector3, result: String, caliber: float) -> void:
 func tank_destroyed(pos: Vector3, ammunition: bool) -> void:
 	var d := _dist(pos)
 	_bang("cookoff" if ammunition else "wreck", pos, 2.5 if ammunition else 0.0, d, 0.03)
+	if ammunition and d < MID:
+		_layer("blast_crack", pos, 1.5 - d * 0.045, d, 0.0, 0.08)
+		_layer("blast_low", pos, 4.0 - d * 0.02, d, 0.015, 0.12)
+		_layer("debris", pos, -d * 0.05, d, 1.1, 0.16)
 	_answer(pos, d, -8.0)
 	_stir(d, 1.6)
 
@@ -392,6 +450,28 @@ func foley(kind: String, pos: Vector3, volume_db := 0.0) -> void:
 	for p in _foley:
 		p.unit_size = unit
 	_start(_foley, st, pos, volume_db + 3.0 - maxf(0.0, focus.distance - 30.0) * 0.06 - minf(6.0, combat * 1.5), _rng.randf_range(0.93, 1.07))
+
+
+## A man cries out without words: "scream" (hit, burning), "moan" (lying wounded), "warcry" (going in).
+## Not one of the shouted lines, so it does not wait for the floor; but only one man screams at a time.
+func cry(kind: String, who, volume_db := 0.0) -> void:
+	if focus == null or battle == null or battle.background or not is_instance_valid(who) or focus.distance > FOLEY_CAM or _gaps.get(kind, 0.0) > 0.0:
+		return
+	var pos: Vector3 = who.global_position + Vector3(0.0, 1.0, 0.0)
+	var d := Vector2(pos.x - focus.global_position.x, pos.z - focus.global_position.z).length()
+	if d > (75.0 if kind != "moan" else 32.0):
+		return
+	var st := bank.pick_stream("foley/" + kind)
+	if st == null:
+		return
+	_gaps[kind] = GAP[kind] + st.get_length() * 0.6
+	heard[kind] = int(heard.get(kind, 0)) + 1
+	for p in _cries:
+		p.unit_size = clampf(focus.distance * 0.8, 12.0, 120.0)
+	var pitch: float = 0.92 + float(who.get_instance_id() / 11 % 13) * 0.011
+	_start(_cries, st, pos, volume_db + 2.0 - maxf(0.0, focus.distance - 40.0) * 0.06 - d * 0.06, pitch)
+	if who.get("model") != null and who.model.has_method("shout"):
+		who.model.shout(st.get_length() / pitch * 0.9)
 
 
 ## One boot: the ground, the wool, and what hangs on the belt.

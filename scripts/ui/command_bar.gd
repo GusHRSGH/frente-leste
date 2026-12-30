@@ -28,7 +28,7 @@ const C_BAD := Color(0.90, 0.36, 0.28)
 const ORDERS := [
 	["attack", "ASSAULT", "order_assault", true, "Advance on a point in bounds: half of them fire while the others run"],
 	["sprint", "RUN", "order_run", true, "Run there without stopping"],
-	["tactical", "SNEAK", "order_sneak", true, "Go there slowly and crouched"],
+	["tactical", "SNEAK", "order_sneak", true, "Go there at a careful walk, stooping when the enemy is near"],
 	["defend", "DEFEND", "order_defend", true, "Go there and hold that position"],
 	["retreat", "FALL BACK", "order_fall_back", true, "Run back to that point"],
 	["grenade", "GRENADE", "grenade", true, "Throw a grenade there (a mortar fires on that point)"],

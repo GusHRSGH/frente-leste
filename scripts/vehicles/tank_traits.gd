@@ -165,7 +165,7 @@ func plates(info: Dictionary, pen: float, cal: float, round_kind: String) -> flo
 
 func mark(point: Vector3, normal: Vector3, dir: Vector3, cal: float, result: String) -> void:
 	if tank.model != null and DisplayServer.get_name() != "headless":
-		tank.model.hit_mark(point, normal, dir, cal, result, point.y > tank.global_position.y + float(tank.def["hull_height"]))
+		tank.model.hit_mark(point, normal, dir, cal, result, point.y > tank.global_position.y + float(tank.def["hull_height"]) * WorldMetrics.VEHICLE_SCALE)
 
 
 ## Splinters over an open top.
@@ -183,7 +183,7 @@ func _leak() -> void:
 	var st: int = tank.module_state("engine")
 	if st == 0 or tank.on_fire or tank.battle.vfx == null or DisplayServer.get_name() == "headless":
 		return
-	var at: Vector3 = tank.global_transform * Vector3(randf_range(-0.4, 0.4), float(tank.def["hull_height"]) * 0.95, float(tank.def["length"]) * 0.3)
+	var at: Vector3 = tank.global_transform * (Vector3(randf_range(-0.4, 0.4), float(tank.def["hull_height"]) * 0.95, float(tank.def["length"]) * 0.3) * WorldMetrics.VEHICLE_SCALE)
 	if tank.battle.vfx._far(at) > 160.0:
 		return
 	tank.battle.vfx.cloud(VfxManager.PUFF, at, Vector3.ONE * (0.5 if st == 1 else 0.85), {"life": randf_range(2.2, 3.4), "col": Color(0.10, 0.095, 0.09),

@@ -187,9 +187,41 @@ These replaced the last synthesised sounds of the game. All come from Freesound 
 - zachrau / [bird woodpecker](https://freesound.org/s/867542/).
 - Zott820 / [bolt](https://freesound.org/s/370345/).
 
+## Screams and shell bursts
+
+Cut by `tools/audio/field_cuts.py` (kind `take`) from Freesound's Ogg versions, all [CC0](https://creativecommons.org/publicdomain/zero/1.0/): actors and volunteers screaming, moaning and charging, and real blasts, guns, close thunder and falling stone. A shell burst plays four of them together: the crack of the air, the blow, the report itself, and the earth coming down a moment later. The thunder and the cannon shots only lend their first half second to the crack.
+
+- Archeos / [scream](https://freesound.org/s/325548/).
+- cognito perceptu / [blast crack](https://freesound.org/s/721072/).
+- craigsmith / [burst far](https://freesound.org/s/438693/), [moan](https://freesound.org/s/481763/).
+- doctorsex / [scream](https://freesound.org/s/699908/).
+- EskildNP / [scream](https://freesound.org/s/876656/).
+- esmayorga / [scream](https://freesound.org/s/569083/).
+- felix.blume / [blast low, burst big, burst far](https://freesound.org/s/251401/).
+- Garuda1982 / [burst far](https://freesound.org/s/613560/).
+- gfrog / [debris](https://freesound.org/s/190505/).
+- H_Botha / [scream](https://freesound.org/s/764370/).
+- iwanPlays / [debris](https://freesound.org/s/567249/), [debris](https://freesound.org/s/567251/).
+- joelcarrsound / [warcry](https://freesound.org/s/521831/).
+- Kastenfrosch / [debris](https://freesound.org/s/521956/).
+- loganzsound / [blast crack](https://freesound.org/s/840628/).
+- marc3122 / [pain, scream](https://freesound.org/s/556976/).
+- martian / [moan, pain, scream](https://freesound.org/s/530471/).
+- Nox_Sound / [debris](https://freesound.org/s/550342/).
+- qubodup / [blast low, burst big](https://freesound.org/s/182822/), [blast crack, blast low](https://freesound.org/s/187767/).
+- Sheyvan / [debris](https://freesound.org/s/569745/).
+- The_Sound_Side / [blast low, burst big](https://freesound.org/s/262436/).
+- TRP / [blast crack](https://freesound.org/s/574412/).
+- TyrantTim / [scream](https://freesound.org/s/800871/), [pain](https://freesound.org/s/800872/).
+- unfa / [moan](https://freesound.org/s/610998/).
+- VanEngelen / [far shouts](https://freesound.org/s/873718/).
+- WelvynZPorterSamples / [warcry](https://freesound.org/s/621352/).
+- wyskoj / [blast crack, blast low, burst big, debris](https://freesound.org/s/530163/).
+- Zerono1 / [burst big](https://freesound.org/s/568140/).
+
 ## Soldier voices
 
-The game uses 229 takes from six men a side. Actors d, e and f are 36 edited human recordings, grouped by cue type. Actors a, b and c are 193 lines generated with [ElevenLabs](https://elevenlabs.io) on its free plan, switched on by the author's decision of 30 Dec 2026. **They require this credit and may not be used commercially: replace them, or make them again on a paid plan, before the game is sold.** They play 4 dB lower to match the others.
+The game uses 221 takes from five men on the German side and four on the Soviet side. Actors d and f are 28 edited human recordings, grouped by cue type. Actors a, b and c are 193 lines generated with [ElevenLabs](https://elevenlabs.io) on its free plan, switched on by the author's decision of 30 Dec 2026. **They require this credit and may not be used commercially: replace them, or make them again on a paid plan, before the game is sold.** They play 4 dB lower to match the others. Their 155 combat lines are pushed by `tools/audio/urgent_voices.py` (faster, higher, brighter, a short echo off the ground) to sound shouted.
 
 The edits use mono conversion, cuts, filtering, fades, level matching and Ogg Vorbis encoding. Each edited recording retains its source license. German and Russian acknowledgements play over the command channel. Field calls come from nearby units.
 
@@ -197,7 +229,3 @@ The edits use mono conversion, cuts, filtering, fades, level matching and Ogg Vo
 - Russian / qubodup, [Russian Cheeky Soldier Voice](https://freesound.org/people/qubodup/sounds/212429/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Five cuts cover a move order, two fire commands, a response to panic and victory.
 - Thogarma, uploaded by balloonhead, [sighting](https://freesound.org/s/443433/), [quickly](https://freesound.org/s/443434/) and [get him](https://freesound.org/s/443436/). [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 - qubodup, [Grunts of pain by military soldiers](https://freesound.org/s/166944/), and marc3122, [Male Screams](https://freesound.org/s/556976/). [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
-- Jeuwre, [bereit](https://commons.wikimedia.org/wiki/File:De-bereit.ogg), [Feind](https://commons.wikimedia.org/wiki/File:De-Feind.ogg), [Nachladen](https://commons.wikimedia.org/wiki/File:De-Nachladen.ogg). [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
-- Church of emacs, [Jawohl](https://commons.wikimedia.org/wiki/File:De-Jawohl.ogg). [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
-- Longbow4u, [Panzer](https://commons.wikimedia.org/wiki/File:De-Panzer.ogg). Public domain.
-- The Shtooka Project, [да](https://commons.wikimedia.org/wiki/File:Ru-да.ogg), [есть](https://commons.wikimedia.org/wiki/File:Ru-есть.ogg), [огонь](https://commons.wikimedia.org/wiki/File:Ru-огонь.ogg). [CC BY 2.0 France](https://creativecommons.org/licenses/by/2.0/fr/).
