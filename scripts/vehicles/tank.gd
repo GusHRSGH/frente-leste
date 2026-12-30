@@ -332,6 +332,8 @@ func is_open_rider() -> bool:
 
 
 func can_board(s) -> bool:
+	if state == "abandoned":
+		return can_recrew(s)
 	return is_active() and not on_fire and s != null and is_instance_valid(s) and s.is_active() and s.team == team and free_seats() > 0
 
 
@@ -345,10 +347,54 @@ func seat_deck(idx: int) -> Vector3:
 	return Vector3(side_t, float(def.get("hull_height", 1.5)) + 0.04, 0.65 + float(idx / 2) * 0.62)
 
 
+## Left standing but sound enough to be worth going back to: no fire, and it can still roll or shoot.
+func can_recrew(s) -> bool:
+	if state != "abandoned" or on_fire or s == null or not is_instance_valid(s) or not s.is_active() or s.team != team or model == null or not model.hq:
+		return false
+	if (is_unarmed() or gun_state >= 2) and (module_state("engine") >= 2 or module_state("transmission") >= 2):
+		return false
+	return ride.men.size() < _empty_posts().size()
+
+
+func _empty_posts() -> Array:
+	return crew.filter(func(c): return c["out"] or not c["alive"])
+
+
+## He has dropped in through the hatch: one of the crew from now on. With two aboard it fights again.
+func take_post(s) -> void:
+	var posts := _empty_posts()
+	if posts.is_empty() or not is_instance_valid(s):
+		return
+	posts.sort_custom(func(a, b): return STATION_ORDER.find(a["home"]) < STATION_ORDER.find(b["home"]))
+	var c: Dictionary = posts[0]
+	c["name"] = s.display_name
+	c["health"] = s.health
+	c["alive"] = true
+	c["out"] = false
+	c["moving"] = 0.0
+	c["seat"] = c["home"]
+	battle.absorb_soldier(s)
+	if state == "abandoned" and crew_alive() >= mini(2, crew.size()):
+		state = "active"
+		fate = ""
+		nerve = 55.0
+		shock_timer = 0.0
+		battle.on_tank_retaken(self)
+
+
 ## seated: he is in his place at once (men who arrive mounted); otherwise he walks to a door and climbs in.
 func embark_soldier(s, seated := false) -> bool:
-	if not can_board(s) or passengers.has(s):
+	if not can_board(s) or passengers.has(s) or ride.men.has(s):
 		return false
+	if state == "abandoned":
+		s.stop()
+		s.waypoints.clear()
+		s.board_target = null
+		s.collision_mask = 0
+		s.leaving = self  # from here on VehicleRide moves him
+		ride.man_up(s)
+		model.set_hatch_open(true, false)
+		return true
 	s.stop()
 	s.waypoints.clear()
 	s.riding_vehicle = self
@@ -375,6 +421,8 @@ func disembark_one(s) -> void:
 	s.collision_layer = 2
 	s.collision_mask = 1
 	var back := -hull_forward()
+	if absf(speed) / SCALE > VehicleRide.JUMP_BELOW:
+		speed = move_toward(speed, 0.0, 0.5)
 	var drop: Vector3 = _drop_place(global_position + back * (float(def.get("length", 5.0)) * 0.56))
 	if s.is_active() and ride.leave(s, drop, false):
 		return
@@ -3324,7 +3372,7 @@ func _update_visuals(_delta: float) -> void:
 		var is_moving_now := absf(speed) > 0.35 or absf(drive_throttle) > 0.1
 		_exhaust_t -= _delta
 		if _exhaust_t <= 0.0:
-			_exhaust_t = randf_range(0.28, 0.44) if is_moving_now else randf_range(0.65, 1.05)
+			_exhaust_t = randf_range(0.2, 0.3) if is_moving_now else randf_range(0.42, 0.7)
 			var fwd_e := Vector3(-sin(heading), 0.0, -cos(heading))
 			var back_e := -fwd_e
 			var right_e := Vector3(-fwd_e.z, 0.0, fwd_e.x).normalized()

@@ -922,6 +922,16 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 		turret_parts.append(_part(hatch, parts, htname, Vector3.ZERO, cache, dust, tint, parts[htname].position.y))
 	else:
 		hatch = null
+	leaves.clear()
+	for lf in def.get("leaves", []):
+		if not parts.has(String(lf[0])):
+			continue
+		var hinge := Node3D.new()
+		hinge.position = parts[lf[0]].position
+		body.add_child(hinge)
+		var plate := _part(hinge, parts, lf[0], Vector3.ZERO, cache, dust, tint, hinge.position.y)
+		plate.position = Vector3.ZERO
+		leaves.append([hinge, Vector3.UP if String(lf[1]) == "y" else Vector3.RIGHT])
 	# Stowage: each tank carries its own mix.
 	for k in parts.keys():
 		if String(k).begins_with("Opt_") and rng.randf() < 0.5:
@@ -1364,6 +1374,14 @@ func _lay_links(si: int, circles: Array) -> void:
 
 
 # ---------------------------------------------------------------- runtime
+
+## Doors and tailboards that open (VehicleRide): [hinge, axis].
+var leaves: Array = []
+
+func set_leaf(i: int, degrees: float) -> void:
+	if i < leaves.size():
+		(leaves[i][0] as Node3D).basis = Basis(leaves[i][1], deg_to_rad(degrees))
+
 
 func set_hatch_open(open: bool, commander_alive := true) -> void:
 	if hatch != null:

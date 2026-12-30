@@ -11,7 +11,7 @@ const HALF := 0.0165       # from the hand's bone line to the skin of the palm
 const MID := -0.078        # how far down the hand the middle of the grasp is
 const REACH := 0.527       # shoulder to wrist, arm nearly straight
 const EYE := Vector3(0.031, 0.070, -0.088)  # the right eye, from the head bone
-const TWO_HANDS := ["aim", "ready", "port", "lowready", "belly", "reload", "low", "prone_aim", "prone_carry", "blind", "rest_aim", "assault"]
+const TWO_HANDS := ["aim", "ready", "port", "lowready", "belly", "reload", "low", "prone_aim", "prone_carry", "blind", "rest_aim", "assault", "fight"]
 
 var m  # the SoldierModel
 var d: Dictionary
@@ -142,6 +142,8 @@ func choose(want: String, p: Dictionary) -> String:
 	var speed: float = m._speed_s
 	var pose: String = p.get("pose", "stand")
 	var heavy: bool = type in ["mg", "atr"]
+	if p.has("fight"):
+		return "fight"
 	if want == "aim":
 		if p.has("rest") and type != "pistol":
 			return "rest_aim"
@@ -232,6 +234,8 @@ func target(p: Dictionary) -> Transform3D:
 			var under := 0.052 if type in ["mg", "atr"] else 0.034
 			t2.origin.y += clampf(float(p["rest"]) / m._height_scale + under - t2.origin.y, -0.12, 0.10)
 			return t2
+		"fight":
+			return _fight(p["fight"], ch)
 		"assault":
 			# Surprised close by: stock clamped under the arm, muzzle on the man.
 			return Transform3D(level * wob, ch * Vector3(0.175, -0.130, -0.160))
@@ -311,6 +315,51 @@ func target(p: Dictionary) -> Transform3D:
 			var b7 := ch.basis * Basis.looking_at(dir7, Vector3(sin(roll), cos(roll), 0.0))
 			return Transform3D(b7, on - b7 * Vector3(0.0, -0.030, -0.13 if type == "mg" else -0.30))
 	return Transform3D()
+
+
+## Hand to hand: where the weapon is in a blow (Melee.pose). Each is a few places the weapon passes
+## through: [part of the blow, muzzle direction, up, grip from the chest].
+const BLOWS := {
+	"guard": [[0.0, Vector3(-0.16, 0.20, -1.0), Vector3(-0.2, 1.0, 0.0), Vector3(0.150, -0.180, -0.170)]],
+	"thrust": [
+		[0.00, Vector3(-0.16, 0.20, -1.0), Vector3(-0.2, 1.0, 0.0), Vector3(0.150, -0.180, -0.170)],
+		[0.26, Vector3(-0.12, 0.06, -1.0), Vector3(-0.3, 1.0, 0.0), Vector3(0.185, -0.200, 0.010)],
+		[0.46, Vector3(-0.17, 0.10, -1.0), Vector3(-0.5, 1.0, 0.0), Vector3(0.055, -0.060, -0.430)],
+		[0.60, Vector3(-0.17, 0.10, -1.0), Vector3(-0.5, 1.0, 0.0), Vector3(0.060, -0.070, -0.420)],
+		[1.00, Vector3(-0.16, 0.20, -1.0), Vector3(-0.2, 1.0, 0.0), Vector3(0.150, -0.180, -0.170)]],
+	"butt": [
+		[0.00, Vector3(-0.16, 0.20, -1.0), Vector3(-0.2, 1.0, 0.0), Vector3(0.150, -0.180, -0.170)],
+		[0.26, Vector3(-0.35, 0.95, -0.25), Vector3(0.2, 0.3, 1.0), Vector3(0.200, -0.170, -0.120)],
+		[0.46, Vector3(-0.45, 0.45, 0.75), Vector3(0.1, 0.85, -0.5), Vector3(0.010, 0.060, -0.340)],
+		[0.60, Vector3(-0.60, 0.35, 0.70), Vector3(0.1, 0.85, -0.5), Vector3(-0.030, 0.060, -0.340)],
+		[1.00, Vector3(-0.16, 0.20, -1.0), Vector3(-0.2, 1.0, 0.0), Vector3(0.150, -0.180, -0.170)]],
+	"ward": [
+		[0.00, Vector3(-0.16, 0.20, -1.0), Vector3(-0.2, 1.0, 0.0), Vector3(0.150, -0.180, -0.170)],
+		[0.34, Vector3(-0.90, 0.42, -0.30), Vector3(0.1, 0.4, -1.0), Vector3(0.170, 0.000, -0.300)],
+		[0.50, Vector3(-0.95, 0.60, -0.20), Vector3(0.1, 0.4, -1.0), Vector3(0.150, 0.060, -0.330)],
+		[1.00, Vector3(-0.16, 0.20, -1.0), Vector3(-0.2, 1.0, 0.0), Vector3(0.150, -0.180, -0.170)]],
+}
+
+
+func _fight(f: Dictionary, ch: Transform3D) -> Transform3D:
+	var keys: Array = BLOWS[f["k"]]
+	var u: float = f["u"]
+	var i := 0
+	while i < keys.size() - 1 and u > float(keys[i + 1][0]):
+		i += 1
+	var a := _blow_key(keys[i], ch)
+	if i == keys.size() - 1:
+		return a
+	var k := clampf((u - float(keys[i][0])) / (float(keys[i + 1][0]) - float(keys[i][0])), 0.0, 1.0)
+	return a.interpolate_with(_blow_key(keys[i + 1], ch), k * k if float(keys[i + 1][0]) == 0.46 else smoothstep(0.0, 1.0, k))
+
+
+func _blow_key(key: Array, ch: Transform3D) -> Transform3D:
+	var at: Vector3 = key[3]
+	if type == "pistol":
+		at += Vector3(0.05, 0.10, -0.12)
+	# the chest leads, but the weapon stays level when he leans into it
+	return Transform3D(Basis.looking_at((key[1] as Vector3).normalized(), key[2]), ch.origin + Basis(Vector3.UP, ch.basis.get_euler().y) * (at + Vector3(0.0, 0.0, 0.0)))
 
 
 ## Where the right hand takes the weapon when it hangs from it, and what it closes round.

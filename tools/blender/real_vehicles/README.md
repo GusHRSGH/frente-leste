@@ -18,6 +18,8 @@ Os 18 leves (família 251, 250, 222, Puma, 7/1, Panzerwerfer, Kübelwagen, Horch
 3. `python ld.py sdkfz251 puma` faz rascunhos com fotos em `lv/sheet.jpg`; `python ld.py final sdkfz251 puma` pinta e exporta para `out/`.
 4. O passo 4 acima vale igual. A chave `def` em `measures.json` vai direto para o veículo: `seats` são os lugares `[x, piso, z, altura do assento, rumo em graus]`, `doors` são os pontos de subida `[x, z, altura da borda]` e `men` são os tripulantes à vista (posto, quadril, volante ou punhos da arma). Quem desenha a tripulação é `scripts/vehicles/vehicle_crew.gd`; quem embarca e desembarca é `vehicle_ride.gd`.
 
+5. Portas e tampas: depois de reexportar um leve, rode `python leaves.py nome`. Ele recorta as folhas do `.glb` pronto (`Leaf0`, `Leaf1`) com a origem na dobradiça; sem isso a porta fica fechada.
+
 As fichas das unidades são fotografadas no próprio jogo: `godot --path . --resolution 1024x1024 -s res://tools/unit_portraits.gd`.
 
 O que cada veículo faz de próprio está em `scripts/vehicles/tank_traits.gd`.

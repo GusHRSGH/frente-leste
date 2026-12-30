@@ -208,6 +208,8 @@ The Pz. 38(t) Ausf. E has 50 mm of frontal protection compared with 25 mm on the
 
 With soldiers selected, right-click a friendly transport or tank with free seats: they walk to the door or tailboard and climb aboard, and the vehicle waits until they are seated. Press U with the vehicle selected to let them out; it stands still until the last man is down. Motorised squads arrive already mounted.
 
+While the vehicle rolls slowly the men jump over the side instead of queuing at the door. A friendly tank that was abandoned but is not burning can be manned again: right-click it with soldiers selected. Two men are enough to bring it back into the fight.
+
 ### Field guns
 
 Field guns come with their crew. They can be pushed by hand with a move order or towed by a truck or half-track. A gun without a crew can be manned again, by either side. Press T to aim and fire a gun yourself.

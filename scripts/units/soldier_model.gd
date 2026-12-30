@@ -1557,6 +1557,19 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 			_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-0.24 * flinch, 0.14 * flinch, 0.0))
 			_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-0.18 * flinch, -0.10 * flinch, 0.0))
 			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(-0.22 * flinch, 0.0, 0.0))
+		var fear: float = p.get("fear", 0.0)
+		if fear > 0.05 and _speed_s < 0.5:  # he shakes; it comes and goes
+			var f := fear * (0.6 + 0.4 * sin(_t * 1.3 + _seed))
+			var j := Vector3(sin(_t * 53.0 + _seed), sin(_t * 47.0 + 1.7 * _seed), sin(_t * 61.0)) * 0.014 * f
+			_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(j)
+			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(-j * 1.6)
+			_hips_up += 0.003 * f * sin(_t * 41.0)
+		var slam: float = p.get("slam", 0.0)
+		if slam > 0.0:  # thrown back against it, his head after him
+			var hit := sin(minf(1.0, (1.0 - slam) * 2.2) * PI) if slam > 0.55 else 0.0
+			_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(0.16 * slam, 0.0, 0.0))
+			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(0.22 * hit, 0.0, 0.0))
+			_hips_up -= 0.05 * slam
 		if bool(p.get("suppressed", false)):
 			# Soldier ducks lower and tightens shoulders under sustained fire (stronger during bullet flinch!)
 			var fl: float = float(p.get("flinch_w", 0.0))
@@ -1575,6 +1588,9 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion(Vector3.UP, pyaw * 0.08)
 	if p.has("sit"):
 		_sit(p["sit"])
+	if p.has("fight"):
+		_fight(p["fight"], dt)
+	_fix_bayonet(bool(p.get("bayonet", false)))
 	if p.has("bend"):  # leaning over something
 		var bend: float = p["bend"]
 		# From the hips, the back stays nearly straight: a tunic folds there, not across the chest.
@@ -1597,7 +1613,7 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 		_eyes_on(p["eyes"], dt, first)
 	var cam_d := 0.0 if near_always else (global_position.distance_to(_cam_pos) if _cam != null else 999.0)
 	if _rd_w < 0.05 and not _rd_dead:
-		if p.has("afloat"):  # his feet are on a vehicle, not on the ground
+		if p.has("afloat") or p.has("fight"):  # his feet are on a vehicle, not on the ground
 			_foot_state = [0, 0]
 			_bank = 0.0
 		elif lod < 2 and cam_d < FEET_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"] and (_act_whole.is_empty() or _pelvis_cur.y > 0.75):
@@ -1643,6 +1659,60 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 
 ## Sitting on a seat, or standing with bent knees at a gun: hips at a given height, feet on the floor.
 ## s: hip (height), feet (how far in front of the hips), wide (each foot from the middle), lean (forward), w (how far down he is).
+## Hand to hand: feet apart, knees bent, the body goes with the blow.
+var _fight_w := Vector3.ZERO  # lean forward, turn, how low
+func _fight(f: Dictionary, dt: float) -> void:
+	var u: float = f["u"]
+	var back := smoothstep(0.0, 0.26, u) * (1.0 - smoothstep(0.26, 0.42, u))
+	var out := smoothstep(0.28, 0.46, u) * (1.0 - smoothstep(0.62, 0.95, u))
+	var want := Vector3(0.22, -0.30, 0.09)
+	match String(f["k"]):
+		"thrust":
+			want += Vector3(-0.16 * back + 0.42 * out, -0.25 * back + 0.55 * out, 0.02 * back + 0.06 * out)
+		"butt":
+			want += Vector3(-0.20 * back + 0.30 * out, -0.45 * back + 0.95 * out, 0.02 * out)
+		"ward":
+			want += Vector3(-0.28 * smoothstep(0.1, 0.42, u) * (1.0 - smoothstep(0.6, 1.0, u)), 0.25 * out, 0.05 * out)
+	_fight_w = _fight_w.lerp(want, 1.0 - exp(-dt * 22.0))
+	var lean := _fight_w.x
+	_pelvis_cur = Vector3(0.0, _pelvis_cur.y - _fight_w.z, -0.10 * lean)
+	_q[PELVIS] = Quaternion(Vector3.UP, _fight_w.y * 0.45) * Quaternion(Vector3.RIGHT, -0.30 * lean)
+	_q[SPINE] = Quaternion(Vector3.UP, _fight_w.y * 0.30) * Quaternion(Vector3.RIGHT, -0.45 * lean)
+	_q[CHEST] = Quaternion(Vector3.UP, _fight_w.y * 0.25) * Quaternion(Vector3.RIGHT, -0.35 * lean)
+	_q[NECK] = Quaternion(Vector3.UP, -_fight_w.y * 0.45) * Quaternion(Vector3.RIGHT, 0.40 * lean)
+	_q[HEAD] = Quaternion(Vector3.UP, -_fight_w.y * 0.45) * Quaternion(Vector3.RIGHT, 0.40 * lean)
+	_fk(0, NMAIN)
+	# left foot forward, right foot back
+	for side in range(2):
+		var th := TH_L if side == 0 else TH_R
+		var sx := -1.0 if side == 0 else 1.0
+		var foot := Vector3(sx * 0.15, 0.085, -0.30 - 0.14 * maxf(0.0, lean - 0.22) if side == 0 else 0.30)
+		var res := _two_bone((_glob[th] as Transform3D).origin, foot, THIGH, SHIN, Vector3(sx * 0.2, 0.1, -1.0), true)
+		_set_ik(th, th + 1, -1, res[0], res[1], true)
+
+
+var _blade: MeshInstance3D
+func _fix_bayonet(on: bool) -> void:
+	if not on or gun_mi == null:
+		if _blade != null:
+			_blade.visible = false
+		return
+	if _blade == null:
+		_blade = MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.020, 0.30, 0.007)
+		_blade.mesh = pm
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.40, 0.41, 0.42)
+		mat.metallic = 0.85
+		mat.roughness = 0.42
+		_blade.material_override = mat
+		gun_mi.add_child(_blade)
+	_blade.visible = true
+	_blade.layers = gun_mi.layers
+	_blade.transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, 0.028, -float(hold.d.get("muzzle", 0.76)) - 0.12))
+
+
 func _sit(s: Dictionary) -> void:
 	var w: float = s.get("w", 1.0)
 	if w <= 0.0:

@@ -2,6 +2,21 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Doors, hatches and close combat (30 Dec 2026)
+
+**Vehicles**
+- **Doors and tailboards open.** Half-tracks, scout cars, field cars and lorries open for the first man and shut behind the last.
+- **Troops jump off a moving vehicle.** At low speed they go over the side; from a burning one they throw themselves out, roll, and some are burnt.
+- **Crews go back to their tank.** An abandoned tank that is not on fire can be manned again: by its own crew once they are calm, or by any men you send. They climb the side and go in through the hatch.
+
+**Men**
+- **Nobody walks past the enemy.** Men on the march stop, deal with whoever is near and then carry on with your order by themselves.
+- **Hand to hand.** Bayonet, rifle butt and pistol at arm's length; surprise can freeze a man, and a cornered one may surrender.
+- **Running under fire**: they weave, and go in pairs, one firing while the other runs. Tired, loaded or muddy men are slower and once in a while fall flat.
+- **Into cover with a thump**: a slide on the knees behind a low wall, back against a high one. Frightened recruits freeze until a comrade shakes them.
+
+**The enemy** holds with one squad and goes round with another, lies in ambush, searches where it last saw you, and falls back by halves behind smoke.
+
 ## Crews and passengers (30 Dec 2026)
 
 - **Open vehicles have their crew at work.** The driver's hands turn with the steering wheel, gunners hold the grips of their guns and loaders sit by them. A man who is killed slumps where he sits.

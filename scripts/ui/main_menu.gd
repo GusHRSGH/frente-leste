@@ -999,6 +999,9 @@ func _launch_lab() -> void:
 func _page_patch_notes() -> void:
 	_modal_body.add_child(UiKit.label("PATCH NOTES %s (30 DEC)" % VERSION, 20, UiKit.C_ACCENT))
 	var notes := "\n".join([
+		"- Doors, tailboards and hatches open. Men jump off slow vehicles, throw themselves out of burning ones and climb back into tanks left behind.",
+		"- Men on the march stop and fight whoever they meet, then carry on. Bayonets, pistols and fright at arm's length.",
+		"- The enemy lies in ambush, goes round your flank, searches and falls back in good order.",
 		"- Drivers hold the wheel, gunners the gun. Men walk to the door, climb in, sit down, and climb out again.",
 		"- Elegy, Lacrimosa and Chorus are played by recorded instruments and singers.",
 		"- The 18 light vehicles rebuilt: half-tracks, armoured cars, trucks and rocket launchers. Troops sit inside them.",

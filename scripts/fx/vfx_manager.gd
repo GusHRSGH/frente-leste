@@ -977,13 +977,13 @@ func emit_exhaust(pos: Vector3, back_dir: Vector3, engine_kind: String, throttle
 		return
 	var diesel := engine_kind == "diesel"
 	var load_k := clampf(throttle_load, 0.15, 1.0)
-	var col := Color(0.42, 0.45, 0.49) if diesel else Color(0.68, 0.69, 0.71)
-	var sz := (0.34 + 0.24 * load_k) if diesel else (0.26 + 0.18 * load_k)
-	var dense := (0.42 + 0.48 * load_k) if diesel else (0.28 + 0.30 * load_k)
-	cloud(PUFF, pos, Vector3(sz, sz * 0.85, sz), {
-		"life": randf_range(1.4, 2.2), "col": col, "dense": dense, "grow": 3.1,
+	var col := Color(0.42, 0.45, 0.49) if diesel else Color(0.44, 0.45, 0.47)
+	var sz := (0.34 + 0.24 * load_k) if diesel else (0.24 + 0.18 * load_k)
+	var dense := (0.30 + 0.45 * load_k) if diesel else (0.08 + 0.26 * load_k)
+	cloud(PUFF, pos, Vector3(sz * randf_range(0.8, 1.5), sz * randf_range(0.6, 0.9), sz * randf_range(0.8, 1.5)), {
+		"life": randf_range(1.2, 2.0), "col": col, "dense": dense, "grow": 4.2,
 		"vel": back_dir * (0.9 + 1.1 * load_k) + Vector3(0.0, 0.55 + 0.40 * load_k, 0.0),
-		"wind": 0.36, "boil": 1.2, "grain": 1.1
+		"wind": 0.6, "boil": 1.8, "grain": 1.6
 	})
 
 

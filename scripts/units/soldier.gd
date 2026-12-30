@@ -213,6 +213,29 @@ var ride_tilt := Basis.IDENTITY
 var leaving = null  # the vehicle he is climbing out of
 var act_secs := 0.0  # 0 = until something else happens
 var halt_until := -1.0
+## Hand to hand with somebody (Melee), or on his way to it.
+var melee: Melee = null
+## The tank he had to leave and may go back to.
+var own_tank = null
+var charging = null
+var frozen_until := -1.0   # too frightened to do anything at all
+var _calm_until := 0.0
+var _fell := false         # lies where he tripped, not in cover
+var _slam_t := 0.0         # his back has just hit the wall
+var _charge_end := 0.0
+## An enemy turned up right in front of him: for a moment he does nothing at all.
+var shocked_until := -1.0
+var _near_at := -100.0
+## He met an enemy on the way and stands to fight. His route is kept and he goes on by himself afterwards.
+var halted := false
+var _halt_since := 0.0
+var _met_at := -100.0
+## Until then only an enemy right in front of him stops him again.
+var _go_free := -1.0
+## Where he was going when he had to run for a nearer cover: [place, take cover there].
+var _resume = null
+const MEET := 70.0
+const MEET_CLOSE := 25.0
 var _boosted := false
 var act_from := Vector3.ZERO  # where the act starts, seen from where it ends (climbing off a tank)
 var rest_timer := 15.0
@@ -505,7 +528,7 @@ func is_dead() -> bool:
 
 
 func is_moving() -> bool:
-	return path_index < path.size()
+	return path_index < path.size() and (not halted or diving or state == State.PANIC or state == State.RETREATING or withdrawing)
 
 
 func is_pinned() -> bool:
@@ -560,6 +583,10 @@ func _update_act(delta: float) -> void:
 	if act_secs > 0.0 and act_t >= act_secs:
 		if act == "slide_cover" or act == "dive_cover":
 			look_rest = 0.8
+			if _fell:
+				_fell = false
+				prone_timer = randf_range(0.5, 1.3)
+				_cur_vel_speed = 0.0
 		act = ""
 	elif act in RESTING and (is_moving() or suppression > 5.0 or battle.sim_time - last_suppressed_time < 3.0):
 		act = ""
@@ -913,6 +940,11 @@ func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
 		return false
 	path = p
 	path_index = 0
+	_resume = null
+	if from_player:
+		if halted:
+			_go_free = battle.sim_time + 3.0  # ordered on in the middle of a fight: he breaks off
+		halted = false
 	take_cover_on_arrival = take_cover
 	_release(pending_cover)
 	pending_cover = null
@@ -961,6 +993,160 @@ func set_down_at(p: Vector3) -> void:
 func stop() -> void:
 	path = PackedVector3Array()
 	path_index = 0
+	halted = false
+	_resume = null
+
+
+## Nobody walks past an enemy. A man on the move who sees one stops and fires; when the danger is over,
+## or after a spell of fire against somebody further off, he goes on to where he was sent.
+func _meet(threats: Array, now: float) -> void:
+	var on_way := path_index < path.size()
+	if not on_way and _resume == null:
+		halted = false
+		return
+	if diving or charging != null or state == State.PANIC or state == State.RETREATING or withdrawing or tank_hunt != null or is_mortar():
+		halted = false
+		return
+	var e = _met(now)
+	if e != null:
+		_met_at = now
+		var d: float = global_position.distance_to(e.global_position)
+		if not halted and on_way:
+			halted = true
+			_halt_since = now
+			auto_cover_cooldown = maxf(auto_cover_cooldown, 1.6)  # the first shot counts more than the ditch
+			_choose_target(threats)
+		elif d > MEET_CLOSE and now - _halt_since > _fire_spell():
+			_go_on(now)
+	elif now - _met_at > 1.4:
+		_go_on(now)
+
+
+## An enemy within a few steps. A recruit freezes for a moment, an old hand does not. With the weapon
+## empty he takes his pistol, or goes for him with bayonet and butt.
+func _close_quarters(now: float) -> void:
+	if charging != null and (not is_instance_valid(charging) or not charging.is_active() or now > _charge_end or is_pinned()):
+		charging = null
+		stop()
+	if not Melee.can(self) or posture == Posture.PRONE and is_pinned():
+		return
+	var e = null
+	var d := 14.0
+	for o in battle.visible_enemies(team):
+		var od: float = global_position.distance_to(o.global_position)
+		if od < d and o.is_active() and o.riding_vehicle == null and (od < 2.0 or battle.has_los(eye_position(), o.aim_point())):
+			e = o
+			d = od
+	if e == null:
+		if String(weapon.get("type", "")) == "pistol" and now - _near_at > 6.0 and inv.worn.has("sling"):
+			var g: Inventory.Item = inv.worn["sling"]
+			if ItemDb.T[g.id].has("gun") and g.rounds + inv.count(ItemDb.load_for(ItemDb.T[g.id]["gun"])) > 0:
+				swap_gun(g)
+		return
+	if now - _near_at > 7.0 and now > shocked_until + 7.0 and suppression < 60.0:
+		var fright := randf_range(0.35, 1.25) * (1.15 - experience)
+		if fright > 0.18:
+			shocked_until = now + fright
+			if fright > 0.6 and posture == Posture.STAND:
+				do_act("scared", fright)
+	_near_at = now
+	if now < shocked_until or charging != null or role == "medic":
+		return
+	var empty: bool = ammo_mag <= 0 or reload_timer > 0.0
+	if empty and d > 2.6 and String(weapon.get("type", "")) != "pistol" and _has_pistol() and draw_spare():
+		reload_timer = 0.0
+		return
+	if d > 7.5 or morale < 35.0 or hold_position or not roe_allows_fire(now, e) or not Melee.can(e):
+		return
+	var bold: float = 0.18 + 0.35 * experience if Melee.bayonet(self) and fire_cooldown > 0.5 else 0.0
+	if empty or total_ammo() <= 0 or randf() < bold:
+		if order_move(e.global_position, false, false):
+			halted = false
+			charging = e
+			_charge_end = now + 5.0
+			battle.sound.shout("contact", self)
+
+
+func _has_pistol() -> bool:
+	return inv.worn.has("holster") and inv.worn["holster"].inside.items.any(func(i): return ItemDb.T[i.id].has("gun") and i.rounds + inv.count(ItemDb.load_for(ItemDb.T[i.id]["gun"])) > 0)
+
+
+## Every tick: near enough to lay hands on somebody?
+func _grapple() -> void:
+	if not Melee.can(self):
+		return
+	if charging != null:
+		if not is_instance_valid(charging) or not charging.is_active():
+			charging = null
+			stop()
+		elif path_index < path.size():
+			path[path.size() - 1] = charging.global_position
+	elif battle.sim_time - _near_at > 1.0:
+		return
+	for e in battle.visible_enemies(team):
+		if e.global_position.distance_squared_to(global_position) < Melee.REACH * Melee.REACH and Melee.can(e) and battle.has_los(eye_position(), e.aim_point()):
+			Melee.begin(self, e)
+			return
+
+
+func _fire_spell() -> float:
+	return (14.0 if _needs_support() else 7.0) + (3.5 if squad_index % 2 == 1 else 0.0) + (3.0 if team == battle.player_team and not battle.autobattle else 0.0)
+
+
+func _go_on(now: float) -> void:
+	if halted or _resume != null:
+		_go_free = now + 4.5
+	halted = false
+	if _resume != null:
+		var r: Array = _resume
+		order_move(r[0], r[1], false)
+
+
+## The nearest enemy in plain view that is worth stopping for.
+func _met(now: float):
+	if total_ammo() <= 0:
+		return null
+	var lim := minf(MEET, float(weapon["range"]) * 0.9)
+	if now < _go_free:
+		lim = 9.0
+	elif move_mode == "sprint" and not halted:
+		lim = 18.0  # told to run for it
+	elif move_mode == "assault" and not halted:
+		lim = 7.0  # they fire and run by turns already
+	if role == "medic":
+		lim = minf(lim, 15.0)
+	if pending_cover != null and global_position.distance_to(pending_cover.pos) < 3.0 and not halted:
+		lim = minf(lim, 9.0)  # two more steps and he fires from behind something
+	var ahead := Vector3.ZERO
+	if path_index < path.size():
+		ahead = path[path.size() - 1] - global_position
+		ahead.y = 0.0
+		ahead = ahead.normalized()
+	var best = null
+	var best_d := INF
+	for e in battle.visible_enemies(team):
+		if e.riding_vehicle != null or not e.is_active():
+			continue
+		var to: Vector3 = e.global_position - global_position
+		var d := to.length()
+		if d >= best_d or d > lim or (d > 9.0 and ahead.dot(to / d) < -0.3):  # pulling back is pulling back
+			continue
+		if roe_allows_fire(now, e) and _sees_part(_muzzle_h(POSTURE_HEIGHT[Posture.STAND]), e):
+			best = e
+			best_d = d
+	return best
+
+
+## Runs for a cover close by and remembers where he was sent.
+func _shelter(cp) -> void:
+	var r = _resume
+	if halted and path_index < path.size():
+		r = [path[path.size() - 1], take_cover_on_arrival or pending_cover != null]
+	if move_to_cover(cp, false):
+		halted = false
+		_resume = r
+		_go_free = battle.sim_time + 5.0
+		_halt_since = battle.sim_time
 
 
 ## Digs a hole where he stands (or on the nearest good spot). Returns why not, "" when he does.
@@ -1086,7 +1272,7 @@ func _update_flag(delta: float) -> void:
 	if not can_haul() or battle.capture == null or not battle.capture.open_for(flag_job, team):
 		leave_flag()
 		return
-	if is_moving():
+	if is_moving() or halted:
 		return
 	var charge: bool = battle.capture.charges()
 	var work := "place_charge" if charge else "haul"
@@ -1362,16 +1548,21 @@ func _process_down(delta: float) -> void:
 
 ## Rare: broken, alone and with the enemy right on top of him, he gives up.
 func _consider_surrender() -> bool:
-	if role == "officer" or morale >= 20.0 or randf() > 0.04:
+	if role == "officer" or melee != null:
 		return false
-	if battle.friend_near(self, global_position, 15.0):
+	# Broken; or cut off among several of them, badly hurt or with nothing left to fire.
+	var lost: bool = wounded and health < 45.0 or total_ammo() <= 0
+	if morale >= (48.0 if lost else 30.0) or randf() > (0.10 if lost else 0.04):
+		return false
+	if battle.friend_near(self, global_position, 12.0):
 		return false
 	var close := false
+	var round_him := 0
 	for e in battle.visible_enemies(team):
-		if e.global_position.distance_to(global_position) < 12.0:
-			close = true
-			break
-	if not close:
+		var d: float = e.global_position.distance_to(global_position)
+		close = close or d < 13.0
+		round_him += 1 if d < 24.0 else 0
+	if not close or (morale >= 20.0 and round_him < 2):
 		return false
 	give_up()
 	return true
@@ -1723,7 +1914,7 @@ func _physics_process(delta: float) -> void:
 		elif global_position.distance_to(board_target.global_position) <= 4.8:
 			board_target.embark_soldier(self)
 			return
-		elif not is_moving():
+		elif not is_moving() and not halted:
 			order_move(board_target.global_position, false, false)
 	if manned_gun != null:
 		if not is_instance_valid(manned_gun) or not manned_gun.is_alive():
@@ -1740,7 +1931,7 @@ func _physics_process(delta: float) -> void:
 		elif global_position.distance_to(crew_gun_target.global_position) <= 3.8:
 			crew_gun_target.assign_crewman(self)
 			return
-		elif not is_moving():
+		elif not is_moving() and not halted:
 			order_move(crew_gun_target.global_position, false, false)
 	var now: float = battle.sim_time
 	if now - last_suppressed_time > 0.7:
@@ -1748,6 +1939,17 @@ func _physics_process(delta: float) -> void:
 	_update_morale(delta, now)
 	_update_act(delta)
 	_update_grenade_state(delta)
+	if melee != null:
+		melee.tick(self, delta)
+	if melee != null:
+		posture = Posture.STAND
+		_cur_vel_speed = 0.0
+		lean = Vector3.ZERO
+		_body_h = move_toward(_body_h, _wanted_height(), 2.0 * delta)
+		_snap_to_ground()
+		_apply_shape()
+		_update_visuals()
+		return
 	if manual:
 		_manual_update(delta, now)
 		_snap_to_ground()
@@ -1763,6 +1965,7 @@ func _physics_process(delta: float) -> void:
 		if _nearest_dist(battle.threat_positions(team)) < 110.0:
 			_alert_until = now + 5.0
 		_wall_pull = _muzzle_blocked()
+	_grapple()
 	_move(delta)
 	_snap_to_ground()
 	_update_rescue(delta)
@@ -1775,6 +1978,7 @@ func _physics_process(delta: float) -> void:
 	_update_look(delta)
 	peek_rest -= delta
 	_flinch_t = maxf(0.0, _flinch_t - delta)
+	_slam_t = maxf(0.0, _slam_t - delta / 0.5)
 	_smoke_cd = maxf(0.0, _smoke_cd - delta)
 	if lean_timer > 0.0:
 		lean_timer -= delta
@@ -1873,6 +2077,15 @@ func _think(now: float) -> void:
 		if rescue_phase == "go":
 			_choose_target(threats)
 		return
+	if own_tank != null and board_target == null and state != State.RETREATING:
+		if not is_instance_valid(own_tank) or not own_tank.can_recrew(self):
+			own_tank = null
+		elif _nearest_dist(threats) > 45.0 and suppression < 25.0 and not is_player_obedient(now) and order_move(own_tank.global_position, false, false):
+			board_target = own_tank
+			return
+	_update_fear(now)
+	_close_quarters(now)
+	_meet(threats, now)
 	# Dedicated Field Engineering orders (repair, mines, sandbags, supply, satchel): never hijack with auto-cover or tank hunt!
 	if not eng_job.is_empty() or riding_vehicle != null or board_target != null or manned_gun != null or crew_gun_target != null:
 		return
@@ -1947,7 +2160,7 @@ func _think(now: float) -> void:
 	# Smart soldiers: under fire in a bad spot, they find cover on their own.
 	# Firm obedience: when following a recent player order, hold the assigned cover/position
 	# (self-preservation: hit the dirt if caught in the open under fire, never wander off!).
-	var obedient := is_player_obedient(now)
+	var obedient := is_player_obedient(now) and not halted and _resume == null
 	if not is_moving() and not hold_position and not digging and flag_job == null and auto_cover_cooldown <= 0.0 and not threats.is_empty():
 		var prot := protection_against(threats)
 		var under_fire := now - last_suppressed_time < 3.0
@@ -1974,14 +2187,14 @@ func _think(now: float) -> void:
 					# Running from one bad place to another only gets him shot: down flat, and fire back.
 					_flat_until = now + 5.0
 				elif cp != null and cp.pos.distance_to(global_position) > 0.6:
-					move_to_cover(cp, false)
+					_shelter(cp)
 			elif prot >= 0.45 and now - _blind_since > 7.0 and not is_pinned() and role != "medic":
 				# Safe but useless: nothing to shoot at from here. Look for a spot with a view.
 				auto_cover_cooldown = 6.0
 				_blind_since = now
 				var cp2 = battle.cover.find_cover(self, global_position, 3.0 if team == battle.player_team else 6.0, threats, Vector3.ZERO, battle, true)
 				if cp2 != null and cp2.pos.distance_to(global_position) > 0.6:
-					move_to_cover(cp2, false)
+					_shelter(cp2)
 	_choose_target(threats)
 	if target != null or suppress_pos != null or is_moving() or threats.is_empty():
 		_blind_since = now
@@ -2696,7 +2909,7 @@ func _choose_target(threats: Array) -> void:
 		rng = minf(rng, 200.0)
 	for e in battle.visible_enemies(team):
 		var d: float = global_position.distance_to(e.global_position)
-		if d > rng:
+		if d > rng or (e.melee != null and d > 2.0):  # locked with one of ours: nobody shoots into that
 			continue
 		var score := d
 		if e == focus_target:
@@ -2897,6 +3110,65 @@ func _advance(step: Vector3, tgt: Vector3) -> bool:
 	return false
 
 
+## Shots have come close in the last moments.
+func _shot_at() -> bool:
+	return battle.sim_time - last_suppressed_time < 3.5 and state != State.PANIC and state != State.DOWN
+
+
+## The way through fire: never straight for long. Every man weaves in his own time.
+func _weave(dir: Vector3, left: float) -> Vector3:
+	if left < 2.5 or not _shot_at() or posture != Posture.STAND or _cur_vel_speed < 1.2 or rescue_phase != "" or charging != null:
+		return dir
+	var t: float = battle.sim_time * (1.5 + 0.5 * _speed_jitter) + float(get_instance_id() % 628) * 0.01
+	var bent := dir.rotated(Vector3.UP, 0.42 * clampf(2.0 * sin(t), -1.0, 1.0))
+	return bent if battle.grid.is_walkable_world(global_position + bent * 0.9) else dir
+
+
+## Mud and wet grass off the road, 0..1.
+func _heavy_ground() -> float:
+	if battle.weather == null or int(battle.weather.preset) != 3:
+		return 0.0
+	return lerpf(1.0, 0.25, clampf(battle.terrain.road_coverage(global_position.x, global_position.z), 0.0, 1.0))
+
+
+## Seldom, and more so when spent, loaded, frightened or on wet ground: he goes down full length,
+## lies a moment and picks himself up. The order stands.
+func _may_fall(delta: float) -> bool:
+	if _cur_vel_speed < 1.7 or act != "" or not _on_his_feet() or pending_cover != null and _left_to_go() < 4.0:
+		return false
+	var often := (1.0 + 1.5 * _tired() + burden() + 1.5 * _heavy_ground() + (0.8 if _shot_at() else 0.0)) / 520.0
+	if randf() > often * delta:
+		return false
+	do_act("dive_cover", 1.15)
+	_fell = true
+	battle.sound.foley("bodyfall", global_position, -6.0)
+	return true
+
+
+func _left_to_go() -> float:
+	return global_position.distance_to(path[path.size() - 1]) if not path.is_empty() else 0.0
+
+
+## The last metre into cover, when it matters: on his knees behind a low wall, his back against a high one.
+func _land_in_cover(left: float) -> void:
+	if left > 1.5 or left < 0.6 or _cur_vel_speed < 1.5 or act != "" or pending_cover == null or posture != Posture.STAND or state == State.DOWN \
+			or not _shot_at() and _nearest_dist(battle.threat_positions(team)) > 60.0:
+		return
+	if suppression > 48.0:
+		do_act("dive_cover")
+	elif not pending_cover.high.has(true):
+		if experience > 0.35 or suppression > 15.0:
+			do_act("slide_cover")
+
+
+func _slam(cp) -> void:
+	if cp == null or not cp.high.has(true) or act != "" or not (_shot_at() or suppression > 6.0) or state == State.PANIC:
+		return
+	_slam_t = 1.0
+	battle.sound.foley("bodyfall", global_position, -11.0)
+	battle.sound.foley("kit_de" if team == 0 else "kit_su", global_position, -6.0)
+
+
 func _move(delta: float) -> void:
 	_gait = []
 	if not is_moving() or dazed_timer > 0.0:
@@ -2922,10 +3194,13 @@ func _move(delta: float) -> void:
 	if busy() and not climbing:
 		_run_out(delta * 1.6)
 		return
-	if is_pinned() and not diving and state != State.DOWN and not climbing:
+	if (is_pinned() or battle.sim_time < frozen_until) and not diving and state != State.DOWN and not climbing:
 		_run_out(delta * 1.6)
 		return  # hit the dirt; the order resumes when suppression drops
+	var held := _bounding
 	_bounding = _my_bound()
+	if held and not _bounding:
+		_send_on()
 	if _bounding:
 		_run_out(delta * 1.6)
 		return
@@ -2935,10 +3210,12 @@ func _move(delta: float) -> void:
 	var dist_to_wp := to.length()
 	var is_final := (path_index >= path.size() - 1) and waypoints.is_empty()
 	var dir := to / maxf(0.0001, dist_to_wp)
-	if is_final and dist_to_wp < 1.35 and dist_to_wp > 0.55 and _cur_vel_speed > 1.8 and act == "" and pending_cover != null and state != State.DOWN \
-			and suppression > 48.0:
-		# Only truly dive into cover under heavy fire; normal cover entry decelerates & kneels cleanly without sliding.
-		do_act("dive_cover")
+	if is_final:
+		_land_in_cover(dist_to_wp)
+	else:
+		_may_fall(delta)
+	if _once == "":
+		dir = _weave(dir, dist_to_wp)
 	if _once != "" and _captured(delta, tgt, dist_to_wp, is_final, dir):
 		return
 	# He goes where he looks. A small change of direction is a curve; for a big one he brakes, turns
@@ -2965,7 +3242,7 @@ func _move(delta: float) -> void:
 		desired = minf(desired, maxf(0.22, sqrt(2.0 * SoldierMoveConfig.DECELERATION * 0.85 * dist_to_wp)))
 	var gain := SoldierMoveConfig.ACCELERATION * (1.45 if free_move else 1.0)
 	_cur_vel_speed = move_toward(_cur_vel_speed, desired, (gain if desired > _cur_vel_speed else SoldierMoveConfig.DECELERATION) * delta)
-	var step := _cur_vel_speed * delta if (climbing or diving or act == "dive_cover" or act == "drop_in" or act == "climb_high") else _gait_step(_cur_vel_speed, delta)
+	var step := _cur_vel_speed * delta if (climbing or diving or act == "dive_cover" or act == "slide_cover" or act == "drop_in" or act == "climb_high") else _gait_step(_cur_vel_speed, delta)
 	if diving:  # away from a grenade: he sprints, and throws himself down at the end
 		if is_final and dist_to_wp < 1.6:
 			if act != "dive_cover":
@@ -3247,7 +3524,13 @@ func _snap_to_ground() -> void:
 
 ## Assault: with an enemy in sight the two halves of the squad take turns, one fires while the
 ## other runs. The last few metres are run by all.
+##
+## Under fire anybody goes in short bounds: of two men one is down and fires while the other runs.
 func _my_bound() -> bool:
+	if move_mode != "assault" and move_mode != "sprint" and _shot_at() and target != null and is_instance_valid(target) and state <= State.IN_COVER and not diving \
+			and rescue_phase == "" and charging == null and _left_to_go() > 6.0 and not halted and role != "medic" and not _heavy_weapon() \
+			and global_position.distance_to(target.global_position) > 12.0:
+		return fmod(battle.sim_time + 0.7 * float(squad_index / 2) + (2.6 if squad_index % 2 == 1 else 0.0), 5.2) < 2.6
 	if move_mode != "assault" or state == State.DOWN or state == State.PANIC or diving or rescue_phase != "" or target == null or not is_instance_valid(target):
 		return false
 	return global_position.distance_to(target.global_position) > 12.0 and fmod(battle.sim_time + (3.5 if squad_index % 2 == 1 else 0.0), 7.0) < 3.5
@@ -3267,13 +3550,17 @@ func _speed() -> float:
 	if state == State.PANIC:
 		return SoldierMoveConfig.SPEED_SPRINT * 0.95
 	var v: float = POSTURE_SPEED[posture]
-	if move_mode == "sprint":
+	if move_mode == "sprint" or charging != null:
 		v = SoldierMoveConfig.SPEED_SPRINT
 	elif move_mode == "tactical":
 		v = SoldierMoveConfig.SPEED_SLOW_TACTICAL
 	else:
 		v = minf(v, SoldierMoveConfig.SPEED_JOG)
-	v *= _speed_jitter * (1.0 - 0.35 * burden())
+	if _shot_at() and posture == Posture.STAND and move_mode != "tactical" and stamina > 0.25:
+		v = lerpf(v, SoldierMoveConfig.SPEED_SPRINT, 0.7)  # nobody jogs with bullets about his ears
+	v *= _speed_jitter * (1.0 - 0.35 * burden()) * (1.0 - 0.22 * _tired()) * (1.0 - 0.13 * _heavy_ground())
+	if act == "slide_cover":
+		v = minf(v, 2.6 * (1.0 - clampf(act_t / 0.9, 0.0, 0.85)))
 	if wounded:
 		v *= 0.6
 	if not battle.terrain.SWAMPS.is_empty() and battle.terrain.zone_at(global_position.x, global_position.z) == "swamp":
@@ -3293,7 +3580,9 @@ func _keep_order() -> void:
 
 
 func _arrived() -> void:
+	var back = _resume
 	stop()
+	_resume = back
 	if diving:
 		diving = false
 		prone_timer = 2.0
@@ -3316,17 +3605,53 @@ func _arrived() -> void:
 		var fallback := Vector3(battle.enemy_side_x(team), 0.0, global_position.z)
 		cp = battle.cover.find_cover(self, global_position, 5.0, threats, fallback, battle)
 		if cp != null and cp.pos.distance_to(global_position) > 0.6:
-			move_to_cover(cp, false)
+			_shelter(cp)
 			return
 	_release(pending_cover)
 	pending_cover = null
 	_set_cover(cp if cp != null else battle.cover.point_near(global_position))
+	_slam(cp)
 	if team == battle.player_team and not battle.autobattle and battle.sim_time < player_order_lock_until + 5.0:
 		player_order_lock_until = maxf(player_order_lock_until, battle.sim_time + 35.0)
 	if dig_there:
 		dig_there = false
 		if cp == null and not digging:
 			order_dig(true)
+
+
+## Your turn: the man beside him claps him on the shoulder.
+func _send_on() -> void:
+	var m = _beside(1.7)
+	if m != null and m.reload_timer <= 0.0:
+		m.do_act("tap_shoulder")
+		battle.sound.foley("cloth", global_position, -8.0)
+
+
+## A comrade within reach who has his hands and his head free.
+func _beside(reach: float):
+	for f in battle.squad_members(team, squad_id):
+		if f != self and f.is_active() and f.act == "" and f.state <= State.IN_COVER and not f.is_pinned() and f.rescue_phase == "" \
+				and f.posture != Posture.PRONE and not (f.is_moving() and not f._bounding) and f.global_position.distance_to(global_position) < reach:
+			return f
+	return null
+
+
+## What fear does to him, asked now and then: a green man freezes and hears nothing; somebody who
+## keeps his head shakes him out of it.
+func _update_fear(now: float) -> void:
+	if now < frozen_until:
+		var m = _beside(2.2)
+		if m != null and m.suppression < 40.0 and randf() < 0.35:
+			m.do_act("tap_shoulder")
+			frozen_until = now + 0.6
+			suppression = maxf(0.0, suppression - 22.0)
+			morale = minf(100.0, morale + 6.0)
+		return
+	if state > State.IN_COVER or melee != null or charging != null or act != "" or role in ["officer", "medic"] or diving or rescue_phase != "" or now < _calm_until:
+		return
+	if suppression > 45.0 and morale < 55.0 and randf() < 0.10 * (1.1 - experience):
+		frozen_until = now + randf_range(2.5, 6.0)
+		_calm_until = now + 40.0
 
 
 func _set_cover(cp) -> void:
@@ -3393,7 +3718,7 @@ func _update_posture() -> void:
 		want = Posture.STAND
 	elif lean_timer > 0.0 and peek_stand:
 		want = Posture.STAND if _peek_h > 1.15 else Posture.CROUCH
-	elif is_pinned():
+	elif is_pinned() or battle.sim_time < frozen_until:
 		var cp = current_cover()
 		want = Posture.CROUCH if cp != null and suppression < 90.0 else Posture.PRONE
 	elif tank_hunt != null and hunt_crawl and is_moving():
@@ -3439,7 +3764,7 @@ func _combat(delta: float, now: float) -> void:
 			ammo_mag += take
 			ammo_reserve -= take
 		return
-	if state == State.PANIC:
+	if state == State.PANIC or charging != null or now < shocked_until or now < frozen_until:
 		return
 	if not roe_allows_fire(now, target):
 		if peeking():
@@ -3467,7 +3792,7 @@ func _combat(delta: float, now: float) -> void:
 		return
 	# Strict combat flow: MOVING -> STOPPING -> TURN_TO_TARGET -> RAISE_AIM -> AIM_READY -> FIRE
 	# Soldiers NEVER shoot while moving and must finish raising & aligning their weapon first.
-	if is_moving() or _cur_vel_speed > 0.25:
+	if (is_moving() and not _bounding) or _cur_vel_speed > 0.25:
 		aim_timer = maxf(aim_timer, SoldierMoveConfig.AIM_RAISE_TIME_S)
 		return
 	var to: Vector3 = aim_at - global_position
@@ -3844,7 +4169,7 @@ func _update_eng_job(delta: float) -> void:
 	var reach := 4.4 if kind == "repair" else (9.5 if kind == "satchel" else 2.5)
 	var dist := Vector2(global_position.x - target_p.x, global_position.z - target_p.z).length()
 	if dist > reach:
-		if not is_moving():
+		if not is_moving() and not halted:
 			if not order_move(target_p, false, true):
 				eng_job.clear()
 		return
@@ -4246,6 +4571,9 @@ func _model_pose() -> Dictionary:
 		p["suppressed"] = true
 	if _flinch_t > 0.0:
 		p["flinch_w"] = clampf(_flinch_t / 0.45, 0.0, 1.0)
+	p["fear"] = 1.0 if battle.sim_time < frozen_until else clampf((suppression - 35.0) / 45.0, 0.0, 1.0) * (1.15 - experience) * (0.6 if morale > 60.0 else 1.0)
+	if _slam_t > 0.0:
+		p["slam"] = _slam_t
 	p["skill"] = experience
 	p["tired"] = _tired()
 	p["alert"] = _alert()
@@ -4293,6 +4621,15 @@ func _model_pose() -> Dictionary:
 		p["pose"] = "stand" if _high_cover() and not moving and (peeking() or lean.length() > 0.14 or not is_pinned()) else "crouch"
 	if p.has("pose_hint") and p["pose"] in ["stand", "crouch"]:
 		p["pose"] = p["pose_hint"]
+	if melee != null:
+		for k in ["act", "act_t", "gait", "rest", "reload_t", "hidden", "corner", "rise"]:
+			p.erase(k)
+		p["pose"] = "stand"
+		p["gun"] = "low"
+		p["fight"] = melee.pose(self)
+		p["bayonet"] = Melee.bayonet(self)
+	elif charging != null:
+		p["bayonet"] = Melee.bayonet(self)
 	if not ride_p.is_empty() and state != State.DOWN:
 		for k in ["act", "act_t", "gait", "steps", "corner", "rise", "hidden", "rest", "reload_t", "vault", "panic", "wall"]:
 			p.erase(k)
@@ -4353,8 +4690,8 @@ func _act_pose(p: Dictionary, moving: bool) -> void:
 			p["act"] = "peek_quick" if look_quick else "peek_over"
 			p["rise"] = clampf((_cover_top - 0.54) / 0.27, 0.0, 1.0) * smoothstep(0.0, 0.2, k) * (1.0 - smoothstep(0.8, 1.0, k))
 			p.erase("hidden")
-	elif hidden_by_cover() and not peeking():
-		if is_pinned():
+	elif hidden_by_cover() and not peeking() or battle.sim_time < frozen_until and not moving and posture == Posture.CROUCH:
+		if is_pinned() or battle.sim_time < frozen_until:
 			p["act"] = "hunker"
 		elif _high_cover() and battle.sim_time > _engaged_until:
 			p["act"] = "wall_hug"  # back to the wall; with the enemy near he faces the corner, weapon ready

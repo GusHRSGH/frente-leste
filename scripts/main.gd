@@ -1638,6 +1638,12 @@ func _update_visibility() -> void:
 				_sighted[team][e] = sim_time
 			elif sim_time - float(_sighted[team].get(e, -100.0)) < SIGHT_MEMORY:
 				vis[e] = true
+			elif e._cur_vel_speed > 1.1 and (not last_known[team].has(e) or sim_time - float(last_known[team][e]["time"]) > 3.0):
+				# Running boots and rattling mess tins are heard behind a wall or in the wheat, roughly.
+				for s in mine:
+					if s.global_position.distance_squared_to(e_pos) < 400.0:
+						last_known[team][e] = {"pos": e_pos + Vector3(randf_range(-4.0, 4.0), 0.0, randf_range(-4.0, 4.0)), "time": sim_time}
+						break
 		for e in active_tanks(1 - team):
 			var firing2: bool = sim_time - e.last_fired_time < 1.5
 			var lit_t: bool = is_illuminated(e.global_position)
@@ -3014,18 +3020,26 @@ func boardable_ally_tank_at(pos: Vector2):
 	var t = _tank_pick(pos, player_team, false)
 	if t != null and t.is_active() and not t.on_fire and t.free_seats() > 0:
 		return t
+	# A tank its crew gave up, sound enough to be manned again.
+	var cam: Camera3D = camera_rig.cam
+	for e in tanks:
+		if e.team == player_team and e.state == "abandoned" and not cam.is_position_behind(e.aim_point()) \
+				and cam.unproject_position(e.aim_point()).distance_to(pos) < 45.0 \
+				and selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank") and e.can_recrew(u)):
+			return e
 	return null
 
 
 func order_board_vehicle(tk) -> void:
-	if tk == null or not is_instance_valid(tk) or tk.free_seats() <= 0:
+	var empty: bool = tk != null and is_instance_valid(tk) and tk.state == "abandoned"
+	if tk == null or not is_instance_valid(tk) or (tk.free_seats() <= 0 and not empty):
 		hud.flash(L.t("Vehicle has no free seats"))
 		return
 	var men: Array = selected.filter(func(u): return is_instance_valid(u) and u.is_active() and not u.has_method("is_tank") and u.riding_vehicle == null)
 	if men.is_empty():
 		return
 	men.sort_custom(func(a, b): return a.global_position.distance_squared_to(tk.global_position) < b.global_position.distance_squared_to(tk.global_position))
-	var slots: int = tk.free_seats()
+	var slots: int = tk._empty_posts().size() if empty else tk.free_seats()
 	var sent: Array = []
 	var places := {}
 	for i in range(mini(slots, men.size())):
@@ -4364,6 +4378,29 @@ func on_tank_lost(t, by) -> void:
 	_make_wreck_cover.call_deferred(t)
 
 
+## A man who is in a tank now: off the field as a soldier, without being a loss.
+func absorb_soldier(s) -> void:
+	selected.erase(s)
+	soldiers.erase(s)
+	for k in 2:
+		last_known[k].erase(s)
+		visible_to[k].erase(s)
+		_sighted[k].erase(s)
+	s.queue_free()
+
+
+## Its crew, or others, have climbed back into a tank that was given up.
+func on_tank_retaken(t) -> void:
+	stats["tanks_lost"][t.team] = maxi(0, int(stats["tanks_lost"][t.team]) - 1)
+	var areas := open_wreck_ground([t])
+	t.remove_meta("wreck")
+	for a in areas:
+		cover.rebuild_area(_space, grid, terrain, a[0], a[1])
+	log_event("%s is manned again" % t.display_name)
+	if t.team == player_team and hud != null:
+		hud.flash("%s MANNED AGAIN" % t.short_name)
+
+
 ## Dev Mode takes wrecks off the field: their ground opens again. Returns [centre, radius] areas
 ## whose cover has to be rebuilt once the bodies are gone.
 func open_wreck_ground(units: Array) -> Array:
@@ -4439,6 +4476,10 @@ func spawn_crewman(t, c: Dictionary, pos: Vector3, wait := 0.0) -> void:
 		s.wounded = true
 	s.base_morale = 15.0
 	s.morale = 15.0
+	if not t.on_fire and t.gun_state < 2 and t.state == "abandoned":
+		s.base_morale = 50.0  # it still stands there: once he has got over the fright he goes back to it
+		s.morale = 22.0
+		s.own_tank = t
 	soldiers.append(s)
 	if t.on_fire:
 		s.model.set_burning(randf_range(0.4, 0.8))  # scorched by the fire he climbed out of
