@@ -116,6 +116,8 @@ def make(name):
         at = Vector((mid[0], mid[1], lo[2]))
     elif d.get("origin") == "mid":
         at = Vector(mid)
+    if d.get("keep"):  # drawn round the head: its place is part of the drawing
+        at = Vector((0, 0, 0))
     raw.data.transform(Matrix.Diagonal((k[0], k[1], k[2], 1.0)) @ Matrix.Translation(-at))
     ob = raw.copy()
     ob.data = raw.data.copy()
@@ -286,16 +288,29 @@ def bake(raw, ob, name, size, big):
         m_back = (rm, kept, out)
         raw["b"] = 1
         _back.append(m_back)
+    own = PIECES[name].get("keep") and len(ob.data.polygons) == len(raw.data.polygons)
+    if own:  # nothing was taken away: each face bakes its own colour, and what crosses it cannot print on it
+        ob.data.materials.clear()
+        for m in raw.data.materials:
+            ob.data.materials.append(m)
+            m.node_tree.nodes.active = m.node_tree.nodes.new("ShaderNodeTexImage")
+        for a, b in zip(ob.data.polygons, raw.data.polygons):
+            a.material_index = b.material_index
     bpy.ops.object.select_all(action="DESELECT")
-    raw.select_set(True)
+    raw.select_set(not own)
+    raw.hide_render = bool(own)
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     kw = dict(use_selected_to_active=True, cage_extrusion=big * 0.03, max_ray_distance=big * 0.08, margin=6)
     if PIECES[name].get("exact"):  # onto itself: a longer reach would print the badge on the cloth behind it
-        kw.update(cage_extrusion=0.0006, max_ray_distance=0.0045)
+        kw.update(cage_extrusion=0.0014 if PIECES[name].get("keep") else 0.0006, max_ray_distance=0.0045)
+    if own:
+        kw = dict(margin=6)
     TILES.mkdir(parents=True, exist_ok=True)
     for im, kind in ((col, "EMIT"), (nrm, "NORMAL")):
         node.image = im
+        for m in raw.data.materials if own else []:
+            m.node_tree.nodes.active.image = im
         if kind == "NORMAL":
             for rm, kept, out in _back:
                 rm.links.new(kept, out.inputs["Surface"])
@@ -309,52 +324,6 @@ def bake(raw, ob, name, size, big):
 _back = []
 
 
-def strip_lining(ob):
-    """No straps and rags hanging inside a helmet: they went through the face of whoever wore it."""
-    me = ob.data
-    p = points(ob)
-    top = p[:, 2].max()
-    mid = (p[p[:, 2] > top - 0.09].max(0) + p[p[:, 2] > top - 0.09].min(0)) / 2
-    way = lambda q: ((np.arctan2(q[:, 0] - mid[0], q[:, 1] - mid[1]) / (2 * math.pi) + 0.5) * 36).astype(int) % 36  # noqa: E731
-    far = lambda q: np.hypot(q[:, 0] - mid[0], q[:, 1] - mid[1])  # noqa: E731
-    wall = np.zeros(36)
-    np.maximum.at(wall, way(p), far(p))
-    wall = np.maximum(wall, np.maximum(np.roll(wall, 1), np.roll(wall, -1)) * 0.96)
-    c = np.array([f.center for f in me.polygons])
-    rim = np.full(36, 9.0)
-    o = far(p) > wall[way(p)] - 0.03
-    np.minimum.at(rim, way(p)[o], p[o, 2])
-    out = (c[:, 2] < top - 0.075) & (far(c) < wall[way(c)] - 0.03)
-    for i in np.nonzero(out)[0]:  # only what hangs under the rim or has the wall well outside it
-        d = Vector((c[i, 0] - mid[0], c[i, 1] - mid[1], 0.0)).normalized()
-        hit, at, _, _ = ob.ray_cast(Vector(c[i]) + d * 0.002, d)
-        out[i] = c[i, 2] < rim[way(c[i:i + 1])[0]] or hit and (at - Vector(c[i])).length > 0.016
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    bm.faces.ensure_lookup_table()
-    bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(out)[0]], context="FACES")
-    seen, best = set(), []  # and what is left hanging on nothing
-    for v in bm.verts:
-        if v in seen:
-            continue
-        lump, todo = [], [v]
-        seen.add(v)
-        while todo:
-            a = todo.pop()
-            lump.append(a)
-            for e in a.link_edges:
-                b = e.other_vert(a)
-                if b not in seen:
-                    seen.add(b)
-                    todo.append(b)
-        best.append(lump)
-    best.sort(key=len)
-    bmesh.ops.delete(bm, geom=[v for l in best[:-1] for v in l], context="VERTS")
-    bm.to_mesh(me)
-    bm.free()
-    print("LINING", ob.name, len(c), "->", len(me.polygons), flush=True)
-
-
 def gather():
     """All finished pieces in one file."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -365,15 +334,6 @@ def gather():
                 dst.objects = [o for o in src.objects if o in (n, n + "_far")]
             for o in dst.objects:
                 bpy.context.scene.collection.objects.link(o)
-                if n == "su_tanker":
-                    strip_lining(o)
-                if n == "su_tanker":  # the flaps lie beside his face; as they came they closed over his eyes
-                    for v in o.data.vertices:
-                        x, y, z = v.co  # he looks to +y
-                        k = min(max((y + 0.02) / 0.05, 0.0), 1.0) * min(max((0.175 - z) / 0.03, 0.0), 1.0)
-                        wide = 0.078 + (abs(x) - 0.04) * 0.55
-                        if abs(x) > 0.035 and wide > abs(x):
-                            v.co.x += (math.copysign(wide, x) - x) * k
     bpy.ops.export_scene.gltf(filepath=str(ROOT / "assets/models/gear/gear.glb"), export_format="GLB", export_materials="NONE",
                               export_tangents=True, export_animations=False)
 

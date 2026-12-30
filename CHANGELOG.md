@@ -2,6 +2,11 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Headgear that fits (30 Dec 2026)
+
+- **Tank helmet, peaked caps and beret made anew.** The Soviet tanker wears a padded helmet with goggles, earphone pockets and a chin strap; the officers' caps and the German beret sit on the brow and slant to the nape. Each is measured on the head that wears it, so none floats, tilts or lets the hair through.
+- Side caps are a little slimmer seen from the side.
+
 ## Skirmish: you and the computer, up to 3 v 3 (30 Dec 2026)
 
 - **Skirmish.** PLAY, then SKIRMISH: one to three commanders a side, also uneven (1 v 3, 2 v 3). Each has points, troops and limits of his own; the flags and victory points belong to the side. You are always the first commander of yours.

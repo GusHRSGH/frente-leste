@@ -45,8 +45,11 @@ BELTED = {
 BACK = {'de_pack': 1.235, 'de_aframe': 1.235, 'de_tent': 1.115, 'su_sidor': 1.235, 'su_coat': 1.33}
 # headgear: how far its top stands over the skull, how far forward it sits, degrees it is tipped back
 # (steel: how high its front edge lies over the tip of his nose, just clear of the brows)
-HEAD = {'de_helmet': (0.053, 0.0, 0), 'de_medhelmet': (0.053, 0.0, 0), 'de_fieldcap': (0.028, 0.0, 4), 'de_cap': (0.045, 0.0, 4), 'de_beret': (0.03, 0.005, 6),
-        'su_helmet': (0.055, 0.0, 0), 'su_medhelmet': (0.055, 0.0, 0), 'su_pilotka': (0.022, 0.0, 3), 'su_cap': (0.045, 0.0, 4), 'su_tanker': (0.018, -0.022, 0)}
+HEAD = {'de_helmet': (0.053, 0.0, 0), 'de_medhelmet': (0.053, 0.0, 0), 'de_fieldcap': (0.028, 0.0, 4),
+        'su_helmet': (0.055, 0.0, 0), 'su_medhelmet': (0.055, 0.0, 0), 'su_pilotka': (0.022, 0.0, 3)}
+# drawn round a head of ROUND metres (kit_handmade.py): how high its lower edge lies over the tip of his nose, in front and behind
+HATS = {'de_cap': (0.080, 0.056), 'de_beret': (0.082, 0.056), 'su_cap': (0.080, 0.056), 'su_tanker': (0.074, 0.074)}
+ROUND = (0.186, 0.226)
 
 
 class Body:
@@ -275,13 +278,37 @@ def fit(name, sizes):
     front = h[(np.abs(h[:, 0]) < 0.012) & (h[:, 1] < 1.7)]
     nose = float(front[front[:, 2].argmin(), 1])
     wide, deep = np.ptp(skull[:, 0]), np.ptp(skull[:, 2])
+    for m, (fore, aft) in HATS.items():
+        if m[:2] != side or m not in sizes:
+            continue
+        mid_y = nose + (fore + aft) / 2
+        slope = (fore - aft) / ROUND[1]
+        s = h[np.abs(h[:, 1] - mid_y + slope * (h[:, 2] + 0.05) - 0.004) < 0.012]  # the slanting ring it closes on
+        lo, hi = np.percentile(s, 0.5, axis=0), np.percentile(s, 99.5, axis=0)
+        tanker = m == 'su_tanker'
+        room = 0.004 if tanker else 0.008
+        kx, kz = ((hi[i] - lo[i] + room) / ROUND[j] for j, i in enumerate((0, 2)))
+        if tanker:  # it goes over the ears as well
+            e = h[np.abs(h[:, 1] - nose - 0.032) < 0.014]
+            kx = max(kx, (np.ptp(e[:, 0]) + 0.004) / 0.202)
+        kx, kz = np.clip([kx, kz], 0.88, 1.16)
+        ky = float(np.clip((kx + kz) / 2, 0.95, 1.08))
+        t = math.atan2(fore - aft, ROUND[1] * kz)
+        c, sn = math.cos(t), math.sin(t)
+        ax = np.array([[kx, 0, 0], [0, c * ky, sn * ky], [0, -sn * kz, c * kz]])
+        rim = [mid_y + (fore - aft) / 2 * math.cos(math.radians(a)) for a in (0, 45, 90, 180)]
+        cut = [round(float(v + m_), 3) for v, m_ in zip(rim, (0.008, 0.006, -0.001, -0.002))]
+        if tanker:  # ears and nape are under its leather, the face between the flaps stays
+            cut = [cut[0], cut[1], round(nose - 0.022, 3), round(nose + 0.004, 3)]
+        f[m] = {'m': m, 'xf': rows(ax, np.array([(lo[0] + hi[0]) / 2, mid_y, (lo[2] + hi[2]) / 2])), 'b': [5, 1.0], 'cut': cut}
+        if tanker:
+            f[m]['also'] = [side + '_chinstrap']
     for m, (clear, fwd, tip) in HEAD.items():
         if m[:2] != side or m not in sizes:
             continue
         s = sizes[m]
         real = 'helmet' in m  # modelled in its true size round a head of 185 by 225 mm, hair and all
-        steel = real or m == 'su_tanker'
-        k = float(np.clip(max((wide - 0.036 + (0.05 if steel else 0.018)) / s[0], (deep - 0.036 + (0.055 if steel else 0.022)) / s[2]), 0.92, 1.15)) * (1.07 if m == 'su_tanker' else 1.0)
+        k = float(np.clip(max((wide - 0.036 + (0.05 if real else 0.018)) / s[0], (deep - 0.036 + (0.055 if real else 0.022)) / s[2]), 0.92, 1.15))
         if real:
             at_brow = h[np.abs(h[:, 1] - nose - 0.075) < 0.012]
             mid = (at_brow.max(0) + at_brow.min(0)) / 2
@@ -297,12 +324,8 @@ def fit(name, sizes):
         low = [edge(lib_points(m), a) for a in (0, 45, 90, 180)]
         if real:
             at[1] = nose + clear - low[0] * k
-        elif steel:  # its rim lies just over his brows, whatever hair he has
-            at[1] = nose + 0.066 - low[0] * k
         # what is higher than its edge is hidden: hair would stick out through it (BodyMesh, "tuck")
-        cut = [round(float(at[1] + low[i] * k + (0.034 if real else 0.012 if steel else 0.010 if m[3:] == 'cap' else 0.004)), 3) for i in range(4)]
-        if m == 'su_tanker':  # its flaps hang far below the brow; the face between them stays
-            cut = [cut[0]] * 3 + cut[3:]
+        cut = [round(float(at[1] + low[i] * k + (0.034 if real else 0.004)), 3) for i in range(4)]
         f[m] = {'m': m, 'xf': rows(ax, at), 'b': [5, 1.0], 'cut': cut}
         if real:
             f[m].update(also=[side + '_chinstrap'], steel=True)

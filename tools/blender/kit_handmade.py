@@ -31,6 +31,13 @@ LOOKS = {
     "felt": ((0.125, 0.075, 0.042), (0.175, 0.115, 0.070), 0.45, 0.95, 0, "wool"),
     "leather": ((0.022, 0.018, 0.016), (0.085, 0.060, 0.042), 0.28, 0.5, 0, "grain"),
     "leather_su": ((0.130, 0.062, 0.028), (0.230, 0.130, 0.068), 0.32, 0.5, 0, "grain"),
+    "glass_dark": ((0.012, 0.015, 0.017), (0.012, 0.015, 0.017), 0.0, 0.1, 0, "none"),
+    "leather_tank": ((0.030, 0.025, 0.021), (0.062, 0.046, 0.034), 0.30, 0.55, 0, "grain"),
+    "lacquer": ((0.012, 0.012, 0.013), (0.040, 0.038, 0.036), 0.20, 0.3, 0, "none"),
+    "band_de": ((0.030, 0.046, 0.036), (0.052, 0.068, 0.055), 0.35, 0.95, 0, "wool"),
+    "band_su": ((0.125, 0.011, 0.014), (0.160, 0.026, 0.025), 0.35, 0.95, 0, "wool"),
+    "star": ((0.420, 0.020, 0.016), (0.480, 0.070, 0.045), 0.20, 0.35, 0, "none"),
+    "bullion": ((0.235, 0.235, 0.222), (0.165, 0.165, 0.155), 0.35, 0.55, 1, "none"),
     "wood": ((0.260, 0.150, 0.070), (0.360, 0.235, 0.125), 0.4, 0.6, 0, "wood"),
     "wood_dark": ((0.090, 0.045, 0.022), (0.160, 0.090, 0.048), 0.4, 0.55, 0, "wood"),
     "paint_de": ((0.075, 0.088, 0.072), (0.200, 0.195, 0.180), 0.16, 0.55, 0, "none"),
@@ -47,7 +54,7 @@ LOOKS = {
     "brass": ((0.330, 0.220, 0.075), (0.170, 0.115, 0.050), 0.35, 0.4, 1, "none"),
     "alu": ((0.360, 0.360, 0.350), (0.210, 0.210, 0.200), 0.35, 0.45, 1, "none"),
     "glass": ((0.060, 0.026, 0.008), (0.100, 0.048, 0.016), 0.30, 0.12, 0, "none"),
-    "lens": ((0.020, 0.030, 0.045), (0.030, 0.045, 0.065), 0.30, 0.08, 0, "none"),
+    "lens": ((0.020, 0.030, 0.045), (0.022, 0.033, 0.049), 0.30, 0.08, 0, "none"),
     "cork": ((0.330, 0.200, 0.105), (0.220, 0.130, 0.065), 0.45, 0.9, 0, "wool"),
     "red": ((0.330, 0.012, 0.012), (0.420, 0.050, 0.035), 0.25, 0.4, 0, "none"),
     "white": ((0.560, 0.545, 0.500), (0.420, 0.400, 0.350), 0.30, 0.6, 0, "none"),
@@ -342,7 +349,7 @@ def su_helmet():
 
 def side_cap(cloth, german):
     a, b, top, n = 0.080, 0.131, 0.108, 44
-    shape = lambda t: ((1 - t ** 2.1) ** 0.62 * 0.92 + 0.08, 1.0 - 0.10 * t ** 2)  # noqa: E731
+    shape = lambda t: ((1 - t ** 2.1) ** 0.62 * 0.92 + 0.08, 1.0 - 0.17 * t ** 2)  # noqa: E731
 
     def ridge(y):  # the top line sinks between front and back
         return top - 0.016 * (1 - (y / b) ** 2)
@@ -374,11 +381,11 @@ def side_cap(cloth, german):
         edge = lambda th: 0.56 + 0.20 * abs(math.sin(th)) ** 6  # noqa: E731
     shell([(lambda th, k=k: edge(th) * k / 4) for k in range(5)] + [edge], 0.0045, None)
     if german:
-        eagle((0, -0.1255, 0.077), 0.036, "silver", -0.25)
+        eagle((0, -0.1215, 0.077), 0.036, "silver", -0.25)
         for r, m, d in ((0.0095, "black", 0), (0.0068, "white", 0.0012), (0.0040, "red", 0.0024)):
-            lathe(m, [(r, 0), (r, 0.002)], (0, -0.1275 - d, 0.052), "Y", 18)
+            lathe(m, [(r, 0), (r, 0.002)], (0, -0.1258 - d, 0.052), "Y", 18)
     else:
-        star((0, -0.1365, 0.056), 0.0165, "red", -0.12)
+        star((0, -0.1348, 0.056), 0.0165, "red", -0.12)
 
 
 def de_fieldcap():
@@ -393,9 +400,217 @@ def de_beret():
     lathe("wool_black", [(0.092, 0.0), (0.099, 0.002), (0.100, 0.018), (0.108, 0.028), (0.122, 0.042), (0.128, 0.058), (0.122, 0.076), (0.102, 0.090), (0.070, 0.099), (0.030, 0.103), (0.004, 0.104)],
           n=64, oval=1.12)
     band("wool_black", 0.100, 0.112, 0.010, 0.020, 0.0025, 64)
-    eagle((0, -0.139, 0.064), 0.044, "silver", -0.12)
-    lathe("silver", [(0.012, 0), (0.013, 0.002), (0.009, 0.003)], (0, -0.1215, 0.034), "Y", 20)
-    lathe("red", [(0.004, 0), (0.004, 0.0015)], (0, -0.125, 0.034), "Y", 14)
+    eagle((0, -0.1420, 0.066), 0.044, "silver", -0.12)
+    lathe("silver", [(0.012, 0), (0.013, 0.002), (0.009, 0.003)], (0, -0.1280, 0.036), "Y", 20)
+    lathe("red", [(0.004, 0), (0.004, 0.0015)], (0, -0.1308, 0.036), "Y", 14)
+
+
+def _skin(mat, rows, lid=None, inward=False):
+    """A skin through rings of points, from the top down; lid: the point that closes it above."""
+    bm = bmesh.new()
+    vs = [[bm.verts.new(p) for p in row] for row in rows]
+    n = len(rows[0])
+    for a, b in zip(vs, vs[1:]):
+        for i in range(n):
+            bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+    if lid is not None:
+        c = bm.verts.new(lid)
+        for i in range(n):
+            bm.faces.new((c, vs[0][(i + 1) % n], vs[0][i]))
+    ob = add(bm, mat)
+    me = ob.data
+    out = sum(f.area * (f.normal.x * f.center.x + f.normal.y * f.center.y) for f in me.polygons)
+    if (out < 0) != inward:
+        me.flip_normals()
+    return ob
+
+
+def stuffed(path, r, mat="leather_tank", flat=1.0):
+    """A stuffed roll, a cord or a strap along a line round the head."""
+    rings = []
+    for i, p in enumerate(path):
+        d = (Vector(path[min(i + 1, len(path) - 1)]) - Vector(path[max(i - 1, 0)])).normalized()
+        u = Vector((p[0], p[1], 0.3 * max(p[2], 0.0))).normalized()
+        v = d.cross(u).normalized()
+        q = r * (0.35 if i in (0, len(path) - 1) else 1.0)
+        rings.append([Vector(p) + (u * math.cos(TAU * k / 8) + v * (math.sin(TAU * k / 8) * flat)) * q for k in range(8)])
+    bm = bmesh.new()
+    vs = [[bm.verts.new(p) for p in ring] for ring in rings]
+    for a, b in zip(vs, vs[1:]):
+        for k in range(8):
+            bm.faces.new((a[k], a[(k + 1) % 8], b[(k + 1) % 8], b[k]))
+    bm.faces.new(vs[0])
+    bm.faces.new(vs[-1])
+    add(bm, mat)
+
+
+# Headgear of cloth and leather is drawn round a head of 186 by 226 mm at the brow (hair and all), the front
+# of its lower edge at z = 0: tools/gear_fit.py brings that ring to the size of each man's own head.
+HEAD_X, HEAD_Y = 0.093, 0.113
+
+
+def peaked_cap(cloth, sash, piping, rise, spread, sag):
+    """Band, crown and peak. rise: how high the crown stands in front and behind; spread: how far it
+    stands out over the band; sag: how deep its top sinks."""
+    n = 64
+    ths = [TAU * i / n for i in range(n)]
+    ax, ay, high = HEAD_X + 0.0035, HEAD_Y + 0.0035, 0.040
+
+    def ring(off, z, lift=0.0):
+        rows = []
+        for th in ths:
+            f = 0.5 + 0.5 * math.cos(th)  # 1 in front, 0 behind
+            up = rise[1] + (rise[0] - rise[1]) * f ** 1.4
+            up = up - 0.005 * lift * math.sin(th) ** 2 + 0.0016 * lift * math.sin(5 * th + 1.0)  # soft cloth, not tin
+            q = off + 0.0014 * lift * math.sin(3 * th + 0.6)
+            rows.append(((ax + q) * math.sin(th), -(ay + q) * math.cos(th), z + lift * up))
+        return rows
+
+    _skin(sash, [ring(0.0, high + 0.004), ring(0.0008, high * 0.5), ring(0.0, 0.0), ring(-0.0035, 0.0005)])
+    _skin("inside", [ring(-0.002, high), ring(-0.0035, 0.0005)], None, True)
+    crown = [(0.0, high, 0.0), (0.005, high + 0.002, 0.10), (0.46, high + 0.002, 0.28), (0.78, high + 0.003, 0.54), (0.95, high + 0.003, 0.76), (1.0, high + 0.004, 0.91),
+             (0.94, high + 0.004, 1.02), (0.78, high + 0.003, 1.05)]
+    rows = [ring(spread * a if a != 0.005 else 0.0025, z, k) for a, z, k in crown]
+    edge = rows[-1]
+    for t in (0.72, 0.40, 0.14):  # the top, sunk a little to the middle
+        rows.append([(x * t, y * t, z * t + (high + 0.5 * (rise[0] + rise[1])) * (1 - t) - sag * (1 - t * t)) for x, y, z in edge])
+    mid = (0, 0, high + 0.5 * (rise[0] + rise[1]) - sag)
+    _skin(cloth, rows[::-1], mid)
+
+    def cord(off, z, lift, r, mat):
+        c = ring(off, z, lift)
+        rows = []
+        for k in range(7):
+            a = TAU * k / 6
+            rows.append([(x + r * math.cos(a) * math.sin(th), y - r * math.cos(a) * math.cos(th), zz + r * math.sin(a)) for (x, y, zz), th in zip(c, ths)])
+        _skin(mat, rows)
+
+    cord(spread * 1.0, high + 0.004, 0.96, 0.0019, piping)
+    cord(0.0016, high + 0.001, 0.0, 0.0024, piping)
+    # the peak: a stiff half-moon, bent down before the brow
+    wide, m = math.radians(66), 26
+    top, low = [], []
+    for j in range(6):
+        t = j / 5
+        for part, dz in ((top, 0.0), (low, -0.0022)):
+            row = []
+            for i in range(m + 1):
+                th = -wide + 2 * wide * i / m
+                out = 0.047 * math.cos(th / wide * math.pi / 2) ** 0.62 * t
+                row.append(((ax + 0.001 + out) * math.sin(th), -(ay + 0.001 + out) * math.cos(th), 0.0085 + dz - out * (0.42 + 5.0 * out) - 0.004 * (1 - math.cos(th))))
+            part.append(row)
+    bm = bmesh.new()
+    a, b = ([[bm.verts.new(p) for p in row] for row in part] for part in (top, low))
+    for rows in (a, b):
+        for p, q in zip(rows, rows[1:]):
+            for i in range(m):
+                bm.faces.new((p[i], p[i + 1], q[i + 1], q[i]))
+    for i in range(m):
+        bm.faces.new((a[-1][i], a[-1][i + 1], b[-1][i + 1], b[-1][i]))
+    add(bm, "lacquer")
+
+
+def de_cap():
+    """Officer's Schirmmuetze: high saddle front, dark green band between cords, silver chin cord."""
+    peaked_cap("wool_de", "band_de", "bullion", (0.062, 0.030), 0.028, 0.012)
+    y = -(HEAD_Y + 0.0035)
+    for dz in (-0.0024, 0.0024):  # the chin cord over the peak, from button to button
+        stuffed([((HEAD_X + 0.0062) * math.sin(a), -(HEAD_Y + 0.0062) * math.cos(a), 0.0135 + dz) for a in [math.radians(-66 + 132 * i / 24) for i in range(25)]], 0.0024, "bullion")
+    for s in (-1, 1):
+        stud((s * (HEAD_X + 0.004) * math.sin(math.radians(66)), -(HEAD_Y + 0.004) * math.cos(math.radians(66)), 0.0125), 0.0055, "silver")
+    for s in (-1, 1):  # oak leaves round the cockade
+        for i in range(4):
+            box("silver", (s * (0.0105 + 0.004 * i), y - 0.0016, 0.0205 + 0.0035 * i), (0.0085, 0.0028, 0.0050), 0.001, Matrix.Rotation(-s * 0.7, 4, "Y"), 1)
+    for r, m, d in ((0.0075, "black", 0), (0.0056, "white", 0.0010), (0.0034, "red", 0.0020)):
+        lathe(m, [(r, 0), (r, 0.002)], (0, y - d, 0.0245), "Y", 18)
+    eagle((0, y - 0.0215, 0.078), 0.040, "silver", 0.42)
+
+
+def su_cap():
+    """Commander's cap of 1935: khaki crown, crimson band, black peak, the star on the band."""
+    peaked_cap("cotton_su", "band_su", "band_su", (0.047, 0.031), 0.027, 0.009)
+    y = -(HEAD_Y + 0.0035)
+    # the black strap over the peak
+    stuffed([((HEAD_X + 0.0050) * math.sin(a), -(HEAD_Y + 0.0050) * math.cos(a), 0.0135) for a in [math.radians(-66 + 132 * i / 24) for i in range(25)]], 0.0022, "lacquer", 2.0)
+    for s in (-1, 1):
+        stud((s * (HEAD_X + 0.004) * math.sin(math.radians(66)), -(HEAD_Y + 0.004) * math.cos(math.radians(66)), 0.0125), 0.0055, "brass")
+    star((0, y - 0.0012, 0.0265), 0.0145, "star", 0.0)
+
+
+def su_tanker():
+    """Tankman's padded helmet: rolls from brow to nape over the crown, a pad across the brow, flaps down to
+    the jaw with the round pockets of the earphones, goggles pushed up."""
+    n = 96
+    ths = [TAU * i / n for i in range(n)]
+    # half width, front and back of the head at each height over the brow, hair and ears and all
+    shape = ((-0.120, 0.084, 0.100, 0.084), (-0.095, 0.091, 0.106, 0.092), (-0.070, 0.098, 0.110, 0.102), (-0.040, 0.101, 0.112, 0.110),
+             (-0.010, 0.097, 0.113, 0.113), (0.028, 0.094, 0.113, 0.113))
+    lower = ((0, 0.0), (34, -0.001), (48, -0.020), (60, -0.058), (72, -0.094), (84, -0.111), (100, -0.108), (125, -0.092), (180, -0.086))
+    wall, high = 0.028, 0.104
+
+    def size(z):
+        z = max(min(z, shape[-1][0]), shape[0][0])
+        for p, q in zip(shape, shape[1:]):
+            if z <= q[0]:
+                t = (z - p[0]) / (q[0] - p[0])
+                return [p[k] + (q[k] - p[k]) * t for k in (1, 2, 3)]
+
+    def edge(th):
+        return _between(abs(math.degrees(math.atan2(math.sin(th), math.cos(th)))), lower)
+
+    def at(th, row, off):
+        s, c = math.sin(th), math.cos(th)
+        if row <= 11:  # the crown
+            a = math.radians(6 + 84 * row / 11)
+            w, f, b = shape[-1][1:]
+            k = math.sin(a) ** 0.93
+            x, y, z = w * k * s, -(f if c > 0 else b) * k * c, wall + (high - wall) * math.cos(a)
+            roll = abs(math.sin(math.pi * x / 0.037 + math.pi / 2)) ** 0.7 * min(1.0, 2.2 * math.cos(a) + 0.12)
+            off = off + 0.0075 * roll if off > 0 else off
+            return (x + off * math.sin(a) * s, y - off * math.sin(a) * c, z + off * math.cos(a))
+        z = wall + (edge(th) - wall) * (row - 11) / 11
+        w, f, b = size(z)
+        return ((w + off) * s, -((f if c > 0 else b) + off) * c, z)
+
+    outer = [[at(th, r, 0.0085) for th in ths] for r in range(23)]
+    hem = [[(x, y, z - 0.002) for x, y, z in (at(th, 22, o) for th in ths)] for o in (0.0070, 0.0035)]
+    _skin("leather_tank", outer + hem, (0, 0, high + 0.016))
+    _skin("inside", [[at(th, r, 0.0030) for th in ths] for r in (9, 11, 13, 15, 17, 19, 21)] + [hem[-1]], None, True)
+
+    def on(th, z, off):  # a point of the leather at this height
+        w, f, b = size(z)
+        return ((w + off) * math.sin(th), -((f if math.cos(th) > 0 else b) + off) * math.cos(th), z)
+
+    stuffed([on(math.radians(a), 0.0075, 0.0090) for a in range(-50, 51, 5)], 0.0085)  # the pad over the brow
+    stuffed([(x, y, z + 0.003) for x, y, z in (at(math.radians(a), 22, 0.0080) for a in range(40, 321, 5))], 0.0032)  # the hem
+    for s in (-1, 1):  # earphones under round leather pockets
+        m = Matrix.Translation((s * 0.1055, 0.014, -0.052)) @ Matrix.Rotation(s * math.pi / 2, 4, "Y")
+        bm = bmesh.new()
+        rows = []
+        for r, h in ((0.040, 0.000), (0.039, 0.006), (0.034, 0.0115), (0.030, 0.0125), (0.028, 0.0105), (0.012, 0.0120)):
+            rows.append([bm.verts.new((r * math.cos(TAU * i / 32), r * 0.94 * math.sin(TAU * i / 32), h)) for i in range(32)])
+        for a, b in zip(rows, rows[1:]):
+            for i in range(32):
+                bm.faces.new((a[i], a[(i + 1) % 32], b[(i + 1) % 32], b[i]))
+        bm.faces.new(rows[-1])
+        add(bm, "leather_tank", m)
+    # goggles on the forehead, their strap round the crown
+    strap_ = [[on(th, 0.030 + dz + 0.010 * (1 - math.cos(th)) * 0.5, o) for th in ths] for dz, o in ((0.0085, 0.0085), (0.0080, 0.0125), (-0.0080, 0.0125), (-0.0085, 0.0085))]
+    _skin("leather", strap_)
+    for s in (-1, 1):
+        th = s * math.radians(19)
+        p = Vector(on(th, 0.034, 0.0095))
+        m = Matrix.Translation(p) @ Matrix.Rotation(th * 1.05, 4, "Z") @ Matrix.Rotation(math.pi / 2 - 0.16, 4, "X")
+        for mat, prof in (("black", ((0.0300, -0.004), (0.0305, 0.006), (0.0280, 0.0105), (0.0245, 0.0110), (0.0240, 0.0080))), ("glass_dark", ((0.0243, 0.0078), (0.0140, 0.0094), (0.002, 0.0100)))):
+            bm = bmesh.new()
+            rows = [[bm.verts.new((r * math.cos(TAU * i / 28), 0.80 * r * math.sin(TAU * i / 28), h)) for i in range(28)] for r, h in prof]
+            for a, b in zip(rows, rows[1:]):
+                for i in range(28):
+                    bm.faces.new((a[i], a[(i + 1) % 28], b[(i + 1) % 28], b[i]))
+            if mat == "glass_dark":
+                bm.faces.new(rows[-1])
+            add(bm, mat, m)
+    box("black", on(0.0, 0.034, 0.0150), (0.012, 0.005, 0.007), 0.002)
 
 
 # ---------------------------------------------------------------- tools and tins
@@ -671,9 +886,9 @@ def su_bottle():
         band("cord", 0.0355, 0.0395, z, 0.006, 0.0015, 36)
 
 
-PIECES = [de_helmet, su_helmet, de_aframe, de_fieldcap, su_pilotka, de_beret, de_spade, su_spade, de_mask, de_tent, su_coat, de_binoc, su_binoc, de_ammobox, de_canteen,
+PIECES = [de_helmet, su_helmet, de_aframe, de_fieldcap, su_pilotka, de_beret, de_cap, su_cap, su_tanker, de_spade, su_spade, de_mask, de_tent, su_coat, de_binoc, su_binoc, de_ammobox, de_canteen,
           su_canteen, de_holster, su_holster, de_bayonet, de_m24, de_bundle, su_rgd33, su_bundle, su_bottle]
-ASKEW = {"de_helmet": 38, "su_helmet": 38, "de_aframe": 24, "de_fieldcap": 38, "su_pilotka": 38, "de_beret": 20, "de_ammobox": 35, "de_mask": 18, "de_tent": 14, "su_coat": 14}
+ASKEW = {"de_helmet": 38, "su_helmet": 38, "de_aframe": 24, "de_fieldcap": 38, "su_pilotka": 38, "de_beret": 20, "de_cap": 32, "su_cap": 32, "su_tanker": 38, "de_ammobox": 35, "de_mask": 18, "de_tent": 14, "su_coat": 14}
 
 
 def shot(name):

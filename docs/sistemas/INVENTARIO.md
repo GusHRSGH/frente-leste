@@ -50,6 +50,11 @@ Ele reclamou de "4 olhos e afins". A foto de um rosto colada de frente numa cabe
 - `gear_fit.py` mede o crânio de cada um (escala), põe a borda na sobrancelha (altura acima do nariz) e desenha a jugular no rosto (`chin_strap`). A peça extra vai em `also`.
 - `tuck.w` negativo = aço: o shader escurece a testa sob a aba (`shade`) e só o aço recebe lama.
 
+### Quepes, boina e gorro de tanquista (30/dez/2026)
+
+- Feitos à mão em `kit_handmade.py` (`peaked_cap`, `su_tanker`, `de_beret`), desenhados em volta de uma cabeça padrão (`HEAD_X`, `HEAD_Y`) com a borda da frente em z = 0. No `kit_table.py`, `keep=True` guarda essa origem e assa cada face com a própria cor.
+- `HATS` no `gear_fit.py`: altura da borda sobre o nariz, na frente e atrás; largura e fundo saem da cabeça de cada um, no anel inclinado onde o chapéu fecha. Não meça a partir do topo do crânio: o cabelo engana.
+
 ### Acabamento (26/dez/2026)
 
 - **Cabeça e pescoço:** `tidy_head` em `tools/body_paint.py` define a linha do cabelo pela forma (não pelas três fotos), uma cor só de cabelo, garganta e bochecha no tom do próprio rosto, gola sem borda branca nem buraco.
@@ -64,7 +69,6 @@ Ele reclamou de "4 olhos e afins". A foto de um rosto colada de frente numa cabe
 - **Costura da textura:** em `raise_legs` cada aresta guarda a própria posição na textura. Por vértice, um pedaço de pano cruzava o mapa e caía no rosto, no peito e na braçadeira.
 - **Gola:** `settle_collar()` (no `body_paint.py`) tira da cabeça o peso do que é pano; parte sempre dos pesos do modelo cru.
 - **Preto não é vazio:** `covered()` no `kit_atlas.py` diz onde a peça existe no ladrilho; antes a pala preta do quepe virava cinza.
-- **Corte da cabeça sob o chapéu (`cut` no `gear_fit.py`):** no capacete de tanquista vale a altura da testa, não a das abas, senão o rosto some até o olho.
 
 ## No jogo
 

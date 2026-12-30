@@ -120,11 +120,13 @@ def aged(im, on, name, shine):
     f = f * (1 + 0.55 * line)[..., None]  # seams, hems and folds speak louder
     k = w // 256
     big, mid, fine = noise(h, w, 34 * k), noise(h, w, 11 * k), noise(h, w, 3 * k)
-    f = f * (1 + 0.42 * big + 0.26 * mid + 0.12 * fine)[..., None]
+    calm = 0.45 if PIECES[name].get('keep') else 1.0
+    f = f * (1 + calm * (0.42 * big + 0.26 * mid) + 0.12 * fine)[..., None]
     tin = 'helmet' in name
-    soil = np.clip(0.16 + 0.8 * big + 0.6 * mid + 0.3 * fine - 0.5 * line, 0, 1) * (0.38 if tin else 0.62 if shine < 0.1 else 0.42)
+    neat = PIECES[name].get('keep', False)  # caps and the tanker's leather: worn, not blotched
+    soil = np.clip(0.16 + 0.8 * big + 0.6 * mid + 0.3 * fine - 0.5 * line, 0, 1) * (0.38 if tin else 0.16 if neat else 0.62 if shine < 0.1 else 0.42)
     f = f + (np.array([0.150, 0.118, 0.080]) - f) * soil[..., None]
-    if shine >= 0.1 and not tin:  # leather and paint worn through in places
+    if shine >= 0.1 and not tin and not neat:  # leather and paint worn through in places
         rub = np.clip((mid + 0.8 * fine + 0.35 * line - 0.40) * 2.4, 0, 1) * (0.20 if shine > 0.35 else 0.34)
         f = f + (np.maximum(f * 1.7, 0.16 * np.array([1.12, 1.0, 0.86])) - f) * rub[..., None]
     return np.where(on[..., None], np.clip(f, 0, 1) * 255, im).astype(np.uint8)
@@ -178,7 +180,7 @@ def atlas():
             mid = np.median(f[f.sum(2) > 30], 0)
             k = min(1.0, (0.29 if n[:2] == 'de' else 0.345) * 255 / max(mid @ [0.3, 0.59, 0.11], 1))
             c = np.where(f.sum(2, keepdims=True) > 30, np.clip((mid + (f - mid) * 0.8) * k, 0, 255), 0).astype(np.uint8)
-        elif 'med' not in n or 'helmet' not in n:  # chips and glints: fewer and duller than in the photo
+        elif not d.get('keep') and ('med' not in n or 'helmet' not in n):  # chips and glints: fewer and duller than in the photo
             f = c.astype(np.float32)
             on = f.sum(2) > 30
             mid = np.median(f[on], 0)
@@ -192,17 +194,6 @@ def atlas():
                 f = want * (1 + 0.80 * (f @ [0.3, 0.59, 0.11] / max(mid @ [0.3, 0.59, 0.11], 1) - 1))[..., None]
             c = np.where(on[..., None], np.clip(f, 0, 255), 0).astype(np.uint8)
         on, top = covered(g, n, (x, y), s)
-        if n == 'de_cap':  # field-grey cloth, dull silver cords, a black peak
-            f = c.astype(np.float32)
-            l = f @ [0.3, 0.59, 0.11] / 255
-            plain = f.max(2) - f.min(2) < 22
-            felt = np.array([0.262, 0.278, 0.242]) * 255
-            cloth = plain & (l > 0.17) & (l < 0.62)
-            mid = np.median(l[cloth])
-            f = np.where(cloth[..., None], felt * (1 + 0.5 * np.clip(l / mid - 1, -0.6, 0.4))[..., None], f)
-            f = np.where((plain & (l >= 0.62))[..., None], np.array([0.47, 0.47, 0.44]) * 255 * (l / 0.8)[..., None], f)
-            f = np.where((top[o:o + i, o:o + i] & plain & (l > 0.62))[..., None], felt, f)
-            c = np.clip(f, 0, 255).astype(np.uint8)
         im = np.zeros((s, s, 3), np.uint8) + np.median(c[c.sum(2) > 12], 0).astype(np.uint8)
         im[o:o + i, o:o + i] = np.where(on[o:o + i, o:o + i, None] | (c.sum(2, keepdims=True) > 6), c, im[o:o + i, o:o + i])
         col[y:y + s, x:x + s, :3] = im
