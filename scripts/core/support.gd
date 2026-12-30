@@ -91,6 +91,12 @@ func busy(team: int) -> bool:
 	return false
 
 
+## Can he see that spot? A tank standing on it is what he sees, not what hides it.
+func _sees(s, point: Vector3) -> bool:
+	var on_it: Array = battle.tanks.filter(func(t): return is_instance_valid(t) and t.global_position.distance_to(point) < 7.0).map(func(t): return t.get_rid())
+	return battle.has_los(s.observer_eye(), point + Vector3(0.0, 1.0, 0.0), on_it)
+
+
 ## The dedicated Artillery Observer (or officer) who can see the spot best, or null.
 func observer_for(team: int, point: Vector3):
 	var best = null
@@ -100,7 +106,7 @@ func observer_for(team: int, point: Vector3):
 			continue
 		var d: float = s.global_position.distance_to(point)
 		var sc := d - (220.0 if s.role == "observer" else 0.0)
-		if d < OBSERVE_RANGE and sc < best_score and battle.has_los(s.observer_eye(), point + Vector3(0.0, 1.0, 0.0)):
+		if d < OBSERVE_RANGE and sc < best_score and _sees(s, point):
 			best = s
 			best_score = sc
 	return best
@@ -221,8 +227,7 @@ func _run_missions(delta: float) -> void:
 			"adjust":
 				# The officer still sees the spot: a good correction; if not, a rough one.
 				var obs = m["observer"]
-				var good: bool = obs != null and is_instance_valid(obs) and obs.is_active() \
-					and battle.has_los(obs.observer_eye(), p + Vector3(0.0, 1.0, 0.0))
+				var good: bool = obs != null and is_instance_valid(obs) and obs.is_active() and _sees(obs, p)
 				var bonus_m := 0.60 if bool(m.get("obs_bonus", false)) else 1.0
 				var err2 := float(item.get("error", 40.0)) * (0.15 if good else 0.6) * bonus_m
 				m["point"] = p + Vector3(randfn(0.0, err2), 0.0, randfn(0.0, err2))

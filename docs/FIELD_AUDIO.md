@@ -33,6 +33,15 @@ Indoor and open-field reflections are mixed from the actual shot on separate God
 
 The same source manifest linked above supplies the additional rifle reports, Maxim and machine-gun takes, and the following layers. Kar98k, Mosin and SVT variants use alternate field and archive rifle transients. The two machine-gun banks use additional separate shots. Armour stops, penetrations and ricochets use different mixes of the USC breech, steel track, gun and explosion cuts with the Yle shell impacts and ricochets. Wrecks and ammunition detonations use separate edits of the USC explosions, Yle shell and artillery recordings and sidohzen's debris recording. These composites are sound design, not recordings of individual vehicle types. The sources containing CC BY material retain their attribution under CC BY 4.0.
 
+## Winter ambience
+
+Cut by `tools/audio/winter_ambience.py` from Freesound's Ogg versions: mono, filtered, faded and levelled; the wind is crossfaded into a loop.
+
+- DBlover, [Howling winter storm](https://freesound.org/s/505999/). [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+- Walking.With.Microphones, [The creaking of pine trees in the wind](https://freesound.org/s/798280/). [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+- felix.blume, [Dogs barking far with echo in a small village at night](https://freesound.org/s/705299/). [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+- Tomlija, [flock of crows](https://freesound.org/s/98379/). [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
 ## Soldier voices
 
 The game uses 36 edited human takes. Actors d, e and f are grouped by cue type. The six historical folders a, b and c contain 193 ElevenLabs free-plan takes for reference only. They require attribution, are restricted to noncommercial use and are excluded from the sound bank and Windows export.

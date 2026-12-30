@@ -2,6 +2,23 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## First contact, and a winter one can fight in (29 Dec 2026)
+
+**Battle**
+- **The fight begins in the first minute.** Armies start just beyond rifle range, and reinforcements come up the road behind their own men instead of from the far edge of the map. Tanks keep their real speeds.
+- Mounted machine guns (MG 34 on its tripod, Maxim) now hit what they fire at when you take the gun yourself.
+- A man hit aboard a truck or tank is set down on the ground, where he can be helped. He used to vanish inside.
+- A rocket salvo ordered while the racks are being filled is fired once they are full.
+- An officer can call fire on a tank he sees. The tank itself used to block his view.
+- Engineers run from their own demolition charge.
+- A move order ends the ambush of a field gun too.
+- The T-34-85 costs 450, a little more than the T-34 it improves on.
+
+**Winter Steppe**
+- **Something to hide behind**: fenced yards with sheds and firewood, snow fences and telegraph lines along the roads, wrecks where the retreat stopped, ricks in the fields, rifle pits round the villages and flags.
+- Snow lies on roofs, ricks and wrecks. Falling flakes are small and no longer cover the view.
+- **It sounds like winter**: blizzard, creaking pines, rooks and far village dogs. Larks, cuckoos and swallows have left.
+
 ## Combined arms, winter and a company of your own (29 Dec 2026)
 
 **Troops and vehicles**

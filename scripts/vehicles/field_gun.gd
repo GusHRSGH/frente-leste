@@ -67,6 +67,11 @@ var turret_yaw: float:
 	set(v):
 		gun_yaw = v
 
+## What a mounted machine gun fires, in the shape of a soldier's weapon.
+var weapon: Dictionary:
+	get:
+		return battle.weapons.get(str(def.get("mg", {}).get("weapon_id", "mg34")), {})
+
 var crew: Array = []          # live Soldier instances manning this gun
 var towed_by = null           # Tank/truck towing this gun
 var passengers: Array = []    # unused compatibility stub
@@ -583,6 +588,7 @@ func unhook() -> void:
 func order_move(goal: Vector3, _take_cover := false, _from_player := true) -> void:
 	if not is_active() or towed_by != null:
 		return
+	clear_ambush_sector()
 	push_goal = battle.terrain.on_ground(battle.clamp_to_map(goal))
 	order_goal = push_goal
 	focus_target = null
@@ -734,10 +740,11 @@ func _physics_process(delta: float) -> void:
 				mg_fire_cd -= delta
 			if (manual_fire_held or _manual_fire) and mg_fire_cd <= 0.0 and mg_ammo > 0:
 				_manual_fire = false
-				mg_fire_cd = 1.0 / maxf(4.0, float(def.get("mg", {}).get("rof", 10.0)))
+				mg_fire_cd = 60.0 / maxf(float(def.get("mg", {}).get("rpm", 650.0)), 120.0)
 				mg_ammo -= 1
 				var mz := muzzle_world_position()
-				battle.fire_shot(self, mz, manual_aim, 0.012)
+				recoil_z = 0.05
+				battle.fire_shot(self, mz, manual_aim, 0.6)
 				if battle.fx != null:
 					battle.fx.muzzle_flash(mz, gun_forward(), muzzle_socket)
 				last_fired_time = battle.sim_time

@@ -337,7 +337,7 @@ func _lay_papers() -> void:
 		"wiki": _written([["FIELD MANUAL", 35]], 8, true),
 		"credits": _written([["CREDITS", 35]], 8, true),
 		"dev": _written([["DEV MODE", 35]], 8, true),
-		"news": _written([["TELEGRAM    25 DEC", 19, dim], ["-"], ["NEWS " + VERSION, 42, red, true], ["NINE NEW WAYS TO FIGHT STOP BATTLE SPEED AT YOUR HAND STOP", 29]], 26),
+		"news": _written([["TELEGRAM    29 DEC", 19, dim], ["-"], ["NEWS " + VERSION, 42, red, true], ["GUNS WITH CREWS STOP MEN RIDE STOP WINTER HAS COME STOP", 29]], 26),
 	})
 
 
@@ -997,8 +997,11 @@ func _launch_lab() -> void:
 
 
 func _page_patch_notes() -> void:
-	_modal_body.add_child(UiKit.label("PATCH NOTES %s (25 DEC)" % VERSION, 20, UiKit.C_ACCENT))
+	_modal_body.add_child(UiKit.label("PATCH NOTES %s (29 DEC)" % VERSION, 20, UiKit.C_ACCENT))
 	var notes := "\n".join([
+		"- Contact in the first minute: armies start just beyond rifle range, and reinforcements come up the road behind your men.",
+		"- Winter Steppe has fenced yards, snow fences, wrecks, ricks and rifle pits to fight from, and it sounds like winter.",
+		"- 56 kinds of vehicle, field guns with real crews, men who ride on trucks and tanks, mines, demolition charges, aircraft and rockets.",
 		"- The grand campaign on a real map of 1944, in real time with a pause: trains, roads and forests decide the march, and the battle is fought in country like that of the place.",
 		"- The leaves open over your men, so nobody is lost under the trees.",
 		"- The command post rebuilt: men who lean over the map and follow the front with a finger, a storm lantern, a field set, a camera that travels from paper to paper.",

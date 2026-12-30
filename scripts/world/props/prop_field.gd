@@ -86,6 +86,7 @@ var structures
 var terrain
 var grid
 var count := {}
+var snowed := false   # a winter map: snow lies on whatever faces up
 var _queue := {}      # "chunk|kind" -> Array of props
 var _buildings := {}  # chunk -> Building
 
@@ -95,6 +96,44 @@ func setup(mgr, ground, nav_grid) -> void:
 	structures = mgr
 	terrain = ground
 	grid = nav_grid
+
+
+static var _snow: ShaderMaterial = null
+
+
+## Snow on top of things: drawn over their own material wherever the surface looks at the sky.
+static func snow_cover() -> ShaderMaterial:
+	if _snow == null:
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode blend_mix, cull_back, depth_draw_never;
+varying vec3 at;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float n(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
+	float patchy = n(at.xz * 1.7) * 0.6 + n(at.xz * 6.5) * 0.4;
+	ALBEDO = vec3(0.80, 0.84, 0.89) * (0.92 + 0.08 * patchy);
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.1;
+	ALPHA = smoothstep(0.38, 0.72, up + (patchy - 0.5) * 0.55) * 0.94;
+}
+"""
+		_snow = ShaderMaterial.new()
+		_snow.shader = sh
+	return _snow
+
+
+## The same over everything below a node (the houses).
+static func snow_over(node: Node) -> void:
+	for g in node.find_children("*", "GeometryInstance3D", true, false):
+		if g is MeshInstance3D or g is MultiMeshInstance3D:
+			(g as GeometryInstance3D).material_overlay = snow_cover()
 
 
 static func known(kind: String) -> bool:
@@ -233,6 +272,8 @@ func finish() -> void:
 		mi.visibility_range_end = float(k["far"]) + CHUNK * 0.7
 		if not k.get("shade", true):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if snowed:
+			mi.material_overlay = snow_cover()
 		add_child(mi)
 	_queue.clear()
 

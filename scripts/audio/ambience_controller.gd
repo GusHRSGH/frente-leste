@@ -7,7 +7,7 @@ extends Node3D
 ## Files: tools/compose_battle_audio.py.
 
 const BEDS := {"wind": "bed_wind", "high": "bed_wind_high", "grass": "bed_grass", "leaves": "bed_leaves",
-	"river": "bed_river", "rain": "bed_rain", "rain_hard": "bed_rain_hard", "front": "bed_front"}
+	"river": "bed_river", "rain": "bed_rain", "rain_hard": "bed_rain_hard", "front": "bed_front", "blizzard": "bed_blizzard"}
 
 ## place: field, tree, town, water or any. hours: DAWN DAY DUSK NIGHT. calm: seconds without a shot
 ## nearby before it is heard. rest: seconds before the same kind comes again. up: height above ground.
@@ -38,6 +38,14 @@ const LIFE := {
 	"far_burst": {"place": "any", "hours": [], "calm": 0.0, "rest": [20.0, 70.0], "db": -23.0, "up": 5.0, "wet": true, "flat": true},
 }
 
+## On the snow the larks, cuckoos, swallows and flies are gone. These are what is left, and these come with it.
+const WINTER_KEEPS := ["bird_owl", "crow", "dog", "creak", "shutter", "gust", "plane", "far_gun", "far_blast", "far_burst"]
+const WINTER_LIFE := {
+	"winter_crows": {"place": "any", "hours": ["DAWN", "DAY", "DUSK"], "calm": 8.0, "rest": [40.0, 110.0], "db": -9.0, "up": 14.0, "wet": true, "far": true},
+	"winter_dogs": {"place": "any", "hours": ["DAWN", "DAY", "DUSK", "NIGHT"], "calm": 5.0, "rest": [60.0, 150.0], "db": -13.0, "up": 1.0, "wet": true, "far": true},
+	"winter_pine": {"place": "tree", "hours": [], "calm": 0.0, "rest": [12.0, 34.0], "db": -9.0, "up": 5.0, "wet": true},
+}
+
 # Leave space for short transients without changing the player's ambience slider.
 const DUCK_DB := 6.0
 var _duck_db := 0.0
@@ -47,6 +55,8 @@ var battle
 var focus: Node3D
 var hour := "DAY"
 var raining := false
+var winter := false
+var life: Dictionary = LIFE
 ## Share of the view that is open ground, trees, houses and water, 0..1.
 var place := {"field": 1.0, "tree": 0.0, "town": 0.0, "water": 0.0}
 var gust := 0.4
@@ -77,11 +87,19 @@ func start(battle_node, focus_node: Node3D, hour_key: String, rain: bool) -> voi
 	focus = focus_node
 	hour = hour_key if hour_key in ["DAWN", "DAY", "DUSK", "NIGHT"] else "DAY"
 	raining = rain
+	winter = battle != null and battle.terrain != null and battle.terrain.blueprint != null and str(battle.terrain.blueprint.params.get("biome", "")) == "WINTER"
+	if winter:
+		life = {}
+		for k in WINTER_KEEPS:
+			life[k] = LIFE[k]
+		life.merge(WINTER_LIFE)
 	_noise.seed = randi()
 	_noise.frequency = 1.0
 	_clock = randf() * 1000.0
 	for k in BEDS:
 		if (k == "rain" or k == "rain_hard") and not rain:
+			continue
+		if (k == "blizzard") != winter and k in ["blizzard", "grass", "leaves"]:
 			continue
 		var st := bank.pick_stream("ambience/" + BEDS[k])
 		if st == null:
@@ -113,8 +131,8 @@ func start(battle_node, focus_node: Node3D, hour_key: String, rain: bool) -> voi
 	if _fire.stream != null:
 		_fire.stream.loop = true
 	add_child(_fire)
-	for k in LIFE:
-		_rest[k] = randf_range(0.0, float(LIFE[k]["rest"][0]) * 0.7)
+	for k in life:
+		_rest[k] = randf_range(0.0, float(life[k]["rest"][0]) * 0.7)
 
 
 ## A shot or a blast went off `d` metres from the middle of the view.
@@ -124,7 +142,7 @@ func on_gunfire(d: float) -> void:
 	battle_heat = clampf(battle_heat + clampf(1.0 - d / 260.0, 0.08, 0.35), 0.0, 1.0)
 	if quiet > 25.0 and not raining and (place["tree"] > 0.15 or place["field"] > 0.4) and hour != "NIGHT":
 		_sing("wings", {"place": "tree" if not _spots_of["tree"].is_empty() else "field", "db": -7.0, "up": 6.0})
-	if quiet > 8.0 and place["town"] > 0.1:
+	if quiet > 8.0 and place["town"] > 0.1 and _rest.has("dog"):
 		_rest["dog"] = minf(_rest["dog"], randf_range(0.8, 3.0))  # the village dogs answer
 	# Keep distant Eastern Front artillery & MG fire responsive when the sector heats up
 	if battle_heat > 0.45:
@@ -194,6 +212,7 @@ func _process(delta: float) -> void:
 	_mix("grass", -23.0, clampf(place["field"] * 1.2, 0.0, 1.0) * low * (0.10 + 0.90 * gust * gust), delta)
 	_mix("leaves", -20.0, clampf(place["tree"] * 1.8, 0.0, 1.0) * low * (0.15 + 0.85 * gust), delta)
 	_mix("river", -20.0, clampf(place["water"] * 5.0, 0.0, 1.0) * low, delta)
+	_mix("blizzard", -19.0, 0.25 + 0.75 * gust, delta)
 	_mix("front", -25.0, 0.6 + 0.4 * _noise.get_noise_1d(_clock * 0.03 + 900.0), delta)
 	if raining:
 		var hard := clampf(0.5 + 1.1 * _noise.get_noise_1d(_clock * 0.02 + 70.0), 0.0, 1.0)
@@ -208,14 +227,14 @@ func _process(delta: float) -> void:
 		var kinds := fitting()
 		if not kinds.is_empty():
 			var k: String = kinds.pick_random()
-			_sing(k, LIFE[k])
+			_sing(k, life[k])
 
 
 ## The sounds that make sense here and now.
 func fitting() -> Array:
 	var out := []
-	for k in LIFE:
-		var e: Dictionary = LIFE[k]
+	for k in life:
+		var e: Dictionary = life[k]
 		if _rest[k] > 0.0 or quiet < float(e["calm"]) or gust < float(e.get("wind", 0.0)):
 			continue
 		if not e["hours"].is_empty() and not hour in e["hours"]:

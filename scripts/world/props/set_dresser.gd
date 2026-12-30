@@ -468,3 +468,188 @@ func _woods() -> void:
 		for i in range(clampi(int(area / 260.0), 3, 22)):
 			var p := Vector2(_r.randf_range(r.position.x, r.end.x), _r.randf_range(r.position.y, r.end.y))
 			_put("fallen_log", p, _r.randf() * TAU)
+
+
+# ---------------------------------------------------------------- the winter steppe
+
+## The open snow of a map made from a blueprint: yards round the houses, snow fences along the roads, ricks in
+## the fields, timber at the woods and what the retreat left on the road. Returns the rifle pits, [place, facing].
+func build_steppe(field: PropField, ground, battle_scars, seed_v: int) -> Array:
+	f = field
+	terrain = ground
+	scars = battle_scars
+	layout = terrain.layout
+	H = terrain.HALF
+	_r.seed = seed_v ^ 0x3A1F
+	var bp = terrain.blueprint
+	for e in layout.get("blueprint_buildings", []):
+		var hs: Vector2 = e.get("half", Vector2(4.5, 3.5))
+		houses.append({"c": e["c"], "th": float(e.get("th", 0.0)), "hx": hs.x, "hz": hs.y, "e": e})
+	for p in layout.get("tree_spots", []):
+		_take(p, 0.9)
+	var lanes: Array = []  # {pts, w}
+	for rd in bp.roads:
+		var main_road := int(rd["tier"]) == 1
+		lanes.append({"pts": terrain._smooth_road_chain(rd["pts"]), "w": 6.5 if main_road else 4.5, "main": main_road})
+	var pits: Array = []
+	for i in range(houses.size()):
+		_winter_yard(houses[i])
+	for l in lanes:
+		_winter_road(l)
+	for s in bp.settlements:
+		_village_edge(s, pits)
+	for fl in layout.get("flags", []):
+		for side: float in [-1.0, 1.0]:
+			for k in range(3):
+				var p: Vector2 = fl[1] + Vector2(side * _r.randf_range(24.0, 34.0), (k - 1) * 11.0 + _r.randf_range(-3.0, 3.0))
+				if _clear(p, 1.6):
+					pits.append([p, Vector2(side, 0.0)])
+					_take(p, 1.6)
+	_winter_fields()
+	f.finish()
+	return pits
+
+
+## Room for it, and not on a road (these maps have no road network to ask).
+func _clear(p: Vector2, rad: float) -> bool:
+	if terrain.road_coverage(p.x, p.y) > 0.08 or terrain.slope_at(p.x, p.y) > 0.5:
+		return false
+	return _free(p, rad)
+
+
+func _stand(kind: String, p: Vector2, ang: float) -> bool:
+	if not PropField.known(kind):
+		return false
+	var hs := PropField.half_size(kind)
+	return _clear(p, maxf(hs.x, hs.y) * 0.9) and _put(kind, p, ang)
+
+
+func _rail(kind: String, a: Vector2, b: Vector2, miss: float) -> void:
+	var n := maxi(1, roundi(a.distance_to(b) / f.module_length(kind)))
+	for i in range(n):
+		var p0 := a.lerp(b, float(i) / n)
+		var p1 := a.lerp(b, float(i + 1) / n)
+		var m := (p0 + p1) * 0.5
+		if terrain.road_coverage(p0.x, p0.y) < 0.08 and terrain.road_coverage(p1.x, p1.y) < 0.08 and terrain.road_coverage(m.x, m.y) < 0.08:
+			_run([kind], p0, p1, miss)
+
+
+## A yard behind the house: wattle on three sides, open to the street, with the wood for the winter in it.
+func _winter_yard(h: Dictionary) -> void:
+	var th: float = h["th"]
+	var u := Vector2.from_angle(th)
+	var v := u.orthogonal()
+	var c: Vector2 = h["c"]
+	# The yard lies on the side away from the road.
+	var out := 1.0 if terrain.road_coverage((c + v * 9.0).x, (c + v * 9.0).y) <= terrain.road_coverage((c - v * 9.0).x, (c - v * 9.0).y) else -1.0
+	v *= out
+	var w: float = float(h["hx"]) + _r.randf_range(3.5, 5.0)
+	var d: float = float(h["hz"]) + _r.randf_range(9.0, 13.0)
+	var kind := _pick(["fence_wattle", "fence_pole", "fence_wattle"])
+	var gate := _r.randf_range(-0.4, 0.4) * w
+	_rail(kind, c - u * w, c - u * w + v * d, 0.1)
+	_rail(kind, c + u * w, c + u * w + v * d, 0.1)
+	_rail(kind, c - u * w + v * d, c + u * (gate - 1.6) + v * d, 0.1)
+	_rail(kind, c + u * (gate + 1.6) + v * d, c + u * w + v * d, 0.1)
+	_stand("firewood", c + u * (w - 2.2) + v * (d * 0.62), th + PI * 0.5)
+	if _r.randf() < 0.6:
+		_stand(_pick(["shed", "shed_wattle"]), c - u * (w - 3.4) + v * (d - 3.4), th)
+	if _r.randf() < 0.45:
+		_stand(_pick(["haystack", "haystack_b"]), c + u * (w * 0.3) + v * (d - 3.2), 0.0)
+	if _r.randf() < 0.3:
+		_stand(_pick(["cart", "cart_b"]), c + u * (w * 0.2) + v * (float(h["hz"]) + 3.6), th + 0.4)
+
+
+## Telegraph poles and wires on one side of the main road, snow fences on its windward side, and here and
+## there a machine that got no further.
+func _winter_road(l: Dictionary) -> void:
+	var pts: PackedVector2Array = l["pts"]
+	var half: float = float(l["w"]) * 0.5
+	var acc := 14.0
+	var fence_in := 30.0
+	var wreck_in := _r.randf_range(45.0, 80.0)
+	var last := Vector2.INF
+	var last_ang := 0.0
+	var wires: Array = []
+	for i in range(pts.size() - 1):
+		var a := pts[i]
+		var b := pts[i + 1]
+		var len := a.distance_to(b)
+		if len < 0.01:
+			continue
+		var u := (b - a) / len
+		var n := u.orthogonal()
+		var steps := maxi(1, ceili(len / 2.0))
+		for k in range(steps):
+			var p := a.lerp(b, float(k + 1) / steps)
+			var ds := len / steps
+			acc += ds
+			fence_in -= ds
+			wreck_in -= ds
+			if absf(p.x) > H - 16.0 or absf(p.y) > H - 16.0:
+				last = Vector2.INF
+				continue
+			if bool(l["main"]) and acc >= 26.0:
+				acc = 0.0
+				var q := p + n * (half + 2.4)
+				if not _in_house(q, 0.6):
+					var broken := _r.randf() < 0.13
+					var ang := u.angle() + PI * 0.5
+					f.put("pole_broken" if broken else "pole", q, _r.randf() * TAU if broken else ang)
+					_take(q, 0.5)
+					if last != Vector2.INF and not broken and last.distance_to(q) < 60.0:
+						wires.append([last, last_ang, q, ang])
+					last = Vector2.INF if broken else q
+					last_ang = ang
+			if fence_in <= 0.0:
+				# A snow fence: a few boards across the wind, a dozen paces off the road.
+				fence_in = _r.randf_range(30.0, 58.0)
+				var o := p - n * (half + _r.randf_range(9.0, 13.0))
+				var L := _r.randf_range(9.0, 17.0)
+				if houses.all(func(h): return o.distance_to(h["c"]) > 24.0):
+					_rail("fence_plank_b", o - u * L * 0.5, o + u * L * 0.5, 0.12)
+			if wreck_in <= 0.0:
+				wreck_in = _r.randf_range(70.0, 125.0)
+				var side := _pick_side()
+				_stand(_pick(["truck", "truck", "cart", "cart_b", "wreck_t26", "wreck_bt7", "wreck_pz38t"]), p + n * side * (half + _r.randf_range(4.2, 6.5)), u.angle() + PI * 0.5 + _r.randf_range(-0.5, 0.5))
+	_wires(wires)
+
+
+## The garrison dug in at the end of the village: rifle pits to the west and east, wire in front of them.
+func _village_edge(s: Dictionary, pits: Array) -> void:
+	var c: Vector2 = s["center"]
+	var rad: float = float(s["radius"])
+	for side: float in [-1.0, 1.0]:
+		for k in range(4):
+			var a := (k - 1.5) * 0.28
+			var dir := Vector2(side * cos(a), sin(a))
+			var p := c + dir * (rad + 9.0)
+			if _clear(p, 1.6):
+				pits.append([p, dir])
+				_take(p, 1.6)
+		var m := c + Vector2(side * (rad + 27.0), _r.randf_range(-8.0, 8.0))
+		_rail("wire", m - Vector2(0.0, 13.0), m + Vector2(0.0, 13.0), 0.12)
+		_stand("hedgehog", c + Vector2(side * (rad + 22.0), -9.0 + _off(2.0).y), _r.randf() * TAU)
+		_stand("hedgehog", c + Vector2(side * (rad + 22.0), 9.0 + _off(2.0).y), _r.randf() * TAU)
+
+
+## Ricks left out in the fields, two or three together, and felled timber by the edge of the woods.
+func _winter_fields() -> void:
+	var step := 64.0
+	var x := -H + 50.0
+	while x < H - 50.0:
+		var z := -H + 50.0
+		while z < H - 50.0:
+			var p := Vector2(x, z) + _off(24.0)
+			z += step
+			var near_wood: bool = (layout.get("woods", []) as Array).any(func(w): return (w as Rect2).grow(9.0).has_point(p))
+			if near_wood:
+				_stand("logs", p, _r.randf() * TAU)
+				_stand("fallen_log", p + _off(9.0), _r.randf() * TAU)
+			elif _r.randf() < 0.55:
+				for k in range(_r.randi_range(2, 3)):
+					_stand(_pick(["haystack", "haystack_b"]), p + Vector2.from_angle(k * 2.1 + x) * 5.5, 0.0)
+			elif _r.randf() < 0.5:
+				var u := Vector2.from_angle(_r.randf() * TAU)
+				_rail("fence_pole", p - u * 11.0, p + u * 11.0, 0.18)
+		x += step

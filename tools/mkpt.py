@@ -1,5 +1,19 @@
 import json
 ui = {
+# new mechanics, on the battle screen
+"Tank does not need repairs": "O tanque não precisa de conserto", "Select an Engineer to repair vehicles": "Selecione um engenheiro para consertar veículos",
+"Vehicle has no free seats": "O veículo não tem lugar livre", "No passengers on board": "Não há ninguém a bordo", "Field gun unhooked and deployed": "Canhão solto e em posição",
+"Field gun is already fully crewed": "O canhão já tem guarnição completa", "No damaged allied tanks to repair": "Nenhum tanque nosso para consertar",
+"No engineer with remaining equipment": "Nenhum engenheiro com material sobrando", "No observer/officer in range (140m) with flare gun": "Nenhum observador ou oficial com sinalizador a até 140 m",
+"No available soldier to rescue": "Nenhum soldado livre para socorrer", "%s rescuing %s": "%s socorrendo %s", "Cannot reach downed soldier": "Não dá para chegar ao ferido",
+"%s moving to resupply": "%s indo se reabastecer", "Cannot reach body for resupply": "Não dá para chegar ao corpo", "%d soldier(s) rejoining squad": "%d soldado(s) voltando ao grupo",
+"Squad is already together": "O grupo já está junto", "Select a friendly soldier, field gun or tank first": "Selecione antes um soldado, canhão ou tanque nosso",
+"No soldier in range with a smoke grenade": "Nenhum soldado por perto com granada de fumaça", "No clear throw arc for smoke": "Não há espaço para jogar a fumaça",
+"Outside your deployment zone": "Fora da sua zona de início", "%s INBOUND ON TARGET!": "%s A CAMINHO DO ALVO!", "%s: SALVO AWAY!": "%s: SALVA DISPARADA!",
+"REINFORCEMENTS [%s]": "REFORÇOS [%s]", "FIRE SUPPORT [%s]": "APOIO DE FOGO [%s]", "BATTLE TIME  %s": "TEMPO DE BATALHA  %s", "Direct control: %s": "Controle direto: %s",
+"Victory points / Flags held": "Pontos de vitória / Bandeiras", "Reinforcements deployed": "Reforços enviados", "Wounded saved / Bled out": "Feridos salvos / Mortos por sangramento",
+"Fled / Surrendered": "Fugiram / Renderam-se", "Small-arms accuracy": "Precisão das armas leves", "Grenades / Anti-tank throws": "Granadas / Arremessos antitanque",
+"Tank gunnery (shots: hit / pen)": "Tiros de tanque (acertos / penetrações)", "Inspect battlefield (ESC)": "Ver o campo de batalha (ESC)", "%s found nothing usable on %s": "%s não achou nada útil em %s",
 # inventory
 "KIT": "EQUIP.", "Inventory": "Inventário", "What this man wears and carries, and what lies within his reach": "O que este soldado veste e carrega, e o que está ao alcance dele",
 "VICINITY": "AO REDOR", "CARRIED": "COM ELE", "On the ground": "No chão", "fallen": "morto", "wounded": "ferido", "prisoner": "prisioneiro", "comrade": "companheiro",

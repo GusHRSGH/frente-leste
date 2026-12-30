@@ -239,7 +239,7 @@ func _dress_winter_storm(camera_rig: Node3D) -> void:
 
 	var fst := SurfaceTool.new()
 	fst.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hw := 0.036; var hh := 0.145
+	var hw := 0.013; var hh := 0.042  # flakes, not sleet: the wind stretches them a little
 	for plane_i in range(2):
 		var c0 := Vector3(-hw, -hh, 0.0) if plane_i == 0 else Vector3(0.0, -hh, -hw)
 		var c1 := Vector3(hw, -hh, 0.0) if plane_i == 0 else Vector3(0.0, -hh, hw)
@@ -262,7 +262,11 @@ func _dress_winter_storm(camera_rig: Node3D) -> void:
 	fl_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	fl_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	fl_mat.albedo_texture = fl_tex
-	fl_mat.albedo_color = Color(0.88, 0.92, 0.98, 0.78)
+	fl_mat.albedo_color = Color(0.88, 0.92, 0.98, 0.62)
+	# Nothing right in front of the lens: a flake there covers half a squad.
+	fl_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	fl_mat.distance_fade_min_distance = 5.0
+	fl_mat.distance_fade_max_distance = 11.0
 	snow_fall.material_override = fl_mat
 	snow_fall.particle_flag_align_y = true
 	snow_fall.amount = 2600
@@ -394,9 +398,9 @@ func _process(delta: float) -> void:
 			if cam_w != null:
 				# Center the blizzard emitter directly 11m ahead of the live camera frustum -> visible driving snow at EVERY zoom & pitch!
 				var fwd := -cam_w.global_transform.basis.z
-				var box_c := cam_w.global_position + fwd * 11.5 - Vector3(6.5, -2.5, 2.8)
+				var box_c := cam_w.global_position + fwd * 17.0 - Vector3(6.5, -2.5, 2.8)
 				box_c.y = maxf(box_c.y, gy + 4.5)
-				snow_fall.emission_box_extents = Vector3(17.0, 8.5, 17.0)
+				snow_fall.emission_box_extents = Vector3(19.0, 9.5, 19.0)
 				snow_fall.global_position = box_c
 			else:
 				snow_fall.global_position = Vector3(gx - 7.0, gy + 9.0, gz - 3.0)

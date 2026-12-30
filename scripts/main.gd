@@ -318,6 +318,17 @@ func _ready() -> void:
 	foxholes.setup(self)
 	for building in map_def.get("blueprint_buildings", []):
 		ModularBuildingKit.block_ground(grid, building)
+	if map_def.has("blueprint") and str(map_def["blueprint"].params.get("biome", "")) == "WINTER":
+		var wf := PropField.new()
+		world_root.add_child(wf)
+		wf.setup(structures, terrain, grid)
+		wf.snowed = true
+		for pit in SetDresser.new().build_steppe(wf, terrain, battle_scars, map_seed):
+			var at: Vector3 = terrain.on_ground(Vector3(pit[0].x, 0.0, pit[0].y))
+			if foxholes._free(grid.world_to_cell(at), at, null):
+				foxholes.dig(foxholes.begin(at, Vector3(pit[1].x, 0.0, pit[1].y), null), 1.0)
+		foxholes.finish_all()
+		print("[props] ", wf.count)
 	if map_def.has("plan"):
 		structures.dig_craters = true
 		var legacy_plan: Array = []
@@ -626,7 +637,7 @@ func _spawn_team(team: int) -> void:
 			var flags: Array = map_def["flags"]
 			var centre: Vector2 = flags[flags.size() / 2][1]
 			var side := -1.0 if team == 0 else 1.0
-			var forward := Vector3(clampf(centre.x, -85.0, 85.0) + side * (146.0 + 120.0 * sq), 0.0, centre.y + clampf(at.z, -60.0, 60.0))
+			var forward := Vector3(clampf(centre.x, -85.0, 85.0) + side * (112.0 + 55.0 * sq), 0.0, centre.y + clampf(at.z, -60.0, 60.0))
 			var cell: Vector2i = grid.nearest_walkable(grid.world_to_cell(clamp_to_map(forward)))
 			if cell.x >= 0:
 				var spot: Vector3 = grid.cell_to_world(cell)
@@ -976,15 +987,37 @@ func spawn_tank(team: int, kind: String, z: float):
 	return t
 
 
+## How far from the middle line (x) reinforcements of a side enter a big map: down the road behind their own
+## men, not at the far edge three minutes away; at the edge when the enemy already stands there.
+func rear_x(team: int) -> float:
+	var edge := MAP_HALF - 10.0
+	if MAP_HALF < 300.0 or is_sandbox:
+		return edge
+	var sx := -1.0 if team == 0 else 1.0
+	var xs: Array = []
+	for s in soldiers:
+		if s.team == team and s.is_active():
+			xs.append(s.global_position.x * sx)
+	if xs.is_empty():
+		return minf(SPAWN_X, edge)
+	xs.sort()
+	var x := clampf(float(xs[xs.size() / 2]) + 95.0, 150.0, minf(SPAWN_X, edge))
+	for o in soldiers:
+		if o.team != team and o.is_active() and o.global_position.x * sx > x - 130.0:
+			return minf(SPAWN_X, edge)
+	return x
+
+
 ## Behind our start line, on open ground a tank can drive from (guaranteed >=9.5m clearance from all vehicles & guns!).
 func _tank_spawn_point(team: int, z: float) -> Vector3:
 	var sx := -1.0 if team == 0 else 1.0
 	var dz_list := [0.0, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 42.0, -42.0, 56.0, -56.0, 70.0, -70.0]
 	var back_list := [10.0, 18.0, 26.0, 34.0, 44.0, 54.0]
 	var fallback_clear := Vector3.INF
+	var rear := rear_x(team) + 10.0
 	for back in back_list:
 		for dz in dz_list:
-			var p := Vector3(sx * (MAP_HALF - back), 0.0, clampf(z + dz, -MAP_HALF + 16.0, MAP_HALF - 16.0))
+			var p := Vector3(sx * minf(rear - 10.0 + back, MAP_HALF - 10.0) if rear < MAP_HALF - 1.0 else sx * (MAP_HALF - back), 0.0, clampf(z + dz, -MAP_HALF + 16.0, MAP_HALF - 16.0))
 			var c: Vector2i = vgrid.world_to_cell(p)
 			if not vgrid.is_walkable(c):
 				continue
@@ -1773,6 +1806,9 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 			flash_at = flash_anchor.global_position
 		elif shooter.model != null and shooter.model.coax_socket != null:
 			flash_anchor = shooter.model.coax_socket
+	elif shooter.has_method("is_field_gun"):
+		flash_anchor = shooter.muzzle_socket
+		flash_at = origin
 	elif shooter.model != null and shooter.model.has_method("muzzle_world") and (shooter.seen or shooter.team == player_team):
 		var mz: Vector3 = shooter.model.muzzle_world()
 		if mz != Vector3.INF and mz.distance_to(origin) < 2.2:

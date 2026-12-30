@@ -1333,6 +1333,8 @@ func _build_blueprint_features(parent: Node3D) -> void:
 			var entry := {"t": t_kind, "c": p, "yaw": -float(b["yaw"]), "style": "plaster", "damage": 0}
 			ModularBuildingKit.build_entry(root, entry, self, rng_b)
 			layout["blueprint_buildings"].append(entry)
+		if str(blueprint.params.get("biome", "")) == "WINTER":
+			PropField.snow_over(root)
 
 	# 4 & 5. Replace geometric hedgerow blocks and sphere forests with GPU-instanced OrganicTrees
 	_build_blueprint_organic_trees(root)

@@ -150,9 +150,17 @@ func _reserves() -> void:
 		cp[t] *= float(share[t])
 
 
+## The armies meet: they start just beyond rifle range of each other, not a two minute walk apart.
+const MEET := 150.0
+
+
+func _line_x() -> float:
+	return minf(battle.SPAWN_X, MEET)
+
+
 ## Where a side's army stands at the start, and which way it looks.
 func start_of(team: int) -> Vector3:
-	return Vector3(-battle.SPAWN_X if team == 0 else battle.SPAWN_X, 0.0, 0.0)
+	return Vector3(-_line_x() if team == 0 else _line_x(), 0.0, 0.0)
 
 
 func look_of(team: int) -> Vector3:
@@ -250,7 +258,7 @@ func put_tank(t, at: Vector3) -> void:
 
 ## The line (x) where our zone ends.
 func zone_x() -> float:
-	return minf(battle.SPAWN_X - 12.0, battle.MAP_HALF * 0.6) * (-1.0 if battle.player_team == 0 else 1.0)
+	return minf(_line_x() - 12.0, battle.MAP_HALF * 0.6) * (-1.0 if battle.player_team == 0 else 1.0)
 
 
 func in_zone(p: Vector3) -> bool:
@@ -333,7 +341,7 @@ func arrival_point(team: int) -> Vector3:
 	# Behind our own men, not at the far end of the line.
 	var men: Array = battle.active_soldiers(team)
 	var z := clampf(_centroid(men).z, -battle.MAP_HALF * 0.6, battle.MAP_HALF * 0.6) if not men.is_empty() else 0.0
-	return Vector3(-battle.SPAWN_X if team == 0 else battle.SPAWN_X, 0.0, z)
+	return Vector3((-1.0 if team == 0 else 1.0) * minf(battle.rear_x(team), battle.SPAWN_X), 0.0, z)
 
 
 func on_loss(_team: int, _is_tank: bool) -> void:

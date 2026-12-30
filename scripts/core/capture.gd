@@ -456,7 +456,7 @@ func arrival_point(team: int) -> Vector3:
 		if f.owner == team and absf(f.pos.x - home_x) < best:
 			best = absf(f.pos.x - home_x)
 			z = f.pos.z
-	return Vector3(home_x, 0.0, z)
+	return Vector3(signf(home_x) * minf(battle.rear_x(team), absf(home_x)), 0.0, z)
 
 
 func _arrive(team: int, item: Dictionary) -> void:

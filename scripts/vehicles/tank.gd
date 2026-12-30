@@ -426,9 +426,12 @@ func _update_passengers(_delta: float) -> void:
 		disembark_all(true)
 		return
 	var keep: Array = []
+	for s in passengers.duplicate():
+		if is_instance_valid(s) and not s.is_active():
+			disembark_one(s)  # hit on board: his comrades set him down
 	for i in range(passengers.size()):
 		var s = passengers[i]
-		if not is_instance_valid(s) or not s.is_active():
+		if not is_instance_valid(s):
 			continue
 		keep.append(s)
 		var local_p := _seat_local(keep.size() - 1) * SCALE
@@ -2269,6 +2272,11 @@ func _update_rocket_artillery(delta: float) -> void:
 				barrage_goal = battle.terrain.on_ground(best_e.global_position)
 				barrage_left = mini(int(rdef.get("salvo", 10)), avail)
 				barrage_cd = 0.6
+	if barrage_goal != null and barrage_left <= 0 and barrage_salvo_cd <= 0.0:  # asked for while the rack was being filled
+		barrage_left = mini(int(rdef.get("salvo", 12)), int(ammo.get("HE", 0)) + (1 if loaded == "HE" else 0))
+		barrage_cd = 0.25
+		if barrage_left <= 0:
+			barrage_goal = null
 	if barrage_goal == null or barrage_left <= 0:
 		if model != null:
 			gun_pitch = move_toward(gun_pitch, rest_pitch, deg_to_rad(16.0) * delta)

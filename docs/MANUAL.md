@@ -117,14 +117,14 @@ There is room for two. If you send a whole squad, the others take cover around t
 
 Each side starts with 500 victory points. Holding fewer flags drains your total. A wider gap accelerates the loss, and casualties cost points too. Reach zero and you lose. After 40 minutes, the higher score wins.
 
-Command points accumulate faster for each flag held. Press B to order riflemen, assault troops, machine-gun teams, snipers, stretcher bearers or tanks. Allow 20–45 seconds for arrival from your map edge. Each side can field up to 60 soldiers and four tanks in this mode.
+Command points accumulate faster for each flag held. Press B to order riflemen, assault troops, machine-gun teams, snipers, stretcher bearers or tanks. Allow 20–45 seconds for arrival from the road behind your own men. Each side can field up to 60 soldiers and four tanks in this mode.
 
 ## Terrain and visibility
 
 Choose the map in Customize:
 
 - **Eastern Sector 1941.** A 1,200 m field crossed by a river, with villages, wheat and woods.
-- **Winter Steppe.** Open snow with ploughed roads and little cover. Troops wear winter coats.
+- **Winter Steppe.** Open snow with ploughed roads. Use the yards, snow fences, wrecks and rifle pits as cover. Troops wear winter coats.
 - **Pine Ridge.** Dense summer forest.
 - **Rasputitsa Mud.** Autumn mud at dusk.
 
@@ -154,7 +154,7 @@ Soldiers can recover compatible ammunition from casualties. German riflemen can 
 
 ### Ambush
 
-Open the order wheel over the ground you want covered and choose **Ambush**. Tanks and field guns stop, are harder to spot and fire only at what enters a cone of 35 degrees to either side. Infantry crouches, holds and watches that way. A move order ends the ambush of a tank; a field gun keeps its cone.
+Open the order wheel over the ground you want covered and choose **Ambush**. Tanks and field guns stop, are harder to spot and fire only at what enters a cone of 35 degrees to either side. Infantry crouches, holds and watches that way. A move order ends the ambush.
 
 ### Engineers
 

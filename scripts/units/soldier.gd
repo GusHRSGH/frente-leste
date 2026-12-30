@@ -3854,7 +3854,10 @@ func _update_eng_job(delta: float) -> void:
 		"supply":
 			eng.drop_supply_crate(self, target_p)
 		"satchel":
-			eng.place_satchel(self, target_p)
+			if eng.place_satchel(self, target_p):  # and away from it
+				var off := global_position - target_p
+				off.y = 0.0
+				order_move(battle.clamp_to_map(global_position + (off.normalized() if off.length() > 0.1 else -facing) * 18.0), false, false)
 		"repair":
 			eng.complete_tank_repair(self, tk)
 
