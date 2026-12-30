@@ -50,7 +50,7 @@ void fragment() {
 }
 """
 static var _shader: Shader = null
-static var _prop_shader: Shader = null
+static var _open_shaders := {}
 
 
 ## Outward direction of a side, and where a point on it lies, in the house's own axes.
@@ -81,6 +81,9 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 	body.collision_layer = 1
 	body.collision_mask = 0
 	body.set_meta("house", b)
+	b.walls_body = body
+	b.model_key = key
+	b.model_k = k
 	b.add_child(body)
 	body.rotation.y = -th
 	var inner := Node3D.new()  # what is seen of the walls while the house is open
@@ -126,6 +129,8 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 	# The stove every one of these houses is built round.
 	var stove := Vector3(plan["stove"] * k, 0.45, -half.y + 0.55)
 	_box(body, inner, wall_mat, Vector3(0.8, 0.95, 0.8), stove)
+	for n in [body, inner]:
+		n.get_child(-1).set_meta("stove", true)
 
 	_floor(b, terrain, half, th, c, log_house)
 
@@ -188,10 +193,11 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 	if own is ShaderMaterial:
 		# The houses that share the props' material: the same shader with the cut added to it.
 		b.cut_mat = own.duplicate()
-		if _prop_shader == null:
-			_prop_shader = Shader.new()
-			_prop_shader.code = (own as ShaderMaterial).shader.code.replace("void fragment() {", "uniform float cut_y = 0.0;\nvoid fragment() {\n	if ((MODEL_MATRIX * vec4(lpos, 1.0)).y > cut_y) { discard; }")
-		b.cut_mat.shader = _prop_shader
+		var kind: Shader = (own as ShaderMaterial).shader
+		if not _open_shaders.has(kind):
+			_open_shaders[kind] = Shader.new()
+			_open_shaders[kind].code = kind.code.replace("void fragment() {", "uniform float cut_y = 0.0;\nvoid fragment() {\n	if ((MODEL_MATRIX * vec4(lpos, 1.0)).y > cut_y) { discard; }")
+		b.cut_mat.shader = _open_shaders[kind]
 	elif src != null:
 		b.cut_mat.set_shader_parameter("tex", src.albedo_texture)
 		b.cut_mat.set_shader_parameter("tint", src.albedo_color)
@@ -202,6 +208,7 @@ static func _wall(body: Node3D, inner: Node3D, mat: Material, o: Vector2, along:
 	var m := o * at + along * (a0 + a1) * 0.5
 	var s := along * (a1 - a0) + o.abs() * THICK
 	_box(body, null, mat, Vector3(s.x, y1 - y0, s.y), Vector3(m.x, (y0 + y1) * 0.5, m.y))
+	body.get_child(-1).set_meta("wall", true)
 	if inner != null:
 		var top := minf(y1, CUT - 0.01)
 		m -= o * 0.12  # behind the outer face of the model

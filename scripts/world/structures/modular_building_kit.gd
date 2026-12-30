@@ -17,8 +17,8 @@ const PROP_GLBS := {
 }
 
 const TRELLIS_BUILDINGS := {
-	"khata_01": "res://assets/models/buildings/khata_01.glb",
-	"khata_02": "res://assets/models/buildings/khata_02.glb",
+	"khata_01": "res://assets/models/houses/khata_01.glb",
+	"khata_02": "res://assets/models/houses/khata_02.glb",
 	"log_izba_a": PropField.WW2 + "log_izba_a.glb",
 	"log_izba_b": PropField.WW2 + "log_izba_b.glb",
 	"log_izba_c": PropField.WW2 + "log_izba_c.glb",

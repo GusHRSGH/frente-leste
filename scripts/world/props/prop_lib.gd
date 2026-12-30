@@ -7,6 +7,7 @@ extends RefCounted
 const TEX := "res://assets/textures/world/"
 static var _cache := {}
 static var _mat: ShaderMaterial = null
+static var _house: ShaderMaterial = null
 
 
 static func material() -> ShaderMaterial:
@@ -30,6 +31,18 @@ static func material() -> ShaderMaterial:
 	return _mat
 
 
+## Lime, thatch and old wood of the houses made by tools/blender/props/houses.py.
+static func house_material() -> ShaderMaterial:
+	if _house != null:
+		return _house
+	_house = ShaderMaterial.new()
+	_house.shader = load("res://assets/shaders/house.gdshader")
+	for t: String in ["lime_tex", "clay_tex", "lime_nrm", "straw_tex", "straw_nrm", "wood_tex", "wood_nrm"]:
+		_house.set_shader_parameter(t, load("res://assets/textures/houses/%s.webp" % t.replace("_tex", "_col")))
+	_house.set_shader_parameter("noise_tex", material().get_shader_parameter("noise_tex"))
+	return _house
+
+
 ## The one mesh in a prop's .glb, or null if the file is not there.
 static func mesh_from(path: String) -> Mesh:
 	if _cache.has(path):
@@ -42,7 +55,10 @@ static func mesh_from(path: String) -> Mesh:
 				out = (n as MeshInstance3D).mesh
 				break
 		inst.free()
-		if out != null and not path.contains("/ww2/"):
+		if out != null and path.contains("/houses/"):
+			for s in range(out.get_surface_count()):
+				out.surface_set_material(s, house_material())
+		elif out != null and not path.contains("/ww2/"):
 			calm(out)
 		elif out != null:
 			for s in range(out.get_surface_count()):

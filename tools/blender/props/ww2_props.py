@@ -1618,7 +1618,7 @@ def finish(p, name, out, mud_on=True):
     n.layer_name = "Col"
     nt.links.new(n.outputs["Color"], nt.nodes["Principled BSDF"].inputs["Base Color"])
     me.calc_loop_triangles()
-    most = 7500 if name.startswith("shed") else 11000 if name.startswith("log_") else 22000 if name == "kolkhoz_barn" else 15000  # there is one of the first two in every farmyard
+    most = 7500 if name.startswith("shed") else 11000 if name.startswith("log_") else 18000 if name.startswith("khata") else 22000 if name == "kolkhoz_barn" else 15000  # there is one of the first two in every farmyard
     if len(me.loop_triangles) > most:
         md = ob.modifiers.new("d", "DECIMATE")
         md.ratio = most / len(me.loop_triangles)

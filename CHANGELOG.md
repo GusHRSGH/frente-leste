@@ -5,6 +5,8 @@
 ## Screams, shells and honest hit boxes (30 Dec 2026)
 
 - **Men scream.** Hit, burning or blown over, they cry out in some 80 recordings of real men, picked and tuned to be low and rough, never shrill; the wounded moan where they lie, and an assault goes in shouting. Eight dictionary-flat takes are gone.
+- **Houses break where they are hit.** A shell tears a ragged hole through the wall of a village house, with the thickness of the clay or the splintered logs behind it, or opens the thatch down to the rafters. Sight, fire, cover and the way in follow the hole. A house that has lost a fifth of its walls drops its roof into the room; men inside run out, and the fire goes down with the straw.
+- **New clay houses.** The two whitewashed huts were modelled again from scratch in Blender: thatch laid in courses, limewash that has come off in patches, shutters with flaking paint, a clay bench round the foot.
 - **No more generated voices.** The read-out lines are gone; only real people are heard. Men say far fewer words, never the same recording twice in a row, and there are 10 battle roars instead of 3.
 - **Shell bursts that hit you.** Crack, blow, report and falling earth, each its own recording. A big one right beside the view dulls your hearing for a second or two. On screen: a white flash, earth thrown up in ragged jets that rain back, dust swept low over the ground, and a dirty cloud that drifts off.
 - **What you see is what you hit.** The hit box of every vehicle is the size of the model on screen. It used to be the full-size vehicle, half as big again.

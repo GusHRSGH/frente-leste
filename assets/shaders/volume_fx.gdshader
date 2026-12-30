@@ -108,6 +108,9 @@ vec2 shape(vec3 p, bool fine) {
 			float rf = r0 * 1.85 * max(0.08, 1.0 - 0.68 * u);
 			float in_ = 1.0 - length(p.xz + sway - vec2(b.x, b.y) * pow(h, 1.05) * 1.25) / rf;
 			tongue = smoothstep(0.0, 0.34, in_ - (1.0 - f) * mix(0.58, 1.45, u)) * (1.0 - smoothstep(0.56, 1.00, u)) * (0.95 + 0.30 * b.z);
+			// The foot is ragged and drawn in at the rim: never a flat cut, wherever the fire hangs.
+			float rim = 1.0 - clamp(in_, 0.0, 1.0);
+			tongue *= smoothstep(0.0, 0.16, u - rim * rim * 0.30 - (1.0 - f) * 0.14);
 			// Thick turbulent black oil smoke pours immediately out from the top of the orange flames!
 			d *= smoothstep(0.02, reach * 0.62, h) * 0.92 + 0.08;
 		}

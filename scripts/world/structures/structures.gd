@@ -190,10 +190,10 @@ func building_at(p: Vector3) -> Building:
 ## The same for a click: the eaves count too.
 func house_at(p: Vector3) -> Building:
 	var b := building_at(p)
-	if b != null:
+	if b != null and not (b.shell != null and b.roof_gone):
 		return b
 	for h in grid.rooms:
-		if h.contains(p, 0.6):
+		if not h.roof_gone and h.contains(p, 0.6):
 			return h
 	return null
 
@@ -205,6 +205,10 @@ func house_at(p: Vector3) -> Building:
 func blast(p: Vector3, power: float, radius: float, fire := 0.0) -> void:
 	if power <= 0.0:
 		return
+	if power >= 200.0:
+		for h in grid.rooms:
+			if Vector2(h.position.x - p.x, h.position.z - p.z).length() < radius + 5.0:
+				HouseWreck.blast(self, h, p, power, radius)
 	for e in pieces_near(p, radius):
 		var b: Building = e[0]
 		var i: int = e[1]
@@ -373,6 +377,12 @@ func collapse_roof(b: Building, from_fire: bool) -> void:
 		return
 	b.roof_gone = true
 	collapsed_houses += 1
+	if b.shell != null:
+		if b.wreck == null:
+			b.wreck = HouseWreck.new()
+			b.add_child(b.wreck)
+			b.wreck._begin(self, b)
+		b.wreck.fall()
 	for i in range(b.pieces.size()):
 		var pc: Dictionary = b.pieces[i]
 		if pc["roof"] and pc["alive"]:
@@ -381,12 +391,13 @@ func collapse_roof(b: Building, from_fire: bool) -> void:
 	if b.has_interior:
 		var r := b.footprint
 		var cc := Vector3(r.get_center().x, b.floor_y, r.get_center().y)
-		if battle != null and battle.ready_done and battle.vfx != null and battle.vfx.has_method("roof_collapse_burst"):
+		if battle != null and battle.ready_done and battle.vfx != null and battle.vfx.has_method("roof_collapse_burst") and b.shell == null:
 			battle.vfx.roof_collapse_burst(cc, r)
 		var col := Color(0.32, 0.27, 0.18) if from_fire else Color(0.48, 0.42, 0.28)
 		var seed_v := _rng.randi()
 		var rs := Vector3(r.size.x, 0.25, r.size.y)
-		b.add_op(func(g): _draw_bits(g, cc + Vector3(0, 0.1, 0), rs, col, seed_v), -1, 1)
+		if b.shell == null:
+			b.add_op(func(g): _draw_bits(g, cc + Vector3(0, 0.1, 0), rs, col, seed_v), -1, 1)
 		if battle != null and battle.ready_done:
 			for s in battle.soldiers:
 				if (s.is_active() or s.is_down()) and b.contains(s.global_position):
@@ -416,6 +427,8 @@ func ignite(b: Building, force := false) -> void:
 	b.burn_left = _rng.randf_range(35.0, 60.0) if b.has_interior else _rng.randf_range(18.0, 30.0)
 	if battle != null and battle.fx != null:
 		var top := b.floor_y + (3.2 if b.has_interior else 1.4)
+		if b.shell != null:  # deep in the straw, or on what is left of it
+			top = b.floor_y + (0.3 if b.roof_gone else 2.5)
 		var pts: Array = []
 		if b.has_interior:
 			var r := b.footprint

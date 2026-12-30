@@ -41,11 +41,20 @@ var openings: Array = []     # [place on the map, radius] to keep clear in front
 var shell: MeshInstance3D = null
 var inner: Node3D = null
 var cut_mat: ShaderMaterial = null
+var model_key := ""
+var model_k := 1.0
+var walls_body: StaticBody3D = null
+var wreck: HouseWreck = null  # there once a shell has hit it
+var _open := false
 
 
 ## Take the roof off while there is somebody to see.
 func set_open(on: bool) -> void:
-	if shell == null or inner.visible == on:
+	if shell == null or _open == on:
+		return
+	_open = on
+	if wreck != null:
+		wreck.set_open(on)
 		return
 	inner.visible = on
 	shell.material_override = cut_mat if on else null
@@ -142,6 +151,8 @@ func _op_alive(op: Dictionary) -> bool:
 
 func rebuild() -> void:
 	dirty = false
+	if wreck != null:
+		wreck.set_soot(soot)
 	for pl in plants:
 		pl[0].visible = piece_alive(pl[1])
 	var gd: Geo = Geo.new()
