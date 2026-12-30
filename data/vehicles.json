@@ -1552,7 +1552,13 @@
       ]
     ],
     "transport_cap": 6,
-    "open_riders": true
+    "open_riders": true,
+    "seat_box": [
+      0.78,
+      1.7,
+      0.65,
+      0.62
+    ]
   },
   "t34_40": {
     "name": "T-34 obr. 1940",
@@ -1851,7 +1857,13 @@
       ]
     },
     "transport_cap": 6,
-    "open_riders": true
+    "open_riders": true,
+    "seat_box": [
+      0.78,
+      1.7,
+      0.65,
+      0.62
+    ]
   },
   "t26_33": {
     "name": "T-26 obr. 1933",
@@ -2783,7 +2795,13 @@
       ]
     ],
     "transport_cap": 6,
-    "open_riders": true
+    "open_riders": true,
+    "seat_box": [
+      0.78,
+      1.72,
+      0.65,
+      0.62
+    ]
   },
   "pz3_f": {
     "name": "Pz.Kpfw. III Ausf. F",
@@ -3116,7 +3134,13 @@
     },
     "show": [],
     "transport_cap": 6,
-    "open_riders": true
+    "open_riders": true,
+    "seat_box": [
+      0.78,
+      1.72,
+      0.65,
+      0.62
+    ]
   },
   "pz4": {
     "name": "Pz.Kpfw. IV Ausf. E",
@@ -3468,7 +3492,13 @@
       ]
     ],
     "transport_cap": 6,
-    "open_riders": true
+    "open_riders": true,
+    "seat_box": [
+      0.78,
+      1.77,
+      0.65,
+      0.62
+    ]
   },
   "pz4_f": {
     "name": "Pz.Kpfw. IV Ausf. F",
@@ -3810,7 +3840,13 @@
       "f"
     ],
     "transport_cap": 6,
-    "open_riders": true
+    "open_riders": true,
+    "seat_box": [
+      0.78,
+      1.77,
+      0.65,
+      0.62
+    ]
   },
   "pz2": {
     "name": "Pz.Kpfw. II Ausf. C",
@@ -4776,7 +4812,13 @@
       ]
     ],
     "transport_cap": 6,
-    "open_riders": true
+    "open_riders": true,
+    "seat_box": [
+      0.78,
+      1.57,
+      0.65,
+      0.62
+    ]
   },
   "kv1_40": {
     "name": "KV-1 obr. 1940",
@@ -5102,7 +5144,13 @@
     },
     "show": [],
     "transport_cap": 6,
-    "open_riders": true
+    "open_riders": true,
+    "seat_box": [
+      0.78,
+      1.57,
+      0.65,
+      0.62
+    ]
   },
   "kv1e": {
     "name": "KV-1E (s ekranami)",
@@ -5430,7 +5478,13 @@
       "screens"
     ],
     "transport_cap": 6,
-    "open_riders": true
+    "open_riders": true,
+    "seat_box": [
+      0.78,
+      1.57,
+      0.65,
+      0.62
+    ]
   },
   "t40": {
     "name": "T-40",
@@ -6186,15 +6240,15 @@
       0.29,
       0.3
     ],
-    "length": 5.8,
-    "width": 2.1,
+    "length": 5.71,
+    "width": 2.12,
     "hull_bottom": 0.38,
     "hull_height": 1.72,
-    "track_top": 0.85,
+    "track_top": 0.87,
     "turret": {
       "pos": [
-        0.0,
-        1.68,
+        0,
+        1.745,
         -0.35
       ],
       "size": [
@@ -6204,7 +6258,7 @@
       ],
       "ring": 0.42
     },
-    "muzzle": 1.25,
+    "muzzle": 0.64,
     "transport_cap": 10,
     "open_riders": true,
     "halftrack_seats": true,
@@ -6394,48 +6448,103 @@
     "gear": {
       "halftrack": true,
       "wheels_z": [
-        -0.35,
-        0.22,
-        0.78,
-        1.35,
-        1.92
+        -0.6,
+        -0.2,
+        0.2,
+        0.6,
+        1.0,
+        1.4
       ],
-      "wheel_r": 0.32,
-      "wheel_y": 0.36,
+      "wheel_r": 0.3,
+      "wheel_y": 0.335,
       "rollers": [],
-      "track_x": 0.86,
+      "track_x": 0.845,
       "track_w": 0.28,
       "sprocket": [
-        -0.88,
-        0.48,
-        0.28
+        -1.08,
+        0.52,
+        0.31
       ],
       "idler": [
-        2.42,
-        0.46,
-        0.26
+        1.93,
+        0.5,
+        0.27
       ],
-      "front_x": 0.82,
-      "front_y": 0.4,
-      "front_z": -2.18,
-      "front_r": 0.4,
-      "pitch": 0.125,
-      "link_t": 0.04,
+      "pitch": 0.14,
+      "link_t": 0.036,
       "horn": "centre",
-      "cross": [
-        0.98,
-        1.22,
-        0.65,
-        0.28
-      ],
       "cmd": [
         0.0,
         0.45,
         0.1
       ],
-      "links": 68
+      "links": 56,
+      "front_r": 0.42,
+      "front_x": 0.8,
+      "front_y": 0.42,
+      "front_z": -2.08,
+      "cross": [
+        0.941,
+        1.328,
+        0.4,
+        0.32
+      ],
+      "cross_lean": 0.483
     },
-    "show": []
+    "show": [],
+    "seat_face": "in",
+    "seats": [
+      [
+        -0.46,
+        0.68,
+        0.32
+      ],
+      [
+        0.46,
+        0.68,
+        0.32
+      ],
+      [
+        -0.46,
+        0.68,
+        0.8
+      ],
+      [
+        0.46,
+        0.68,
+        0.8
+      ],
+      [
+        -0.46,
+        0.68,
+        1.28
+      ],
+      [
+        0.46,
+        0.68,
+        1.28
+      ],
+      [
+        -0.46,
+        0.68,
+        1.76
+      ],
+      [
+        0.46,
+        0.68,
+        1.76
+      ],
+      [
+        -0.46,
+        0.68,
+        2.24
+      ],
+      [
+        0.46,
+        0.68,
+        2.24
+      ]
+    ]
   },
   "sdkfz222": {
     "name": "Sd.Kfz. 222 Panzerspähwagen",
@@ -6447,16 +6556,16 @@
       0.29,
       0.3
     ],
-    "length": 4.8,
-    "width": 1.95,
+    "length": 4.71,
+    "width": 2.07,
     "hull_bottom": 0.42,
     "hull_height": 1.48,
     "track_top": 0.82,
     "turret": {
       "pos": [
-        0.0,
-        1.48,
-        -0.12
+        0,
+        1.5,
+        0.0
       ],
       "size": [
         1.18,
@@ -6465,7 +6574,7 @@
       ],
       "ring": 1.02
     },
-    "muzzle": 2.05,
+    "muzzle": 1.97,
     "recon_mult": 1.55,
     "speed_road": 19.5,
     "speed_field": 8.4,
@@ -6661,34 +6770,36 @@
     "gear": {
       "wheeled": true,
       "wheels_z": [
-        -1.42,
-        1.38
+        -1.4,
+        1.4
       ],
       "wheel_r": 0.44,
       "wheel_y": 0.44,
-      "track_x": 0.88,
+      "track_x": 0.79,
       "track_w": 0.24,
       "pitch": 0.1,
-      "link_t": 0.0,
-      "cross": [
-        0.92,
-        1.15,
-        0.45,
-        0.24
-      ],
-      "num": [
-        0.58,
-        0.28,
-        0.05,
-        0.32,
-        0.0028
-      ],
+      "link_t": 0.035,
       "cmd": [
-        0.0,
-        0.52,
-        0.05
+        0,
+        0.45,
+        0.12
       ],
-      "links": 0
+      "links": 0,
+      "rollers": [],
+      "cross": [
+        0.85,
+        1.25,
+        0.64,
+        0.22
+      ],
+      "cross_lean": 0.0,
+      "num": [
+        0.554,
+        0.195,
+        -0.02,
+        0.322,
+        0.0036
+      ]
     },
     "show": []
   },
@@ -6988,7 +7099,13 @@
         0.0036
       ]
     },
-    "show": []
+    "show": [],
+    "seat_box": [
+      0.72,
+      1.42,
+      1.05,
+      0.6
+    ]
   },
   "marder2": {
     "name": "Marder II (Sd.Kfz. 131)",
@@ -7584,7 +7701,13 @@
         0.0036
       ]
     },
-    "show": []
+    "show": [],
+    "seat_box": [
+      0.78,
+      1.77,
+      0.65,
+      0.62
+    ]
   },
   "panther": {
     "name": "Pz.Kpfw. V Panther Ausf. A",
@@ -7876,7 +7999,13 @@
         0.0036
       ]
     },
-    "show": []
+    "show": [],
+    "seat_box": [
+      0.78,
+      1.87,
+      0.65,
+      0.62
+    ]
   },
   "tiger1": {
     "name": "Pz.Kpfw. VI Tiger I Ausf. E",
@@ -8168,7 +8297,13 @@
         0.0036
       ]
     },
-    "show": []
+    "show": [],
+    "seat_box": [
+      0.78,
+      1.86,
+      0.65,
+      0.62
+    ]
   },
   "zis5": {
     "name": "ZiS-5 3t Truck",
@@ -8179,16 +8314,16 @@
       0.31,
       0.17
     ],
-    "length": 5.85,
-    "width": 2.24,
+    "length": 6.13,
+    "width": 2.35,
     "hull_bottom": 0.48,
     "hull_height": 2.38,
     "track_top": 0.9,
     "turret": {
       "pos": [
-        0.0,
+        0,
         2.2,
-        0.0
+        0
       ],
       "size": [
         0.4,
@@ -8353,16 +8488,17 @@
     "gear": {
       "wheeled": true,
       "wheels_z": [
-        -2.02,
-        1.58
+        -1.905,
+        1.905
       ],
-      "wheel_r": 0.45,
-      "wheel_y": 0.45,
-      "track_x": 0.92,
+      "wheel_r": 0.454,
+      "wheel_y": 0.454,
+      "track_x": 0.8,
       "track_w": 0.28,
       "pitch": 0.1,
-      "link_t": 0.0,
-      "links": 0
+      "link_t": 0.035,
+      "links": 0,
+      "rollers": []
     },
     "show": []
   },
@@ -8376,15 +8512,15 @@
       0.31,
       0.17
     ],
-    "length": 4.65,
-    "width": 2.08,
+    "length": 4.59,
+    "width": 2.06,
     "hull_bottom": 0.44,
     "hull_height": 1.68,
     "track_top": 0.88,
     "turret": {
       "pos": [
-        0.0,
-        1.68,
+        0,
+        1.665,
         0.52
       ],
       "size": [
@@ -8394,7 +8530,7 @@
       ],
       "ring": 1.08
     },
-    "muzzle": 2.12,
+    "muzzle": 3.1,
     "recon_mult": 1.55,
     "speed_road": 15.2,
     "speed_field": 6.6,
@@ -8602,26 +8738,27 @@
         0.68,
         1.62
       ],
-      "wheel_r": 0.44,
-      "wheel_y": 0.44,
-      "track_x": 0.9,
-      "track_w": 0.26,
+      "wheel_r": 0.43,
+      "wheel_y": 0.43,
+      "track_x": 0.82,
+      "track_w": 0.22,
       "pitch": 0.1,
-      "link_t": 0.0,
-      "num": [
-        0.62,
-        0.3,
-        0.1,
-        0.25,
-        0.003
-      ],
+      "link_t": 0.035,
       "cmd": [
-        0.0,
-        0.72,
-        0.12
+        0,
+        0.55,
+        0.18
       ],
       "hatch_open": -1.85,
-      "links": 0
+      "links": 0,
+      "rollers": [],
+      "num": [
+        0.634,
+        0.18,
+        0.06,
+        0.131,
+        0.0036
+      ]
     },
     "show": []
   },
@@ -8912,7 +9049,13 @@
         0.0036
       ]
     },
-    "show": []
+    "show": [],
+    "seat_box": [
+      0.7,
+      1.84,
+      0.65,
+      0.62
+    ]
   },
   "su85": {
     "name": "SU-85",
@@ -9185,7 +9328,13 @@
         0.0036
       ]
     },
-    "show": []
+    "show": [],
+    "seat_box": [
+      0.78,
+      1.67,
+      0.75,
+      0.6
+    ]
   },
   "t34_85": {
     "name": "T-34-85 obr. 1944",
@@ -9467,7 +9616,13 @@
         0.0036
       ]
     },
-    "show": []
+    "show": [],
+    "seat_box": [
+      0.78,
+      1.67,
+      0.65,
+      0.62
+    ]
   },
   "is2": {
     "name": "IS-2 obr. 1944",
@@ -9756,7 +9911,13 @@
         0.0036
       ]
     },
-    "show": []
+    "show": [],
+    "seat_box": [
+      0.78,
+      1.44,
+      0.85,
+      0.6
+    ]
   },
   "kubelwagen": {
     "name": "VW Typ 82 Kübelwagen",
@@ -9769,8 +9930,8 @@
       0.29,
       0.3
     ],
-    "length": 3.74,
-    "width": 1.6,
+    "length": 3.76,
+    "width": 1.62,
     "hull_bottom": 0.29,
     "hull_height": 1.12,
     "track_top": 0.72,
@@ -9787,7 +9948,7 @@
       ],
       "ring": 0.35
     },
-    "muzzle": 1.1,
+    "muzzle": 0.65,
     "transport_cap": 4,
     "open_riders": true,
     "seat_box": [
@@ -9982,16 +10143,49 @@
     "gear": {
       "wheeled": true,
       "wheels_z": [
-        -1.2,
-        1.2
+        -1.18,
+        1.18
       ],
-      "wheel_r": 0.34,
-      "wheel_y": 0.34,
-      "track_x": 0.72,
-      "track_w": 0.16,
-      "show": []
+      "wheel_r": 0.339,
+      "wheel_y": 0.339,
+      "track_x": 0.655,
+      "track_w": 0.17,
+      "show": [],
+      "rollers": [],
+      "link_t": 0.035,
+      "links": 0,
+      "cross": [
+        0.609,
+        0.9,
+        0.4,
+        0.32
+      ],
+      "cross_lean": 0.076
     },
-    "show": []
+    "show": [],
+    "seat_face": "fwd",
+    "seats": [
+      [
+        0.34,
+        0.3,
+        -0.02
+      ],
+      [
+        -0.32,
+        0.36,
+        0.8
+      ],
+      [
+        0.32,
+        0.36,
+        0.8
+      ],
+      [
+        0,
+        0.36,
+        0.8
+      ]
+    ]
   },
   "horch70": {
     "name": "Horch 108 Kfz. 70",
@@ -10004,16 +10198,16 @@
       0.29,
       0.3
     ],
-    "length": 4.85,
-    "width": 2.0,
+    "length": 4.56,
+    "width": 2.04,
     "hull_bottom": 0.34,
     "hull_height": 1.38,
     "track_top": 0.84,
     "turret": {
       "pos": [
-        0.0,
-        1.45,
-        0.0
+        0,
+        1.5,
+        0
       ],
       "size": [
         0.3,
@@ -10194,15 +10388,68 @@
     "gear": {
       "wheeled": true,
       "wheels_z": [
-        -1.52,
-        1.48
+        -1.594,
+        1.593
       ],
-      "wheel_r": 0.42,
-      "wheel_y": 0.42,
-      "track_x": 0.88,
-      "track_w": 0.22
+      "wheel_r": 0.41,
+      "wheel_y": 0.41,
+      "track_x": 0.83,
+      "track_w": 0.22,
+      "rollers": [],
+      "link_t": 0.035,
+      "links": 0,
+      "cross": [
+        0.713,
+        1.02,
+        0.96,
+        0.32
+      ],
+      "cross_lean": 0.0
     },
-    "show": []
+    "show": [],
+    "seat_face": "fwd",
+    "seats": [
+      [
+        0.42,
+        0.46,
+        0.05
+      ],
+      [
+        0,
+        0.46,
+        0.05
+      ],
+      [
+        -0.6,
+        0.46,
+        0.92
+      ],
+      [
+        -0.2,
+        0.46,
+        0.92
+      ],
+      [
+        0.2,
+        0.46,
+        0.92
+      ],
+      [
+        0.6,
+        0.46,
+        0.92
+      ],
+      [
+        -0.45,
+        0.46,
+        0.5
+      ],
+      [
+        0.45,
+        0.46,
+        0.5
+      ]
+    ]
   },
   "sdkfz250": {
     "name": "Sd.Kfz. 250/1 Neu",
@@ -10215,15 +10462,15 @@
       0.29,
       0.3
     ],
-    "length": 4.56,
-    "width": 1.95,
+    "length": 4.36,
+    "width": 1.96,
     "hull_bottom": 0.34,
     "hull_height": 1.56,
-    "track_top": 0.88,
+    "track_top": 0.83,
     "turret": {
       "pos": [
-        0.0,
-        1.62,
+        0,
+        1.625,
         -0.18
       ],
       "size": [
@@ -10233,7 +10480,7 @@
       ],
       "ring": 0.45
     },
-    "muzzle": 1.15,
+    "muzzle": 0.64,
     "transport_cap": 6,
     "open_riders": true,
     "seat_box": [
@@ -10427,43 +10674,77 @@
     ],
     "gear": {
       "halftrack": true,
-      "front_x": 0.78,
-      "front_y": 0.39,
-      "front_z": -1.72,
-      "front_r": 0.39,
       "wheels_z": [
-        -0.52,
-        0.14,
-        0.8,
-        1.44
+        -0.4,
+        0.03,
+        0.46,
+        0.89
       ],
-      "wheel_r": 0.31,
-      "wheel_y": 0.35,
+      "wheel_r": 0.3,
+      "wheel_y": 0.335,
       "rollers": [],
-      "track_x": 0.78,
-      "track_w": 0.28,
+      "track_x": 0.775,
+      "track_w": 0.26,
       "sprocket": [
-        -0.88,
-        0.48,
+        -0.86,
+        0.51,
         0.29
       ],
       "idler": [
-        1.82,
-        0.48,
-        0.27
+        1.4,
+        0.49,
+        0.25
       ],
       "pitch": 0.13,
-      "link_t": 0.036,
+      "link_t": 0.034,
       "horn": "centre",
+      "links": 48,
+      "front_r": 0.39,
+      "front_x": 0.75,
+      "front_y": 0.39,
+      "front_z": -1.7,
       "cross": [
-        0.89,
-        1.14,
-        0.48,
-        0.22
+        0.854,
+        1.262,
+        0.08,
+        0.32
       ],
-      "links": 66
+      "cross_lean": 0.503
     },
-    "show": []
+    "show": [],
+    "seat_face": "in",
+    "seats": [
+      [
+        -0.42,
+        0.66,
+        0.3
+      ],
+      [
+        0.42,
+        0.66,
+        0.3
+      ],
+      [
+        -0.42,
+        0.66,
+        0.8
+      ],
+      [
+        0.42,
+        0.66,
+        0.8
+      ],
+      [
+        -0.42,
+        0.66,
+        1.3
+      ],
+      [
+        0.42,
+        0.66,
+        1.3
+      ]
+    ]
   },
   "puma": {
     "name": "Sd.Kfz. 234/2 Puma",
@@ -10477,15 +10758,15 @@
       0.35
     ],
     "length": 6.02,
-    "width": 2.33,
+    "width": 2.44,
     "hull_bottom": 0.4,
     "hull_height": 1.62,
     "track_top": 1.02,
     "turret": {
       "pos": [
-        0.0,
-        1.62,
-        -0.22
+        0,
+        1.645,
+        -0.42
       ],
       "size": [
         1.46,
@@ -10494,7 +10775,7 @@
       ],
       "ring": 1.25
     },
-    "muzzle": 3.45,
+    "muzzle": 3.24,
     "transport_cap": 0,
     "open_riders": false,
     "speed_road": 21.0,
@@ -10698,34 +10979,38 @@
     "gear": {
       "wheeled": true,
       "wheels_z": [
-        -1.85,
-        -0.62,
-        0.62,
-        1.85
+        -2.0,
+        -0.7,
+        0.7,
+        2.0
       ],
-      "wheel_r": 0.46,
-      "wheel_y": 0.46,
-      "track_x": 1.02,
+      "wheel_r": 0.48,
+      "wheel_y": 0.48,
+      "track_x": 0.98,
       "track_w": 0.28,
-      "cross": [
-        1.08,
-        1.24,
-        0.25,
+      "cmd": [
+        -0.24,
+        0.82,
         0.24
       ],
+      "hatch_open": 1.9,
+      "rollers": [],
+      "link_t": 0.035,
+      "links": 0,
+      "cross": [
+        0.805,
+        1.3,
+        0.16,
+        0.32
+      ],
+      "cross_lean": 0.322,
       "num": [
-        0.76,
+        0.651,
         0.34,
-        0.1,
-        0.2,
-        0.0028
-      ],
-      "cmd": [
-        -0.28,
-        0.86,
-        0.22
-      ],
-      "hatch_open": 1.9
+        0.3,
+        0.295,
+        0.0036
+      ]
     },
     "show": []
   },
@@ -10740,11 +11025,11 @@
       0.5,
       0.35
     ],
-    "length": 5.8,
-    "width": 2.1,
+    "length": 5.71,
+    "width": 2.2,
     "hull_bottom": 0.34,
     "hull_height": 1.72,
-    "track_top": 0.92,
+    "track_top": 0.87,
     "turret": {
       "pos": [
         0.18,
@@ -10758,7 +11043,7 @@
       ],
       "ring": 0.65
     },
-    "muzzle": 2.25,
+    "muzzle": 1.51,
     "casemate": true,
     "gun_arc_deg": 18.0,
     "transport_cap": 5,
@@ -10961,44 +11246,79 @@
     ],
     "gear": {
       "halftrack": true,
-      "front_x": 0.82,
-      "front_y": 0.42,
-      "front_z": -2.12,
-      "front_r": 0.42,
       "wheels_z": [
-        -0.62,
-        -0.02,
-        0.58,
-        1.18,
-        1.78
+        -0.6,
+        -0.2,
+        0.2,
+        0.6,
+        1.0,
+        1.4
       ],
-      "wheel_r": 0.33,
-      "wheel_y": 0.37,
+      "wheel_r": 0.3,
+      "wheel_y": 0.335,
       "rollers": [],
-      "track_x": 0.84,
-      "track_w": 0.3,
+      "track_x": 0.845,
+      "track_w": 0.28,
       "sprocket": [
-        -1.04,
-        0.5,
+        -1.08,
+        0.52,
         0.31
       ],
       "idler": [
-        2.22,
+        1.93,
         0.5,
-        0.28
+        0.27
       ],
       "pitch": 0.14,
-      "link_t": 0.038,
+      "link_t": 0.036,
       "horn": "centre",
+      "links": 56,
+      "front_r": 0.42,
+      "front_x": 0.8,
+      "front_y": 0.42,
+      "front_z": -2.08,
       "cross": [
-        0.96,
-        1.18,
-        0.6,
-        0.24
+        0.941,
+        1.328,
+        0.4,
+        0.32
       ],
-      "links": 74
+      "cross_lean": 0.483
     },
-    "show": []
+    "show": [],
+    "seat_face": "in",
+    "seats": [
+      [
+        -0.4,
+        0.68,
+        1.15
+      ],
+      [
+        0.4,
+        0.68,
+        1.15
+      ],
+      [
+        -0.4,
+        0.68,
+        1.65
+      ],
+      [
+        0.4,
+        0.68,
+        1.65
+      ],
+      [
+        -0.4,
+        0.68,
+        2.15
+      ],
+      [
+        0.4,
+        0.68,
+        2.15
+      ]
+    ]
   },
   "sdkfz251_2": {
     "name": "Sd.Kfz. 251/2 Mortar",
@@ -11011,14 +11331,14 @@
       0.29,
       0.3
     ],
-    "length": 5.8,
-    "width": 2.1,
+    "length": 5.71,
+    "width": 2.12,
     "hull_bottom": 0.34,
     "hull_height": 1.72,
-    "track_top": 0.92,
+    "track_top": 0.87,
     "turret": {
       "pos": [
-        0.0,
+        0,
         1.38,
         0.42
       ],
@@ -11029,7 +11349,7 @@
       ],
       "ring": 0.55
     },
-    "muzzle": 1.3,
+    "muzzle": 0.72,
     "casemate": true,
     "gun_arc_deg": 24.0,
     "transport_cap": 3,
@@ -11237,44 +11557,69 @@
     ],
     "gear": {
       "halftrack": true,
-      "front_x": 0.82,
-      "front_y": 0.42,
-      "front_z": -2.12,
-      "front_r": 0.42,
       "wheels_z": [
-        -0.62,
-        -0.02,
-        0.58,
-        1.18,
-        1.78
+        -0.6,
+        -0.2,
+        0.2,
+        0.6,
+        1.0,
+        1.4
       ],
-      "wheel_r": 0.33,
-      "wheel_y": 0.37,
+      "wheel_r": 0.3,
+      "wheel_y": 0.335,
       "rollers": [],
-      "track_x": 0.84,
-      "track_w": 0.3,
+      "track_x": 0.845,
+      "track_w": 0.28,
       "sprocket": [
-        -1.04,
-        0.5,
+        -1.08,
+        0.52,
         0.31
       ],
       "idler": [
-        2.22,
+        1.93,
         0.5,
-        0.28
+        0.27
       ],
       "pitch": 0.14,
-      "link_t": 0.038,
+      "link_t": 0.036,
       "horn": "centre",
+      "links": 56,
+      "front_r": 0.42,
+      "front_x": 0.8,
+      "front_y": 0.42,
+      "front_z": -2.08,
       "cross": [
-        0.96,
-        1.18,
-        0.6,
-        0.24
+        0.941,
+        1.328,
+        0.4,
+        0.32
       ],
-      "links": 74
+      "cross_lean": 0.483
     },
-    "show": []
+    "show": [],
+    "seat_face": "in",
+    "seats": [
+      [
+        -0.46,
+        0.68,
+        1.4
+      ],
+      [
+        0.46,
+        0.68,
+        1.4
+      ],
+      [
+        -0.46,
+        0.68,
+        1.9
+      ],
+      [
+        0.46,
+        0.68,
+        1.9
+      ]
+    ]
   },
   "sdkfz251_16": {
     "name": "Sd.Kfz. 251/16 Flamm",
@@ -11287,16 +11632,16 @@
       0.5,
       0.35
     ],
-    "length": 5.8,
-    "width": 2.1,
+    "length": 5.71,
+    "width": 2.2,
     "hull_bottom": 0.34,
     "hull_height": 1.72,
-    "track_top": 0.92,
+    "track_top": 0.87,
     "turret": {
       "pos": [
-        0.0,
-        1.72,
-        -0.25
+        0,
+        1.745,
+        -0.35
       ],
       "size": [
         0.85,
@@ -11305,7 +11650,7 @@
       ],
       "ring": 0.65
     },
-    "muzzle": 1.65,
+    "muzzle": 0.64,
     "transport_cap": 0,
     "open_riders": false,
     "flamethrower": {
@@ -11500,42 +11845,44 @@
     ],
     "gear": {
       "halftrack": true,
-      "front_x": 0.82,
-      "front_y": 0.42,
-      "front_z": -2.12,
-      "front_r": 0.42,
       "wheels_z": [
-        -0.62,
-        -0.02,
-        0.58,
-        1.18,
-        1.78
+        -0.6,
+        -0.2,
+        0.2,
+        0.6,
+        1.0,
+        1.4
       ],
-      "wheel_r": 0.33,
-      "wheel_y": 0.37,
+      "wheel_r": 0.3,
+      "wheel_y": 0.335,
       "rollers": [],
-      "track_x": 0.84,
-      "track_w": 0.3,
+      "track_x": 0.845,
+      "track_w": 0.28,
       "sprocket": [
-        -1.04,
-        0.5,
+        -1.08,
+        0.52,
         0.31
       ],
       "idler": [
-        2.22,
+        1.93,
         0.5,
-        0.28
+        0.27
       ],
       "pitch": 0.14,
-      "link_t": 0.038,
+      "link_t": 0.036,
       "horn": "centre",
+      "links": 56,
+      "front_r": 0.42,
+      "front_x": 0.8,
+      "front_y": 0.42,
+      "front_z": -2.08,
       "cross": [
-        0.96,
-        1.18,
-        0.6,
-        0.24
+        0.941,
+        1.328,
+        0.4,
+        0.32
       ],
-      "links": 74
+      "cross_lean": 0.483
     },
     "show": []
   },
@@ -11550,16 +11897,16 @@
       0.29,
       0.3
     ],
-    "length": 6.85,
-    "width": 2.35,
+    "length": 6.62,
+    "width": 2.31,
     "hull_bottom": 0.38,
-    "hull_height": 1.48,
-    "track_top": 0.96,
+    "hull_height": 1.36,
+    "track_top": 1.0,
     "turret": {
       "pos": [
-        0.0,
-        1.54,
-        1.45
+        0,
+        1.36,
+        1.6
       ],
       "size": [
         1.55,
@@ -11568,7 +11915,7 @@
       ],
       "ring": 1.2
     },
-    "muzzle": 2.45,
+    "muzzle": 2.13,
     "spaa": true,
     "aa_range": 380.0,
     "aa_dps": 34.0,
@@ -11775,44 +12122,69 @@
     ],
     "gear": {
       "halftrack": true,
-      "front_x": 0.92,
-      "front_y": 0.45,
-      "front_z": -2.65,
-      "front_r": 0.45,
       "wheels_z": [
-        -1.05,
-        -0.35,
-        0.35,
-        1.05,
-        1.75
+        -0.74,
+        -0.28,
+        0.18,
+        0.64,
+        1.1,
+        1.56
       ],
-      "wheel_r": 0.36,
+      "wheel_r": 0.355,
       "wheel_y": 0.4,
       "rollers": [],
-      "track_x": 0.94,
+      "track_x": 0.9,
       "track_w": 0.36,
       "sprocket": [
-        -1.52,
-        0.56,
-        0.34
+        -1.32,
+        0.6,
+        0.36
       ],
       "idler": [
-        2.25,
-        0.55,
-        0.32
+        2.16,
+        0.56,
+        0.31
       ],
       "pitch": 0.15,
       "link_t": 0.042,
       "horn": "centre",
+      "links": 62,
+      "front_r": 0.47,
+      "front_x": 0.88,
+      "front_y": 0.47,
+      "front_z": -2.58,
       "cross": [
-        1.06,
-        1.22,
-        -0.45,
-        0.24
+        1.124,
+        1.168,
+        0.4,
+        0.32
       ],
-      "links": 80
+      "cross_lean": 0.0
     },
-    "show": []
+    "show": [],
+    "seat_face": "fwd",
+    "seats": [
+      [
+        0.6,
+        0.84,
+        -0.82
+      ],
+      [
+        0,
+        0.84,
+        -0.82
+      ],
+      [
+        -0.5,
+        0.84,
+        -0.2
+      ],
+      [
+        0.5,
+        0.84,
+        -0.2
+      ]
+    ]
   },
   "wirbelwind": {
     "name": "Flakpanzer IV Wirbelwind",
@@ -12450,14 +12822,14 @@
       0.5,
       0.35
     ],
-    "length": 6.0,
-    "width": 2.2,
+    "length": 5.78,
+    "width": 2.21,
     "hull_bottom": 0.36,
     "hull_height": 2.02,
-    "track_top": 0.98,
+    "track_top": 0.81,
     "turret": {
       "pos": [
-        0.0,
+        0,
         2.08,
         0.75
       ],
@@ -12468,7 +12840,7 @@
       ],
       "ring": 0.95
     },
-    "muzzle": 1.65,
+    "muzzle": 0.84,
     "transport_cap": 0,
     "open_riders": false,
     "rocket_artillery": {
@@ -12682,52 +13054,42 @@
     ],
     "gear": {
       "halftrack": true,
-      "front_x": 0.88,
-      "front_y": 0.44,
-      "front_z": -2.18,
-      "front_r": 0.44,
       "wheels_z": [
-        0.35,
-        0.92,
-        1.5,
-        2.06
+        0.4,
+        0.84,
+        1.36,
+        1.8
       ],
-      "wheel_r": 0.28,
-      "wheel_y": 0.32,
-      "rollers": [
-        [
-          0.85,
-          0.78,
-          0.08
-        ],
-        [
-          1.65,
-          0.78,
-          0.08
-        ]
-      ],
-      "track_x": 0.92,
-      "track_w": 0.32,
+      "wheel_r": 0.2,
+      "wheel_y": 0.24,
+      "rollers": [],
+      "track_x": 0.9,
+      "track_w": 0.28,
       "sprocket": [
-        -0.08,
-        0.48,
-        0.28
+        -0.02,
+        0.5,
+        0.27
       ],
       "idler": [
-        2.46,
-        0.46,
-        0.26
+        2.2,
+        0.47,
+        0.25
       ],
-      "pitch": 0.135,
+      "pitch": 0.13,
       "link_t": 0.038,
       "horn": "centre",
+      "links": 48,
+      "front_r": 0.47,
+      "front_x": 0.86,
+      "front_y": 0.47,
+      "front_z": -2.1,
       "cross": [
-        1.02,
-        1.48,
-        0.75,
-        0.24
+        0.981,
+        1.476,
+        0.4,
+        0.32
       ],
-      "links": 66
+      "cross_lean": 0.442
     },
     "show": []
   },
@@ -12966,7 +13328,30 @@
       "rollers": [],
       "links": 0
     },
-    "show": []
+    "show": [],
+    "seat_face": "fwd",
+    "seats": [
+      [
+        0.3,
+        0.45,
+        0.15
+      ],
+      [
+        -0.32,
+        0.45,
+        0.92
+      ],
+      [
+        0.32,
+        0.45,
+        0.92
+      ],
+      [
+        0,
+        0.45,
+        0.92
+      ]
+    ]
   },
   "ba64": {
     "name": "BA-64B Armored Car",
@@ -13216,16 +13601,16 @@
       0.3,
       0.2
     ],
-    "length": 5.62,
-    "width": 2.03,
+    "length": 5.63,
+    "width": 2.19,
     "hull_bottom": 0.36,
     "hull_height": 1.62,
     "track_top": 0.92,
     "turret": {
       "pos": [
-        0.0,
-        1.68,
-        0.05
+        0,
+        1.79,
+        -0.2
       ],
       "size": [
         0.58,
@@ -13234,7 +13619,7 @@
       ],
       "ring": 0.5
     },
-    "muzzle": 1.65,
+    "muzzle": 1.23,
     "transport_cap": 7,
     "open_riders": true,
     "seat_box": [
@@ -13429,15 +13814,61 @@
     "gear": {
       "wheeled": true,
       "wheels_z": [
-        -1.72,
-        1.62
+        -1.606,
+        1.606
       ],
-      "wheel_r": 0.45,
-      "wheel_y": 0.45,
-      "track_x": 0.9,
-      "track_w": 0.24
+      "wheel_r": 0.48,
+      "wheel_y": 0.48,
+      "track_x": 0.79,
+      "track_w": 0.24,
+      "rollers": [],
+      "link_t": 0.035,
+      "links": 0
     },
-    "show": []
+    "show": [],
+    "seat_face": "in",
+    "seats": [
+      [
+        -0.48,
+        0.96,
+        0.45
+      ],
+      [
+        0.48,
+        0.96,
+        0.45
+      ],
+      [
+        -0.48,
+        0.96,
+        0.93
+      ],
+      [
+        0.48,
+        0.96,
+        0.93
+      ],
+      [
+        -0.48,
+        0.96,
+        1.41
+      ],
+      [
+        0.48,
+        0.96,
+        1.41
+      ],
+      [
+        -0.48,
+        0.96,
+        1.89
+      ],
+      [
+        0.48,
+        0.96,
+        1.89
+      ]
+    ]
   },
   "m3_halftrack": {
     "name": "M3A1 Halftrack (LL)",
@@ -13450,16 +13881,16 @@
       0.3,
       0.2
     ],
-    "length": 6.17,
-    "width": 1.96,
+    "length": 5.83,
+    "width": 2.26,
     "hull_bottom": 0.36,
     "hull_height": 1.68,
-    "track_top": 0.92,
+    "track_top": 0.9,
     "turret": {
       "pos": [
-        0.35,
-        1.78,
-        -0.35
+        0.36,
+        1.86,
+        -0.1
       ],
       "size": [
         0.64,
@@ -13468,7 +13899,7 @@
       ],
       "ring": 0.56
     },
-    "muzzle": 1.75,
+    "muzzle": 1.64,
     "transport_cap": 10,
     "open_riders": true,
     "seat_box": [
@@ -13662,48 +14093,90 @@
     ],
     "gear": {
       "halftrack": true,
-      "front_x": 0.84,
-      "front_y": 0.44,
-      "front_z": -2.18,
-      "front_r": 0.44,
       "wheels_z": [
-        0.32,
-        0.84,
-        1.36,
-        1.88
+        1.08,
+        1.45,
+        1.88,
+        2.25
       ],
-      "wheel_r": 0.25,
-      "wheel_y": 0.3,
-      "rollers": [
-        [
-          0.85,
-          0.74,
-          0.08
-        ],
-        [
-          1.55,
-          0.74,
-          0.08
-        ]
-      ],
-      "track_x": 0.86,
-      "track_w": 0.31,
+      "wheel_r": 0.15,
+      "wheel_y": 0.205,
+      "rollers": [],
+      "track_x": 0.73,
+      "track_w": 0.33,
       "sprocket": [
-        -0.08,
-        0.48,
-        0.28
+        0.78,
+        0.6,
+        0.25
       ],
       "idler": [
-        2.28,
-        0.46,
-        0.26
+        2.56,
+        0.57,
+        0.25
       ],
-      "pitch": 0.13,
-      "link_t": 0.036,
-      "horn": "centre",
-      "links": 64
+      "pitch": 0.12,
+      "link_t": 0.05,
+      "horn": "m3",
+      "links": 46,
+      "front_r": 0.497,
+      "front_x": 0.8,
+      "front_y": 0.497,
+      "front_z": -1.664
     },
-    "show": []
+    "show": [],
+    "seat_face": "in",
+    "seats": [
+      [
+        -0.5,
+        0.98,
+        0.45
+      ],
+      [
+        0.5,
+        0.98,
+        0.45
+      ],
+      [
+        -0.5,
+        0.98,
+        0.93
+      ],
+      [
+        0.5,
+        0.98,
+        0.93
+      ],
+      [
+        -0.5,
+        0.98,
+        1.41
+      ],
+      [
+        0.5,
+        0.98,
+        1.41
+      ],
+      [
+        -0.5,
+        0.98,
+        1.89
+      ],
+      [
+        0.5,
+        0.98,
+        1.89
+      ],
+      [
+        -0.5,
+        0.98,
+        2.37
+      ],
+      [
+        0.5,
+        0.98,
+        2.37
+      ]
+    ]
   },
   "studebaker": {
     "name": "Studebaker US6 6x6",
@@ -13716,16 +14189,16 @@
       0.3,
       0.2
     ],
-    "length": 6.36,
-    "width": 2.24,
+    "length": 6.55,
+    "width": 2.1,
     "hull_bottom": 0.38,
     "hull_height": 2.22,
     "track_top": 0.96,
     "turret": {
       "pos": [
-        0.0,
+        0,
         2.22,
-        0.0
+        0
       ],
       "size": [
         0.3,
@@ -13901,14 +14374,17 @@
     "gear": {
       "wheeled": true,
       "wheels_z": [
-        -2.12,
-        1.02,
-        2.12
+        -2.037,
+        1.455,
+        2.62
       ],
-      "wheel_r": 0.46,
-      "wheel_y": 0.46,
-      "track_x": 0.94,
-      "track_w": 0.26
+      "wheel_r": 0.47,
+      "wheel_y": 0.47,
+      "track_x": 0.86,
+      "track_w": 0.24,
+      "rollers": [],
+      "link_t": 0.035,
+      "links": 0
     },
     "show": []
   },
@@ -13923,16 +14399,16 @@
       0.33,
       0.19
     ],
-    "length": 5.34,
-    "width": 2.04,
+    "length": 5.22,
+    "width": 2.58,
     "hull_bottom": 0.36,
     "hull_height": 1.38,
     "track_top": 0.88,
     "turret": {
       "pos": [
-        0.0,
-        1.44,
-        1.15
+        0,
+        1.06,
+        1.55
       ],
       "size": [
         1.05,
@@ -13941,7 +14417,7 @@
       ],
       "ring": 0.85
     },
-    "muzzle": 1.45,
+    "muzzle": 1.08,
     "spaa": true,
     "aa_range": 340.0,
     "aa_dps": 26.0,
@@ -14140,14 +14616,17 @@
     "gear": {
       "wheeled": true,
       "wheels_z": [
-        -1.85,
-        0.88,
-        1.88
+        -1.67,
+        1.2,
+        2.14
       ],
-      "wheel_r": 0.42,
-      "wheel_y": 0.42,
-      "track_x": 0.88,
-      "track_w": 0.22
+      "wheel_r": 0.43,
+      "wheel_y": 0.43,
+      "track_x": 0.74,
+      "track_w": 0.2,
+      "rollers": [],
+      "link_t": 0.035,
+      "links": 0
     },
     "show": []
   },
@@ -14737,7 +15216,13 @@
         0.0036
       ]
     },
-    "show": []
+    "show": [],
+    "seat_box": [
+      0.78,
+      1.54,
+      0.65,
+      0.62
+    ]
   },
   "isu152": {
     "name": "ISU-152 Zveroboy",
@@ -15029,7 +15514,13 @@
         0.0036
       ]
     },
-    "show": []
+    "show": [],
+    "seat_box": [
+      0.78,
+      1.44,
+      0.85,
+      0.6
+    ]
   },
   "bm13_katyusha": {
     "name": "BM-13N Katyusha",
@@ -15042,16 +15533,16 @@
       0.33,
       0.19
     ],
-    "length": 6.6,
-    "width": 2.26,
+    "length": 6.47,
+    "width": 2.23,
     "hull_bottom": 0.38,
     "hull_height": 2.2,
     "track_top": 0.96,
     "turret": {
       "pos": [
-        0.0,
-        1.56,
-        1.1
+        0,
+        1.32,
+        2.08
       ],
       "size": [
         1.75,
@@ -15060,7 +15551,7 @@
       ],
       "ring": 1.1
     },
-    "muzzle": 2.4,
+    "muzzle": 3.0,
     "casemate": true,
     "gun_arc_deg": 18.0,
     "transport_cap": 0,
@@ -15268,14 +15759,17 @@
     "gear": {
       "wheeled": true,
       "wheels_z": [
-        -2.12,
-        1.02,
-        2.12
+        -2.037,
+        1.455,
+        2.62
       ],
-      "wheel_r": 0.46,
-      "wheel_y": 0.46,
-      "track_x": 0.94,
-      "track_w": 0.26
+      "wheel_r": 0.47,
+      "wheel_y": 0.47,
+      "track_x": 0.86,
+      "track_w": 0.24,
+      "rollers": [],
+      "link_t": 0.035,
+      "links": 0
     },
     "show": []
   },
@@ -15559,6 +16053,12 @@
         0.0036
       ]
     },
-    "show": []
+    "show": [],
+    "seat_box": [
+      0.78,
+      1.67,
+      0.65,
+      0.62
+    ]
   }
 }

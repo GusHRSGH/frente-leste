@@ -7,6 +7,19 @@ Transforma um modelo livre (CC BY, lista em `assets/models/tanks/CREDITS.md`) na
 3. `confs.py` diz, por veículo, o que é torre, canhão, camuflagem, saias e as peças refeitas à mão.
 4. Copie `out/*` para `assets/models/vehicles/`, junte as medidas em `measures.json` e rode `python tools/real_vehicles.py`: ele ajusta `data/vehicles.json` (rodas, esteira, torre, boca do canhão, cruzes) sem tocar em blindagem, canhões ou velocidades. Rode de novo depois de `tank_data.py`.
 
+Medidas do jogo que servem de escala (largura, bitola) vêm de `data/vehicles.json`; para repetir uma conversão antiga, aponte `VEH` para o `vehicles.json` da época.
+
+## Veículos leves
+
+Os 18 leves (família 251, 250, 222, Puma, 7/1, Panzerwerfer, Kübelwagen, Horch, BA-10, ZiS-5, Studebaker, GAZ-AAA, Katyusha, M3) são montados à mão com pedaços de modelos livres:
+
+1. `blender -b --factory-startup -P light_parts.py` tira dos modelos de `src/` os pneus e a MG 34 e grava `tyres.blend` (não vai para o Git).
+2. `light.py` é a caixa de ferramentas; `light_de.py` e `light_su.py` têm uma função por veículo.
+3. `python ld.py sdkfz251 puma` faz rascunhos com fotos em `lv/sheet.jpg`; `python ld.py final sdkfz251 puma` pinta e exporta para `out/`.
+4. O passo 4 acima vale igual. A chave `def` em `measures.json` vai direto para o veículo: `seats` são os lugares (pés de cada homem) e `seat_face` diz para onde olham (`in`, `fwd` ou `out`).
+
+As fichas das unidades são fotografadas no próprio jogo: `godot --path . --resolution 1024x1024 -s res://tools/unit_portraits.gd`.
+
 O que cada veículo faz de próprio está em `scripts/vehicles/tank_traits.gd`.
 
 ## Aviões

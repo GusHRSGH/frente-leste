@@ -334,7 +334,12 @@ func can_board(s) -> bool:
 	return is_active() and not on_fire and s != null and is_instance_valid(s) and s.is_active() and s.team == team and free_seats() > 0
 
 
+## Where a passenger's feet go. `seats` lists the real places of vehicles men sit inside.
 func _seat_local(idx: int) -> Vector3:
+	if def.has("seats"):
+		var sl: Array = def["seats"]
+		var st: Array = sl[idx % sl.size()]
+		return Vector3(float(st[0]), float(st[1]), float(st[2]))
 	if def.has("seat_box"):
 		var sb: Array = def["seat_box"]
 		var side_s := -float(sb[0]) if idx % 2 == 0 else float(sb[0])
@@ -441,7 +446,11 @@ func _update_passengers(_delta: float) -> void:
 		s.posture = s.Posture.CROUCH
 		s.visible = is_open_rider()
 		var jitter := (float((i * 37) % 11) / 10.0 - 0.5) * 0.55
-		var out_dir: Vector3 = global_transform.basis * Vector3(-1.0 if local_p.x < 0.0 else 1.0, 0.0, -0.35).rotated(Vector3.UP, jitter).normalized()
+		var look := Vector3(-1.0 if local_p.x < 0.0 else 1.0, 0.0, -0.35)
+		match str(def.get("seat_face", "out")):  # benches face each other, car seats face the road
+			"in": look = Vector3(-look.x, 0.0, -0.1)
+			"fwd": look = Vector3(0.0, 0.0, -1.0)
+		var out_dir: Vector3 = global_transform.basis * look.rotated(Vector3.UP, jitter).normalized()
 		out_dir.y = 0.0
 		if out_dir.length_squared() > 0.01:
 			s.facing = out_dir.normalized()

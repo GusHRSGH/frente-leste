@@ -5,7 +5,7 @@ from vlib import *; import bmesh
 R=os.path.abspath(H+"/../../..").replace("\\","/")+"/"; sys.path.append(R+"tools/blender"); import tank_lib as tl,lib,tank_finish
 from axles import axles
 from confs import CONF
-V=json.load(open(R+"data/vehicles.json",encoding="utf-8"))
+V=json.load(open(os.environ.get("VEH",R+"data/vehicles.json"),encoding="utf-8"))
 def take(ob,mask,name):
     me=ob.data.copy(); o=bpy.data.objects.new(name,me); bpy.context.scene.collection.objects.link(o)
     bm=bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm,geom=[f for f,k in zip(bm.faces,mask) if not k],context="FACES"); bm.to_mesh(me); bm.free(); return o

@@ -31,27 +31,45 @@ def _dirs(n):
     return out
 
 
+def _spots(f, step=0.09):
+    """Points over a face: the middle, the corners, and a grid when it is large. A big plate may carry a
+    spare track or a bolt on every one of the first few and still be in plain sight."""
+    c = f.calc_center_median()
+    out = [c] + [c.lerp(l.vert.co, 0.94) for l in f.loops]
+    v = [l.vert.co for l in f.loops]
+    for i in range(1, len(v) - 1):
+        a, b, d = v[0], v[i], v[i + 1]
+        n = min(12, int(max((b - a).length, (d - a).length, (d - b).length) / step))
+        for j in range(1, n):
+            for k in range(1, n - j):
+                out.append(a + (b - a) * (j / n) + (d - a) * (k / n))
+    return out
+
+
 def cull_hidden(ob, dirs=_dirs(40)):
-    """Deletes faces buried inside the same part: they would only eat texture space."""
+    """Deletes faces buried inside the same part: they would only eat texture space. A face whose back is the
+    side in plain sight was modelled inside out: it is turned round, not thrown away."""
     bm = bmesh.new()
     bm.from_mesh(ob.data)
     bm.normal_update()
     tree = BVHTree.FromBMesh(bm)
-    dead = []
-    for f in bm.faces:
-        c = f.calc_center_median()
-        seen = False
-        for p in [c] + [c.lerp(l.vert.co, 0.94) for l in f.loops]:
-            o = p + f.normal * 0.0015
+
+    def seen(f, n):
+        for p in _spots(f):
+            o = p + n * 0.0015
             for d in dirs:
-                if d.dot(f.normal) > 0.05 and tree.ray_cast(o, d)[0] is None:
-                    seen = True
-                    break
-            if seen:
-                break
-        if not seen:
-            dead.append(f)
+                if d.dot(n) > 0.05 and tree.ray_cast(o, d)[0] is None:
+                    return True
+        return False
+
+    dead, turned = [], []
+    for f in bm.faces:
+        if not seen(f, f.normal):
+            (turned if f.calc_area() > 1e-4 and seen(f, -f.normal) else dead).append(f)
     n = len(bm.faces)
+    if turned:
+        print("   turned round %d faces, %.2f m2 in %s" % (len(turned), sum(f.calc_area() for f in turned), ob.name))
+        bmesh.ops.reverse_faces(bm, faces=turned)
     if dead and len(dead) < n:
         bmesh.ops.delete(bm, geom=dead, context="FACES")
     bm.to_mesh(ob.data)
@@ -190,7 +208,7 @@ class N:
         return self.node("ShaderNodeAmbientOcclusion", {"Distance": dist}, samples=8, only_local=local).outputs["AO"]
 
 
-def _surface(kind, base, seed, geared, camo=0.0):
+def _surface(kind, base, seed, geared, camo=0.0, fold_dark=0.5):
     """Returns build(N) -> (colour, roughness, metal, bump height, bump strength, bevel radius)."""
 
     def common(n, r):
@@ -263,7 +281,7 @@ def _surface(kind, base, seed, geared, camo=0.0):
             h, st = g, 0.004
         elif kind == "Canvas":
             fold = n.noise(5.0, 3, (1.0, 1.0, 2.2), seed + 6)
-            c = n.mix(c, n.gain(base, 0.5), n.step(fold, 0.55, 0.36))
+            c = n.mix(c, n.gain(base, fold_dark), n.step(fold, 0.55, 0.36))
             h, st = n.m("MULTIPLY_ADD", fold, 9.0, fine), 0.006
         elif kind == "Rubber":
             c = n.mix(c, (0.13, 0.11, 0.08), n.mul(n.step(mid, 0.4, 0.7), 0.45))
@@ -287,7 +305,7 @@ def _material(src, images, seed, geared):
     src["base"] = base
     mat = bpy.data.materials.new("bake_%s_%d" % (kind, geared))
     n = N(mat)
-    c, rough, metal, h, strength, bev = _surface(kind, base, seed, geared, float(src.get("camo", 0.0)))(n)
+    c, rough, metal, h, strength, bev = _surface(kind, base, seed, geared, float(src.get("camo", 0.0)), float(src.get("fold_dark", 0.5)))(n)
     nrm = bev
     if strength:
         nrm = n.node("ShaderNodeBump", {"Height": h, "Distance": strength, "Strength": 1.0, "Normal": bev}).outputs[0]

@@ -2,6 +2,14 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## The light vehicles (30 Dec 2026)
+
+- **The other 18 vehicles rebuilt to the same standard**: Sd.Kfz. 251 (troop carrier, mortar, 7.5 cm gun and flamethrower), Sd.Kfz. 250, 222, Puma, the four-barrelled Sd.Kfz. 7/1, Panzerwerfer, Kübelwagen, Horch, BA-10, ZiS-5, Studebaker, the quad Maxim truck, Katyusha, M3 scout car and M3 half-track. No vehicle in the game is a crude block any more.
+- **Men sit inside.** Troops in half-tracks ride on the benches, facing each other behind the armour; in cars they sit in the seats and look at the road. Their legs used to go through the sides.
+- **The flamethrower half-track fires from the side.** Its two projectors swing on the hull sides, and only the one that bears on the target burns.
+- **New unit cards**: every vehicle is photographed as it is in the game.
+- Plates that were missing from some of yesterday's tanks (the casemate of the SU-85 most of all) are back.
+
 ## Real machines, real sounds and a war overhead (29 Dec 2026)
 
 **Vehicles**

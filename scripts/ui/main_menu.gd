@@ -997,8 +997,9 @@ func _launch_lab() -> void:
 
 
 func _page_patch_notes() -> void:
-	_modal_body.add_child(UiKit.label("PATCH NOTES %s (29 DEC)" % VERSION, 20, UiKit.C_ACCENT))
+	_modal_body.add_child(UiKit.label("PATCH NOTES %s (30 DEC)" % VERSION, 20, UiKit.C_ACCENT))
 	var notes := "\n".join([
+		"- The 18 light vehicles rebuilt: half-tracks, armoured cars, trucks and rocket launchers. Troops sit inside them.",
 		"- 23 vehicles and six aircraft rebuilt from detailed models. Every vehicle has its own weight, shows its damage and has a job of its own.",
 		"- Aircraft fly, fight, miss and get shot down. Fighters of both sides turn up by themselves.",
 		"- Battles end: a broken side surrenders or runs. Artillery hits much harder.",

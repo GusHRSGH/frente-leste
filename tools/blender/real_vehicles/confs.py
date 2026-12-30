@@ -227,7 +227,7 @@ def dp_mount(G,out,M):
 CONF["gaz67"].update(post=dp_mount,gunid="dp28_mount",gp=(0,1.3,0),cw=.26)
 for k,v in dict(pz2=(0,.59,.21),pz3=(.03,.93,.51),pz4=(0,.95,.6),pz4_h=(0,.95,.6),tiger1=(-.55,1.02,.54),panther=(-.31,.98,.55),t34=(-.3,.78,.5),ot34=(-.3,.78,.5),t34_85=(-.26,1.02,.42),kv1=(0,.85,.6),kv2=(.47,1.46,-.15),is2=(-.42,1.0,.74),stug3=(-.54,.62,1.0),brummbar=(-.48,.69,1.7),su85=(.28,.64,.72),isu152=(-.8,.8,.2),marder2=(.4,.2,.9),wirbelwind=(0,.75,.85)).items(): CONF[k]["cmd"]=list(v)
 for k in("stug3","su85","su76","isu152"): CONF[k]["numhull"]=True
-for k in("pz4_h","brummbar","panther"): CONF[k]["skirt"]=True
+CONF["brummbar"].pop("skirt",None)  # its plates stay part of the hull
 
 for k,v in dict(pz4_h=.95,panther=.95,wirbelwind=.95,brummbar=.95,tiger1=.8).items(): CONF[k]["camo"]=v
 CONF["pz3"].update(regun=(-.55,.62),guns={"kwk36":(.52,.72,-.55)})
@@ -250,3 +250,11 @@ for k in("t34","ot34","kv1","kv2","su85","t34_85","su76","stug3","tiger1","panth
 
 CONF["pz4_h"]["skirt"]=(1.625,.45,1.8,(-9,-1.72,-.69,.4,1.44,9))
 CONF["panther"].update(skirt=(1.6,.8,1.5,(-9,-1.67,-.435,.8,2.04,9)),post=lambda G,out,M:G["nolinks"](G,out,M))
+
+def su85_close(G,out,M):
+    """the source has no corner plates beside the gun and an open roof: one whole front plate and a roof under them"""
+    p=part(G,"close"); pa=M.paint
+    plate(G,p,[(-1.265,1.15,-2.185),(1.265,1.15,-2.185),(.935,1.965,-1.137),(-.935,1.965,-1.137)],-.03,pa)
+    plate(G,p,[(-.93,1.955,-1.13),(.93,1.955,-1.13),(.93,1.955,.24),(-.93,1.955,.24)],.02,pa)
+    G["merge"](out,"Hull",p.finish(30.0))
+CONF["su85"]["post"]=su85_close

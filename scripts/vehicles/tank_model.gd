@@ -9,6 +9,7 @@ var hatch: Node3D
 var muzzle_socket: Node3D
 var muzzle_sockets: Array[Node3D] = []      # canonical per-barrel / per-rail muzzle tips
 var backblast_sockets: Array[Node3D] = []   # rear exhaust sockets for rocket launchers (Katyusha / Panzerwerfer)
+var side_guns: Array[Node3D] = []           # flame projectors on the body sides of the 251/16, left then right
 var flame_sockets: Array[Node3D] = []       # dedicated flamethrower nozzle tips (251/16 twin & OT-34 hull ATO-41)
 var coax_socket: Node3D
 var sight_socket: Node3D
@@ -246,28 +247,28 @@ func _attach_gun_sockets(def: Dictionary) -> void:
 					muzzle_sockets.append(_add_socket(gun, "Muzzle_%d" % muzzle_sockets.size(), Vector3(sx, sy, -2.08)))
 		"gaz_aaa_4m":
 			for sx: float in [-0.33, -0.11, 0.11, 0.33]:
-				muzzle_sockets.append(_add_socket(gun, "Muzzle_%d" % muzzle_sockets.size(), Vector3(sx, 0.02, -1.18)))
+				muzzle_sockets.append(_add_socket(gun, "Muzzle_%d" % muzzle_sockets.size(), Vector3(sx, 0.02, -1.09)))
 		"sdkfz251_16":
-			for sx: float in [-0.16, 0.16]:
-				var fs := _add_socket(gun, "FlameNozzle_%d" % flame_sockets.size(), Vector3(sx, 0.0, -1.54))
+			for sg: Node3D in side_guns:
+				var fs := _add_socket(sg, "FlameNozzle_%d" % flame_sockets.size(), Vector3(0.0, 0.0, -1.10))
 				flame_sockets.append(fs)
 				muzzle_sockets.append(fs)
 		"sdkfz251_2":
 			muzzle_socket.position = Vector3(0.0, 0.90, -0.68)
 			muzzle_sockets.append(muzzle_socket)
 		"bm13_katyusha":
-			# 8 parallel rails × 2 tiers baked at 0.36 rad upward pitch in wave4_su.py!
+			# 8 rails, a rocket above and below each, modelled at 0.36 rad of elevation (light_su.py)
 			var cp := cos(0.36)
 			var sp := sin(0.36)
-			for row_y: float in [0.095, -0.095]:
+			for row_y: float in [1.10, 0.755]:
 				for idx in range(8):
-					var rx := -0.77 + float(idx) * 0.22
-					var fp := Vector3(rx, row_y * cp - (-2.15) * sp, row_y * sp + (-2.15) * cp)
-					var bp := Vector3(rx, row_y * cp - 2.05 * sp, row_y * sp + 2.05 * cp)
+					var rx := -0.873 + float(idx) * 0.2495
+					var fp := Vector3(rx, row_y * cp - (-3.54) * sp, row_y * sp + (-3.54) * cp)
+					var bp := Vector3(rx, row_y * cp - 1.74 * sp, row_y * sp + 1.74 * cp)
 					muzzle_sockets.append(_add_socket(gun, "RailFront_%d" % muzzle_sockets.size(), fp))
 					backblast_sockets.append(_add_socket(gun, "RailRear_%d" % backblast_sockets.size(), bp))
 		"panzerwerfer":
-			# 2 rows × 5 tubes (10 × 15cm Nebelwerfer 42) in wave4_de.py!
+			# 2 rows × 5 tubes (10 × 15cm Nebelwerfer 42), as in light_de.py
 			for row_y: float in [0.14, -0.14]:
 				for col_i in range(-2, 3):
 					var ox := float(col_i) * 0.215
@@ -408,11 +409,26 @@ func backblast_world_position(idx: int) -> Vector3:
 func flame_world_positions() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for s in flame_sockets:
-		if is_instance_valid(s) and s.is_inside_tree():
+		if is_instance_valid(s) and s.is_inside_tree() and _bears(s.get_parent() as Node3D):
 			out.append(s.global_position)
 	if out.is_empty():
 		out.append(muzzle_world_position())
 	return out
+
+
+## A side projector only fires where its mount lets it point.
+func _bears(n: Node3D) -> bool:
+	if n == null or gun == null or not side_guns.has(n):
+		return true
+	return n.global_transform.basis.z.normalized().dot(gun.global_transform.basis.z.normalized()) > 0.95
+
+
+## Each projector swings from a little across the bows to nearly astern on its own side.
+func _aim_side_guns(yaw: float, pitch: float) -> void:
+	var y := wrapf(yaw, -PI, PI)
+	for i in side_guns.size():
+		if is_instance_valid(side_guns[i]):
+			side_guns[i].rotation = Vector3(pitch, clampf(y, -0.17, 2.9) if i == 0 else clampf(y, -2.9, 0.17), 0.0)
 
 
 func flame_world_direction() -> Vector3:
@@ -886,6 +902,14 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 		turret_parts.append(_part(gun, parts, gname, Vector3.ZERO, cache, dust, tint, parts[gname].position.y))
 	else:
 		gun = null
+	side_guns.clear()
+	if parts.has("FlameGun"):
+		for sx: float in [-0.77, 0.77]:
+			var sg := Node3D.new()
+			sg.position = Vector3(sx, 1.93, 0.62)
+			body.add_child(sg)
+			_part(sg, parts, "FlameGun", Vector3.ZERO, cache, dust, tint, 1.93)
+			side_guns.append(sg)
 	if parts.has(htname):
 		hatch = Node3D.new()
 		# On a casemate the hatch is in the fixed roof, not on the gun that swings under it.
@@ -1364,6 +1388,7 @@ func snap_sync() -> void:
 			turret.rotation = Vector3(0.0, _cur_yaw, 0.0)
 			if gun != null:
 				gun.rotation = Vector3(_cur_pitch, 0.0, 0.0)
+			_aim_side_guns(_cur_yaw, _cur_pitch)
 
 
 ## Captures the end-of-physics-tick pose for smooth render-rate interpolation in _process().
@@ -1399,6 +1424,7 @@ func _process(_delta: float) -> void:
 		turret.rotation = Vector3(0.0, lerp_angle(_prev_yaw, _cur_yaw, f), 0.0)
 		if gun != null:
 			gun.rotation = Vector3(lerpf(_prev_pitch, _cur_pitch, f), 0.0, 0.0)
+		_aim_side_guns(lerp_angle(_prev_yaw, _cur_yaw, f), lerpf(_prev_pitch, _cur_pitch, f))
 
 
 func kick_recoil(amount: float = 0.24) -> void:
@@ -1412,6 +1438,7 @@ func set_aim(yaw: float, pitch: float) -> void:
 	if gun != null:
 		gun.rotation = Vector3(pitch, 0.0, 0.0)
 		gun.position.z = _gun_rest_z + _recoil_offset
+	_aim_side_guns(yaw, pitch)
 
 
 ## Where the hatch is, or was.

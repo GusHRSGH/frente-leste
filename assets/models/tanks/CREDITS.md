@@ -35,6 +35,17 @@ Sketchfab models under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 | gaz67 | [GAZ 67](https://sketchfab.com/3d-models/gaz-67-41d1668b1dad444ba50cb82113c1dfa6) | Jorma Rysky |
 | opel_blitz | [Opel blitz](https://sketchfab.com/3d-models/opel-blitz-2db84191428b4ac2bae885ee80cd5fed) | tim.akhmerov |
 | marder2 (gun) | [Pak 40 Zis 3 Anti- Tank Gun](https://sketchfab.com/3d-models/pak-40-zis-3-anti-tank-gun-2c1247a637a247b3aae49e664646bc68) | Pavluha |
+| kubelwagen | [Volkswagen Typ-82](https://sketchfab.com/3d-models/volkswagen-typ-82-3784a98d73b1407db1811f393b8c27ea) | kesenkai |
+| horch70 | [horch_901](https://sketchfab.com/3d-models/horch-901-f85f5fe5d6f348abb568e000804dca25) | oush7 |
+| sdkfz222 (hull), tyres of puma, sdkfz250, sdkfz251, sdkfz7_1 and horch70 | [Sd.Kfz. 260](https://sketchfab.com/3d-models/sd-kfz-260-4b3cc103bd67495dbcd6df30dacb01ff) | sad_pirate |
+| machine gun of the German light vehicles | [MG 34 ww2](https://sketchfab.com/3d-models/mg-34-ww2-ad8094e06714451ba194d135dce94a22) | lm9241221 |
+| zis5 | [Zis-3_full_color_1](https://sketchfab.com/3d-models/zis-3-full-color-1-5bb85c4490b84aefa24459be0e09aaf0) | Tkachenko_TRV |
+| studebaker, chassis of bm13_katyusha | [1940 GMC-ACKWX353](https://sketchfab.com/3d-models/1940-gmc-ackwx353-10c81ead5c364f37bc5ba129bdc8b4de) | RaptorBlack3012 |
+| bm13_katyusha (launcher) | [Katyusha BM13](https://sketchfab.com/3d-models/katyusha-bm13-bb46c77dc61b46a0be797fe12aa9a36e) | TomattoNutshell |
+| gaz_aaa_4m, tyres of ba10 | [GAZ AA Truck](https://sketchfab.com/3d-models/gaz-aa-truck-6695044acf2e4b1592d61a4519f5b52a) | rajibkc |
+| m3_halftrack, m3_scout | [M3-Halftruck](https://sketchfab.com/3d-models/m3-halftruck-b8632849332f47868a82b0ce8408cbbb) | D0K |
+
+The bodies of the Sd.Kfz. 251 and 250 families, Puma, BA-10, Sd.Kfz. 7/1 and Panzerwerfer were drawn by hand from their real dimensions.
 | ju87_stuka | [Junkers Ju 87](https://sketchfab.com/3d-models/junkers-ju-87-vdq9z1uuBN6lEtAaXLDROZ9xiS4) | helijah |
 | il2_sturmovik | [Ilyushin IL-2 Sturmovik](https://sketchfab.com/3d-models/ilyushin-il-2-sturmovik-0d69084abdaa48afb8380dfbf54922a5) | helijah |
 | la5 | [Lavochkin La5](https://sketchfab.com/3d-models/lavochkin-la5-618cea00af944cf7a1c517733cb4606a) | helijah |

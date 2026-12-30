@@ -17,7 +17,8 @@ from tank_data import links_for  # noqa: E402
 
 DATA = os.path.join(HERE, "..", "data", "vehicles.json")
 MEASURES = os.path.join(HERE, "blender", "real_vehicles", "measures.json")
-GERMAN = ("pz", "stug", "panther", "tiger", "wirbel", "brumm", "marder", "opel")
+GERMAN = ("pz", "stug", "panther", "tiger", "wirbel", "brumm", "marder", "opel",
+          "sdkfz", "puma", "panzerwerfer", "kubel", "horch")
 
 
 def main():
@@ -43,6 +44,7 @@ def main():
         v["turret"]["pos"] = [round(x, 3) for x in q["turret"]]
         if q.get("muzzle"):
             v["muzzle"] = round(q["muzzles"].get(v.get("gun_model"), q["muzzle"]), 2)
+        v.update(q.get("def", {}))
         lo, hi = q["hull"]
         v["length"] = round(hi[2] - lo[2], 2)
         v["width"] = round(max(hi[0], -lo[0], g["track_x"] + g["track_w"] / 2) * 2, 2)
