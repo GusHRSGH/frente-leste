@@ -23,6 +23,10 @@ Pictures edited with [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/
 
 Instruments: [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios (CC0 1.0). Arrangements by our own `tools/compose_songs.py`. Melodies in the public domain: Korobeiniki (folk song, 1861), The Internationale (Pierre De Geyter, 1888), Smelo, tovarishchi (Leonid Radin, 1896), Ein Heller und ein Batzen and Wenn die Soldaten (traditional, 19th century), Der gute Kamerad (Friedrich Silcher, 1825).
 
+Elegy, Lacrimosa and Chorus are our own tunes (`tools/compose_laments.py`), played on the same instruments and on the tubular bell of the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) (CC0 1.0).
+
+Their choir: Wilkins, Julia; Seetharaman, Prem; Wahl, Alison; Pardo, Bryan (2018): *VocalSet: A Singing Voice Dataset* (1.2), <https://doi.org/10.5281/zenodo.1442513>, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Single held notes, retuned and layered by us.
+
 ## Models and audio
 
 - [Models, vegetation and individual licences](../assets/models/tanks/CREDITS.md)

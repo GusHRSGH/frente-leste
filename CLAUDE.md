@@ -6,7 +6,7 @@ Regra de origem dos assets (dez/2026):
 - Modelos saem de **scripts nossos no Blender** (`tools/blender/`) ou de código GDScript.
 - Exceções combinadas: soldados e alguns props vêm de IA de imagem→3D (**TRELLIS 2**), no lugar do antigo corpo MakeHuman CC0. Terreno e vegetação podem usar assets licenciados (CC0 ou de uso livre), sempre com a licença conferida.
 - Nada de Men of War, Gates of Hell ou Defilade, nem convertido nem "inspirado de perto". Imagem de entrada para IA de 3D também não pode vir desses jogos.
-- Som é gravação real com licença livre conferida e crédito em `docs/FIELD_AUDIO.md`; nada de som sintetizado (pedido do usuário, 29/12/2026). Só três músicas do menu (Elegy, Lacrimosa, Chorus) ainda são sintetizadas.
+- Som é gravação real com licença livre conferida e crédito em `docs/FIELD_AUDIO.md`; nada de som sintetizado (pedido do usuário, 29/12/2026). As músicas do menu também: `tools/compose_songs.py` (marchas) e `tools/compose_laments.py` (Elegy, Lacrimosa, Chorus; o coro sai de `tools/choir.py`, cantores do VocalSet, CC BY 4.0).
 
 Inspirações: **Defilade**, **Call to Arms: Gates of Hell** e **Men of War**.
 - Pode copiar mecânicas e sensação.
@@ -97,7 +97,7 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 - **Luz sombria (25/dez/2026, falta ele avaliar):** pedido dele: mapas "mais dark". Valores em `atmosphere_config.gd`. Sombrio não é escuro: baixe o sol e a cor, não o `ambient_energy`.
 - **Clarão branco:** `pow()` de cor negativa na borda (MSAA) vira valor inválido e o brilho espalha. Em shader, sempre `max(COLOR.rgb, vec3(0.0))` antes do `pow`.
 - **Menu principal (refeito, 23/dez/2026, falta ele avaliar):** `scripts/ui/menu_diorama.gd` (cena, hora do dia, câmera), `menu_crew.gd` (os homens), `menu_table.gd` (mesa e papéis clicáveis), `menu_sound.gd` (ambiente e música), `main_menu.gd` (páginas). A cara de papel é `UiKit.set_paper(true)`, só no menu; a interface da batalha continua escura.
-  - Papéis, mapa e fotos: `tools/menu_paper.py`. Sons e músicas: `tools/compose_menu_audio.py`. Os dois geram os arquivos de `assets/`; edite o script, não o arquivo.
+  - Papéis, mapa e fotos: `tools/menu_paper.py`. Músicas: `tools/compose_songs.py` e `tools/compose_laments.py`. Os dois geram os arquivos de `assets/`; edite o script, não o arquivo.
   - **Sem foto de tanque no menu** (pedido dele): o design dos tanques está incompleto e vai ser retrabalhado.
   - Prints: `--menu --menu-shot=PASTA [--menu-page=NOME] [--menu-table] [--menu-hour=0|1|2]`.
 - **Cavar posição (feito, 23/dez/2026, falta ele avaliar):** `scripts/world/foxholes.gd`; ver a seção de mesmo nome em `docs/sistemas/COVER_ANIMACAO.md`.

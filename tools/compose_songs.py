@@ -3,7 +3,7 @@
     python tools/compose_songs.py [name ...]      writes assets/audio/music/menu_<name>.ogg
 
 The instruments are the VSCO 2 Community Edition (github.com/sgossner/VSCO-2-CE, CC0), unpacked in raw/vsco2,
-which stays out of Git. Only the boots and the room are ours. The songs, all long in the public domain:
+which stays out of Git. The boots are the game's own recorded steps; only the echo of the room is worked out. The songs, all long in the public domain:
   Korobeiniki            folk song, words by Nekrasov, 1861
   The Internationale     Pierre De Geyter, 1888 (died 1932); the Soviet anthem until 1944
   Smelo, tovarishchi     Leonid Radin, 1896 (died 1900)
@@ -15,13 +15,14 @@ Not here on purpose: Katyusha, Tri tankista and Erika still belong to somebody, 
 import glob
 import os
 import re
+import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
 import compose_menu_audio as base
-from compose_menu_audio import SR, band, boots, hall, pan, tune, wrap
+from compose_menu_audio import SR, band, hall, pan, tune, wrap
 
 LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "raw", "vsco2")
 PC = {"C": 0, "C#": 1, "D": 2, "D#": 3, "E": 4, "F": 5, "F#": 6, "G": 7, "G#": 8, "A": 9, "A#": 10, "B": 11}
@@ -40,7 +41,7 @@ PLAYERS = {
 _wavs = {}
 
 
-def wav(path):
+def wav(path, trim=True):
     """16, 24 or 32 bit, as (channels, samples) at our rate."""
     if path in _wavs:
         return _wavs[path]
@@ -69,9 +70,10 @@ def wav(path):
     if rate != SR:
         t = np.arange(int(x.shape[1] * SR / rate)) * rate / SR
         x = np.stack([np.interp(t, np.arange(x.shape[1]), c) for c in x])
-    e = np.abs(x).max(axis=0)
-    k = int(np.argmax(e > .08 * e.max()))
-    _wavs[path] = x = x[:, max(0, k - int(.012 * SR)):]
+    if trim:  # start where the note does
+        e = np.abs(x).max(axis=0)
+        x = x[:, max(0, int(np.argmax(e > .08 * e.max())) - int(.012 * SR)):]
+    _wavs[path] = x
     return x
 
 
@@ -278,6 +280,26 @@ class Drums:
                 self.hit(out, self.any(self.side, "firm" if heavy(b) else "soft"), t + q * beat, l * .42 * k, .3)
                 if q in (0, 2):  # the flam before the step
                     self.hit(out, self.any(self.side, "soft"), t + q * beat - .045, l * .16 * k, .3)
+
+
+def boots(total, beat, rng, loud):
+    """Many men in step, never quite together: recorded steps on dirt."""
+    folder = os.path.join(base.OUT, "foley")
+    steps = []
+    for i in range(1, 6):
+        raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", os.path.join(folder, f"step_dirt_0{i}.ogg"), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
+        x = band(np.frombuffer(raw, "<f4").astype(float), 120, 6000)
+        steps.append(x / np.sqrt((x ** 2).mean()) * .12)
+    out = np.zeros((2, int(total * SR)))
+    for b in range(int(total / beat)):
+        for _ in range(7):
+            x = steps[rng.integers(5)]
+            x = np.interp(np.arange(0, len(x) - 1, rng.uniform(.85, 1.1)), np.arange(len(x)), x)
+            a = max(0, int((b * beat + rng.normal(0, .022)) * SR) - int(.04 * SR))
+            n = min(len(x), out.shape[1] - a)
+            if n > 0:
+                out[:, a:a + n] += pan(x[:n] * rng.uniform(.4, 1) * loud(b), rng.uniform(-.8, .8))
+    return out
 
 
 def dead_march(parts, first, seed, second, intro=2):

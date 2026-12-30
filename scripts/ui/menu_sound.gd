@@ -1,9 +1,9 @@
 class_name MenuSound
 extends Node
 ## What the command post hears: wind, a field set between stations, the front kilometres away, paper
-## under the hand, and nine pieces of music that take turns: three of our own (compose_menu_audio.py) and
-## six old marching songs of both armies as funeral marches, played by recorded instruments (CC0,
-## compose_songs.py). Those first three are synthesised, everything else is recorded.
+## under the hand, and nine pieces of music that take turns: three laments of our own (compose_laments.py) and
+## six old marching songs of both armies as funeral marches, played by recorded instruments
+## (compose_songs.py). Everything is recorded, the choir too.
 
 ## By the number kept in the settings. 4 has always meant all of them, so the later pieces come after it.
 const MUSIC := ["", "menu_elegy", "menu_lacrimosa", "menu_chorus", "", "menu_korobeiniki", "menu_internationale", "menu_comrades", "menu_heller", "menu_soldaten", "menu_kamerad"]
