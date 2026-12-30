@@ -999,6 +999,10 @@ func _launch_lab() -> void:
 func _page_patch_notes() -> void:
 	_modal_body.add_child(UiKit.label("PATCH NOTES %s (29 DEC)" % VERSION, 20, UiKit.C_ACCENT))
 	var notes := "\n".join([
+		"- 23 vehicles and six aircraft rebuilt from detailed models. Every vehicle has its own weight, shows its damage and has a job of its own.",
+		"- Aircraft fly, fight, miss and get shot down. Fighters of both sides turn up by themselves.",
+		"- Battles end: a broken side surrenders or runs. Artillery hits much harder.",
+		"- Real recordings in place of synthesised sounds.",
 		"- Contact in the first minute: armies start just beyond rifle range, and reinforcements come up the road behind your men.",
 		"- Winter Steppe has fenced yards, snow fences, wrecks, ricks and rifle pits to fight from, and it sounds like winter.",
 		"- 56 kinds of vehicle, field guns with real crews, men who ride on trucks and tanks, mines, demolition charges, aircraft and rockets.",
