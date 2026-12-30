@@ -46,23 +46,18 @@ Cut by `tools/audio/winter_ambience.py` from Freesound's Ogg versions: mono, fil
 
 More takes of falls, boots, cloth, bullet strikes, pistol, fire and engines, and new banks for pain, effort, hard breathing, hatches, cab doors, landing and distant shouting. All from Freesound, each page checked: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); the names are given as thanks. Cut by `tools/audio/field_cuts.py`; added takes are numbered from 21.
 
-- abraksil / [pain](https://freesound.org/s/727827/).
 - alegemaate / [bodyfall, land](https://freesound.org/s/364690/).
 - Alex_hears_things / [cab door](https://freesound.org/s/379916/), [impact hard, metal](https://freesound.org/s/376665/).
 - burbujafilms / [bodyfall](https://freesound.org/s/392008/).
-- craigsmith / [step dirt](https://freesound.org/s/480423/), [pain](https://freesound.org/s/483253/), [effort](https://freesound.org/s/481753/), [effort](https://freesound.org/s/482799/), [pistol](https://freesound.org/s/675649/), [petrol](https://freesound.org/s/438121/), [bed fire](https://freesound.org/s/483323/), [far shouts](https://freesound.org/s/480805/).
+- craigsmith / [step dirt](https://freesound.org/s/480423/), [pistol](https://freesound.org/s/675649/), [petrol](https://freesound.org/s/438121/), [bed fire](https://freesound.org/s/483323/).
 - DeqstersLab / [land](https://freesound.org/s/819656/).
 - dilsun / [cab door, hatch](https://freesound.org/s/508279/).
-- elynch0901 / [pain](https://freesound.org/s/464486/).
-- EvilOldScratch / [pain](https://freesound.org/s/667697/).
 - goochiano / [step dirt](https://freesound.org/s/632363/).
 - greatmganga / [light](https://freesound.org/s/329800/).
-- JD_Brick_Productions / [pain](https://freesound.org/s/745726/).
 - kyles / [hatch](https://freesound.org/s/407323/).
 - launemax / [bodyfall](https://freesound.org/s/250033/).
 - leonelmail / [bodyfall, land](https://freesound.org/s/504626/).
 - modusmogulus / [impact dirt](https://freesound.org/s/789388/).
-- MrFossy / [pain](https://freesound.org/s/547209/).
 - Richard27 / [impact hard](https://freesound.org/s/530209/).
 - Rudmer_Rotteveel / [hatch](https://freesound.org/s/718445/).
 - saangosu / [step grass](https://freesound.org/s/781080/).
@@ -72,7 +67,6 @@ More takes of falls, boots, cloth, bullet strikes, pistol, fire and engines, and
 - soundandmelodies / [step grass](https://freesound.org/s/852318/).
 - SPAudiobooks / [breath](https://freesound.org/s/843335/).
 - theoneandtruelybitch / [bed fire](https://freesound.org/s/698209/).
-- TyrantTim / [pain](https://freesound.org/s/800870/).
 - vadersfear / [breath](https://freesound.org/s/716947/), [breath](https://freesound.org/s/716948/).
 - Vrymaa / [cloth](https://freesound.org/s/770050/).
 - worthahep88 / [impact dirt](https://freesound.org/s/319222/), [impact dirt](https://freesound.org/s/319216/).
@@ -189,39 +183,52 @@ These replaced the last synthesised sounds of the game. All come from Freesound 
 
 ## Screams and shell bursts
 
-Cut by `tools/audio/field_cuts.py` (kind `take`) from Freesound's Ogg versions, all [CC0](https://creativecommons.org/publicdomain/zero/1.0/): actors and volunteers screaming, moaning and charging, and real blasts, guns, close thunder and falling stone. A shell burst plays four of them together: the crack of the air, the blow, the report itself, and the earth coming down a moment later. The thunder and the cannon shots only lend their first half second to the crack.
+Cut by `tools/audio/field_cuts.py` (kind `take`) from Freesound's Ogg versions, all [CC0](https://creativecommons.org/publicdomain/zero/1.0/): actors and volunteers screaming, moaning and charging, and real blasts, guns, close thunder and falling stone. A shell burst plays four of them together: the crack of the air, the blow, the report itself, and the earth coming down a moment later. The cries are men only; the shriller ones are slowed a little, as on tape, and those that still sounded like a woman or a cartoon were left out. The thunder and the cannon shots only lend their first half second to the crack.
 
-- Archeos / [scream](https://freesound.org/s/325548/).
+- Jerome_Walter_Bigoli_Bang / [pain](https://freesound.org/s/795435/).
+- khenshom / [warcry](https://freesound.org/s/527737/).
+- SuddenDice, donated voices / [scream, warcry](https://freesound.org/s/559711/), moan ([1](https://freesound.org/s/558550/), [2](https://freesound.org/s/621872/), [3](https://freesound.org/s/558603/), [4](https://freesound.org/s/643915/), [5](https://freesound.org/s/638232/), [6](https://freesound.org/s/558639/)), pain ([1](https://freesound.org/s/558575/), [2](https://freesound.org/s/621892/)), warcry ([1](https://freesound.org/s/558539/), [2](https://freesound.org/s/643886/), [3](https://freesound.org/s/558484/), [4](https://freesound.org/s/558626/), [5](https://freesound.org/s/558590/)).
 - cognito perceptu / [blast crack](https://freesound.org/s/721072/).
 - craigsmith / [burst far](https://freesound.org/s/438693/), [moan](https://freesound.org/s/481763/).
-- doctorsex / [scream](https://freesound.org/s/699908/).
 - EskildNP / [scream](https://freesound.org/s/876656/).
 - esmayorga / [scream](https://freesound.org/s/569083/).
 - felix.blume / [blast low, burst big, burst far](https://freesound.org/s/251401/).
 - Garuda1982 / [burst far](https://freesound.org/s/613560/).
 - gfrog / [debris](https://freesound.org/s/190505/).
-- H_Botha / [scream](https://freesound.org/s/764370/).
 - iwanPlays / [debris](https://freesound.org/s/567249/), [debris](https://freesound.org/s/567251/).
-- joelcarrsound / [warcry](https://freesound.org/s/521831/).
 - Kastenfrosch / [debris](https://freesound.org/s/521956/).
 - loganzsound / [blast crack](https://freesound.org/s/840628/).
-- marc3122 / [pain, scream](https://freesound.org/s/556976/).
-- martian / [moan, pain, scream](https://freesound.org/s/530471/).
+- martian / [scream](https://freesound.org/s/530471/).
 - Nox_Sound / [debris](https://freesound.org/s/550342/).
 - qubodup / [blast low, burst big](https://freesound.org/s/182822/), [blast crack, blast low](https://freesound.org/s/187767/).
 - Sheyvan / [debris](https://freesound.org/s/569745/).
 - The_Sound_Side / [blast low, burst big](https://freesound.org/s/262436/).
 - TRP / [blast crack](https://freesound.org/s/574412/).
-- TyrantTim / [scream](https://freesound.org/s/800871/), [pain](https://freesound.org/s/800872/).
+- TyrantTim / [pain](https://freesound.org/s/800872/).
 - unfa / [moan](https://freesound.org/s/610998/).
-- VanEngelen / [far shouts](https://freesound.org/s/873718/).
 - WelvynZPorterSamples / [warcry](https://freesound.org/s/621352/).
 - wyskoj / [blast crack, blast low, burst big, debris](https://freesound.org/s/530163/).
 - Zerono1 / [burst big](https://freesound.org/s/568140/).
+- AncientWarrior / [pain, scream](https://freesound.org/s/567989/).
+- guamorims / [far shouts, scream](https://freesound.org/s/391365/).
+- JD_Brick_Productions / [scream](https://freesound.org/s/745726/).
+- JacobMatthews00 / [scream](https://freesound.org/s/845162/).
+- Nox_Sound / [pain](https://freesound.org/s/474651/).
+- salemaudio / [effort, pain](https://freesound.org/s/803168/).
+- Blankened / [pain](https://freesound.org/s/554443/).
+- IENBA / [pain](https://freesound.org/s/770124/).
+- aphexx_ / [effort, pain](https://freesound.org/s/347337/).
+- InfrawaveSound / [effort, pain](https://freesound.org/s/524558/).
+- Halgrimm / [effort, pain](https://freesound.org/s/218895/).
+- Sebasteks / [pain](https://freesound.org/s/876075/).
+- pepsimanfan / [pain](https://freesound.org/s/546123/).
+- Kathesound / [moan](https://freesound.org/s/400370/).
+- craigsmith / [moan](https://freesound.org/s/675807/).
+- WelvynZPorterSamples / [scream](https://freesound.org/s/621386/).
 
 ## Soldier voices
 
-The game uses 221 takes from five men on the German side and four on the Soviet side. Actors d and f are 28 edited human recordings, grouped by cue type. Actors a, b and c are 193 lines generated with [ElevenLabs](https://elevenlabs.io) on its free plan, switched on by the author's decision of 30 Dec 2026. **They require this credit and may not be used commercially: replace them, or make them again on a paid plan, before the game is sold.** They play 4 dB lower to match the others. Their 155 combat lines are pushed by `tools/audio/urgent_voices.py` (faster, higher, brighter, a short echo off the ground) to sound shouted.
+The soldiers speak only through 22 edited recordings of real people, grouped by cue type; the generated voices were removed on 30 December 2026. A line with few takes rests longer before it is heard again, so most of what a fight sounds like is the real cries listed above.
 
 The edits use mono conversion, cuts, filtering, fades, level matching and Ogg Vorbis encoding. Each edited recording retains its source license. German and Russian acknowledgements play over the command channel. Field calls come from nearby units.
 

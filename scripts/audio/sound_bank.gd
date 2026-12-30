@@ -68,6 +68,10 @@ func has_key(key: String) -> bool:
 	return _index.has(key.to_lower()) and not (_index[key.to_lower()] as Array).is_empty()
 
 
+func takes(key: String) -> int:
+	return (_index.get(key.to_lower(), []) as Array).size()
+
+
 ## The folders right under this one that hold any sound: "voices/de/" -> ["a", "c"].
 func folders(under: String) -> Array:
 	var out := []

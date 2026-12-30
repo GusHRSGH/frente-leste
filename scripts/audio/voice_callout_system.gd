@@ -35,7 +35,7 @@ const REPLIES := {
 	"panic": [["steady"], 0.65], "order": [["attack"], 0.55],
 }
 const TAKE_REST := 40.0  # seconds before one man's recording of a line is rather not heard again
-const LOUD_CAST := ["a", "b", "c"]  # recorded 4 dB hotter than the others
+const SPARE := 45.0  # seconds between two hearings of one recording: a line with three takes rests a third of this
 const REACH := 62.0  # from the middle of the view: further off a voice is lost in the battle
 const HIGH := 150.0  # camera distance above which nobody is overheard
 
@@ -136,13 +136,15 @@ func answer(ev: String, units: Array) -> void:
 	# Acknowledge hold, dig and withdrawal without calling out an unrelated order.
 	if not bank.has_key(_key(who, ev)):
 		ev = "select"
+	if _resting(who, ev):  # better a silent nod than the same words again
+		return
 	var st := bank.pick_stream(_key(who, ev))
 	if st == null:
 		return
 	_hush()
 	_reply.stream = st
 	_reply.pitch_scale = _pitch(who)
-	_reply.volume_db = 1.0 + _level(who, ev)
+	_reply.volume_db = 1.0
 	_reply.play()
 	_last_answer = "select" if calm else ev
 	_answer_at = _clock
@@ -213,7 +215,7 @@ func _speak(ev: String, who, reply := false) -> void:
 	_field.pitch_scale = _pitch(who)
 	# The ear is where the view points, not up where the camera hangs.
 	_field.unit_size = clampf(up, 12.0, 170.0)
-	_field.volume_db = 3.0 + _level(who, ev) - maxf(0.0, up - 45.0) * 0.07 - far * 0.09
+	_field.volume_db = 3.0 - maxf(0.0, up - 45.0) * 0.07 - far * 0.09
 	_field.global_position = who.global_position + Vector3(0.0, 1.5, 0.0)
 	_field.play()
 	_man = who
@@ -312,10 +314,10 @@ func _can_speak(who, ev: String) -> bool:
 		return false
 	if not who.has_method("is_tank"):
 		if ev in ["pain", "medic"]:
-			return who.is_alive() and bank.has_key(_key(who, ev))
+			return who.is_alive() and bank.has_key(_key(who, ev)) and not _resting(who, ev)
 		if not who.is_active():
 			return false
-	return bank.has_key(_key(who, ev))
+	return bank.has_key(_key(who, ev)) and not _resting(who, ev)
 
 
 func _under_fire(who) -> bool:
@@ -361,8 +363,10 @@ func _worn(who, ev: String) -> float:
 	return (1.0 if _voice(who, ev) == _last_voice else 0.0) + 2.0 * clampf(1.0 - ago / TAKE_REST, 0.0, 1.0)
 
 
-func _level(who, ev: String) -> float:
-	return -4.0 if _voice(who, ev).substr(2) in LOUD_CAST else 0.0
+## The game has few recorded words. The fewer the takes of a line, the longer it keeps quiet.
+func _resting(who, ev: String) -> bool:
+	var key := _key(who, ev)
+	return _clock - float(_heard.get(key, -SPARE)) < SPARE / maxf(1.0, bank.takes(key))
 
 
 func _key(who, ev: String) -> String:

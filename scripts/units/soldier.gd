@@ -1445,7 +1445,7 @@ func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
 
 # ---------------------------------------------------------------- speech
 
-## What each written line sounds like (events of tools/voice_lines.py).
+## What each written line sounds like (names of the recordings in assets/audio/voices).
 const SPOKEN := {"grenade_throw": "grenade_out", "grenade_incoming": "grenade_in", "medic": "medic", "rescue": "medic_answer", "panic": "panic",
 	"surrender": "surrender", "low_ammo": "low_ammo", "retreat": "retreat", "tank": "tank", "at_throw": "grenade_out", "molotov": "grenade_out", "bail": "bail"}
 

@@ -4,7 +4,8 @@
 
 ## Screams, shells and honest hit boxes (30 Dec 2026)
 
-- **Men scream.** Hit, burning or blown over, they cry out in some 50 new recordings by real people; the wounded moan where they lie, and an assault goes in shouting. The spoken combat lines are faster, higher and rougher, and eight dictionary-flat ones are gone.
+- **Men scream.** Hit, burning or blown over, they cry out in some 80 recordings of real men, picked and tuned to be low and rough, never shrill; the wounded moan where they lie, and an assault goes in shouting. Eight dictionary-flat takes are gone.
+- **No more generated voices.** The read-out lines are gone; only real people are heard. Men say far fewer words, never the same recording twice in a row, and there are 10 battle roars instead of 3.
 - **Shell bursts that hit you.** Crack, blow, report and falling earth, each its own recording. A big one right beside the view dulls your hearing for a second or two. On screen: a white flash, earth thrown up in ragged jets that rain back, dust swept low over the ground, and a dirty cloud that drifts off.
 - **What you see is what you hit.** The hit box of every vehicle is the size of the model on screen. It used to be the full-size vehicle, half as big again.
 - **Lorries finished.** Glass, radiator, lamps, louvres and proper wheels on the Opel Blitz and ZiS-5.
