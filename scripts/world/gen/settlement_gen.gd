@@ -204,7 +204,7 @@ func _row(line: PackedVector2Array, side: float, s: Dictionary, road_w: float) -
 		if at + w > L + 5.0:
 			break
 		var kind := "house"
-		if _r.randf() < 0.07:
+		if _r.randf() < 0.13:
 			kind = "burnt"
 		var i := _place(kind, line, at + w * 0.5, side, w, (_r.randf_range(34.0, 47.0) if town != 2 else _r.randf_range(23.0, 29.0)), road_w * 0.5, s, hand)
 		if i < 0:

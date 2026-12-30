@@ -38,6 +38,25 @@ func apply_in_game(time_key: String, biome_key: String, is_rain: bool = false) -
 	sky_mat.ground_bottom_color = cfg["ground_bottom"]
 	sky_mat.sky_curve = 0.16
 	sky_mat.sun_angle_max = 10.0
+	# A closed sky: torn banks of cloud, a little paler than the grey behind them. Darker by night.
+	if sky_mat.sky_cover == null:
+		var n := FastNoiseLite.new()
+		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n.frequency = 0.0055
+		n.fractal_octaves = 5
+		n.domain_warp_enabled = true
+		n.domain_warp_amplitude = 40.0
+		var shades := Gradient.new()
+		shades.offsets = PackedFloat32Array([0.30, 0.52, 0.72])
+		shades.colors = PackedColorArray([Color(0.0, 0.0, 0.0), Color(0.36, 0.37, 0.39), Color(0.86, 0.87, 0.88)])
+		var tex := NoiseTexture2D.new()
+		tex.width = 1024
+		tex.height = 512
+		tex.seamless = true
+		tex.noise = n
+		tex.color_ramp = shades
+		sky_mat.sky_cover = tex
+	sky_mat.sky_cover_modulate = Color.WHITE * (0.02 if current_time == "NIGHT" else 0.17)
 
 	# 2. WorldEnvironment: ACES Filmic + subtle military Color Grading
 	env.background_mode = Environment.BG_SKY

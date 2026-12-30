@@ -131,8 +131,10 @@ func _land(a, b) -> void:
 		if a.battle.vfx != null:
 			a.battle.vfx.flesh_hit(b.global_position + Vector3(0.0, 0.7, 0.0) - dir * 0.08, dir, false)
 		b.take_hit(randf_range(62.0, 125.0), false, a, "torso", dir)
+		a.model.add_gore(0.6)
 	else:
 		b.take_hit(randf_range(35.0, 85.0), false, a, "head", dir)
+		a.model.add_gore(0.25)
 	if not b.is_active():
 		over = true
 		return

@@ -148,14 +148,23 @@ func _war() -> void:
 		_bags(w[0], w[1], w[2])
 		_take((w[0] + w[1]) * 0.5, 1.2)
 	for p in war.get("props", []):
-		_put(p[0], p[1], p[2], float(p[3]) if float(p[3]) >= 0.0 else -9.0)
+		if _put(p[0], p[1], p[2], float(p[3]) if float(p[3]) >= 0.0 else -9.0) and scars != null and str(p[0]).get_slice("_", 0) in ["grave", "stretcher", "refugee"]:
+			scars.clear_plants(terrain.on_ground(Vector3(p[1].x, 0.0, p[1].y)), 1.9)
 	for r in war.get("ruts", []):
 		_ruts(r[0], r[1], 0.7)
 	if scars != null:
 		for c in war.get("craters", []):
-			scars.clear_plants(terrain.on_ground(Vector3(c[0].x, 0.0, c[0].y)), float(c[1]) + 0.5)
+			var at: Vector3 = terrain.on_ground(Vector3(c[0].x, 0.0, c[0].y))
+			scars.clear_plants(at, float(c[1]) + 0.5)
+			scars.burn_ground(at, float(c[1]) * 0.8)
+			if float(c[1]) > 1.35 and _r.randf() < 0.7:
+				scars.add_pool(at, float(c[1]))
 	for p in war.get("pits", []):
 		_take(p[0], 1.2)
+	for w in war.get("wrecks", []):
+		_take(w[2], 3.0)
+	if scars != null:
+		scars.finish_pools()
 
 
 func _pick_side() -> float:

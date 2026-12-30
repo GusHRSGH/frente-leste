@@ -153,6 +153,8 @@ var _mud := 0.0
 var _wet := 0.0
 var _dust := 0.0
 var _burn := 0.0
+var _soot := 0.0  # from shells and fires near him; it stays
+var _gore := 0.0  # blood on his hands and front, his own or another's
 var _helmet_mud := 0.0  # smeared on against the shine
 var _fade := 0.5  # how long the sun has had his uniform
 ## Shared high-fluidity additive & spring-damped animation layer (reused with Main Menu).
@@ -305,7 +307,8 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	var cloth := Color(tone * _rng.randf_range(0.97, 1.03), tone * _rng.randf_range(0.97, 1.03), tone * _rng.randf_range(0.96, 1.04))
 	var skin_t := _rng.randf_range(0.82, 1.08)
 	var skin := Color(skin_t, skin_t * _rng.randf_range(0.96, 1.0), skin_t * _rng.randf_range(0.92, 1.0))
-	_mud = _rng.randf_range(0.05, 0.2)
+	_mud = _rng.randf_range(0.16, 0.38)  # nobody comes to this battle clean
+	_soot = _rng.randf_range(0.0, 0.14)
 	_dust = _rng.randf_range(0.0, 0.25)
 	# Issued at different times, washed and bleached differently; older field-grey trousers match the tunic.
 	var fade := _rng.randf()
@@ -372,6 +375,18 @@ func add_mud(amount: float) -> void:
 	_mud = clampf(_mud + amount, 0.0, 1.0)
 
 
+## Earth and soot thrown over him by a shell.
+func spatter(mud: float, soot: float) -> void:
+	_mud = clampf(_mud + mud, 0.0, 0.95)
+	_soot = clampf(_soot + soot, 0.0, 0.62)
+	_apply_env()
+
+
+func add_gore(amount: float) -> void:
+	_gore = clampf(_gore + amount, 0.0, 1.0)
+	_apply_env()
+
+
 ## Shows exactly these pieces on him (Inventory.pieces).
 func wear(what: PackedStringArray) -> void:
 	pieces = what
@@ -435,8 +450,8 @@ func set_burning(amount: float) -> void:
 func _apply_env() -> void:
 	for mi in meshes:
 		if mi.has_meta("hq"):
-			mi.set_instance_shader_parameter("weather", Vector4(_mud, _wet, _dust, _burn))
-			mi.set_instance_shader_parameter("marks", Vector4(_dark, 0.0, fposmod(_seed * 0.0137, 1.0), _fade * 0.6))
+			mi.set_instance_shader_parameter("weather", Vector4(_mud, _wet, _dust, maxf(_burn, _soot)))
+			mi.set_instance_shader_parameter("marks", Vector4(_dark, _gore, fposmod(_seed * 0.0137, 1.0), _fade * 0.6))
 			continue
 		mi.set_instance_shader_parameter("dark", _dark)
 		mi.set_instance_shader_parameter("mud", _mud)
@@ -444,7 +459,7 @@ func _apply_env() -> void:
 		mi.set_instance_shader_parameter("dust", _dust)
 		mi.set_instance_shader_parameter("burn", _burn)
 	for gm in gears:
-		gm.set_instance_shader_parameter("weather", Vector4(_mud, _wet, _dust, _burn))
+		gm.set_instance_shader_parameter("weather", Vector4(_mud, _wet, _dust, maxf(_burn, _soot * 0.5)))
 		gm.set_instance_shader_parameter("dark", _dark)
 		gm.set_instance_shader_parameter("smear", _helmet_mud)
 	if gun_mi != null and gun_mi.material_override != null:

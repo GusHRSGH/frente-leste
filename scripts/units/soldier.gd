@@ -1736,6 +1736,7 @@ func _update_rescue(delta: float) -> void:
 		if treat_left <= 0.0:
 			for region in rescuing.open_wounds.duplicate():
 				rescuing._bind(region, self)
+			model.add_gore(0.45)
 			if rescue_kind == "patch":
 				rescuing.health = rescuing.max_health
 				rescuing.wounded = false
@@ -4710,14 +4711,18 @@ func _update_env(dt: float) -> void:
 		w = int(battle.weather.preset)
 	var mud: float = model.mud_level()
 	if _move_speed > 0.5:
-		mud += 0.006 if w == 3 else 0.002
+		mud += 0.008 if w == 3 else 0.0035
 	if posture == Posture.PRONE or state == State.DOWN:
-		mud += 0.02 if w == 3 else 0.008
+		mud += 0.02 if w == 3 else 0.011
 	var wet := 0.0
 	if w == 3:
 		wet = minf(1.0, 0.35 + battle.sim_time / 240.0)
 	elif w == 2:
 		wet = 0.15
+	elif battle.weather != null and battle.weather.drizzle:
+		wet = 0.22
+	if battle.vfx.fire_near(global_position, 5.0):
+		model.spatter(0.0, 0.03)
 	model.set_env(minf(mud, 0.9), wet, 0.0 if w == 3 else 0.2)
 	if (w == 2 or w == 3) and battle.fx != null and is_inside_tree():
 		var cam := get_viewport().get_camera_3d()

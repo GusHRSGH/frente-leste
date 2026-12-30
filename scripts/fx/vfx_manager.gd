@@ -315,6 +315,14 @@ func _spot(p: Vector3, size: float) -> void:
 # ---------------------------------------------------------------- lasting fire and smoke
 
 ## Hangs a column on holder. size: width and height in metres. fire: 0 only smoke, 1 a blaze.
+## Is there something burning this close?
+func fire_near(p: Vector3, reach: float) -> bool:
+	for e in _carried:
+		if float(e["fire"]) > 0.0 and (e["at"] as Vector3).distance_squared_to(p) < reach * reach:
+			return true
+	return false
+
+
 func carry(holder: Node3D, size: Vector2, col: Color, dense: float, fire: float, horizon := false) -> void:
 	var mi := _box(_big[0]["mi"].mesh, _mats[1])
 	var c := col.srgb_to_linear()

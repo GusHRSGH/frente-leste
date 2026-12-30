@@ -2,6 +2,13 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## A darker, dirtier war (30 Dec 2026)
+
+- **Mud, soot and blood on the men.** Uniform, hands and face get dirtier as the battle goes on: near shells, near fires, in close combat, and for the medic who has been binding wounds.
+- **Ground that has been fought over.** Shell holes with standing water, torn trees, more burnt houses, and a burnt-out tank or two, one of them still smoking.
+- **What the war leaves behind.** The dead of the first fight, dropped helmets and rifles, stretchers by the village, graves with a helmet on the cross, and the carts and bundles of people who fled.
+- **Closed skies**: colder, lower light, drizzle in about half of the daytime battles, ash in the air near fires, thicker smoke on the horizon.
+
 ## Doors, hatches and close combat (30 Dec 2026)
 
 **Vehicles**

@@ -846,8 +846,9 @@ func _far_smoke(root: Node3D, fx, is_winter := false) -> void:
 	if fx == null:
 		return
 	var pts := [Vector3(230.0, 0.0, 140.0), Vector3(-260.0, 0.0, -110.0), Vector3(190.0, 0.0, -230.0)]
-	var smoke_col := Color(0.44, 0.42, 0.40)
-	var smoke_sz := Vector2(48.0, 85.0)
+	pts.append_array([Vector3(-190.0, 0.0, 215.0), Vector3(60.0, 0.0, -262.0)])
+	var smoke_col := Color(0.20, 0.195, 0.19)
+	var smoke_sz := Vector2(50.0, 100.0)
 	if is_winter:
 		pts = [
 			Vector3(210.0, 0.0, 130.0), Vector3(-235.0, 0.0, -95.0), Vector3(165.0, 0.0, -205.0),

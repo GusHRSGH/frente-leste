@@ -15,6 +15,10 @@ var env_ctrl: EnvironmentController = null
 ## Multiplies every spotting range (mist and rain hide men).
 var visibility := 1.0
 var raining := false
+var drizzle := false  # a thin rain out of a grey sky: wet ground, but nobody sees less far
+var _ash: CPUParticles3D
+var _ash_thick: CPUParticles3D
+var _ash_t := 0.0
 var time_key := "DAY"  # DAWN, DAY, DUSK or NIGHT, as the light is
 var rain: CPUParticles3D
 var snow_fall: CPUParticles3D
@@ -192,10 +196,15 @@ func dress(camera_rig: Node3D, terrain_mat: Material) -> void:
 	var is_win := env_ctrl != null and env_ctrl.current_biome == "WINTER"
 	if is_win:
 		_dress_winter_storm(camera_rig)
-	if not raining:
+	else:
+		_ash = _ash_fall(camera_rig, 150, 26.0)
+		_ash_thick = _ash_fall(camera_rig, 420, 17.0)
+		_ash_thick.emitting = false
+		drizzle = not raining and time_key == "DAY" and hash(int(battle.map_seed) + 7) % 5 < 3
+	if not raining and not drizzle:
 		return
 	if terrain_mat is ShaderMaterial:
-		terrain_mat.set_shader_parameter("wet", 1.0)
+		terrain_mat.set_shader_parameter("wet", 0.55 if drizzle else 1.0)
 	elif terrain_mat is StandardMaterial3D:
 		terrain_mat.albedo_color = Color(0.85, 0.86, 0.88)
 		terrain_mat.roughness = 0.55
@@ -209,7 +218,7 @@ func dress(camera_rig: Node3D, terrain_mat: Material) -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = Color(0.75, 0.80, 0.86, 0.075)
 	rain.material_override = m
-	rain.amount = 1200
+	rain.amount = 520 if drizzle else 1200
 	rain.lifetime = 1.4
 	rain.preprocess = 1.4
 	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -222,6 +231,48 @@ func dress(camera_rig: Node3D, terrain_mat: Material) -> void:
 	rain.local_coords = false
 	rain.position = Vector3(0.0, 28.0, 0.0)
 	camera_rig.add_child(rain)
+
+
+## Ash from whatever is burning over there, turning as it comes down: a little of it everywhere, much of it
+## when something burns near the place one is looking at.
+func _ash_fall(camera_rig: Node3D, many: int, reach: float) -> CPUParticles3D:
+	var a := CPUParticles3D.new()
+	var flake := ArrayMesh.new()
+	var v := PackedVector3Array([Vector3(-0.011, 0, -0.006), Vector3(0.009, 0.004, -0.009), Vector3(0.012, 0, 0.007), Vector3(-0.007, 0.003, 0.01)])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	flake.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	a.mesh = flake
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_use_as_albedo = true
+	a.material_override = m
+	var shades := Gradient.new()
+	shades.colors = PackedColorArray([Color(0.05, 0.05, 0.05), Color(0.30, 0.30, 0.29)])
+	a.color_initial_ramp = shades
+	a.amount = many
+	a.lifetime = 9.0
+	a.preprocess = 9.0
+	a.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	a.emission_box_extents = Vector3(reach, 3.0, reach)
+	a.direction = Vector3(0.7, -0.6, 0.25)
+	a.spread = 22.0
+	a.gravity = Vector3.ZERO
+	a.initial_velocity_min = 0.7
+	a.initial_velocity_max = 1.5
+	a.angular_velocity_min = -160.0
+	a.angular_velocity_max = 160.0
+	a.particle_flag_rotate_y = true
+	a.scale_amount_min = 0.6
+	a.scale_amount_max = 1.9
+	a.local_coords = false
+	a.position = Vector3(0.0, 7.0, 0.0)
+	a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	camera_rig.add_child(a)
+	return a
 
 
 ## Builds wind-driven diagonal snowfall flurries, low ground-hugging spindrift haze, and subtle dark war-film edge vignette.
@@ -359,6 +410,10 @@ func display_name() -> String:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_ash_t -= delta
+	if _ash_thick != null and _ash_t <= 0.0 and is_instance_valid(_cam_rig):
+		_ash_t = 1.0
+		_ash_thick.emitting = battle.vfx.fire_near(_cam_rig.global_position, 38.0)
 	if env_ctrl != null and _cam_rig != null and is_instance_valid(_cam_rig) and "distance" in _cam_rig:
 		var m_half := 150.0
 		if battle != null and "terrain" in battle and battle.terrain != null:

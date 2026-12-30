@@ -88,6 +88,7 @@ uniform sampler2D nor_snow_aerial : hint_normal, filter_linear_mipmap, repeat_en
 uniform sampler2D rou_snow_aerial : filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_scars : filter_linear, repeat_disable;
 uniform sampler2D tex_blood_wet : filter_linear, repeat_disable;
+uniform sampler2D tex_pools : filter_linear, repeat_disable, hint_default_black;
 uniform sampler2D road_sdf_map : filter_linear, repeat_disable;
 uniform bool has_road_sdf = false;
 uniform float map_half = 150.0;
@@ -606,6 +607,18 @@ void fragment() {
 			col = mix(col, crater_col, clamp(sc.r * 0.96, 0.0, 0.96));
 			vec3 pit_floor = crater_col * 0.56 + vec3(0.055, 0.044, 0.032);
 			col = mix(col, pit_floor, clamp(sc.g * 0.78, 0.0, 0.78));
+			// The heights are 2 m apart on the big map, too coarse for a shell hole: its bowl and its thrown-up
+			// lip are read from the picture of the scar, so the light falls into it.
+			vec2 e = vec2(0.75 / (map_half * 2.0), 0.0);
+			vec4 xa = texture(tex_scars, scar_uv + e.xy);
+			vec4 xb = texture(tex_scars, scar_uv - e.xy);
+			vec4 za = texture(tex_scars, scar_uv + e.yx);
+			vec4 zb = texture(tex_scars, scar_uv - e.yx);
+			vec4 hs = vec4(xa.r, xb.r, za.r, zb.r);
+			vec4 hh = hs * (1.0 - hs) * 1.5 - vec4(xa.g, xb.g, za.g, zb.g) * 0.8 * smoothstep(0.3, 0.8, sc.r);
+			vec2 slope = vec2(hh.x - hh.y, hh.z - hh.w) / 1.5;
+			slope += (vec2(gnoise(wpos.xz * 2.6), gnoise(wpos.zx * 2.6 + 7.0)) - 0.5) * 0.55 * crater_mask;
+			NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(-slope.x, 0.0, -slope.y, 0.0)).xyz * 0.95 * step(sc.b, 0.3));
 		}
 	}
 
@@ -656,6 +669,24 @@ void fragment() {
 		col = mix(col, wet_choc * 0.78, clamp(rut_ridge * 0.78, 0.0, 0.78));
 		puddle = clamp(puddle * (1.0 - rut_ridge * 0.72), 0.0, 1.0);
 		n_surf = mix(n_surf, nm, mud_rim * 0.85);
+	}
+	if (is_winter_biome < 0.5) {
+		// Water left standing in the shell holes, brown and still, with the grey sky in it.
+		float hole = texture(tex_pools, scar_uv).r;
+		if (hole > 0.02) {
+			float shore = hole + (gnoise(wpos.xz * 0.55) - 0.5) * 0.46 + (gnoise(wpos.xz * 3.1) - 0.5) * 0.10;
+			float pond = smoothstep(0.50, 0.56, shore);
+			float damp = smoothstep(0.30, 0.50, shore) * (1.0 - pond);
+			col = mix(col, vec3(0.080, 0.060, 0.042), damp * 0.7);
+			mud_rim = max(mud_rim, damp * 0.8);
+			vec3 flat_n = normalize((VIEW_MATRIX * vec4(sin(wpos.x * 7.0 + TIME * 1.3) * 0.008, 1.0, cos(wpos.z * 7.0 - TIME * 1.1) * 0.008, 0.0)).xyz);
+			NORMAL = normalize(mix(NORMAL, flat_n, pond));
+			float fr = pow(1.0 - clamp(dot(flat_n, normalize(VIEW)), 0.0, 1.0), 2.2);
+			float cloud = gfbm(wpos.xz * 0.16 + vec2(VIEW.x, VIEW.z) * 2.0);
+			vec3 broth = mix(vec3(0.070, 0.056, 0.040), vec3(0.25, 0.262, 0.27), clamp(0.05 + 0.70 * fr + 0.22 * smoothstep(0.42, 0.68, cloud), 0.0, 0.8));
+			col = mix(col, broth, pond * 0.95);
+			puddle = max(puddle, pond);
+		}
 	}
 	NORMAL_MAP = n_surf;
 	float base_ndepth = mix(mix(0.85, 1.35, max(road_mask, rock_k)), 1.55, mud_rim) * (1.0 - puddle);

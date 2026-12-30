@@ -307,10 +307,14 @@ void fragment() {
 	mud *= smoothstep(0.30, 0.62, crumb * 0.75 + 0.45 * (1.0 - at.y / max(edge, 0.05)));
 	float knee = smoothstep(0.17, 0.05, abs(at.y - 0.52)) * step(at.z, 0.0) + smoothstep(0.1, 0.03, abs(at.y - 1.13)) * step(0.17, abs(at.x));
 	mud = max(mud, knee * smoothstep(0.35, 0.8, weather.x + fine * 0.35) * 0.8);
-	float smear = smoothstep(1.58, 1.62, at.y) * marks.y * smoothstep(0.38, 0.62, big * 0.7 + fine * 0.3);
-	mud = max(mud, smear * (1.0 - skin));
 	c = mix(c, vec3(0.074, 0.055, 0.036) * (0.7 + fine * 0.6), mud * 0.86 * (1.0 - skin));
 	rough = mix(rough, 0.95, mud * (1.0 - skin));
+	// Hands that have been in the earth, and what splashed up on neck, cheek and brow.
+	float paw = max(smoothstep(0.42, 0.7, arm) * smoothstep(1.02, 0.9, at.y), 0.0);
+	float splash = smoothstep(0.60 - weather.x * 0.16, 0.72 - weather.x * 0.12, n3(at * 46.0 + far) * 0.6 + n3(at * 120.0 + far) * 0.4);
+	float dirt = max(paw * smoothstep(0.12, 0.75, weather.x) * (0.35 + 0.65 * smoothstep(0.3, 0.6, crumb)), splash * smoothstep(0.25, 0.7, weather.x) * 0.8);
+	c = mix(c, vec3(0.098, 0.072, 0.048) * (0.7 + fine * 0.6), clamp(dirt, 0.0, 1.0) * 0.74 * skin);
+	c = mix(c, vec3(0.082, 0.061, 0.040) * (0.7 + fine * 0.6), splash * smoothstep(0.2, 0.7, weather.x) * 0.6 * (1.0 - skin));
 	c = mix(c, vec3(0.32, 0.27, 0.19), weather.z * (0.18 + 0.3 * big) * (1.0 - skin * 0.7));
 	// Gritty, damp, mud-spattered 1941-42 Eastern Front winter smocks (Schneetarn / Soviet maskhalat) with dark muddy hems, boots & webbing for crisp silhouette readability!
 	if (winter_coat > 0.01) {
@@ -341,7 +345,16 @@ void fragment() {
 		c = mix(c, vec3(0.085, 0.012, 0.009), stain * 0.88);
 		rough = mix(rough, 0.5, stain);
 	}
-	c = mix(c, vec3(0.018, 0.016, 0.014), weather.w * (0.4 + 0.6 * big));
+	// Blood that is not all his own: hands and cuffs first, then what soaked into the front of him.
+	if (marks.y > 0.0) {
+		float cake = big * 0.55 + fine * 0.3 + crumb * 0.15;
+		float on = max(paw * smoothstep(0.66 - marks.y * 0.30, 0.80 - marks.y * 0.24, cake),
+				(1.0 - smoothstep(0.42, 0.6, arm)) * step(at.z, 0.02) * smoothstep(0.62, 0.9, at.y) * smoothstep(1.42, 1.25, at.y) * smoothstep(0.86 - marks.y * 0.24, 0.98 - marks.y * 0.24, cake));
+		c = mix(c, vec3(0.050, 0.011, 0.008), on * 0.80 * (1.0 - band));
+		rough = mix(rough, 0.6, on);
+	}
+	// Soot in patches; only a man on fire goes black all over.
+	c = mix(c, vec3(0.018, 0.016, 0.014), weather.w * mix(smoothstep(0.30, 0.68, big * 0.6 + fine * 0.4), 0.4 + 0.6 * big, weather.w));
 	c *= (1.0 - marks.x) * (1.0 - shade * 0.5);
 	ALBEDO = c;
 	NORMAL_MAP = nt;
@@ -354,7 +367,7 @@ void fragment() {
 	RIM = cloth * 0.26 * (1.0 - weather.y);
 	RIM_TINT = 0.8;
 	BACKLIGHT = vec3(0.16, 0.05, 0.03) * skin;
-	EMISSION = c * fill * mix(1.0, 0.52, winter_coat) * mix(1.30, 1.6, skin) * ao * ao * (1.0 - shade) * (1.0 - weather.w * 0.7);
+	EMISSION = c * fill * mix(1.0, 0.52, winter_coat) * mix(1.30, 1.28, skin) * ao * ao * (1.0 - shade) * (1.0 - weather.w * 0.7);
 }
 """
 ## What hangs over the uniform (field_kit.gd): coloured per vertex. The instance uniforms are those of

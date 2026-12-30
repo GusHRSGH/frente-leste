@@ -25,6 +25,7 @@ A tabela completa fica em `KINDS`, no `scripts/world/props/prop_field.gd` (taman
 | Quintal | carroças, palheiro, pilha de toras, poço, trator | IA |
 | Estrada | postes inteiros e quebrados, com fio | Blender |
 | Destruição | caminhão, T-26, BT-7 e Pz 38(t) destruídos, casa queimada, vigas, entulho | Blender |
+| Rastro da guerra | maca, túmulo alemão e soviético, carroça e trouxas de refugiados, tronco arrebentado | Blender |
 | Destruição | ruínas de tijolo, parede solta, fábrica | IA |
 
 ## Como o mapa é gerado
@@ -35,6 +36,19 @@ A tabela completa fica em `KINDS`, no `scripts/world/props/prop_field.gd` (taman
 - `ground_plan.gd` pinta o chão fino (estrada, quintal batido, canteiro) numa textura de 2048 px.
 - `tools/map_audit.gd` (`FROM`, `COUNT`, `OUT` no ambiente) dá a nota de várias sementes e desenha a planta de cada uma. Em 24/dez/2026: 36 sementes, nenhuma com erro, média 94,7; duas sem kolkhoz.
 - Madeira dos props: `tools/wood_grain.py` + UV no sentido do veio, feita no `ww2_props.py`.
+
+## Rastro da guerra (30/dez/2026)
+
+Pedido dele: guerra mais "sombria e suja". O plano sai de `war_traces.gd`; cada coisa tem motivo:
+
+- `_barrage`: a luta pela travessia. Crateras dos dois lados, um tanque queimado de cada lado, mortos, capacetes e fuzis largados, troncos arrebentados.
+- `_aid_post`: macas e 4 a 6 túmulos na ponta de fora da rua de cada vila, nunca dentro do trigo.
+- `_refugees`: carroças e trouxas na estrada a leste. **Não há civis**: não existe modelo, só o que largaram.
+- `fallen.gd` põe os mortos (física de verdade, assentada no carregamento), as carcaças (`TankModel` queimado, vira cobertura e bloqueia o caminho) e os objetos soltos.
+- Água na cratera: `add_pool` e `finish_pools` em `battle_scars.gd`, desenhada no shader do chão. Disco de malha ficou feio. `bare_ground` é terra pisada, sem fuligem.
+- Sujeira no homem: `spatter` e `add_gore` em `soldier_model.gd`, desenho em `UNIFORM_SHADER`.
+- Garoa em 3 de cada 5 batalhas de dia (sorteio pela semente) e cinza perto do fogo: `weather.gd`.
+- Auditoria: 36 sementes, nenhuma com erro, média 94,2.
 
 ## Vegetação
 

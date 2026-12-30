@@ -149,7 +149,7 @@ func _generate(seed_v: int, style: String) -> Dictionary:
 		zmap.paint_circle(fl[1] as Vector2, 24.0, ZoneMap.Zone.OBJECTIVE, "flag_" + str(fl[0]))
 
 	# 7. What the first weeks of the war left here
-	var war := WarTraces.new().plan(field, hydro, rnet, set_gen, spawn_w, spawn_e, ws.sub("military"))
+	var war := WarTraces.new().plan(field, hydro, rnet, set_gen, spawn_w, spawn_e, ws.sub("military"), pgen.parcels)
 
 	return {
 		"id": "eastern_sector_1941",

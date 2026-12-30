@@ -999,6 +999,7 @@ func _launch_lab() -> void:
 func _page_patch_notes() -> void:
 	_modal_body.add_child(UiKit.label("PATCH NOTES %s (30 DEC)" % VERSION, 20, UiKit.C_ACCENT))
 	var notes := "\n".join([
+		"- A dirtier war: mud, soot and blood on the men, flooded shell holes, wrecks, the fallen, graves, abandoned carts, drizzle and ash.",
 		"- Doors, tailboards and hatches open. Men jump off slow vehicles, throw themselves out of burning ones and climb back into tanks left behind.",
 		"- Men on the march stop and fight whoever they meet, then carry on. Bayonets, pistols and fright at arm's length.",
 		"- The enemy lies in ambush, goes round your flank, searches and falls back in good order.",

@@ -97,6 +97,7 @@ func _process(delta: float) -> void:
 func stamp_crater(world_pos: Vector3, caliber: String = "artillery", custom_radius := -1.0) -> void:
 	if terrain == null:
 		return
+	_empty_pools(world_pos, custom_radius if custom_radius > 0.0 else 2.0)
 	var spec: Dictionary = BattleScarsConfig.CALIBERS.get(caliber, BattleScarsConfig.CALIBERS["mortar"])
 	var rad: float = custom_radius if custom_radius > 0.0 else float(spec["radius"])
 	var depth: float = float(spec["depth"]) * (rad / maxf(0.5, float(spec["radius"])))
@@ -127,8 +128,52 @@ func stamp_crater(world_pos: Vector3, caliber: String = "artillery", custom_radi
 		_dirty = true
 
 
+## Rain and ground water standing in the older holes, as a small map of its own that the ground's shader
+## reads (1 px = about half a metre). A new shell in the same place empties the hole.
+var _pools: Array = []  # [place, radius]
+var _pool_img: Image
+var _pool_tex: ImageTexture
+
+
+func add_pool(p: Vector3, rad: float) -> void:
+	_pools.append([p, rad * 0.62])
+
+
+func finish_pools() -> void:
+	if _pools.is_empty() or not terrain.material is ShaderMaterial:
+		return
+	_pool_img = Image.create(2048, 2048, false, Image.FORMAT_R8)
+	for w in _pools:
+		_wet(w[0], w[1], false)
+	_pool_tex = ImageTexture.create_from_image(_pool_img)
+	(terrain.material as ShaderMaterial).set_shader_parameter("tex_pools", _pool_tex)
+
+
+func _wet(p: Vector3, rad: float, dry: bool) -> void:
+	var k := 2048.0 / (_half * 2.0)
+	var c := Vector2(p.x + _half, p.z + _half) * k
+	var reach := (rad + 1.2) * k
+	for y in range(maxi(0, int(c.y - reach)), mini(2047, int(c.y + reach) + 1) + 1):
+		for x in range(maxi(0, int(c.x - reach)), mini(2047, int(c.x + reach) + 1) + 1):
+			var d := Vector2(x + 0.5, y + 0.5).distance_to(c) / k
+			var v := clampf(0.5 + (rad - d) / 2.4, 0.0, 1.0)
+			_pool_img.set_pixel(x, y, Color(0.0 if dry else maxf(v, _pool_img.get_pixel(x, y).r), 0.0, 0.0))
+
+
+func _empty_pools(p: Vector3, rad: float) -> void:
+	if _pool_tex == null:
+		return
+	for i in range(_pools.size() - 1, -1, -1):
+		var w: Array = _pools[i]
+		if Vector2(p.x - w[0].x, p.z - w[0].z).length() < rad + w[1] * 0.8:
+			_wet(w[0], w[1], true)
+			_pools.remove_at(i)
+			_pool_tex.update(_pool_img)
+
+
 ## Only the burnt, broken earth of a burst: the hole itself is dug by Structures.crater().
 func burn_ground(p: Vector3, rad: float) -> void:
+	_empty_pools(p, rad)
 	_paint_crater_splat(p, rad, randf() * TAU, _compute_urban_rubble_weight(p, rad), 4)
 	_clear_vegetation_in_radius(p, rad * 0.9)
 	_dirty = true
@@ -211,6 +256,20 @@ func _paint_crater_splat(world_pos: Vector3, rad: float, phase: float, urban_w: 
 		var a := rng.randf_range(0.0, TAU)
 		var d := rng.randf_range(rad * 0.85, rad * 1.28)
 		_paint_shrapnel_gash(world_pos.x + cos(a) * d, world_pos.z + sin(a) * d, a, rng.randf_range(0.25, 0.65), rng.randf_range(0.12, 0.22))
+
+
+## Ground trodden or dug bare: earth, no soot.
+func bare_ground(p: Vector3, rad: float) -> void:
+	var px_per_m := float(_res) / (_half * 2.0)
+	var c := Vector2(p.x + _half, p.z + _half) * px_per_m
+	var reach := rad * px_per_m + 2.0
+	for z in range(maxi(0, int(c.y - reach)), mini(_res - 1, int(c.y + reach)) + 1):
+		for x in range(maxi(0, int(c.x - reach)), mini(_res - 1, int(c.x + reach)) + 1):
+			var d := Vector2(x, z).distance_to(c) / px_per_m
+			var on := 0.62 * (1.0 - smoothstep(rad * 0.45, rad + 0.9, d + _noise.get_noise_2d(x * 3.0, z * 3.0) * 0.4))
+			var cur := _splat_img.get_pixel(x, z)
+			_splat_img.set_pixel(x, z, Color(maxf(cur.r, on), cur.g, cur.b, cur.a))
+	_dirty = true
 
 
 func clear_plants(p: Vector3, radius: float) -> void:

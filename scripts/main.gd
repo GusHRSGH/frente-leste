@@ -101,6 +101,7 @@ var test_armor := false
 var _armor_log: Array = []
 var weapons: Dictionary = {}
 var factions: Dictionary = {}
+var fallen: Fallen = null  # the dead and the burnt tanks of the days before
 var grenade_defs: Dictionary = {}
 var field_gun_defs: Dictionary = {}
 var field_guns: Array = []
@@ -356,6 +357,18 @@ func _ready() -> void:
 			world_root.add_child(field)
 			field.setup(structures, terrain, grid)
 			SetDresser.new().build(field, terrain, battle_scars, modular_plan, map_seed)
+			fallen = Fallen.new()
+			fallen.battle = self
+			world_root.add_child(fallen)
+			for q in (map_def.get("war", {}) as Dictionary).get("bodies", []):
+				battle_scars.bare_ground(terrain.on_ground(Vector3(q[1].x, 0.0, q[1].y)), 0.8)
+				crops.stamp(q[1].x, q[1].y, 1.4)
+			for q in (map_def.get("war", {}) as Dictionary).get("props", []):
+				var trod: float = {"stretcher": 1.6, "grave_de": 1.3, "grave_su": 1.3, "refugee_cart": 2.0, "refugee_goods": 1.6}.get(q[0], 0.0)
+				if trod > 0.0:
+					battle_scars.bare_ground(terrain.on_ground(Vector3(q[1].x, 0.0, q[1].y)), trod * 0.6)
+					crops.stamp(q[1].x, q[1].y, trod)
+			fallen.put_wrecks((map_def.get("war", {}) as Dictionary).get("wrecks", []))
 			# Rifle pits from before the battle, finished and empty: whoever gets there first has them.
 			for pit in (map_def.get("war", {}) as Dictionary).get("pits", []):
 				var at: Vector3 = terrain.on_ground(Vector3(pit[0].x, 0.0, pit[0].y))
@@ -473,6 +486,12 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_space = get_world_3d().direct_space_state
+	if fallen != null:
+		fallen.lay(map_def["war"].get("bodies", []), map_seed)
+		var lr := RandomNumberGenerator.new()
+		lr.seed = map_seed ^ 0x10057
+		for it in map_def["war"].get("lost", []):
+			fallen.loose(it[0][lr.randi() % (it[0] as Array).size()], it[1], lr)
 	cover = CoverMap.new()
 	cover.live_vehicles = func() -> Array: return (active_tanks(0) + active_tanks(1)).map(func(t): return t.get_rid())
 	cover.build(_space, grid, terrain)
@@ -4275,6 +4294,8 @@ func blast(p: Vector3, gd: Dictionary, team: int, source, skip_tank = null) -> A
 		var d: float = s.global_position.distance_to(p)
 		if d > sup_r:
 			continue
+		if d < radius:
+			s.model.spatter(0.22 * (1.0 - d / radius), 0.28 * (1.0 - d / radius))
 		# Walls stop blast and fragments: count how much of the body is exposed.
 		var exposed := 0.0
 		for q in [s.head_position(), s.aim_point(), s.global_position + Vector3(0.0, 0.2, 0.0)]:

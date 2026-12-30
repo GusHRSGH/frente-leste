@@ -1371,9 +1371,200 @@ def burnt_house():
     return p
 
 
+# ------------------------------------------------------------------ what the war leaves of people
+
+def stretcher():
+    """Two poles, canvas gone brown in the middle, set down in the dirt."""
+    p = Prop(211)
+    for y in (-0.27, 0.27):
+        p.rod((-1.12, y, 0.13), (1.12, y, 0.13), 0.022, PINE, WOOD, seg=8)
+        for x in (-0.72, 0.72):
+            p.box((x, y, 0.055), (0.05, 0.03, 0.11), IRON, RUST)
+    for x in (-0.72, 0.72):
+        p.box((x, 0, 0.115), (0.03, 0.52, 0.012), IRON, RUST)
+    n = 16
+    for i in range(n):
+        x = -0.92 + 1.84 * (i + 0.5) / n
+        old = math.exp(-((x + 0.15) / 0.28) ** 2)
+        for j in range(6):
+            y = (j + 0.5) / 6 * 0.54 - 0.27
+            sag = 0.022 * (1 - (y / 0.27) ** 2)
+            k = max(0.0, old * (1 - abs(y) / 0.30) * 1.1 - 0.15)
+            c = tuple(a * (1 - k) + b * k for a, b in zip((0.33, 0.30, 0.20), (0.055, 0.014, 0.010)))
+            p.box((x, y, 0.125 - sag), (1.84 / n + 0.004, 0.095, 0.012), c, CLOTH, (-y * 0.37, 0, 0), 0, 0.05)
+    return p
+
+
+def mound(p, y=0.0):
+    # Spadefuls, not one smooth loaf: a row of overlapping heaps, beaten flat on top.
+    for t in (-0.5, 0.0, 0.5):
+        p.lump((0, y + t, 0), (0.37, 0.5, 0.2), SOIL, EARTH, 3, 0.08, 0.03)
+    for i in range(46):
+        a, d, s = p.r.uniform(0, math.tau), math.sqrt(p.r.random()), p.r.uniform(0.05, 0.13)
+        p.lump((math.cos(a) * d * 0.36, y + math.sin(a) * d * 0.95, 0.19 * (1 - d * d)), (s, s * p.r.uniform(0.7, 1.3), s * 0.55), SOIL, EARTH, 1, 0.22, 0.16)
+    for i in range(34):
+        a = p.r.uniform(0, math.tau)
+        s = p.r.uniform(0.04, 0.1)
+        p.lump((math.cos(a) * p.r.uniform(0.38, 0.56), y + math.sin(a) * p.r.uniform(0.9, 1.15), 0), (s, s, s * 0.7), SOIL, EARTH, 1, 0.2)
+
+
+def grave_de():
+    """A birch cross tied in a minute, with a name scratched on a board nobody can read from here."""
+    p = Prop(213)
+    mound(p)
+    birch = (0.42, 0.40, 0.36)
+    p.log((0.0, 1.08, -0.1), (0.03, 1.10, 1.02), 0.038, birch, seg=9)
+    p.log((-0.31, 1.04, 0.74), (0.33, 1.05, 0.78), 0.032, birch, seg=9)
+    p.box((0.02, 1.005, 0.76), (0.24, 0.016, 0.11), PINE, WOOD, (0, -0.05, 0))
+    for r in (-0.5, 0.5):
+        p.box((0.015, 1.06, 0.76), (0.14, 0.09, 0.018), (0.2, 0.16, 0.09), CLOTH, (0, r, 0))
+    return p
+
+
+def grave_su():
+    """A small pyramid of boards with a star cut from tin."""
+    p = Prop(214)
+    mound(p)
+    for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        p.beam((sx * 0.17, 1.15 + sy * 0.17, -0.05), (sx * 0.05, 1.15 + sy * 0.05, 0.86), 0.05, 0.03, OLD)
+    for z, w in ((0.14, 0.32), (0.32, 0.27), (0.5, 0.21), (0.68, 0.15)):
+        for a in range(4):
+            q = Matrix.Rotation(a * math.pi / 2, 4, "Z")
+            c = q @ Vector((0, -w / 2 - 0.02, z))
+            p.box((c.x, 1.15 + c.y, c.z), (w + 0.05, 0.018, 0.15), OLD, WOOD, (0, 0, a * math.pi / 2))
+    bm = bmesh.new()
+    vs = []
+    for i in range(10):
+        r = 0.11 if i % 2 == 0 else 0.045
+        a = math.pi / 2 + i * math.tau / 10
+        vs.append((math.cos(a) * r, math.sin(a) * r))
+    f = [bm.verts.new((x, -0.006, y)) for x, y in vs]
+    b = [bm.verts.new((x, 0.006, y)) for x, y in vs]
+    cf, cb = bm.verts.new((0, -0.018, 0)), bm.verts.new((0, 0.018, 0))
+    for i in range(10):
+        n = (i + 1) % 10
+        bm.faces.new((cf, f[i], f[n]))
+        bm.faces.new((cb, b[n], b[i]))
+        bm.faces.new((f[i], b[i], b[n], f[n]))
+    p._add(bm, Matrix.Translation((0, 1.15, 0.98)), (0.19, 0.03, 0.022), PAINT, 0.05, False)
+    return p
+
+
+def bundle(p, c, s, col, tie=True):
+    """Bedding or clothes tied up in a sheet."""
+    c = Vector(c)
+    p.lump(c, s, col, CLOTH, 3, 0.07, 0.12)
+    if tie:
+        p.lump(c + Vector((0, 0, s[2] * 0.92)), (0.07, 0.07, 0.09), col, CLOTH, 1, 0.25)
+        for a in (0.5, 2.4, 4.1):
+            d = Vector((math.cos(a), math.sin(a), 0.4))
+            p.beam(c + Vector((0, 0, s[2])), c + Vector((0, 0, s[2])) + d * 0.16, 0.06, 0.02, col, CLOTH)
+
+
+def suitcase(p, c, yaw, col, lying=False, s=(0.62, 0.2, 0.4)):
+    m = Matrix.Translation(c) @ Matrix.Rotation(yaw, 4, "Z") @ (Matrix.Rotation(math.pi / 2, 4, "X") if lying else Matrix())
+    e = m.to_euler()
+    p.box(m @ Vector((0, 0, 0)), s, col, CLOTH, tuple(e), 0.02, 0.06)
+    for x in (-0.2, 0.2):
+        p.box(m @ Vector((x, 0, 0)), (0.035, s[1] + 0.012, s[2] + 0.012), DARK, CLOTH, tuple(e), 0.004)
+    p.box(m @ Vector((0, 0, s[2] / 2 + 0.03)), (0.16, 0.03, 0.02), DARK, CLOTH, tuple(e), 0.004)
+
+
+SHEET, BLANKET, SHAWL = (0.40, 0.36, 0.29), (0.13, 0.10, 0.085), (0.17, 0.075, 0.06)
+
+
+def cart_wheel(p, c, r=0.42):
+    c = Vector(c)
+    m = Matrix.Translation(c) @ Matrix.Rotation(math.pi / 2, 4, "X")
+    p.lathe([(r - 0.05, -0.03), (r, -0.03), (r, 0.03), (r - 0.05, 0.03), (r - 0.05, -0.03)], m, OLD, WOOD, 24)
+    p.lathe([(r, -0.032), (r + 0.012, -0.032), (r + 0.012, 0.032), (r, 0.032)], m, IRON, RUST, 24)
+    p.lathe([(0, -0.1), (0.07, -0.1), (0.085, 0), (0.07, 0.1), (0, 0.1)], m, OLD, WOOD, 12)
+    for i in range(10):
+        a = math.tau * i / 10 + 0.1
+        d = Vector((math.cos(a), 0, math.sin(a)))
+        p.rod(c + d * 0.06, c + d * (r - 0.04), 0.018, OLD, WOOD, seg=6)
+
+
+def refugee_cart():
+    """A family's farm cart left where the horse was taken out of it, loaded with all they had."""
+    p = Prop(221)
+    for x in (-0.85, 0.85):
+        for y in (-0.62, 0.62):
+            cart_wheel(p, (x, y, 0.43))
+        p.rod((x, -0.66, 0.43), (x, 0.66, 0.43), 0.04, OLD, WOOD)
+    for i in range(6):
+        p.box((0, -0.4 + i * 0.16, 0.62), (2.5, 0.15, 0.03), OLD)
+    for s in (-1, 1):  # sloping ladder sides
+        for z, y in ((0.7, 0.48), (1.08, 0.66)):
+            p.rod((-1.3, s * y, z), (1.3, s * y, z), 0.03, OLD, WOOD)
+        for i in range(9):
+            x = -1.2 + i * 0.3
+            p.rod((x, s * 0.48, 0.7), (x, s * 0.66, 1.08), 0.017, OLD, WOOD, seg=6)
+    for y in (-0.36, 0.36):  # shafts down on the road
+        p.rod((1.2, y, 0.5), (2.9, y * 0.85, 0.08), 0.035, OLD, WOOD)
+    for i, c in enumerate((SHEET, BLANKET, SHEET)):  # mattresses
+        p.box((-0.35 + i * 0.03, 0.02 * i, 0.72 + i * 0.12), (1.5, 0.86, 0.11), c, CLOTH, (0, 0.02 * i, 0.03 * i), 0.04, 0.05, 0.012)
+    bundle(p, (0.75, -0.18, 0.64), (0.34, 0.3, 0.36), SHAWL)
+    bundle(p, (0.72, 0.3, 0.64), (0.3, 0.25, 0.28), SHEET)
+    bundle(p, (-0.75, 0.12, 1.02), (0.36, 0.33, 0.27), BLANKET)
+    suitcase(p, (-0.1, -0.24, 1.17), 0.2, (0.14, 0.075, 0.04), True)
+    # A chair upside down on top
+    for x in (0.0, 0.36):
+        for y in (0.05, 0.4):
+            p.rod((x, y, 1.1), (x, y, 1.52), 0.018, OLD, WOOD, seg=6)
+    p.box((0.18, 0.22, 1.12), (0.42, 0.42, 0.03), OLD)
+    m = Matrix.Translation((-1.12, -0.18, 0.64))  # zinc tub
+    p.lathe([(0, 0.02), (0.2, 0.0), (0.27, 0.3), (0.25, 0.3), (0.19, 0.03)], m, (0.16, 0.165, 0.17), RUST, 18)
+    p.lathe([(0, 0), (0.11, 0), (0.13, 0.12), (0.08, 0.2), (0, 0.22)], Matrix.Translation((1.15, 0.05, 0.64)), (0.07, 0.065, 0.06), RUST, 14)
+    return p
+
+
+def refugee_goods():
+    """Dropped at the roadside when it was too much to carry."""
+    p = Prop(223)
+    bundle(p, (0.0, 0.0, 0.0), (0.33, 0.3, 0.3), SHEET)
+    bundle(p, (0.62, 0.25, 0.0), (0.27, 0.24, 0.22), SHAWL)
+    suitcase(p, (-0.55, 0.2, 0.2), 0.5, (0.14, 0.075, 0.04))
+    suitcase(p, (-0.5, -0.45, 0.1), -0.35, (0.075, 0.07, 0.06), True)
+    # One burst open: clothes in the mud
+    p.box((0.3, -0.62, 0.05), (0.6, 0.4, 0.1), (0.1, 0.06, 0.04), CLOTH, (0, 0, 0.3))
+    p.box((0.42, -0.2, 0.2), (0.6, 0.02, 0.4), (0.1, 0.06, 0.04), CLOTH, (-0.3, 0, 0.3))
+    for i in range(8):
+        a = p.r.uniform(0, math.tau)
+        c = [SHEET, BLANKET, SHAWL, (0.1, 0.12, 0.15)][i % 4]
+        p.lump((0.35 + math.cos(a) * p.r.uniform(0.1, 0.6), -0.8 + math.sin(a) * 0.35, 0.0 if i > 2 else 0.09), (p.r.uniform(0.1, 0.24), p.r.uniform(0.08, 0.16), 0.04), c, CLOTH, 2, 0.3)
+    p.lathe([(0, 0), (0.1, 0), (0.12, 0.13), (0.11, 0.13), (0.09, 0.02)], Matrix.Translation((0.95, -0.35, 0.1)) @ Matrix.Rotation(1.5, 4, "Y"), (0.13, 0.135, 0.13), RUST, 14)
+    return p
+
+
+def torn_trunk():
+    """A tree taken off by a shell: a stump of long pale splinters and the crown beside it."""
+    p = Prop(227)
+    p.lathe([(0.34, -0.1), (0.24, 0.15), (0.2, 0.6), (0.19, 1.15)], Matrix(), (0.085, 0.07, 0.055), WOOD, 14, 0.12)
+    raw = (0.38, 0.27, 0.15)
+    for i in range(26):
+        a = math.tau * i / 26 + p.r.uniform(-0.1, 0.1)
+        r = 0.17 * math.sqrt(p.r.uniform(0.2, 1))
+        h = p.r.uniform(0.12, 0.42) + (0.5 if math.cos(a - 0.8) > 0.55 else 0)
+        b = Vector((math.cos(a) * r, math.sin(a) * r, 1.0))
+        p.rod(b, b + Vector((math.cos(a) * 0.05, math.sin(a) * 0.05, 0.13 + h)), 0.035, raw if i % 4 else CHAR, WOOD, 0.004, 5)
+    p.log((0.55, 0.3, 0.2), (3.6, 1.0, 0.22), 0.17, (0.085, 0.07, 0.055), raw, 12)
+    for i in range(14):
+        x = p.r.uniform(1.4, 3.6)
+        a, s = p.r.uniform(0.3, 1.2), 1 if i % 2 else -1
+        o = Vector((x, 0.3 + (x - 0.55) * 0.23, 0.25))
+        e = o + Vector((0.55, s * 0.9 * math.cos(a), 0.9 * math.sin(a))) * p.r.uniform(0.6, 1.2)
+        p.rod(o, e, 0.045, (0.075, 0.06, 0.048), WOOD, 0.012, 6)
+        for k in range(3):
+            q = o.lerp(e, p.r.uniform(0.4, 0.9))
+            p.rod(q, q + Vector((p.r.uniform(0, 0.4), p.r.uniform(-0.3, 0.3), p.r.uniform(0.0, 0.35))), 0.016, (0.07, 0.056, 0.045), WOOD, 0.004, 4)
+    return p
+
+
 ALL = [log_izba_a, log_izba_b, log_izba_c, kolkhoz_barn, barrel_one, shed, shed_wattle, fence_picket, gate, dung, yard_well, chopping_block, grindstone, notice_board, harrow, burnt_house, fence_plank_a, fence_plank_b, fence_wattle, fence_pole, stone_wall, wire, wreck_t26, wreck_bt7, wreck_pz38t, ammo_crates_su, ammo_crates_de, ammo_open, crate_single, crate_stack, drums, jerrycans, hedgehog, revetment,
        duckboard, trench_ladder, firewood, yard_barrels, trough, bench, beehives, outhouse, cellar, crosses,
-       telegraph_pole, telegraph_broken, brick_rubble, burnt_beams, fallen_log, tent, truck_wreck]
+       telegraph_pole, telegraph_broken, brick_rubble, burnt_beams, fallen_log, tent, truck_wreck,
+       stretcher, grave_de, grave_su, refugee_cart, refugee_goods, torn_trunk]
 
 
 def finish(p, name, out, mud_on=True):
