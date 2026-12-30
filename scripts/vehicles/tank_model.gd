@@ -795,7 +795,7 @@ uniform float dust = 0.3;
 uniform float whitewash = 0.0;
 uniform float scorch = 0.0;
 uniform float heat = 0.0;  // embers glowing in the seams
-uniform float fill = 0.0;  // light bounced into the shaded side, as on the soldiers
+uniform vec3 fill = vec3(0.0);  // light bounced into the shaded side, as on the soldiers
 uniform float gain = 1.0;
 instance uniform float base_y = 0.0;
 varying float vy;
@@ -848,7 +848,7 @@ void fragment() {
 	c = mix(c, c * vec3(0.55, 0.42, 0.34), smoothstep(0.0, 0.25, char_) * (1.0 - char_));
 	c = mix(c, burnt, char_);
 	ALBEDO = max(c * mix(mix(0.72, 0.64, whitewash), 1.0, o.r), vec3(0.024, 0.026, 0.029));
-	float eff_fill = fill * mix(1.0, 0.34, whitewash);
+	vec3 eff_fill = fill * mix(1.0, 0.34, whitewash);
 	EMISSION = c * eff_fill * (1.0 - scorch * 0.7) * mix(0.25, 1.0, o.r) + vec3(1.0, 0.24, 0.04) * heat * char_ * smoothstep(0.45, 0.9, 1.0 - o.r) * grit * 0.35;
 	NORMAL_MAP = texture(nrm, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.0;
@@ -1069,7 +1069,7 @@ func _hq_mat(kind: String, cache: Dictionary, dust: float, tint: Color) -> Mater
 		sm.set_shader_parameter(p, load("%s%s_%s.webp" % [HQ_DIR, kind, p]))
 	sm.set_shader_parameter("dust", dust)
 	sm.set_shader_parameter("whitewash", _winter_whitewash)
-	sm.set_shader_parameter("fill", BodyMesh.shadow_fill() * 0.8)
+	BodyMesh.add_filled(sm)
 	sm.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 	_paint_mats.append(sm)
 	_live_paint_mats.append(weakref(sm))

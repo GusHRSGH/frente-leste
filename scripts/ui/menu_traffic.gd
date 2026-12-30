@@ -17,7 +17,6 @@ const HALTED := [["pz3", "pz4", "pz38t"], ["t34", "kv1", "bt7"]]
 
 var height_fn: Callable
 var road_fn: Callable  # z of the middle of the road at x
-var bounce := 0.1  # light in the shaded side of the paint; little of it at night
 var _way := 1.0
 var _run: Array = []  # {"m", "hold", "x", "dust", "eng"}
 var _pace := 0.0
@@ -72,8 +71,6 @@ func _vehicle(def: Dictionary, fac: Dictionary, number: int) -> Node3D:
 	m.height_fn = func(p: Vector3) -> float: return height_fn.call(p.x, p.z)
 	hold.add_child(m)
 	m.build(def, fac, number)
-	for mat in m._paint_mats:
-		mat.set_shader_parameter("fill", bounce)
 	return hold
 
 

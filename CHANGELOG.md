@@ -2,6 +2,11 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## One light for men and machines (30 Dec 2026)
+
+- **Soldiers no longer glow in the dark.** The light in the shaded side of men, kit, vehicles, guns and aircraft is now one value, taken from the colour and strength of the ambient light. In the menu the men had a fixed light of their own, and in battle vehicles kept the light of the hour they were made in.
+- **Moonlight.** The night battle was almost black; the moon now lights ground, men and vehicles alike.
+
 ## Every start is another one (30 Dec 2026)
 
 - **Tanks behind the menu.** One stands halted near the command post with its commander in the hatch, and columns drive by between the two files of the march: medium and heavy tanks, light tanks, lorries or scout cars, with turning tracks, dust and recorded engines.

@@ -76,9 +76,10 @@ func apply_in_game(time_key: String, biome_key: String, is_rain: bool = false) -
 	env.ambient_light_energy = float(cfg["ambient_energy"])
 	env.ambient_light_sky_contribution = float(cfg["ambient_sky_contrib"])
 
-	# The soldiers' own shadow fill: legible in cold overcast winter shade, hardly anything at night
-	var win_fill_mul := 0.88 if current_biome == "WINTER" else 1.0
-	BodyMesh.set_shadow_fill(0.65 * clampf(float(cfg["sun_energy"]) / 1.55, 0.0, 1.0) ** 1.25 * (0.8 if is_rain else 1.0) * win_fill_mul)
+	# The shaded side of men and machines: a share of the light that lies on the ground beside them
+	var share := float(cfg["ambient_sky_contrib"])
+	var around := (cfg["ambient_color"] as Color).lerp((cfg["sky_top"] as Color).lerp(cfg["sky_horizon"], 0.4), share)
+	BodyMesh.set_fill_light(around, float(cfg["ambient_energy"]) * (0.8 if is_rain else 1.0))
 
 	# 3. Contact SSAO (quality-tiered: OFF on Low, balanced on Medium, full on High)
 	var q_tier := clampi(int(Settings.video.get("quality", 1)), 0, 2)

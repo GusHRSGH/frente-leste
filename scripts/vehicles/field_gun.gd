@@ -247,7 +247,7 @@ func _make_paint_material() -> ShaderMaterial:
 			sm.set_shader_parameter(p, load(fpath))
 	sm.set_shader_parameter("dust", 0.35)
 	sm.set_shader_parameter("whitewash", TankModel._winter_whitewash)
-	sm.set_shader_parameter("fill", BodyMesh.shadow_fill() * 0.8)
+	BodyMesh.add_filled(sm)
 	sm.set_shader_parameter("tint", Vector3(1.0, 1.0, 1.0))
 	_paint_mats.append(sm)
 	TankModel._live_paint_mats.append(weakref(sm))

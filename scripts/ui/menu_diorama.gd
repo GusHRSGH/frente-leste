@@ -7,6 +7,7 @@ extends Node3D
 ## what is on the road (MenuTraffic) and where the camera stands; nothing of the last start comes twice running.
 ## No trench, no ring of sandbags, no mast: that picture belongs to another game.
 
+const BodyMesh := preload("res://scripts/units/body_mesh.gd")
 enum {EVENING, NIGHT, DAWN, RAIN, FIRES}
 ## Sky (top, horizon, glow round the sun, cloud), how much cloud, stars; sun colour, energy and height;
 ## ambient colour and energy; fog colour, start and end; lantern, lamp over the table, fill in the
@@ -16,7 +17,7 @@ const HOURS := [
 		"sun": Color(1.0, 0.70, 0.44), "sun_e": 2.4, "sun_h": -11.0, "amb": Color(0.40, 0.46, 0.60), "amb_e": 0.85,
 		"fog": Color(0.42, 0.33, 0.27), "fog0": 16.0, "fog1": 80.0, "lantern": 1.2, "lamp": 0.75, "fill": 0.70, "exp": 1.06, "haze": 0.016},
 	{"top": Color(0.012, 0.018, 0.040), "hor": Color(0.045, 0.060, 0.105), "glow": Color(0.30, 0.38, 0.55), "cloud": Color(0.018, 0.022, 0.036), "cover": 0.46, "stars": 1.0,
-		"sun": Color(0.46, 0.60, 1.0), "sun_e": 0.85, "sun_h": -34.0, "amb": Color(0.22, 0.30, 0.50), "amb_e": 0.85,
+		"sun": Color(0.46, 0.60, 1.0), "sun_e": 1.7, "sun_h": -34.0, "amb": Color(0.24, 0.31, 0.48), "amb_e": 2.6,
 		"fog": Color(0.030, 0.042, 0.075), "fog0": 16.0, "fog1": 70.0, "lantern": 1.9, "lamp": 1.05, "fill": 0.55, "exp": 1.12, "haze": 0.020},
 	{"top": Color(0.30, 0.38, 0.48), "hor": Color(0.66, 0.58, 0.52), "glow": Color(0.95, 0.68, 0.48), "cloud": Color(0.34, 0.36, 0.41), "cover": 0.60, "stars": 0.0,
 		"sun": Color(1.0, 0.80, 0.62), "sun_e": 1.5, "sun_h": -9.0, "amb": Color(0.52, 0.60, 0.70), "amb_e": 0.80,
@@ -170,7 +171,6 @@ func _ready() -> void:
 	column.verges = road != ""
 	column.setup(_is_german_side(), _ground_height, _road_z)
 	traffic = MenuTraffic.new()
-	traffic.bounce = 0.055 if hour in [NIGHT, FIRES] else 0.08
 	add_child(traffic)
 	var h: Dictionary = HOURS[hour]
 	var tone := (h["hor"] as Color).lerp(h["glow"], 0.25)
@@ -275,6 +275,7 @@ func _setup_env_and_lights() -> void:
 	env.ambient_light_color = h["amb"]
 	env.ambient_light_energy = h["amb_e"]
 	env.ambient_light_sky_contribution = 0.3
+	BodyMesh.set_fill_light((h["amb"] as Color).lerp((h["top"] as Color).lerp(h["hor"], 0.4), 0.3), h["amb_e"])
 	env.fog_light_color = h["fog"]
 	env.fog_depth_begin = h["fog0"]
 	env.fog_depth_end = h["fog1"]

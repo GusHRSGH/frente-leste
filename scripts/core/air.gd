@@ -313,7 +313,7 @@ static func _skin(mdl: String) -> ShaderMaterial:
 	for p: String in ["col", "nrm", "orm"]:
 		sm.set_shader_parameter(p, load("res://assets/models/vehicles/%s_%s.webp" % [mdl, p]))
 	sm.set_shader_parameter("dust", 0.0)
-	sm.set_shader_parameter("fill", BodyMesh.shadow_fill() * 0.8)
+	BodyMesh.add_filled(sm)
 	sm.set_shader_parameter("tint", Vector3.ONE)
 	sm.set_shader_parameter("gain", 1.22)
 	return sm

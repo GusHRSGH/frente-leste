@@ -137,7 +137,7 @@ uniform sampler2D aux_tex : hint_default_white, filter_linear_mipmap;
 uniform sampler2D twill_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool field_grey = false;
 uniform bool tanker = false;
-uniform float fill = 0.5;
+uniform vec3 fill = vec3(0.0);  // see set_fill_light()
 uniform float winter_coat = 0.0;
 instance uniform vec4 cloth_tint = vec4(1.0, 1.0, 1.0, 0.0);
 instance uniform vec4 skin_tint = vec4(1.0, 1.0, 1.0, 0.0);
@@ -501,7 +501,7 @@ static func _dress(mesh: ArrayMesh, id: String, pics: String) -> void:
 	sm.set_shader_parameter("tanker", "_crew" in id)
 	for t in ["col", "mask", "nrm", "aux"]:
 		sm.set_shader_parameter(t + "_tex", load(UNIFORM_DIR + pics + "_" + t + ".webp"))
-	sm.set_shader_parameter("fill", _fill)
+	add_filled(sm)
 	sm.set_shader_parameter("winter_coat", _winter_coat)
 	_uniforms.append(sm)
 	mesh.surface_set_material(0, sm)
@@ -536,11 +536,12 @@ static func _apply_faction_readability(mesh: ArrayMesh, id: String) -> void:
 
 
 static var _filled: Array[BaseMaterial3D] = []
-static var _fill := 0.5
+static var _fill := Vector3.ZERO
+static var _lit: Array[WeakRef] = []  # every ShaderMaterial with a "fill": men, kit, vehicles, guns, aircraft
 
 
 ## A little of the cloth's own colour on every side, so that a man against the sun is no black
-## cut-out. Only the soldiers have it; it follows the hour, so that nobody glows at night.
+## cut-out. It is a share of the light of the place (set_fill_light), the same for men and machines.
 static func _fill_material(bm: BaseMaterial3D) -> void:
 	bm.emission_enabled = true
 	bm.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
@@ -548,20 +549,24 @@ static func _fill_material(bm: BaseMaterial3D) -> void:
 	# The kit has its colour in the vertices, which emission cannot read: a dull leather brown.
 	var c := Color(0.055, 0.05, 0.045) if bm.vertex_color_use_as_albedo else bm.albedo_color
 	bm.emission = Color(c.r * 0.98, c.g, c.b * 1.03)
-	bm.emission_energy_multiplier = _fill
+	bm.emission_energy_multiplier = _fill.length() * 0.577
 	_filled.append(bm)
 
 
-static func shadow_fill() -> float:
-	return _fill
-
-
-static func set_shadow_fill(energy: float) -> void:
-	_fill = energy
+## The light that reaches the shaded side of everything that fights: a share of the ambient light, with
+## its colour. One value for men, kit, vehicles, guns and aircraft, so that none shines beside another.
+## Whoever sets up the light of a scene calls this (EnvironmentController, MenuDiorama).
+static func set_fill_light(ambient: Color, energy: float, share := 0.42) -> void:
+	_fill = Vector3(ambient.r, ambient.g, ambient.b) * energy * share
 	for bm in _filled:
-		bm.emission_energy_multiplier = energy
-	for sm in _uniforms:
-		sm.set_shader_parameter("fill", energy)
+		bm.emission_energy_multiplier = _fill.length() * 0.577
+	var alive: Array[WeakRef] = []
+	for w in _lit:
+		var sm: ShaderMaterial = w.get_ref()
+		if sm != null:
+			sm.set_shader_parameter("fill", _fill)
+			alive.append(w)
+	_lit = alive
 
 
 static func _merge_skinned(root: Node) -> ArrayMesh:
@@ -1407,4 +1412,4 @@ static func _insignia(mb: MB, lod: int, lk: Dictionary, tunic: Color, silver: Co
 ## A shader with a "fill" of its own that follows the hour like the uniforms' does.
 static func add_filled(sm: ShaderMaterial) -> void:
 	sm.set_shader_parameter("fill", _fill)
-	_uniforms.append(sm)
+	_lit.append(weakref(sm))

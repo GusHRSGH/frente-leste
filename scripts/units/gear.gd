@@ -14,7 +14,7 @@ shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 uniform sampler2D col_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D nrm_tex : hint_normal, filter_linear_mipmap_anisotropic;
-uniform float fill = 0.5;
+uniform vec3 fill = vec3(0.0);
 instance uniform vec4 cloth_tint = vec4(1.0, 1.0, 1.0, 0.0);
 instance uniform vec4 weather = vec4(0.0);
 instance uniform float dark = 0.0;
