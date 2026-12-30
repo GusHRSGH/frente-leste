@@ -17,7 +17,7 @@ const TYPES := {"rifle": "kar98k", "mg": "mg34", "smg": "mp40", "pistol": "pisto
 const FOLEY_REACH := 48.0  # from the middle of the view
 const FOLEY_CAM := 170.0  # higher than this nobody's boots are heard
 ## Least time between two sounds of one kind, so a platoon marching is a texture, not a hundred voices.
-const GAP := {"step": 0.065, "cloth": 0.12, "kit": 0.15, "strap": 0.18, "crawl": 0.18}
+const GAP := {"step": 0.065, "cloth": 0.12, "kit": 0.15, "strap": 0.18, "crawl": 0.18, "pain": 0.45, "effort": 0.6, "breath": 0.5}
 
 var focus: Node3D
 var manager: AudioManager
@@ -41,6 +41,7 @@ var _late: Array = []  # [seconds left, player pool, stream, place, db, pitch, d
 var _rng := RandomNumberGenerator.new()
 var _gaps := {}
 var _crack_cooldown := 0.0
+var _afar := 12.0  # seconds until men are heard shouting somewhere off in the fight
 
 
 func _ready() -> void:
@@ -96,6 +97,22 @@ func _process(delta: float) -> void:
 			var l: Array = _late[i]
 			_late.remove_at(i)
 			_start(l[1], l[2], l[3], l[4], l[5], l[6], l[7])
+	_afar -= delta
+	if _afar <= 0.0:
+		_afar = _rng.randf_range(9.0, 24.0)
+		_shouts_afar()
+
+
+## Too far to make out a word: men of a fight beyond the view.
+func _shouts_afar() -> void:
+	if battle == null or battle.background or focus == null or combat < 0.5:
+		return
+	var there: Array = battle.soldiers.filter(func(s): return is_instance_valid(s) and s.is_active() and s.suppression > 10.0 \
+		and _dist(s.global_position) > 65.0 and _dist(s.global_position) < 240.0)
+	var st := bank.pick_stream("ambience/far_shouts")
+	if st != null and not there.is_empty():
+		var at: Vector3 = there[_rng.randi() % there.size()].global_position
+		_start(_far, st, at, -4.0, _rng.randf_range(0.94, 1.05), _dist(at))
 
 
 ## How far off a sound is to the ear: across the ground, and higher up everything is further.
@@ -393,6 +410,8 @@ func footstep(pos: Vector3, speed: float, german: bool, muddy: bool, crouched :=
 		foley("kit_de" if german else "kit_su", body, db - 8.0)
 	if _rng.randf() < 0.1:
 		foley("strap", body, db - 10.0)
+	if speed > 2.0 and _rng.randf() < 0.16:
+		foley("breath", body, db - 4.0)
 
 
 func ground_at(pos: Vector3, muddy := false) -> String:

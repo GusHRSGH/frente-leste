@@ -8,7 +8,7 @@ extends Node3D
 ## What the player's own order or selection brings back (`answer`) goes ahead of the battlefield.
 ##
 ## The recorded takes and their licenses are listed in docs/FIELD_AUDIO.md.
-## Map cues to recordings before applying cooldowns, so synonyms cannot bypass them.
+## A side that never recorded a cue says the nearest thing. Asked before the cooldowns, so synonyms cannot bypass them.
 const CUES := {
 	"de": {"fear": "panic", "steady": "order", "medic": "pain"},
 	"ru": {"fear": "panic", "contact": "attack", "medic": "pain", "tank": "attack"},
@@ -29,10 +29,13 @@ const AGAIN := {"pain": 4.0, "grenade_in": 3.0, "medic": 7.0, "reload": 7.0, "hi
 	"fear": 7.0, "order": 7.0, "steady": 6.0, "low_ammo": 15.0, "tank": 12.0, "attack": 12.0, "panic": 6.0, "retreat": 14.0}
 ## Line -> what a comrade may answer, and how often he does.
 const REPLIES := {
-	"reload": [["attack"], 0.75], "pain": [["order"], 0.45],
+	"reload": [["cover", "attack"], 0.75], "pain": [["steady", "order"], 0.45], "medic": [["medic_answer"], 0.8],
+	"low_ammo": [["ammo_answer"], 0.8], "fear": [["steady"], 0.65], "casualty": [["steady", "order"], 0.5],
 	"contact": [["order", "attack"], 0.8], "tank": [["attack"], 0.65],
 	"panic": [["steady"], 0.65], "order": [["attack"], 0.55],
 }
+const TAKE_REST := 40.0  # seconds before one man's recording of a line is rather not heard again
+const LOUD_CAST := ["a", "b", "c"]  # recorded 4 dB hotter than the others
 const REACH := 62.0  # from the middle of the view: further off a voice is lost in the battle
 const HIGH := 150.0  # camera distance above which nobody is overheard
 
@@ -49,6 +52,7 @@ var _wanted: Array = []  # {ev, man, due, until, reply}
 var _again := {}
 var _man_again := {}
 var _last_voice := ""
+var _heard := {}  # recording key -> when it was last heard
 var _last_answer := ""
 var _answer_at := -10.0
 var _quiet := 1.0  # seconds until the next unprompted line
@@ -102,7 +106,7 @@ func _process(delta: float) -> void:
 func man(ev: String, who, wait := 0.0) -> void:
 	if battle == null or focus == null or battle.background or not is_instance_valid(who) or focus.distance > HIGH:
 		return
-	ev = CUES[_side(who)].get(ev, ev)
+	ev = _cue(_side(who), ev)
 	if not _can_speak(who, ev) or _far(who) > _reach():
 		return
 	if _clock + wait < float(_again.get(_side(who) + ev, -1.0)):
@@ -127,7 +131,7 @@ func answer(ev: String, units: Array) -> void:
 		return
 	var who = men[_rng.randi() % men.size()]
 	for u in men:  # rather not the voice that spoke last
-		if _voice(u, ev) != _last_voice and _voice(who, ev) == _last_voice:
+		if _worn(u, ev) < _worn(who, ev):
 			who = u
 	# Acknowledge hold, dig and withdrawal without calling out an unrelated order.
 	if not bank.has_key(_key(who, ev)):
@@ -138,7 +142,7 @@ func answer(ev: String, units: Array) -> void:
 	_hush()
 	_reply.stream = st
 	_reply.pitch_scale = _pitch(who)
-	_reply.volume_db = 1.0
+	_reply.volume_db = 1.0 + _level(who, ev)
 	_reply.play()
 	_last_answer = "select" if calm else ev
 	_answer_at = _clock
@@ -180,8 +184,7 @@ func _give_floor() -> void:
 		if far > _reach():
 			continue
 		var s := float(PRESSING.get(w["ev"], 3)) - far / 25.0 + (3.0 if w["reply"] else 0.0)
-		if _voice(w["man"], w["ev"]) == _last_voice:
-			s -= 1.5
+		s -= _worn(w["man"], w["ev"]) * 1.5
 		if s > top:
 			top = s
 			best = w
@@ -210,7 +213,7 @@ func _speak(ev: String, who, reply := false) -> void:
 	_field.pitch_scale = _pitch(who)
 	# The ear is where the view points, not up where the camera hangs.
 	_field.unit_size = clampf(up, 12.0, 170.0)
-	_field.volume_db = 3.0 - maxf(0.0, up - 45.0) * 0.07 - far * 0.09
+	_field.volume_db = 3.0 + _level(who, ev) - maxf(0.0, up - 45.0) * 0.07 - far * 0.09
 	_field.global_position = who.global_position + Vector3(0.0, 1.5, 0.0)
 	_field.play()
 	_man = who
@@ -241,8 +244,7 @@ func _call_reply(choices: Array, to, after: float) -> void:
 		if d > 32.0:
 			continue
 		var score := -d / 10.0 + _rng.randf() * 1.5
-		if _voice(s, ev) != _last_voice:
-			score += 6.0
+		score -= _worn(s, ev) * 3.0
 		if ev in ["steady", "order"] and _leads(s):
 			score += 2.5
 		if score > top:
@@ -264,10 +266,10 @@ func _chatter() -> void:
 		if not s.is_alive() or _far(s) > _reach() or _clock < float(_man_again.get(s.get_instance_id(), -1.0)):
 			continue
 		var thought := _mind(s)
-		var ev: String = CUES[_side(s)].get(thought, thought)
+		var ev := _cue(_side(s), thought)
 		if ev == "" or not _can_speak(s, ev) or _clock < float(_again.get(_side(s) + ev, -1.0)):
 			continue
-		var score := 3.0 - _far(s) / 25.0 + _rng.randf() * 2.0 - (1.0 if _voice(s, ev) == _last_voice else 0.0)
+		var score := 3.0 - _far(s) / 25.0 + _rng.randf() * 2.0 - _worn(s, ev)
 		if score > top:
 			top = score
 			best = s
@@ -337,12 +339,30 @@ func _voice(who, ev: String) -> String:
 	var cast: Array = _casts.get(side, [])
 	if cast.is_empty():
 		return ""
-	var n: int = who.get_instance_id() / 7 % cast.size()
-	for i in cast.size():  # not every man recorded every line
-		var v: String = cast[(n + i) % cast.size()]
+	var n: int = who.get_instance_id() / 7
+	var own: String = cast[n % cast.size()]
+	if bank.has_key("voices/%s/%s/%s" % [side, own, ev]):
+		return side + own
+	# Not every man recorded every line: those who did share out the rest.
+	var can := cast.filter(func(v): return bank.has_key("voices/%s/%s/%s" % [side, v, ev]))
+	return side + str(own if can.is_empty() else can[n / 13 % can.size()])
+
+
+func _cue(side: String, ev: String) -> String:
+	for v in _casts.get(side, []):
 		if bank.has_key("voices/%s/%s/%s" % [side, v, ev]):
-			return side + v
-	return side + str(cast[n])
+			return ev
+	return CUES[side].get(ev, ev)
+
+
+## How tired the ear is of this man saying this: 0 fresh, up to 3.
+func _worn(who, ev: String) -> float:
+	var ago := _clock - float(_heard.get(_key(who, ev), -TAKE_REST))
+	return (1.0 if _voice(who, ev) == _last_voice else 0.0) + 2.0 * clampf(1.0 - ago / TAKE_REST, 0.0, 1.0)
+
+
+func _level(who, ev: String) -> float:
+	return -4.0 if _voice(who, ev).substr(2) in LOUD_CAST else 0.0
 
 
 func _key(who, ev: String) -> String:
@@ -351,7 +371,7 @@ func _key(who, ev: String) -> String:
 
 
 func _pitch(who) -> float:
-	return 0.99 + float(who.get_instance_id() / 11 % 3) * 0.01
+	return 0.95 + float(who.get_instance_id() / 11 % 11) * 0.01  # his own, always the same
 
 
 ## Metres across the ground from the middle of the view.
@@ -365,6 +385,7 @@ func _reach() -> float:
 
 func _note(who, ev: String, how: String, st: AudioStream) -> void:
 	_last_voice = _voice(who, ev)
+	_heard[_key(who, ev)] = _clock
 	spoken.append([_clock, _side(who), _last_voice, ev, how, st.get_length() / _pitch(who), who.get_instance_id()])
 	if spoken.size() > 400:
 		spoken.pop_front()

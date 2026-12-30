@@ -4470,7 +4470,7 @@ func _wreck_footprint(t) -> Array[Vector3]:
 	return [centre, size]
 
 
-func spawn_crewman(t, c: Dictionary, pos: Vector3, wait := 0.0) -> void:
+func spawn_crewman(t, c: Dictionary, pos: Vector3, wait := 0.0, side := 1.0) -> void:
 	var f: Dictionary = factions[FACTION_IDS[t.team]]
 	var wname: String = f.get("crew_weapon", "p08")
 	var slot := {"role": "crew", "weapon": wname}
@@ -4509,16 +4509,10 @@ func spawn_crewman(t, c: Dictionary, pos: Vector3, wait := 0.0) -> void:
 	if s.health < 25.0:
 		s._go_down(null)
 	else:
-		s.say("bail", false)
-		s.state = Soldier.State.PANIC
-		s._flee()
 		# Up through the hatch, over the side and down; then he runs.
-		var from: Vector3 = t.model.hatch.global_position if t.model.hatch != null else pos
-		if t.model.posts != null and t.model.posts.place_of(c["seat"]) != null:
-			from = t.model.posts.place_of(c["seat"]) + Vector3(0.0, 0.35, 0.0)  # up from his seat
-		s.do_act("hatch_out")
-		s.act_t = -wait
-		s.act_from = from - s.global_position + Vector3(0.0, -0.35, 0.0)
+		s.state = Soldier.State.PANIC
+		t.ride.crew_out(s, String(c["seat"]), side, wait)
+		s._flee()
 
 
 func shell_near_miss(p: Vector3, team: int) -> void:

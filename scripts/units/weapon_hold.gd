@@ -162,7 +162,7 @@ func choose(want: String, p: Dictionary) -> String:
 		return "prone_carry"
 	# pace, with a margin so that he does not change hands at every step
 	# (SoldierMoveConfig: walk 0.82, trot 1.90, sprint 2.40)
-	var up := [1.35, 2.13]
+	var up := [1.60, 2.50]
 	if _pace < 2 and speed > float(up[1]) + 0.06:
 		_pace = 2
 	elif _pace == 2 and speed < float(up[1]) - 0.06:

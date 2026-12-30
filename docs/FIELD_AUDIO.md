@@ -42,6 +42,41 @@ Cut by `tools/audio/winter_ambience.py` from Freesound's Ogg versions: mono, fil
 - felix.blume, [Dogs barking far with echo in a small village at night](https://freesound.org/s/705299/). [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 - Tomlija, [flock of crows](https://freesound.org/s/98379/). [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
+## Men, hatches and more takes (30 Dec 2026)
+
+More takes of falls, boots, cloth, bullet strikes, pistol, fire and engines, and new banks for pain, effort, hard breathing, hatches, cab doors, landing and distant shouting. All from Freesound, each page checked: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); the names are given as thanks. Cut by `tools/audio/field_cuts.py`; added takes are numbered from 21.
+
+- abraksil / [pain](https://freesound.org/s/727827/).
+- alegemaate / [bodyfall, land](https://freesound.org/s/364690/).
+- Alex_hears_things / [cab door](https://freesound.org/s/379916/), [impact hard, metal](https://freesound.org/s/376665/).
+- burbujafilms / [bodyfall](https://freesound.org/s/392008/).
+- craigsmith / [step dirt](https://freesound.org/s/480423/), [pain](https://freesound.org/s/483253/), [effort](https://freesound.org/s/481753/), [effort](https://freesound.org/s/482799/), [pistol](https://freesound.org/s/675649/), [petrol](https://freesound.org/s/438121/), [bed fire](https://freesound.org/s/483323/), [far shouts](https://freesound.org/s/480805/).
+- DeqstersLab / [land](https://freesound.org/s/819656/).
+- dilsun / [cab door, hatch](https://freesound.org/s/508279/).
+- elynch0901 / [pain](https://freesound.org/s/464486/).
+- EvilOldScratch / [pain](https://freesound.org/s/667697/).
+- goochiano / [step dirt](https://freesound.org/s/632363/).
+- greatmganga / [light](https://freesound.org/s/329800/).
+- JD_Brick_Productions / [pain](https://freesound.org/s/745726/).
+- kyles / [hatch](https://freesound.org/s/407323/).
+- launemax / [bodyfall](https://freesound.org/s/250033/).
+- leonelmail / [bodyfall, land](https://freesound.org/s/504626/).
+- modusmogulus / [impact dirt](https://freesound.org/s/789388/).
+- MrFossy / [pain](https://freesound.org/s/547209/).
+- Richard27 / [impact hard](https://freesound.org/s/530209/).
+- Rudmer_Rotteveel / [hatch](https://freesound.org/s/718445/).
+- saangosu / [step grass](https://freesound.org/s/781080/).
+- sherby168 / [breath](https://freesound.org/s/542078/).
+- Sheyvan / [impact dirt](https://freesound.org/s/569746/).
+- snds_good / [bed fire](https://freesound.org/s/554855/).
+- soundandmelodies / [step grass](https://freesound.org/s/852318/).
+- SPAudiobooks / [breath](https://freesound.org/s/843335/).
+- theoneandtruelybitch / [bed fire](https://freesound.org/s/698209/).
+- TyrantTim / [pain](https://freesound.org/s/800870/).
+- vadersfear / [breath](https://freesound.org/s/716947/), [breath](https://freesound.org/s/716948/).
+- Vrymaa / [cloth](https://freesound.org/s/770050/).
+- worthahep88 / [impact dirt](https://freesound.org/s/319222/), [impact dirt](https://freesound.org/s/319216/).
+
 ## Wildlife, weather, equipment and aircraft
 
 These replaced the last synthesised sounds of the game. All come from Freesound and are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); the names are given as thanks. `tools/audio/field_cuts.py` finds the single calls and blows in each recording, filters, fades, levels and encodes them. Cuts were made from Freesound's Ogg versions.
@@ -154,7 +189,7 @@ These replaced the last synthesised sounds of the game. All come from Freesound 
 
 ## Soldier voices
 
-The game uses 36 edited human takes. Actors d, e and f are grouped by cue type. The six historical folders a, b and c contain 193 ElevenLabs free-plan takes for reference only. They require attribution, are restricted to noncommercial use and are excluded from the sound bank and Windows export.
+The game uses 229 takes from six men a side. Actors d, e and f are 36 edited human recordings, grouped by cue type. Actors a, b and c are 193 lines generated with [ElevenLabs](https://elevenlabs.io) on its free plan, switched on by the author's decision of 30 Dec 2026. **They require this credit and may not be used commercially: replace them, or make them again on a paid plan, before the game is sold.** They play 4 dB lower to match the others.
 
 The edits use mono conversion, cuts, filtering, fades, level matching and Ogg Vorbis encoding. Each edited recording retains its source license. German and Russian acknowledgements play over the command channel. Field calls come from nearby units.
 

@@ -4,6 +4,7 @@ extends RefCounted
 ## The tank keeps the list of passengers; here is where each of them is and what he is doing:
 ##   in:   go (round the vehicle to a door) > queue > climb > enter > seated
 ##   out:  wait (his turn) > rise > over > down > off (a few steps to his place)
+##   a crew bailing out: inside (unseen, waits for the hatch) > emerge > over > down > off
 ## The vehicle stands while somebody is on its side. Data in vehicles.json, model metres, -Z forward:
 ##   seats [x, floor, z, height of the seat, way he looks in degrees (0 forward, 90 left)]
 ##   doors [x, z, height of the edge he climbs over]
@@ -12,8 +13,8 @@ extends RefCounted
 ## In an emergency, or while the vehicle rolls, men do not queue at a door: they go over the side.
 ## A crew takes back a tank it left (kind "crew"): up the side, along the deck, down through the hatch.
 
-const WALK := 1.55
-const RUN := 2.1
+const WALK := 1.75
+const RUN := 2.6
 const TURN_RATE := 6.0
 const EVERY := 0.55     # one man after the other over the same edge
 const JUMP_BELOW := 3.4  # m/s of the real vehicle: faster than that nobody jumps
@@ -140,14 +141,17 @@ func _edge(i: int) -> Array:
 func _side_edge(i: int) -> Array:
 	var sx := -1.0 if i == -1 else 1.0
 	var w: float = float(t.def.get("width", 2.2)) * 0.5
-	return [Vector3(sx * (w + 0.45), 0.0, _side_z), Vector3(sx * w * 0.86, float(t.def.get("side_h", t.def.get("hull_height", 1.5))), _side_z)]
+	return [Vector3(sx * (w + 0.45), 0.0, _side_z), Vector3(sx * w * 0.86, _side_y if _side_y > 0.0 else float(t.def.get("side_h", t.def.get("hull_height", 1.5))), _side_z)]
 
+var _called_out := false
 var _side_z := 0.0
+var _side_y := 0.0  # a cab door is lower than the side
 
 
 ## The edge this man uses.
 func _his(m: Dictionary) -> Array:
 	_side_z = float(m.get("z", 0.0))
+	_side_y = float(m.get("sill", 0.0))
 	return _edge(m["door"])
 
 
@@ -175,7 +179,7 @@ func _tick_leaves(delta: float) -> void:
 		if _leaf[i] == want:
 			continue
 		if _leaf[i] == 0.0 or _leaf[i] == 1.0:
-			t.battle.sound.foley("metal", t.global_position, -2.0 if want > 0.0 else 1.0)
+			t.battle.sound.foley("cab_door" if _cab() else "hatch", t.global_position, -2.0 if want > 0.0 else 1.0)
 		_leaf[i] = move_toward(float(_leaf[i]), want, delta / 0.55)
 		t.model.set_leaf(i, float(L[i][2]) * smoothstep(0.0, 1.0, _leaf[i]))
 
@@ -196,8 +200,49 @@ func man_up(s) -> void:
 	from.y = 0.0
 	var m := {"kind": "crew", "do": "go", "seat": -1, "u": 0.0, "at": from, "door": -1 if from.x < 0.0 else -2, "z": 0.25, "leg": 0,
 		"yaw": wrapf(s._body_yaw - _yaw(), -PI, PI) if s._body_yaw != INF else 0.0}
+	if _cab():
+		m["z"] = -0.75
+		m["sill"] = 1.05
 	m["path"] = _round(from, _his(m)[0])
 	men[s] = m
+
+
+## One of the crew leaves for good: out of the hatch (or up from his seat, if one can see him in it), over the
+## side and down. He is put into the vehicle here; every metre from there to the ground he covers himself.
+func crew_out(s, post: String, side: float, wait: float) -> void:
+	var body := _body()
+	var place = t.model.posts.place_of(post) if t.model.posts != null else null
+	var m := {"kind": "out", "do": "inside", "seat": -1, "u": 0.0, "wait": wait, "fast": 1.25, "hurry": true, "yaw": 0.0, "door": -1 if side < 0.0 else -2}
+	if place != null:
+		var at: Vector3 = body.affine_inverse() * (place as Vector3)
+		m["at"] = at
+		m["seated"] = true
+		if absf(at.x) > 0.2:
+			m["door"] = -1 if at.x < 0.0 else -2  # his own side
+		if _cab() or t.def.has("doors") and absf(float(t.def["doors"][0][0])) > 0.5:
+			m["sill"] = at.y + 0.1  # an open car or a cab: he steps out at the side
+	elif _cab():
+		var sx := -1.0 if men.values().filter(func(o): return o.has("sill")).size() % 2 == 0 else 1.0
+		m["at"] = Vector3(sx * 0.42, 1.0, -0.75)
+		m["door"] = -1 if sx < 0.0 else -2
+		m["sill"] = 1.05
+		m["seated"] = true
+	else:
+		m["at"] = _hatch_at(body) - Vector3(0.0, 1.6, 0.0)
+	m["z"] = clampf((m["at"] as Vector3).z, -float(t.def.get("length", 5.0)) * 0.32, float(t.def.get("length", 5.0)) * 0.32)
+	var foot := _ground(_his(m)[0])
+	var out: Vector3 = body.basis.x.normalized() * (-1.0 if m["door"] == -1 else 1.0)
+	m["drop"] = t._drop_place(foot + out * randf_range(0.7, 1.4) + body.basis.z.normalized() * randf_range(-0.7, 0.7))
+	men[s] = m
+	s.leaving = t
+	s.collision_layer = 0
+	s.global_position = body * (m["at"] as Vector3)
+	s.visible = false
+
+
+## A lorry: its crew sits in a cab.
+func _cab() -> bool:
+	return String(t.def.get("model", "")) in ["opel_blitz", "zis5", "studebaker", "bm13_katyusha", "gaz_aaa_4m"]
 
 
 func _hatch_at(body: Transform3D) -> Vector3:
@@ -243,6 +288,9 @@ func leave(s, drop: Vector3, hurry: bool) -> bool:
 		i = -1 if inside.x < 0.0 or (inside.x == 0.0 and randf() < 0.5) else -2
 		m["z"] = inside.z
 	m["jump"] = rolls
+	if i < 0 and not rolls:
+		var foot := _ground(_his({"door": i, "z": inside.z})[0])
+		drop = t._drop_place(foot + _body().basis.x.normalized() * (-1.0 if i == -1 else 1.0) * randf_range(0.6, 1.3))
 	if rolls:
 		var f: Vector3 = t.hull_forward() * signf(t.speed)
 		var side: Vector3 = _body().basis.x.normalized() * (-1.0 if inside.x < 0.0 else 1.0)
@@ -315,7 +363,7 @@ func tick(delta: float) -> void:
 		s._body_yaw = wrapf(yaw + float(m["yaw"]), -PI, PI)
 		s.facing = Vector3(-sin(s._body_yaw), 0.0, -cos(s._body_yaw))
 		s.ride_tilt = Basis.IDENTITY if on_ground else tilt
-		s.visible = m["kind"] == "crew" or t.is_open_rider() or m["do"] not in ["seated", "wait", "rise"] and not (m["do"] == "enter" and m["u"] > 0.4)
+		s.visible = m["do"] != "inside" and (m["kind"] == "crew" or m.get("seat", 0) < 0 or t.is_open_rider() or m["do"] not in ["seated", "wait", "rise"] and not (m["do"] == "enter" and m["u"] > 0.4))
 		s._update_visuals()
 
 
@@ -327,13 +375,14 @@ func _walk(s, m: Dictionary, to: Vector3, speed: float, delta: float, yaw: float
 	var here: Vector3 = m["world"] if m.has("world") else t.battle.terrain.on_ground(s.global_position)
 	var way := to - here
 	way.y = 0.0
-	var step := speed * delta
+	s.posture = s.Posture.STAND
+	var step: float = s._gait_step(speed, delta)  # his steps carry him, here as anywhere
 	var there := way.length() <= step
 	here = t.battle.terrain.on_ground(to if there else here + way.normalized() * step)
 	m["world"] = here
 	if way.length() > 0.02:
 		_look(m, wrapf(atan2(-way.x, -way.z) - yaw, -PI, PI), delta, 1.5)
-	s.ride_p = {"pose": "stand", "moving": true, "speed": speed, "gun": "carry"}
+	s.ride_p = {"pose": "stand", "moving": true, "speed": speed, "gun": "carry", "gait": s._gait}
 	return there
 
 
@@ -379,6 +428,12 @@ func _step(s, m: Dictionary, delta: float, body: Transform3D, yaw: float) -> boo
 			else:
 				s.ride_p = {"pose": "crouch", "moving": true, "speed": 0.7, "gun": "carry", "afloat": true}
 			if u >= 1.0:
+				if m["kind"] == "crew" and _cab():  # in at the cab door
+					t.battle.sound.foley("cab_door", s.global_position, -2.0)
+					men.erase(s)
+					_let_go(s)
+					t.take_post(s)
+					return false
 				m["do"] = "cross" if m["kind"] == "crew" else "enter"
 				m["u"] = 0.0
 				m["from"] = m["at"]
@@ -436,6 +491,31 @@ func _step(s, m: Dictionary, delta: float, body: Transform3D, yaw: float) -> boo
 				m["do"] = "rise"
 				m["u"] = 0.0
 			return false
+		"inside":
+			m["wait"] = float(m["wait"]) - delta
+			if float(m["wait"]) <= 0.0:
+				m["do"] = "over" if m.has("seated") else "emerge"
+				m["u"] = 0.0
+				m["from"] = m["at"]
+				s.collision_layer = 2
+				if not _called_out:
+					_called_out = true  # one of them shouts it, not all
+					s.say("bail", false)
+				if not m.has("seated"):
+					t.battle.sound.foley("hatch", s.global_position, -5.0)
+			return false
+		"emerge":  # arms first, then a knee on the rim
+			var h3: Vector3 = _hatch_at(body)
+			m["u"] = minf(1.0, float(m["u"]) + delta * fast / 1.0)
+			var e: float = m["u"]
+			m["at"] = h3 - Vector3(0.0, 1.6 * (1.0 - smoothstep(0.0, 0.9, e)), 0.0)
+			_look(m, _towards(h3, _his(m)[1], m["yaw"]), delta, fast)
+			s.ride_p = {"pose": "crouch" if e > 0.75 else "stand", "moving": false, "gun": "none", "afloat": true, "act": "climb_high", "act_t": lerpf(0.30, 0.95, e)}
+			if e >= 1.0:
+				m["do"] = "over"
+				m["u"] = 0.0
+				m["from"] = m["at"]
+			return false
 		"rise":
 			m["u"] = minf(1.0, float(m["u"]) + delta * fast / 0.5)
 			var e3 := _his(m)
@@ -480,7 +560,9 @@ func _step(s, m: Dictionary, delta: float, body: Transform3D, yaw: float) -> boo
 				m["do"] = "off"
 				m["world"] = m["land"]
 				m["u"] = 0.0
-				t.battle.sound.foley("bodyfall" if h > 0.6 else "cloth", m["land"], -12.0)
+				t.battle.sound.foley("land" if h > 0.6 else "cloth", m["land"], -7.0)
+				if h > 0.8 and randf() < 0.4:
+					t.battle.sound.foley("effort", m["land"], -5.0)
 				if m.get("hurry", false) or (m.get("jump", false) and randf() < 0.4):
 					_tumble(s, m)
 			return false
@@ -503,8 +585,7 @@ func _step(s, m: Dictionary, delta: float, body: Transform3D, yaw: float) -> boo
 				s.ride_p = {"pose": "crouch", "moving": false, "gun": "low"}
 				return true
 			if _walk(s, m, m["drop"], RUN if fast > 1.0 else WALK, delta, yaw) or float(m["u"]) > 5.0:
-				s.global_position = m["drop"]
-				forget(s)
+				forget(s)  # where he stands: he is never put anywhere he has not walked to
 				_get_clear(s)
 			return true
 	return false

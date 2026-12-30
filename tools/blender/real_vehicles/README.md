@@ -19,6 +19,7 @@ Os 18 leves (família 251, 250, 222, Puma, 7/1, Panzerwerfer, Kübelwagen, Horch
 4. O passo 4 acima vale igual. A chave `def` em `measures.json` vai direto para o veículo: `seats` são os lugares `[x, piso, z, altura do assento, rumo em graus]`, `doors` são os pontos de subida `[x, z, altura da borda]` e `men` são os tripulantes à vista (posto, quadril, volante ou punhos da arma). Quem desenha a tripulação é `scripts/vehicles/vehicle_crew.gd`; quem embarca e desembarca é `vehicle_ride.gd`.
 
 5. Portas e tampas: depois de reexportar um leve, rode `python leaves.py nome`. Ele recorta as folhas do `.glb` pronto (`Leaf0`, `Leaf1`) com a origem na dobradiça; sem isso a porta fica fechada.
+6. Caminhões de tropa: `python tools/blender/real_vehicles/troop_beds.py` tira a lona e a carga, põe piso, bancos e arcos e escreve `seats` e `doors` em `measures.json`. Depois, `tools/real_vehicles.py` e `--import`.
 
 As fichas das unidades são fotografadas no próprio jogo: `godot --path . --resolution 1024x1024 -s res://tools/unit_portraits.gd`.
 

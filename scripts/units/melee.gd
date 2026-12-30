@@ -127,6 +127,7 @@ func _land(a, b) -> void:
 		return
 	var dir: Vector3 = (b.global_position - a.global_position).normalized()
 	a.battle.sound.foley("bodyfall", at, 1.0)
+	a.battle.sound.foley("effort", at, 0.0)
 	if kind == "thrust":
 		if a.battle.vfx != null:
 			a.battle.vfx.flesh_hit(b.global_position + Vector3(0.0, 0.7, 0.0) - dir * 0.08, dir, false)

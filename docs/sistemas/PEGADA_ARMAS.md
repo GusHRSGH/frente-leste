@@ -93,7 +93,7 @@ O que saiu daí:
 
 ## Peso no movimento (26/dez/2026)
 
-- **Corrida numa mão não aparecia:** `choose()` ainda usava os limites de quando o soldado corria a 3,35 m/s; o sprint de hoje é 2,40. Limites novos: 1,35 (trote, diagonal) e 2,13 (sprint, uma mão). Mudou `SoldierMoveConfig`? Confira esses dois números.
+- **Corrida numa mão não aparecia:** `choose()` ainda usava os limites de quando o soldado corria a 3,35 m/s; o sprint de hoje é 2,90. Limites: 1,60 (trote, diagonal) e 2,50 (sprint, uma mão). Mudou `SoldierMoveConfig`? Confira esses dois números.
 - `_clip_weight` (`soldier_model.gd`): o que a captura não traz. Quadril que cai e gira a cada passo, ombro ao contrário, corpo inclinado na corrida. As coxas desfazem o giro do quadril, então os pés continuam onde a captura pôs.
 - `_hips_up`: andando, a perna de apoio quase estica. `toes` (em `_feet`): o pé da frente desce pelo calcanhar.
 - `_leopard`: rastejar com um joelho puxado de lado, depois o outro. As pernas da captura só arrastavam.
@@ -143,6 +143,8 @@ Deitada, a metralhadora ficou mais precisa; a dispersão base subiu para compens
 - **Passageiros:** `vehicle_ride.gd`. Entrar: anda até a porta, espera a vez, sobe, passa por cima, senta. Sair: levanta, passa, desce. Enquanto `holds()` for verdadeiro o veículo fica parado; todo teste que manda andar logo depois do embarque precisa esperar por isso.
 - **Sentado:** arma no modo `"sit"` (`weapon_hold.gd`): fuzil em pé entre os joelhos, submetralhadora no colo, mãos nos joelhos se não há arma.
 - **Portas e tampas:** `leaves` no `measures.json` (`def`): `[peça, eixo, graus, portas que ela serve]`. As peças `Leaf0`, `Leaf1` são recortadas do casco por `tools/blender/real_vehicles/leaves.py`.
+- **Tripulação abandonando:** `crew_out` (30/12/2026). O homem nasce **dentro** do veículo, espera a vez (`inside`), sai pela escotilha (`emerge`) ou do banco (`over`) e percorre cada metro. Nunca o crie no chão com o corpo puxado: é o teleporte que o usuário viu. Nenhum homem pode andar mais de ~0,22 m num tique.
+- **Caminhões:** sem lona, homens à vista nos bancos (`tools/blender/real_vehicles/troop_beds.py`). Tripulação usa a porta da cabine (`_cab`).
 - **Pular pela lateral:** andando (até `JUMP_BELOW`) ou pegando fogo, ninguém faz fila: `door` -1 ou -2, na altura `side_h`.
 - **Voltar ao tanque:** `man_up` (subir, `cross`, `hatch`), ver `IA_COMBATE.md`.
 - Quem chega já embarcado usa `embark_soldier(s, true)`, sem a cena de subir.

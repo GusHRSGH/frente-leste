@@ -4,9 +4,9 @@ extends RefCounted
 ## realistic WWII human speeds, reaction desync, RMB Radial Wheel, and minimalist head tags.
 
 # --- 1. Weight: how he gathers speed, brakes and turns ---
-const ACCELERATION := 1.5             # m/s² about a second to full pace
-const DECELERATION := 2.3             # m/s² two or three steps to stop from a run
-const TURN_RUN := 2.6                 # rad/s he can swing round while running: he takes a curve
+const ACCELERATION := 2.5             # m/s² under a second to full pace
+const DECELERATION := 2.9             # m/s² two or three steps to stop from a run
+const TURN_RUN := 3.0                 # rad/s he can swing round while running: he takes a curve
 const TURN_WALK := 3.6                # rad/s at a walk or slower
 const TURN_SPOT := 4.0                # rad/s turning on the spot, stepping round
 const TURN_GAIN := 23.0               # rad/s² how fast a turn builds up
@@ -18,10 +18,12 @@ const AIM_RAISE_TIME_S := 0.55        # mandatory raise-and-aim time after stopp
 # The steps move the man (Soldier._gait_step), so these are what the captured strides reach at a
 # believable step rate for a body of WorldMetrics.SOLDIER_SCALE. Raising them alone does nothing:
 # he cannot go faster than his legs.
-const SPEED_CROUCH := 0.60
-const SPEED_SLOW_TACTICAL := 0.82     # walk
-const SPEED_JOG := 1.90               # combat trot
-const SPEED_SPRINT := 2.40            # sprint order only
+# A small man steps faster than a tall one (by the root of the size: 1.34 for 0.56). At the pace of the
+# full-sized capture the figures looked as if filmed in slow motion (30 Dec 2026).
+const SPEED_CROUCH := 0.68
+const SPEED_SLOW_TACTICAL := 1.00     # walk
+const SPEED_JOG := 2.25               # combat trot
+const SPEED_SPRINT := 2.90            # sprint order only
 const SPEED_PRONE := 0.38
 const SPEED_CARRY := 0.70
 const SPEED_DRAG := 0.42
@@ -29,8 +31,8 @@ const SPEED_LIMP := 0.52
 const SPEED_CRAWL_HURT := 0.26
 
 # --- 3. Gaits: the highest step rate of each, compared with the capture ---
-const GAIT_RATE := {"walk": 1.25, "run": 1.2, "sprint": 1.28, "crouch_walk": 1.65, "crawl": 2.4, "limp": 2.1, "crawl_hurt": 1.6, "drag_backward": 2.1}
-const GAIT_SLOWEST := 0.68            # below this rate he takes shorter steps instead of slower ones
+const GAIT_RATE := {"walk": 1.45, "run": 1.38, "sprint": 1.5, "crouch_walk": 1.7, "crawl": 2.4, "limp": 2.1, "crawl_hurt": 1.6, "drag_backward": 2.1}
+const GAIT_SLOWEST := 0.85            # below this rate he takes shorter steps instead of slower ones
 
 # --- 4. Human Squad Reaction Desync ---
 const REACTION_DELAY_MIN_S := 0.10

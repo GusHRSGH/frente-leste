@@ -170,7 +170,7 @@ Pedido: jogo muito rico em animação capturada, para vários cenários, o mais 
 Pedido do usuário: "o personagem acompanhar a animação". Respostas: animação manda 100%, arrancar e parar bem pesado, curva depende do ângulo, e sair do cover pra atirar era o pior ponto.
 
 - Cada ciclo de marcha em `anim_moves.json` guarda `adv` (quanto o corpo avança em cada quadro da captura) e `con` (qual pé está no chão). `soldier._gait_step` é dono da fase e anda exatamente esse tanto. Não existe mais velocidade "solta": pra mudar a velocidade, troque a captura ou `GAIT_RATE` em `soldier_move_config.gd`.
-- Velocidades: caminhada tática 0,82, trote 1,90, corrida 2,40, agachado 0,60, rastejar 0,38 m/s (o trote era 2,75 e a corrida 4,25, impossíveis pro tamanho das pernas).
+- Velocidades: caminhada tática 1,00, trote 2,25, corrida 2,90, agachado 0,68, rastejar 0,38 m/s desde 30/12/2026, com cadência ~15% maior: homem pequeno pisa mais rápido, e no ritmo antigo parecia câmera lenta (o trote era 2,75 e a corrida 4,25, impossíveis pro tamanho das pernas).
 - `soldier_model._feet`: pé apoiado fica travado no chão; parado, o corpo que gira ou se desloca dá passos.
 - Curva: até 70° faz a curva correndo; acima disso freia, gira pisando e arranca.
 - Cover baixo: sobe em ~0,55 s com a arma baixa, leva ao ombro, atira, olha o resultado e desce. Quina: passo pro lado e volta mais rápida (`LEAN_*`). Só 70% do deslocamento conta pro corpo que pode ser atingido (`LEAN_BODY`); o desenho sai um pouco mais pra arma não entrar na parede.

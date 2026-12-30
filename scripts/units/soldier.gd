@@ -237,7 +237,6 @@ var _resume = null
 const MEET := 70.0
 const MEET_CLOSE := 25.0
 var _boosted := false
-var act_from := Vector3.ZERO  # where the act starts, seen from where it ends (climbing off a tank)
 var rest_timer := 15.0
 var stamina := 1.0
 # Looking from cover: hidden he sees nothing past it, with his head up he does, and can be hit there.
@@ -559,7 +558,6 @@ func do_act(name: String, secs := -1.0) -> void:
 	act = name
 	act_t = 0.0
 	act_secs = ClipLibrary.secs(name) if secs < 0.0 else secs
-	act_from = Vector3.ZERO
 
 
 func stop_act() -> void:
@@ -1328,6 +1326,8 @@ func take_hit(dmg: float, head: bool, shooter, region := "", dir := Vector3.ZERO
 		return
 	if battle.dev != null and battle.dev.invulnerable:
 		dmg = 0.0
+	if dmg > 0.0 and not head and randf() < 0.75:
+		battle.sound.foley("pain", global_position + Vector3(0.0, 0.9, 0.0), 0.0)
 	if head:
 		dmg *= 2.5
 	_hit_region = "head" if head else (region if region != "" else "torso")
@@ -3457,8 +3457,8 @@ func _pick_gait(v: float) -> Array:
 		var low := _own_gait("crouch_walk")
 		return [low, low, 0.0]
 	if v < 1.7:
-		return [_own_gait("walk"), _own_gait("run"), smoothstep(0.88, 1.3, v)]
-	return [_own_gait("run"), _own_gait("sprint"), smoothstep(1.95, 2.3, v)]
+		return [_own_gait("walk"), _own_gait("run"), smoothstep(1.06, 1.5, v)]
+	return [_own_gait("run"), _own_gait("sprint"), smoothstep(2.35, 2.75, v)]
 
 
 ## The highest step rate of a gait, compared with its capture. A man with a shorter stride may step faster.
@@ -4444,12 +4444,6 @@ func _update_visuals() -> void:
 			up = battle.terrain.h(global_position + out) - global_position.y
 		lift += clampf(up, -0.3, 0.3)
 	pivot.position = out + Vector3(0.0, lift, 0.0)
-	if act_from != Vector3.ZERO and act != "":
-		pivot.visible = act_t >= 0.0 and (seen or team == battle.player_team)  # still inside, waiting for his turn at the hatch
-		pivot.position += act_from * (1.0 - smoothstep(0.35, 0.75, act_t / maxf(act_secs, 0.01)))
-	elif act_from != Vector3.ZERO:
-		act_from = Vector3.ZERO
-		pivot.visible = seen or team == battle.player_team
 	if state == State.DOWN and rescuer != null and is_instance_valid(rescuer) and rescuer.carrying and rescuer.rescue_phase == "drag":
 		pivot.position.y += 0.93 * WorldMetrics.SOLDIER_SCALE / 0.7
 	var dt := get_physics_process_delta_time()

@@ -6,7 +6,7 @@ Regra de origem dos assets (dez/2026):
 - Modelos saem de **scripts nossos no Blender** (`tools/blender/`) ou de código GDScript.
 - Exceções combinadas: soldados e alguns props vêm de IA de imagem→3D (**TRELLIS 2**), no lugar do antigo corpo MakeHuman CC0. Terreno e vegetação podem usar assets licenciados (CC0 ou de uso livre), sempre com a licença conferida.
 - Nada de Men of War, Gates of Hell ou Defilade, nem convertido nem "inspirado de perto". Imagem de entrada para IA de 3D também não pode vir desses jogos.
-- Som é gravação real com licença livre conferida e crédito em `docs/FIELD_AUDIO.md`; nada de som sintetizado (pedido do usuário, 29/12/2026). As músicas do menu também: `tools/compose_songs.py` (marchas) e `tools/compose_laments.py` (Elegy, Lacrimosa, Chorus; o coro sai de `tools/choir.py`, cantores do VocalSet, CC BY 4.0).
+- Som é gravação real com licença livre conferida e crédito em `docs/FIELD_AUDIO.md`; nada de som sintetizado (pedido do usuário, 29/12/2026). Exceção liberada por ele em 30/12/2026: as 193 falas do ElevenLabs (vozes a, b, c), que não podem ir numa versão vendida. As músicas do menu também: `tools/compose_songs.py` (marchas) e `tools/compose_laments.py` (Elegy, Lacrimosa, Chorus; o coro sai de `tools/choir.py`, cantores do VocalSet, CC BY 4.0).
 
 Inspirações: **Defilade**, **Call to Arms: Gates of Hell** e **Men of War**.
 - Pode copiar mecânicas e sensação.

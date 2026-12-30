@@ -9,9 +9,9 @@ sources are credited in docs/FIELD_AUDIO.md. Needs ffmpeg and numpy. Four kinds 
   pass  an aircraft going over, its loudest moment 2.2 s in
   bed   the steadiest stretch, its end faded into its beginning, for a loop
 A new cut takes the loudness of the file it replaces, so the mix stays as it was.
+A name that ends in + adds takes to a bank and leaves the ones it has: they are numbered from 21.
 """
 import json
-import os
 import re
 import subprocess
 import sys
@@ -127,8 +127,10 @@ def main():
     for name, j in jobs.items():
         if want and name not in want:
             continue
-        folder, stem = name.rsplit("/", 1)
-        old = sorted(p for p in (OUT / folder).iterdir() if re.fullmatch(re.escape(stem) + r"(_\d+)?\.(ogg|wav)", p.name))
+        more = name.endswith("+")
+        folder, stem = name.rstrip("+").rsplit("/", 1)
+        old = sorted(p for p in (OUT / folder).iterdir() if re.fullmatch(re.escape(stem) + r"(_\d+)?\.(ogg|wav)", p.name)
+                     and not re.search(r"_[2-9]\d\.", p.name))
         count = j.get("n", max(1, len(old)))
         ref = float(np.median([loud(load(p)) for p in old])) if old else j.get("level", .1)
         chain = f"highpass=f={j.get('hp', 60)},lowpass=f={j.get('lp', 14000)}"
@@ -151,12 +153,14 @@ def main():
         got = [g[i] for i in range(count) for g in got if i < len(g)][:count]
         ext = old[0].suffix if old else ".ogg"
         names = [p.name for p in old] or [f"{stem}_{i + 1:02d}{ext}" for i in range(count)]
+        if more:
+            names = [f"{stem}_{i + 21}.ogg" for i in range(len(got))]
         while len(names) < len(got):
             names.append(f"{stem}_{len(names) + 1:02d}{ext}")
         for nm, (q, y) in zip(names, got):
             save(f"{folder}/{nm}", y, ref * j.get("gain", 1.0))
         for nm in names[len(got):]:  # fewer good takes than there were made ones
-            os.remove(OUT / folder / nm)
+            (OUT / folder / nm).unlink(missing_ok=True)
         print(f"{name}: {len(got)}/{count}  " + " ".join(f"{len(y) / SR:.2f}s@{q:.0f}" for q, y in got), flush=True)
 
 

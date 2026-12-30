@@ -2,6 +2,14 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Men you can count, voices you can tell apart (30 Dec 2026)
+
+- **Lorries show their load.** The Opel Blitz, ZiS-5 and Studebaker carry their men on open benches, 10 to 12 of them, in plain sight.
+- **Crews climb out.** Up through the hatch or out of the cab door, over the side, down, and away on their own legs. Nobody appears metres from the vehicle any more. One man shouts to get out, not all of them.
+- **Quicker feet.** Men walk, jog and sprint at a livelier step (jog 1.90 to 2.25 m/s, sprint 2.40 to 2.90), start and stop faster, and their steps carry them near vehicles too.
+- **Six voices a side**, 229 recordings in place of 36. A line just heard from one man is left to another, comrades answer more often, and each man has his own pitch.
+- **About 120 new recorded sounds**: pain, effort, hard breathing, hatches, cab doors, falls, boots, cloth, bullet strikes, pistols, fire and engines, and shouting from fights out of view.
+
 ## A darker, dirtier war (30 Dec 2026)
 
 - **Mud, soot and blood on the men.** Uniform, hands and face get dirtier as the battle goes on: near shells, near fires, in close combat, and for the medic who has been binding wounds.
