@@ -8,3 +8,7 @@ Transforma um modelo livre (CC BY, lista em `assets/models/tanks/CREDITS.md`) na
 4. Copie `out/*` para `assets/models/vehicles/`, junte as medidas em `measures.json` e rode `python tools/real_vehicles.py`: ele ajusta `data/vehicles.json` (rodas, esteira, torre, boca do canhão, cruzes) sem tocar em blindagem, canhões ou velocidades. Rode de novo depois de `tank_data.py`.
 
 O que cada veículo faz de próprio está em `scripts/vehicles/tank_traits.gd`.
+
+## Aviões
+
+Os seis aviões (`ju87_stuka`, `il2_sturmovik`, `la5`, `i16`, `he111`, `bf109f`) saem dos `air_*.py`: `air_parts.py` extrai as imagens do modelo, `air_skins.py` repinta (camuflagem, cruzes, estrelas; sem suástica) e `air_plane.py -- NOME PASTA` separa `Body`, `Glass`, `Prop`/`Prop2`, `Bomb` e `Rocket0..7`, com o nariz em -Z. `air_look.py` tira as fotos. O voo e o combate estão em `scripts/core/air.gd`.

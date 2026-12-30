@@ -35,6 +35,14 @@ Sketchfab models under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 | gaz67 | [GAZ 67](https://sketchfab.com/3d-models/gaz-67-41d1668b1dad444ba50cb82113c1dfa6) | Jorma Rysky |
 | opel_blitz | [Opel blitz](https://sketchfab.com/3d-models/opel-blitz-2db84191428b4ac2bae885ee80cd5fed) | tim.akhmerov |
 | marder2 (gun) | [Pak 40 Zis 3 Anti- Tank Gun](https://sketchfab.com/3d-models/pak-40-zis-3-anti-tank-gun-2c1247a637a247b3aae49e664646bc68) | Pavluha |
+| ju87_stuka | [Junkers Ju 87](https://sketchfab.com/3d-models/junkers-ju-87-vdq9z1uuBN6lEtAaXLDROZ9xiS4) | helijah |
+| il2_sturmovik | [Ilyushin IL-2 Sturmovik](https://sketchfab.com/3d-models/ilyushin-il-2-sturmovik-0d69084abdaa48afb8380dfbf54922a5) | helijah |
+| la5 | [Lavochkin La5](https://sketchfab.com/3d-models/lavochkin-la5-618cea00af944cf7a1c517733cb4606a) | helijah |
+| i16 | [Polikarpov I-16](https://sketchfab.com/3d-models/polikarpov-i-16-k2h0Ip5s4jIuLqrxiUzZxn6Y5FE) | helijah |
+| he111 | [Heinkel-He-111](https://sketchfab.com/3d-models/heinkel-he-111-a173584ff087441098322ce242b7e9a1) | helijah |
+| bf109f | [BF 109 F-2 Messerschmitt](https://sketchfab.com/3d-models/bf-109-f-2-messerschmitt-e48914913f2140158bee87495916d64e) | GRIP420 |
+
+The aircraft skins were repainted for the Eastern Front. The FlightGear originals name Brett Harrison and Emmanuel Baranger (2009) as skin authors.
 
 ## Articulated tanks
 

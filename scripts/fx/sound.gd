@@ -81,7 +81,7 @@ func setup(b, focus_node: Node3D, hour: String, raining: bool) -> void:
 	focus = focus_node
 	manager.voices.battle = b
 	manager.voices.focus = focus_node
-	bank.load_all(["voices/", "foley/", "field/", "guns/", "engine/", "ui/"])  # no hitch at the first shot or click
+	bank.load_all(["voices/", "foley/", "field/", "guns/", "ui/"])  # no hitch at the first shot or click
 	ambience.start(b, focus_node, hour, raining)
 
 
@@ -413,6 +413,8 @@ func ground_at(pos: Vector3, muddy := false) -> String:
 		return "stone"
 	if t.road_net == null and t.road_coverage(pos.x, pos.z) > 0.55:
 		return "stone"
+	if t.blueprint != null and str(t.blueprint.params.get("biome", "")).to_upper() == "WINTER" and road == 0:
+		return "snow"
 	if muddy or zone == ZoneMap.Zone.SWAMP or t.zone_at(pos.x, pos.z) == "swamp":
 		return "mud"
 	if road != 0 or zone in [ZoneMap.Zone.TRENCH, ZoneMap.Zone.FARMSTEAD, ZoneMap.Zone.VILLAGE_CORE]:
@@ -443,8 +445,6 @@ func tread(pos: Vector3, speed: float, turning: float) -> void:
 ## Endless sounds of a tank: "diesel", "petrol", "light" or "tracks".
 func engine_stream(kind: String) -> AudioStream:
 	var st := bank.pick_stream("field/" + kind)
-	if st == null:
-		st = bank.pick_stream("engine/" + kind)
 	if st != null:
 		st.loop = true
 	return st

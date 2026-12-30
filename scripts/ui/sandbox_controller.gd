@@ -19,6 +19,8 @@ const PROP_CARDS := [
 	{"id": "window_wall", "label": "WINDOW WALL", "cat": "fort"},
 	{"id": "fx_stuka", "label": "STUKA STRIKE", "cat": "fx"},
 	{"id": "fx_il2", "label": "IL-2 STRIKE", "cat": "fx"},
+	{"id": "fx_dogfight", "label": "DOGFIGHT", "cat": "fx"},
+	{"id": "fx_bombers", "label": "BOMBERS OVER", "cat": "fx"},
 	{"id": "fx_rockets", "label": "ROCKET SALVO", "cat": "fx"},
 ]
 
@@ -563,6 +565,16 @@ func _place_prop_or_fx(pid: String, pos: Vector3, yaw: float) -> void:
 				},
 			}
 			battle.support.launch_airstrike(0 if is_stuka else 1, item, pos)
+			if battle.get_tree().paused:
+				battle.get_tree().paused = false
+				_refresh_start_btn()
+		return
+	if pid == "fx_dogfight" or pid == "fx_bombers":
+		if battle.support != null:
+			if pid == "fx_dogfight":
+				battle.support.air.dogfight(pos, 2)
+			else:
+				battle.support.air.bombers()
 			if battle.get_tree().paused:
 				battle.get_tree().paused = false
 				_refresh_start_btn()

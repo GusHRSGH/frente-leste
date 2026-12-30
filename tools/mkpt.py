@@ -1,5 +1,11 @@
 import json
 ui = {
+# aircraft
+"JU-87 STUKA DIVING!": "STUKA JU-87 MERGULHANDO!", "IL-2 STURMOVIK STRAFE!": "ATAQUE DE IL-2 STURMOVIK!", "CLOSE AIR SUPPORT ON TARGET": "APOIO AÉREO SOBRE O ALVO",
+"ENEMY AIRCRAFT!": "AVIÃO INIMIGO!", "TAKE COVER": "PROTEJAM-SE", "AIRCRAFT OVERHEAD": "AVIÕES NO CÉU", "FIGHTERS OF BOTH SIDES": "CAÇAS DOS DOIS LADOS",
+"ATTACK BROKEN OFF": "ATAQUE INTERROMPIDO", "THE AIRCRAFT IS HIT AND TURNS BACK": "O AVIÃO FOI ATINGIDO E VOLTA PARA A BASE",
+"JU 87 SHOT DOWN": "JU 87 ABATIDO", "IL-2 SHOT DOWN": "IL-2 ABATIDO", "BF 109 SHOT DOWN": "BF 109 ABATIDO", "LA-5 SHOT DOWN": "LA-5 ABATIDO", "I-16 SHOT DOWN": "I-16 ABATIDO", "HE 111 SHOT DOWN": "HE 111 ABATIDO",
+"DOGFIGHT": "COMBATE AÉREO", "BOMBERS OVER": "BOMBARDEIROS PASSANDO",
 # new mechanics, on the battle screen
 "Tank does not need repairs": "O tanque não precisa de conserto", "Select an Engineer to repair vehicles": "Selecione um engenheiro para consertar veículos",
 "Vehicle has no free seats": "O veículo não tem lugar livre", "No passengers on board": "Não há ninguém a bordo", "Field gun unhooked and deployed": "Canhão solto e em posição",
@@ -263,6 +269,7 @@ ui = {
 "KNOCKED OUT": "DESTRUÍDO",
 }
 log = {
+"%s turned back": "{0}: deu meia-volta", "%s shot down by %s": "{0} abatido por {1}", "%s: the pilot bailed out": "{0}: o piloto saltou de paraquedas",
 "%s broke and fled the field.": "{0}: tropa quebrada, fugiu do campo.", "%s is spent and leaves the field.": "{0}: tropa esgotada, deixa o campo.",
 "Both sides are spent. Nobody can go on.": "Os dois lados estão esgotados. Ninguém consegue continuar.", "%s: bogged down": "{0}: atolou",
 "%s is out of rounds and draws the %s": "{0} ficou sem tiros e saca a {1}",

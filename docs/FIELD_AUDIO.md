@@ -1,6 +1,6 @@
 # Ostfront | Field recordings
 
-The 106 mono Ogg Vorbis files in `assets/audio/field/` are edits of the recordings below. Credit follows the recordings when redistributed. The code licence does not replace the audio licences.
+The mono Ogg Vorbis files in `assets/audio/field/` are edits of the recordings below. Credit follows the recordings when redistributed. The code licence does not replace the audio licences.
 
 We used [bghryct's edited excerpts and source manifest](https://github.com/bghryct/TacticalCommand/tree/21b87cbb364aacb2295f8828b0173ff52b183f2a/assets/audio) at revision `21b87cbb364aacb2295f8828b0173ff52b183f2a`. The excerpts were already trimmed, mixed to mono, levelled and encoded. Ostfront applied additional filtering, gain changes, fades, speed adjustments on selected sounds, layered explosions and track noise, crossfaded loops and re-encoding at 44.1 kHz. No endorsement is implied.
 
@@ -41,6 +41,116 @@ Cut by `tools/audio/winter_ambience.py` from Freesound's Ogg versions: mono, fil
 - Walking.With.Microphones, [The creaking of pine trees in the wind](https://freesound.org/s/798280/). [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 - felix.blume, [Dogs barking far with echo in a small village at night](https://freesound.org/s/705299/). [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 - Tomlija, [flock of crows](https://freesound.org/s/98379/). [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
+## Wildlife, weather, equipment and aircraft
+
+These replaced the last synthesised sounds of the game. All come from Freesound and are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); the names are given as thanks. `tools/audio/field_cuts.py` finds the single calls and blows in each recording, filters, fades, levels and encodes them. Cuts were made from Freesound's Ogg versions.
+
+- alberto59 / [dog](https://freesound.org/s/615258/).
+- Andy_Gardner / [bird skylark](https://freesound.org/s/277149/).
+- AugustSandberg / [bolt](https://freesound.org/s/508747/).
+- bandooga / [bird nightingale](https://freesound.org/s/506015/).
+- BeeProductive / [bird sparrow](https://freesound.org/s/383160/), [bird tit](https://freesound.org/s/389404/), [fly](https://freesound.org/s/395593/).
+- BillSchaferJr / [rooster](https://freesound.org/s/649270/).
+- bmacphail / [optic](https://freesound.org/s/569534/).
+- breadparticles / [kit su](https://freesound.org/s/584396/).
+- Breviceps / [paper](https://freesound.org/s/447931/).
+- bruce965 / [radio](https://freesound.org/s/321906/).
+- CapsLok / [kit de, kit rattle](https://freesound.org/s/181924/).
+- CharliesFoley / [step snow](https://freesound.org/s/841534/).
+- chris_dagorne / [bird cuckoo](https://freesound.org/s/425315/).
+- clif_creates / [plane pass](https://freesound.org/s/251971/).
+- craigsmith / [plane pass](https://freesound.org/s/437786/), [plane, plane drone](https://freesound.org/s/437839/), [metal](https://freesound.org/s/481921/), [bed front, far burst](https://freesound.org/s/486027/).
+- crcavol / [radio](https://freesound.org/s/154654/).
+- Danwardvs / [belt, casing](https://freesound.org/s/205126/).
+- deleted_user_11205508 / [bird sparrow](https://freesound.org/s/512805/).
+- Department64 / [creak](https://freesound.org/s/95264/).
+- dtown1220 / [step snow](https://freesound.org/s/263399/).
+- DylanTheFish / [far burst](https://freesound.org/s/455513/).
+- dynamique / [kit de, kit rattle](https://freesound.org/s/617023/).
+- eddies2000 / [stamp, tap](https://freesound.org/s/448474/).
+- faxfaxfax / [bird owl](https://freesound.org/s/655380/).
+- felix.blume / [cow](https://freesound.org/s/163727/), [creak, wood](https://freesound.org/s/414115/).
+- Filmscore / [hen](https://freesound.org/s/823065/).
+- Fission9 / [thunder](https://freesound.org/s/581125/).
+- flashdeejay / [wings](https://freesound.org/s/241032/).
+- Further_Roman / [bird swallow](https://freesound.org/s/208063/).
+- Garuda1982 / [rooster](https://freesound.org/s/627335/).
+- giddster / [bird cuckoo](https://freesound.org/s/719066/).
+- GirlWithSoundRecorder / [creak](https://freesound.org/s/441041/).
+- GrayJoy / [casing](https://freesound.org/s/210102/).
+- hoshisato / [bird nightingale](https://freesound.org/s/853566/).
+- I.fekry / [stamp](https://freesound.org/s/470710/).
+- ibirdfilm / [belt, casing](https://freesound.org/s/128157/).
+- IENBA / [kit su](https://freesound.org/s/536187/).
+- inspire153 / [bird swallow](https://freesound.org/s/865746/).
+- invertedturtle / [cow](https://freesound.org/s/546479/), [cow](https://freesound.org/s/546481/).
+- jackmichaelking / [creak](https://freesound.org/s/527838/).
+- JKata / [bird woodpecker](https://freesound.org/s/620236/).
+- jsbarrett / [rooster](https://freesound.org/s/200334/).
+- ken788 / [crow](https://freesound.org/s/386768/).
+- Kinoton / [bird skylark](https://freesound.org/s/387426/).
+- Kostrava / [far blast, far burst](https://freesound.org/s/320788/), [far blast](https://freesound.org/s/324277/).
+- kyles / [breech, metal, wood](https://freesound.org/s/407319/), [shutter](https://freesound.org/s/450381/), [shutter](https://freesound.org/s/455758/).
+- launemax / [menu wind](https://freesound.org/s/82558/).
+- leosalom / [hen](https://freesound.org/s/234879/).
+- mfraczek / [bird nightingale](https://freesound.org/s/476843/).
+- Mish7913 / [crow](https://freesound.org/s/741366/).
+- moneybags-anon / [handle](https://freesound.org/s/620936/).
+- moosegravy / [clip, mag](https://freesound.org/s/431830/).
+- morganpurkis / [far gun](https://freesound.org/s/384714/), [far gun](https://freesound.org/s/384715/), [far gun](https://freesound.org/s/384716/), [far gun](https://freesound.org/s/384717/).
+- Moulaythami / [click](https://freesound.org/s/842480/).
+- Mr_KeybOred / [far blast](https://freesound.org/s/372086/).
+- musicradiocreative / [hen](https://freesound.org/s/197103/).
+- naturenotesuk / [bird woodpecker](https://freesound.org/s/428146/).
+- nayahnaidoo / [fly](https://freesound.org/s/656042/).
+- NebulousRoyale / [menu radio](https://freesound.org/s/343740/).
+- nickcase / [hen](https://freesound.org/s/553068/).
+- nickmaysoundmusic / [thunder](https://freesound.org/s/513250/).
+- Nordliecht / [bird cuckoo](https://freesound.org/s/855951/).
+- Nox_Sound / [step snow](https://freesound.org/s/613849/).
+- odilonmarcenaro / [bird skylark](https://freesound.org/s/851227/).
+- Oleh.Ibrahimov / [creak](https://freesound.org/s/620759/).
+- Patrick_Corra / [bird owl](https://freesound.org/s/745208/).
+- pfranzen / [radio](https://freesound.org/s/528272/).
+- phuonglamb / [gust](https://freesound.org/s/738085/).
+- pillonoise / [drip](https://freesound.org/s/329578/).
+- pillwave / [click](https://freesound.org/s/423957/).
+- ProductionNow / [drip](https://freesound.org/s/232300/).
+- qubodup / [cow](https://freesound.org/s/181955/), [clip, mag](https://freesound.org/s/855580/).
+- Qvantor / [thunder](https://freesound.org/s/879260/), [far blast](https://freesound.org/s/879283/).
+- Rae_chuuu / [gust](https://freesound.org/s/792292/).
+- rammbostein / [bolt](https://freesound.org/s/263459/), [bolt](https://freesound.org/s/267895/).
+- reg7783 / [fly](https://freesound.org/s/321868/).
+- richwise / [thunder](https://freesound.org/s/584946/).
+- Sacha.Julien / [bird finch](https://freesound.org/s/725328/).
+- Sadiquecat / [dog](https://freesound.org/s/737196/), [thunder](https://freesound.org/s/737428/).
+- SamsterBirdies / [gust](https://freesound.org/s/565140/).
+- SEF7 / [radio](https://freesound.org/s/701330/).
+- serøutōnin--deprivəd / [gunfall](https://freesound.org/s/675009/), [handle](https://freesound.org/s/725399/), [handle](https://freesound.org/s/725403/), [gunfall](https://freesound.org/s/755987/).
+- shelbyshark / [clip](https://freesound.org/s/508248/).
+- soren216 / [paper](https://freesound.org/s/853097/).
+- sound368 / [bird owl](https://freesound.org/s/864872/).
+- Spaghetto87 / [paper](https://freesound.org/s/731484/).
+- SpliceSound / [mag](https://freesound.org/s/153559/).
+- spurioustransients / [cow](https://freesound.org/s/513565/).
+- Squidems / [paper](https://freesound.org/s/709961/).
+- straget / [crow](https://freesound.org/s/404687/).
+- studioste / [plane](https://freesound.org/s/818695/).
+- Teebee_Deael / [kit de](https://freesound.org/s/626503/).
+- TheKingOfGeeks360 / [bird sparrow](https://freesound.org/s/861888/).
+- timsc / [step snow](https://freesound.org/s/174907/).
+- Travesia_Sonora / [bird finch](https://freesound.org/s/332851/).
+- Tribunal01 / [click](https://freesound.org/s/759792/).
+- TRP / [thunder](https://freesound.org/s/567728/), [wings](https://freesound.org/s/574656/), [wings](https://freesound.org/s/616623/), [fly](https://freesound.org/s/717567/).
+- tsidilin / [bird nightingale](https://freesound.org/s/456208/).
+- urupin / [bird finch](https://freesound.org/s/122618/).
+- VaderNinja / [bag close, bag open, kit su](https://freesound.org/s/574457/).
+- vintage2005 / [bag close, bag open, kit su](https://freesound.org/s/435533/).
+- Vrymaa / [shutter](https://freesound.org/s/735344/), [bird owl](https://freesound.org/s/735744/).
+- Walking.With.Microphones / [crow](https://freesound.org/s/556233/), [bolt](https://freesound.org/s/802673/).
+- zachrau / [bird woodpecker](https://freesound.org/s/867542/).
+- Zott820 / [bolt](https://freesound.org/s/370345/).
 
 ## Soldier voices
 

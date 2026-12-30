@@ -2,6 +2,27 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Real machines, real sounds and a war overhead (29 Dec 2026)
+
+**Vehicles**
+- **23 vehicles rebuilt from detailed free models**, with their own running gear, guns, camouflage and markings: Panzer II, III, IV, IV H, Tiger, Panther, StuG III, Marder II, Wirbelwind, Brummbär, both T-34s, OT-34, both KVs, IS-2, ISU-152, SU-76, SU-85, ZSU-37, BA-64, GAZ-67 and Opel Blitz.
+- **Each has its own weight.** Mass, engine and ground pressure decide how it gathers way, brakes, turns, sinks in mud and rocks when it fires.
+- **Damage shows**: every hit leaves its mark, side skirts stop part of the punch and fall off, a broken track is left on the ground, holed engines smoke.
+- **Every type has a job.** Turretless guns that lie still are seen late and aim better. Scouts mark the enemies they spot for everyone else. Open-topped vehicles suffer from shells bursting near them. Rocket launchers reload away from the enemy and drive off after a salvo.
+
+**In the air**
+- **Six new aircraft**: Ju 87, Il-2, Bf 109, La-5, I-16 and He 111, flying with real banking, climbing and diving.
+- **A called aircraft is really there.** The Stuka dives and drops a bomb that can miss. The Il-2 makes two passes with cannon and rockets. Anti-aircraft guns and enemy fighters can hit it, turn it back or shoot it down.
+- **Fighters of both sides turn up by themselves** and fight over the field; bombers pass on their way elsewhere. Aircraft trail smoke, crash and burn where they fall, and some pilots bail out. Not at night or in rain.
+
+**Battle**
+- **Battles end.** A side that has lost most of its strength breaks: some surrender, the rest run. When both are spent, the weaker one withdraws.
+- **Heavier artillery**: more shells, closer together, with a wider and deadlier blast.
+- **Summer, forest and mud maps are furnished** like the winter one: fenced yards, wrecks and rifle pits.
+
+**Sound**
+- **Recordings instead of synthesis**: birds, farm animals, wind, thunder, equipment, reloading, paper, radio, distant guns and aircraft are now real recordings under free licences. Snow crunches underfoot. Credits in [Field recordings](docs/FIELD_AUDIO.md).
+
 ## First contact, and a winter one can fight in (29 Dec 2026)
 
 **Battle**

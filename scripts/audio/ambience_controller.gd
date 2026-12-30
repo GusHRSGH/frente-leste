@@ -4,7 +4,7 @@ extends Node3D
 ## far front) are mixed by the ground in view, the zoom and gusts that come and go. Over them, single
 ## sounds are drawn from LIFE: each has its own place, hours, weather and rest, so a skylark hangs
 ## over a field by day, an owl waits for the dark, and nothing sings where men are shooting.
-## Files: tools/compose_battle_audio.py.
+## Files: tools/audio/field_cuts.py, winter_ambience.py.
 
 const BEDS := {"wind": "bed_wind", "high": "bed_wind_high", "grass": "bed_grass", "leaves": "bed_leaves",
 	"river": "bed_river", "rain": "bed_rain", "rain_hard": "bed_rain_hard", "front": "bed_front", "blizzard": "bed_blizzard"}

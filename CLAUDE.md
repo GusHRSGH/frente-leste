@@ -6,7 +6,7 @@ Regra de origem dos assets (dez/2026):
 - Modelos saem de **scripts nossos no Blender** (`tools/blender/`) ou de código GDScript.
 - Exceções combinadas: soldados e alguns props vêm de IA de imagem→3D (**TRELLIS 2**), no lugar do antigo corpo MakeHuman CC0. Terreno e vegetação podem usar assets licenciados (CC0 ou de uso livre), sempre com a licença conferida.
 - Nada de Men of War, Gates of Hell ou Defilade, nem convertido nem "inspirado de perto". Imagem de entrada para IA de 3D também não pode vir desses jogos.
-- Áudio é procedural por padrão; som de fora só com licença livre conferida.
+- Som é gravação real com licença livre conferida e crédito em `docs/FIELD_AUDIO.md`; nada de som sintetizado (pedido do usuário, 29/12/2026). Só três músicas do menu (Elegy, Lacrimosa, Chorus) ainda são sintetizadas.
 
 Inspirações: **Defilade**, **Call to Arms: Gates of Hell** e **Men of War**.
 - Pode copiar mecânicas e sensação.
@@ -75,7 +75,7 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
   - Folhas que abrem sobre os homens: `show_through` em `organic_trees.gd`, chamado por `_look_through_leaves` no `main.gd`.
   - Falta: prédios de cidade (só há casas de madeira e barro) e tanques próprios de 1944.
 - **Bandeiras (decisão dele, 24/dez/2026):** símbolos reais da época. Alemanha: bandeira nacional de 1935-45 com a suástica, só como contexto histórico, com troca pela Balkenkreuz em Opções / Game (`german_flag`). URSS: a de 1936, 1:2. Nunca a tricolor do Império. Desenho em `tools/flags.py` (edite o script, não a imagem); textura e proporção em `FlagTextureProvider`. Se for publicar ou vender, rever a lei de cada país.
-- **Som refeito (24/dez/2026, falta ele avaliar):** 429 sons por `tools/compose_battle_audio.py`; ver `assets/audio/README.md`. Ele achou o grilo de dia sem sentido: grilo não volta. Todo som ambiente precisa de lugar, hora e clima (`LIFE` em `ambience_controller.gd`). Ele liberou pesquisar sons na internet (licença conferida, e pedir antes de baixar).
+- **Som refeito (24/dez/2026, falta ele avaliar):** trocado em 29/dez/2026 por gravações CC0 do Freesound (`tools/audio/field_cuts.py`); ver `assets/audio/README.md`. Ele achou o grilo de dia sem sentido: grilo não volta. Todo som ambiente precisa de lugar, hora e clima (`LIFE` em `ambience_controller.gd`). Ele liberou pesquisar sons na internet (licença conferida, e pedir antes de baixar).
 - **Vozes e conversas (feito, 24/dez/2026, falta ele avaliar):** pedido dele: vozes sem sobrepor, resposta ao selecionar, gritos e respostas perto do combate, mais altas. `scripts/audio/voice_callout_system.gd` dá a palavra a um por vez (`man()` = soldado pede para gritar, `answer()` = resposta ao jogador). Falas e recorte em `tools/voice_lines.py`. **ElevenLabs grátis: exige crédito e não pode ser vendido;** antes de vender, refazer no plano pago. Balões de conversa: `scripts/ui/soldier_chat.gd`, textos em `tools/soldier_chats.txt` + `python tools/soldier_chats.py` (edite o txt, não o json; toda versão de uma fala precisa casar com todas as outras do assunto).
 - **Pelotão, casas e props (feito, 24/dez/2026, falta ele avaliar):**
   - `scripts/core/platoon.gd` (pontos, posicionamento, reserva, compras da IA), `scripts/ui/army_picker.gd` (escolha no menu). `battle.army()` devolve captura ou pelotão. Teste: `--roster=rifle:2,pz3:1`.
@@ -180,7 +180,7 @@ O usuário pediu: "animações para os bonecos, mais estilo Defilade". As 30 res
     - uniforme próprio: alemão de preto com boina; soviético com capacete acolchoado de couro
     - tanquista saindo em chamas
 22. Moral visível no corpo. Alta: firme. Baixa: curvado, olhando pros lados, mira tremendo.
-23. Som sincronizado com a animação: passos por terreno, tilintar de equipamento, ferrolho e recarga, queda do corpo e da arma. O som é gerado por `tools/compose_battle_audio.py` e tocado por `scripts/fx/sound.gd`.
+23. Som sincronizado com a animação: passos por terreno, tilintar de equipamento, ferrolho e recarga, queda do corpo e da arma. O som é cortado de gravações por `tools/audio/field_cuts.py` e tocado por `scripts/fx/sound.gd`.
 24. Câmera: **zoom até ~3 m** (inclinando para mais horizontal de perto) **e** tecla de seguir soldado.
 25. Ritmo: **peso realista**, com inércia e antecipação. A recarga leva o tempo real.
 26. IK nos pés só de perto, desligado de longe.

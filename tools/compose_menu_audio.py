@@ -506,15 +506,9 @@ def tap():
     return np.stack([x, x]) / np.abs(x).max() * .6
 
 
+# Everything else this file used to make has been replaced by recordings (tools/audio/field_cuts.py).
 JOBS = {
-    "tap": ("ui/tap_01", tap, []),
     "elegy": ("music/menu_elegy", elegy, []), "lacrimosa": ("music/menu_lacrimosa", lacrimosa, []), "chorus": ("music/menu_chorus", chorus, []),
-    "wind": ("ambience/menu_wind", wind, []), "radio": ("ambience/menu_radio", radio, []),
-    **{f"gun{i}": (f"ambience/far_gun_0{i}", far, ["gun", 20 + i]) for i in (1, 2, 3)},
-    **{f"blast{i}": (f"ambience/far_blast_0{i}", far, ["blast", 30 + i]) for i in (1, 2)},
-    **{f"burst{i}": (f"ambience/far_burst_0{i}", far, ["burst", 40 + i]) for i in (1, 2, 3)},
-    **{f"paper{i}": (f"ui/paper_0{i}", paper, [50 + i]) for i in (1, 2, 3, 4)},
-    "stamp": ("ui/stamp_01", stamp, []),
 }
 
 
