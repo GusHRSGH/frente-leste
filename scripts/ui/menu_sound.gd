@@ -13,6 +13,7 @@ const ALL := 4  # every piece once, shuffled, before any comes back
 
 signal gun  # a big one: the horizon flashes now, the thunder comes later
 
+var weather := ""  # one more bed under the wind, set before it enters the tree
 var _music: AudioStreamPlayer
 var _choice := -1
 var _piece := 0  # the one playing
@@ -27,6 +28,8 @@ var _due: Array = []  # [seconds left, stream, dB]
 func _ready() -> void:
 	_loop("ambience/menu_wind", -13.0)
 	_loop("ambience/menu_radio", -25.0)
+	if weather != "":
+		_loop("ambience/" + weather, -15.0)
 	for i in range(4):
 		_far.append(_player("Ambient"))
 	_paper = _player("UI")

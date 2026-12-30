@@ -9,10 +9,12 @@ const PACE := 1.12  # m/s, the whole company
 const HALF := 21.0  # metres either way from the middle of the picture; there a man begins again
 const GAP := 2.7  # between one man and the next
 const FILES := [-1.25, 1.25]  # the two files, from the middle of the road
+const VERGES := 2.45  # when vehicles have the road
 const STEPS := ["walk", "walk:b", "walk:c", "walk:d"]
 
 var height_fn: Callable
 var road_fn: Callable  # z of the middle of the road at x
+var verges := false  # set before setup: the files keep to the edges of the road
 var _men: Array = []
 var _way := 1.0  # +1 to the right
 
@@ -51,7 +53,7 @@ func setup(german: bool, heights: Callable, road: Callable) -> void:
 			add_child(m)
 			m.build(fac, kind, role, {"rank": rank, "seed": 300 + f * 100 + i * 7, "weapon_name": gun})
 			m.go_on_stage()
-			var e := {"m": m, "file": FILES[f] + rng.randf_range(-0.22, 0.22), "x": -HALF + (i + 0.5 * f) * HALF * 2.0 / each + rng.randf_range(-0.55, 0.55),
+			var e := {"m": m, "file": signf(FILES[f]) * (VERGES + rng.randf() * 0.3) if verges else FILES[f] + rng.randf_range(-0.22, 0.22), "x": -HALF + (i + 0.5 * f) * HALF * 2.0 / each + rng.randf_range(-0.55, 0.55),
 				"step": STEPS[rng.randi() % STEPS.size()] if kind != "mg" else "walk_heavy", "phase": rng.randf(), "gun": "slung" if kind == "rifle" and rng.randf() < 0.88 else "carry", "t": rng.randf() * 9.0}
 			_men.append(e)
 			for k in range(12):

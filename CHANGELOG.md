@@ -2,6 +2,11 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Every start is another one (30 Dec 2026)
+
+- **Tanks behind the menu.** One stands halted near the command post with its commander in the hatch, and columns drive by between the two files of the march: medium and heavy tanks, light tanks, lorries or scout cars, with turning tracks, dust and recorded engines.
+- **Openings that vary.** Six places for the camera, five states of the road and five hours: rain and a night of burning villages join evening, night and dawn. The hour, the road and the camera never repeat those of the last start.
+
 ## Headgear that fits (30 Dec 2026)
 
 - **Tank helmet, peaked caps and beret made anew.** The Soviet tanker wears a padded helmet with goggles, earphone pockets and a chin strap; the officers' caps and the German beret sit on the brow and slant to the nape. Each is measured on the head that wears it, so none floats, tilts or lets the hair through.

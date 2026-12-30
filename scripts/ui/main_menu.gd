@@ -120,6 +120,7 @@ func _ready() -> void:
 	add_child(_perf_overlay)
 
 	_sound = MenuSound.new()
+	_sound.weather = {MenuDiorama.RAIN: "bed_rain_01", MenuDiorama.FIRES: "bed_fire_01"}.get(_diorama.hour, "")
 	add_child(_sound)
 	_sound.gun.connect(_diorama.flash)
 	_diorama.table.hovered.connect(_say)

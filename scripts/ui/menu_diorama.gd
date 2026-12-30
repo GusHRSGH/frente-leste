@@ -3,10 +3,11 @@ extends Node3D
 ## The picture behind the main menu: a road along a crest, the company marching over it against the
 ## sky (MenuColumn), and beside the road a halt where the orders are given: MenuCrew are the men there,
 ## MenuTable the map table with the papers that are the menu. The camera begins low in the grass and
-## comes up to the table (descend). Every start draws one of three hours: evening, night, dawn.
+## comes up to the table (descend). Every start is drawn anew (_draw_opening): the hour and the weather,
+## what is on the road (MenuTraffic) and where the camera stands; nothing of the last start comes twice running.
 ## No trench, no ring of sandbags, no mast: that picture belongs to another game.
 
-enum {EVENING, NIGHT, DAWN}
+enum {EVENING, NIGHT, DAWN, RAIN, FIRES}
 ## Sky (top, horizon, glow round the sun, cloud), how much cloud, stars; sun colour, energy and height;
 ## ambient colour and energy; fog colour, start and end; lantern, lamp over the table, fill in the
 ## shadows, exposure, haze in the air (what makes the beams).
@@ -15,11 +16,17 @@ const HOURS := [
 		"sun": Color(1.0, 0.70, 0.44), "sun_e": 2.4, "sun_h": -11.0, "amb": Color(0.40, 0.46, 0.60), "amb_e": 0.85,
 		"fog": Color(0.42, 0.33, 0.27), "fog0": 16.0, "fog1": 80.0, "lantern": 1.2, "lamp": 0.75, "fill": 0.70, "exp": 1.06, "haze": 0.016},
 	{"top": Color(0.012, 0.018, 0.040), "hor": Color(0.045, 0.060, 0.105), "glow": Color(0.30, 0.38, 0.55), "cloud": Color(0.018, 0.022, 0.036), "cover": 0.46, "stars": 1.0,
-		"sun": Color(0.46, 0.60, 1.0), "sun_e": 0.85, "sun_h": -34.0, "amb": Color(0.22, 0.30, 0.50), "amb_e": 0.55,
+		"sun": Color(0.46, 0.60, 1.0), "sun_e": 0.85, "sun_h": -34.0, "amb": Color(0.22, 0.30, 0.50), "amb_e": 0.85,
 		"fog": Color(0.030, 0.042, 0.075), "fog0": 16.0, "fog1": 70.0, "lantern": 1.9, "lamp": 1.05, "fill": 0.55, "exp": 1.12, "haze": 0.020},
 	{"top": Color(0.30, 0.38, 0.48), "hor": Color(0.66, 0.58, 0.52), "glow": Color(0.95, 0.68, 0.48), "cloud": Color(0.34, 0.36, 0.41), "cover": 0.60, "stars": 0.0,
 		"sun": Color(1.0, 0.80, 0.62), "sun_e": 1.5, "sun_h": -9.0, "amb": Color(0.52, 0.60, 0.70), "amb_e": 0.80,
 		"fog": Color(0.50, 0.52, 0.55), "fog0": 9.0, "fog1": 48.0, "lantern": 1.05, "lamp": 0.65, "fill": 0.55, "exp": 1.02, "haze": 0.030},
+	{"top": Color(0.15, 0.17, 0.20), "hor": Color(0.34, 0.36, 0.38), "glow": Color(0.44, 0.45, 0.46), "cloud": Color(0.11, 0.12, 0.14), "cover": 0.86, "stars": 0.0,
+		"sun": Color(0.74, 0.80, 0.90), "sun_e": 1.1, "sun_h": -30.0, "amb": Color(0.46, 0.51, 0.58), "amb_e": 1.6,
+		"fog": Color(0.27, 0.29, 0.31), "fog0": 8.0, "fog1": 52.0, "lantern": 1.5, "lamp": 0.85, "fill": 0.80, "exp": 1.12, "haze": 0.026},
+	{"top": Color(0.020, 0.018, 0.028), "hor": Color(0.30, 0.125, 0.055), "glow": Color(0.74, 0.32, 0.12), "cloud": Color(0.030, 0.022, 0.026), "cover": 0.60, "stars": 0.25,
+		"sun": Color(1.0, 0.42, 0.16), "sun_e": 1.25, "sun_h": -8.0, "amb": Color(0.42, 0.35, 0.40), "amb_e": 1.7,
+		"fog": Color(0.15, 0.060, 0.030), "fog0": 14.0, "fog1": 70.0, "lantern": 1.8, "lamp": 1.0, "fill": 0.55, "exp": 1.10, "haze": 0.022},
 ]
 
 
@@ -37,9 +44,18 @@ const ROAD_HALF := 2.5  # half the road's width
 const SHELTER_AT := Vector2(3.15, -1.75)  # canvas between two poles and the cart
 
 ## The camera: low beside the road, and at the table.
-const HIGH_POS := Vector3(-4.3, 0.12, 7.3)
-const HIGH_AT := Vector3(-1.15, 1.42, -1.0)
-const HIGH_FOV := 36.0
+## Where a start may begin: eye, look, angle of view, how far the eye travels meanwhile, how high it
+## rises on the way to the table, and the tank at rest (x, z, heading).
+const SHOTS := [
+	[Vector3(-4.3, 0.12, 7.3), Vector3(-1.15, 1.42, -1.0), 36.0, Vector3(0.5, 0.05, -0.3), 0.35, Vector3(-1.5, -13.7, -1.45)],  # low in the grass
+	[Vector3(-8.6, 0.62, -3.9), Vector3(1.5, 1.15, -7.2), 40.0, Vector3(0.9, 0.0, 0.0), 1.3, Vector3(-1.5, -13.7, -1.45)],  # beside the road
+	[Vector3(-1.7, 0.42, 2.5), Vector3(0.45, 0.62, -1.6), 40.0, Vector3(0.5, 0.0, 0.1), 0.15, Vector3(-7.2, -2.6, -2.1)],  # among the men at the table
+	[Vector3(-11.6, 0.30, 5.4), Vector3(-5.0, 1.35, -3.0), 42.0, Vector3(0.7, 0.12, 0.2), 0.9, Vector3(-7.2, -2.6, -2.1)],  # before the halted tank
+	[Vector3(-2.2, 4.3, 9.6), Vector3(0.0, 0.6, -4.2), 38.0, Vector3(0.0, -0.7, -0.6), 0.0, Vector3(-7.2, -2.6, -2.1)],  # from above
+	[Vector3(9.4, 0.35, 5.0), Vector3(1.2, 1.35, -3.0), 38.0, Vector3(-0.8, 0.0, 0.0), 0.6, Vector3(-7.2, -2.6, -2.1)],  # from the other end
+]
+const TRAFFIC := ["", "tanks", "light", "lorries", "scouts"]
+const MEMORY := "user://menu_opening.cfg"
 const DESCENT := 4.2  # seconds
 const TRIP := 1.25  # seconds from one place at the table to the next
 ## Every page of the menu is a place: where the eye is and what it looks at (from the table's middle),
@@ -62,6 +78,9 @@ const LANTERN_AT := Vector3(-0.045, 0.0, -0.47)  # from the table's middle
 const LANTERN_ASIDE := Vector3(-0.90, 0.0, -0.46)  # while the campaign map lies there
 
 var hour := EVENING
+var shot := 0
+var road := ""  # what drives by
+var traffic: MenuTraffic
 var table: MenuTable
 var crew: MenuCrew
 var column: MenuColumn
@@ -137,10 +156,7 @@ func flash() -> void:
 
 
 func _ready() -> void:
-	hour = randi() % 3
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--menu-hour="):
-			hour = clampi(int(a.get_slice("=", 1)), 0, 2)
+	_draw_opening()
 	_setup_env_and_lights()
 	_build_ground()
 	_build_roadside()
@@ -151,10 +167,80 @@ func _ready() -> void:
 	crew.setup(_is_german_side(), _ground_height)
 	column = MenuColumn.new()
 	add_child(column)
+	column.verges = road != ""
 	column.setup(_is_german_side(), _ground_height, _road_z)
+	traffic = MenuTraffic.new()
+	traffic.bounce = 0.055 if hour in [NIGHT, FIRES] else 0.08
+	add_child(traffic)
+	var h: Dictionary = HOURS[hour]
+	var tone := (h["hor"] as Color).lerp(h["glow"], 0.25)
+	tone.a = 0.0 if hour == RAIN else 1.0
+	traffic.setup(_is_german_side(), _ground_height, _road_z, road, SHOTS[shot][5], tone)
+	if hour == RAIN:
+		_build_rain()
 	_build_grass_and_trees()
 	_build_living_atmosphere()
 	_setup_camera()
+
+
+## The next start: any but the last hour, the last road and the last place of the camera.
+func _draw_opening() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(MEMORY)
+	hour = _other(HOURS.size(), int(cfg.get_value("last", "hour", -1)))
+	shot = _other(SHOTS.size(), int(cfg.get_value("last", "shot", -1)))
+	var r := _other(TRAFFIC.size(), int(cfg.get_value("last", "road", -1)))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--menu-hour="):
+			hour = clampi(int(a.get_slice("=", 1)), 0, HOURS.size() - 1)
+		elif a.begins_with("--menu-place="):
+			shot = clampi(int(a.get_slice("=", 1)), 0, SHOTS.size() - 1)
+		elif a.begins_with("--menu-road="):
+			r = clampi(int(a.get_slice("=", 1)), 0, TRAFFIC.size() - 1)
+	road = TRAFFIC[r]
+	cfg.set_value("last", "hour", hour)
+	cfg.set_value("last", "shot", shot)
+	cfg.set_value("last", "road", r)
+	cfg.save(MEMORY)
+
+
+static func _other(n: int, last: int) -> int:
+	var i := randi() % n
+	return i if i != last else (i + 1 + randi() % (n - 1)) % n
+
+
+## A steady rain over the halt; the canvas keeps it off the crates.
+func _build_rain() -> void:
+	var p := CPUParticles3D.new()
+	p.position = Vector3(0.0, 6.5, 0.0)
+	p.amount = 1800 if int(Settings.video.get("quality", 1)) > 0 else 700
+	p.lifetime = 0.85
+	p.preprocess = 1.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(13.0, 0.6, 11.0)
+	p.direction = Vector3(0.12, -1.0, 0.03)
+	p.spread = 1.5
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_min = 9.5
+	p.initial_velocity_max = 11.5
+	p.particle_flag_align_y = true
+	var q := QuadMesh.new()
+	q.size = Vector2(0.006, 0.34)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	mat.albedo_color = Color(0.72, 0.78, 0.86, 0.26)
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mat.distance_fade_min_distance = 0.6
+	mat.distance_fade_max_distance = 2.2
+	q.material = mat
+	p.mesh = q
+	add_child(p)
+	for m in crew.find_children("*", "", true, false) + column.find_children("*", "", true, false):
+		if m.has_method("set_env"):
+			m.set_env(0.45, 0.9, 0.0)
 
 
 func _setup_env_and_lights() -> void:
@@ -328,7 +414,8 @@ func _build_ground() -> void:
 		# Close rows where the eye is, wide ones far out.
 		var wz := lerpf(-26.0, 14.0, float(iz) / nz)
 		for ix in range(nx + 1):
-			var wx := lerpf(-32.0, 32.0, float(ix) / nx)
+			var wt := lerpf(-1.0, 1.0, float(ix) / nx)
+			var wx := wt * 32.0 + pow(wt, 7.0) * 34.0
 			st.set_color(Color(1.0 - _vegetation_mask(wx, wz), 0.0, 0.0))
 			st.set_uv(Vector2(wx, wz))
 			st.add_vertex(Vector3(wx, _ground_height(wx, wz), wz))
@@ -800,10 +887,12 @@ func _build_grass_and_trees() -> void:
 		Color(0.56, 0.56, 0.40),
 	]
 
+	var lens := Vector2(SHOTS[shot][0].x, SHOTS[shot][0].z)
+	var halt := Vector2(SHOTS[shot][5].x, SHOTS[shot][5].y)
 	for _i in range(30000):
 		var x := rng.randf_range(-24.0, 24.0)
 		var z := rng.randf_range(-15.0, 10.5)
-		if Vector2(x, z).distance_to(Vector2(HIGH_POS.x, HIGH_POS.z)) < 1.3:
+		if Vector2(x, z).distance_to(lens) < 1.3 or (halt - Vector2(x, z)).length() < 1.9:
 			continue  # not in the lens
 		var mask := _vegetation_mask(x, z)
 		if mask <= 0.001:
@@ -815,7 +904,7 @@ func _build_grass_and_trees() -> void:
 		if rng.randf() > lerpf(0.66, 1.0, clump):
 			continue
 		var y := _ground_height(x, z)
-		var s := rng.randf_range(0.42, 0.82) * lerpf(0.45, 1.0, mask) * lerpf(0.62, 1.0, smoothstep(1.5, 6.0, Vector2(x, z).distance_to(Vector2(HIGH_POS.x, HIGH_POS.z))))
+		var s := rng.randf_range(0.42, 0.82) * lerpf(0.45, 1.0, mask) * lerpf(0.62, 1.0, smoothstep(1.5, 6.0, Vector2(x, z).distance_to(lens)))
 		var h_s := s * rng.randf_range(0.90, 1.48) * lerpf(0.80, 1.22, clump)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, h_s, s))
 		xforms.append(Transform3D(b, Vector3(x, y - 0.03, z)))
@@ -1035,10 +1124,11 @@ func _place_camera() -> void:
 	# A hand-held breath, and a lean with the mouse.
 	var sway := Vector3(sin(_t * 0.28) * 0.10 + sin(_t * 0.71) * 0.03, sin(_t * 0.41) * 0.05, cos(_t * 0.23) * 0.06) * lerpf(1.0, 0.09, u)
 	var par := Vector3(_parallax.x * 0.30, -_parallax.y * 0.12, 0.0) * lerpf(1.0, 0.22, u)
-	var pos := HIGH_POS.lerp(eye, u)
-	pos.y += sin(u * PI) * 0.35  # up out of the grass
-	var at := HIGH_AT.lerp(look, u)
-	_cam.fov = lerpf(HIGH_FOV, _now[2], u)
+	var s: Array = SHOTS[shot]
+	var pos := ((s[0] as Vector3) + (s[3] as Vector3) * (1.0 - exp(-_t / 14.0))).lerp(eye, u)
+	pos.y += sin(u * PI) * float(s[4])  # up out of the grass, over what stands between
+	var at := (s[1] as Vector3).lerp(look, u)
+	_cam.fov = lerpf(s[2], _now[2], u)
 	_cam.look_at_from_position(pos + sway + par, at + par * 0.35, Vector3.UP)
 	var focus := pos.distance_to(at)
 	_attr.dof_blur_far_distance = focus + lerpf(9.0, 0.85, u)
@@ -1073,4 +1163,4 @@ func _process(delta: float) -> void:
 	_lantern.light_energy = float(HOURS[hour]["lantern"]) * flick
 	_flame.scale = Vector3(1.0, lerpf(0.9, 1.15, clampf(flick - 0.5, 0.0, 1.0)) * flick, 1.0)
 	_flash_life = maxf(0.0, _flash_life - delta)
-	_horizon_flash.light_energy = _flash_life / 0.3 * (9.0 if hour == NIGHT else 4.0)
+	_horizon_flash.light_energy = _flash_life / 0.3 * (9.0 if hour in [NIGHT, FIRES] else 4.0)
