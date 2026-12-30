@@ -8,7 +8,7 @@ sources are credited in docs/FIELD_AUDIO.md. Needs ffmpeg and numpy. Five kinds 
   hit   single short events, each from its attack until it has died away (a step, a bolt, a case on the ground)
   pass  an aircraft going over, its loudest moment 2.2 s in
   bed   the steadiest stretch, its end faded into its beginning, for a loop
-  take  the exact passages listed as [recording, from, to] in seconds
+  take  the exact passages listed as [recording, from, to] in seconds; a fourth number slows it like a tape (0.85: a deeper man)
 A new cut takes the loudness of the file it replaces, so the mix stays as it was.
 A name that ends in + adds takes to a bank and leaves the ones it has: they are numbered from 21.
 """
@@ -47,6 +47,10 @@ def fade(y, a, b):
     if a: y[:a] *= np.sin(np.linspace(0, np.pi / 2, a)) ** 2
     if b: y[-b:] *= np.cos(np.linspace(0, np.pi / 2, b)) ** 2
     return y
+
+
+def slow(x, by=1.0):
+    return np.interp(np.arange(int(len(x) / by)) * by, np.arange(len(x)), x).astype(np.float32)
 
 
 def save(name, x, target):
@@ -137,7 +141,7 @@ def main():
         chain = f"highpass=f={j.get('hp', 60)},lowpass=f={j.get('lp', 14000)}"
         got = []
         if j["kind"] == "take":
-            got = [(1.0, fade(load(src / f"{s}.ogg", chain)[int(a * SR):int(b * SR)], j.get("rise", .012), min(.6, (b - a) * .3))) for s, a, b in j["takes"]]
+            got = [(1.0, fade(slow(load(src / f"{s}.ogg", chain)[int(a * SR):int(b * SR)], *k), j.get("rise", .012), min(.6, (b - a) * .3))) for s, a, b, *k in j["takes"]]
             count = len(got)
         for i, s in enumerate(j.get("src", [])):
             x = load(src / f"{s}.ogg", chain)
