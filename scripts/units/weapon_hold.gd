@@ -823,6 +823,115 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 	else:
 		m._ik_arms = [using[0], using[1]]
 	_left_hand(dt, p, wound)
+	if m.fresh:
+		_gesture(dt, p, wound)
+
+
+# Small things a waiting man does with his hands (men built with "fresh"): seconds from, to.
+const GESTURES := {
+	"jaw": [2.4, 3.6], "nape": [2.2, 3.4], "nose": [1.3, 1.8], "helmet": [1.8, 2.6], "rub": [3.0, 4.8],
+	"wipe": [1.9, 2.8], "belt": [3.5, 6.5], "palm": [3.2, 4.6], "sling": [1.6, 2.4],
+}
+var _ges := ""
+var _ges_side := 0
+var _ges_t := 0.0
+var _ges_secs := 1.0
+var _ges_wait := 1.2
+var _ges_past: Array[String] = []
+var _ges_on := [0.0, 0.0]
+
+
+func _gesture(dt: float, p: Dictionary, wound: String) -> void:
+	_ges_on = [0.0, 0.0]
+	var may: bool = String(p.get("pose", "stand")) == "stand" and mode in ["sling", "shoulder", "slung", "none", ""] and float(m._speed_s) < 0.3 and m.lod < 2 \
+		and not wound.begins_with("arm") and (m._act_whole as Dictionary).is_empty() and m._act_w <= 0.0 and m._signal_t < 0.0 and float(p.get("suppression", 0.0)) < 0.2
+	if _ges == "":
+		_ges_wait -= dt
+		if not may or _ges_wait > 0.0:
+			return
+		# He stretches or yawns: his hands have something to do.
+		for ha in [m.HA_L, m.HA_R]:
+			if (m._glob[ha] as Transform3D).origin.y > (m._glob[m.PELVIS] as Transform3D).origin.y + 0.12:
+				_ges_wait = 0.3
+				return
+		var pool := GESTURES.keys().filter(func(g: String) -> bool: return g not in _ges_past and (mode in ["sling", "slung"] or g != "sling"))
+		_ges = String(p["gesture"]) if p.has("gesture") else String(pool[m._rng.randi() % pool.size()])
+		_ges_past.append(_ges)
+		if _ges_past.size() > 5:
+			_ges_past.pop_front()
+		_ges_side = int(p["gesture_side"]) if p.has("gesture_side") else 1 if _ges == "sling" else (0 if mode not in ["none", "slung", ""] and m._rng.randf() < 0.75 else m._rng.randi() % 2)
+		_ges_t = 0.0
+		_ges_secs = m._rng.randf_range(GESTURES[_ges][0], GESTURES[_ges][1]) + 0.5
+	_ges_t += dt * (1.0 if may else 2.5)
+	var rise := 1.15 if _ges in ["nape", "helmet", "jaw", "nose"] else 0.75  # a tired arm takes its time
+	if _ges_t >= _ges_secs + rise:
+		_ges = ""
+		_ges_wait = m._rng.randf_range(0.9, 4.0)
+		return
+	var w := smoothstep(0.0, rise, _ges_t) * (1.0 - smoothstep(_ges_secs - 0.1, _ges_secs + rise, _ges_t))
+	var busy := smoothstep(rise * 0.8, rise + 0.25, _ges_t) * (1.0 - smoothstep(_ges_secs - 0.35, _ges_secs, _ges_t))
+	for side in range(2):
+		if side == _ges_side or _ges == "rub":
+			_gesture_hand(side, w, busy)
+
+
+func _gesture_hand(side: int, w: float, busy: float) -> void:
+	var sx := -1.0 if side == 0 else 1.0
+	var hd: Transform3D = m._glob[m.HEAD]
+	var ch: Transform3D = m._glob[m.CHEST]
+	var hip: Transform3D = m._glob[m.PELVIS]
+	var t := _ges_t
+	var h: Transform3D
+	var c := Vector2(0.35, 0.40)
+	match _ges:
+		"jaw":  # thumb on one cheek, fingers on the other, down over the stubble
+			var down := 0.5 + 0.5 * sin(t * 5.2)
+			h = cup(side, hd * Vector3(sx * 0.026, -0.046 - 0.020 * down * busy, -0.098), hd.basis * Vector3(-sx * 0.35, 0.10, 1.0), hd.basis * Vector3(-sx * 0.75, 0.62, 0.15))
+			c = Vector2(0.62, 0.66).lerp(Vector2(0.86, 0.92), down * busy)
+		"nape":
+			h = cup(side, hd * Vector3(sx * (0.050 + 0.018 * sin(t * 6.5) * busy), -0.045 + 0.010 * sin(t * 3.1), 0.070), hd.basis * Vector3(-sx * 0.75, 0.0, -0.75), hd.basis * Vector3(-sx * 0.62, 0.10, 0.75))
+			c = Vector2(0.45, 0.55) + Vector2(0.16, 0.22) * sin(t * 6.5 + 1.0) * busy
+		"nose":
+			h = cup(side, hd * Vector3(sx * lerpf(0.045, -0.015, smoothstep(0.5, _ges_secs - 0.2, t)), 0.022, -0.120), hd.basis * Vector3(-sx * 0.35, 0.0, 1.0), hd.basis * Vector3(-sx * 1.0, 0.35, 0.0))
+			c = Vector2(1.05, 1.25)
+		"helmet":
+			var push := sin(t * 4.0) * busy
+			h = cup(side, hd * Vector3(sx * 0.098, 0.150 + 0.008 * push, -0.055), hd.basis * Vector3(-sx * 0.90, -0.35, 0.10), hd.basis * Vector3(-sx * 0.12, 0.90, -0.25 + 0.15 * push))
+			c = Vector2(0.38, 0.45)
+		"rub":
+			var go := sin(t * 7.0 + (0.0 if side == 0 else PI)) * busy
+			var turn := 0.45 * sin(t * 1.7)
+			var along := Vector3(-0.20 * sx, (0.75 if side == 0 else -0.05) + turn * 0.4, -0.70 if side == 0 else -1.0).normalized()  # crosswise, or the fingers meet
+			h = cup(side, ch * (Vector3(sx * 0.011, -0.165, -0.265) + along * (0.024 * go)), ch.basis * Vector3(-sx, turn * sx * 0.5, 0.0), ch.basis * along)
+			c = Vector2(0.16, 0.20) + Vector2(0.22, 0.28) * (0.5 + 0.5 * sin(t * 2.3)) * busy
+		"wipe":
+			h = cup(side, hip * Vector3(sx * 0.212, -0.12 + 0.055 * sin(t * 6.0) * busy, -0.055), hip.basis * Vector3(-sx * 1.0, 0.0, 0.30), hip.basis * Vector3(-sx * 0.10, -1.0, -0.28))
+			c = Vector2(0.14, 0.18)
+		"belt":
+			h = cup(side, hip * Vector3(sx * 0.105, 0.035, -0.165), hip.basis * Vector3(-sx * 0.30, 0.0, 1.0), hip.basis * Vector3(-sx * 0.55, -0.80, 0.10))
+			c = Vector2(0.55, 0.70)
+		"palm":  # looks at what the day has done to them, turns it over, opens and shuts it
+			var roll := lerpf(-0.35, 2.3, smoothstep(0.35, 0.60, t / _ges_secs)) * sx
+			var face := (Basis(Vector3(0, 0.35, -0.94).normalized(), roll) * Vector3(0.0, 0.94, 0.35)).normalized()
+			h = cup(side, ch * Vector3(sx * 0.055, -0.155, -0.300), ch.basis * face, ch.basis * Vector3(-sx * 0.40, 0.30, -0.85))
+			var shut := pow(maxf(0.0, sin(t * 3.6)), 2.0) * busy
+			c = Vector2(0.12, 0.16).lerp(Vector2(1.20, 1.35), shut)
+		"sling":  # the strap has crept off the shoulder: hitched up again
+			var up := sin(clampf(t / _ges_secs, 0.0, 1.0) * PI * 2.0)
+			h = fist(1, ch * Vector3(0.150, 0.020 + 0.045 * up, -0.158 - 0.018 * absf(up)), ch.basis * Vector3(0.1, -1.0, 0.1), ch.basis * Vector3(-0.8, 0.25 * up, 0.6), 0.006)
+			c = bend(0.008)
+	# The body breathes under a hand that touches it, and no gesture is a straight line.
+	if using[side]:
+		h = (hands[side] as Transform3D).interpolate_with(h, w)
+		m._ik_w[side] = 1.0
+	else:
+		m._ik_w[side] = w
+	hands[side] = h
+	curl[side] = (curl[side] as Vector2).lerp(c, w) if using[side] else c
+	thumb[side] = Vector3(0.45, 0.0, 0.35 + c.x * 0.4)
+	using[side] = true
+	m._ik_arms[side] = true
+	_ges_on[side] = w
 
 
 ## Running with the weapon in one hand the other has nothing to do: it swings, or holds the helmet
@@ -1365,11 +1474,30 @@ func arms(w: Array, dt: float) -> void:
 			var fb := (m._glob[ua + 1] as Transform3D).basis.orthonormalized()
 			m._q[ua + 2] = Quaternion((fb.transposed() * (hands[side] as Transform3D).basis).orthonormalized())
 			m._glob[ua + 2] = Transform3D((hands[side] as Transform3D).basis, res[1])
+			if _ges_on[side] > 0.0:
+				_easy_wrist(ua)
 		if float(w[side]) < 0.98:
 			for i in range(3):
 				m._q[ua + i] = (free[i] as Quaternion).slerp(m._q[ua + i], w[side])
 			m._fk(ua, ua + 3)
 	_ease_arms(dt)
+
+
+## Bends a gesture's wrist no farther than a wrist goes; the forearm rolls for the rest.
+func _easy_wrist(ua: int) -> void:
+	var q: Quaternion = m._q[ua + 2]
+	if q.w < 0.0:
+		q = -q
+	var twist := Quaternion(0.0, q.y, 0.0, q.w).normalized()
+	var swing := q * twist.inverse()
+	var roll := clampf(2.0 * atan2(twist.y, twist.w), -1.9, 1.9)
+	m._q[ua + 1] = (m._q[ua + 1] as Quaternion) * Quaternion(Vector3.UP, roll * 0.55)
+	swing = Quaternion(Vector3.UP, roll * 0.55).inverse() * swing * Quaternion(Vector3.UP, roll * 0.55)
+	var by := swing.get_angle()
+	if by > 0.95:
+		swing = Quaternion.IDENTITY.slerp(swing, 0.95 / by)
+	m._q[ua + 2] = swing * Quaternion(Vector3.UP, roll * 0.45)
+	m._fk(ua, ua + 3)
 
 
 # A hand that lets go of one thing and takes another needs a moment to get there.
@@ -1417,7 +1545,137 @@ func _ease_arms(dt: float) -> void:
 		_arm_q[side] = [(m._q[ua] as Quaternion).normalized(), (m._q[ua + 1] as Quaternion).normalized(), (m._q[ua + 2] as Quaternion).normalized()]
 
 
+# What an idle hand does by itself: for index to little finger how far the first and the second joint bend,
+# then the thumb (forward, across). It hangs loose in between.
+const LOOSE := [0.20, 0.30, 0.31, 0.42, 0.40, 0.50, 0.46, 0.56, 0.20, 0.32]
+const HAND_PLAY := {
+	"fist": [1.20, 1.35, 1.25, 1.40, 1.25, 1.40, 1.20, 1.35, 0.50, 1.00],
+	"open": [0.02, 0.06, 0.00, 0.05, 0.02, 0.06, 0.05, 0.10, 0.02, -0.15],
+	"pinch": [0.62, 0.75, 0.58, 0.72, 0.62, 0.70, 0.66, 0.72, 0.55, 0.80],  # the thumb rubs over the fingertips
+	"drum": [0.40, 0.35, 0.46, 0.40, 0.50, 0.42, 0.55, 0.45, 0.25, 0.40],   # the fingers tap one after another
+	"cup": [0.55, 0.60, 0.62, 0.70, 0.68, 0.74, 0.72, 0.76, 0.35, 0.55],
+}
+var _play := ["", ""]
+var _play_t := [0.0, 0.0]
+var _play_secs := [1.0, 1.0]
+var _play_wait := [1.0, 2.2]
+var _droop := [Quaternion.IDENTITY, Quaternion.IDENTITY]
+
+
+## Living hands (men built with "fresh"): every finger on its own, a wrist that hangs and trails after the arm.
+func _hand_life(dt: float) -> void:
+	var busy: bool = mode in ["aim", "rest_aim", "prone_aim", "blind", "assault", "reload"]
+	for side in range(2):
+		var sx := -1.0 if side == 0 else 1.0
+		var own: bool = using[side]
+		_play_t[side] += dt
+		_play_wait[side] -= dt
+		if _play[side] != "" and _play_t[side] > _play_secs[side]:
+			_play[side] = ""
+			_play_wait[side] = m._rng.randf_range(0.4, 2.2)
+		if _play[side] == "" and _play_wait[side] <= 0.0 and not busy and float(m._speed_s) < 0.4:
+			var all: Array = ["regrip", "regrip", "tap"] if own else ["fist", "open", "pinch", "pinch", "drum", "drum", "cup"]
+			_play[side] = all[m._rng.randi() % all.size()]
+			_play_t[side] = 0.0
+			_play_secs[side] = m._rng.randf_range(1.8, 3.4) if _play[side] in ["pinch", "drum"] else m._rng.randf_range(1.0, 1.9)
+		var what: String = _play[side]
+		var t: float = _play_t[side]
+		var u: float = t / float(_play_secs[side])
+		var base: int = BodyMesh.FINGER_BASE[side]
+		for f in range(5):
+			var late := 0.05 * (4 - f) if f > 0 else 0.03  # the little finger goes first
+			var on := smoothstep(late, late + 0.28, u) * (1.0 - smoothstep(0.70 + late, 0.95 + late * 0.2, u)) if what != "" else 0.0
+			var drift: float = 0.045 * sin(m._t * (0.7 + 0.17 * f) + side * 2.0 + f * 1.9) + 0.03 * sin(m._t * (1.9 + 0.31 * f) + f)
+			var i := base + f * 2
+			var x := 0.0
+			var y := 0.0
+			if own and _ges_on[side] > 0.0:  # the fingers of a gesture work one after another
+				var ripple: float = (0.13 * sin(t * 0.0 + m._t * 5.0 + f * 0.95) + drift) * float(_ges_on[side])
+				m._q[i] = (m._q[i] as Quaternion) * Quaternion(Vector3.BACK, -sx * ripple)
+				m._q[i + 1] = (m._q[i + 1] as Quaternion) * Quaternion(Vector3.BACK, -sx * ripple * 0.8)
+				_free_q[side][f * 2] = m._q[i]
+				_free_q[side][f * 2 + 1] = m._q[i + 1]
+				continue
+			if own:  # his grip stays; now and then it is eased and taken anew, finger by finger
+				var lift := 0.0
+				if what == "regrip":
+					lift = 0.42 * sin(clampf((u - late * 1.6) / 0.6, 0.0, 1.0) * PI)
+				elif what == "tap" and f in [1, 2]:
+					lift = 0.35 * maxf(0.0, sin(t * 9.0 - f * 0.9)) * on
+				if busy or f == 0 and what == "tap":
+					lift = 0.0
+				m._q[i] = (m._q[i] as Quaternion) * Quaternion(Vector3.BACK, sx * lift)
+				m._q[i + 1] = (m._q[i + 1] as Quaternion) * Quaternion(Vector3.BACK, sx * lift * 0.7)
+				continue
+			var j := 8 if f == 0 else (f - 1) * 2
+			x = LOOSE[j] + drift
+			y = LOOSE[j + 1] + drift * 0.8
+			if HAND_PLAY.has(what):
+				x = lerpf(x, HAND_PLAY[what][j], on)
+				y = lerpf(y, HAND_PLAY[what][j + 1], on)
+				if what == "drum" and f > 0:
+					var beat := maxf(0.0, sin(t * 7.5 + f * 0.95))
+					x += on * (0.34 * beat - 0.12)
+				elif what == "pinch":
+					x += on * 0.13 * sin(t * 6.0 + (0.0 if f == 0 else PI - f * 0.4))
+			var a := Vector3(x, 0.0, -sx * y) if f == 0 else Vector3((f - 2.5) * (-0.03 - 0.05 * on * float(what == "open")), 0.0, -sx * x)
+			var b := Vector3(0.0, 0.0, -sx * y * (0.6 if f == 0 else 1.0))
+			var k := 1.0 - exp(-dt * 11.0)
+			_free_q[side][f * 2] = (_free_q[side][f * 2] as Quaternion).slerp(Quaternion.from_euler(a), k)
+			_free_q[side][f * 2 + 1] = (_free_q[side][f * 2 + 1] as Quaternion).slerp(Quaternion.from_euler(b), k)
+			m._q[i] = _free_q[side][f * 2]
+			m._q[i + 1] = _free_q[side][f * 2 + 1]
+		# The captures have no wrists: a free hand hangs a little towards the ground and comes after the arm.
+		var ha: int = m.HA_L if side == 0 else m.HA_R
+		var want := Quaternion.IDENTITY
+		if not own:
+			var hb := (m._glob[ha] as Transform3D).basis.orthonormalized()
+			var to: Vector3 = hb.inverse() * Vector3.DOWN
+			var ax := Vector3.DOWN.cross(to)
+			if ax.length() > 0.01:
+				want = Quaternion(ax.normalized(), clampf(Vector3.DOWN.angle_to(to) * 0.42, 0.0, 0.62))
+			want = want * Quaternion.from_euler(Vector3(0.13 * sin(m._t * 0.83 + side * 1.3) + 0.06 * sin(m._t * 2.1 + side), 0.24 * sin(m._t * 0.71 + side * 2.0), 0.16 * sin(m._t * 0.57 + side) + 0.06 * sin(m._t * 1.7)))
+			if what == "fist":
+				want = want * Quaternion(Vector3.BACK, sx * 0.25 * sin(clampf(u, 0.0, 1.0) * PI))
+		if _ges_on[side] > 0.0:
+			want = Quaternion.IDENTITY
+		_droop[side] = (_droop[side] as Quaternion).slerp(want, 1.0 - exp(-dt * 6.5)).normalized()
+		m._q[ha] = (m._q[ha] as Quaternion) * (_droop[side] as Quaternion)
+
+
+var _free_q := [[], []]
+
+
 func fingers(dt: float) -> void:
+	if m.fresh:
+		if (_free_q[0] as Array).is_empty():
+			for side in range(2):
+				_free_q[side].resize(10)
+				_free_q[side].fill(Quaternion.IDENTITY)
+				for i in range(10):
+					_free_q[side][i] = (m._q[BodyMesh.FINGER_BASE[side] + i] as Quaternion).normalized()
+			_held_q = [_free_q[0].duplicate(), _free_q[1].duplicate()]
+		for side in range(2):  # the grip eases from where the grip was, not from what play made of it
+			for i in range(10):
+				m._q[BodyMesh.FINGER_BASE[side] + i] = _held_q[side][i]
+	_grip_fingers(dt)
+	if m.fresh:
+		for side in range(2):
+			for i in range(10):
+				_held_q[side][i] = m._q[BodyMesh.FINGER_BASE[side] + i]
+		if dt < 0.5:
+			_hand_life(dt)
+		for side in range(2):  # the last joint goes with the one before it
+			for f in range(1, 5):
+				var q: Quaternion = m._q[BodyMesh.FINGER_BASE[side] + f * 2 + 1]
+				var bent := absf(2.0 * atan2(q.z, q.w))
+				m._q[BodyMesh.TIP_BASE + side * 4 + f - 1] = Quaternion(Vector3.BACK, (1.0 if side == 0 else -1.0) * (0.08 + 0.55 * minf(bent, 1.5)))
+
+
+var _held_q := [[], []]
+
+
+func _grip_fingers(dt: float) -> void:
 	var k := 1.0 - exp(-dt * 16.0)
 	for side in range(2):
 		var sx := -1.0 if side == 0 else 1.0
@@ -1433,7 +1691,7 @@ func fingers(dt: float) -> void:
 				b = Vector3(0.0, 0.0, -sx * t.z * 0.6)
 			else:
 				var c: Vector2 = curl[side] if own else Vector2(0.75 * g, 0.85 * g) * (0.85 + 0.08 * f)
-				if own and f == 1 and side == 1 and mode not in ["trail", "hip", "sling", "shoulder"] and m._tie_u < 0.0:
+				if own and f == 1 and side == 1 and _ges_on[1] <= 0.0 and mode not in ["trail", "hip", "sling", "shoulder"] and m._tie_u < 0.0:
 					c = Vector2(0.35, 0.30).lerp(Vector2(0.62, 1.05), finger).lerp(c, _bolt_hand)
 				if own and point[side]:
 					c = Vector2(0.10, 0.08) if f == 1 else Vector2(1.05, 1.30)

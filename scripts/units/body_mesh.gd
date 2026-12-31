@@ -7,7 +7,7 @@ extends RefCounted
 ##
 ## Rest pose: standing straight, arms hanging, facing -Z, feet on y = 0, about 1.78 m tall.
 
-const NB := 39
+const NB := 47
 ## name, parent, offset from the parent (metres, rest pose)
 const BONES := [
 	["root", -1, Vector3(0.0, 0.0, 0.0)],
@@ -61,6 +61,9 @@ const FINGERS := [
 	[0.022, 0.034, 0.028],
 ]
 const PALM := 0.085
+## The last joint of the fingers (not of the thumb): bones 39..42 left, 43..46 right. Only the drawn hands use it.
+const TIP_BASE := 39
+const FINGER_TIP := 0.56  # where it sits in the second length
 
 # Material ids, read by the shader (UV.x).
 const CLOTH := 0.0
@@ -148,10 +151,16 @@ instance uniform vec4 bands = vec4(0.0);
 instance uniform float chest_band = 0.0;
 // Under a hat there is no hair: how low the hat comes at his brow, his temple, his ear and his nape, 0 = bareheaded.
 instance uniform vec4 tuck = vec4(0.0);
+// Living eyes: where he looks (right, up: -1 to 1), how far the lids are shut, 1 = he has them.
+instance uniform vec4 eyes = vec4(0.0);
+uniform vec3 eye_at = vec3(0.0);  // x of the one on his left, x of the one on his right, height; 0 = not measured
+uniform vec3 iris : source_color = vec3(0.120, 0.092, 0.064);
 varying vec3 at;
 varying float arm;
+varying vec2 pic;  // where on the front of him, in metres: finer than the colour channel can say
 
 void vertex() {
+	pic = UV2;
 	at = vec3(COLOR.r * 2.0 - 1.0, COLOR.g * 2.0, COLOR.b - 0.5);
 	arm = COLOR.a;
 }
@@ -191,6 +200,47 @@ void fragment() {
 	vec3 nt = texture(nrm_tex, UV).rgb;
 	vec3 aux = texture(aux_tex, UV).rgb;
 	float skin = m.r;
+	float wet_eye = 0.0;
+	float lash = 0.0;
+	if (eyes.w > 0.5 && at.y > 1.44 && skin > 0.02) {
+		// Painted, not photographed: broad tones instead of pores.
+		float head = smoothstep(1.50, 1.53, at.y) * skin * smoothstep(0.03, -0.02, at.z);
+		head *= 1.0 - 0.75 * smoothstep(0.050, 0.030, length((pic - vec2(0.0, eye_at.z - 0.072)) * vec2(1.0, 1.5)));  // the mouth keeps its line
+		vec3 broad = textureLod(col_tex, UV, 2.4).rgb;
+		c = mix(c, broad + (broad - textureLod(col_tex, UV, 4.6).rgb) * 0.35, 0.80 * head);
+		nt = mix(nt, textureLod(nrm_tex, UV, 3.0).rgb, 0.7 * head);
+		vec2 d = (pic - vec2(pic.x < 0.0 ? eye_at.x : eye_at.y, eye_at.z)) / vec2(0.0140, 0.0140);
+		float away = length(d * vec2(0.86, d.y > 0.0 ? 1.9 : 1.5));
+		if (eye_at.z > 0.5 && at.z < 0.0 && away < 1.6) {
+			float px_e = fwidth(d.y) + 0.004;
+			vec3 lid = textureLod(col_tex, UV, 5.2).rgb;
+			// The photographed eye goes; a socket in shadow with a heavy lid over it takes its place.
+			c = mix(c, lid * vec3(0.56, 0.47, 0.43), smoothstep(1.55, 0.95, away));
+			nt = mix(nt, vec3(0.5, 0.5, 1.0), smoothstep(1.5, 1.0, away));
+			float out_x = d.x * (pic.x < 0.0 ? -1.0 : 1.0);  // towards the temple
+			float arc = max(0.0, 1.0 - d.x * d.x);
+			float open_up = 0.29 * pow(arc, 0.75) - 0.05 * out_x;
+			float low = -0.23 * arc - 0.05 * out_x;
+			float top = mix(open_up, low + 0.02, eyes.z);
+			float inside = smoothstep(-px_e, px_e, d.y - low) * smoothstep(-px_e, px_e, top - d.y) * step(abs(d.x), 1.0);
+			vec2 ball = d - vec2(eyes.x * 0.30, eyes.y * 0.12 + 0.06);
+			float r = length(ball);
+			vec3 eye = vec3(0.120, 0.094, 0.080) * (1.0 - 0.45 * d.x * d.x);
+			vec3 ring = iris * (0.75 + 0.7 * smoothstep(0.30, -0.30, ball.y));
+			eye = mix(eye, ring * 0.35, smoothstep(0.40 + px_e, 0.37, r));
+			eye = mix(eye, ring, smoothstep(0.34 + px_e, 0.31, r));
+			eye = mix(eye, vec3(0.008), smoothstep(0.17 + px_e, 0.15, r));
+			eye *= mix(0.30, 1.0, smoothstep(0.0, 0.26, top - d.y));  // the lid throws a shadow on it
+			eye += vec3(0.22) * smoothstep(0.055 + px_e, 0.02, length(d - vec2(eyes.x * 0.27 + 0.10, eyes.y * 0.10 + 0.11)));
+			c = mix(c, eye, inside);
+			lash = smoothstep(0.075 + px_e, 0.0, abs(d.y - top - 0.02)) * smoothstep(1.12, 0.9, abs(d.x));
+			c = mix(c, vec3(0.028, 0.018, 0.014), lash * 0.9);
+			c *= 1.0 - 0.45 * smoothstep(0.07 + px_e, 0.0, abs(d.y - low + 0.02)) * step(abs(d.x), 1.0) * (1.0 - inside);
+			c *= 1.0 - 0.35 * smoothstep(0.08 + px_e, 0.0, abs(d.y - open_up - 0.20)) * smoothstep(1.15, 0.7, abs(d.x));
+			wet_eye = inside;
+			skin *= 1.0 - max(inside, lash * 0.6);
+		}
+	}
 	float cloth = clamp(m.g + m.b, 0.0, 1.0);
 	vec3 far = vec3(marks.z * 37.0);
 	float big = n3(at * 7.0 + far);
@@ -273,6 +323,21 @@ void fragment() {
 	float jaw = smoothstep(1.555, 1.525, at.y) * smoothstep(1.44, 1.47, at.y) * step(at.z, 0.02);
 	c = mix(c, c * vec3(0.5, 0.5, 0.52), skin * jaw * skin_tint.a * (0.6 + 0.4 * fine));
 
+	if (eyes.w > 0.5 && at.y > 1.44) {
+		// Days without a razor, and what powder, sweat and earth leave on a face.
+		float face = skin * step(at.z, 0.02);
+		vec2 fp = vec2(abs(pic.x), pic.y - eye_at.z);
+		float chin = smoothstep(-0.052, -0.074, fp.y + 0.35 * max(0.0, fp.x - 0.045) * -1.0);
+		float cheek = smoothstep(0.040, 0.058, fp.x) * smoothstep(-0.020, -0.045, fp.y);
+		float lips = 1.0 - smoothstep(0.034, 0.026, fp.x) * smoothstep(0.017, 0.010, abs(fp.y + 0.072));
+		float beard = max(chin, cheek) * lips * smoothstep(-0.18, -0.13, fp.y) * eyes.w;
+		c = mix(c, c * vec3(0.40, 0.37, 0.36), face * beard * clamp(skin_tint.a * 1.5, 0.0, 1.0) * (0.72 + 0.4 * n3(at * vec3(420.0, 260.0, 420.0))));
+		float smear = smoothstep(0.42, 0.70, n3(at * vec3(17.0, 34.0, 17.0) + far) * 0.62 + n3(at * 88.0 + far) * 0.38);
+		float brow = smoothstep(0.010, 0.030, fp.y);
+		c = mix(c, vec3(0.060, 0.047, 0.036), skin * clamp(smear * lips * (0.38 + 0.5 * weather.x + 0.8 * weather.w) + (brow * 0.25 + 0.30 * smoothstep(0.0, 0.05, at.z)), 0.0, 0.72));
+		// The brim keeps brow and eyes in the dark.
+		c *= 1.0 - 0.42 * step(tuck.w, -0.001) * smoothstep(-0.030, 0.012, fp.y) * step(at.z, 0.02);
+	}
 	float rough = clamp(aux.g + (fine - 0.5) * 0.12, 0.05, 1.0);
 	float spec = mix(mix(0.2, 0.42, aux.b), 0.4, skin);
 	rough = mix(rough, clamp(0.92 + thread * 0.32 - wear * 0.09, 0.74, 1.0), fabric);
@@ -356,6 +421,9 @@ void fragment() {
 	// Soot in patches; only a man on fire goes black all over.
 	c = mix(c, vec3(0.018, 0.016, 0.014), weather.w * mix(smoothstep(0.30, 0.68, big * 0.6 + fine * 0.4), 0.4 + 0.6 * big, weather.w));
 	c *= (1.0 - marks.x) * (1.0 - shade * 0.5);
+	rough = mix(rough, 0.45, wet_eye);
+	spec *= 1.0 - 0.75 * wet_eye;
+	c *= 1.0 - 0.45 * wet_eye;
 	ALBEDO = c;
 	NORMAL_MAP = nt;
 	NORMAL_MAP_DEPTH = 1.35;
@@ -400,6 +468,9 @@ static func bone_table() -> Array:
 				base = Vector3(-sx * 0.012, -0.03, -0.028)
 			t.append(["f%d_%d_a" % [side, f], hand, base])
 			t.append(["f%d_%d_b" % [side, f], t.size() - 1, Vector3(0.0, -fd[1], 0.0)])
+	for side in range(2):
+		for f in range(1, 5):
+			t.append(["f%d_%d_c" % [side, f], FINGER_BASE[side] + f * 2 + 1, Vector3(0.0, -float(FINGERS[f][2]) * FINGER_TIP, 0.0)])
 	return t
 
 
@@ -464,6 +535,44 @@ static func hq_body(id: String) -> ArrayMesh:
 	return out
 
 
+## A body without the simple hands it was made with (their colour lies in one corner of its picture): the
+## drawn hands (hands.res) are a mesh of their own.
+static func handless(id: String) -> ArrayMesh:
+	var key := id + "_handless"
+	if _hq_cache.has(key):
+		return _hq_cache[key]
+	var from := hq_body(id)
+	if from == null:
+		return null
+	var out := ArrayMesh.new()
+	for s in range(from.get_surface_count()):
+		var arr := from.surface_get_arrays(s)
+		var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+		var tri: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var keep := PackedInt32Array()
+		for i in range(0, tri.size(), 3):
+			var t := (uv[tri[i]] + uv[tri[i + 1]] + uv[tri[i + 2]]) / 3.0
+			if t.x > 0.0395 or t.y > 0.0375:
+				keep.append_array([tri[i], tri[i + 1], tri[i + 2]])
+		arr[Mesh.ARRAY_INDEX] = keep
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, from.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		out.surface_set_material(s, from.surface_get_material(s))
+	_hq_cache[key] = out
+	return out
+
+
+static var _hand_mat: ShaderMaterial
+
+
+static func hand_material() -> ShaderMaterial:
+	if _hand_mat == null:
+		_hand_mat = ShaderMaterial.new()
+		_hand_mat.shader = load("res://assets/shaders/hands.gdshader")
+		_hand_mat.set_shader_parameter("skin_tex", load(UNIFORM_DIR + "hands.webp"))
+		add_filled(_hand_mat)
+	return _hand_mat
+
+
 ## Lightweight (~3k tris) rigged LOD1 version of the AI soldier body for mid-range RTS distances.
 static func hq_body_lod1(id: String) -> ArrayMesh:
 	var key := id + "_lod1"
@@ -482,6 +591,10 @@ static func hq_body_lod1(id: String) -> ArrayMesh:
 	return out
 
 
+
+
+## Where the eyes are modelled, as in tools/face_paint.py (left, right, height, in thousandths of its picture).
+const EYES := {"su_rifleman": [380, 620, 510]}
 
 
 ## Puts the uniform shader on a body; the plain material stays if its pictures are missing.
@@ -503,6 +616,10 @@ static func _dress(mesh: ArrayMesh, id: String, pics: String) -> void:
 		sm.set_shader_parameter(t + "_tex", load(UNIFORM_DIR + pics + "_" + t + ".webp"))
 	add_filled(sm)
 	sm.set_shader_parameter("winter_coat", _winter_coat)
+	if EYES.has(id) and id == pics:
+		var e: Array = EYES[id]
+		var top := mesh.get_aabb().end.y - 0.125  # the middle of the pictures the faces were painted from
+		sm.set_shader_parameter("eye_at", Vector3((0.5 - e[1] * 0.001) * 0.30, (0.5 - e[0] * 0.001) * 0.30, top + (0.5 - e[2] * 0.001) * 0.30))
 	_uniforms.append(sm)
 	mesh.surface_set_material(0, sm)
 
@@ -615,6 +732,11 @@ static func _merge_skinned(root: Node) -> ArrayMesh:
 							arm += bw[j]
 					pc[k] = Color(at[k].x * 0.5 + 0.5, at[k].y * 0.5, at[k].z + 0.5, arm)
 				arr[Mesh.ARRAY_COLOR] = pc
+				var pic := PackedVector2Array()
+				pic.resize(at.size())
+				for k in range(at.size()):
+					pic[k] = Vector2(at[k].x, at[k].y)
+				arr[Mesh.ARRAY_TEX_UV2] = pic
 			var flags: int = m.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
 			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, flags)
 			var sm: Material = m.surface_get_material(s)

@@ -16,7 +16,7 @@ const Ragdoll = preload("res://scripts/units/ragdoll.gd")
 const DroppedGun = preload("res://scripts/units/dropped_gun.gd")
 const WeaponHold = preload("res://scripts/units/weapon_hold.gd")
 
-const NB := 39
+const NB := 47
 const NMAIN := 19
 const PELVIS := 1
 const SPINE := 2
@@ -216,6 +216,7 @@ func set_outline(on: bool) -> void:
 func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictionary = {}) -> void:
 	set_physics_process(false)
 	_seed = int(extra.get("seed", randi()))
+	fresh = bool(extra.get("fresh", false))
 	_rng.seed = _seed
 	var rank: String = extra.get("rank", "private")
 	look = BodyMesh.look_for(faction, role, weapon_type, rank, _rng)
@@ -266,6 +267,14 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		skel.add_child(mi)
 		mi.skeleton = NodePath("..")
 		mi.visible = l == 0
+		if fresh and l == 0 and hq_body != null:
+			mi.mesh = BodyMesh.handless(hid)
+			hand_mi = MeshInstance3D.new()
+			hand_mi.mesh = load("res://assets/models/soldiers/hands.res")
+			hand_mi.material_override = BodyMesh.hand_material()
+			hand_mi.skin = _skin
+			mi.add_child(hand_mi)
+			hand_mi.skeleton = NodePath("../..")
 		meshes.append(mi)
 		var gm := MeshInstance3D.new()
 		gm.skin = _skin
@@ -325,6 +334,8 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		if mi.has_meta("hq"):
 			mi.set_instance_shader_parameter("cloth_tint", hq_cloth)
 			mi.set_instance_shader_parameter("skin_tint", hq_skin)
+			if hand_mi != null:
+				hand_mi.set_instance_shader_parameter("skin_tint", hq_skin)
 			continue
 		mi.set_instance_shader_parameter("cloth_tint", cloth)
 		mi.set_instance_shader_parameter("skin_tint", skin)
@@ -448,6 +459,9 @@ func set_burning(amount: float) -> void:
 
 
 func _apply_env() -> void:
+	if hand_mi != null:
+		hand_mi.set_instance_shader_parameter("weather", Vector4(_mud, _wet, _dust, maxf(_burn, _soot)))
+		hand_mi.set_instance_shader_parameter("marks", Vector4(_dark, _gore, 0.0, _fade * 0.6))
 	for mi in meshes:
 		if mi.has_meta("hq"):
 			mi.set_instance_shader_parameter("weather", Vector4(_mud, _wet, _dust, maxf(_burn, _soot)))
@@ -1615,6 +1629,8 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 			_q[th] = hip.inverse() * (_q[th] as Quaternion)
 		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion(Vector3.RIGHT, -0.24 * bend)
 		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.RIGHT, -0.18 * bend)
+	if fresh and lod < 2 and _speed_s < 0.3 and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel"]:
+		_breathe(dt)
 	_fk(0, NMAIN)
 	if _clip_fade < 1.0 and _rd_w <= 0.0:
 		# Between two captured movements a leg may pass under the ground: he is lifted that much.
@@ -1652,6 +1668,8 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 		# Freeze/disable upper-body IK & aim layers during death/ragdoll to prevent mesh stretching
 		if gun_mi != null and _rd_dead:
 			gun_mi.visible = false
+	if fresh and lod == 0 and cam_d < 16.0:
+		_living_eyes(dt, p)
 	# Write the pose
 	var w := _rd_w
 	_drawn.resize(NMAIN)
@@ -1899,7 +1917,7 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 		var by_wall: bool = src in WALL_ACTS or _clip_was in WALL_ACTS
 		var rolls: bool = src in ["act:lie_hurt", "act:crawl_hurt"] and _clip_was in ["act:lie_hurt", "act:crawl_hurt"]
 		_clip_was = src
-		var shifts: bool = src.begins_with("idle_") and was_src.begins_with("idle_")  # only moves his weight
+		var shifts: bool = src.begins_with("idle_") and was_src.begins_with("idle_") or src.begins_with("wait_") and was_src.begins_with("wait_")  # only moves his weight
 		var is_level_shot: bool = _clip_shot in CLIP_FLAT or _clip_shot in ["stand_kneel", "kneel_stand"]
 		_clip_fade_len = 1.3 if shifts else 0.75 if rolls else 0.65 if by_wall else (0.36 if is_level_shot else 0.22) if _clip_shot != "" else (0.28 if going or not _act_whole.is_empty() else 0.40)
 	if src != "":
@@ -1947,7 +1965,7 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 				_gun_mode = "low"  # the weapon stays in his hands until he is settled
 		elif hold != "":
 			var h := ClipLibrary.move(hold)
-			_clip_write(h, _rise * (int(h["frames"]) - 1) if hold == "kneel_stand" else pingpong((_t + float(_seed % 13)) * float(h["fps"]), int(h["frames"]) - 1), false, 1.0, smooth, legs_only)
+			_clip_write(h, _rise * (int(h["frames"]) - 1) if hold == "kneel_stand" else (_t - _wait_from) * float(h["fps"]) if h.has("xz") else pingpong((_t + float(_seed % 13)) * float(h["fps"]), int(h["frames"]) - 1), false, 1.0, smooth, legs_only)
 		else:
 			var scared: bool = p.get("panic", false) and loops[0] != "panic"
 			if scared:
@@ -2106,7 +2124,86 @@ func _on_the_run(amp: float) -> void:
 
 
 ## How he stands about: every so often he puts his weight on the other leg.
+## The sample of the new face and the new way of standing (30 Dec 2026): on trial, only men built with "fresh".
+var hand_mi: MeshInstance3D  # the drawn hands of a "fresh" man
+var fresh := false
+const WAITS := ["wait_a", "wait_b", "wait_c", "wait_d", "wait_e", "wait_f", "wait_g", "wait_h"]
+var _waiting := ""
+var _wait_from := 0.0
+var _wait_past: Array = []
+
+
+## What he does while nothing happens: one captured movement flows into another, never the same twice running.
+func _wait() -> String:
+	if _waiting == "" or _t - _wait_from > ClipLibrary.secs(_waiting) - 0.4 or _t < _wait_from:
+		var pool := WAITS.filter(func(w: String) -> bool: return w not in _wait_past)
+		var next: String = pool[_rng.randi() % pool.size()]
+		_wait_past.append(next)
+		if _wait_past.size() > 4:
+			_wait_past.pop_front()
+		_wait_from = _t if _waiting != "" else _t - _rng.randf_range(0.0, 2.0)
+		_waiting = next + ("m" if _rng.randf() < 0.5 else "")
+	return _waiting
+
+
+var _breath := 0.0
+var _gaze := Vector2.ZERO
+var _gaze_to := Vector2.ZERO
+var _gaze_wait := 0.0
+var _blink_t := -1.0
+var _blink_wait := 2.0
+
+
+## Breath lifts the ribs and the shoulders with them, in quicker than out.
+func _breathe(dt: float) -> void:
+	_breath = fposmod(_breath + dt * lerpf(0.24, 0.55, clampf(_run_worn, 0.0, 1.0)), 1.0)
+	var in_air := smoothstep(0.0, 0.38, _breath) * (1.0 - smoothstep(0.46, 0.96, _breath))
+	var deep := lerpf(0.030, 0.075, clampf(_run_worn, 0.0, 1.0))
+	_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.RIGHT, deep * in_air)
+	_q[NECK] = (_q[NECK] as Quaternion) * Quaternion(Vector3.RIGHT, -deep * 0.8 * in_air)
+	_q[UA_L] = (_q[UA_L] as Quaternion) * Quaternion(Vector3.BACK, -deep * 0.6 * in_air)
+	_q[UA_R] = (_q[UA_R] as Quaternion) * Quaternion(Vector3.BACK, deep * 0.6 * in_air)
+	if _clip_src.begins_with("wait_"):  # the captured man looked at the floor of the studio
+		for i in [NECK, HEAD]:
+			_q[i] = (_q[i] as Quaternion).slerp(Quaternion.IDENTITY, 0.35)
+	# Nobody stands still: the body hangs a little to and fro over the feet.
+	_pelvis_cur.x += 0.006 * sin(_t * 0.61 + _seed) + 0.004 * sin(_t * 1.13 + _seed * 2.0)
+	_pelvis_cur.z += 0.005 * sin(_t * 0.47 + _seed * 3.0)
+
+
+## The eyes get there before the head does; they jump, rest, and shut for a moment.
+func _living_eyes(dt: float, p: Dictionary) -> void:
+	_gaze_wait -= dt
+	if p.has("eyes"):
+		var h: Transform3D = _glob[HEAD]
+		var to := (h.affine_inverse() * (skel.global_transform.affine_inverse() * (p["eyes"] as Vector3))).normalized()
+		_gaze_to = Vector2(clampf(to.x * 2.4, -1.0, 1.0), clampf(to.y * 2.4, -1.0, 1.0))
+	elif _gaze_wait <= 0.0:
+		_gaze_wait = _rng.randf_range(0.5, 1.1) if _rng.randf() < 0.45 else _rng.randf_range(1.4, 3.6)
+		var was := _gaze_to
+		_gaze_to = Vector2(_rng.randf_range(-0.85, 0.85), _rng.randf_range(-0.45, 0.30)) if _rng.randf() < 0.7 else Vector2.ZERO
+		if was.distance_to(_gaze_to) > 0.8 and _blink_t < 0.0:
+			_blink_t = 0.0  # a long jump of the eyes goes with a blink
+	_gaze = _gaze.lerp(_gaze_to, 1.0 - exp(-dt * 30.0))
+	_blink_wait -= dt
+	if _blink_wait <= 0.0:
+		_blink_wait = 0.28 if _rng.randf() < 0.14 else _rng.randf_range(1.8, 5.5)
+		_blink_t = 0.0
+	var shut := 0.10 + 0.25 * clampf(_run_worn, 0.0, 1.0)
+	if _blink_t >= 0.0:
+		_blink_t += dt
+		shut = maxf(shut, smoothstep(0.0, 0.07, _blink_t) * (1.0 - smoothstep(0.10, 0.24, _blink_t)))
+		if _blink_t > 0.24:
+			_blink_t = -1.0
+	shut = maxf(shut, 0.30 * maxf(0.0, -_gaze.y))
+	if _rd_dead:
+		shut = 0.55
+	meshes[0].set_instance_shader_parameter("eyes", Vector4(_gaze.x, _gaze.y, shut, 1.0))
+
+
 func _stand_idle(p: Dictionary) -> String:
+	if fresh:
+		return _wait()
 	if not p.has("steps"):
 		return CLIP_IDLES[_seed % 4]  # placed by hand: at the table, in the studio
 	var k := int((_t + float(_seed % 23)) / (9.0 + float(_seed % 8)))
@@ -2447,6 +2544,10 @@ func _clip_write(m: Dictionary, f: float, loop: bool, share: float, smooth: bool
 	if legs_only:
 		_q[SPINE] = (_q[PELVIS] as Quaternion).inverse() * torso  # the shoulders stay where the aim needs them
 	var pel := Vector3(0.0, lerpf(m["y"][a], m["y"][b], w), 0.0)
+	if m.has("xz"):  # the weight goes from one leg to the other; _feet() keeps the boots where they are
+		var over: Vector2 = (m["xz"][a] as Vector2).lerp(m["xz"][b], w)
+		pel.x = over.x
+		pel.z = over.y
 	_pelvis_cur = pel if share >= 1.0 else _pelvis_cur.lerp(pel, share)
 
 

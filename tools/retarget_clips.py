@@ -10,7 +10,7 @@ and eyes give the head, the bend of elbows and knees gives the twist of the limb
 turned to face forward and the lowest part of the body is laid on the ground.
 Needs numpy. Prints posture numbers per clip so a bad capture stands out.
 """
-import glob, json, os, struct
+import glob, json, os, struct, sys
 import numpy as np
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -48,6 +48,13 @@ HOLDS = {
     "idle_a": ("fdc83a15", 0, 95), "idle_b": ("e682b18e", 0, 95), "idle_c": ("119cfc18", 0, 95), "idle_d": ("db4ebbcb", 0, 95),
     "nervous": ("69c3b45f", 0, 95), "kneel": ("9e1c2894", 0, 95), "squat": ("c6391acf", 0, 95), "duck": ("d659ce79", 0, 95),
     "stance": ("6dbd066b", 72, 95), "idle_e": ("64f4e02d", 0, 95), "idle_f": ("4350ab9c", 0, 95),
+}
+# A man waiting, from the CMU database: he shifts his weight, scratches, looks along the road. Each is played
+# once, forwards, and flows into another (SoldierModel._wait). file, first and last frame (30 fps). His hips
+# really travel here ("xz"); the game keeps the feet where they stand.
+WAITS = {
+    "wait_a": ("40_10", 0, 180), "wait_b": ("40_10", 552, 738), "wait_c": ("40_10", 1168, 1304), "wait_d": ("40_11", 0, 166),
+    "wait_e": ("40_11", 616, 730), "wait_f": ("18_08", 50, 300), "wait_g": ("56_02", 108, 330), "wait_h": ("80_28", 0, 300),
 }
 # One movement from a pose to another. clip, first and last frame, seconds it takes in the game.
 SHOTS = {
@@ -595,7 +602,29 @@ def main():
         moves[name] = cut_act(rot, y, fps, a, b, secs, opt)
         if "mirror" in opt:
             moves[name + "_m"] = cut_act(mirrored(rot), y, fps, a, b, secs, dict(opt, turn=-opt.get("turn", 0)))
+    moves.update(waits())
     save(OUT_MOVES, "moves", moves)
+
+
+def waits():
+    out = {}
+    for name, (cid, a, b) in WAITS.items():
+        fps, p = read_bvh(os.path.join(CMU, cid + ".bvh"))
+        p = {k: v[max(0, a - 10):b + 11] for k, v in p.items()}
+        rot, y, *_ = retarget(p)
+        hip = smooth((p["LHip"] + p["RHip"]) / 2, 3.0)
+        right = p["RHip"] - p["LHip"] + p["RShoulder"] - p["LShoulder"]
+        ang = np.arctan2(right[:, 2], right[:, 0])  # the same turn retarget() gave him
+        t = np.arctan2(np.sin(ang).mean(), np.cos(ang).mean())
+        xz = np.stack([hip[:, 0] * np.cos(t) + hip[:, 2] * np.sin(t), -hip[:, 0] * np.sin(t) + hip[:, 2] * np.cos(t)], 1)
+        xz -= (xz.min(0) + xz.max(0)) / 2
+        s = slice(min(a, 10), min(a, 10) + b - a + 1, 2)  # 15 pictures a second
+        rot, y, xz = {k: q[s] for k, q in rot.items()}, y[s], xz[s]
+        flip = lambda v, m: np.round(v * [m, 1] * 10000).astype(int).ravel().tolist()  # noqa: E731
+        out[name] = dict(pack(rot, y, fps / 2), xz=flip(xz, 1))
+        out[name + "m"] = dict(pack(mirrored(rot), y, fps / 2), xz=flip(xz, -1))
+        print("%-8s %4.1f s, hips travel %.2f x %.2f m" % (name, len(y) / fps * 2, *np.ptp(xz, axis=0)))
+    return out
 
 
 def pack(rot, y, fps):
@@ -609,4 +638,8 @@ def save(path, key, data):
 
 
 if __name__ == "__main__":
-    main()
+    if "--waits" in sys.argv:  # only these, into the file that is there
+        d = json.load(open(OUT_MOVES, encoding="utf-8"))
+        save(OUT_MOVES, "moves", dict(d["moves"], **waits()))
+    else:
+        main()

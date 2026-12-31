@@ -259,4 +259,5 @@ Consertos que vieram junto: `cover_map.rebuild_area` apagava os pontos de cobert
 - Os movimentos com nome em inglês comum vêm de vídeos gerados pelo usuário no Google Flow e capturados no PC dele com SAM 3D Body.
 - Caminhada, trote e corrida: CMU 35_01, 35_17 e 09_01 (conversão em github.com/sfd158/cmu-mocap). Os `.bvh` ficam em `assets/animations/cmu_raw/`, fora do git.
 - Os que têm código `NN_NN` vêm do CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), na conversão BVH de Bruce Hahne. Uso livre, inclusive comercial; pede-se o crédito: "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
+- Homem parado (`wait_a` a `wait_h`): CMU 40_10, 40_11, 18_08, 56_02 e 80_28, com o deslocamento do quadril.
 - Os arquivos brutos ficam só no PC (`assets/animations/sam3d_raw` e `cmu_raw`, fora do git). O jogo usa apenas os JSON de `data/`.

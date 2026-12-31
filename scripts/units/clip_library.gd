@@ -50,6 +50,11 @@ static func move(name: String) -> Dictionary:
 		ys.append(float(c["y"][f]) * 0.0001)
 	_moves[name] = {"frames": frames.size(), "fps": float(c["fps"]), "stride": float(c.get("stride", 0.0)), "secs": float(c.get("secs", 0.0)),
 		"cyclic": bool(c.get("cyclic", false)), "q": frames, "y": ys}
+	if c.has("xz"):
+		var xz := PackedVector2Array()
+		for i in range(frames.size()):
+			xz.append(Vector2(c["xz"][i * 2], c["xz"][i * 2 + 1]) * 0.0001)
+		_moves[name]["xz"] = xz
 	if c.has("adv"):
 		var adv := PackedFloat32Array(c["adv"])
 		for i in range(adv.size()):
