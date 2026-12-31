@@ -2,6 +2,11 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Straight runs and quiet boots (31 Dec 2026)
+
+- **Nobody runs crooked.** The lean of the captured run, the man's own manner, fear and braking were all added up, and a man fleeing could end up bent double and twisted sideways. The back now keeps within natural limits whatever happens to him; the bent run and the two limps bent double are gone, and so are the manners that rolled and wound the shoulders.
+- **Running sounds** are new: 90 footfalls on earth, grass, mud and stone from twelve real recordings, softer and without the hard click. A squad is heard as an uneven patter instead of every boot of every man, each man has his own tread, and cloth, straps, metal and breath are heard only now and then.
+
 ## Aim, smoke and tanks in the way (31 Dec 2026)
 
 - **Direct control: the barrel points where the sight is.** The drawn body turned slower than the aim, so the weapon could be far off when it fired. The shoulders now make up the difference, and a shot waits the fraction of a second until the weapon is up and on the mark.

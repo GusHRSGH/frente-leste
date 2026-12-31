@@ -85,12 +85,12 @@ O que saiu daí:
 ## Cada um corre do seu jeito (26/dez/2026)
 
 - **Capturas:** variantes com o nome `passo:quem` (`run:b`, `run:bm` = espelhada), cortadas em `OTHERS` de `tools/retarget_clips.py`. `ClipLibrary.kind()` devolve o passo sem o sufixo: compare sempre por ele, nunca `== "run"`.
-- **Quem usa qual:** `GAITS`, `_roll_gaits` e `_own_gait` em `soldier.gd`. O homem tem o dele (semente do modelo) e às vezes sai diferente. Sob fogo (supressão > 22) o sprint vira `sprint:c`, abaixado; MG e fuzil anticarro no ombro não usam esse por sorteio.
+- **Quem usa qual:** `GAITS`, `_roll_gaits` e `_own_gait` em `soldier.gd`. O homem tem o dele (semente do modelo) e às vezes sai diferente. `sprint:c` (abaixado), `limp:b` e `limp:bm` (dobrados) saíram: ele achou "todo torto". Seja qual for a soma de inclinações, `_straight_back` prende o tronco em `RUN_BACK`: ~23° para a frente (32° sob fogo), 3° de lado, 14° de giro.
 - **Jeito do corpo:** `MANNERS` em `soldier_model.gd` (inclinação, ombro, torção, quadril, queixo). Olhada para trás, tropeço, cansaço: `_run_moods` e `_on_the_run`.
 - **Mão livre:** `_left_hand` em `weapon_hold.gd` (balança, segura o capacete, segura o bornal). Só no sprint com a arma numa mão.
 - **Parado:** 12 posturas (`IDLES_ALL`), troca o peso a cada 9 a 16 s. Homens colocados à mão (menu, estúdio) ficam na sua.
 - **Mãos vazias:** médico, arma nas costas ou pistola no coldre. Cinco jeitos em `ARMS_FREE` (`soldier_model.gd`): o da captura, punhos altos, curto e pesado, curvado, cotovelos para trás. As pernas continuam sendo da captura; os braços seguem a mesma fase. Troca a cada 4 a 9 s, quase sempre para o jeito dele.
-- **Fuga:** `"rout"` = 1 em pânico, 0,7 recuando ou com a batalha perdida. Seis jeitos em `ARMS_ROUT`: a toda, um braço ou os dois sobre o capacete, quase caindo, de um lado para o outro. Olha para trás e tropeça bem mais. Quem ainda tem a arma na mão solta só o braço livre.
+- **Fuga:** `"rout"` = 1 em pânico, 0,7 recuando ou com a batalha perdida. Quatro jeitos em `ARMS_ROUT`; quase caindo e de um lado para o outro saíram por parecerem tortos. Olha para trás (só com a cabeça) e tropeça mais. Quem ainda tem a arma na mão solta só o braço livre.
 - Reprovadas por emenda ruim ou pé sem apoio: `69_13`, `22_01`, `91_*`, `17_03`, `77_15`, `77_29`, `77_32` a `77_34`.
 
 ## Peso no movimento (26/dez/2026)

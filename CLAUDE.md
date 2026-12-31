@@ -113,6 +113,9 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
   - Cabeça: `HEAD_SIZE` em `soldier_model.gd` escala o osso e tudo que está nele. Hoje 0,95 x 0,965 x 0,94: o original ele achou grande, e 0,87 x 0,91 x 0,86 "pequenas demais"; não saia dessa faixa. Medida na cabeça = medida do modelo x `HEAD_SIZE` (veja `EYE` em `weapon_hold.gd`).
   - Rosto: `even_light` em `tools/body_paint.py` tira a luz da foto e iguala os dois lados. No shader, traço do olho mais fino que um pixel tem de ficar mais fraco, nunca mais grosso: de longe virava óculos escuros.
   - Corrida: `ARMS_FREE`, `ARMS_ROUT` e `_free_arms` em `soldier_model.gd`; `"rout"` na pose vem de `_runs_for_it()` em `soldier.gd`.
+- **Corrida reta e som dos passos (31/dez/2026, falta ele avaliar):** pedido dele: ninguém "corre todo torto" e o som da corrida era "extremamente repetitivo e enjoativo".
+  - As inclinações se somavam (clipe + `MANNERS` + medo + `suppressed` + freada). A última palavra é `_straight_back` com `RUN_BACK` em `soldier_model.gd`: gesto novo no tronco de quem anda ou corre em pé vem antes dela. Não volte com `sprint:c`, `limp:b`, `limp:bm` nem com jeito que balança ou torce os ombros.
+  - Passos: `footstep()` em `scripts/fx/sound.gd` toca no máximo `FEET` passos por segundo, por mais homens que haja; bancos `run_*` (tipo `step` no `field_cuts.py`). O metal do equipamento é agudo: raro e baixo, nunca junto de cada passo.
 - **Mira, fumaça e tanque no caminho (31/dez/2026, falta ele avaliar):** pedidos dele depois do vídeo e jogando. O que importa para quem mexer:
   - Controle direto: o corpo desenhado (`pivot`) gira mais devagar que `facing`; o giro dos ombros (`_manual_twist`) sai do corpo desenhado e o tiro espera o cano chegar na mira (`_on_mark`, `barrel_off` em `soldier.gd`).
   - Fumaça não cega a menos de `SMOKE_NEAR` (7 m do mundo) em `smoke_blocks` (`main.gd`). Antes, inimigos passavam lado a lado sem reagir.

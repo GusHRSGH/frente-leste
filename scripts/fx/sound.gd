@@ -121,6 +121,7 @@ func _process(delta: float) -> void:
 	combat = maxf(0.0, combat - delta * (0.06 + combat * 0.02))
 	if _deaf > 0.0:
 		_hear(maxf(0.0, _deaf - delta * 0.55))
+	_feet *= exp(-delta / 1.2)
 	for k in _gaps:
 		_gaps[k] -= delta
 	for i in range(_late.size() - 1, -1, -1):
@@ -429,10 +430,10 @@ func near_ear(pos: Vector3) -> bool:
 
 
 ## Cloth, kit, boots, bolts, reloads, falls: a pool of its own, so it never takes a voice from the guns.
-func foley(kind: String, pos: Vector3, volume_db := 0.0) -> void:
+func foley(kind: String, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
 	if not near_ear(pos):
 		return
-	var group := "step" if kind.begins_with("step_") else ("kit" if kind.begins_with("kit_") else kind)
+	var group := "step" if kind.begins_with("step_") or kind.begins_with("run_") else ("kit" if kind.begins_with("kit_") else kind)
 	if GAP.has(group):
 		if _gaps.get(group, 0.0) > 0.0:
 			return
@@ -451,7 +452,7 @@ func foley(kind: String, pos: Vector3, volume_db := 0.0) -> void:
 	var unit := clampf(focus.distance * 0.42, 8.0, 60.0)
 	for p in _foley:
 		p.unit_size = unit
-	_start(_foley, st, pos, volume_db + 3.0 - maxf(0.0, focus.distance - 30.0) * 0.06 - minf(6.0, combat * 1.5), _rng.randf_range(0.93, 1.07))
+	_start(_foley, st, pos, volume_db + 3.0 - maxf(0.0, focus.distance - 30.0) * 0.06 - minf(6.0, combat * 1.5), _rng.randf_range(0.93, 1.07) * pitch)
 
 
 ## A man cries out without words: "scream" (hit, burning), "moan" (lying wounded), "warcry" (going in).
@@ -477,23 +478,46 @@ func cry(kind: String, who, volume_db := 0.0) -> void:
 
 
 ## One boot: the ground, the wool, and what hangs on the belt.
-func footstep(pos: Vector3, speed: float, german: bool, muddy: bool, crouched := false) -> void:
-	if not near_ear(pos) or _gaps.get("step", 0.0) > 0.0:
+## Boots. A squad on the run is a soft, uneven patter: the more feet, the smaller the share of them that is heard
+## and the softer each. The user could not stand the old way, every boot and a clink of metal with it.
+const FEET := 5.5  # footfalls a second that are heard at most, however many men
+var _feet := 0.0  # footfalls a second there are now, near the view
+
+
+func footstep(pos: Vector3, speed: float, german: bool, muddy: bool, crouched := false, man := 0) -> void:
+	if not near_ear(pos):
+		return
+	_feet += 1.0 / 1.2  # dies away over 1.2 s, see _process
+	var crowd := maxf(1.0, _feet / FEET)
+	if _gaps.get("step", 0.0) > 0.0 or _rng.randf() > 1.0 / crowd:
 		return
 	var surface := ground_at(pos, muddy)
-	var db := -8.0 + clampf(speed, 0.5, 5.0) * 1.2 + _rng.randf_range(-1.2, 0.6)
+	var db := -6.0 + clampf(speed, 0.5, 5.0) * 0.9 + _rng.randf_range(-5.0, 0.0) - minf(4.0, 6.0 * log(crowd) / log(10.0))
 	if crouched:
 		db -= 5.0
-	foley("step_" + surface, pos, db + (2.0 if surface == "stone" else 0.0))
+	var kind := "step_" + surface
+	if surface == "grass":
+		db -= 4.0  # cut louder than the others
+	if speed > 1.5 and bank.has_key("foley/run_" + surface):
+		kind = "run_" + surface
+		db += 4.0 if surface == "grass" else 0.0
+	# His weight and his boots are his own, and the two feet are not alike.
+	foley(kind, pos, db, 0.90 + float(posmod(man, 11)) * 0.018 + (0.012 if posmod(man, 2) == 0 else -0.012) * _rng.randf())
+	_gaps["step"] = _rng.randf_range(0.07, 0.15)
 	var body := pos + Vector3(0.0, 0.9, 0.0)
-	if _rng.randf() < 0.28 + 0.10 * speed:
-		foley("cloth", body, db - 10.0)
-	if _rng.randf() < 0.12 + 0.10 * speed:
-		foley("kit_de" if german else "kit_su", body, db - 8.0)
-	if _rng.randf() < 0.1:
-		foley("strap", body, db - 10.0)
-	if speed > 2.0 and _rng.randf() < 0.16:
-		foley("breath", body, db - 4.0)
+	# What he carries is heard now and then, never in time with his steps.
+	if _gaps.get("worn", 0.0) > 0.0:
+		return
+	var what := _rng.randf()
+	if what < 0.62:
+		foley("cloth", body, db - 9.0)
+	elif what < 0.76:
+		foley("strap", body, db - 11.0)
+	elif what < 0.88:
+		foley("kit_de" if german else "kit_su", body, db - 13.0)
+	elif speed > 2.0:
+		foley("breath", body, db - 7.0)
+	_gaps["worn"] = _rng.randf_range(0.7, 2.4)
 
 
 func ground_at(pos: Vector3, muddy := false) -> String:

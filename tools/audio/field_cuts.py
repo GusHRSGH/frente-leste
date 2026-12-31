@@ -3,9 +3,10 @@
     python tools/audio/field_cuts.py FOLDER_WITH_THE_RECORDINGS [name ...]
 
 The recordings are named by their Freesound number (505999.ogg, ...); which goes where is in field_cuts.json, whose
-sources are credited in docs/FIELD_AUDIO.md. Needs ffmpeg and numpy. Five kinds of cut:
+sources are credited in docs/FIELD_AUDIO.md. Needs ffmpeg and numpy. Six kinds of cut:
   call  the passages that stand out most from their surroundings (an animal, a gust, thunder)
   hit   single short events, each from its attack until it has died away (a step, a bolt, a case on the ground)
+  step  footfalls out of somebody running: the ordinary ones, not the loudest, each without its hard click
   pass  an aircraft going over, its loudest moment 2.2 s in
   bed   the steadiest stretch, its end faded into its beginning, for a loop
   take  the exact passages listed as [recording, from, to] in seconds; a fourth number slows it like a tape (0.85: a deeper man)
@@ -112,6 +113,36 @@ def hits(x, longest, n, gap=.12):
     return got
 
 
+def steps(x, longest, n):
+    """The footfalls of a man on the run. The loudest tenth (a stone, a stumble) and the faintest stay out."""
+    e, w = env(x, 10)
+    soft = np.convolve(e, np.hanning(9) / np.hanning(9).sum(), "same")
+    near = np.array([np.median(soft[max(0, i - 60):i + 60]) for i in range(len(soft))])
+    at = [i for i in range(3, len(e) - 30) if soft[i] == soft[max(0, i - 11):i + 12].max() and soft[i] > near[i] * 1.35]
+    if not at:
+        return []
+    lo, hi = np.percentile([soft[i] for i in at], [25, 90])
+    got = []
+    for i in at:
+        if not lo <= soft[i] <= hi:
+            continue
+        a = i - 1
+        while a > 0 and i - a < 9 and soft[a - 1] < soft[a]:
+            a -= 1
+        z = i + 6
+        while z < len(e) - 1 and (z - a) * w < longest * SR and soft[z] > max(near[i] * .6, soft[i] * .10):
+            z += 1
+        y = x[a * w:z * w].copy()
+        # A boot heard from some way off: its first hard edge goes down to the level of the body of the step.
+        g, k = env(y, 3)
+        cap = np.percentile(g, 80) * 1.5
+        gain = np.minimum(1.0, cap / np.maximum(np.convolve(g, np.ones(3) / 3, "same"), 1e-7))
+        y *= np.interp(np.arange(len(y)), np.arange(len(g)) * k + k / 2, gain)
+        got.append(fade(y, .008, min(.12, len(y) / SR * .5)))
+    pick = np.linspace(0, len(got) - 1, min(n, len(got))).astype(int) if got else []
+    return [(1.0, got[i]) for i in pick]
+
+
 def bed(x, secs):
     e = 20 * np.log10(env(x, 250)[0])
     w, f = SR // 4, 4
@@ -155,6 +186,8 @@ def main():
                 got.append([(1.0, fade(x[a:a + int(j["secs"] * SR)], 1.4, 2.6))])
             elif j["kind"] == "bed":
                 got.append([(1.0, bed(x, j["secs"]))])
+            elif j["kind"] == "step":
+                got.append(steps(x, j["secs"], -(-count // len(j["src"])) + 3))
             else:
                 got.append(sorted((calls if j["kind"] == "call" else hits)(x, j["secs"], max(3, count)), key=lambda g: -g[0]))
         # One from each recording in turn, the clearest first.

@@ -3669,12 +3669,10 @@ func _turn_to(dir: Vector3, rate: float, delta: float) -> void:
 
 
 ## Whose way of walking and running he has (tools/retarget_clips.py, OTHERS). Each man keeps to his own,
-## now and then he sets off differently; shot at, he runs bent low with short quick steps.
+## now and then he sets off differently. All of them run straight ("sprint:c", bent low, looked crooked and is out).
 const GAITS := {"walk": ["walk", "walk:b", "walk:c", "walk:d"], "run": ["run", "run:b", "run:bm", "run:c", "run:cm", "run:d", "run:dm"],
-	"sprint": ["sprint", "sprint:b", "sprint:bm", "sprint:c"], "crouch_walk": ["crouch_walk", "crouch_walk:b"]}
+	"sprint": ["sprint", "sprint:b", "sprint:bm"], "crouch_walk": ["crouch_walk", "crouch_walk:b"]}
 var _own := {}
-var _own_low := false
-var _own_until := 0.0
 
 
 func _roll_gaits() -> void:
@@ -3682,18 +3680,11 @@ func _roll_gaits() -> void:
 		var of: Array = GAITS[k]
 		var n: int = (int(model._seed) >> 5) + k.length() * 3
 		_own[k] = of[posmod(n, of.size())] if randf() < 0.7 else of[randi() % of.size()]
-	if String(weapon.get("type", "")) in ["mg", "atr"] and _own["sprint"] == "sprint:c":
-		_own["sprint"] = "sprint"  # not with that on his shoulder
 
 
 func _own_gait(k: String) -> String:
 	if _own.is_empty():
 		_roll_gaits()
-	if battle.sim_time > _own_until and (suppression > 22.0) != _own_low:
-		_own_low = not _own_low
-		_own_until = battle.sim_time + 2.5
-	if k == "sprint" and (diving or _own_low):
-		return "sprint:c"
 	return _own[k]
 
 
@@ -3706,8 +3697,8 @@ func _pick_gait(v: float) -> Array:
 	if posture == Posture.PRONE:
 		return ["crawl", "crawl", 0.0]
 	if wounded and _wound_region.begins_with("leg"):
-		# He spares the leg that is hurt, some of them bent double.
-		var bad: String = ["limp", "limp:bm"][int(model._seed) % 2] if _wound_region == "leg_l" else ["limp:m", "limp:b"][int(model._seed) % 2]
+		# He spares the leg that is hurt. (Bent double, "limp:b", he looked crooked: out at the user's wish.)
+		var bad := "limp" if _wound_region == "leg_l" else "limp:m"
 		return [bad, bad, 0.0]
 	if diving:
 		return [_own_gait("run"), _own_gait("sprint"), 1.0]

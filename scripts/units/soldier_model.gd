@@ -1446,7 +1446,7 @@ func _footstep(s: float) -> void:
 		if _rng.randf() < 0.3:
 			sound.foley(_kit_sound(), global_position, -17.0)
 		return
-	sound.footstep(global_position, s, _german, _wet > 0.4, _last_pose == "crouch")
+	sound.footstep(global_position, s, _german, _wet > 0.4, _last_pose == "crouch", _seed)
 	if on_step.is_valid():
 		on_step.call(s)
 
@@ -1671,6 +1671,8 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion(Vector3.UP, twist * 0.42)
 		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.UP, twist * 0.48)
 		_q[NECK] = (_q[NECK] as Quaternion) * Quaternion(Vector3.UP, twist * 0.10)
+	if use_clips and not first and _rd_w < 0.05:
+		_straight_back(p)
 	if p.has("sit"):
 		_sit(p["sit"])
 	if p.has("fight"):
@@ -1962,8 +1964,6 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 			if ClipLibrary.kind(src) in ["walk", "run", "sprint"]:
 				# Walking faster into a run is one movement; another man's run is another one.
 				src = "steps:" + String(loops[1] if ClipLibrary.kind(loops[1]) == "run" else loops[0])
-				if loops[1] == "sprint:c":
-					src += "+"
 	elif pose in ["stand", "crouch", "kneel"]:
 		# Aiming and loading keep the calculated upper body: the clip gives the stance.
 		legs_only = _gun_mode in ["aim", "reload"]
@@ -2148,12 +2148,15 @@ func _leopard(amp: float) -> void:
 ## hips, chin down. The captured steps themselves differ too, see Soldier.GAITS.
 const MANNERS := [
 	[0.0, 1.0, 1.0, 0.0, 0.0],       # as the capture has it
-	[0.15, 0.9, 1.15, 0.015, -0.03],  # drives forward, eyes on where he goes
-	[-0.12, 0.6, 0.7, 0.0, -0.02],    # upright, stiff
-	[0.05, 2.0, 1.0, 0.012, 0.05],    # heavy, from one leg to the other
-	[0.20, 1.1, 0.85, 0.042, 0.08],   # hunched, chin on the chest
-	[-0.02, 1.2, 1.8, 0.0, 0.02],    # winds himself from the shoulders
+	[0.09, 0.7, 0.9, 0.012, -0.03],   # drives forward, eyes on where he goes
+	[-0.09, 0.6, 0.7, 0.0, -0.02],    # upright, stiff
+	[0.04, 0.9, 0.8, 0.018, 0.02],    # heavy, low in the knees
+	[0.06, 0.5, 0.6, 0.0, 0.03],      # quiet shoulders, a little forward
 ]
+## However many reasons a man has to bend (his gait, his manner, fear, braking), his back never goes further
+## than this on the way: forward, forward while shot at, sideways, turned (radians). The user would not have
+## anybody running crooked.
+const RUN_BACK := [0.40, 0.56, 0.06, 0.24]
 ## How a man with nothing in his hands uses his arms when he runs, and how one runs for his life:
 ## [how much of it is ours and not the capture's, swing, where the swing is centred, bend of the elbow, how much
 ## more it bends in front, elbows out, left and right arm over his head, back bent forward, chin up, hips low].
@@ -2171,8 +2174,7 @@ const ARMS_ROUT := [
 	# (Running with the hands over the head looked like a broken puppet: elbows out, forearms across the face.)
 	[1.0, 0.86, 0.12, 1.38, 0.30, 0.13, 0.0, 0.0, 0.24, -0.10, 0.04],  # bent low, pumping
 	[1.0, 1.00, 0.02, 1.58, 0.22, 0.17, 0.0, 0.0, 0.16, 0.06, 0.0],   # short quick arms
-	[1.0, 0.62, 0.55, 0.95, 0.20, 0.20, 0.0, 0.0, 0.34, 0.16, 0.05],  # nearly falling, hands out before him
-	[1.0, 0.95, 0.0, 1.30, 0.40, 0.30, 0.0, 0.0, 0.02, 0.02, 0.0],    # heavy and wild, from side to side
+	[1.0, 0.95, 0.0, 1.30, 0.40, 0.18, 0.0, 0.0, 0.05, 0.02, 0.0],    # heavy, long arms
 ]
 var _arms: Array = ARMS_FREE[0].duplicate()
 var _arms_way := -1
@@ -2227,9 +2229,9 @@ func _free_arms(dt: float, p: Dictionary, loops: Array, over_head: Array) -> voi
 		_q[ua + 1] = (_q[ua + 1] as Quaternion).slerp(fore, on)
 		_q[ua + 2] = (_q[ua + 2] as Quaternion).slerp(over_head[side * 3 + 2] if over_head.size() == 6 and head_w > 0.5 else Quaternion.IDENTITY, on)
 	var lean: float = float(_arms[8]) * on
-	_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-lean * 0.55, 0.10 * c * _rout, 0.09 * sin(_phase) * _rout))
-	_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-lean * 0.45, 0.10 * c * _rout, 0.0))
-	_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(lean * 0.6 + float(_arms[9]) * on, 0.0, 0.10 * sin(_phase * 0.5) * _rout))
+	_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-lean * 0.55, 0.05 * c * _rout, 0.0))
+	_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-lean * 0.45, 0.05 * c * _rout, 0.0))
+	_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(lean * 0.6 + float(_arms[9]) * on, 0.0, 0.0))
 	_hips_up -= float(_arms[10]) * on
 	_jaw = maxf(_jaw, 0.45 * _rout)
 
@@ -2258,9 +2260,9 @@ func _run_moods(dt: float, p: Dictionary) -> void:
 	elif runs:
 		_glance_wait -= dt * (1.0 + 3.0 * _rout)  # is he after me?
 		if _glance_wait <= 0.0:
-			_glance_wait = _rng.randf_range(3.5, 11.0)
+			_glance_wait = _rng.randf_range(7.0, 20.0)
 			_glance_t = 0.0
-			_glance_to = _rng.randf_range(0.55, 1.05) * (1.0 if _rng.randf() < 0.5 else -1.0)
+			_glance_to = _rng.randf_range(0.40, 0.75) * (1.0 if _rng.randf() < 0.5 else -1.0)
 	if _trip_t >= 0.0:
 		_trip_t += dt / TRIP
 		if _trip_t >= 1.0:
@@ -2268,22 +2270,21 @@ func _run_moods(dt: float, p: Dictionary) -> void:
 	elif runs:
 		_trip_wait -= dt * (1.0 + 1.5 * _run_worn + _run_low + 4.0 * _rout)
 		if _trip_wait <= 0.0:
-			_trip_wait = _rng.randf_range(18.0, 60.0)
+			_trip_wait = _rng.randf_range(45.0, 140.0)
 			_trip_t = 0.0
 
 
 func _on_the_run(amp: float) -> void:
 	if _glance_t >= 0.0:
 		var g := smoothstep(0.0, 0.30, _glance_t) * (1.0 - smoothstep(0.62, 1.0, _glance_t)) * _glance_to * amp
-		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.UP, g * (0.15 + 0.35 * _rout))
 		_q[NECK] = (_q[NECK] as Quaternion) * Quaternion(Vector3.UP, g * 0.35)
 		_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion(Vector3.UP, g * 0.50)
 	if _trip_t >= 0.0:
 		# Pitches forward at once, comes up again over two steps.
 		var t := smoothstep(0.0, 0.28, _trip_t) * (1.0 - smoothstep(0.40, 1.0, _trip_t)) * amp * (1.0 + 0.9 * _rout)
 		_hips_up -= 0.060 * t
-		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-0.24 * t, 0.0, 0.10 * t))
-		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-0.16 * t, 0.10 * t, 0.0))
+		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-0.20 * t, 0.0, 0.0))
+		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-0.12 * t, 0.0, 0.0))
 		_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(0.22 * t, 0.0, 0.0))
 
 
@@ -2466,6 +2467,59 @@ func _clip_weight(loops: Array, w: float, amp: float) -> void:
 	_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3((lean * 0.45 - float(own[4]) - 0.16 * _run_worn) * amp, -yaw * c * 0.5, -roll * s * 0.4))
 	if run > 0.5:
 		_on_the_run(amp)
+
+
+## The last word on the back of a man who walks or runs upright: whatever was added up before, it stays within
+## RUN_BACK. His face goes on looking where it looked.
+func _straight_back(p: Dictionary) -> void:
+	if not p.has("gait") or not _act_whole.is_empty() or _clip_shot != "" or p.has("sit") or p.has("fight") or String(p.get("pose", "")) != "stand":
+		return
+	var kind := ClipLibrary.kind((p["gait"] as Array)[0])
+	if kind not in ["walk", "run", "sprint", "limp"]:
+		return
+	var k := smoothstep(0.15, 0.4, _speed_s) if kind == "limp" else smoothstep(0.5, 1.1, _speed_s)
+	if k <= 0.0:
+		return
+	var hip: Quaternion = _q[PELVIS]
+	var low: Quaternion = hip * (_q[SPINE] as Quaternion)
+	var top: Quaternion = low * (_q[CHEST] as Quaternion)
+	var neck: Quaternion = top * (_q[NECK] as Quaternion)
+	var face: Quaternion = neck * (_q[HEAD] as Quaternion)
+	var up := top * Vector3.UP
+	var fwd := atan2(-up.z, up.y)
+	var side := asin(clampf(up.x, -1.0, 1.0))
+	var most: float = lerpf(RUN_BACK[0], RUN_BACK[1], _run_low) + 0.035 * cos(_phase * 2.0)  # gives a little at each step
+	var f2 := _ease_to(fwd, -0.05, most)
+	var s2 := _ease_to(side, -RUN_BACK[2], RUN_BACK[2])
+	var goal := Vector3(sin(s2), cos(f2) * cos(s2), -sin(f2) * cos(s2))
+	var fix := Quaternion(up.normalized(), goal.normalized())
+	var ahead := fix * (top * Vector3.FORWARD)
+	var twist: float = p.get("twist", 0.0)
+	var turn := wrapf(atan2(-ahead.x, -ahead.z) - twist, -PI, PI)
+	fix = Quaternion(goal.normalized(), _ease_to(turn, -RUN_BACK[3], RUN_BACK[3]) - turn) * fix
+	fix = Quaternion.IDENTITY.slerp(fix, k)
+	var low2 := Quaternion.IDENTITY.slerp(fix, 0.5) * low
+	var top2 := fix * top
+	_q[SPINE] = (hip.inverse() * low2).normalized()
+	_q[CHEST] = (low2.inverse() * top2).normalized()
+	# The head stays level as well.
+	var crown := face * Vector3.UP
+	var tilt := asin(clampf(crown.x, -1.0, 1.0))
+	face = Quaternion(Vector3.FORWARD, (_ease_to(tilt, -RUN_BACK[2], RUN_BACK[2]) - tilt) * k) * face
+	var neck2 := top2 * (_q[NECK] as Quaternion)
+	neck2 = neck2.slerp(neck, 0.5)
+	_q[NECK] = (top2.inverse() * neck2).normalized()
+	_q[HEAD] = (neck2.inverse() * face).normalized()
+
+
+## Holds x between two limits without a hard stop: the last third of the way it gives less and less.
+func _ease_to(x: float, a: float, b: float) -> float:
+	var mid := (a + b) * 0.5
+	var half := (b - a) * 0.5
+	var u := absf(x - mid) / half
+	if u > 0.66:
+		u = 0.66 + 0.34 * (1.0 - exp(-(u - 0.66) / 0.34))
+	return mid + signf(x - mid) * u * half
 
 
 ## Which frame of an act to show: t is 0..1, or below 0 for something that goes on and on.

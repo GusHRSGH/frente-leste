@@ -226,6 +226,14 @@ Cut by `tools/audio/field_cuts.py` (kind `take`) from Freesound's Ogg versions, 
 - craigsmith / [moan](https://freesound.org/s/675807/).
 - WelvynZPorterSamples / [scream](https://freesound.org/s/621386/).
 
+## Men on the run (31 Dec 2026)
+
+The banks `foley/run_dirt`, `run_grass`, `run_mud` and `run_stone` are single footfalls out of recordings of people running, cut by `tools/audio/field_cuts.py` (kind `step`). All from Freesound, each page checked: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); the names are given as thanks.
+
+- UnplugTheFridge / [gritty soil](https://freesound.org/s/529224/); kyles / [dirt](https://freesound.org/s/637549/); TILIADESIGN / [stony path](https://freesound.org/s/591533/); TRP / [forest path](https://freesound.org/s/577313/); worthahep88 / [dirt, in place](https://freesound.org/s/319224/).
+- Nox_Sound / [boots on grass](https://freesound.org/s/556042/), [boots in mud](https://freesound.org/s/548384/); SoundsForHim / [jogging in a forest](https://freesound.org/s/395562/); Alex_hears_things / [path with leaves](https://freesound.org/s/636842/).
+- Vrymaa / [moss](https://freesound.org/s/770095/), [mud](https://freesound.org/s/770097/), [rock](https://freesound.org/s/770085/).
+
 ## Soldier voices
 
 The soldiers speak only through 22 edited recordings of real people, grouped by cue type; the generated voices were removed on 30 December 2026. A line with few takes rests longer before it is heard again, so most of what a fight sounds like is the real cries listed above.
