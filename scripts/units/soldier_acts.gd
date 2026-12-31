@@ -59,6 +59,8 @@ const T := {
 	"tie_arm_r": {"part": "all", "gun": "slung", "legs": "sit_cover"},
 	"tie_leg_l": {"part": "all", "gun": "slung", "legs": "sit_cover"},
 	"tie_leg_r": {"part": "all", "gun": "slung", "legs": "sit_cover"},
+	# from sitting onto a knee and up: SoldierModel._between_seats
+	"get_up": {"part": "all", "gun": "slung"},
 	"drag_backward": {"part": "all", "gun": "slung"},
 	"carry_sack": {"part": "all", "gun": "slung"},
 	"boost": {"part": "all", "gun": "slung"},

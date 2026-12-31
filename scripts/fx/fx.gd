@@ -6,9 +6,9 @@ var battle = null
 
 var _items: Array = []
 var _lights: Array = []
-var _tracer_mat: StandardMaterial3D
+var _tracer_mat: ShaderMaterial
 var _marker_mat: StandardMaterial3D
-var _tracer_mesh: BoxMesh
+var _tracer_mesh: PlaneMesh
 var _puff_mesh: QuadMesh
 var _puff_fire: StandardMaterial3D
 var _soft_tex: GradientTexture2D
@@ -20,10 +20,11 @@ const MAX_DECALS := 160
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	process_priority = 50  # ALWAYS run after TankModel/SoldierModel render interpolation for 0.000m flash sync!
-	_tracer_mat = _unshaded(Color(1.0, 0.85, 0.45, 0.9))
+	_tracer_mat = ShaderMaterial.new()
+	_tracer_mat.shader = load("res://assets/shaders/tracer.gdshader")
 	_marker_mat = _unshaded(Color(1.0, 1.0, 1.0, 0.8))
-	_tracer_mesh = BoxMesh.new()
-	_tracer_mesh.size = Vector3(0.035, 0.035, 1.0)
+	_tracer_mesh = PlaneMesh.new()
+	_tracer_mesh.size = Vector2(1.0, 1.0)
 	_puff_mesh = QuadMesh.new()
 	_puff_mesh.size = Vector2(1.0, 1.0)
 	_puff_fire = _soft_mat(Color(1.0, 0.55, 0.18, 0.9), true)
@@ -125,29 +126,32 @@ func tracer(a: Vector3, b: Vector3) -> void:
 	var start_pos := a + dir * (seg_len * 0.5)
 	var m := _spawn(_tracer_mesh, _tracer_mat, start_pos, life, dir * speed)
 	m.look_at(b, Vector3.UP)
-	m.scale = Vector3(0.75, 0.75, seg_len)
+	m.scale = Vector3(0.05, 0.05, seg_len)
+	m.extra_cull_margin = 0.5
 
 
-## Heavy luminous anti-aircraft tracer bolt scaled cleanly by caliber (7.62mm Maxim / 20mm Flakvierling / 37mm 61-K)!
+## Tracer of a heavier gun, in the air or at it: thicker with the calibre, and as quick as the others.
+## (It used to crawl at 62 m/s, so that a burst joined up into one solid yellow bar.)
 func aa_tracer(a: Vector3, b: Vector3, caliber_mm := 20.0, start_offset := 0.0) -> void:
 	var d := b - a
 	var length := d.length()
 	if length < 2.0:
 		return
 	var dir := d / length
-	var seg_len := clampf(lerpf(4.8, 7.6, clampf((caliber_mm - 7.62) / 30.0, 0.0, 1.0)), 4.4, length * 0.42)
-	var speed := 62.0
+	var seg_len := minf(lerpf(3.2, 5.0, clampf((caliber_mm - 7.62) / 30.0, 0.0, 1.0)), length * 0.42)
+	var speed := 240.0
 	var off := clampf(start_offset, 0.0, maxf(0.0, length - seg_len))
 	var travel := maxf(1.0, length - off - seg_len * 0.5)
-	var life := clampf(travel / speed, 0.18, 1.15)
+	var life := clampf(travel / speed, 0.05, 1.6)
 	var start_pos := a + dir * (off + seg_len * 0.48)
 	var m := _spawn(_tracer_mesh, _tracer_mat, start_pos, life, dir * speed)
 	if not _items.is_empty():
 		_items[_items.size() - 1]["skip_first_move"] = true
 	var up_v := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.96 else Vector3.RIGHT
 	m.look_at(b, up_v)
-	var w := 2.4 if caliber_mm < 12.0 else (3.6 if caliber_mm < 30.0 else 4.6)
+	var w := 0.075 if caliber_mm < 12.0 else (0.13 if caliber_mm < 30.0 else 0.18)
 	m.scale = Vector3(w, w, seg_len)
+	m.extra_cull_margin = 0.5
 
 
 func muzzle_flash(p: Vector3, dir: Vector3 = Vector3.ZERO, anchor: Node3D = null) -> void:

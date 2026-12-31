@@ -200,9 +200,10 @@ var relocate_timer := 0.0
 
 # What he is doing besides moving and shooting (soldier_acts.gd), and for how long.
 const BUSY := ["hit_chest", "hit_leg", "hit_arm", "exhausted", "throw_stand", "throw_cover", "throw_prone", "throw_back",
-	"place_charge", "kick_door", "boost", "hatch_out", "helmet_bait", "tie_arm_l", "tie_arm_r", "tie_leg_l", "tie_leg_r"]
-const TIE_S := 6.5          # to put a tourniquet on his own arm or leg
-const TIED_AT := 0.62       # of it: from here on the knot holds, even if he has to run
+	"place_charge", "kick_door", "boost", "hatch_out", "helmet_bait", "tie_arm_l", "tie_arm_r", "tie_leg_l", "tie_leg_r", "get_up"]
+const SEATED := ["sit_cover", "smoke_sit", "clean_rifle", "tie_arm_l", "tie_arm_r", "tie_leg_l", "tie_leg_r"]
+const TIE_S := 7.8          # to sit down and put a tourniquet on his own arm or leg
+const TIED_AT := 0.62       # of the tying: from here on the knot holds, even if he has to run
 const ON_THE_MOVE := ["slide_cover", "dive_cover", "drop_in", "climb_high"]
 const RESTING := ["sit_cover", "smoke_sit", "clean_rifle", "cold_hands", "cold_shiver", "drink", "talk_a", "talk_b", "binoculars"]
 var act := ""
@@ -589,6 +590,23 @@ func stop_act() -> void:
 	act = ""
 
 
+## Off the ground again: forward onto a knee, then up. He does nothing else meanwhile; shot at he is quicker.
+func _get_up() -> void:
+	var sat: bool = act in SEATED and model != null and model.sitting() > 0.3
+	act = ""
+	if sat and state in [State.IDLE, State.MOVING, State.IN_COVER]:
+		do_act("get_up", SoldierModel.UP_FAST if _hurried() else SoldierModel.UP_SLOW)
+
+
+func _hurried() -> bool:
+	return suppression > 20.0 or battle.sim_time - last_suppressed_time < 2.0
+
+
+## How far the tying itself has come, 0..1: before it he sits down.
+func _tied() -> float:
+	return clampf((act_t - SoldierModel.DOWN_S) / (act_secs - SoldierModel.DOWN_S), 0.0, 1.0)
+
+
 func busy() -> bool:
 	return act in BUSY
 
@@ -601,6 +619,9 @@ func _update_act(delta: float) -> void:
 	if act == "":
 		return
 	act_t += delta
+	if act == "get_up" and act_t > 0.15 and model.sitting() <= 0.0:
+		act = ""
+		return
 	if act.begins_with("tie_") and _update_tying():
 		return
 	if act_secs > 0.0 and act_t >= act_secs:
@@ -610,9 +631,9 @@ func _update_act(delta: float) -> void:
 				_fell = false
 				prone_timer = randf_range(0.5, 1.3)
 				_cur_vel_speed = 0.0
-		act = ""
+		_get_up()
 	elif act in RESTING and (is_moving() or suppression > 5.0 or battle.sim_time - last_suppressed_time < 3.0):
-		act = ""
+		_get_up()
 
 
 const LIMBS := ["arm_l", "arm_r", "leg_l", "leg_r"]
@@ -644,7 +665,7 @@ func _tend_wound(threats: Array, now: float) -> bool:
 ## The strip goes on turn by turn. True when he had to break off.
 func _update_tying() -> bool:
 	var region := act.substr(4)
-	var u := act_t / act_secs
+	var u := _tied()
 	if is_moving() or suppression > 45.0 or state == State.PANIC:
 		_stop_tying()
 		return true
@@ -656,11 +677,11 @@ func _update_tying() -> bool:
 
 func _stop_tying() -> void:
 	var region := act.substr(4)
-	if act_t / act_secs < TIED_AT:
+	if _tied() < TIED_AT:
 		model.set_band(region, 0.0)  # it comes off again
 	else:
 		_bind(region)
-	act = ""
+	_get_up()
 
 
 func _bind(region: String, by = null) -> void:
@@ -950,7 +971,7 @@ func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
 		else:
 			manned_gun = null
 	if not busy() and not act.begins_with("signal") and act != "tap_shoulder":
-		act = ""
+		_get_up()
 	if from_player and state == State.PANIC:
 		return false
 	if flag_job != null and from_player:
@@ -1851,12 +1872,38 @@ func manual_throw_grenade(aim: Vector3) -> bool:
 	return start_throw(aim, true)
 
 
+var _raise_t := -9.0     # since when he brings the weapon up to a shot the player asked for
+var _raise_asked := -9.0
+
+
+## How far the barrel, as it is drawn, points past a place (radians).
+func barrel_off(aim: Vector3) -> float:
+	var g = model.gun_mi if model != null else null
+	if g == null or not is_instance_valid(g) or not g.is_inside_tree() or not g.visible:
+		return 0.0
+	var way: Vector3 = -(g.global_transform.basis.z as Vector3).normalized()
+	var to: Vector3 = aim - g.global_position
+	return way.angle_to(to) if to.length() > 1.0 else 0.0
+
+
+## The weapon has to be up and on the mark before it goes off. A machine gun carried at the hip only has to face it.
+func _on_mark(aim: Vector3) -> bool:
+	var now: float = battle.sim_time
+	if now - _raise_asked > 0.25:
+		_raise_t = now
+	_raise_asked = now
+	var heavy: bool = String(weapon.get("type", "")) in ["mg", "atr"]
+	return barrel_off(aim) < (0.12 if heavy else 0.07) or (now - _raise_t > 1.5 and barrel_off(aim) < 0.3)
+
+
 func manual_fire_at(aim: Vector3, ads: bool) -> bool:
 	if not is_active() or fire_cooldown > 0.0 or reload_timer > 0.0 or throw_windup > 0.0:
 		return false
 	if ammo_mag <= 0:
 		if ammo_reserve > 0:
 			manual_reload()
+		return false
+	if not _on_mark(aim):
 		return false
 	var spread := float(weapon.get("spread", 1.5)) * (0.38 if ads else 0.92)
 	if role == "sniper" and ads:
@@ -1868,15 +1915,6 @@ func manual_fire_at(aim: Vector3, ads: bool) -> bool:
 	spread *= (1.0 - float(vet_level()) * 0.10)
 	if manual_move_dir.length_squared() > 0.01:
 		spread *= 1.85
-	# Immediately sync visual yaw/facing with the player's crosshair BEFORE firing so muzzle flash & tracer align 1:1
-	var aim_flat := Vector3(aim.x - global_position.x, 0.0, aim.z - global_position.z)
-	if aim_flat.length_squared() > 0.04:
-		var aim_dir := aim_flat.normalized()
-		if _cur_vel_speed < 0.2 or absf(facing.signed_angle_to(aim_dir, Vector3.UP)) > 1.35:
-			facing = aim_dir
-			_body_yaw = atan2(-facing.x, -facing.z)
-			pivot.rotation.y = _body_yaw
-		_manual_twist = facing.signed_angle_to(aim_dir, Vector3.UP)
 	var origin := eye_position()
 	var wtype := str(weapon.get("type", "rifle"))
 	if wtype == "atr" and has_method("_fire_atr"):
@@ -1906,6 +1944,10 @@ func _manual_update(delta: float, _now: float) -> void:
 	var look := manual_facing.normalized() if manual_facing.length_squared() > 0.001 else facing
 	var wants: bool = manual_move_dir.length_squared() > 0.001 and throw_windup <= 0.0
 	var ready: bool = manual_ready()
+	if ready:  # from where he stands to the mark, not the way the camera looks past his shoulder
+		var mark := (manual_aim_point - global_position) * Vector3(1.0, 0.0, 1.0)
+		if mark.length() > 1.0:
+			look = mark.normalized()
 	# He goes exactly where the keys say, from the first step. Weapon up he keeps his front to where he aims and
 	# side-steps or walks backwards; otherwise he first swings round on the spot, then sets off.
 	var goes := manual_move_dir.normalized() if wants else look
@@ -1922,7 +1964,10 @@ func _manual_update(delta: float, _now: float) -> void:
 	facing = facing.rotated(Vector3.UP, clampf(off * (1.0 - exp(-delta * 16.0)), -swing, swing)).normalized()
 	_turn_v = 0.0
 	off = absf(facing.signed_angle_to(body, Vector3.UP))
-	_manual_twist = lerp_angle(_manual_twist, clampf(facing.signed_angle_to(look, Vector3.UP), -1.35, 1.35) if ready else 0.0, 1.0 - exp(-delta * 16.0))
+	# The shoulders make good what the drawn body is still short of: it turns slower than he decides to.
+	var drawn: Vector3 = (-pivot.global_transform.basis.z * Vector3(1.0, 0.0, 1.0)).normalized()
+	var short := drawn.signed_angle_to(look, Vector3.UP) if drawn.length_squared() > 0.5 else 0.0
+	_manual_twist = lerp_angle(_manual_twist, clampf(short, -1.35, 1.35) if ready else 0.0, 1.0 - exp(-delta * 22.0))
 	var top := 0.0
 	if wants:
 		if prone:
@@ -1965,7 +2010,7 @@ func _manual_update(delta: float, _now: float) -> void:
 func manual_ready() -> bool:
 	if reload_timer > 0.0 or throw_windup > 0.0:
 		return false
-	return manual_sight or battle.sim_time - last_fired_time < 1.6
+	return manual_sight or battle.sim_time - last_fired_time < 1.6 or battle.sim_time - _raise_asked < 0.25
 
 
 func on_kill() -> void:
@@ -2084,6 +2129,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if manual:
 		_manual_update(delta, now)
+		_round_hulls(delta)
 		_snap_to_ground()
 		_apply_shape()
 		_update_visuals()
@@ -2099,6 +2145,7 @@ func _physics_process(delta: float) -> void:
 		_wall_pull = _muzzle_blocked()
 	_grapple()
 	_move(delta)
+	_round_hulls(delta)
 	_snap_to_ground()
 	_update_rescue(delta)
 	_update_dig(delta)
@@ -3079,6 +3126,8 @@ func _choose_target(threats: Array) -> void:
 			battle.sound.shout("contact", self)
 		target = best
 		aim_timer = maxf(aim_timer, 0.3) if peeking() else float(weapon.get("aim", 0.5)) * (1.2 - experience * 0.5) * (0.6 if _from_hip() else 1.0)
+		if best != null and not best.has_method("is_tank") and best.global_position.distance_to(global_position) < 8.0:
+			aim_timer *= 0.6  # a few steps away he throws it up and fires
 	_lean_choice = best_lean
 	_stand_choice = best_stand
 	_peek_choice_h = best_h
@@ -3246,6 +3295,71 @@ func _advance(step: Vector3, tgt: Vector3) -> bool:
 			path = revised
 			path_index = 0
 	return false
+
+
+const HULL_GAP := 0.24   # his own half width, off the plates
+var _hull_side := 0.0    # which way round he goes, and until when he sticks to it
+var _hull_until := 0.0
+
+
+## Nobody walks through a vehicle. The routes do not know where they stand, so at the plates he turns along
+## them and round the nearer corner; one that rolls onto him slowly pushes him aside.
+func _round_hulls(delta: float) -> void:
+	if riding_vehicle != null or melee != null or state >= State.DEAD or battle.grid.is_vault(battle.grid.world_to_cell(global_position)):
+		return
+	for t in battle.tanks:
+		if not is_instance_valid(t) or t == board_target or t.global_position.distance_squared_to(global_position) > 36.0:
+			continue
+		var fwd: Vector3 = (t.hull_forward() * Vector3(1.0, 0.0, 1.0)).normalized()
+		var right := fwd.cross(Vector3.UP)
+		var half := Vector2(float(t.def["width"]), float(t.def["length"])) * 0.5 * WorldMetrics.VEHICLE_SCALE + Vector2(HULL_GAP, HULL_GAP)
+		var mine: Vector3 = global_position - t.global_position
+		var at := Vector2(mine.dot(right), mine.dot(fwd))
+		var walks := is_moving()
+		if walks and absf(t.speed) < 0.3 and at.length() < half.length() + 1.0:
+			# Sent to a place under it: next to it will do.
+			var last: Vector3 = path[path.size() - 1] - t.global_position
+			var goal := Vector2(last.dot(right), last.dot(fwd))
+			if absf(goal.x) < half.x and absf(goal.y) < half.y:
+				var out := _off_box(at, half + Vector2(0.04, 0.04))
+				path[path.size() - 1] = t.global_position + right * out.x + fwd * out.y
+				path[path.size() - 1].y = 0.0
+		if absf(at.x) >= half.x or absf(at.y) >= half.y:
+			continue
+		var edge := _off_box(at, half)
+		var push := edge - at
+		var along := Vector2.ZERO
+		if walks:
+			var to: Vector3 = path[path_index] - t.global_position
+			var goal2 := Vector2(to.dot(right), to.dot(fwd))
+			var side_face := absf(push.x) > absf(push.y)  # he stands at its flank, not at the bow or stern
+			var reach := half.y if side_face else half.x
+			var here := edge.y if side_face else edge.x
+			if battle.sim_time > _hull_until:
+				var way := func(s: float) -> float:
+					var corner := Vector2(edge.x, s * reach) if side_face else Vector2(s * reach, edge.y)
+					return edge.distance_to(corner) + corner.distance_to(goal2)
+				_hull_side = 1.0 if way.call(1.0) < way.call(-1.0) else -1.0
+				_hull_until = battle.sim_time + 1.2
+			if absf(here) < reach + 0.05:
+				along = (Vector2(0.0, _hull_side) if side_face else Vector2(_hull_side, 0.0)) * maxf(_cur_vel_speed, 0.7) * delta
+		var most := (3.0 if absf(t.speed) > 0.3 else 5.0) * delta + _cur_vel_speed * delta
+		var shift := push.limit_length(most) + along
+		var next: Vector3 = global_position + right * shift.x + fwd * shift.y
+		if battle.grid.is_walkable_world(next) or not battle.grid.is_walkable_world(global_position):
+			global_position.x = next.x
+			global_position.z = next.z
+			if walks and along != Vector2.ZERO:
+				_turn_to((right * along.x + fwd * along.y).normalized(), SoldierMoveConfig.TURN_RUN * 1.4, delta)
+		else:
+			_hull_side = -_hull_side  # a wall there: the other way round
+
+
+## The nearest place on the edge of a box round the middle, for a point inside it.
+static func _off_box(at: Vector2, half: Vector2) -> Vector2:
+	if half.x - absf(at.x) < half.y - absf(at.y):
+		return Vector2(half.x if at.x >= 0.0 else -half.x, at.y)
+	return Vector2(at.x, half.y if at.y >= 0.0 else -half.y)
 
 
 ## Shots have come close in the last moments.
@@ -3897,6 +4011,8 @@ func _update_posture() -> void:
 		want = Posture.PRONE
 	elif _needs_support() and not is_moving() and (target != null or suppress_pos != null) and not _stand_choice:
 		want = Posture.PRONE  # down behind the bipod
+	elif act == "get_up" and (_needs_support() or role == "assistant") and forced_posture < 0:
+		want = Posture.CROUCH  # from the knee straight down behind his gun, not up first
 	elif forced_posture >= 0:
 		want = forced_posture
 	elif battle.sim_time < halt_until and not is_moving():
@@ -4646,7 +4762,12 @@ func _update_visuals() -> void:
 	_body_turn = signf(left) if absf(left) > 0.3 else 0.0
 	var prone_fixed: bool = (posture == Posture.PRONE and not is_moving())
 	var most := (12.0 if _once.begins_with("turn") else 5.0 if is_moving() else (0.95 if prone_fixed else 3.6)) * dt
-	_body_yaw = wrapf(_body_yaw + clampf(left * (1.0 if is_moving() else minf(1.0, dt * (3.5 if prone_fixed else 8.0))), -most, most), -PI, PI)
+	var lively: bool = manual and posture != Posture.PRONE  # the player's own man answers at once
+	if lively:
+		most = 10.0 * dt
+	elif manual:
+		most = 2.6 * dt
+	_body_yaw = wrapf(_body_yaw + clampf(left * (1.0 if is_moving() else minf(1.0, dt * (16.0 if lively else 3.5 if prone_fixed else 8.0))), -most, most), -PI, PI)
 	if posture != Posture.PRONE:
 		_prone_aim_yaw = move_toward(_prone_aim_yaw, 0.0, 5.0 * dt)
 	# Align lying soldiers (PRONE / DOWN) smoothly to the real terrain slope so boots & chest never float/clip!
@@ -4661,7 +4782,7 @@ func _update_visuals() -> void:
 		if fwd_s.length_squared() > 0.01:
 			var right_s := fwd_s.cross(up_clamped).normalized()
 			tgt_basis = Basis(right_s, up_clamped, -fwd_s).orthonormalized()
-	_prone_slope_basis = _prone_slope_basis.slerp(tgt_basis, minf(1.0, dt * 7.5)).orthonormalized()
+	_prone_slope_basis = _prone_slope_basis.slerp(tgt_basis, minf(1.0, dt * (22.0 if lively else 7.5))).orthonormalized()
 	pivot.basis = _prone_slope_basis
 	if not ride_p.is_empty():
 		pivot.position = Vector3.ZERO
@@ -4740,9 +4861,11 @@ func _model_pose() -> Dictionary:
 		p["gun"] = "low"  # ready for the next shot: never swinging the weapon in one hand
 	if manual and manual_ready():
 		p["gun"] = "aim"
+		p["manual"] = true
 		p["twist"] = _manual_twist
-		var far := Vector2(manual_aim_point.x - global_position.x, manual_aim_point.z - global_position.z).length()
-		p["aim_pitch"] = clampf(atan2(manual_aim_point.y - eye_position().y, maxf(far, 1.0)), -0.6, 0.6)
+		# Seen from his own body, which lies with the slope when he is prone.
+		var to_mark: Vector3 = pivot.global_transform.basis.orthonormalized().inverse() * (manual_aim_point - eye_position())
+		p["aim_pitch"] = clampf(atan2(to_mark.y, maxf(Vector2(to_mark.x, to_mark.z).length(), 1.0)), -0.6, 0.6)
 	if lean.length() > 0.03 and posture != Posture.PRONE:
 		var side_sign := signf(lean.dot(facing.cross(Vector3.UP)))
 		p["corner"] = clampf(lean.length() / 0.30, 0.0, 1.0) * side_sign
@@ -4764,7 +4887,7 @@ func _model_pose() -> Dictionary:
 		if peeking() and peek_stand and _cover_top > 0.0 and lean.length() < 0.1:
 			p["rest"] = _cover_top
 		# Butt in the shoulder and looking over it until he is about to shoot.
-		p["cheek"] = aim_timer < 0.55 or peeking() or posture == Posture.PRONE or (manual and manual_sight)
+		p["cheek"] = aim_timer < 0.55 or peeking() or posture == Posture.PRONE or manual
 		p["hip"] = _from_hip()
 	if _wall_pull > 0.0:
 		p["wall"] = _wall_pull
@@ -4832,7 +4955,7 @@ func _act_pose(p: Dictionary, moving: bool) -> void:
 		elif act == "haul" and flag_job != null:
 			# Their hands go with the rope, his mate's in between his own.
 			p["haul_u"] = fposmod(flag_job.rope / Capture.PULL + 0.25 * flag_slot, 1.0)
-		p["act_t"] = act_t / act_secs if act_secs > 0.0 and act not in RESTING and not act.begins_with("blind") else -1.0
+		p["act_t"] = _tied() if act.begins_with("tie_") else act_t / act_secs if act_secs > 0.0 and act not in RESTING and not act.begins_with("blind") else -1.0
 		if act.begins_with("blind"):
 			p["act_t"] = -1.0
 			if act == "blind_side":

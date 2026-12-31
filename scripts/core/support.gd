@@ -323,19 +323,41 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 varying vec4 v_col;
 varying vec2 v_uv;
+varying vec3 v_at;
+
+float h3(vec3 p) {
+	p = fract(p * 0.3183 + vec3(0.11, 0.17, 0.13));
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float n3(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
 void vertex() {
 	v_col = COLOR;
 	v_uv = UV;
+	v_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
+
 void fragment() {
-	float edge = pow(max(sin(clamp(v_uv.x, 0.0, 1.0) * 3.14159265), 0.0), 1.9);
-	float w1 = sin(v_uv.y * 26.0 + v_uv.x * 5.2) * 0.5 + 0.5;
-	float w2 = sin(v_uv.y * 59.0 - v_uv.x * 8.7) * 0.5 + 0.5;
-	float billow = mix(0.58, 1.18, w1 * 0.65 + w2 * 0.35);
-	float tail = smoothstep(0.0, 0.58, v_uv.y);
-	float glow = smoothstep(0.86, 1.0, v_uv.y);
-	ALBEDO = mix(v_col.rgb * (0.86 + 0.22 * w1), v_col.rgb * 1.75, glow);
-	ALPHA = clamp(v_col.a * edge * tail * billow, 0.0, 0.24);
+	// Puffs that drift apart: tight behind the motor, ragged and full of holes further back.
+	float old = 1.0 - v_uv.y;
+	float x = (clamp(v_uv.x, 0.0, 1.0) - 0.5) * 2.0;
+	float big = n3(v_at * 0.42 + vec3(0.0, -TIME * 0.12, 0.0));
+	float fine = n3(v_at * 1.7 + vec3(7.0, -TIME * 0.3, 3.0));
+	x += (big - 0.5) * 1.1 * smoothstep(0.02, 0.45, old);
+	float edge = pow(max(1.0 - x * x, 0.0), 1.5);
+	float puff = mix(1.0, 0.55 + 0.65 * smoothstep(0.22, 0.80, big * 0.5 + fine * 0.5), smoothstep(0.0, 0.30, old));
+	float tail = smoothstep(0.0, 0.75, v_uv.y);
+	float glow = smoothstep(0.93, 1.0, v_uv.y);
+	ALBEDO = mix(v_col.rgb * (0.62 + 0.26 * fine), v_col.rgb * 1.6, glow);
+	ALPHA = clamp(v_col.a * edge * tail * puff, 0.0, 0.22) * smoothstep(0.0, 0.12, 1.0 - abs((v_uv.x - 0.5) * 2.0));
 }
 """
 static var _trail_mat: ShaderMaterial

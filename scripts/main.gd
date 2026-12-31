@@ -1349,6 +1349,10 @@ var smokes: Array = []
 var _smokes_at := -1.0
 
 
+## Through this much smoke a man still sees another: in the middle of a cloud they run into each other.
+const SMOKE_NEAR := 7.0
+
+
 ## Does a smoke cloud hide b from a? (the segment against each cloud's sphere)
 func smoke_blocks(a: Vector3, b: Vector3) -> bool:
 	if smokes.is_empty():
@@ -1359,7 +1363,7 @@ func smoke_blocks(a: Vector3, b: Vector3) -> bool:
 			SmokeBank.settle(sm, sim_time)
 	var ab := b - a
 	var len2 := ab.length_squared()
-	if len2 < 0.01:
+	if len2 < SMOKE_NEAR * SMOKE_NEAR:
 		return false
 	for sm in smokes:
 		var c: Vector3 = sm["pos"]

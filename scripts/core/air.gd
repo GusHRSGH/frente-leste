@@ -571,7 +571,9 @@ func _il2_fires(a: Craft, d: float, delta: float) -> void:
 		var aim: Vector3 = battle.terrain.on_ground(battle.clamp_to_map(a.target + line * ahead + line.cross(Vector3.UP) * randfn(0.0, spoil)))
 		for s: float in [-1.0, 1.0]:
 			var mz := a.node.to_global(Vector3(s * 2.7, -0.22, 3.9 * -1.0))
-			battle.fx.aa_tracer(mz, aim + Vector3(s * 1.1, 0.0, 0.0), 23.0, 0.0)
+			if randf() < 0.6:  # not every round in the belt is a tracer
+				battle.fx.aa_tracer(mz, aim + Vector3(s * 1.1, 0.0, 0.0), 23.0, 0.0)
+			_gun_flame(a, mz, 1.0)
 			battle.vfx.flash(mz, Color(1.0, 0.82, 0.42), 2.4, 7.0, 0.06)
 		battle.fx.impact(aim, Vector3.UP, "earth")
 		battle.sound.cannon(20.0, a.pos)
@@ -676,7 +678,9 @@ func _fighter_fires(a: Craft, f: Craft, aim: Vector3, d: float, delta: float) ->
 		var mz := a.node.to_global(Vector3(0.28 * (1.0 if randf() < 0.5 else -1.0), 0.25, -3.4))
 		var along := a.fwd.slerp((aim - a.pos).normalized(), 0.7)
 		var end := mz + along * (d + 60.0) + Vector3(randfn(0.0, 1.0), randfn(0.0, 1.0), randfn(0.0, 1.0)) * d * 0.012
-		battle.fx.aa_tracer(mz, end, cal, 0.0)
+		if randf() < 0.6:
+			battle.fx.aa_tracer(mz, end, cal, 0.0)
+		_gun_flame(a, mz, 0.7)
 		battle.vfx.flash(mz, Color(1.0, 0.84, 0.46), 1.6, 5.0, 0.05)
 		if randf() < 0.5:
 			if cal >= 15.0:
@@ -687,6 +691,12 @@ func _fighter_fires(a: Craft, f: Craft, aim: Vector3, d: float, delta: float) ->
 		if randf() < 0.55 * clampf(1.0 - off / 0.10, 0.0, 1.0) * clampf(1.25 - d / 215.0, 0.0, 1.0):
 			battle.vfx.spark(f.pos + Vector3(randf_range(-1.5, 1.5), 0.2, randf_range(-1.5, 1.5)), 0.12, 0.22, f.vel * 0.6 + Vector3.UP * 3.0, Color(1.0, 0.75, 0.35), 3.0)
 			hurt(f, (13.0 + cal * 0.8) * (1.0 if f.kind in FIGHTERS else 1.1), str(a.def["name"]))
+
+
+## The flame at the muzzle of a gun in the wing or the cowling: it stays on the gun.
+func _gun_flame(a: Craft, at: Vector3, k: float) -> void:
+	battle.vfx.cloud(VfxManager.JET, at, Vector3(0.20, randf_range(0.55, 0.95), 0.20) * k, {"life": 0.06, "col": Color(0.45, 0.32, 0.18), "dense": 3.4,
+		"fire": 1.8, "dir": a.fwd, "boil": 8.0, "grain": 3.0, "instant": true, "anchor": a.node, "anchor_off": a.node.to_local(at)})
 
 
 ## The man in the back seat of a Ju 87, an Il-2 or a bomber shoots at whoever is behind.

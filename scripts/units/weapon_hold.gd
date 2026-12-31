@@ -147,6 +147,8 @@ func choose(want: String, p: Dictionary) -> String:
 	if want == "aim":
 		if p.has("rest") and type != "pistol":
 			return "rest_aim"
+		if heavy and bool(p.get("manual", false)):
+			return "assault"  # the player fires it from under the arm: the muzzle has to be on the mark
 		if heavy:
 			return "hip"  # never fired from the arms; he only carries it
 		if bool(p.get("hip", false)) and type == "smg":
@@ -160,6 +162,8 @@ func choose(want: String, p: Dictionary) -> String:
 		return want
 	if pose in ["prone", "crawl"]:
 		return "prone_carry"
+	if float(p.get("rout", 0.0)) > 0.0 and type != "pistol" and not heavy:
+		return "trail"  # running for his life: it hangs from one hand, nobody carries it across his chest
 	# pace, with a margin so that he does not change hands at every step
 	# (SoldierMoveConfig: walk 0.82, trot 1.90, sprint 2.40)
 	var up := [1.60, 2.50]
@@ -223,7 +227,7 @@ func target(p: Dictionary) -> Transform3D:
 			var b := level * wob
 			if mode == "ready":
 				# Butt in the shoulder, muzzle dropped, looking over it.
-				b = Basis(Vector3.UP, 0.10) * Basis(Vector3.RIGHT, minf(pitch, 0.0) * 0.5 - 0.36 - 0.12 * tired) * wob
+				b = Basis(Vector3.UP, float(p.get("twist", 0.0)) + 0.10) * Basis(Vector3.RIGHT, minf(pitch, 0.0) * 0.5 - 0.36 - 0.12 * tired) * wob
 			var pocket := ch * Vector3(0.105, 0.185, -0.085)
 			return Transform3D(b, pocket - b * Vector3(0.0, butt_y, butt))
 		"rest_aim":
@@ -312,7 +316,9 @@ func target(p: Dictionary) -> Transform3D:
 			var wide := {"mg34": 0.035, "dp28": 0.045}.get(String(d.get("id", "")), 0.01) as float
 			var on := ch * Vector3(0.158 + wide, 0.225 + up, 0.0)
 			var roll := {"mg34": -0.5, "dp28": 1.15}.get(String(d.get("id", "")), 0.25) as float
-			var b7 := ch.basis * Basis.looking_at(dir7, Vector3(sin(roll), cos(roll), 0.0))
+			# Eleven kilos: it keeps its line while his chest turns under it at every step.
+			var steady := Basis(Quaternion.IDENTITY.slerp(ch.basis.get_rotation_quaternion(), lerpf(0.6, 0.18, smoothstep(0.6, 1.8, m._speed_s))))
+			var b7 := steady * Basis.looking_at(dir7, Vector3(sin(roll), cos(roll), 0.0))
 			return Transform3D(b7, on - b7 * Vector3(0.0, -0.030, -0.13 if type == "mg" else -0.30))
 	return Transform3D()
 

@@ -1706,7 +1706,7 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 		if p.has("afloat") or p.has("fight"):  # his feet are on a vehicle, not on the ground
 			_foot_state = [0, 0]
 			_bank = 0.0
-		elif lod < 2 and cam_d < FEET_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"] and (_act_whole.is_empty() or _pelvis_cur.y > 0.75):
+		elif lod < 2 and cam_d < FEET_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"] and (_act_whole.is_empty() and _seat_low < 0.05 or _pelvis_cur.y > 0.75):
 			_feet(dt, p)
 		else:
 			_foot_state = [0, 0]
@@ -1932,7 +1932,12 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 		_act_whole = SoldierActs.T[info["legs"]]
 	else:
 		_act_whole = info if info.get("part", "") == "all" else {}
-	if not _act_whole.is_empty():
+	if act == "get_up" or act == "feed_belt" and _clip_shot in CLIP_FLAT:  # down beside the gun first, then the belt
+		_act_whole = {}
+	var seats := _between_seats(dt, act in SEATS, pose, p)
+	if seats:
+		_act_whole = {}
+	if not _act_whole.is_empty() or seats:
 		_clip_shot = ""
 	_act_d += _speed_s * dt / _height_scale
 	if _clip_shot != "":
@@ -1944,7 +1949,9 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 	var loops: Array = []
 	var hold := ""
 	var legs_only := false
-	if not _act_whole.is_empty():
+	if seats:
+		src = "seats"
+	elif not _act_whole.is_empty():
 		src = "act:" + String(info.get("legs", act))
 	elif _clip_shot != "":
 		src = _clip_shot
@@ -1986,7 +1993,11 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 		_clip_fade_len = 1.3 if shifts else 0.75 if rolls else 0.65 if by_wall else (0.36 if is_level_shot else 0.22) if _clip_shot != "" else (0.28 if going or not _act_whole.is_empty() else 0.40)
 	if src != "":
 		var smooth := lod < 2
-		if not _act_whole.is_empty():
+		if seats:
+			_seat_pose(act)
+			_tie_u = 0.0 if act.begins_with("tie_") else -1.0
+			_act_gun(SoldierActs.T["get_up"], 1.0)
+		elif not _act_whole.is_empty():
 			var am := ClipLibrary.move(src.trim_prefix("act:"))
 			var af := _act_frame(am, -1.0 if info.has("legs") else float(p.get("act_t", -1.0)))
 			if not gait.is_empty() and am.has("adv"):
@@ -2013,7 +2024,7 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 				var bent := smoothstep(0.0, 0.12, _tie_u) * (1.0 - smoothstep(0.92, 1.0, _tie_u))
 				var tug := _tie_tug(_tie_u)
 				var leg := act.begins_with("tie_leg")
-				_sit_w = bent  # see _sit_down()
+				_sit_w = 1.0 if p.has("steps") else bent  # see _sit_down()
 				_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion(Vector3.RIGHT, (-0.14 if leg else -0.30) * bent)
 				_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3((-0.30 if leg else -0.08) + 0.12 * tug, -0.10 * sd, 0.0) * bent)
 				_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3((-0.24 if leg else -0.06) + 0.10 * tug, -0.10 * sd, 0.0) * bent)
@@ -2167,6 +2178,7 @@ var _arms: Array = ARMS_FREE[0].duplicate()
 var _arms_way := -1
 var _arms_wait := 0.0
 var _rout := 0.0
+var _laden := 0.0  # a long weapon in the right hand while he flees
 
 
 func _free_arms(dt: float, p: Dictionary, loops: Array, over_head: Array) -> void:
@@ -2194,6 +2206,7 @@ func _free_arms(dt: float, p: Dictionary, loops: Array, over_head: Array) -> voi
 	var fall := 0.0
 	if _trip_t >= 0.0:
 		fall = smoothstep(0.0, 0.25, _trip_t) * (1.0 - smoothstep(0.45, 1.0, _trip_t))
+	_laden = move_toward(_laden, 0.0 if empty else 1.0, dt * 3.0)
 	for side in range(2):
 		var sx := -1.0 if side == 0 else 1.0
 		var ua := UA_L if side == 0 else UA_R
@@ -2201,6 +2214,11 @@ func _free_arms(dt: float, p: Dictionary, loops: Array, over_head: Array) -> voi
 		var up := Quaternion.from_euler(Vector3(float(_arms[2]) + size * ahead + 0.55 * fall, 0.0, sx * (float(_arms[5]) + 0.25 * fall)))
 		up = up * Quaternion(Vector3.UP, sx * 0.30 * maxf(0.0, ahead))  # in front the fist comes towards the middle
 		var fore := Quaternion(Vector3.RIGHT, maxf(0.15, float(_arms[3]) + float(_arms[4]) * ahead - 0.7 * fall))
+		if side == 1 and _laden > 0.0:
+			# Four kilos of rifle in that hand: the arm hangs, swings short and a little late, and the weapon goes with it.
+			var late := cos(_phase - 0.45)
+			up = up.slerp(Quaternion.from_euler(Vector3(-0.10 + 0.24 * late, 0.0, 0.20)), _laden)
+			fore = fore.slerp(Quaternion(Vector3.RIGHT, 0.42 + 0.10 * late), _laden)
 		var head_w: float = _arms[AR_HEAD_L + side]
 		if over_head.size() == 6 and head_w > 0.02:
 			up = up.slerp(over_head[side * 3], head_w)
@@ -2819,6 +2837,83 @@ var _foot_vel := Vector3.ZERO
 var _foot_drop := 0.0
 var _hips_up := 0.0
 var _sit_w := 0.0
+
+
+## Sitting down on the ground and getting up from it: through one knee, never straight from the one to the other.
+const SEATS := ["sit_cover", "smoke_sit", "clean_rifle", "tie_arm_l", "tie_arm_r", "tie_leg_l", "tie_leg_r"]
+const DOWN_S := 1.35      # seconds to sit down
+const UP_SLOW := 2.1      # and to get up
+const UP_FAST := 1.1
+var _seat := 0.0          # 0 on his feet, 0.5 on one knee, 1 seated
+var _seat_low := 0.0      # how much of him is on the ground already
+var _seat_q: Array = []   # how he sat
+var _seat_pel := Vector3.ZERO
+
+
+func sitting() -> float:
+	return _seat
+
+
+## True while he is on the way.
+func _between_seats(dt: float, sits: bool, pose: String, p: Dictionary) -> bool:
+	_seat_low = 0.0
+	if not p.has("steps") or lod >= 2:
+		_seat = 1.0 if sits else 0.0
+		return false
+	if sits:
+		if _seat >= 1.0:
+			return false
+		if _seat <= 0.0:
+			_seat = 0.5 if pose in ["crouch", "kneel", "prone", "crawl"] else 0.001
+			_seat_q = []
+		_seat = minf(1.0, _seat + dt / DOWN_S)
+		return _seat < 1.0
+	if _seat <= 0.0:
+		return false
+	if _seat >= 1.0:
+		_seat_q = _clip_out.duplicate()  # as he sits there now
+		_seat_pel = _clip_out_pel
+	var hurry: bool = float(p.get("suppression", 0.0)) > 20.0 or String(p.get("act", "")) != "get_up"
+	_seat -= dt / (UP_FAST if hurry else UP_SLOW)
+	if _seat <= (0.0 if pose == "stand" else 0.5):
+		_seat = 0.0
+		_clip_level = "stand" if pose == "stand" else "kneel"  # flat on the ground he goes from the knee
+		return false
+	return true
+
+
+func _seat_pose(act: String) -> void:
+	var up := ClipLibrary.move("kneel_stand")
+	var last := int(up["frames"]) - 1
+	var sq := _seat_q
+	var pel := _seat_pel
+	if sq.size() < NMAIN:
+		var info: Dictionary = SoldierActs.T.get(act, {})
+		_clip_write(ClipLibrary.move(String(info.get("legs", act)) if act != "" else "sit_cover"), 0.0, false, 1.0, true, false)
+		sq = _q.slice(0, NMAIN)
+		pel = _pelvis_cur
+		_seat_q = sq
+		_seat_pel = pel
+	var u := smoothstep(0.0, 1.0, (_seat - 0.5) * 2.0)
+	_clip_write(up, (1.0 - smoothstep(0.0, 1.0, _seat * 2.0)) * last, false, 1.0, true, false)
+	# He sits another way round than he stands: the turn is spread over the whole of it.
+	var a := Basis(sq[PELVIS] as Quaternion).z
+	var c := Basis(_q[PELVIS] as Quaternion).z
+	var turn := Quaternion(Vector3.UP, wrapf(atan2(a.x, a.z) - atan2(c.x, c.z), -PI, PI) * smoothstep(0.0, 1.0, _seat))
+	_q[PELVIS] = turn * (_q[PELVIS] as Quaternion)
+	_pelvis_cur = turn * _pelvis_cur
+	if u <= 0.0:
+		return
+	for i in range(PELVIS, NMAIN):
+		_q[i] = (_q[i] as Quaternion).slerp(sq[i], u)
+	_pelvis_cur = _pelvis_cur.lerp(pel, u)
+	# His weight goes forward over his feet before it leaves the ground, or comes back onto it.
+	var over := sin(u * PI)
+	_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion(Vector3.RIGHT, -0.34 * over)
+	_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.RIGHT, -0.22 * over)
+	_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion(Vector3.RIGHT, 0.24 * over)
+	_seat_low = u
+	_sit_w = u * u
 
 
 ## Tying off a wound in the open. The captured man sat on something and leant on a wall: this one comes

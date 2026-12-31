@@ -14,6 +14,7 @@ var aim_hit = null
 var recoil := 0.0  # visual & angular recoil kick (decays smoothly)
 var scripted := false
 var _fire_held := false
+var _pending := 0.0  # a click while his weapon was not up yet: he shoots as soon as it is
 
 
 func active() -> bool:
@@ -120,17 +121,21 @@ func _process(delta: float) -> void:
 	soldier.manual_aim_point = aim_point
 	soldier.manual_sight = battle.camera_rig.sight
 	soldier.manual_facing = fwd
+	if _pending > 0.0:
+		_pending -= delta
+		if _try_fire(false):
+			_pending = 0.0
 	if _fire_held and want_capture:
 		_try_fire(true)
 
 
-func _try_fire(held: bool) -> void:
+func _try_fire(held: bool) -> bool:
 	if not active() or get_tree().paused:
-		return
+		return false
 	var wtype := str(soldier.weapon.get("type", "rifle"))
 	var is_auto := wtype in ["smg", "mg"]
 	if held and not is_auto:
-		return
+		return false
 	var ads: bool = battle.camera_rig.sight
 	var fired: bool = soldier.manual_fire_at(aim_point, ads)
 	if fired:
@@ -138,6 +143,7 @@ func _try_fire(held: bool) -> void:
 		recoil = clampf(recoil + kick, 0.0, 2.2)
 		battle.camera_rig.drive_pitch = clampf(battle.camera_rig.drive_pitch + kick * (0.42 if ads else 0.72), -40.0, 45.0)
 		battle.camera_rig.add_trauma(0.11 if is_auto else 0.17, soldier.global_position)
+	return fired
 
 
 func _update_aim() -> void:
@@ -172,8 +178,8 @@ func handle_input(event: InputEvent) -> bool:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
 				_fire_held = event.pressed
-				if event.pressed:
-					_try_fire(false)
+				if event.pressed and not _try_fire(false):
+					_pending = 1.4
 			MOUSE_BUTTON_RIGHT:
 				if event.pressed:
 					rig.sight = not rig.sight

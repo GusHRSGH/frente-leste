@@ -996,7 +996,8 @@ func armor_ricochet(pos: Vector3, normal: Vector3, bounce_dir: Vector3) -> void:
 func armor_penetration(pos: Vector3, normal: Vector3, in_dir: Vector3) -> void:
 	var out := normal.normalized() if normal.length_squared() > 0.01 else -in_dir.normalized()
 	flash(pos + out * 0.22, Color(1.0, 0.62, 0.22), 6.0, 8.5, 0.15)
-	cloud(JET, pos, Vector3(1.25, 2.6, 1.25), {"life": 2.9, "col": Color(0.10, 0.095, 0.09), "dense": 6.8, "grow": 1.85, "fire": 0.9, "dir": (out + Vector3(0.0, 0.55, 0.0)).normalized(), "vel": Vector3(0.0, 0.58, 0.0), "wind": 0.32, "boil": 2.1})
+	# Smoke and paint dust out of the hole, no flame: a tongue of fire here came loose from the tank and sailed off on the wind.
+	cloud(PUFF, pos + out * 0.2, Vector3.ONE * 0.62, {"life": 1.5, "col": Color(0.17, 0.16, 0.15), "dense": 3.2, "grow": 2.3, "vel": out * 1.4 + Vector3(0.0, 0.5, 0.0), "wind": 0.3, "boil": 1.6})
 	for _i in 18:
 		spark(pos + out * 0.1, randf_range(0.08, 0.15), randf_range(0.28, 0.65), (out + Vector3(randf_range(-0.55, 0.55), randf_range(0.15, 0.85), randf_range(-0.55, 0.55))).normalized() * randf_range(4.5, 12.0), Color(1.0, 0.72, 0.26))
 	for _i in 6:
@@ -1071,6 +1072,24 @@ func hatch_jets(tank, secs: float) -> void:
 	_trigger_shake(hole, 0.18)
 
 
+## What burned on the turret does not fly away with it: the flame goes out, the smoke is left to the wind.
+func _let_go(node: Node3D) -> void:
+	if node == null:
+		return
+	for s in _small + _big:
+		if s["on"] and s.get("anchor", null) == node:
+			s["anchor"] = null
+			s["vel"] = Vector3(0.0, 0.6, 0.0)
+			s["wind"] = 0.3
+			if s["kind"] != COLUMN:
+				s["on"] = false
+				s["mi"].visible = false
+	for s in _lights:
+		if s["on"] and s.get("anchor", null) == node:
+			s["life"] = minf(s["life"], 0.05)
+			s["anchor"] = null
+
+
 ## The shells go up all at once: hatch and tools fly, sometimes the turret.
 ## fate: "thrown", "askew" or "stays".
 func detonate_tank(tank, fate: String) -> void:
@@ -1092,6 +1111,7 @@ func detonate_tank(tank, fate: String) -> void:
 	_trigger_shake(at, float(VfxConfig.CALIBER_TRAUMA["cookoff"]))
 	# The hatch always goes. The turret flies now and then; more often it is knocked askew, or just burns out where it is.
 	var m = tank.model
+	_let_go(m.turret)
 	if m.turret != null and not m.turret_off:
 		if m.hatch != null:
 			m._hatch_rest = m.hatch.position

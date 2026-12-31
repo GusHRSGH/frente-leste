@@ -2,6 +2,16 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Aim, smoke and tanks in the way (31 Dec 2026)
+
+- **Direct control: the barrel points where the sight is.** The drawn body turned slower than the aim, so the weapon could be far off when it fired. The shoulders now make up the difference, and a shot waits the fraction of a second until the weapon is up and on the mark.
+- **Enemies meet in smoke.** Any smoke between two men used to hide them from each other completely, even at arm's length, so they ran past one another. Within a few steps they now see each other and fire, and they get the first shot off sooner.
+- **Nobody walks through a tank.** Men go round a standing vehicle, stop beside it when sent to a spot under it, and are pushed aside by one that rolls onto them slowly.
+- **Aircraft guns** fire separate quick tracers with a hot head and a fading tail, not solid yellow bars. The smoke behind a rocket thins and drifts instead of being a straight white line.
+- **After the tourniquet** the man gets up through one knee, about two seconds in the open and half that under fire. He sits down the same way.
+- **Running for his life** he carries the rifle hanging from one hand: that arm swings short and the weapon goes with it.
+- **No more flame drifting off a tank** that was hit. The hole gives a puff of smoke, and what burned on a turret goes out when the turret is blown off.
+
 ## Fourteen visual bugs (31 Dec 2026)
 
 - **Bullets are bullets.** A round in the ground raises a thin spurt as high as a man's shin that is gone in half a second, instead of something like a small shell burst. The flash at the muzzle is smaller and no longer lights the field.
