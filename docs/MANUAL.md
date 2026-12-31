@@ -21,6 +21,8 @@ Press any key to approach the map table. Use the mouse or arrow keys and Enter t
 
 In Platoon Battle, you have 1,500 points. Click a card to add a unit or right-click to remove it. **Auto** draws a force and **Clear** empties the roster. Unspent points become reserves. Difficulty sets the opposing budget to 80%, 100% or 120% of yours.
 
+Point at a unit card to read what those men wore in 1941 and in which document it stands. **Open** shows that document in your browser. In battle the same file, in short, is in the tooltip of the reinforcement cards.
+
 Select a card and click inside the dashed deployment boundary. Hold Shift to keep placing the same unit type or right-click to cancel. Units reposition immediately inside the deployment zone before combat begins. Give your first orders while paused, then press Space.
 
 ## Controls

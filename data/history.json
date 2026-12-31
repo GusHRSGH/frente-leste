@@ -1,0 +1,334 @@
+{
+ "_note": "What the men on the cards wore in 1941 and where that is written. Nothing without a source: docs/sistemas/UNIFORMES.md",
+ "sources": {
+  "okh41": {
+   "name": "German Army booklet on the Red Army, January 1941",
+   "kind": "Printed five months before the invasion",
+   "url": "https://commons.wikimedia.org/wiki/File:Taschebuch_Russisches_Heer_(OKH_Januar_1941)_German_WWII_booklet_on_Soviet_Russian_Red_Army_-_Rote_Armee_Uniformen_Kavallerist_Sergeant_Don-Kosak_cavalry_infantry_cosak_uniforms_-_No_known_copyright.jpg"
+  },
+  "okh41c": {
+   "name": "German Army booklet on the Red Army, January 1941: colours by arm",
+   "kind": "Printed five months before the invasion",
+   "url": "https://commons.wikimedia.org/wiki/File:Taschebuch_Russisches_Heer_(OKH_Januar_1941)_German_WWII_booklet_on_Soviet_Russian_Red_Army_-_M%C3%BCtze_Stahlhelm_Uniformen_Rote_Armee_Waffengattung_Farbe_caps_corps_colours_-_No_known_copyright.jpg"
+  },
+  "tafel": {
+   "name": "Wall chart of Red Army uniforms, about 1940, Hauptstaatsarchiv Stuttgart",
+   "kind": "Period document",
+   "url": "https://commons.wikimedia.org/wiki/File:Uniform-_und_Abzeichentafel_der_Roten_Armee_42_x_59_cm_Hauptstaatsarchiv_Stuttgart._Soviet_Red_Army_WWII_uniforms_and_rank_insignia_German_text_wall_chart_ca_1940_No_known_copyright_restrictions.jpg"
+  },
+  "photo_su": {
+   "name": "Soviet photograph, 5 August 1941",
+   "kind": "Period photograph",
+   "url": "https://commons.wikimedia.org/wiki/File:%D0%9A%D1%80%D0%B0%D1%81%D0%BD%D0%BE%D0%B0%D1%80%D0%BC%D0%B5%D0%B9%D1%86%D1%8B_%D1%81_%D1%86%D0%B5%D0%BF%D1%8C%D1%8E,_%D0%BA%D0%BE%D1%82%D0%BE%D1%80%D0%BE%D0%B9_%D1%84%D0%B0%D1%88%D0%B8%D1%81%D1%82%D1%8B_%D0%BF%D1%80%D0%B8%D0%BA%D0%BE%D0%B2%D1%8B%D0%B2%D0%B0%D0%BB%D0%B8_%D1%81%D0%B2%D0%BE%D0%B8%D1%85_%D1%81%D0%BE%D0%BB%D0%B4%D0%B0%D1%82_%D0%BA_%D0%BF%D1%83%D0%BB%D0%B5%D0%BC%D0%B5%D1%82%D0%B0%D0%BC.jpg"
+  },
+  "photo_de": {
+   "name": "Photograph NARA 540155, German troops in Russia, 1941",
+   "kind": "Period photograph",
+   "url": "https://commons.wikimedia.org/wiki/File:German_troops_in_Russia,_1941_-_NARA_-_540155.jpg"
+  },
+  "us43": {
+   "name": "US War Department, Handbook on German Military Forces, 1943: uniforms",
+   "kind": "Enemy manual, printed after 1941",
+   "url": "https://commons.wikimedia.org/wiki/File:1943_Handbook_On_German_Military_Forces_Page_066_TM-E_30-451_Army_(Wehrmacht_)_continental_uniforms_officers_and_enlisted_men_-_no_known_copyright.jpg"
+  },
+  "us43m": {
+   "name": "US War Department, Handbook on German Military Forces, 1943: mobile troops",
+   "kind": "Enemy manual, printed after 1941",
+   "url": "https://commons.wikimedia.org/wiki/File:1943_Handbook_On_German_Military_Forces_Page_067_TM-E_30-451_Army_(Wehrmacht_)_continental_uniforms_mobile_troops_-_no_known_copyright.jpg"
+  },
+  "us43c": {
+   "name": "US War Department, Handbook on German Military Forces, 1943: colours of army arms",
+   "kind": "Enemy manual, printed after 1941",
+   "url": "https://commons.wikimedia.org/wiki/File:1943_Handbook_On_German_Military_Forces_Page_074_TM-E_30-451_Colors_of_army_arms_(Wehrmacht)_-_no_known_copyright.jpg"
+  },
+  "pw": {
+   "name": "Panzerworld: Protective Suits, citing Army order 473 of 5 May 1941",
+   "kind": "Modern study of period orders",
+   "url": "https://panzerworld.com/uniforms-heer-protective-suits"
+  }
+ },
+ "files": {
+  "de_infantry": {
+   "title": "German infantryman",
+   "arm": "Infanterie",
+   "colour": [
+    238,
+    236,
+    226
+   ],
+   "colour_name": "White",
+   "wore": [
+    "Field-grey wool tunic with a dark green collar, five buttons and four pleated pockets.",
+    "Slate-grey trousers in black marching boots.",
+    "Pale bars on the collar, an eagle on the right breast, white piping on the shoulder straps.",
+    "In the heat of 1941 the collar was opened and the sleeves went up."
+   ],
+   "sources": [
+    "photo_de",
+    "us43",
+    "us43c"
+   ]
+  },
+  "de_pioneers": {
+   "title": "German pioneer",
+   "arm": "Pioniere",
+   "colour": [
+    26,
+    26,
+    30
+   ],
+   "colour_name": "Black",
+   "wore": [
+    "The same field tunic, trousers and boots as the infantry.",
+    "Black piping on the shoulder straps tells him from a rifleman."
+   ],
+   "sources": [
+    "us43",
+    "us43c"
+   ]
+  },
+  "de_medics": {
+   "title": "German medic",
+   "arm": "Sanitäts-Korps",
+   "colour": [
+    44,
+    48,
+    112
+   ],
+   "colour_name": "Dark blue",
+   "wore": [
+    "The same field tunic, trousers and boots as the infantry.",
+    "Dark blue piping on the shoulder straps marks the medical troops."
+   ],
+   "sources": [
+    "us43",
+    "us43c"
+   ]
+  },
+  "de_artillery": {
+   "title": "German artillery observer",
+   "arm": "Artillerie",
+   "colour": [
+    214,
+    60,
+    34
+   ],
+   "colour_name": "Bright red",
+   "wore": [
+    "The same field tunic, trousers and boots as the infantry.",
+    "Bright red piping on the shoulder straps marks the gunners."
+   ],
+   "sources": [
+    "us43",
+    "us43c"
+   ]
+  },
+  "de_panzer": {
+   "title": "German tank crewman",
+   "arm": "Panzertruppen",
+   "colour": [
+    236,
+    150,
+    170
+   ],
+   "colour_name": "Pink",
+   "wore": [
+    "A short black jacket, crossed over the chest and worn with a grey shirt and black tie.",
+    "Pink piping round the collar, with a skull on each collar patch.",
+    "Loose black trousers gathered at the ankle over laced boots."
+   ],
+   "sources": [
+    "us43m",
+    "us43c"
+   ]
+  },
+  "de_recon": {
+   "title": "German armoured car crewman",
+   "arm": "Panzerspäher",
+   "colour": null,
+   "colour_name": "",
+   "wore": [
+    "A reed-green two-piece suit, worn over the uniform, was ordered for armoured car crews on 5 May 1941.",
+    "One large pocket sits on the left of the chest."
+   ],
+   "sources": [
+    "pw"
+   ]
+  },
+  "de_assault_gun": {
+   "title": "German assault gun crewman",
+   "arm": "Sturmartillerie",
+   "colour": [
+    214,
+    60,
+    34
+   ],
+   "colour_name": "Bright red",
+   "wore": [
+    "The jacket has the cut of the black tank uniform, in field grey.",
+    "These crews belonged to the artillery, so their piping was red."
+   ],
+   "sources": [
+    "us43m",
+    "us43c"
+   ]
+  },
+  "de_transport": {
+   "title": "German lorry driver",
+   "arm": "Fahrtruppen",
+   "colour": [
+    128,
+    176,
+    222
+   ],
+   "colour_name": "Light blue",
+   "wore": [
+    "The same field tunic and trousers as the infantry.",
+    "Light blue piping on the shoulder straps marks the supply troops."
+   ],
+   "sources": [
+    "us43",
+    "us43c"
+   ]
+  },
+  "su_infantry": {
+   "title": "Soviet rifleman",
+   "arm": "Strelkovye voyska",
+   "colour": [
+    176,
+    38,
+    72
+   ],
+   "colour_name": "Raspberry",
+   "wore": [
+    "Khaki gymnastyorka, pulled over the head, with a turned-down collar and two breast pockets.",
+    "Raspberry patches edged in black on the collar. Photographs from August 1941 also show the collar bare.",
+    "Khaki breeches in black boots, a leather belt and a pack on two shoulder straps."
+   ],
+   "sources": [
+    "okh41",
+    "photo_su"
+   ]
+  },
+  "su_sappers": {
+   "title": "Soviet sapper",
+   "arm": "Inzhenernye voyska",
+   "colour": [
+    26,
+    26,
+    30
+   ],
+   "colour_name": "Black with blue edge",
+   "wore": [
+    "The same gymnastyorka and breeches as the infantry.",
+    "Black collar patches with a blue edge mark the technical troops."
+   ],
+   "sources": [
+    "okh41c",
+    "okh41"
+   ]
+  },
+  "su_medics": {
+   "title": "Soviet medic",
+   "arm": "Meditsinskaya sluzhba",
+   "colour": [
+    28,
+    74,
+    48
+   ],
+   "colour_name": "Dark green with red edge",
+   "wore": [
+    "The same gymnastyorka and breeches as the infantry.",
+    "Dark green collar patches with a red edge mark the medical service."
+   ],
+   "sources": [
+    "okh41c",
+    "okh41"
+   ]
+  },
+  "su_artillery": {
+   "title": "Soviet gunner",
+   "arm": "Artilleriya",
+   "colour": [
+    26,
+    26,
+    30
+   ],
+   "colour_name": "Black with red edge",
+   "wore": [
+    "The same gymnastyorka and breeches as the infantry.",
+    "Black collar patches with a red edge mark the artillery."
+   ],
+   "sources": [
+    "okh41c",
+    "okh41"
+   ]
+  },
+  "su_tanks": {
+   "title": "Soviet tank crewman",
+   "arm": "Avtobronetankovye voyska",
+   "colour": [
+    26,
+    26,
+    30
+   ],
+   "colour_name": "Black with red edge",
+   "wore": [
+    "Commanders of the tank troops had a steel-grey uniform of their own, unlike the khaki of the army.",
+    "Black collar patches with a red edge. For commanders the patch was velvet."
+   ],
+   "sources": [
+    "okh41c",
+    "tafel"
+   ]
+  }
+ },
+ "cards": {
+  "germany": {
+   "rifle": "de_infantry",
+   "assault": "de_infantry",
+   "mg": "de_infantry",
+   "sniper": "de_infantry",
+   "atr": "de_infantry",
+   "mortar": "de_infantry",
+   "mortar_med": "de_infantry",
+   "patrol": "de_infantry",
+   "mg34_tripod": "de_infantry",
+   "pioniere": "de_pioneers",
+   "mot_pioniere": "de_pioneers",
+   "medics": "de_medics",
+   "observer": "de_artillery",
+   "pz38t": "de_panzer",
+   "pz2": "de_panzer",
+   "pz3_f": "de_panzer",
+   "pz3": "de_panzer",
+   "pz4": "de_panzer",
+   "sdkfz222": "de_recon",
+   "stug3": "de_assault_gun",
+   "opel_blitz": "de_transport"
+  },
+  "soviet": {
+   "rifle": "su_infantry",
+   "assault": "su_infantry",
+   "mg": "su_infantry",
+   "sniper": "su_infantry",
+   "atr": "su_infantry",
+   "mortar": "su_infantry",
+   "mortar_med": "su_infantry",
+   "patrol": "su_infantry",
+   "maxim": "su_infantry",
+   "sappers": "su_sappers",
+   "medics": "su_medics",
+   "observer": "su_artillery",
+   "m45_at": "su_artillery",
+   "t26": "su_tanks",
+   "bt7": "su_tanks",
+   "t34": "su_tanks",
+   "t40": "su_tanks",
+   "t60": "su_tanks",
+   "kv1": "su_tanks",
+   "kv2": "su_tanks",
+   "ba10": "su_tanks"
+  }
+ }
+}

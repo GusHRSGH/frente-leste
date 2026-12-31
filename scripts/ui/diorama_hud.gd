@@ -409,6 +409,8 @@ func _buy_card(it: Dictionary, team: int) -> Button:
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(nm)
 	card.tooltip_text = str(it["name"]) if _build_tab == 3 else ArmyPicker.describe(team, it)
+	if _build_tab != 3:
+		card.tooltip_text = (card.tooltip_text + "\n\n" + UnitHistory.brief(team, it["id"])).strip_edges()
 	var tab := _build_tab
 	card.pressed.connect(func(): _use_card(it, tab))
 	_cards.append([card, it])

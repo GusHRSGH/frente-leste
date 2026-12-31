@@ -62,6 +62,14 @@ Cor da arma no vivo: infantaria branco, artilharia vermelho, Panzer rosa, cavala
 
 Patentes na gola: triângulos para sargentos (1 a 4), quadrados para tenentes (1 a 3), retângulos do capitão ao coronel (1 a 4).
 
+## Fichas na seleção de tropas
+
+`data/history.json` liga cada carta a uma ficha (o que vestia, cor da arma, fontes) e `scripts/ui/unit_history.gd` a mostra: folha ao lado das cartas no menu, resumo na dica dos reforços na batalha. Carta sem ficha diz que ainda não foi conferida. Foto da fonte: `assets/history/<ficha>.jpg` aparece sozinha na folha se existir. Texto novo precisa de tradução em `tools/mkpt.py`. Cores das armas alemãs conferidas na [prancha IX do manual de 1943](https://commons.wikimedia.org/wiki/File:1943_Handbook_On_German_Military_Forces_Page_074_TM-E_30-451_Colors_of_army_arms_(Wehrmacht)_-_no_known_copyright.jpg): infantaria branco, engenharia preto, saúde azul-escuro, artilharia vermelho, suprimento azul-claro, Panzer rosa.
+
+## Anacronismos nas tropas de 1941 (ele ainda não decidiu)
+
+Tropas liberadas em 1941 com coisa posterior: sapadores e observador soviéticos com PPS-43 (1943), atirador soviético com luneta PU no Mosin (outono de 1942), fuzil anticarro PTRD (primeiro combate em novembro de 1941), pelotão penal (ordem 227, 28 de julho de 1942). Fontes: Wikipédia e sites de armas, peso C.
+
 ## Ainda sem fonte boa (não mexer até achar)
 
 - Camisa alemã usada em combate sem a túnica: corte e cor. A nossa ainda mostra os bolsos e a saia da túnica.

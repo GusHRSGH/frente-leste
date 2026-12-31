@@ -2,6 +2,12 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## A historical file for the troops you pick (31 Dec 2026)
+
+- **Pointing at a unit card opens its file.** A sheet on the table tells what those men wore in 1941, the colour of their arm, and the documents it comes from: a German Army booklet of January 1941, a wall chart of about 1940, period photographs, US handbooks. OPEN shows the document in your browser. In battle the reinforcement cards carry a short version.
+- Units without a checked source say so instead of guessing.
+- Unit names on the cards can be read again, and DEPLOY no longer falls off a 1600x900 screen.
+
 ## Vehicle cards painted like the men's (31 Dec 2026)
 
 - **Every tank, vehicle, gun and aircraft now has a dark painted card.** The 48 cards that were plain photographs of the 3D model on a blue studio floor are repainted in the grim light of the soldier portraits: the reinforcement panel, the bar at the bottom, the sandbox and fire support all match. Each picture is painted over the game's own model, so guns, tracks and camouflage are the ones on the field.

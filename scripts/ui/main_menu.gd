@@ -925,6 +925,13 @@ func _page_battle(watch: bool) -> void:
 		picker.max_tanks = int(mode.get("tanks", Capture.MAX_TANKS))
 		picker.setup(side, _form[key][side], tanks_only or bool(_form.get("tanks", true)))
 		_modal_body.add_child(picker)
+		_modal_body.add_theme_constant_override("separation", 8)
+		var file := UnitHistory.new()
+		_modal_wrap.add_child(file)
+		file.top_level = true
+		file.position = Vector2(36, 36)
+		file.show_card(side, picker.first(), true)
+		picker.looked_at.connect(func(item): file.show_card(side, item))
 
 	var sp_act := Control.new()
 	sp_act.custom_minimum_size = Vector2(0, 6)

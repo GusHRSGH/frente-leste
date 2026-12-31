@@ -4,8 +4,10 @@ extends VBoxContainer
 ## one away. What is not spent goes into the battle as a reserve (see Platoon).
 
 signal changed
+signal looked_at(item: Dictionary)  # the pointer is on this card, {} = it has left
 
 const COLS := 7
+const ON_PHOTO := Color(0.918, 0.910, 0.886)  # the foot of a card is dark in both looks
 
 var team := 0
 var roster := {}  # {item id: how many}, the caller's own dictionary
@@ -48,7 +50,7 @@ func setup(p_team: int, p_roster: Dictionary, with_tanks: bool) -> void:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	sc.custom_minimum_size = Vector2(656, 310)
+	sc.custom_minimum_size = Vector2(656, 206)
 	add_child(sc)
 	var grid := GridContainer.new()
 	grid.columns = COLS
@@ -104,14 +106,14 @@ func _card(item: Dictionary) -> Button:
 		ic.offset_top = 14
 		ic.offset_bottom = -30
 		b.add_child(ic)
-	var nm := UiKit.label(L.w(str(item["name"])).to_upper(), 10, UiKit.C_TEXT, false)
+	var nm := UiKit.label(L.w(str(item["name"])).to_upper(), 10, ON_PHOTO, false)
 	nm.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	nm.offset_top = -29
 	nm.offset_bottom = -15
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.clip_text = true
 	b.add_child(nm)
-	var cost := UiKit.label("%d PTS" % int(item["cost"]), 10, UiKit.C_DIM, true)
+	var cost := UiKit.label("%d PTS" % int(item["cost"]), 10, Color(ON_PHOTO, 0.75), true)
 	cost.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	cost.offset_top = -16
 	cost.offset_bottom = -2
@@ -121,6 +123,8 @@ func _card(item: Dictionary) -> Button:
 	badge.position = Vector2(6, 0)
 	b.add_child(badge)
 	_cards[item["id"]] = {"badge": badge, "card": b, "item": item}
+	b.mouse_entered.connect(func(): looked_at.emit(item))
+	b.mouse_exited.connect(func(): looked_at.emit({}))
 	b.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.pressed:
 			if ev.button_index == MOUSE_BUTTON_LEFT:
@@ -179,6 +183,14 @@ static func describe(for_team: int, item: Dictionary) -> String:
 	for k in n:
 		parts.append("%dx %s" % [n[k], k])
 	return "%s: %d men, %s" % [item["name"], slots.size(), ", ".join(parts)]
+
+
+## The card whose file is open at first: one already picked.
+func first() -> Dictionary:
+	for item in _cat:
+		if roster.has(item["id"]):
+			return item
+	return _cat[0]
 
 
 func men() -> int:
