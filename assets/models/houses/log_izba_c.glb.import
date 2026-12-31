@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b7sjk2f11c42r"
-path="res://.godot/imported/log_izba_c.glb-e572c1babb01f365dda00ad14d0675ab.scn"
+uid="uid://cfsepnyf62obb"
+path="res://.godot/imported/log_izba_c.glb-d58775cde8b0d801ff6a64ea97268c52.scn"
 
 [deps]
 
-source_file="res://assets/models/props/ww2/log_izba_c.glb"
-dest_files=["res://.godot/imported/log_izba_c.glb-e572c1babb01f365dda00ad14d0675ab.scn"]
+source_file="res://assets/models/houses/log_izba_c.glb"
+dest_files=["res://.godot/imported/log_izba_c.glb-d58775cde8b0d801ff6a64ea97268c52.scn"]
 
 [params]
 

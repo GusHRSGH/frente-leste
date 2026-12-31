@@ -378,6 +378,7 @@ func _ready() -> void:
 				ModularBuildingKit.build_entry(mod_holder, me, terrain, mod_rng)
 				ModularBuildingKit.block_ground(grid, me)
 				HouseRoom.open_up(structures, grid, terrain, me)
+			HouseWreck.warm()
 		if map_def.has("parcels"):
 			var field := PropField.new()
 			world_root.add_child(field)

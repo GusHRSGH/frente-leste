@@ -2,6 +2,13 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Every house made anew (31 Dec 2026)
+
+- **Three log houses, the kolkhoz barn and the church** were modelled again from scratch, on the level of the white huts: round logs with moss between them and sawn ends at the corners, carved window frames, gables and porches, roofs of boards, straw or shingles, brick chimneys, a barn on brick piers with open gates, and a limewashed church with belfry, bells, onion domes and brick showing through.
+- **Barn and church can be entered.** Ten and nine places at the windows; the barn has its hay, the church stands closed and serves the kolkhoz as a store, as so many did.
+- **They come down too.** Logs splinter one by one, church walls break into bricks, and after enough hits on tower or walls the belfry sinks into the nave, with its dome lying on the rubble.
+- The first shell on a house no longer makes the picture stutter, and no grass grows through floors.
+
 ## Many uniforms, living men (30 Dec 2026)
 
 - **Uniforms of 1941, squad by squad.** Ten for the Germans, twelve for the Soviets: early and late field tunics, bleached ones, reed-green drill, shirt sleeves, the splinter shelter quarter worn as a poncho; khaki of four mills, the amoeba suit of the scouts, border guards with green caps, sailors with striped vests, commanders in blue breeches, overalls in four colours. A squad is dressed by one depot, so its men belong together. No German printed smocks: they came in 1942.

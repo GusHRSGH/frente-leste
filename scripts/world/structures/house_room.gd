@@ -14,15 +14,28 @@ const PLAN := {
 	"khata_02": {"walls": Vector2(3.15, 1.85), "stove": 0.45,
 		"doors": [["f", 0.48, 0.85]],
 		"windows": [["f", -2.17], ["f", -1.08], ["r", 0.86], ["r", -1.0], ["b", 2.0], ["b", -1.05], ["l", -1.02], ["l", 0.75]]},
-	"log_izba_a": {"walls": Vector2(2.1, 3.0), "stove": 0.95,
-		"doors": [["f", 0.77, 1.1]],
-		"windows": [["f", -1.02], ["r", 1.94], ["r", -1.9], ["b", -1.04], ["l", -1.87], ["l", 1.9]]},
-	"log_izba_b": {"walls": Vector2(2.1, 3.0), "stove": 0.95,
-		"doors": [["f", 0.77, 1.1]],
-		"windows": [["f", -1.02], ["r", 1.94], ["r", -1.9], ["b", -1.04], ["l", -1.87], ["l", 1.9]]},
-	"log_izba_c": {"walls": Vector2(2.1, 3.0), "stove": 0.95,
-		"doors": [["f", 0.77, 1.1]],
-		"windows": [["f", -1.02], ["r", 1.94], ["r", -1.9], ["b", -1.04], ["l", -1.87], ["l", 1.9]]},
+	"log_izba_a": {"walls": Vector2(2.1, 3.0), "stove": 0.95, "of": "log",
+		"doors": [["f", 0.77, 0.9]],
+		"windows": [["f", -0.95], ["r", 1.94], ["r", -1.9], ["b", -1.04], ["l", -1.87], ["l", 1.9]]},
+	"log_izba_b": {"walls": Vector2(2.1, 3.0), "stove": -0.6, "of": "log",
+		"doors": [["f", -0.77, 0.9]],
+		"windows": [["f", 0.95], ["r", 1.6], ["r", -1.6], ["b", 1.04], ["l", -1.87], ["l", 0.6]]},
+	"log_izba_c": {"walls": Vector2(2.1, 3.0), "stove": 0.95, "of": "log",
+		"doors": [["f", 0.77, 0.9]],
+		"windows": [["f", -0.95], ["r", 1.94], ["r", 0.0], ["r", -1.9], ["b", -1.04], ["l", -1.2], ["l", 1.5]]},
+	"kolkhoz_barn": {"walls": Vector2(8.3, 4.3), "of": "log", "ridge": 5.6, "earth": true,
+		"bulk": [[Vector2(-7.0, 0.0), Vector3(2.0, 1.9, 2.4), "hay"]],
+		"doors": [["f", -2.075, 3.4], ["b", -2.075, 3.4]],
+		"windows": [["f", -6.225], ["f", 2.075], ["f", 6.225], ["b", -6.225], ["b", 2.075], ["b", 6.225], ["r", -2.1], ["r", 2.1], ["l", -2.1], ["l", 2.1]]},
+	# Bigger and of brick: walls to "top", openings to "head"; "spires" are what stands above the roof:
+	# [middle, half width, foot, top, where the dome begins], the belfry first; "annex": the altar end, outside the room.
+	"church_01": {"walls": Vector2(3.7, 6.4), "of": "brick", "top": 3.2, "head": 2.1, "ridge": 6.5,
+		# Closed in the thirties, like most of them, and used by the kolkhoz as a store.
+		"bulk": [[Vector2(0.0, -5.6), Vector3(5.8, 1.75, 1.15), "crates"], [Vector2(2.3, -3.2), Vector3(1.9, 1.3, 2.0), "hay"]],
+		"spires": [[Vector2(0.0, 4.35), 2.42, 4.75, 14.6, 10.3], [Vector2(0.0, -2.1), 1.75, 5.6, 12.0, 7.9]],
+		"annex": [Vector2(0.0, -7.05), Vector2(2.2, 0.68), 3.6],
+		"doors": [["f", 0.0, 1.5], ["l", -1.5, 1.2]],
+		"windows": [["f", -2.95], ["f", 2.95], ["r", -4.4], ["r", -1.5], ["r", 1.4], ["r", 4.5], ["l", -4.4], ["l", 1.4], ["l", 4.5]]},
 }
 # On the map, in metres, against men 1.26 m tall as the rules see them.
 const SILL := 0.78
@@ -91,7 +104,9 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 	inner.visible = false
 	b.add_child(inner)
 	b.inner = inner
-	var log_house := key.begins_with("log")
+	var log_house := str(plan.get("of", "clay")) == "log"
+	var top: float = plan.get("top", TOP)
+	var head: float = plan.get("head", HEAD)
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_color = Color(0.33, 0.25, 0.17) if log_house else Color(0.62, 0.59, 0.52)
 	wall_mat.roughness = 0.95
@@ -117,22 +132,37 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 		var from := -ln
 		for g in gaps + [[ln, ln, -1.0]]:
 			if g[0] > from + 0.02:
-				_wall(body, inner, wall_mat, o, along, at, from, g[0], -1.0, TOP)
+				_wall(body, inner, wall_mat, o, along, at, from, g[0], -1.0, top)
 			if g[2] > 0.0:
 				_wall(body, inner, wall_mat, o, along, at, g[0], g[1], -1.0, g[2])
 			if g[2] >= 0.0:
-				_wall(body, null, wall_mat, o, along, at, g[0], g[1], HEAD, TOP)
+				_wall(body, null, wall_mat, o, along, at, g[0], g[1], head, top)
 			from = g[1]
 	# The ceiling and the loft under the roof.
-	for part in [[Vector3(half.x * 2.3, 0.3, half.y * 2.3), TOP + 0.15], [Vector3(half.x * 1.7, 1.2, half.y * 1.1), TOP + 0.9]]:
-		_box(body, null, null, part[0], Vector3(0, part[1], 0))
+	var loft := 1.2 if not plan.has("ridge") else float(plan["ridge"]) * k - top - 0.4
+	var along_x := half.x > half.y or not plan.has("ridge")
+	_box(body, null, null, Vector3(half.x * 2.1 + 0.2, 0.3, half.y * 2.1 + 0.2) if plan.has("ridge") else Vector3(half.x * 2.3, 0.3, half.y * 2.3), Vector3(0, top + 0.15, 0))
+	_box(body, null, null, Vector3(half.x * (1.7 if along_x else 1.0), loft, half.y * (1.1 if along_x else 1.7)), Vector3(0, top + 0.3 + loft * 0.5, 0))
+	for sp in plan.get("spires", []):
+		var tall: float = (sp[3] - sp[2]) * k
+		_box(body, null, null, Vector3(sp[1] * 1.7 * k, tall * 0.8, sp[1] * 1.7 * k), Vector3(sp[0].x * k, sp[2] * k + tall * 0.4, sp[0].y * k))
+	if plan.has("annex"):
+		var an: Array = plan["annex"]
+		_box(body, null, null, Vector3(an[1].x * 2.0 * k, an[2] * k + 1.0, an[1].y * 2.0 * k), Vector3(an[0].x * k, an[2] * k * 0.5 - 0.5, an[0].y * k))
+		body.get_child(-1).set_meta("stove", true)
 	# The stove every one of these houses is built round.
-	var stove := Vector3(plan["stove"] * k, 0.45, -half.y + 0.55)
-	_box(body, inner, wall_mat, Vector3(0.8, 0.95, 0.8), stove)
-	for n in [body, inner]:
-		n.get_child(-1).set_meta("stove", true)
+	var filled: Array[Rect2] = []  # where nobody can stand
+	if plan.has("stove"):
+		var stove := Vector3(plan["stove"] * k, 0.45, -half.y + 0.55)
+		_box(body, inner, wall_mat, Vector3(0.8, 0.95, 0.8), stove)
+		filled.append(Rect2(stove.x - 0.4, stove.z - 0.4, 0.8, 0.8))
+		for n in [body, inner]:
+			n.get_child(-1).set_meta("stove", true)
+	for bk in plan.get("bulk", []):
+		_bulk(body, inner, bk[0] * k, bk[1] * k, bk[2])
+		filled.append(Rect2(bk[0] * k - Vector2(bk[1].x, bk[1].z) * k * 0.5, Vector2(bk[1].x, bk[1].z) * k))
 
-	_floor(b, terrain, half, th, c, log_house)
+	_floor(b, terrain, half, th, c, log_house, plan.has("earth"))
 
 	var w2 := func(p: Vector2) -> Vector3:
 		var q := c + p.rotated(th)
@@ -160,7 +190,7 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 	for ix in range(-nx, nx + 1):
 		for iz in range(-nz, nz + 1):
 			var p := Vector2(ix, iz) * 0.95
-			if absf(p.x) > half.x - 0.5 or absf(p.y) > half.y - 0.5 or p.distance_to(Vector2(stove.x, stove.z)) < 0.8:
+			if absf(p.x) > half.x - 0.5 or absf(p.y) > half.y - 0.5 or filled.any(func(r: Rect2): return r.grow(0.35).has_point(p)):
 				continue
 			var w: Vector3 = w2.call(p)
 			if b.stations.any(func(s): return s.pos.distance_to(w) < 0.75) or b.doors.any(func(d): return d[1].distance_to(w) < 0.6):
@@ -233,8 +263,44 @@ static func _box(body: Node3D, inner: Node3D, mat: Material, size: Vector3, pos:
 		inner.add_child(mi)
 
 
-## Floor boards, laid over the ground as it is.
-static func _floor(b: Building, terrain, half: Vector2, th: float, c: Vector2, boards: bool) -> void:
+## What fills a corner of the room: hay in the barn, the altar in the church.
+static func _bulk(body: Node3D, inner: Node3D, at: Vector2, size: Vector3, kind: String) -> void:
+	_box(body, null, null, size * Vector3(1.0, 0.8, 1.0), Vector3(at.x, size.y * 0.4, at.y))
+	body.get_child(-1).set_meta("stove", true)
+	var m := StandardMaterial3D.new()
+	m.roughness = 0.97
+	m.uv1_triplanar = true
+	var mi := MeshInstance3D.new()
+	if kind == "hay":
+		var ball := SphereMesh.new()
+		ball.radius = 0.5
+		ball.height = 1.0
+		ball.radial_segments = 18
+		ball.rings = 10
+		mi.mesh = ball
+		mi.scale = Vector3(size.x * 1.25, size.y * 1.6, size.z * 1.25)
+		m.albedo_texture = load("res://assets/textures/houses/straw_col.webp")
+		m.albedo_color = Color(0.85, 0.78, 0.55)
+		m.uv1_scale = Vector3.ONE * 1.6
+	else:
+		mi.free()
+		var n := maxi(1, roundi(size.x / (size.y * 1.65)))
+		for i in n:
+			var pile: Node3D = load("res://assets/models/props/ww2/crate_stack.glb").instantiate()
+			var s := size.x / n / 2.12
+			pile.scale = Vector3(s, size.y / 1.25 * (1.0 - 0.22 * (i % 2)), size.z / 0.85)
+			pile.position = Vector3(at.x + (i - (n - 1) * 0.5) * size.x / n, 0.0, at.y)
+			pile.set_meta("stove", true)
+			inner.add_child(pile)
+		return
+	mi.material_override = m
+	mi.position += Vector3(at.x, 0.0, at.y)
+	mi.set_meta("stove", true)
+	inner.add_child(mi)
+
+
+## The floor, laid over the ground as it is: boards or beaten earth.
+static func _floor(b: Building, terrain, half: Vector2, th: float, c: Vector2, boards: bool, earth := false) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := 6
@@ -255,7 +321,10 @@ static func _floor(b: Building, terrain, half: Vector2, th: float, c: Vector2, b
 	m.albedo_color = Color(0.42, 0.33, 0.24) if boards else Color(0.45, 0.36, 0.27)
 	m.roughness = 0.97
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	if ResourceLoader.exists(PLANKS):
+	if earth:
+		m.albedo_texture = load("res://assets/textures/world/earth_floor_01.jpg")
+		m.albedo_color = Color(1.25, 1.38, 1.45)
+	elif ResourceLoader.exists(PLANKS):
 		m.albedo_texture = load(PLANKS)
 		m.albedo_color = Color(1.25, 1.12, 0.95) if boards else Color(1.5, 1.4, 1.25)
 	mi.material_override = m

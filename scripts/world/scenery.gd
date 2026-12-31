@@ -837,7 +837,12 @@ func _nettles(root: Node3D, terrain) -> void:
 			if (terrain.road_net != null and terrain.road_net.distance_to_road(p) < 1.2) or (_excl != null and _excl.is_blocked(p.x, p.y)):
 				continue
 			var s := _rng.randf_range(0.4, 0.8)
-			xf.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, terrain.height_at(p.x, p.y) - 0.03, p.y)))
+			var turn := _rng.randf() * TAU
+			var q := (p - c).rotated(-float(pb.get("yaw", 0.0))).abs()
+			var big: Vector2 = {"modular_church": Vector2(3.2, 6.2), "modular_barn": Vector2(6.1, 3.5)}.get(str(pb.get("t", "")), Vector2.ZERO)
+			if q.x < big.x and q.y < big.y:  # not on the floor of the two long ones
+				continue
+			xf.append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(s, s, s)), Vector3(p.x, terrain.height_at(p.x, p.y) - 0.03, p.y)))
 	FoliageLib.spawn_multimesh(root, mesh, xf, false, 120.0)
 
 

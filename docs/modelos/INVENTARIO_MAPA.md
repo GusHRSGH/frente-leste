@@ -19,7 +19,7 @@ A tabela completa fica em `KINDS`, no `scripts/world/props/prop_field.gd` (taman
 |---|---|---|
 | Militar | caixas de munição alemãs e soviéticas, caixa aberta, pilhas, tambores, galões, ouriço, barraca, arame, revestimento de trincheira, estrado, escada | Blender |
 | Militar | sacos de areia (reto e curvo), bunker de toras | IA |
-| Casas | 3 izbás de toras (`log_izba_a/b/c`), celeiro do kolkhoz, galpão de toras e de barro | Blender |
+| Casas | 2 khatas, 3 izbás de toras (`log_izba_a/b/c`), celeiro do kolkhoz e igreja (`tools/blender/props/houses.py`); galpão de toras e de barro | Blender |
 | Quintal | portão, cerca de ripas, poço com telhadinho, esterco, cepo de lenha, rebolo, quadro de avisos, grade de arado | Blender |
 | Quintal | cerca de tábua, de vime e de varas, muro de pedra, barris, banco, cocho, colmeias, casinha, adega, lenha | Blender |
 | Quintal | carroças, palheiro, pilha de toras, poço, trator | IA |

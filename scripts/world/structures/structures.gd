@@ -207,7 +207,7 @@ func blast(p: Vector3, power: float, radius: float, fire := 0.0) -> void:
 		return
 	if power >= 200.0:
 		for h in grid.rooms:
-			if Vector2(h.position.x - p.x, h.position.z - p.z).length() < radius + 5.0:
+			if Vector2(h.position.x - p.x, h.position.z - p.z).length() < radius + maxf(5.0, h.room_half.length() + 1.5):
 				HouseWreck.blast(self, h, p, power, radius)
 	for e in pieces_near(p, radius):
 		var b: Building = e[0]
@@ -428,7 +428,7 @@ func ignite(b: Building, force := false) -> void:
 	if battle != null and battle.fx != null:
 		var top := b.floor_y + (3.2 if b.has_interior else 1.4)
 		if b.shell != null:  # deep in the straw, or on what is left of it
-			top = b.floor_y + (0.3 if b.roof_gone else 2.5)
+			top = b.floor_y + (0.3 if b.roof_gone else (2.5 if b.room_half.y < 3.5 else 3.6))
 		var pts: Array = []
 		if b.has_interior:
 			var r := b.footprint

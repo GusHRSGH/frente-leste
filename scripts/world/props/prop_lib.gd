@@ -37,7 +37,7 @@ static func house_material() -> ShaderMaterial:
 		return _house
 	_house = ShaderMaterial.new()
 	_house.shader = load("res://assets/shaders/house.gdshader")
-	for t: String in ["lime_tex", "clay_tex", "lime_nrm", "straw_tex", "straw_nrm", "wood_tex", "wood_nrm"]:
+	for t: String in ["lime_tex", "clay_tex", "lime_nrm", "straw_tex", "straw_nrm", "wood_tex", "wood_nrm", "brick_tex", "brick_nrm", "shingle_tex", "shingle_nrm"]:
 		_house.set_shader_parameter(t, load("res://assets/textures/houses/%s.webp" % t.replace("_tex", "_col")))
 	_house.set_shader_parameter("noise_tex", material().get_shader_parameter("noise_tex"))
 	return _house

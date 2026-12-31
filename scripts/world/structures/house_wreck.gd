@@ -9,8 +9,6 @@ extends Node3D
 const MAX_HOLES := 16
 const STEP := 0.25       # size of the bricks the broken wall is made of
 const FALLS_AT := 0.2    # share of the walls gone when the roof comes down
-const TOP := HouseRoom.TOP
-const THICK := 0.22
 const INSET := 0.13       # the broken wall stands this far behind the face of the model
 const COURSE := 0.17      # one log on top of another
 
@@ -24,6 +22,12 @@ uniform float soot = 0.0;
 uniform float seed = 0.0;
 uniform float course = 0.0; // height of one log; 0: a clay wall
 uniform vec2 walls = vec2(2.0);
+uniform float wall_top = 1.9;
+uniform float jag = 1.0;          // how often they go up and down
+uniform float ragged = 0.6;        // how unevenly the walls stand once the roof is down
+uniform vec4 spires[2];            // xz from, xz to: belfry and dome
+uniform vec2 spire_y = vec2(1000.0);
+uniform int only_spire = -1;       // this mesh is the falling belfry (0) or dome (1)
 uniform float stack_y = 1000.0; // the chimney is gone above this
 varying vec3 hp;
 float hv(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
@@ -36,19 +40,23 @@ float hn(vec3 p) {
 float to_hole(vec3 p) {
 	float d = 9.0;
 	for (int i = 0; i < hole_n; i++) { d = min(d, distance(p, holes[i].xyz) / holes[i].w); }
-	if (course > 0.0 && p.y < WALL_TOP) { // every log breaks where it likes
+	if (course > 0.0 && p.y < wall_top) { // every log breaks where it likes
 		return d + (hv(vec3(floor(p.y / course), floor(seed), 3.0)) - 0.5) * 0.62 + (hn(p * vec3(30.0, 60.0, 30.0)) - 0.5) * 0.16;
 	}
 	return d + (hn(p * 5.0) - 0.5) * 0.34 + (hn(p * 17.0) - 0.5) * 0.14;
 }
 float brink(vec3 p) {
 	float a = p.x + p.z * 1.7;
-	return WALL_TOP + 0.1 - 0.6 * abs(sin(a * 1.3 + seed) * sin(a * 3.1 + seed * 2.0)) + (hn(p * 9.0) - 0.5) * 0.06;
+	return wall_top + 0.1 - ragged * abs(sin(a * 1.3 * jag + seed) * sin(a * 3.1 * jag + seed * 2.0)) + (hn(p * 9.0) - 0.5) * 0.06;
+}
+bool in_spire(int i, vec3 p) {
+	return p.y > spire_y[i] && p.x > spires[i].x && p.z > spires[i].y && p.x < spires[i].z && p.z < spires[i].w;
 }
 bool gone(vec3 p) {
+	if (only_spire >= 0) { return !in_spire(only_spire, p) || (hole_n > 0 && to_hole(p) < 0.55); }
 	if (p.y > cut_y || p.y > stack_y) { return true; }
-	if (part == 1 && (p.y > min(brink(p), 1.52) || (p.y > 1.2 && (abs(p.x) > walls.x + 0.1 || abs(p.z) > walls.y + 0.1)))) { return true; }
-	if (part == 2 && p.y < WALL_TOP) { return true; }
+	if (part == 1 && (p.y > min(brink(p), wall_top - 0.38) || (p.y > wall_top - 0.7 && (abs(p.x) > walls.x + 0.1 || abs(p.z) > walls.y + 0.1)))) { return true; }
+	if (part == 2 && (p.y < wall_top || in_spire(0, p) || in_spire(1, p))) { return true; }
 	return hole_n > 0 && to_hole(p) < 1.0;
 }
 vec3 marks(vec3 p) {
@@ -73,12 +81,13 @@ void fragment() {
 	SPECULAR = 0.15;
 }
 """
-## Broken wall, beams and rubble. Vertex alpha: 1 timber, 0 clay.
+## Broken wall, beams and rubble. Vertex alpha: 1 timber, 0.5 brick, 0 clay.
 const BROKEN := """
 shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D wood : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D clay : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D brick : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float cut_y = 1000.0;
 uniform float soot = 0.0;
 varying vec3 p;
@@ -90,13 +99,15 @@ vec3 tri(sampler2D t, float s) {
 }
 void fragment() {
 	if (p.y > cut_y) { discard; }
-	vec3 t = mix(tri(clay, 0.55), tri(wood, 0.9), COLOR.a);
+	vec3 t = COLOR.a > 0.75 ? tri(wood, 0.9) : (COLOR.a > 0.25 ? tri(brick, 1.1) : tri(clay, 0.55));
 	float l = dot(t, vec3(0.33));
 	ALBEDO = COLOR.rgb * (0.45 + 1.1 * l) * mix(1.0, 0.3, soot);
 	ROUGHNESS = 0.96;
 	SPECULAR = 0.1;
 }
 """
+const CLAY := preload("res://assets/textures/world/khata_clay_wall_01.jpg")
+const BRICKS := preload("res://assets/textures/houses/brick_col.webp")
 static var _shaders := {}
 static var _broken: Shader = null
 static var _roofs := {}
@@ -108,6 +119,12 @@ var k := 1.0
 var half := Vector2.ONE
 var peak := 3.0
 var logs := false
+var brick := false
+var TOP := HouseRoom.TOP    # of the walls
+var HEAD := HouseRoom.HEAD  # of the doors and windows
+var thick := 0.22           # of the broken wall
+var ragged := 0.6
+var jag := 1.0
 var holes: Array[Vector4] = []
 var fallen := false
 var lost := 0.0  # share of the walls
@@ -121,7 +138,27 @@ var _side_lost := {"f": 0.0, "b": 0.0, "r": 0.0, "l": 0.0}
 var _todo: Array = []  # sides to rebuild, one a frame
 var _breaches: Array[Vector3] = []
 var _seed := 0.0
+var _belfry_hurt := 0.0
+var _spires: Array[MeshInstance3D] = []
 var _foot := 0.0  # where the model's own ground lies
+
+
+## The first hit must not wait for shaders and pictures.
+static func warm() -> void:
+	_damage_material(PropLib.house_material())
+	_broken_material()
+
+
+static func _broken_material() -> ShaderMaterial:
+	if _broken == null:
+		_broken = Shader.new()
+		_broken.code = BROKEN
+	var m := ShaderMaterial.new()
+	m.shader = _broken
+	m.set_shader_parameter("wood", load(HouseRoom.PLANKS))
+	m.set_shader_parameter("clay", CLAY)
+	m.set_shader_parameter("brick", BRICKS)
+	return m
 
 
 ## An explosion near a house: p in the world, power at its middle, radius: how far it reaches walls.
@@ -147,7 +184,14 @@ func _begin(structures_, b: Building) -> void:
 	house = b
 	plan = HouseRoom.PLAN[b.model_key]
 	k = b.model_k
-	logs = b.model_key.begins_with("log")
+	logs = str(plan.get("of", "clay")) == "log"
+	brick = str(plan.get("of", "clay")) == "brick"
+	TOP = plan.get("top", TOP)
+	HEAD = plan.get("head", HEAD)
+	if brick:
+		thick = 0.42
+		ragged = 1.7
+		jag = 0.3
 	half = plan["walls"] * k
 	rotation.y = -b.room_th
 	_seed = fposmod(b.position.x * 3.7 + b.position.z * 1.9, 40.0)
@@ -159,14 +203,17 @@ func _begin(structures_, b: Building) -> void:
 	_mat.set_shader_parameter("seed", _seed)
 	_mat.set_shader_parameter("course", COURSE if logs else 0.0)
 	_mat.set_shader_parameter("walls", half)
+	_mat.set_shader_parameter("wall_top", TOP)
+	_mat.set_shader_parameter("ragged", ragged)
+	_mat.set_shader_parameter("jag", jag)
+	if plan.has("spires"):
+		var rects: Array = []
+		for sp in plan["spires"]:
+			rects.append(Vector4(sp[0].x - sp[1], sp[0].y - sp[1], sp[0].x + sp[1], sp[0].y + sp[1]) * k)
+		_mat.set_shader_parameter("spires", rects)
+		_mat.set_shader_parameter("spire_y", Vector2(plan["spires"][0][2], plan["spires"][1][2]) * k)
 	b.shell.material_override = _mat
-	if _broken == null:
-		_broken = Shader.new()
-		_broken.code = BROKEN
-	_back = ShaderMaterial.new()
-	_back.shader = _broken
-	_back.set_shader_parameter("wood", load(HouseRoom.PLANKS))
-	_back.set_shader_parameter("clay", load("res://assets/textures/world/khata_clay_wall_01.jpg"))
+	_back = _broken_material()
 	for c in b.inner.get_children():
 		if not c.has_meta("stove"):
 			c.queue_free()
@@ -198,7 +245,7 @@ func _begin(structures_, b: Building) -> void:
 
 static func _damage_material(own: Material) -> ShaderMaterial:
 	var out := ShaderMaterial.new()
-	var decl := DAMAGE.replace("WALL_TOP", str(TOP))
+	var decl := DAMAGE
 	if own is ShaderMaterial:
 		out = own.duplicate()
 		var kind: Shader = (own as ShaderMaterial).shader
@@ -245,9 +292,12 @@ func hit(at: Vector3, power: float, radius: float) -> void:
 	var left := _left(power, p.distance_to(c), radius)
 	if left < 200.0:
 		return
-	var r := (0.62 if logs else 0.74) * sqrt(left / 900.0)
+	var r := (0.62 if logs else (0.52 if brick else 0.74)) * sqrt(left / 900.0)
 	if side == "":
 		r *= 1.35
+		if plan.has("spires") and p.z > (plan["spires"][0][0].y - plan["spires"][0][1]) * k:
+			_belfry_hurt += r
+	if side == "" and plan.has("stove"):
 		_mat.set_shader_parameter("stack_y", _roof_at(0.0) + 0.3)
 	var grown := false
 	for i in holes.size():  # a second hit on the same place opens it wider
@@ -278,7 +328,7 @@ func hit(at: Vector3, power: float, radius: float) -> void:
 		_open_way(side)
 	var w := to_global(c)
 	structures.queue_cover(Vector3(w.x, house.floor_y, w.z), r + 3.0)
-	if not fallen and lost > FALLS_AT:
+	if not fallen and (lost > (FALLS_AT if not brick else 0.27) or (plan.has("spires") and (_belfry_hurt > 2.6 or _side_lost["f"] > 0.5))):
 		structures.collapse_roof(house, false)
 
 
@@ -293,6 +343,8 @@ func _show_holes() -> void:
 func set_open(on: bool) -> void:
 	_mat.set_shader_parameter("cut_y", HouseRoom.CUT if on else 1000.0)
 	_back.set_shader_parameter("cut_y", HouseRoom.CUT if on else 1000.0)
+	for m in _spires:
+		m.visible = not on
 
 
 func set_soot(v: float) -> void:
@@ -329,7 +381,7 @@ func _brink(p: Vector3) -> float:
 	if not fallen:
 		return TOP + 0.05 if logs else TOP - 0.2
 	var a := p.x + p.z * 1.7
-	return TOP + 0.05 - 0.6 * absf(sin(a * 1.3 + _seed) * sin(a * 3.1 + _seed * 2.0))
+	return TOP + 0.05 - ragged * absf(sin(a * 1.3 * jag + _seed) * sin(a * 3.1 * jag + _seed * 2.0))
 
 
 static func _rag(v: Vector3) -> float:
@@ -352,10 +404,10 @@ func _stands(s: String, a: float, y: float) -> bool:
 
 func _in_opening(s: String, a: float, y: float) -> bool:
 	for d in plan["doors"]:
-		if d[0] == s and absf(a - d[1] * k) < d[2] * k * 0.5 and y < HouseRoom.HEAD:
+		if d[0] == s and absf(a - d[1] * k) < d[2] * k * 0.5 and y < HEAD:
 			return true
 	for w in plan["windows"]:
-		if w[0] == s and absf(a - w[1] * k) < HouseRoom.GAP * 0.5 and y > HouseRoom.SILL and y < HouseRoom.HEAD:
+		if w[0] == s and absf(a - w[1] * k) < HouseRoom.GAP * 0.5 and y > HouseRoom.SILL and y < HEAD:
 			return true
 	return false
 
@@ -371,7 +423,11 @@ func _solid(s: String) -> void:
 	var all := 0
 	var n := ceili(ln * 2.0 / 0.3)
 	var w := ln * 2.0 / n
-	for row in [[-1.0, HouseRoom.SILL], [HouseRoom.SILL, HouseRoom.HEAD], [HouseRoom.HEAD, TOP]]:
+	var rows := [[-1.0, HouseRoom.SILL], [HouseRoom.SILL, HEAD], [HEAD, TOP]]
+	if HEAD - HouseRoom.SILL > 1.0:
+		var mid_y := (HEAD + HouseRoom.SILL) * 0.5
+		rows = [[-1.0, HouseRoom.SILL], [HouseRoom.SILL, mid_y], [mid_y, HEAD], [HEAD, TOP]]
+	for row in rows:
 		var mid: float = (maxf(0.1, row[0]) + row[1]) * 0.5
 		var from := -1
 		for i in n + 1:
@@ -475,6 +531,9 @@ func _draw_side(s: String) -> void:
 		return v
 	var plaster := Color(0.40, 0.31, 0.22, 1.0) if logs else Color(0.52, 0.48, 0.41, 0.0)
 	var core := Color(0.50, 0.37, 0.23, 1.0) if logs else Color(0.36, 0.27, 0.18, 0.0)
+	if brick:
+		plaster = Color(0.55, 0.52, 0.46, 0.0)
+		core = Color(0.40, 0.19, 0.125, 0.5)
 	for j in ny:
 		var i := 0
 		while i < nx:
@@ -485,14 +544,14 @@ func _draw_side(s: String) -> void:
 			# Whole stretches are drawn in one go.
 			while e < nx and there[e][j] == 1 and is_there.call(e, j + 1) == is_there.call(i, j + 1) and is_there.call(e, j - 1) == is_there.call(i, j - 1) and _plain(there, i, e, j, nx, ny):
 				e += 1
-			for deep in [0.0, THICK]:
+			for deep in [0.0, thick]:
 				var c := core.lerp(plaster, 0.35) if deep == 0.0 else plaster
 				var shade := 0.86 + 0.2 * _rag(Vector3(j, _at(s), 3.0 if logs else 0.0))
 				g.quad_o(pt.call(i, j, deep), pt.call(e, j, deep), pt.call(e, j + 1, deep), pt.call(i, j + 1, deep), o if deep == 0.0 else -o, Color(c.r * shade, c.g * shade, c.b * shade, c.a))
 			for edge in [[i, j, i, j + 1, -al, is_there.call(i - 1, j)], [e, j, e, j + 1, al, is_there.call(e, j)], [i, j + 1, e, j + 1, Vector3.UP, is_there.call(i, j + 1)], [i, j, e, j, Vector3.DOWN, is_there.call(i, j - 1)]]:
 				if not edge[5] and not (edge[4] == -al and i == 0) and not (edge[4] == al and e == nx):
 					var t := 0.8 + 0.4 * _rag(Vector3(edge[0], edge[1], 7.0))
-					g.quad_o(pt.call(edge[0], edge[1], 0.0), pt.call(edge[2], edge[3], 0.0), pt.call(edge[2], edge[3], THICK), pt.call(edge[0], edge[1], THICK), edge[4], Color(core.r * t, core.g * t, core.b * t, core.a))
+					g.quad_o(pt.call(edge[0], edge[1], 0.0), pt.call(edge[2], edge[3], 0.0), pt.call(edge[2], edge[3], thick), pt.call(edge[0], edge[1], thick), edge[4], Color(core.r * t, core.g * t, core.b * t, core.a))
 			i = e
 	_sides[s].mesh = g.to_mesh()
 
@@ -541,6 +600,8 @@ func _frame() -> void:
 ## How high the rafters may lie, so far from the ridge: a hand below the roof of the model itself.
 ## The model is read once for every kind of house.
 func _roof_at(off: float) -> float:
+	if plan.has("ridge"):
+		return lerpf(float(plan["ridge"]) * k - 0.12, TOP, clampf(off / minf(half.x, half.y), 0.0, 1.0)) + _foot - 0.06
 	var key := "%s %.1f" % [house.model_key, off / k]
 	if not _roofs.has(key):
 		var long_x := half.x > half.y
@@ -559,7 +620,7 @@ func _debris(c: Vector3, r: float, from: Vector3) -> void:
 	var vfx = structures.battle.vfx if structures.battle != null and structures.battle.ready_done else null
 	if vfx == null:
 		return
-	vfx.structure_debris(to_global(c), Vector3.ONE * r * 2.2, "log" if logs else "clay", from)
+	vfx.structure_debris(to_global(c), Vector3.ONE * r * 2.2, "log" if logs else ("brick" if brick else "clay"), from)
 	if structures.battle.sound != null:
 		structures.battle.sound.impact("wood" if logs else "hard", to_global(c), 2.0)
 
@@ -573,7 +634,7 @@ func _heap(c: Vector3, r: float, s: String) -> void:
 	var ground := func(v: Vector3) -> float:
 		var w := to_global(v)
 		return structures.terrain.height_at(w.x, w.z) - house.floor_y
-	for i in int(30 + 60 * r):
+	for i in int((30 + 60 * r) * (1.7 if brick else 1.0)):
 		var out := randf_range(-0.7, 1.3) * r
 		var v := foot + al * randfn(0.0, 0.55) * r + o * out
 		var pile := maxf(0.0, 0.34 * r * (1.0 - v.distance_to(foot) / (1.3 * r)))
@@ -586,7 +647,11 @@ func _heap(c: Vector3, r: float, s: String) -> void:
 		else:
 			var size := Vector3(randf_range(0.7, 1.4), randf_range(0.4, 0.9), randf_range(0.6, 1.2)) * lerpf(0.05, 0.19, pow(randf(), 2.2))
 			var col := Color(0.44, 0.41, 0.35, 0.0) if randf() < 0.22 else Color(0.27, 0.205, 0.14, 0.0)
-			_lump(g, Transform3D(turn, v + Vector3.UP * size.y * 0.3), size, col.darkened(randf() * 0.35))
+			if brick:  # whole bricks and lumps of them
+				if randf() < 0.6:
+					size = Vector3(0.18, 0.055, 0.085)
+				col = Color(0.50, 0.48, 0.43, 0.0) if randf() < 0.2 else Color(0.42, 0.20, 0.135, 0.5)
+			_lump(g, Transform3D(turn, v + Vector3.UP * size.y * 0.3), size, col.darkened(randf() * 0.35), 0.85 if brick else 0.5)
 	# The dirt it all lies in.
 	var earth := Color(0.30, 0.235, 0.165, 0.0) if not logs else Color(0.21, 0.17, 0.125, 0.0)
 	var ring: Array = []
@@ -610,13 +675,13 @@ func _heap(c: Vector3, r: float, s: String) -> void:
 
 
 ## A broken lump: a box with its corners knocked about.
-static func _lump(g: Geo, xf: Transform3D, size: Vector3, col: Color) -> void:
+static func _lump(g: Geo, xf: Transform3D, size: Vector3, col: Color, whole := 0.5) -> void:
 	var v: Array = []
 	for i in 8:
-		v.append(xf * (Vector3(-0.5 if i & 1 == 0 else 0.5, -0.5 if i & 2 == 0 else 0.5, -0.5 if i & 4 == 0 else 0.5) * size * Vector3(randf_range(0.5, 1.1), randf_range(0.6, 1.1), randf_range(0.5, 1.1))))
+		v.append(xf * (Vector3(-0.5 if i & 1 == 0 else 0.5, -0.5 if i & 2 == 0 else 0.5, -0.5 if i & 4 == 0 else 0.5) * size * Vector3(randf_range(whole, 1.1), randf_range(maxf(whole, 0.6), 1.1), randf_range(whole, 1.1))))
 	for f in [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]:
 		var mid: Vector3 = (v[f[0]] + v[f[1]] + v[f[2]] + v[f[3]]) * 0.25
-		g.quad_o(v[f[0]], v[f[1]], v[f[2]], v[f[3]], mid - xf.origin, Color(col.r, col.g, col.b, 0.0))
+		g.quad_o(v[f[0]], v[f[1]], v[f[2]], v[f[3]], mid - xf.origin, col)
 
 
 # ---------------------------------------------------------------- what the men make of it
@@ -686,6 +751,8 @@ func fall() -> void:
 			_todo.append(s)
 	for cp in house.stations + house.floor_spots:
 		_drop_cover(cp)
+	for i in (plan.get("spires", []) as Array).size():
+		_sink(i, m)
 	var lean := Vector3(randf_range(-0.10, 0.10), 0.0, randf_range(-0.10, 0.10))
 	var tw := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tw.tween_property(pivot, "rotation", lean * 0.5, 0.35).set_ease(Tween.EASE_IN)
@@ -700,6 +767,65 @@ func fall() -> void:
 			var ft := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 			ft.tween_interval(0.35)
 			ft.tween_property(f, "position:y", house.floor_y - house.position.y + 0.3, 0.55).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+
+
+## The belfry, or the dome, goes straight down into the ruin under its own weight and stays there, leaning.
+func _sink(i: int, like: ShaderMaterial) -> void:
+	var sp: Array = plan["spires"][i]
+	var foot := Vector3(sp[0].x, sp[4], sp[0].y) * k  # it turns about the foot of its dome
+	var pivot := Node3D.new()
+	add_child(pivot)
+	pivot.position = foot
+	var mi := house.shell.duplicate() as MeshInstance3D
+	var m := like.duplicate() as ShaderMaterial
+	m.set_shader_parameter("only_spire", i)
+	mi.material_override = m
+	pivot.add_child(mi)
+	mi.global_transform = house.shell.global_transform
+	_spires.append(mi)
+	# The dome and the last of the bell stage are left on top of the rubble.
+	var rest := 1.25 if i == 0 else 0.75
+	var lean := Vector3(randf_range(0.22, 0.40), randf_range(-0.3, 0.3), randf_range(0.15, 0.32) * (1.0 if randf() < 0.5 else -1.0))
+	var t := 1.5 if i == 0 else 1.0
+	var tw := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	tw.tween_property(pivot, "rotation", lean * 0.25, 0.5).set_ease(Tween.EASE_IN)
+	tw.tween_property(pivot, "position:y", rest, t).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.parallel().tween_property(pivot, "rotation", lean, t).set_ease(Tween.EASE_IN)
+	var b = structures.battle
+	if b == null or not b.ready_done or b.vfx == null:
+		return
+	for j in 4:  # it breaks up as it goes
+		tw.parallel().tween_callback(func(): b.vfx.structure_debris(to_global(Vector3(foot.x, TOP * 0.8, foot.z) + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))), Vector3.ONE * 3.0, "brick", to_global(Vector3.ZERO))).set_delay(t * (0.2 + 0.22 * j))
+	tw.tween_callback(func(): _rubble(Vector3(foot.x, 0, foot.z), sp[1] * k * 1.25, 1.0 if i == 0 else 0.6))
+
+
+## A cone of bricks inside the ruin.
+func _rubble(at: Vector3, r: float, high: float) -> void:
+	var g := Geo.new()
+	var base := Color(0.33, 0.245, 0.185, 0.0)
+	var n := 16
+	var ring: Array = []
+	var mid: Array = []
+	for i in n:
+		var d := Vector3(cos(i * TAU / n), 0, sin(i * TAU / n))
+		ring.append(at + d * r * randf_range(0.95, 1.1) + Vector3.UP * 0.03)
+		mid.append(at + d * r * randf_range(0.45, 0.6) + Vector3.UP * high * randf_range(0.6, 0.8))
+	for i in n:
+		var j := (i + 1) % n
+		g.quad_o(ring[i], ring[j], mid[j], mid[i], Vector3.UP, base.darkened(randf() * 0.2))
+		g.tri_o(mid[i], mid[j], at + Vector3.UP * high, base, base, base, Vector3.UP)
+	for i in int(130 * r):
+		var a := randf() * TAU
+		var q := sqrt(randf()) * r * 1.05
+		var turn := Basis.from_euler(Vector3(randf_range(-0.7, 0.7), randf() * TAU, randf_range(-0.7, 0.7)))
+		var size := Vector3(0.18, 0.055, 0.085) if randf() < 0.75 else Vector3(0.3, 0.2, 0.25) * randf_range(0.7, 1.5)
+		var col := Color(0.52, 0.50, 0.45, 0.0) if randf() < 0.22 else Color(0.42, 0.20, 0.135, 0.5)
+		_lump(g, Transform3D(turn, at + Vector3(cos(a) * q, high * (1.0 - q / (r * 1.05)) * 0.95 + 0.05, sin(a) * q)), size, col.darkened(randf() * 0.35), 0.85)
+	var mi := MeshInstance3D.new()
+	mi.mesh = g.to_mesh()
+	mi.material_override = _back
+	mi.visibility_range_end = 150.0
+	add_child(mi)
 
 
 func _landed() -> void:

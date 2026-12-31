@@ -4,6 +4,7 @@ tileable colour and normal maps of limewashed clay, thatch and old wood.
   lime_col   limewash with the bare patches painted over; alpha = how bare the spot is in clay_col
   clay_col   the same wall with its lime fallen off in patches
   straw_col, wood_col, and *_nrm for each.
+  brick_col     old brick laid in lime; shingle_col: the photograph whole, houses.py cuts single boards out of it (SHINGLES)
 
 python tools/house_textures.py     (needs numpy, scipy, Pillow), then godot --headless --path . --import
 """
@@ -104,6 +105,15 @@ def main():
     m = level(fit(body, 1024, 1024), 60)
     save("wood_col", m)
     save("wood_nrm", normal(m.mean(-1), 5.0))
+    # ---- brick, and shingles
+    k = level(fit(tile(load("red_brick_01.jpg"), 0.115), 1024, 1024), 200)
+    g = k.mean(-1, keepdims=True)
+    k = g + (k - g) * 0.8
+    save("brick_col", k)
+    save("brick_nrm", normal(k.mean(-1), 4.0))
+    s = level(load("wood_shingles_02.jpg"), 160)
+    save("shingle_col", s)
+    save("shingle_nrm", normal(s.mean(-1), 5.0))
 
 
 main()

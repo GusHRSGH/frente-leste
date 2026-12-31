@@ -19,11 +19,11 @@ const PROP_GLBS := {
 const TRELLIS_BUILDINGS := {
 	"khata_01": "res://assets/models/houses/khata_01.glb",
 	"khata_02": "res://assets/models/houses/khata_02.glb",
-	"log_izba_a": PropField.WW2 + "log_izba_a.glb",
-	"log_izba_b": PropField.WW2 + "log_izba_b.glb",
-	"log_izba_c": PropField.WW2 + "log_izba_c.glb",
-	"kolkhoz_barn": PropField.WW2 + "kolkhoz_barn.glb",
-	"church_01": "res://assets/models/buildings/church_01.glb",
+	"log_izba_a": "res://assets/models/houses/log_izba_a.glb",
+	"log_izba_b": "res://assets/models/houses/log_izba_b.glb",
+	"log_izba_c": "res://assets/models/houses/log_izba_c.glb",
+	"kolkhoz_barn": "res://assets/models/houses/kolkhoz_barn.glb",
+	"church_01": "res://assets/models/houses/church_01.glb",
 }
 
 static var _prop_mesh_cache: Dictionary = {}
@@ -72,7 +72,7 @@ static func build_entry(parent: Node3D, entry: Dictionary, terrain, rng: RandomN
 		_build_stalingrad_ruin(root, btype, entry, rng, sc)
 		return
 
-	# The models: khatas and church made with TRELLIS 2, log houses and barn in Blender (ww2_props.py).
+	# The models: all made in Blender by tools/blender/props/houses.py.
 	var t_key := ""
 	if btype in ["modular_church", "modular_civic"]:
 		t_key = "church_01"
@@ -260,10 +260,13 @@ static func _place_model(root: Node3D, ps: PackedScene, key: String, btype: Stri
 	# The outline of the model takes in the eaves and the ground at its feet.
 	var hx := size.x * 0.44
 	var hz := size.z * 0.42
-	if key == "kolkhoz_barn":
-		hx = size.x * 0.5 - 0.6
-		hz = size.z * 0.5 - 0.7
+	if key in ["kolkhoz_barn", "church_01"]:
+		hx = HouseRoom.PLAN[key]["walls"].x * mul + 0.1
+		hz = HouseRoom.PLAN[key]["walls"].y * mul + 0.1
 	entry["half"] = Vector2(hx, hz) * root.scale.x
+	if (HouseRoom.PLAN.get(key, {}) as Dictionary).has("annex"):
+		var an: Array = HouseRoom.PLAN[key]["annex"]
+		entry["annex"] = Rect2((an[0] - an[1]) * mul * root.scale.x, an[1] * 2.0 * mul * root.scale.x)
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
@@ -292,7 +295,7 @@ static func block_ground(grid, entry: Dictionary) -> void:
 	for cell in grid.box_cells(Vector3(c.x, 0.0, c.y), Vector3(rad * 2.0, 1.0, rad * 2.0)):
 		var w: Vector3 = grid.cell_to_world(cell)
 		var q := (Vector2(w.x, w.z) - c).rotated(-th)
-		if absf(q.x) < hs.x + 0.35 and absf(q.y) < hs.y + 0.35:
+		if (absf(q.x) < hs.x + 0.35 and absf(q.y) < hs.y + 0.35) or (entry.has("annex") and (entry["annex"] as Rect2).grow(0.35).has_point(q)):
 			grid.block_box(w, Vector3(0.1, 1.0, 0.1))
 
 

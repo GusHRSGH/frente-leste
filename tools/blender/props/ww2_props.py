@@ -603,207 +603,6 @@ IZBA_OPEN = {"f": [(0.77, 1.1, 0), (-1.02, 0.72, 1)], "r": [(1.94, 0.72, 1), (-1
 BRICK = (0.2, 0.075, 0.048)
 
 
-def izba(seed, bark, trim, roof):
-    """A log house, its gable to the street. Openings are at the places the game's rooms expect."""
-    p = Prop(seed)
-    X, Y, H, r = 2.1, 3.0, 2.42, 0.105
-    SILL, HEAD, DOOR = 0.95, 1.78, 1.92
-    n = int((H - 0.1) / (r * 1.8))
-    P = {"f": lambda a, z, o=0.0: Vector((a, -Y - o, z)), "b": lambda a, z, o=0.0: Vector((a, Y + o, z)),
-         "r": lambda a, z, o=0.0: Vector((X + o, -a, z)), "l": lambda a, z, o=0.0: Vector((-X - o, -a, z))}
-    for side, ops in IZBA_OPEN.items():
-        L = X if side in "fb" else Y
-        q = P[side]
-        for j in range(n):
-            z = 0.22 + j * r * 1.8 + (r * 0.9 if side in "rl" else 0.0)
-            at = -L - 0.26 + p.r.uniform(-0.04, 0.04)
-            for a, w, win in sorted(ops):
-                lo, hi = (SILL, HEAD) if win else (0.0, DOOR)
-                if lo - 0.04 < z < hi + 0.04:
-                    p.log(q(at, z), q(a - w / 2, z), r, bark, seg=8)
-                    at = a + w / 2
-            p.log(q(at, z), q(L + 0.26 + p.r.uniform(-0.04, 0.04), z), r, bark, seg=8)
-        for a, w, win in ops:
-            lo, hi = (SILL, HEAD) if win else (0.12, DOOR)
-            flat = side in "fb"
-
-            def part(da, z, wa, hz, o, col, cls=WOOD, th=0.05, vary=0.1):
-                c = q(a + da, z, o)
-                p.box(c, (wa, th, hz) if flat else (th, wa, hz), col, cls, vary=vary)
-            m = (lo + hi) / 2
-            if win:
-                part(0, m, w, hi - lo, 0.0, (0.012, 0.014, 0.017), EARTH)
-                part(0, m, 0.035, hi - lo, 0.05, trim)
-                part(0, hi - (hi - lo) * 0.36, w, 0.035, 0.05, trim)
-                for s in (-1, 1):
-                    part(s * (w / 2 + 0.05), m, 0.12, hi - lo + 0.12, 0.13, trim)
-                    part(s * (w / 2 + 0.29), m, 0.33, hi - lo + 0.04, 0.125, tuple(v * 0.8 for v in trim), th=0.03)
-                    for z in (lo + 0.12, hi - 0.12):
-                        part(s * (w / 2 + 0.29), z, 0.33, 0.05, 0.15, trim, th=0.03)
-                part(0, lo - 0.07, w + 0.34, 0.08, 0.16, trim, th=0.1)
-                part(0, hi + 0.09, w + 0.36, 0.13, 0.15, trim, th=0.08)
-                part(0, hi + 0.18, w + 0.12, 0.08, 0.15, trim, th=0.06)
-                part(0, hi + 0.24, w * 0.45, 0.07, 0.15, trim, th=0.05)
-            else:
-                part(0, m, w, hi - lo, 0.01, DARK)
-                for i in range(6):
-                    part(-w / 2 + (i + 0.5) * w / 6, m, w / 6 - 0.012, hi - lo - 0.04, 0.05, (0.15, 0.1, 0.06), th=0.03, vary=0.22)
-                for z in (lo + 0.35, hi - 0.35):
-                    part(0, z, w * 0.94, 0.09, 0.08, DARK, th=0.03)
-                for s in (-1, 1):
-                    part(s * (w / 2 + 0.06), m, 0.13, hi - lo + 0.1, 0.11, OLD)
-                part(0, hi + 0.07, w + 0.3, 0.13, 0.12, OLD)
-    # The bank of earth behind boards that keeps the floor warm, not across the door.
-    for side in "frbl":
-        L = X if side in "fb" else Y
-        a0, a1 = (-L - 0.2, 0.1) if side == "f" else (-L - 0.2, L + 0.2)
-        c = P[side]((a0 + a1) / 2, 0.17, 0.24)
-        s = (a1 - a0, 0.3, 0.3)
-        p.box(c, s if side in "fb" else (s[1], s[0], s[2]), (0.11, 0.085, 0.06), EARTH, bev=0.03)
-        for z in (0.1, 0.27):
-            c = P[side]((a0 + a1) / 2, z, 0.41)
-            p.box(c, (a1 - a0, 0.03, 0.15) if side in "fb" else (0.03, a1 - a0, 0.15), OLD)
-    # Two plank steps and a small roof on posts over the door.
-    p.box((0.77, -Y - 0.55, 0.1), (1.35, 0.95, 0.1), OLD)
-    p.box((0.77, -Y - 1.15, 0.03), (1.2, 0.32, 0.08), OLD)
-    for s in (-1, 1):
-        p.log((0.77 + s * 0.6, -Y - 0.92, 0.0), (0.77 + s * 0.6, -Y - 0.92, 2.08), 0.045, bark, seg=7)
-    for i in range(7):
-        p.beam((0.77 - 0.78 + i * 0.26, -Y - 0.02, 2.4), (0.77 - 0.78 + i * 0.26, -Y - 1.2, 2.04), 0.25, 0.025, OLD, vary=0.22)
-    ridge = H + 1.85
-    if roof == "thatch":
-        k = len(p.bm.verts)
-        thatch(p, 2 * Y, 2 * X, H + 0.12, ridge + 0.1, over=0.5, hip=1.0)
-        p.bm.verts.ensure_lookup_table()
-        bmesh.ops.rotate(p.bm, verts=p.bm.verts[k:], cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi / 2, 3, "Z"))
-    else:
-        # Boards from ridge to eave, two layers with the joints broken, moss and all.
-        N = 34
-        for s in (-1, 1):
-            for lay in range(2):
-                for i in range(N):
-                    y = -Y - 0.55 + (i + 0.5 + lay * 0.5) * (2 * Y + 1.1) / (N + 0.5)
-                    e = p.r.uniform(-0.05, 0.05)
-                    dz = 0.028 * lay + p.r.uniform(0, 0.012)
-                    p.beam((s * 0.0, y, ridge + dz), (s * (X + 0.52 + e), y, H - 0.42 + dz - e), 0.2, 0.026, (0.15, 0.128, 0.105), vary=0.26, bev=0)
-        for s in (-1, 1):
-            p.beam((s * 0.09, -Y - 0.6, ridge + 0.05), (s * 0.09, Y + 0.6, ridge + 0.05), 0.2, 0.035, DARK, roll=s * 0.7)
-            for e in (-1, 1):
-                p.beam((0, e * (Y + 0.6), ridge + 0.02), (s * (X + 0.56), e * (Y + 0.6), H - 0.43), 0.03, 0.17, trim)
-        # Boarded gables, with the little loft window.
-        for e in (-1, 1):
-            for i in range(20):
-                x = -X - 0.1 + (i + 0.5) * (2 * X + 0.2) / 20
-                h = (ridge - H + 0.1) * (1 - abs(x) / (X + 0.5)) + 0.12
-                p.box((x, e * (Y + 0.06), H - 0.16 + h / 2), (0.205, 0.03, h), OLD, vary=0.24)
-            p.box((0, e * (Y + 0.1), H + 0.72), (0.34, 0.03, 0.42), (0.012, 0.014, 0.017), EARTH)
-            for sx in (-1, 1):
-                p.box((sx * 0.21, e * (Y + 0.12), H + 0.72), (0.09, 0.04, 0.56), trim)
-            for z in (0.49, 0.96):
-                p.box((0, e * (Y + 0.12), H + z), (0.52, 0.04, 0.08), trim)
-    for j in range(9):
-        z = ridge - 0.5 + j * 0.125
-        for a in range(4):
-            o = Matrix.Rotation(a * math.pi / 2, 3, "Z") @ Vector((0.12 if j % 2 else -0.12, -0.2, 0))
-            p.box((0.75 + o.x, 0.7 + o.y, z), (0.26, 0.13, 0.11) if a % 2 == 0 else (0.13, 0.26, 0.11), BRICK, EARTH, vary=0.25, bev=0.008)
-    p.box((0.75, 0.7, ridge + 0.62), (0.6, 0.6, 0.07), (0.15, 0.07, 0.05), EARTH)
-    p.box((0.75, 0.7, ridge + 0.66), (0.24, 0.24, 0.03), (0.01, 0.01, 0.01), EARTH)
-    return p
-
-
-def log_izba_a():
-    return izba(271, (0.15, 0.115, 0.08), (0.42, 0.43, 0.4), "planks")
-
-
-def log_izba_b():
-    return izba(277, (0.115, 0.094, 0.074), (0.12, 0.22, 0.3), "thatch")
-
-
-def log_izba_c():
-    return izba(281, (0.17, 0.115, 0.07), (0.16, 0.25, 0.17), "planks")
-
-
-def kolkhoz_barn():
-    """The collective farm's cattle barn: brick piers, log walls between them, a long shingled roof."""
-    p = Prop(283)
-    X, Y, H, r = 8.3, 4.3, 2.9, 0.11
-    bays = 4
-    white = (0.4, 0.375, 0.33)
-
-    def pier(x, y):
-        for j in range(22):
-            k = 0.52 + (0.03 if j % 2 else 0.0)
-            chip = p.r.random() < 0.07 or j < 4
-            p.box((x, y, 0.07 + j * 0.134), (k, k, 0.128), BRICK if chip else white, EARTH, vary=0.12, bev=0.01)
-    xs = [-X + i * 2 * X / bays for i in range(bays + 1)]
-    for x in xs:
-        for s in (-1, 1):
-            pier(x, s * Y)
-    for s in (-1, 1):
-        pier(s * X, 0)
-    grey = (0.135, 0.11, 0.085)
-    for j in range(14):
-        z = 0.14 + j * r * 1.86
-        for s in (-1, 1):
-            for i in range(bays):
-                a, b = xs[i] + 0.2, xs[i + 1] - 0.2
-                mid = (a + b) / 2
-                gate = s < 0 and i == 1 and z < 2.4
-                win = not gate and 1.7 < z < 2.35 and not (s < 0 and i == 1)
-                if gate:
-                    continue
-                if win:
-                    p.log((a, s * Y, z), (mid - 0.4, s * Y, z), r, grey, seg=8)
-                    p.log((mid + 0.4, s * Y, z), (b, s * Y, z), r, grey, seg=8)
-                else:
-                    p.log((a, s * Y, z), (b, s * Y, z), r, grey, seg=8)
-            for a, b, g in ((-Y + 0.2, -0.2, 0), (0.2, Y - 0.2, 0)):
-                p.log((s * X, a, z), (s * X, b, z), r, grey, seg=8)
-    for s in (-1, 1):
-        for i in range(bays):
-            mid = (xs[i] + xs[i + 1]) / 2
-            if s < 0 and i == 1:
-                for d in (-1, 1):
-                    for k in range(8):
-                        p.box((mid + d * (0.12 + k * 0.23), -Y - 0.1, 1.24), (0.215, 0.035, 2.4), OLD, vary=0.24)
-                    for z in (0.45, 2.05):
-                        p.box((mid + d * 0.93, -Y - 0.14, z), (1.8, 0.035, 0.13), DARK)
-                    p.beam((mid + d * 0.1, -Y - 0.145, 0.45), (mid + d * 1.75, -Y - 0.145, 2.05), 0.035, 0.12, DARK)
-                p.box((mid, -Y - 0.05, 2.55), (4.0, 0.2, 0.16), DARK)
-                continue
-            p.box((mid, s * Y, 2.03), (0.8, 0.05, 0.62), (0.012, 0.014, 0.016), EARTH)
-            for sx in (-1, 0, 1):
-                p.box((mid + sx * 0.42, s * (Y + 0.09), 2.03), (0.07, 0.05, 0.72), OLD)
-            for z in (1.68, 2.38):
-                p.box((mid, s * (Y + 0.09), z), (0.96, 0.06, 0.08), OLD)
-    ridge = H + 2.7
-    rows = 13
-    for s in (-1, 1):
-        a = Vector((0, 0, ridge))
-        b = Vector((0, s * (Y + 0.75), H - 0.38))
-        p.beam((0, b.y / 2, (a.z + b.z) / 2 - 0.12), (0.001, b.y / 2, (a.z + b.z) / 2 - 0.12), 0.01, 0.01, DARK)
-        q = (b - a).normalized()
-        p.box(((0, b.y / 2, (a.z + b.z) / 2 - 0.09)), (2 * X + 1.1, (b - a).length - 0.1, 0.02), DARK, rot=(math.atan2(q.z, q.y), 0, 0), bev=0)
-        for j in range(rows):
-            t0, t1 = j / rows, min(1.02, (j + 1.35) / rows)
-            m = 44
-            for i in range(m):
-                x = -X - 0.65 + (i + 0.5 + (j % 2) * 0.4) * (2 * X + 1.3) / (m + 0.4)
-                q0, q1 = a.lerp(b, t0), a.lerp(b, t1 + p.r.uniform(-0.012, 0.012))
-                p.beam((x, q0.y, q0.z - 0.02), (x, q1.y, q1.z + 0.05), 0.385, 0.022, (0.14, 0.122, 0.102), vary=0.12, bev=0)
-    p.beam((-X - 0.7, 0, ridge + 0.05), (X + 0.7, 0, ridge + 0.05), 0.4, 0.06, DARK)
-    for e in (-1, 1):
-        for i in range(30):
-            y = -Y - 0.15 + (i + 0.5) * (2 * Y + 0.3) / 30
-            h = (ridge - H) * (1 - abs(y) / (Y + 0.35)) + 0.1
-            p.box((e * (X + 0.05), y, H + h / 2 - 0.05), (0.035, 0.27, h), OLD, vary=0.24)
-        p.box((e * (X + 0.09), 0, H + 0.95), (0.04, 1.1, 1.3), DARK)
-    for x in (-4.2, 0.0, 4.2):
-        p.box((x, 0, ridge + 0.3), (0.55, 0.55, 0.6), OLD)
-        p.box((x, 0, ridge + 0.68), (0.85, 0.85, 0.06), DARK)
-    return p
-
-
 def fence_picket():
     """The fence of the street front: pickets on two rails, no two cut alike."""
     p = Prop(227)
@@ -1561,7 +1360,7 @@ def torn_trunk():
     return p
 
 
-ALL = [log_izba_a, log_izba_b, log_izba_c, kolkhoz_barn, barrel_one, shed, shed_wattle, fence_picket, gate, dung, yard_well, chopping_block, grindstone, notice_board, harrow, burnt_house, fence_plank_a, fence_plank_b, fence_wattle, fence_pole, stone_wall, wire, wreck_t26, wreck_bt7, wreck_pz38t, ammo_crates_su, ammo_crates_de, ammo_open, crate_single, crate_stack, drums, jerrycans, hedgehog, revetment,
+ALL = [barrel_one, shed, shed_wattle, fence_picket, gate, dung, yard_well, chopping_block, grindstone, notice_board, harrow, burnt_house, fence_plank_a, fence_plank_b, fence_wattle, fence_pole, stone_wall, wire, wreck_t26, wreck_bt7, wreck_pz38t, ammo_crates_su, ammo_crates_de, ammo_open, crate_single, crate_stack, drums, jerrycans, hedgehog, revetment,
        duckboard, trench_ladder, firewood, yard_barrels, trough, bench, beehives, outhouse, cellar, crosses,
        telegraph_pole, telegraph_broken, brick_rubble, burnt_beams, fallen_log, tent, truck_wreck,
        stretcher, grave_de, grave_su, refugee_cart, refugee_goods, torn_trunk]
@@ -1601,6 +1400,8 @@ def finish(p, name, out, mud_on=True):
     for i, lp in enumerate(me.loops):
         v = vs[lp.vertex_index].co
         k = 0.28 + 0.72 * min(1.0, ao[i] * 1.15)
+        if abs(base[i][3] - 0.25) < 0.03:  # broad limewashed walls: their few corners lie in the dark, the wall does not
+            k = 0.62 + 0.38 * min(1.0, ao[i] * 1.3)
         key = lp.vertex_index
         if key not in wear:
             wear[key] = rnd.uniform(0.9, 1.1)
@@ -1618,7 +1419,7 @@ def finish(p, name, out, mud_on=True):
     n.layer_name = "Col"
     nt.links.new(n.outputs["Color"], nt.nodes["Principled BSDF"].inputs["Base Color"])
     me.calc_loop_triangles()
-    most = 7500 if name.startswith("shed") else 11000 if name.startswith("log_") else 18000 if name.startswith("khata") else 22000 if name == "kolkhoz_barn" else 15000  # there is one of the first two in every farmyard
+    most = 7500 if name.startswith("shed") else 18000 if name.startswith("khata") else 32000 if name.startswith(("log_", "kolkhoz_barn", "church_01")) else 15000  # there is one of the first two in every farmyard
     if len(me.loop_triangles) > most:
         md = ob.modifiers.new("d", "DECIMATE")
         md.ratio = most / len(me.loop_triangles)

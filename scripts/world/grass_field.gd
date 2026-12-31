@@ -164,9 +164,12 @@ func build(terrain, quality: int, windy: bool, wheat := false) -> void:
 		var c: Vector2 = e["c"]
 		var hs: Vector2 = e.get("half", Vector2(4, 4))
 		var th: float = e.get("th", 0.0)
-		_stamp(gd, Rect2(c - Vector2(9, 9), Vector2(18, 18)), func(p):
+		# The map is read softly between its cells, so a whole one beyond the walls has to be empty
+		# or grass comes up through the floor.
+		hs += Vector2.ONE * (_step * 0.9)
+		_stamp(gd, Rect2(c, Vector2.ZERO).grow(hs.length() + 1.0), func(p):
 			var q: Vector2 = (p - c).rotated(-th).abs()
-			return 0.0 if q.x < hs.x + 0.3 and q.y < hs.y + 0.3 else 1.0)
+			return 0.0 if q.x < hs.x and q.y < hs.y else 1.0)
 	for t in terrain.layout.get("trenches", []):
 		var a: Vector2 = t[0]
 		var b: Vector2 = t[1]
