@@ -1,20 +1,21 @@
 class_name MarchTrail
 extends Node3D
-## The way the selected will go, as the marks they are about to leave: small boot prints for a squad, two
-## unbroken lines for a tank, faint on the ground along the real path. Each one goes when he treads on it. One trail per
+## The way the selected will go: small boot prints for a squad, a row
+## of small white dots for a vehicle, on the ground along the real path to where it will stop. Each one goes when he treads on it. One trail per
 ## squad; over the last steps the others show theirs. The spacing tells the pace: long at a run, short when sneaking.
 
 const MOST := 1400  # prints at once
 const PER_TRAIL := 170
 const LAST_STEPS := 4  # what the rest of the squad show of their own way
 const MOVE := Color(0.97, 0.90, 0.74)
+const DOT := Color(0.96, 0.96, 0.94)
 const ASSAULT := Color(0.95, 0.52, 0.42)
 const SNEAK := Color(0.72, 0.92, 0.70)
 const LOOK := """
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_test_disabled, depth_draw_never, cull_disabled, shadows_disabled;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
-uniform bool track = false;
+uniform bool dot = false;
 varying flat float strength;
 varying flat vec3 tint;
 
@@ -25,8 +26,8 @@ void vertex() {
 }
 void fragment() {
 	float d;
-	if (track) {
-		d = abs(UV.x - 0.5) - 0.30;  // one line without gaps: the quads meet end to end
+	if (dot) {
+		d = length(UV - vec2(0.5)) - 0.42;
 	} else {
 		// Sole, waist and heel of a left boot, toe up
 		vec2 p = UV - vec2(0.5);
@@ -46,7 +47,7 @@ void fragment() {
 """
 
 var battle
-var _mm := {}  # "boot" / "track" -> MultiMesh
+var _mm := {}  # "boot" / "dot" -> MultiMesh
 var _cache := {}  # unit -> {key, marks, at}
 var _acc := 1.0
 
@@ -60,12 +61,12 @@ func _init(b) -> void:
 func _ready() -> void:
 	var sh := Shader.new()
 	sh.code = LOOK
-	for kind in ["boot", "track"]:
+	for kind in ["boot", "dot"]:
 		var quad := PlaneMesh.new()
 		quad.size = Vector2.ONE
 		var mat := ShaderMaterial.new()
 		mat.shader = sh
-		mat.set_shader_parameter("track", kind == "track")
+		mat.set_shader_parameter("dot", kind == "dot")
 		quad.material = mat
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -98,7 +99,7 @@ func _boot() -> float:
 
 
 func _lay() -> void:
-	var n := {"boot": 0, "track": 0}
+	var n := {"boot": 0, "dot": 0}
 	# With a whole company selected each shows only the next stretch of its way
 	var trails := {}
 	for s in battle.selected:
@@ -121,7 +122,7 @@ func _lay() -> void:
 				led[s.squad_id] = true
 			var t := _trail(s, way, tank, PER_TRAIL if first else LAST_STEPS)
 			now[s] = t
-			_put(n, "track" if tank else "boot", t["marks"], int(t["at"]), _colour(s, tank or crew), (0.16 if tank else 0.62) if first else 0.45, true, each)
+			_put(n, "dot" if tank else "boot", t["marks"], int(t["at"]), DOT if tank else _colour(s, crew), (0.8 if tank else 0.62) if first else 0.45, true, each)
 	_cache = now
 	for k in _mm:
 		_mm[k].visible_instance_count = n[k]
@@ -207,9 +208,12 @@ func _rounded(way: PackedVector3Array) -> PackedVector3Array:
 func _tread(s, way: PackedVector3Array, tank: bool, size: float, pace: float, most: int) -> Array:
 	var gap := (0.62 + size * 0.75) * pace
 	if tank:
-		gap = maxf(0.5, size * 0.9)
+		var far := 0.0
+		for i in range(1, way.size()):
+			far += Vector2(way[i].x - way[i - 1].x, way[i].z - way[i - 1].z).length()
+		gap = maxf(maxf(1.1, size * 2.6), far / (most - 1))  # wider apart on a long way, never cut short
 	var marks := []
-	var left := gap * 0.5
+	var left := 0.0 if tank else gap * 0.5  # the last dot lies where it will stop
 	var k := 0
 	for i in range(way.size() - 1, 0, -1):
 		var a := way[i]
@@ -219,7 +223,7 @@ func _tread(s, way: PackedVector3Array, tank: bool, size: float, pace: float, mo
 		while left < l and k < most:
 			var p := a + seg / l * left
 			if tank:
-				_links(marks, p, -seg / l, s, gap)
+				marks.append(_lying(p, -seg / l, Vector2.ONE * size * 0.5))
 			else:
 				_foot(marks, p, -seg / l, size, -1.0 if k % 2 == 0 else 1.0, k, 0.30)
 			k += 1
@@ -236,14 +240,6 @@ func _foot(marks: Array, p: Vector3, dir: Vector3, size: float, side: float, k: 
 	var right := Vector3(-f.z, 0.0, f.x)
 	var turn := -side * (0.12 + 0.08 * sin(k * 2.4))  # toes out, no two steps alike
 	marks.append(_lying(p + right * side * size * apart, f.rotated(Vector3.UP, turn), Vector2(size * -side, size)))
-
-
-func _links(marks: Array, p: Vector3, dir: Vector3, tank, gap: float) -> void:
-	var f := Vector3(dir.x, 0.0, dir.z).normalized()
-	var right := Vector3(-f.z, 0.0, f.x)
-	var w: float = float(tank.def.get("width", 2.4))
-	for side in [-1.0, 1.0]:
-		marks.append(_lying(p + right * side * w * 0.40, f, Vector2(0.24, gap)))
 
 
 ## Flat on the slope, the toe ahead.

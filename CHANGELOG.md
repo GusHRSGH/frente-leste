@@ -18,7 +18,7 @@
 - **Reinforcements march in from your edge of the map** instead of appearing behind the flag.
 - **The enemy buys armour** when it has fewer tanks than you, the Soviets above all.
 - **The order wheel shows ghosts for tanks, guns and machine-gun teams too**, with a frame and an arrow for the way they will face.
-- **Tank ruts are unbroken**, and so is the line that shows a tank's way. Men carrying a machine gun leave boot prints, not track marks.
+- **Tank ruts are unbroken.** The way a tank will take is a row of small white dots up to where it stops. Men carrying a machine gun leave boot prints, not track marks.
 - **Machine-gun crews are plain infantry** who carry the gun and its mount on their backs. New tripod for the MG 34; slimmer barrels on the Wirbelwind, the Flak 38 and the 37 mm AA gun.
 - **Direct control**: the weapon stays in both hands, legs and shoulders turn separately, and no gesture stays frozen.
 - **Running**: empty hands keep clear of the body, and nobody slides sideways into a run.
