@@ -63,10 +63,9 @@ func build(parent: Node3D, terrain, weather_preset: int, fx, structures = null) 
 	var biome := str(terrain.blueprint.params.get("biome", "")) if terrain.blueprint != null else ""
 	var is_winter := biome == "WINTER"
 	if is_winter:
-		# Grim Eastern Front winter steppe: wet-basalt frosted rocks, stark dark-umber frosted sedge, brooding horizon battle smoke!
+		# Grim Eastern Front winter steppe: wet-basalt frosted rocks, stark dark-umber frosted sedge.
 		_winter_steppe_tufts(root, terrain, windy)
 		_stones(root, terrain, true)
-		_far_smoke(root, fx, true)
 		return
 	if not biome in ["WINTER", "DESERT"] and terrain.crops != null:
 		var gf := GrassField.new()
@@ -85,7 +84,6 @@ func build(parent: Node3D, terrain, weather_preset: int, fx, structures = null) 
 	_pbr_flora(root, terrain)
 	_waterside(root, terrain, windy, wet)
 	_nettles(root, terrain)
-	_far_smoke(root, fx)
 
 
 ## Three crossed blades, dark at the root and light at the tip.
@@ -844,26 +842,3 @@ func _nettles(root: Node3D, terrain) -> void:
 				continue
 			xf.append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(s, s, s)), Vector3(p.x, terrain.height_at(p.x, p.y) - 0.03, p.y)))
 	FoliageLib.spawn_multimesh(root, mesh, xf, false, 120.0)
-
-
-## Burning villages and wrecks beyond the map: the war goes on around this field.
-func _far_smoke(root: Node3D, fx, is_winter := false) -> void:
-	if fx == null:
-		return
-	var pts := [Vector3(230.0, 0.0, 140.0), Vector3(-260.0, 0.0, -110.0), Vector3(190.0, 0.0, -230.0)]
-	pts.append_array([Vector3(-190.0, 0.0, 215.0), Vector3(60.0, 0.0, -262.0)])
-	var smoke_col := Color(0.20, 0.195, 0.19)
-	var smoke_sz := Vector2(50.0, 100.0)
-	if is_winter:
-		pts = [
-			Vector3(210.0, 0.0, 130.0), Vector3(-235.0, 0.0, -95.0), Vector3(165.0, 0.0, -205.0),
-			Vector3(-140.0, 0.0, 215.0), Vector3(60.0, 0.0, -240.0), Vector3(-210.0, 0.0, 155.0),
-		]
-		smoke_col = Color(0.11, 0.115, 0.125)  # brooding dark-charcoal warfront smoke columns against bleak winter mist
-		smoke_sz = Vector2(56.0, 108.0)
-	for p in pts:
-		var holder := Node3D.new()
-		root.add_child(holder)
-		holder.position = p * (H / 150.0)
-		holder.position.y = fx.battle.terrain.height_at(clampf(holder.position.x, 1.0 - H, H - 1.0), clampf(holder.position.z, 1.0 - H, H - 1.0)) - 4.0
-		fx.battle.vfx.carry(holder, smoke_sz * (H / 150.0), smoke_col, 1.0, 0.0, true)

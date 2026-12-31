@@ -140,14 +140,11 @@ func _on_draw() -> void:
 	if not is_open:
 		return
 	var ease_k := 1.0 - pow(1.0 - _open_anim, 3.0)
-	var r_in := SoldierMoveConfig.RADIAL_INNER_RADIUS * ease_k
+	var r_in := SoldierMoveConfig.RADIAL_HOLE * ease_k
 	var r_out := SoldierMoveConfig.RADIAL_OUTER_RADIUS * ease_k
 	var slices := _active_slices()
 	var font: Font = UiKit.sans()
 	var step := TAU / slices.size()
-
-	# Soft outer halo shadow behind the wheel for clean contrast on bright maps
-	_canvas.draw_circle(center_screen + Vector2(0, 2.0), r_out + 4.0, Color(0.0, 0.0, 0.0, 0.28 * ease_k))
 
 	# Draw the frosted dark-glass radial wedges with clean tactical SVG icons
 	for i in range(slices.size()):
@@ -156,7 +153,7 @@ func _on_draw() -> void:
 		var is_hov := (i == hovered_idx)
 		var sid: String = str(slices[i]["id"])
 		var accent: Color = slices[i]["accent"]
-		var bg := Color(0.058, 0.068, 0.080, 0.86)
+		var bg := Color(0.058, 0.068, 0.080, 0.74)
 		if is_hov:
 			bg = Color(0.11, 0.13, 0.15, 0.95).lerp(accent, 0.22)
 		var pts := PackedVector2Array()
@@ -174,7 +171,7 @@ func _on_draw() -> void:
 
 		# Crisp SVG icon + label + sub-label centered in the wedge
 		var amid := (a0 + a1) * 0.5
-		var r_mid := (r_in + ro) * 0.52
+		var r_mid := (r_in + ro) * 0.5
 		var p_mid := center_screen + Vector2(cos(amid), sin(amid)) * r_mid
 		var icon_col := accent.lightened(0.15) if is_hov else Color(0.92, 0.91, 0.88, 0.94)
 		TacticalIcons.draw(_canvas, sid, p_mid + Vector2(0.0, -13.0), 9.5 if is_hov else 8.5, icon_col, true)
@@ -187,10 +184,11 @@ func _on_draw() -> void:
 		_canvas.draw_string(font, p_mid + Vector2(-sz.x * 0.5, 7.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, txt_col)
 		_canvas.draw_string(font, p_mid + Vector2(-sub_sz.x * 0.5, 17.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, accent if is_hov else Color(0.58, 0.61, 0.65, 0.86))
 
-	# Center cancel / active-preview hub
-	_canvas.draw_circle(center_screen, r_in, Color(0.052, 0.060, 0.070, 0.92))
+	# Nothing in the middle but the ghost; letting go there cancels
 	var hub_border: Color = slices[hovered_idx]["accent"] if hovered_idx >= 0 else Color(1.0, 1.0, 1.0, 0.22)
-	_canvas.draw_arc(center_screen, r_in, 0.0, TAU, 32, hub_border, 1.3, true)
+	_canvas.draw_arc(center_screen, r_in, 0.0, TAU, 48, hub_border, 1.3, true)
 	var c_txt := StringsEN.RADIAL_CANCEL if hovered_idx < 0 else str(slices[hovered_idx]["label"])
 	var c_sz := font.get_string_size(c_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 9)
-	_canvas.draw_string(font, center_screen - Vector2(c_sz.x * 0.5, -3.5), c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, hub_border.lightened(0.2) if hovered_idx >= 0 else Color(0.72, 0.74, 0.78))
+	var c_at := center_screen + Vector2(-c_sz.x * 0.5, r_in - 9.0)
+	_canvas.draw_string_outline(font, c_at, c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 4, Color(0.0, 0.0, 0.0, 0.6))
+	_canvas.draw_string(font, c_at, c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, hub_border.lightened(0.2) if hovered_idx >= 0 else Color(0.72, 0.74, 0.78))

@@ -43,7 +43,8 @@ const SPEED_JITTER_MAX := 1.07
 # --- 5. RMB Radial Order Wheel ---
 const RMB_HOLD_THRESHOLD_MS := 220
 const RADIAL_INNER_RADIUS := 34.0
-const RADIAL_OUTER_RADIUS := 124.0
+const RADIAL_HOLE := 98.0  # the wheel is open in the middle: the ghost stands there
+const RADIAL_OUTER_RADIUS := 176.0
 
 # --- 6. Minimalist Overhead Head Tags (Fixed Screen Pixel Size) ---
 const HEAD_TAG_FONT_SIZE := 10

@@ -218,40 +218,53 @@ static func _stand(holder: Node3D, cell: Vector2i, rec: Dictionary) -> void:
 	rec["own"] = own
 
 
-## What stays in the ground: bark outside, a torn edge, pale wood inside.
+## What stays in the ground: bark outside, torn fibres standing at different heights, pale wood inside.
 static func _stump(r: float, h: float, at: Vector3, white: bool) -> Mesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(at.x * 91.0 + at.z * 37.0)
-	var bark := Color(0.52, 0.50, 0.46) if white else Color(0.21, 0.17, 0.13)
-	var wood := Color(0.55, 0.43, 0.28)
+	var bark := Color(0.56, 0.54, 0.50) if white else Color(0.34, 0.29, 0.23)
+	var wood := Color(0.60, 0.49, 0.35)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 11
-	var edge := []
+	var n := 26
+	var high := rng.randf() * TAU  # the side that tore last stands highest
+	var rows := [[], [], [], [], []]  # root, foot, rim, torn wood, heart
 	for i in n:
-		edge.append(h * rng.randf_range(0.62, 1.15))
+		var a := TAU * i / n
+		var d := Vector3(cos(a), 0.0, sin(a))
+		var top := h * (0.72 + 0.2 * cos(a - high) + rng.randf_range(-0.14, 0.16))
+		var root := 1.32 + 0.16 * sin(a * 4.0 + high) + rng.randf_range(-0.04, 0.04)
+		rows[0].append(d * r * root - Vector3(0.0, 0.15, 0.0))
+		rows[1].append(d * r * lerpf(1.0, root, 0.25) + Vector3(0.0, h * 0.28, 0.0))
+		rows[2].append(d * r * rng.randf_range(0.94, 1.0) + Vector3(0.0, top, 0.0))
+		rows[3].append(d * r * rng.randf_range(0.76, 0.86) + Vector3(0.0, top * rng.randf_range(0.8, 1.08), 0.0))
+		rows[4].append(d * r * rng.randf_range(0.3, 0.45) + Vector3(0.0, h * rng.randf_range(0.42, 0.78), 0.0))
+	var tint := [bark * 0.6, bark, bark, wood, wood * 0.72]
+	for k in 4:
+		for i in n:
+			var o := (i + 1) % n
+			var c0: Color = wood if k >= 2 else tint[k]
+			for v in [[rows[k][i], c0], [rows[k + 1][i], tint[k + 1]], [rows[k + 1][o], tint[k + 1]], [rows[k][i], c0], [rows[k + 1][o], tint[k + 1]], [rows[k][o], c0]]:
+				st.set_color(v[1])
+				st.add_vertex(v[0])
 	for i in n:
-		var a0 := TAU * i / n
-		var a1 := TAU * (i + 1) / n
-		var d0 := Vector3(cos(a0), 0.0, sin(a0))
-		var d1 := Vector3(cos(a1), 0.0, sin(a1))
-		var b0 := d0 * r * 1.3 - Vector3(0.0, 0.15, 0.0)
-		var b1 := d1 * r * 1.3 - Vector3(0.0, 0.15, 0.0)
-		var t0: Vector3 = d0 * r * 0.95 + Vector3(0.0, edge[i], 0.0)
-		var t1: Vector3 = d1 * r * 0.95 + Vector3(0.0, edge[(i + 1) % n], 0.0)
-		for v in [[b0, bark * 0.7], [t0, bark], [t1, bark], [b0, bark * 0.7], [t1, bark], [b1, bark * 0.7], [t0, wood], [Vector3(0.0, h * 0.7, 0.0), wood * 0.8], [t1, wood]]:
-			st.set_color(v[1])
-			st.add_vertex(v[0])
+		for v in [rows[4][i], Vector3(0.0, h * 0.5, 0.0), rows[4][(i + 1) % n]]:
+			st.set_color(wood * 0.62)
+			st.add_vertex(v)
 	st.generate_normals()
 	var m := st.commit()
-	if _solo_trunk == null:
-		_solo_trunk = StandardMaterial3D.new()
-		_solo_trunk.vertex_color_use_as_albedo = true
-		_solo_trunk.vertex_color_is_srgb = true
-		_solo_trunk.roughness = 0.94
-		_solo_trunk.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.surface_set_material(0, _solo_trunk)
+	var skin := ShaderMaterial.new()
+	skin.shader = _bark()
+	skin.set_shader_parameter("cut", -10.0)
+	m.surface_set_material(0, skin)
 	return m
+
+
+static func _bark() -> Shader:
+	if _log_shader == null:
+		_log_shader = Shader.new()
+		_log_shader.code = LOG
+	return _log_shader
 
 
 ## Physically knocks down chunked MultiMesh trees within `radius` (tank crush or heavy HE blast!).
@@ -310,7 +323,7 @@ static func knock_down_trees(world_pos: Vector3, radius: float, push_dir := Vect
 				if girth > 0.07:
 					cut = girth * 1.5 + 0.12
 					var stump := MeshInstance3D.new()
-					stump.mesh = _stump(girth * 1.3, cut, tp, sp_name.begins_with("birch"))
+					stump.mesh = _stump(girth * 1.08, cut, tp, sp_name.begins_with("birch"))
 					_holder_ref.add_child(stump)
 					stump.global_position = tp
 				var pivot := Node3D.new()
@@ -320,17 +333,14 @@ static func knock_down_trees(world_pos: Vector3, radius: float, push_dir := Vect
 				# What lies there is what stood above the cut: the stump keeps the roots.
 				fallen.transform = Transform3D(xf.basis, Vector3(0.0, -cut, 0.0))
 				if cut > 0.0:
-					if _log_shader == null:
-						_log_shader = Shader.new()
-						_log_shader.code = LOG
 					var bark := ShaderMaterial.new()
-					bark.shader = _log_shader
+					bark.shader = _bark()
 					bark.set_shader_parameter("cut", cut / maxf(grown, 0.01))
 					(fallen.get_child(0) as MeshInstance3D).material_override = bark
 					var face := MeshInstance3D.new()
 					var disc := CylinderMesh.new()
-					disc.top_radius = girth * 1.02
-					disc.bottom_radius = girth * 1.02
+					disc.top_radius = girth * 0.9
+					disc.bottom_radius = girth * 0.9
 					disc.height = 0.02
 					disc.radial_segments = 14
 					disc.rings = 1

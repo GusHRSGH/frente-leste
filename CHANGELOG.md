@@ -14,16 +14,16 @@
 ## Twenty things from a playtest (31 Dec 2026)
 
 - **Men speak about the fight they are in.** Where the enemy is ("By the house!"), a hit, an empty rifle, a wound, being pinned or outflanked, a tank, a grenade, crossing water: one short bubble at a time, sometimes with a comrade's answer. Stories and small talk wait until fifteen seconds after the last fighting near by.
-- **Tree trunks stop bullets and eyes.** A man behind a trunk has to lean out to shoot. A tree run over by a tank falls as the tree it was and leaves a stump.
+- **Tree trunks stop bullets and eyes.** A man behind a trunk has to lean out to shoot. A tree run over by a tank falls as the tree it was and leaves a splintered stump.
 - **Reinforcements march in from your edge of the map** instead of appearing behind the flag.
 - **The enemy buys armour** when it has fewer tanks than you, the Soviets above all.
-- **The order wheel shows ghosts for tanks, guns and machine-gun teams too**, with a frame and an arrow for the way they will face.
+- **The order wheel shows ghosts for tanks, guns and machine-gun teams too**, with a frame and an arrow for the way they will face. The wheel is open in the middle, so the ghost stands inside it.
 - **Tank ruts are unbroken.** The way a tank will take is a row of small white dots up to where it stops. Men carrying a machine gun leave boot prints, not track marks.
 - **Machine-gun crews are plain infantry** who carry the gun and its mount on their backs. New tripod for the MG 34; slimmer barrels on the Wirbelwind, the Flak 38 and the 37 mm AA gun.
 - **Direct control**: the weapon stays in both hands, legs and shoulders turn separately, and no gesture stays frozen.
 - **Running**: empty hands keep clear of the body, and nobody slides sideways into a run.
 - **Kit screen**: a pose of his own for every man, straight legs, level helmet, calmer light on the face, clearer eyes.
-- **Taken out**: the front line overlay, the "?" where an enemy was last seen, fire support circles that stayed after a click, the smoke column behind the menu. Esc or a right click drops a fire mission you have not called yet.
+- **Taken out**: the front line overlay, the "?" where an enemy was last seen, fire support circles that stayed after a click, the smoke columns on the horizon, in the menu and in battle. Esc or a right click drops a fire mission you have not called yet.
 
 ## Every house made anew (31 Dec 2026)
 
