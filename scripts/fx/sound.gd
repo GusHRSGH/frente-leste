@@ -40,7 +40,6 @@ var _rumble: Array = []
 var _echo: Array = []
 var _bursts := {}  # gun and place -> [seconds since its last round, place, db, distance, rounds]
 var _foley: Array = []
-var _treads: Array = []
 var _cries: Array = []
 var _deaf := 0.0  # a shell just burst beside the view: the ears close, then open again
 var _ears: AudioEffectLowPassFilter
@@ -66,7 +65,6 @@ func _ready() -> void:
 	_far = _pool(18, 55.0, 1500.0, 3200.0)
 	_echo = _pool(10, 40.0, 700.0, 3400.0)
 	_foley = _pool(26, 10.0, 260.0, 8000.0)
-	_treads = _pool(10, 38.0, 210.0, 6200.0)
 	_cries = _pool(4, 40.0, 420.0, 9000.0)
 	var sfx := AudioServer.get_bus_index("SFX")
 	for i in AudioServer.get_bus_effect_count(sfx):
@@ -345,7 +343,7 @@ func _roll(pos: Vector3, db: float, d: float) -> void:
 func cannon(caliber: float, pos: Vector3) -> void:
 	var d := _dist(pos)
 	var g := "auto" if caliber <= 20.0 else ("mid" if caliber < 60.0 else "big")
-	_bang("tank_%s_%s" % [g, "near" if d < MID else "far"], pos, -1.5 if g == "auto" else 2.5, d, 0.022)
+	_bang("tank_%s_%s" % [g, "near" if d < MID else "far"], pos, -1.5 if g == "auto" else 2.5, d, 0.022, "SFX", 3.0 if g == "big" else 0.0)
 	if g == "big":
 		_tail("tank_far", pos, d)
 	_answer(pos, d, -5.5)
@@ -356,10 +354,11 @@ func explosion(pos: Vector3, big: bool, db := 6.0) -> void:
 	var d := _dist(pos)
 	_bang("burst_%s_%s" % ["big" if big else "small", "near" if d < MID else "far"], pos, db - (4.5 if big else 7.5), d, 0.07)
 	# What makes a shell frightening near by: the snap of the air, the blow in the chest, then the earth coming down.
-	if d < MID:
+	var whole := bank.is_local("field/burst_" + ("big" if big else "small"))
+	if d < MID and not whole:
 		_layer("blast_crack", pos, (1.0 if big else -3.5) - d * 0.045, d, 0.0, 0.08)
 		_layer("blast_low", pos, (2.5 if big else -4.0) - d * 0.02, d, 0.015, 0.12)
-	if d < 120.0 and _falls_on_earth(pos):
+	if d < 120.0 and not whole and _falls_on_earth(pos):
 		_layer("debris", pos, (0.0 if big else -5.0) - d * 0.05, d, 0.75 if big else 0.4, 0.16)
 	if big and d < 26.0 and focus != null and focus.distance < 70.0:
 		_hear(clampf(1.15 - d / 40.0 - focus.distance / 140.0, 0.0, 1.0))
@@ -386,11 +385,10 @@ func _falls_on_earth(pos: Vector3) -> bool:
 func armor_hit(pos: Vector3, result: String, caliber: float) -> void:
 	var key: String = {"pen": "armor_pierce", "ricochet": "armor_skip"}.get(result, "armor_stop")
 	var d := _dist(pos)
-	_bang(key, pos, clampf((caliber - 60.0) / 15.0, -2.5, 2.5), d, 0.025)
-	# Layered acoustic signature: high-velocity whine on ricochet vs heavy metallic thud on penetration
-	if result == "ricochet":
-		_bang("ricochet", pos, -2.5, d * 0.5, 0.045)
-	elif result == "pen":
+	var more := 2.5 if result == "ricochet" else 0.0
+	_bang(key, pos, clampf((caliber - 60.0) / 15.0, -2.5, 2.5) + more, d, 0.025, "SFX", more)
+	# A glancing shell has its whine in the take itself; one that goes through lands a heavy thud as well.
+	if result == "pen":
 		_bang("impact_hard", pos, clampf((caliber - 50.0) / 18.0, -3.0, 1.5), d * 0.5, 0.03)
 	_stir(d, 0.45 if result == "pen" else 0.30)
 
@@ -398,7 +396,7 @@ func armor_hit(pos: Vector3, result: String, caliber: float) -> void:
 func tank_destroyed(pos: Vector3, ammunition: bool) -> void:
 	var d := _dist(pos)
 	_bang("cookoff" if ammunition else "wreck", pos, 2.5 if ammunition else 0.0, d, 0.03)
-	if ammunition and d < MID:
+	if ammunition and d < MID and not bank.is_local("field/cookoff"):
 		_layer("blast_crack", pos, 1.5 - d * 0.045, d, 0.0, 0.08)
 		_layer("blast_low", pos, 4.0 - d * 0.02, d, 0.015, 0.12)
 		_layer("debris", pos, -d * 0.05, d, 1.1, 0.16)
@@ -664,25 +662,7 @@ func ground_at(pos: Vector3, muddy := false) -> String:
 	return "grass"
 
 
-# ---------------------------------------------------------------- tanks
-
-## Several links landing together. Share a short budget across nearby vehicles.
-func tread(pos: Vector3, speed: float, turning: float) -> void:
-	if _dist(pos) > 110.0 or _gaps.get("tread", 0.0) > 0.0:
-		return
-	_gaps["tread"] = 0.085
-	var surface := ground_at(pos)
-	var hard := surface in ["stone", "wood"]
-	var db := -13.5 + minf(3.5, speed * 0.5) + turning * 2.0
-	var chain := bank.pick_stream("foley/tread")
-	if chain != null:
-		var pitch := _rng.randf_range(0.88, 1.06) + turning * 0.17
-		_start(_treads, chain, pos, db + (2.0 if hard else -4.0), pitch)
-	var contact := bank.pick_stream("foley/step_" + surface)
-	if contact != null:
-		_start(_treads, contact, pos, db - 4.0, _rng.randf_range(0.53, 0.68))
-
-## Endless sounds of a tank: "diesel", "petrol", "light" or "tracks".
+## Endless sounds of a tank: "diesel_idle", "diesel_drive", the same of "petrol", or "light" and "petrol" on wheels.
 func engine_stream(kind: String) -> AudioStream:
 	var st := bank.pick_stream("field/" + kind)
 	if st != null:

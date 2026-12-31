@@ -159,4 +159,5 @@ Deitada, a metralhadora ficou mais precisa; a dispersão base subiu para compens
 - O peso já vem **dentro** de cada gravação (`tools/audio/dress_guns.py`). Rodar sempre a partir das gravações sem corpo (commit `93f1f03`); em cima das prontas, dobra o grave.
 - O eco do campo é código: `Sound._after()` espera o fim da rajada e `_roll()` toca um só rolar. Rua e casa seguem com o eco antigo.
 - `cap` em `_start()`: perto da câmera todo som bate no teto; tetos iguais deixam o eco tão alto quanto o tiro.
-- **Explosões e artilharia ficam como estão** (ele recusou todas as opções). Tanques: ele gosta do original e quer só mais nítido, com gravação real de tanque; amostras antes de pôr no jogo.
+- **Explosões e artilharia ficam como estão** (ele recusou todas as opções). Tanques: ele escolheu a amostra 2 de motor/canhão e de ricochete (`tools/audio/tank_takes.py`).
+- **`build/sounds_local/` (só no PC dele):** sons que ele quis para estudo, da cópia dele do Gates of Hell. Substituem explosões, tanque destruído e ricochete. **Nunca** entram no Git, no exe nem em `assets/`; o projeto público fica com os livres.

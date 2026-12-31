@@ -2,6 +2,12 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Real tanks (31 Dec 2026)
+
+- **Engines and tracks are recordings of real tanks:** T-34-85s for the Soviet diesels, a Sherman for the petrol engines. One recording standing still, another on the move, and the sound grows as the tank comes near.
+- **Tank guns** have a sharper crack, more weight and a roll over the country. **Shells that glance off** ring on the steel and whine away.
+- **Your own sounds:** put Ogg files in a folder `sounds_local` beside the game, named as in `assets/audio` (for instance `sounds_local/field/burst_big_01.ogg`), and they replace the ones that come with it.
+
 ## Small arms with body and echo (31 Dec 2026)
 
 - **Every rifle, pistol, submachine gun and machine gun hits harder.** Each keeps its own real recording, now with a low thump under it, and they stay easy to tell apart. Chosen out of three samples.

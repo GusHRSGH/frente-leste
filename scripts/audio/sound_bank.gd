@@ -7,6 +7,7 @@ extends RefCounted
 const AUDIO_ROOT := "res://assets/audio/"
 const VALID_EXTS := ["ogg", "wav", "mp3"]
 
+var _local := {}  # keys whose takes come from the player's own folder
 var _index: Dictionary = {}   # key ("sfx/rifle", "voices/de/move", "ambience/wind") -> Array[String] paths
 var _cache: Dictionary = {}   # path -> AudioStream
 var _bags := {}
@@ -24,6 +25,37 @@ func scan_external_audio() -> void:
 	_bags.clear()
 	_last.clear()
 	_scan_dir(AUDIO_ROOT, "")
+	_scan_local()
+
+
+## The player's own sounds: "sounds_local" beside the game, laid out like assets/audio. A key found there replaces ours.
+## They are read from the disk as they are; nothing of them belongs to the project or goes into the build.
+func _scan_local() -> void:
+	_local.clear()
+	var root := ProjectSettings.globalize_path("res://build/") if OS.has_feature("editor") else OS.get_executable_path().get_base_dir() + "/"
+	root += "sounds_local/"
+	if not DirAccess.dir_exists_absolute(root):
+		return
+	var ours := _index
+	_index = {}
+	_scan_dir(root, "")
+	for k in _index:
+		var good := []
+		for path in _index[k]:
+			if str(path).get_extension().to_lower() == "ogg":
+				var st := AudioStreamOggVorbis.load_from_file(path)
+				if st != null:
+					_cache[path] = st
+					good.append(path)
+		if not good.is_empty():
+			ours[k] = good
+			_local[k] = true
+	_index = ours
+
+
+## Whole sounds of the player's own need no layers of ours on top.
+func is_local(key: String) -> bool:
+	return _local.has(key)
 
 
 func _scan_dir(abs_dir: String, rel_prefix: String) -> void:

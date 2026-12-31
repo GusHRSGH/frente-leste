@@ -249,3 +249,14 @@ The edits use mono conversion, cuts, filtering, fades, level matching and Ogg Vo
 `tools/audio/dress_guns.py` puts a low thump under the existing takes of Kar98k, Mosin, SVT-40, pistol, MP 40, PPSh-41, MG 34 and DP-28, cuts automatic fire short and levels them all; it must start from the bare takes (commit `93f1f03`), never from dressed ones. It also cuts `field/roll_*`, the echo over open ground that `Sound._roll()` plays after a shot or a burst.
 
 Both come from the USC Sound Effects Library, digitised by Craig Smith, [CC0](https://creativecommons.org/publicdomain/zero/1.0/): the thump from [R30-21 Pistol or Rifle Single Shots](https://archive.org/details/Red_Library_Guns_Misc), the echo from [G35-18 Drawn Out Rifle Shots](https://archive.org/details/GOLD_TAPE_35_Gun_Shots).
+
+## Real tanks (31 December 2026)
+
+Made by `tools/audio/tank_takes.py` (cut, equalised, looped and mixed):
+
+- `diesel_idle`: T-34-85, video of 6 May 2014 in Luhansk by the channel «Че Гевара», Wikimedia Commons, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- `diesel_drive`: [T-34-85 tanks in Alabino](https://commons.wikimedia.org/wiki/File:T-34-85_tanks_in_Alabino_(31-03-2020).webm), Ministry of Defence of the Russian Federation, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- `petrol_idle`, `petrol_drive`: nicStage, Sherman E8 [starting and running](https://freesound.org/s/368670/) and [driving](https://freesound.org/s/368671/), CC BY 4.0.
+- `armor_skip` and the new layers of `tank_big` and `tank_mid`: USC Sound Effects Library, digitised by Craig Smith, CC0; the guns keep the takes credited above.
+
+Sounds a player puts in `sounds_local` are not part of the project and are never committed or built into the game.
