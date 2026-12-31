@@ -74,6 +74,7 @@ var riding_vehicle = null      # vehicle currently transporting this soldier (tr
 var board_target = null        # friendly vehicle this soldier is running to board
 var gun_walk := false          # the order comes from the gun he belongs to (FieldGun._walk)
 var gun_pace := 0.0            # how fast he walks beside it
+var _arm := ""                 # arm of service, for the colours on his uniform
 var _dress := ""               # looks like this job, whatever his role
 var manned_gun = null          # emplaced FieldGun this soldier is currently crewing
 var crew_gun_target = null     # unmanned/under-crewed FieldGun this soldier is running to crew
@@ -345,9 +346,10 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 	if not battle.has_meta("depot"):
 		battle.set_meta("depot", rng.randi() % 100000)
 	var depot := Wardrobe.company(side, int(battle.get_meta("depot")) + squad_id * 31 + team * 7, late)
-	if role == "crew" and _dress != "crew":
-		depot = "line"  # a gun is served by plain infantry, not by men in peaked caps
-	inv.issue(side, _dress, _rank_kind(), gun_id, int(w["reserve"]), bombs, String(f.get("grenade", "m24")), at, rng, Wardrobe.dress(side, _dress, _rank_kind(), depot, rng.randi(), late))
+	_arm = Wardrobe.arm_of(side, role, String(slot.get("arm", "")))
+	if depot in ["border", "sailors"] and _arm != "infantry" or role == "crew" and _dress != "crew":
+		depot = "line"  # guns, sappers and medics of the army, not of the border troops or the fleet
+	inv.issue(side, _dress, _rank_kind(), gun_id, int(w["reserve"]), bombs, String(f.get("grenade", "m24")), at, rng, Wardrobe.dress(side, _dress, _rank_kind(), depot, rng.randi(), late, "wrap" if slot.get("wrap", false) else (_arm if role == "crew" else "")))
 	inv.worn["primary"].rounds = int(w["mag"])
 	_feed = ItemDb.load_for(gun_id)
 	load_free = maxf(30.0, inv.kg() + 5.0)
@@ -4524,7 +4526,7 @@ func _build() -> void:
 	model.on_settled = _on_settled
 	model.build(faction, String(weapon.get("type", "rifle")), _dress,
 		{"weapon_name": String(weapon.get("name", "")), "rank": _rank_kind(), "seed": randi(),
-			"head": inv.worn["head"].id, "suit": inv.worn["uniform"].id, "pieces": inv.pieces()})
+			"head": inv.worn["head"].id, "suit": inv.worn["uniform"].id, "pieces": inv.pieces(), "arm": _arm})
 	_env_timer = randf() * 2.0
 
 	ring = MeshInstance3D.new()

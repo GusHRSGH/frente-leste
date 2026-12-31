@@ -27,7 +27,7 @@ func _init(tm: Node3D, body: Node3D, faction: Dictionary, def: Dictionary, seed_
 		body.add_child(stand)
 		var fig := SoldierModel.new()
 		stand.add_child(fig)
-		fig.build(faction, "pistol", "crew" if bool(def.get("tank_crew", false)) else "rifleman", {"rank": "private", "seed": seed_n * 7 + men.size() * 31 + 5})
+		fig.build(faction, "pistol", "rifleman" if Wardrobe.vehicle(def)[0] == "tunic" else "crew", {"rank": "private", "arm": Wardrobe.vehicle(def)[1], "seed": seed_n * 7 + men.size() * 31 + 5})
 		men.append({"d": d, "stand": stand, "fig": fig, "gone": false, "dead": 0.0, "grip": 0.0})
 
 

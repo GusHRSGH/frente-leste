@@ -287,9 +287,10 @@ func _spawn_initial_crew() -> void:
 	var slots: Array = []
 	var side_w := "kar98k" if team == 0 else "mosin"
 	var smg_w := "mp40" if team == 0 else "ppsh41"
+	var arm := "infantry" if is_mg() else ("armour" if team == 0 and kind.begins_with("pak") else "artillery")  # Panzerjäger wore pink
 	for i in range(n_crew):
 		# Infantrymen in field uniform; "crew" only keeps the squad commanders' hands off them.
-		slots.append({"role": "crew", "dress": "rifleman", "weapon": smg_w if i == 0 and not is_mg() else side_w})
+		slots.append({"role": "crew", "dress": "rifleman", "arm": arm, "weapon": smg_w if i == 0 and not is_mg() else side_w})
 	var sq_id: int = battle.spawn_squad(team, slots, global_position + Vector3(0, 0, 1.5), short_name + " Crew", hull_forward())
 	var men: Array = battle.squad_members(team, sq_id)
 	for s in men:

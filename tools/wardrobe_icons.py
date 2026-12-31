@@ -12,7 +12,7 @@ from PIL import Image
 from kit_atlas import ROOT, icon
 
 ITEMS = os.path.join(ROOT, 'assets/ui/items/')
-BASE = {'de_panzer': 'de_panzer', 'su_overall': 'su_overall', 'de_': 'de_tunic', 'su_': 'su_tunic'}
+BASE = {'de_panzer': 'de_panzer', 'de_stug': 'de_panzer', 'su_overall': 'su_overall', 'de_': 'de_tunic', 'su_': 'su_tunic'}
 LUM = np.array([.2126, .7152, .0722])
 
 

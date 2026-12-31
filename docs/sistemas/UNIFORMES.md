@@ -23,17 +23,17 @@ Peso A = documento ou foto da época. B = manual inimigo posterior ou peça de m
 
 | Farda | O que a distingue | Fonte | No jogo hoje |
 |---|---|---|---|
-| Túnica M36 | gola e ombreira verde-garrafa, 5 botões, 4 bolsos com prega e tampa recortada, calça cinza-pedra | US43, FOTO-DE, WIKI | Sem barras na gola, águia nem vivo |
-| Túnica "M40" | igual, com gola e ombreira feldgrau; calça feldgrau. Calças cinza antigas ainda comuns até c. 1942 | WIKI | Calça saiu marrom |
+| Túnica M36 | gola e ombreira verde-garrafa, 5 botões, 4 bolsos com prega e tampa recortada, calça cinza-pedra | US43, FOTO-DE, WIKI | Feito |
+| Túnica "M40" | igual, com gola e ombreira feldgrau; calça feldgrau. Calças cinza antigas ainda comuns até c. 1942 | WIKI | Feito |
 | Colarinho aberto, manga dobrada | verão de 1941 | FOTO-DE | Manga sim, colarinho não |
-| Sargento | galão claro na borda da gola | US45, WIKI | Falta |
-| Cabos | divisa em V na manga esquerda | FOTO-DE | Falta |
-| Brim (Drillich) | gola em pé, dois bolsos embaixo, sem insígnia de peito; cru até 1940, verde-junco por ordem de 12/fev/1940 | US45, WIKI | Errado: é a túnica pintada |
-| Botina e polaina | autorizadas em unidades de combate a partir de 1941 | WIKI | Falta |
+| Sargento | galão claro na borda da gola | US45, WIKI | Feito |
+| Cabos | divisa em V na manga esquerda | FOTO-DE | Feito |
+| Brim (Drillich) | gola em pé, dois bolsos embaixo, sem insígnia de peito; cru até 1940, verde-junco por ordem de 12/fev/1940 | US45, WIKI | Sem bolso no peito; gola ainda deitada |
+| Botina e polaina | autorizadas em unidades de combate a partir de 1941 | WIKI | Feito |
 | Oficial | túnica própria com punho virado, culote, bota alta; na linha de frente muitos usavam a da tropa | US43, WIKI | Parcial |
 | Cavalaria e comunicações | vivo amarelo, culote | US43 | Falta |
-| Panzer | preto, trespassada, caveira e vivo rosa na gola, calça presa no tornozelo; boina ou bibico preto | US43 | Preto sai marrom, sem insígnia |
-| Canhão de assalto | mesmo corte em feldgrau, vivo vermelho | US43 | Falta |
+| Panzer | preto, trespassada, caveira e vivo rosa na gola, calça presa no tornozelo; boina ou bibico preto | US43 | Feito, menos o vivo em volta da gola |
+| Canhão de assalto | mesmo corte em feldgrau, vivo vermelho | US43 | Feito |
 | Blindado de reconhecimento | duas peças verde-junco, um bolso grande no peito esquerdo (mai/1941) | PW | Cor sim, bolso não |
 | Montanha | boné com aba, edelvais no boné e na manga direita, botina e polaina curta | US45 | Falta |
 | Motociclista | casaco emborrachado longo | US45 | Falta |
@@ -45,20 +45,20 @@ Cor da arma no vivo: infantaria branco, artilharia vermelho, Panzer rosa, cavala
 
 | Farda | O que a distingue | Fonte | No jogo hoje |
 |---|---|---|---|
-| Infantaria | gola **deitada**, carcela curta, **2 bolsos** só no peito com tampa recortada; retângulo framboesa de borda preta na gola | OKH41, FOTO-SU | Soldado raso sem insígnia |
-| Depois de 1/ago/1941 | insígnia de gola discreta, cáqui; gola lisa também aparece em foto | WIKI, FOTO-SU | É o que o jogo mostra sempre |
-| Oficial | vivo da arma na gola e no punho, divisas vermelhas e douradas na manga | OKH41 | Só a gola |
-| Comissário | sem divisas; estrela vermelha com foice e martelo na manga | OKH41, UK40 | Falta |
-| Artilharia | gola preta, vivo vermelho | OKH41 | Falta |
-| Engenharia | gola preta, vivo azul | OKH41 | Falta |
-| Médicos | gola verde-escura, vivo vermelho | OKH41 | Falta |
+| Infantaria | gola **deitada**, carcela curta, **2 bolsos** só no peito com tampa recortada; retângulo framboesa de borda preta na gola | OKH41, FOTO-SU | Feito |
+| Depois de 1/ago/1941 | insígnia de gola discreta, cáqui; gola lisa também aparece em foto | WIKI, FOTO-SU | Feito, pela data |
+| Oficial | vivo da arma na gola e no punho, divisas vermelhas e douradas na manga | OKH41 | Feito |
+| Comissário | sem divisas; estrela vermelha com foice e martelo na manga | OKH41, UK40 | Feito |
+| Artilharia | gola preta, vivo vermelho | OKH41 | Feito |
+| Engenharia | gola preta, vivo azul | OKH41 | Feito |
+| Médicos | gola verde-escura, vivo vermelho | OKH41 | Feito |
 | Cavalaria | gola azul, borda preta; calça azul | OKH41, TAFEL | Falta |
 | Cossaco do Don | gorro alto de pele, calça azul com listra vermelha | OKH41, UK40 | Falta |
 | Cossaco do Kuban e do Terek | kubanka, vivo vermelho (Kuban) ou azul-claro (Terek) na calça | UK40 | Falta |
-| Oficial de tanque | uniforme **cinza-aço**, gola de veludo preto, vivo vermelho | OKH41, TAFEL | Falta |
-| Tropa de fronteira | copa verde, gola verde-clara com vivo framboesa | TAFEL, PV | Falta a gola |
+| Oficial de tanque | uniforme **cinza-aço**, gola de veludo preto, vivo vermelho | OKH41, TAFEL | Feito |
+| Tropa de fronteira | copa verde, gola verde-clara com vivo framboesa | TAFEL, PV | Feito |
 | Tropas internas (NKVD) | quepe azul de faixa framboesa | TAFEL, PV | Falta |
-| Botina com faixa na canela | muito comum no começo da guerra | [resumo VEMRA](https://vemra-org.squarespace.com/blog/2020/3/28/uniforms-of-the-workers-and-peasants-army-rkka-1941-1945) (C) | Falta |
+| Botina com faixa na canela | muito comum no começo da guerra | [resumo VEMRA](https://vemra-org.squarespace.com/blog/2020/3/28/uniforms-of-the-workers-and-peasants-army-rkka-1941-1945) (C) | Feito |
 
 Patentes na gola: triângulos para sargentos (1 a 4), quadrados para tenentes (1 a 3), retângulos do capitão ao coronel (1 a 4).
 
@@ -66,9 +66,18 @@ Patentes na gola: triângulos para sargentos (1 a 4), quadrados para tenentes (1
 
 `data/history.json` liga cada carta a uma ficha (o que vestia, cor da arma, fontes) e `scripts/ui/unit_history.gd` a mostra: folha ao lado das cartas no menu, resumo na dica dos reforços na batalha. Carta sem ficha diz que ainda não foi conferida. Foto da fonte: `assets/history/<ficha>.jpg` aparece sozinha na folha se existir. Texto novo precisa de tradução em `tools/mkpt.py`. Cores das armas alemãs conferidas na [prancha IX do manual de 1943](https://commons.wikimedia.org/wiki/File:1943_Handbook_On_German_Military_Forces_Page_074_TM-E_30-451_Colors_of_army_arms_(Wehrmacht)_-_no_known_copyright.jpg): infantaria branco, engenharia preto, saúde azul-escuro, artilharia vermelho, suprimento azul-claro, Panzer rosa.
 
-## Anacronismos nas tropas de 1941 (ele ainda não decidiu)
+## Como o jogo desenha (31/dez/2026)
 
-Tropas liberadas em 1941 com coisa posterior: sapadores e observador soviéticos com PPS-43 (1943), atirador soviético com luneta PU no Mosin (outono de 1942), fuzil anticarro PTRD (primeiro combate em novembro de 1941), pelotão penal (ordem 227, 28 de julho de 1942). Fontes: Wikipédia e sites de armas, peso C.
+Anacronismos de arma e tropa: resolvidos, ver `ARSENAL_DATAS.md`.
+
+- `Wardrobe.badge()` monta o código `arma + 16 x patente + 256 x estilo` a partir do lado, da função, do posto e da data; vai em `suit.z` e a função `badge` do `UNIFORM_SHADER` (`body_mesh.gd`) desenha gola, ombreira, águia e manga. Nada é sorteado: a arma vem de `slot["arm"]` (`data/factions.json`, `field_gun.gd`, `Wardrobe.VEHICLES`) ou da função.
+- `COLLARS` (`body_mesh.gd`): ponta e ombro da gola de cada corpo, medidos em metros na pose de repouso. Corpo novo precisa dessa medida. Nos dois tanquistas alemães o número é o meio do emblema.
+- Águia, caveira e estrela: `tools/insignia.py`. A cor do vértice guarda só a profundidade (`BodyMesh.place`); x e y vêm do UV2.
+- Datas: emblema colorido até 1/ago/1941, cáqui até jan/1943, ombreira depois. Sem data (sandbox) = verão de 1941.
+- `low_boots()`: botina com faixa (42% dos soviéticos) ou polaina (7% dos alemães, 45% em 1943-44). **Proporções são estimativa nossa.** Também são nossas: 40% dos comandantes de tanque em cinza-aço, um comissário em cada seis oficiais, a troca de túnica M36 por M40 com os anos.
+- Emblema antigo inventado que vinha no modelo: tirado por `tools/unpatch.py`.
+
+Ainda falta: colarinho aberto, vivo rosa em volta da gola Panzer (hoje só no emblema), casaco próprio do oficial, bolso grande do traje de reconhecimento, gola em pé do brim, montanha, motociclista, cavalaria, cossacos, NKVD interno. São cortes ou bonés que pedem modelo novo.
 
 ## Ainda sem fonte boa (não mexer até achar)
 

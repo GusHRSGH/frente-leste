@@ -2,6 +2,14 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Uniforms by the book (31 Dec 2026)
+
+- **Every man wears his arm and rank.** Germans: collar bars, dark green or field-grey collar, shoulder straps piped in the colour of the arm (white infantry, black pioneers, red artillery, pink armour, dark blue medics, light blue supply), braid for sergeants, chevrons for Gefreite, silver cords for officers and the eagle on the right breast, without its swastika. Soviets: collar patches by arm with triangles, squares or bars; gold chevrons for officers, a red star on the sleeve for political officers.
+- **The date changes them.** The bright Soviet patches of June 1941 turn khaki after 1 August 1941, and shoulder boards replace them in 1943.
+- **Tank crews** wear real black, with a grey shirt, a black tie and skulls on the collar. Assault gun and tank destroyer crews have the same jacket in field grey. Drivers of lorries and half-tracks no longer dress as tank men. Soviet tank commanders have their steel-grey uniform.
+- **Boots are black**, and some men march in ankle boots: puttees for the Soviets, canvas gaiters for the Germans.
+- **The drill suit lost its breast pockets**, as the real one had none.
+
 ## The arsenal of the year (31 Dec 2026)
 
 - **Every battle has a date.** Customize and Skirmish have a YEAR row: summer 1941 (the default), autumn 1941, 1942, 1943 or 1944. Only what had reached the front by then can be picked, bought or met, and what had left it is gone. The campaign uses its own calendar: no Katyusha before 14 July 1941. The sandbox keeps everything.

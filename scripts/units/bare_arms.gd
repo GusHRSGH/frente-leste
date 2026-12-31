@@ -235,7 +235,7 @@ static func _join(arr: Array, pos: PackedVector3Array, keep: PackedInt32Array, a
 		for k in range(per):
 			bones.append(add["b"][i * 2 + k] if k < 2 else 0)
 			w.append(add["w"][i * 2 + k] if k < 2 else 0.0)
-		col.append(Color(p[i].x * 0.5 + 0.5, p[i].y * 0.5, p[i].z + 0.5, 1.0))
+		col.append(BodyMesh.place(p[i], 1.0))
 		pic.append(Vector2(p[i].x, p[i].y))
 		var n := nrm[first + i]
 		var t := n.cross(Vector3.UP)

@@ -129,7 +129,7 @@ void fragment() {
 
 ## The bodies from Blender: their own picture, and over it what makes each man himself (shade of his
 ## uniform, trousers, skin, beard) and what the battle does to him (mud, dust, rain, soot, blood).
-## COLOR holds the place on the body at rest: x / 2 + 0.5, y / 2, z + 0.5. MASK: tools/uniform_paint.py.
+## UV2 holds the place on the body at rest, x and y in metres; COLOR.b is z + 0.5 and COLOR.r what is left of it below 1/255. MASK: tools/uniform_paint.py.
 const UNIFORM_SHADER := """
 shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque;
@@ -164,14 +164,22 @@ uniform vec2 tone = vec2(0.06, 0.05);  // how light tunic and trousers are in th
 uniform sampler2D camo_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 eye_at = vec3(0.0);  // x of the one on his left, x of the one on his right, height; 0 = not measured
 uniform vec3 iris : source_color = vec3(0.120, 0.092, 0.064);
+// Where this body's collar ends: point and shoulder end of each leaf (his right, his left), and where both meet the throat.
+uniform vec4 leaf_r = vec4(0.0);
+uniform vec4 leaf_l = vec4(0.0);
+uniform vec4 throat = vec4(0.0);
+uniform sampler2D badge_tex : filter_linear_mipmap_anisotropic;  // tools/insignia.py
 varying vec3 at;
 varying float arm;
 varying vec2 pic;  // where on the front of him, in metres: finer than the colour channel can say
 
 void vertex() {
 	pic = UV2;
-	at = vec3(COLOR.r * 2.0 - 1.0, COLOR.g * 2.0, COLOR.b - 0.5);
+	at = vec3(UV2.x, UV2.y, COLOR.b + COLOR.r / 255.0 - 0.5);
 	arm = COLOR.a;
+	if (suit.y > 1.5) {  // ankle boots and puttees (or gaiters) instead of the wide shaft of a jackboot
+		VERTEX -= NORMAL * 0.011 * smoothstep(0.12, 0.17, at.y) * smoothstep(0.45, 0.40, at.y);
+	}
 	if (suit.x > 0.5 && at.y < 1.44) {  // cut wide and pulled over the uniform; drawn in at belt, wrist and boot
 		float belt = smoothstep(0.035, 0.10, abs(at.y - 1.02) + 0.2 * step(0.5, arm));
 		if (suit.x < 1.5) {
@@ -212,6 +220,176 @@ float n3(vec3 p) {
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
 			mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+const vec3 GREY_BRAID = vec3(0.128, 0.134, 0.112);
+const vec3 SILVER = vec3(0.235, 0.235, 0.212);
+const vec3 GOLD = vec3(0.300, 0.180, 0.045);
+const vec3 BOTTLE = vec3(0.0095, 0.0185, 0.0125);
+// Colour of the arm (Wardrobe.ARMS): German piping; Soviet field of the patch and its piping.
+const vec3 DE_ARM[8] = vec3[8](vec3(0.0), vec3(0.340, 0.335, 0.300), vec3(0.005), vec3(0.010, 0.018, 0.066), vec3(0.220, 0.014, 0.012), vec3(0.075, 0.150, 0.250), vec3(0.330, 0.095, 0.115), vec3(0.045, 0.125, 0.026));
+const vec3 SU_ARM[8] = vec3[8](vec3(0.0), vec3(0.145, 0.0085, 0.021), vec3(0.006), vec3(0.008, 0.023, 0.012), vec3(0.006), vec3(0.007), vec3(0.042, 0.098, 0.030), vec3(0.012, 0.034, 0.125));
+const vec3 SU_EDGE[8] = vec3[8](vec3(0.0), vec3(0.006), vec3(0.012, 0.034, 0.150), vec3(0.195, 0.010, 0.009), vec3(0.195, 0.010, 0.009), vec3(0.195, 0.010, 0.009), vec3(0.165, 0.009, 0.028), vec3(0.006));
+
+vec4 over(vec4 under, vec3 col, float on) {
+	return vec4(mix(under.rgb, col, on), max(under.a, on));
+}
+// Inside a box, with an edge one pixel soft.
+float box_at(vec2 p, vec2 half_size, float px) {
+	vec2 q = abs(p) - half_size;
+	return smoothstep(px, -px, max(q.x, q.y));
+}
+
+// Everything sewn on the coat. Code: arm + 16 * rank + 256 * style (see Wardrobe.badge). a = how much of it covers the cloth.
+vec4 badge(int code, float left_x) {
+	vec4 o = vec4(0.0);
+	int arm_k = min(code % 16, 7);
+	int rank = (code / 16) % 16;
+	int style = (code / 256) % 16;
+	bool german = style < 5;
+	float px = clamp(max(fwidth(pic.x), fwidth(pic.y)), 0.0002, 0.02);
+	float on_arm = step(0.5, arm);
+	// --- the collar
+	if (on_arm < 0.5 && at.z < 0.0 && at.y > 1.36 && leaf_r.y > 0.5) {
+		bool his_right = pic.x > 0.5 * (throat.x + throat.z);
+		vec4 leaf = his_right ? leaf_r : leaf_l;
+		vec2 meet = his_right ? throat.xy : throat.zw;
+		vec2 u = normalize(leaf.zw - leaf.xy);
+		vec2 v = vec2(-u.y, u.x);
+		v *= sign(dot(meet - leaf.xy, v));
+		vec2 w = normalize(meet - leaf.xy);
+		vec2 n = vec2(-w.y, w.x);
+		n *= sign(dot(leaf.zw - leaf.xy, n));
+		vec2 q = pic - leaf.xy;
+		float deep = dot(q, v);    // from the outer edge inwards
+		float front = dot(q, n);   // from the front edge backwards
+		float along = front / max(0.35, dot(u, n));
+		float leaf_on = smoothstep(-px, px, deep) * smoothstep(-px, px, front);
+		if (style == 3 || style == 4) {  // Panzer wrap: black patch edged in the colour of the arm, with a skull. Here leaf = middle of the patch.
+			vec2 c = pic - leaf.xy;
+			float s = his_right ? 1.0 : -1.0;
+			c = vec2(c.x + 0.22 * s * c.y, c.y);
+			float b = box_at(c, vec2(0.0235, 0.0270), px);
+			o = over(o, DE_ARM[arm_k], b);
+			o = over(o, style == 3 ? vec3(0.0075) : BOTTLE, box_at(c, vec2(0.0207, 0.0242), px));
+			vec4 t = texture(badge_tex, vec2(0.5 + 0.25 * clamp(0.5 - c.x / 0.034, 0.0, 1.0), clamp(0.5 - c.y / 0.034, 0.0, 1.0)));
+			o = over(o, mix(SILVER, vec3(0.010), t.b), t.a * box_at(c, vec2(0.017), px));
+		} else if (german) {
+			if (style == 1) {
+				o = over(o, BOTTLE, leaf_on);
+			}
+			float band = rank == 3 ? 0.0105 : 0.0;
+			if (rank == 3) {  // the braid of a sergeant
+				float e = min(deep, front);
+				float tr = smoothstep(0.0015 - px, 0.0015 + px, e) * smoothstep(0.0105 + px, 0.0105 - px, e) * leaf_on * step(along, 0.075);
+				float weave_t = 0.86 + 0.14 * step(0.5, fract((pic.x + pic.y) * 380.0)) * smoothstep(0.0012, 0.0004, px);
+				o = over(o, GREY_BRAID * 1.12 * weave_t, tr);
+			}
+			vec2 p = vec2(along - 0.0085 - band - 0.0225, deep - 0.0050 - band - 0.0105);
+			vec3 bar = rank == 4 ? SILVER : (style == 1 ? GREY_BRAID * 1.10 : GREY_BRAID * 0.82);
+			o = over(o, style == 1 ? BOTTLE : vec3(0.030, 0.040, 0.026), box_at(p, vec2(0.0238, 0.0112), px) * leaf_on * (style == 1 || rank == 4 ? 1.0 : 0.0));
+			float two = box_at(vec2(p.x, abs(p.y) - 0.0061), vec2(0.0225, 0.0043), px);
+			o = over(o, bar, two * leaf_on);
+			o = over(o, bar * 0.45, box_at(vec2(p.x, abs(p.y) - 0.0061), vec2(0.0215, 0.0003), px) * leaf_on * smoothstep(0.0022, 0.0006, px));
+		} else if (style == 5 || style == 6) {
+			bool officer = rank >= 5;
+			vec3 field = style == 6 ? vec3(0.082, 0.070, 0.036) : SU_ARM[arm_k];
+			vec3 edge = style == 6 ? vec3(0.060, 0.052, 0.027) : SU_EDGE[arm_k];
+			if (officer && style == 5) {
+				edge = rank >= 10 ? edge : GOLD;
+				float e = min(deep, front);  // piping round the collar
+				o = over(o, SU_EDGE[arm_k].r > 0.05 ? SU_EDGE[arm_k] : SU_ARM[arm_k], smoothstep(-0.0008, 0.0002, e) * smoothstep(0.0026, 0.0016, e) * step(-0.0008, min(deep, front)));
+			}
+			vec2 p = vec2(along - 0.0075 - 0.0300, deep - 0.0045 - 0.0118);
+			o = over(o, edge, box_at(p, vec2(0.0300, 0.0118), px) * leaf_on);
+			o = over(o, field, box_at(p, vec2(0.0278, 0.0096), px) * leaf_on);
+			// enamel: triangles for sergeants, squares for lieutenants, bars from captain up
+			int count = rank == 0 ? 0 : (officer ? (rank >= 10 ? 3 : (rank >= 8 ? rank - 7 : rank - 4)) : rank);
+			for (int k = 0; k < count; k++) {
+				vec2 g = p - vec2(-0.0205 + 0.0112 * float(k), 0.0);
+				float hit;
+				if (!officer) {
+					hit = smoothstep(px, -px, max(abs(g.x) * 1.75 + g.y - 0.0045, -g.y - 0.0040));
+				} else if (rank >= 8 && rank < 10) {
+					hit = box_at(g, vec2(0.0036, 0.0080), px);
+				} else {
+					hit = box_at(g, vec2(0.0043), px);
+				}
+				o = over(o, style == 6 ? vec3(0.050, 0.055, 0.026) : vec3(0.27, 0.014, 0.011), hit * leaf_on);
+			}
+		}
+	}
+	// --- straps on the shoulders
+	if (on_arm < 0.6 && at.y > 1.36 && (german || style == 7)) {
+		float wide = style == 7 ? 0.0290 : 0.0225;
+		vec2 p = vec2(abs(pic.x) - 0.157, at.z + 0.010);
+		float inner_end = -p.x - 0.052;  // rounded towards the neck
+		float e = max(max(abs(p.y) - wide, abs(p.x) - 0.052), length(vec2(max(0.0, -p.x - 0.036), p.y)) - wide);
+		float pz = max(fwidth(p.x), fwidth(p.y)) + 0.0003;
+		float strap = smoothstep(pz, -pz, e);
+		if (strap > 0.0) {
+			vec3 piping = german ? DE_ARM[arm_k] : (arm_k == 1 ? SU_ARM[1] * 1.15 : (arm_k == 2 || arm_k == 7 ? SU_ARM[arm_k] : SU_EDGE[4]));
+			vec3 cloth_s = style == 1 ? BOTTLE : (style == 3 ? vec3(0.008) : (style == 7 ? vec3(0.090, 0.080, 0.040) : vec3(0.036, 0.046, 0.030)));
+			o = over(o, piping, strap);
+			float in_e = e + (german ? 0.0034 : 0.0030);
+			vec3 face = cloth_s;
+			if (german && rank == 4) {  // officers: flat silver cords
+				face = SILVER * (0.72 + 0.28 * abs(sin(p.y * 3.14159 / 0.0054)));
+			} else if (german && rank == 3) {
+				face = mix(cloth_s, GREY_BRAID * 1.12, smoothstep(-0.0088 - pz, -0.0088 + pz, in_e));
+			} else if (style == 7) {
+				if (rank >= 5) {
+					face = mix(face, SU_ARM[1] * 0.8, box_at(p, vec2(0.052, 0.0024), pz));
+					face = mix(face, vec3(0.30, 0.30, 0.27), smoothstep(pz, -pz, length(vec2(p.x - 0.022, abs(p.y) - 0.012)) - 0.0050));
+				} else if (rank > 0) {
+					for (int k = 0; k < rank; k++) {
+						face = mix(face, vec3(0.16, 0.012, 0.018), box_at(p - vec2(0.018 - 0.0105 * float(k), 0.0), vec2(0.0034, wide - 0.004), pz));
+					}
+				}
+			}
+			o = over(o, face, smoothstep(pz, -pz, in_e));
+			o = over(o, german ? vec3(0.13, 0.14, 0.12) : vec3(0.10, 0.09, 0.05), smoothstep(pz, -pz, length(p - vec2(-0.041, 0.0)) - 0.0062));
+		}
+	}
+	// --- the eagle on his right breast
+	if (german && on_arm < 0.5 && at.z < -0.02) {
+		vec2 p = (pic - (style == 3 || style == 4 ? vec2(0.128, 1.352) : vec2(0.080, 1.366))) / vec2(0.090, 0.045);
+		if (abs(p.x) < 0.5 && abs(p.y) < 0.5) {
+			vec4 t = texture(badge_tex, vec2((0.5 - p.x) * 0.5, 0.5 - p.y));
+			vec3 thread_c = rank == 4 ? SILVER : (style == 1 ? GREY_BRAID * 1.15 : GREY_BRAID * 0.85);
+			o = over(o, mix(style == 1 ? BOTTLE : (style == 3 ? vec3(0.008) : vec3(0.030, 0.040, 0.026)), thread_c, t.r), t.a);
+		}
+	}
+	// --- sleeves
+	if (on_arm > 0.5) {
+		vec2 p = vec2(at.z - left_x, pic.y);
+		float pz = max(fwidth(at.z), fwidth(pic.y)) + 0.0004;
+		if (german && at.x < -0.19 && (rank == 1 || rank == 2)) {  // the chevron of a Gefreiter, two for an Obergefreiter
+			float y = pic.y - 1.232 - abs(p.x) * 0.62;
+			float back = smoothstep(pz, -pz, max(max(-y - 0.004, pic.y - 1.274), abs(p.x) - 0.040));
+			o = over(o, style == 1 ? BOTTLE : (style == 3 ? vec3(0.008) : vec3(0.030, 0.040, 0.026)), back);
+			for (int k = 0; k < rank; k++) {
+				o = over(o, GREY_BRAID * 1.12, box_at(vec2(p.x, y - 0.0050 - 0.0125 * float(k)), vec2(0.0385, 0.0045), pz) * step(pic.y, 1.273));
+			}
+		}
+		if (style == 5 && rank >= 5 && abs(at.x) > 0.17) {
+			if (rank >= 10) {
+				vec2 s = (p - vec2(0.0, 0.965)) / 0.055;
+				if (abs(s.x) < 0.5 && abs(s.y) < 0.5) {
+					vec4 t = texture(badge_tex, vec2(0.75 + 0.25 * (0.5 - s.x), 0.5 - s.y));
+					o = over(o, mix(vec3(0.24, 0.011, 0.010), GOLD, t.g), t.a);
+				}
+			} else {  // red chevrons between gold lace, one for each step
+				float y = pic.y - 0.925 - abs(p.x) * 0.75;
+				for (int k = 0; k < min(3, rank - 4); k++) {
+					float yy = y - 0.0125 * float(k);
+					o = over(o, vec3(0.22, 0.011, 0.011), box_at(vec2(p.x, yy), vec2(0.040, 0.0060), pz));
+					o = over(o, GOLD, box_at(vec2(p.x, yy + 0.0020), vec2(0.040, 0.0024), pz));
+				}
+			}
+		}
+	}
+	return o;
 }
 
 void fragment() {
@@ -311,13 +489,19 @@ void fragment() {
 		dyed *= mix(1.0, dot(soft, vec3(0.2126, 0.7152, 0.0722)) / max(dot(texture(col_tex, UV).rgb, vec3(0.2126, 0.7152, 0.0722)), 0.004), 0.75 * tunic * (1.0 - step(0.5, arm)));
 		nt = mix(nt, textureLod(nrm_tex, UV, 3.2).rgb, 0.7 * tunic * (1.0 - step(0.5, arm)));
 	}
+	if (suit.x > 4.5) {  // drill suit: no pockets on the breast, plain collar
+		vec3 soft = textureLod(col_tex, UV, 4.5).rgb;
+		float plain = tunic * (1.0 - step(0.5, arm)) * smoothstep(1.10, 1.13, at.y) * smoothstep(0.024, 0.030, abs(pic.x)) * step(at.z, 0.03);
+		dyed *= mix(1.0, dot(soft, vec3(0.2126, 0.7152, 0.0722)) / max(dot(texture(col_tex, UV).rgb, vec3(0.2126, 0.7152, 0.0722)), 0.004), 0.9 * plain);
+		nt = mix(nt, textureLod(nrm_tex, UV, 4.5).rgb, 0.9 * plain);
+	}
 	vec4 want_dye = mix(legs_dye, coat_dye, tunic);
 	{
 		float worn_l = dot(dyed, vec3(0.2126, 0.7152, 0.0722));
 		vec3 as_new = want_dye.rgb * clamp(worn_l / mix(tone.y, tone.x, 1.0 - trouser), 0.35, 1.9);
 		dyed = mix(dyed, as_new, want_dye.a);
-		if (suit.y > 0.5) {
-			dyed = mix(dyed, vec3(0.012, 0.024, 0.017) * clamp(worn_l / tone.x, 0.4, 1.8), smoothstep(1.388, 1.394, at.y + 0.02 * smoothstep(0.02, 0.07, abs(at.x))) * smoothstep(0.086, 0.080, abs(at.x)) * tunic * 0.92);
+		if (mod(suit.y, 2.0) > 0.5) {
+			dyed = mix(dyed, vec3(0.012, 0.024, 0.017) * clamp(worn_l / tone.x, 0.4, 1.8), smoothstep(1.440, 1.446, at.y) * smoothstep(0.105, 0.098, abs(at.x)) * step(0.0, at.z) * tunic * 0.92);
 		}
 		if (suit.x > 0.5 && suit.x < 1.5) {
 			float blot = smoothstep(0.42, 0.58, print_at(0.62).r);
@@ -330,7 +514,7 @@ void fragment() {
 			cloth_c = mix(cloth_c, vec3(0.036, 0.050, 0.026), p.b * 0.7);
 			nt = mix(nt, textureLod(nrm_tex, UV, 3.4).rgb, 0.75 * on);
 			dyed = mix(vec3(0.046, 0.051, 0.036) * clamp(worn_l / tone.x, 0.4, 1.8) * tunic + dyed * trouser, cloth_c * mix(1.0, clamp(worn_l / tone.x, 0.5, 1.5), 0.5), on);
-		} else if (suit.x > 3.5) {  // the striped vest in the opening of the jumper
+		} else if (suit.x > 3.5 && suit.x < 4.5) {  // the striped vest in the opening of the jumper
 			float open_v = smoothstep(0.004, -0.004, abs(pic.x) - (pic.y - 1.275) * 0.46) * step(at.z, 0.0) * step(at.y, 1.47) * tunic;
 			float stripe = smoothstep(-0.12, 0.12, sin(pic.y * 6.2832 / 0.020));
 			dyed = mix(dyed, mix(vec3(0.34, 0.33, 0.30), vec3(0.018, 0.028, 0.070), stripe) * clamp(worn_l / tone.x, 0.4, 1.4), open_v);
@@ -378,6 +562,41 @@ void fragment() {
 	dyed = mix(dyed, dyed * 1.22 + vec3(0.033, 0.026, 0.016), wear);
 	dyed = mix(dyed, vec3(0.095, 0.070, 0.043), cuff * (0.22 + 0.40 * fine));
 	c = mix(c, dyed, fabric);
+	float even = clamp(dot(dyed, vec3(0.2126, 0.7152, 0.0722)) / max(0.004, dot(mix(vec3(tone.x), coat_dye.rgb, coat_dye.a), vec3(0.2126, 0.7152, 0.0722))), 0.55, 1.35);
+	if (leaf_r.y > 0.5 && leaf_r.w < 0.1 && at.z < 0.0 && arm < 0.5 && pic.y > 1.364) {  // under the Panzer jacket: grey shirt, black tie
+		float up = pic.y - 1.364;
+		float open_v = smoothstep(0.0012, -0.0012, max(pic.x - 0.0076 - 0.43 * up, 0.0063 - 0.53 * up - pic.x)) * smoothstep(1.515, 1.500, pic.y);
+		float half_w = pic.y > 1.455 ? mix(0.026, 0.012, clamp((pic.y - 1.455) / 0.026, 0.0, 1.0)) : (pic.y > 1.430 ? mix(0.0135, 0.026, (pic.y - 1.430) / 0.025) : mix(0.0195, 0.0135, clamp((pic.y - 1.39) / 0.040, 0.0, 1.0)));
+		float tie = smoothstep(0.0012, -0.0012, abs(pic.x + 0.0055) - half_w) * smoothstep(1.484, 1.480, pic.y);
+		c = mix(c, mix(vec3(0.086, 0.090, 0.085), vec3(0.0085), tie) * even, open_v * smoothstep(0.25, 0.6, cloth) * (1.0 - skin));
+	}
+	if (suit.z > 0.5) {
+		vec4 sewn = badge(int(suit.z + 0.5), -0.006);
+		sewn.a *= smoothstep(0.25, 0.6, cloth) * (1.0 - skin);
+		c = mix(c, sewn.rgb * even, sewn.a * 0.96);
+	}
+
+	// Leather is black under its dust; short boots leave the leg to a wound strip or a canvas gaiter.
+	float shaft = (1.0 - skin) * (1.0 - smoothstep(0.12, 0.82, cloth)) * smoothstep(0.47, 0.45, at.y);
+	float leather = dot(c, vec3(0.2126, 0.7152, 0.0722));
+	c = mix(c, leather * vec3(0.80, 0.80, 0.84), 0.78 * shaft);
+	float wound_on = 0.0;
+	if (suit.y > 1.5) {
+		float side_l = sign(at.x);
+		float round_l = atan(at.x - side_l * 0.10, -at.z - 0.02) / 6.2832;
+		float ply = 0.62 + 0.50 * fine;
+		if (suit.y < 3.5) {
+			wound_on = shaft * smoothstep(0.116, 0.122, at.y);
+			float turn_l = fract((at.y + side_l * round_l * 0.048) / 0.048);
+			c = mix(c, vec3(0.062, 0.056, 0.030) * ply * mix(0.42, 1.0, smoothstep(0.0, 0.10, turn_l)) * (0.86 + 0.14 * turn_l), wound_on);
+		} else {
+			wound_on = shaft * smoothstep(0.116, 0.122, at.y);
+			float strap_l = min(abs(at.y - 0.155), abs(at.y - 0.215));
+			vec3 canvas = vec3(0.066, 0.068, 0.046) * mix(0.35, 1.0, smoothstep(0.004, 0.006, strap_l));
+			vec3 above = legs_dye.a > 0.0 ? legs_dye.rgb : vec3(tone.y);
+			c = mix(c, mix(canvas, above, smoothstep(0.243, 0.248, at.y)) * ply, wound_on);
+		}
+	}
 
 	// Texture coordinates follow the skinned mesh. Use the same thread density
 	// on both atlases, with filtered height gradients fading at tactical zoom.
@@ -436,6 +655,8 @@ void fragment() {
 	float spec = mix(mix(0.2, 0.42, aux.b), 0.4, skin);
 	rough = mix(rough, clamp(0.92 + thread * 0.32 - wear * 0.09, 0.74, 1.0), fabric);
 	spec = mix(spec, 0.16, fabric);
+	rough = mix(rough, 0.95, wound_on);
+	spec = mix(spec, 0.14, wound_on);
 	// Tourniquets and bandages (SoldierModel.set_band): left arm, right arm, left leg, right leg, chest.
 	float band = 0.0;
 	if (bands.x + bands.y + bands.z + bands.w + chest_band > 0.0) {
@@ -459,6 +680,7 @@ void fragment() {
 		spec = mix(spec, 0.15, band);
 	}
 	// Mud climbs the boots and trousers as the battle goes on, and sticks to knees and elbows.
+	float black_cloth = (1.0 - smoothstep(0.012, 0.022, dot(coat_dye.rgb, vec3(0.333)))) * step(0.5, coat_dye.a) * (1.0 - skin) * step(0.25, at.y);  // Panzer black stays black
 	float edge = weather.x * 0.72 + (fine - 0.5) * 0.16 + (big - 0.5) * 0.22 * weather.x;
 	float mud = (1.0 - smoothstep(edge - 0.1, edge + 0.04, at.y)) * step(0.01, weather.x);
 	// Splashes and crumbs, not a wash of paint: thick at the sole, broken up higher.
@@ -466,15 +688,15 @@ void fragment() {
 	mud *= smoothstep(0.30, 0.62, crumb * 0.75 + 0.45 * (1.0 - at.y / max(edge, 0.05)));
 	float knee = smoothstep(0.17, 0.05, abs(at.y - 0.52)) * step(at.z, 0.0) + smoothstep(0.1, 0.03, abs(at.y - 1.13)) * step(0.17, abs(at.x));
 	mud = max(mud, knee * smoothstep(0.35, 0.8, weather.x + fine * 0.35) * 0.8);
-	c = mix(c, vec3(0.074, 0.055, 0.036) * (0.7 + fine * 0.6), mud * 0.86 * (1.0 - skin));
+	c = mix(c, vec3(0.074, 0.055, 0.036) * (0.7 + fine * 0.6), mud * (0.86 - 0.44 * aux.b) * (1.0 - skin));
 	rough = mix(rough, 0.95, mud * (1.0 - skin));
 	// Hands that have been in the earth, and what splashed up on neck, cheek and brow.
 	float paw = max(smoothstep(0.42, 0.7, arm) * smoothstep(1.02, 0.9, at.y), 0.0);
 	float splash = smoothstep(0.60 - weather.x * 0.16, 0.72 - weather.x * 0.12, n3(at * 46.0 + far) * 0.6 + n3(at * 120.0 + far) * 0.4);
 	float dirt = max(paw * smoothstep(0.12, 0.75, weather.x) * (0.35 + 0.65 * smoothstep(0.3, 0.6, crumb)), splash * smoothstep(0.25, 0.7, weather.x) * 0.8);
 	c = mix(c, vec3(0.098, 0.072, 0.048) * (0.7 + fine * 0.6), clamp(dirt, 0.0, 1.0) * 0.74 * skin);
-	c = mix(c, vec3(0.082, 0.061, 0.040) * (0.7 + fine * 0.6), splash * smoothstep(0.2, 0.7, weather.x) * 0.6 * (1.0 - skin));
-	c = mix(c, vec3(0.32, 0.27, 0.19), weather.z * (0.18 + 0.3 * big) * (1.0 - skin * 0.7));
+	c = mix(c, vec3(0.082, 0.061, 0.040) * (0.7 + fine * 0.6), splash * smoothstep(0.2, 0.7, weather.x) * 0.6 * (1.0 - skin) * mix(1.0, 0.35, black_cloth));
+	c = mix(c, vec3(0.32, 0.27, 0.19), weather.z * (0.18 + 0.3 * big) * (1.0 - skin * 0.7) * mix(1.0, 0.30, black_cloth));
 	// Gritty, damp, mud-spattered 1941-42 Eastern Front winter smocks (Schneetarn / Soviet maskhalat) with dark muddy hems, boots & webbing for crisp silhouette readability!
 	if (winter_coat > 0.01) {
 		float cloth_w = smoothstep(0.12, 0.48, cloth) * (1.0 - skin) * (1.0 - aux.b * 0.90);
@@ -697,6 +919,26 @@ const EYES := {
 }
 
 
+## Collar of each body in metres on his front: point and shoulder end of the leaf on his right, the same on his
+## left, and where each meets the throat. Panzer wrap: the middle of the patch instead. Overalls carry nothing.
+const COLLARS := {
+	"de_rifleman": [0.0575, 1.390, 0.0956, 1.468, -0.0727, 1.386, -0.1136, 1.464, -0.006, 1.443, -0.008, 1.443],
+	"de_rifleman_b": [0.0518, 1.402, 0.0952, 1.468, -0.0597, 1.404, -0.0930, 1.472, 0.004, 1.463, -0.007, 1.464],
+	"de_officer": [0.0606, 1.399, 0.0898, 1.472, -0.0638, 1.400, -0.0920, 1.467, 0.006, 1.447, -0.009, 1.449],
+	"de_officer_b": [0.0539, 1.380, 0.0988, 1.449, -0.0629, 1.381, -0.0956, 1.454, 0.003, 1.443, -0.003, 1.441],
+	"de_medic": [0.0552, 1.412, 0.0898, 1.472, -0.0615, 1.412, -0.0965, 1.472, 0.002, 1.462, -0.007, 1.461],
+	"de_medic_b": [0.0490, 1.414, 0.0920, 1.468, -0.0606, 1.416, -0.0974, 1.479, 0.002, 1.463, -0.006, 1.464],
+	"de_crew": [0.1030, 1.441, 0.0, 0.0, -0.0970, 1.441, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+	"de_crew_b": [0.1300, 1.452, 0.0, 0.0, -0.1310, 1.452, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+	"su_rifleman": [0.0741, 1.423, 0.0898, 1.474, -0.0763, 1.424, -0.0965, 1.492, 0.033, 1.466, -0.022, 1.470],
+	"su_rifleman_b": [0.0579, 1.403, 0.0920, 1.468, -0.0660, 1.405, -0.0898, 1.468, 0.003, 1.461, -0.008, 1.463],
+	"su_officer": [0.0449, 1.418, 0.0910, 1.477, -0.0548, 1.418, -0.0910, 1.473, 0.003, 1.461, -0.007, 1.461],
+	"su_officer_b": [0.0460, 1.402, 0.0830, 1.464, -0.0674, 1.408, -0.0876, 1.472, 0.006, 1.459, -0.011, 1.459],
+	"su_medic": [0.0727, 1.400, 0.0910, 1.477, -0.0786, 1.398, -0.0920, 1.482, 0.010, 1.453, -0.018, 1.456],
+	"su_medic_b": [0.0480, 1.394, 0.0840, 1.484, -0.0490, 1.395, -0.0860, 1.481, 0.003, 1.454, -0.001, 1.454],
+}
+
+
 ## Puts the uniform shader on a body; the plain material stays if its pictures are missing.
 static func _dress(mesh: ArrayMesh, id: String, pics: String) -> void:
 	if mesh == null:
@@ -726,6 +968,13 @@ static func _dress(mesh: ArrayMesh, id: String, pics: String) -> void:
 		var e: Array = EYES[id]
 		var top := mesh.get_aabb().end.y - 0.125  # the middle of the pictures the faces were painted from
 		sm.set_shader_parameter("eye_at", Vector3((0.5 - e[1] * 0.001) * 0.30, (0.5 - e[0] * 0.001) * 0.30, top + (0.5 - e[2] * 0.001) * 0.30))
+	var who := id.trim_suffix("_lod1")
+	if COLLARS.has(who):
+		var n: Array = COLLARS[who]
+		sm.set_shader_parameter("leaf_r", Vector4(n[0], n[1], n[2], n[3]))
+		sm.set_shader_parameter("leaf_l", Vector4(n[4], n[5], n[6], n[7]))
+		sm.set_shader_parameter("throat", Vector4(n[8], n[9], n[10], n[11]))
+		sm.set_shader_parameter("badge_tex", load(UNIFORM_DIR + "insignia.png"))
 	_uniforms.append(sm)
 	mesh.surface_set_material(0, sm)
 
@@ -837,7 +1086,7 @@ static func _merge_skinned(root: Node) -> ArrayMesh:
 					for j in range(k * per, (k + 1) * per):
 						if (bo[j] >= UA_L and bo[j] <= HA_R) or bo[j] >= FINGER_BASE[0]:
 							arm += bw[j]
-					pc[k] = Color(at[k].x * 0.5 + 0.5, at[k].y * 0.5, at[k].z + 0.5, arm)
+					pc[k] = place(at[k], arm)
 				arr[Mesh.ARRAY_COLOR] = pc
 				var pic := PackedVector2Array()
 				pic.resize(at.size())
@@ -868,6 +1117,12 @@ static func _merge_skinned(root: Node) -> ArrayMesh:
 			out.surface_set_material(out.get_surface_count() - 1, sm)
 	root.free()
 	return out if out.get_surface_count() > 0 else null
+
+
+## Vertex colour of the uniform shader: how deep, in two channels, and whether it is an arm.
+static func place(p: Vector3, arm: float) -> Color:
+	var deep := clampf(p.z + 0.5, 0.0, 1.0) * 255.0
+	return Color(deep - floorf(deep), 0.0, floorf(deep) / 255.0, arm)
 
 
 static func make_skin() -> Skin:

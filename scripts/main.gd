@@ -4645,7 +4645,12 @@ func _wreck_footprint(t) -> Array[Vector3]:
 func spawn_crewman(t, c: Dictionary, pos: Vector3, wait := 0.0, side := 1.0) -> void:
 	var f: Dictionary = factions[FACTION_IDS[t.team]]
 	var wname: String = f.get("crew_weapon", "p08")
-	var slot := {"role": "crew", "weapon": wname}
+	var clothes := Wardrobe.vehicle(t.def)
+	var slot := {"role": "crew", "weapon": wname, "arm": clothes[1], "wrap": clothes[0] == "wrap"}
+	if clothes[0] == "tunic":
+		slot["dress"] = "rifleman"
+	elif t.team == 1 and String(c.get("station", "")) == "commander" and randf() < 0.4:
+		slot["dress"] = "officer"
 	var s = Soldier.new()
 	s.name = "%s_crew_%d" % [FACTION_IDS[t.team], soldiers.size()]
 	s.squad_id = -1

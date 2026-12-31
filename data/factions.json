@@ -390,15 +390,15 @@
         "era": 1943.7,
         "slots": [
           {
-            "role": "atr",
+            "role": "atr", "arm": "armour",
             "weapon": "panzerfaust"
           },
           {
-            "role": "atr",
+            "role": "atr", "arm": "armour",
             "weapon": "panzerfaust"
           },
           {
-            "role": "atr",
+            "role": "atr", "arm": "armour",
             "weapon": "pzb39",
             "at": {
               "item": "bundle_de",
@@ -433,37 +433,37 @@
         "era": 1943.9,
         "slots": [
           {
-            "role": "officer",
+            "role": "officer", "arm": "armoured_infantry",
             "weapon": "stg44",
             "vet": 0.85
           },
           {
-            "role": "mg",
+            "role": "mg", "arm": "armoured_infantry",
             "weapon": "mg42",
             "vet": 0.85
           },
           {
-            "role": "assistant",
+            "role": "assistant", "arm": "armoured_infantry",
             "weapon": "g43",
             "vet": 0.82
           },
           {
-            "role": "rifleman",
+            "role": "rifleman", "arm": "armoured_infantry",
             "weapon": "stg44",
             "vet": 0.84
           },
           {
-            "role": "rifleman",
+            "role": "rifleman", "arm": "armoured_infantry",
             "weapon": "stg44",
             "vet": 0.84
           },
           {
-            "role": "rifleman",
+            "role": "rifleman", "arm": "armoured_infantry",
             "weapon": "g43",
             "vet": 0.82
           },
           {
-            "role": "rifleman",
+            "role": "rifleman", "arm": "armoured_infantry",
             "weapon": "g43",
             "vet": 0.82,
             "at": {
@@ -472,7 +472,7 @@
             }
           },
           {
-            "role": "atr",
+            "role": "atr", "arm": "armoured_infantry",
             "weapon": "panzerfaust",
             "vet": 0.85
           }
@@ -606,23 +606,23 @@
         "transport": "sdkfz250",
         "slots": [
           {
-            "role": "engineer",
+            "role": "engineer", "arm": "pioneers",
             "weapon": "mp40"
           },
           {
-            "role": "engineer",
+            "role": "engineer", "arm": "pioneers",
             "weapon": "kar98k"
           },
           {
-            "role": "engineer",
+            "role": "engineer", "arm": "pioneers",
             "weapon": "kar98k"
           },
           {
-            "role": "engineer",
+            "role": "engineer", "arm": "pioneers",
             "weapon": "kar98k"
           },
           {
-            "role": "engineer",
+            "role": "engineer", "arm": "pioneers",
             "weapon": "kar98k"
           }
         ]
@@ -637,37 +637,37 @@
         "transport": "sdkfz251",
         "slots": [
           {
-            "role": "officer",
+            "role": "officer", "arm": "armoured_infantry",
             "weapon": "stg44",
             "vet": 0.85
           },
           {
-            "role": "mg",
+            "role": "mg", "arm": "armoured_infantry",
             "weapon": "mg42",
             "vet": 0.85
           },
           {
-            "role": "assistant",
+            "role": "assistant", "arm": "armoured_infantry",
             "weapon": "g43",
             "vet": 0.82
           },
           {
-            "role": "rifleman",
+            "role": "rifleman", "arm": "armoured_infantry",
             "weapon": "stg44",
             "vet": 0.84
           },
           {
-            "role": "rifleman",
+            "role": "rifleman", "arm": "armoured_infantry",
             "weapon": "stg44",
             "vet": 0.84
           },
           {
-            "role": "rifleman",
+            "role": "rifleman", "arm": "armoured_infantry",
             "weapon": "g43",
             "vet": 0.82
           },
           {
-            "role": "rifleman",
+            "role": "rifleman", "arm": "armoured_infantry",
             "weapon": "g43",
             "vet": 0.82,
             "at": {
@@ -676,7 +676,7 @@
             }
           },
           {
-            "role": "atr",
+            "role": "atr", "arm": "armoured_infantry",
             "weapon": "panzerfaust",
             "vet": 0.85
           }

@@ -368,6 +368,10 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 			continue
 		mi.set_instance_shader_parameter("cloth_tint", cloth)
 		mi.set_instance_shader_parameter("skin_tint", skin)
+	var side_id := "de" if _german else "su"
+	var sewn := int(extra.get("badge", Wardrobe.badge(side_id, suit, Wardrobe.arm_of(side_id, role, String(extra.get("arm", ""))), rank, _seed)))
+	if BodyMesh._winter_coat >= 0.01:
+		sewn = 0
 	# Drawn from his number, not from _rng, so that nothing else about him changes.
 	var dice := RandomNumberGenerator.new()
 	dice.seed = _seed * 7919 + 13
@@ -377,7 +381,7 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	for mi in meshes:
 		if mi.has_meta("hq"):
 			mi.set_instance_shader_parameter("own", own)
-			Wardrobe.paint(mi, suit, _seed)
+			Wardrobe.paint(mi, suit, _seed, sewn)
 	for gm in gears:
 		gm.set_instance_shader_parameter("cloth_tint", hq_cloth)
 	_apply_env()
