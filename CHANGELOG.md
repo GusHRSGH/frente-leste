@@ -2,6 +2,10 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Heavier explosions (31 Dec 2026)
+
+- **Grenades, mortar bombs, shells and tanks blowing up** hit at once, with weight, and roll on over the country for seconds. **Shells that glance off** strike the steel and whine away. All from public-domain recordings, chosen by ear from three versions.
+
 ## Real tanks (31 Dec 2026)
 
 - **Engines and tracks are recordings of real tanks:** T-34-85s for the Soviet diesels, a Sherman for the petrol engines. One recording standing still, another on the move, and the sound grows as the tank comes near.

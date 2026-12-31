@@ -350,36 +350,16 @@ func cannon(caliber: float, pos: Vector3) -> void:
 	_stir(d, 1.2)
 
 
+## Each take is whole: the blow, the low end and the roll (tools/audio/blasts.py).
 func explosion(pos: Vector3, big: bool, db := 6.0) -> void:
 	var d := _dist(pos)
 	_bang("burst_%s_%s" % ["big" if big else "small", "near" if d < MID else "far"], pos, db - (4.5 if big else 7.5), d, 0.07)
-	# What makes a shell frightening near by: the snap of the air, the blow in the chest, then the earth coming down.
-	var whole := bank.is_local("field/burst_" + ("big" if big else "small"))
-	if d < MID and not whole:
-		_layer("blast_crack", pos, (1.0 if big else -3.5) - d * 0.045, d, 0.0, 0.08)
-		_layer("blast_low", pos, (2.5 if big else -4.0) - d * 0.02, d, 0.015, 0.12)
-	if d < 120.0 and not whole and _falls_on_earth(pos):
-		_layer("debris", pos, (0.0 if big else -5.0) - d * 0.05, d, 0.75 if big else 0.4, 0.16)
 	if big and d < 26.0 and focus != null and focus.distance < 70.0:
 		_hear(clampf(1.15 - d / 40.0 - focus.distance / 140.0, 0.0, 1.0))
 	if big:
 		_tail("burst_far", pos, d)
 	_answer(pos, d, -6.5)
 	_stir(d, 1.2)
-
-
-## One more voice of the same event, `after` seconds behind the first.
-func _layer(key: String, pos: Vector3, db: float, d: float, after: float, spread: float) -> void:
-	var st := bank.pick_stream("field/" + key)
-	if st != null:
-		heard[key] = int(heard.get(key, 0)) + 1
-		_propagate(_rumble, st, pos, db + _rng.randf_range(-1.5, 1.0), _rng.randf_range(1.0 - spread, 1.0 + spread), d, after)
-
-
-func _falls_on_earth(pos: Vector3) -> bool:
-	if battle == null or battle.terrain == null or pos.y - battle.terrain.height_at(pos.x, pos.z) > 3.0:
-		return false
-	return battle.river == null or not battle.river.water_state_at(pos.x, pos.z) in ["deep", "ford"]
 
 
 func armor_hit(pos: Vector3, result: String, caliber: float) -> void:
@@ -396,10 +376,6 @@ func armor_hit(pos: Vector3, result: String, caliber: float) -> void:
 func tank_destroyed(pos: Vector3, ammunition: bool) -> void:
 	var d := _dist(pos)
 	_bang("cookoff" if ammunition else "wreck", pos, 2.5 if ammunition else 0.0, d, 0.03)
-	if ammunition and d < MID and not bank.is_local("field/cookoff"):
-		_layer("blast_crack", pos, 1.5 - d * 0.045, d, 0.0, 0.08)
-		_layer("blast_low", pos, 4.0 - d * 0.02, d, 0.015, 0.12)
-		_layer("debris", pos, -d * 0.05, d, 1.1, 0.16)
 	_answer(pos, d, -8.0)
 	_stir(d, 1.6)
 

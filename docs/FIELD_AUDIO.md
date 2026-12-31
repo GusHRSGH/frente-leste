@@ -194,20 +194,15 @@ Cut by `tools/audio/field_cuts.py` (kind `take`) from Freesound's Ogg versions, 
 - esmayorga / [scream](https://freesound.org/s/569083/).
 - felix.blume / [blast low, burst big, burst far](https://freesound.org/s/251401/).
 - Garuda1982 / [burst far](https://freesound.org/s/613560/).
-- gfrog / [debris](https://freesound.org/s/190505/).
-- iwanPlays / [debris](https://freesound.org/s/567249/), [debris](https://freesound.org/s/567251/).
-- Kastenfrosch / [debris](https://freesound.org/s/521956/).
 - loganzsound / [blast crack](https://freesound.org/s/840628/).
 - martian / [scream](https://freesound.org/s/530471/).
-- Nox_Sound / [debris](https://freesound.org/s/550342/).
 - qubodup / [blast low, burst big](https://freesound.org/s/182822/), [blast crack, blast low](https://freesound.org/s/187767/).
-- Sheyvan / [debris](https://freesound.org/s/569745/).
 - The_Sound_Side / [blast low, burst big](https://freesound.org/s/262436/).
 - TRP / [blast crack](https://freesound.org/s/574412/).
 - TyrantTim / [pain](https://freesound.org/s/800872/).
 - unfa / [moan](https://freesound.org/s/610998/).
 - WelvynZPorterSamples / [warcry](https://freesound.org/s/621352/).
-- wyskoj / [blast crack, blast low, burst big, debris](https://freesound.org/s/530163/).
+- wyskoj / [burst big](https://freesound.org/s/530163/).
 - Zerono1 / [burst big](https://freesound.org/s/568140/).
 - AncientWarrior / [pain, scream](https://freesound.org/s/567989/).
 - guamorims / [far shouts, scream](https://freesound.org/s/391365/).
@@ -257,6 +252,12 @@ Made by `tools/audio/tank_takes.py` (cut, equalised, looped and mixed):
 - `diesel_idle`: T-34-85, [video of 6 May 2014 in Luhansk](https://commons.wikimedia.org/wiki/File:6_%D0%BC%D0%B0%D1%8F_2014_%D0%B3%D0%BE%D0%B4%D0%B0,_%D0%9B%D1%83%D0%B3%D0%B0%D0%BD%D1%81%D0%BA._%D0%A2%D0%B0%D0%BD%D0%BA!_%D0%A3%D0%A0%D0%90%D0%90%D0%90%D0%90%D0%90!_(4).ogv) by the channel «Че Гевара», Wikimedia Commons, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - `diesel_drive`: [T-34-85 tanks in Alabino](https://commons.wikimedia.org/wiki/File:T-34-85_tanks_in_Alabino_(31-03-2020).webm), Ministry of Defence of the Russian Federation, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - `petrol_idle`, `petrol_drive`: nicStage, Sherman E8 [starting and running](https://freesound.org/s/368670/) and [driving](https://freesound.org/s/368671/), CC BY 4.0.
-- `armor_skip` and the new layers of `tank_big` and `tank_mid`: USC Sound Effects Library, digitised by Craig Smith, CC0; the guns keep the takes credited above.
+- The new layers of `tank_big` and `tank_mid`: USC Sound Effects Library, digitised by Craig Smith, CC0; the guns keep the takes credited above.
+
+## Explosions and glancing shells (31 December 2026)
+
+Made by `tools/audio/blasts.py`: `burst_small`, `burst_big`, `burst_far`, `wreck`, `cookoff` and `armor_skip`. Each take is one or two old recordings of blasts at different speeds, split into six bands, every band led along a curve of its own: a hard blow, then a long low roll. No earlier take of these banks is left.
+
+- USC Sound Effects Library, digitised by Craig Smith, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): bombs, grenades and gunfire from the Gold and Red tapes (`R30-06`, `R30-07`, `G33-03`, `G33-07`, `G33-19`, `G33-32`, `G35-15`), a heavy sharp explosion, blows on metal and rifle ricochets.
 
 Sounds a player puts in `sounds_local` are not part of the project and are never committed or built into the game.

@@ -160,4 +160,5 @@ Deitada, a metralhadora ficou mais precisa; a dispersão base subiu para compens
 - O eco do campo é código: `Sound._after()` espera o fim da rajada e `_roll()` toca um só rolar. Rua e casa seguem com o eco antigo.
 - `cap` em `_start()`: perto da câmera todo som bate no teto; tetos iguais deixam o eco tão alto quanto o tiro.
 - **Explosões e artilharia ficam como estão** (ele recusou todas as opções). Tanques: ele escolheu a amostra 2 de motor/canhão e de ricochete (`tools/audio/tank_takes.py`).
-- **`build/sounds_local/` (só no PC dele):** sons que ele quis para estudo, da cópia dele do Gates of Hell. Substituem explosões, tanque destruído e ricochete. **Nunca** entram no Git, no exe nem em `assets/`; o projeto público fica com os livres.
+- **Explosões, tanque destruído e ricochete** (versão A, escolhida por ele em 31/12/2026): `tools/audio/blasts.py`. Gravações livres da USC, seis faixas, cada uma levada por uma curva; as curvas são números nossos. A tomada já é inteira: não pôr camada em cima no código.
+- **`build/sounds_local/` (só no PC dele):** pasta que substitui sons por outros do próprio jogador. **Nunca** entra no Git, no exe nem em `assets/`. Som de outro jogo só fica ali.
