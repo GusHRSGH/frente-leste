@@ -96,6 +96,11 @@ def decimate(ob, tris):
 def make(name):
     d = PIECES[name]
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    other = None
+    if d.get("like"):  # tied round that piece: it takes its origin from it
+        q = points(load(d["like"])) * [-1, -1, 1]
+        other = Vector(((q[:, 0].min() + q[:, 0].max()) / 2, (q[:, 1].min() + q[:, 1].max()) / 2, q[:, 2].min()))
+        bpy.ops.wm.read_factory_settings(use_empty=True)
     raw = load(name.replace("med", "") if name.endswith("medhelmet") else name)  # the medic's is the same helmet, painted
     # Blender: X right, Z up; the front of the picture is -Y. The game's -Z is Blender's +Y.
     raw.data.transform(Matrix.Rotation(math.radians(180.0 + d.get("turn", 0.0)), 4, "Z"))
@@ -118,6 +123,8 @@ def make(name):
         at = Vector(mid)
     if d.get("keep"):  # drawn round the head: its place is part of the drawing
         at = Vector((0, 0, 0))
+    if other is not None:
+        at = other
     raw.data.transform(Matrix.Diagonal((k[0], k[1], k[2], 1.0)) @ Matrix.Translation(-at))
     ob = raw.copy()
     ob.data = raw.data.copy()

@@ -305,8 +305,8 @@ func pieces() -> PackedStringArray:
 
 # ---------------------------------------------------------------- issue
 
-## The kit of his army and his job. `load` rounds, `bombs` grenades and `at` [item, count] always fit.
-func issue(side: String, role: String, rank: String, gun: String, rounds: int, bombs: int, bomb: String, at: Array, rng: RandomNumberGenerator) -> void:
+## The kit of his army and his job. `dressed`: uniform and hat from Wardrobe. `load` rounds, `bombs` grenades and `at` [item, count] always fit.
+func issue(side: String, role: String, rank: String, gun: String, rounds: int, bombs: int, bomb: String, at: Array, rng: RandomNumberGenerator, dressed := {}) -> void:
 	var de := side == "de"
 	var officer := role == "officer" and rank == "officer"
 	var crew := role == "crew"
@@ -319,9 +319,10 @@ func issue(side: String, role: String, rank: String, gun: String, rounds: int, b
 		head = "medhelmet"
 	elif rng.randf() < (0.12 if de else 0.45):
 		head = "fieldcap" if de else "pilotka"
-	wear(side + "_" + head)
+	var hat: String = dressed.get("head", "")  # Wardrobe.dress
+	wear(hat if hat != "" else side + "_" + head)
 	wear(gun)
-	wear(("de_panzer" if de else "su_overall") if crew else ("de_tunic" if de else "su_tunic"))
+	wear(dressed.get("suit", ("de_panzer" if de else "su_overall") if crew else ("de_tunic" if de else "su_tunic")))
 	wear("su_belt" if not de else ("de_belt_plain" if crew or officer or role == "medic" else "de_belt"))
 	if gun in ["p08", "tt33"] or officer or role == "mg" or crew:
 		wear("de_holster" if de else "su_holster")

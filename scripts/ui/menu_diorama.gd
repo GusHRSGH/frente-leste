@@ -54,6 +54,9 @@ const SHOTS := [
 	[Vector3(-11.6, 0.30, 5.4), Vector3(-5.0, 1.35, -3.0), 42.0, Vector3(0.7, 0.12, 0.2), 0.9, Vector3(-7.2, -2.6, -2.1)],  # before the halted tank
 	[Vector3(-2.2, 4.3, 9.6), Vector3(0.0, 0.6, -4.2), 38.0, Vector3(0.0, -0.7, -0.6), 0.0, Vector3(-7.2, -2.6, -2.1)],  # from above
 	[Vector3(9.4, 0.35, 5.0), Vector3(1.2, 1.35, -3.0), 38.0, Vector3(-0.8, 0.0, 0.0), 0.6, Vector3(-7.2, -2.6, -2.1)],  # from the other end
+	[Vector3(2.75, 0.42, 1.75), Vector3(3.10, 0.80, -1.1), 42.0, Vector3(0.22, 0.05, 0.0), 0.35, Vector3(-7.2, -2.6, -2.1)],  # the two with one cigarette
+	[Vector3(-7.9, 0.75, 2.7), Vector3(-7.45, 1.40, -1.6), 44.0, Vector3(0.4, 0.08, 0.0), 0.7, Vector3(-7.2, -2.6, -2.1)],  # the crew on their tank
+	[Vector3(-0.9, 0.55, -2.6), Vector3(0.55, 1.05, -6.6), 42.0, Vector3(0.35, 0.05, 0.0), 0.5, Vector3(-7.2, -2.6, -2.1)],  # the one who fell out of the march
 ]
 const TRAFFIC := ["", "tanks", "light", "lorries", "scouts"]
 const MEMORY := "user://menu_opening.cfg"
@@ -88,6 +91,7 @@ var column: MenuColumn
 var _cam: Camera3D
 var _attr: CameraAttributesPractical
 var _lantern: OmniLight3D
+var _lantern_b: OmniLight3D
 var _lamp: SpotLight3D
 var _horizon_flash: OmniLight3D
 var _flag_rig: FlagPoleRig
@@ -176,6 +180,9 @@ func _ready() -> void:
 	var tone := (h["hor"] as Color).lerp(h["glow"], 0.25)
 	tone.a = 0.0 if hour == RAIN else 1.0
 	traffic.setup(_is_german_side(), _ground_height, _road_z, road, SHOTS[shot][5], tone)
+	var seat: Array = traffic.seat(SHOTS[shot][0])
+	if not seat.is_empty():
+		crew.man_tank(seat[0], seat[1])
 	if hour == RAIN:
 		_build_rain()
 	_build_grass_and_trees()
@@ -625,6 +632,20 @@ void fragment() {
 	_flag_rig.setup(fcfg, menu_fac, 1.0, false, true)
 	_rod(_flag_rig.position - Vector3(0.0, 0.1, 0.0), _flag_rig.transform * Vector3(0.0, 3.5, 0.0), 0.024, wood)
 	_build_lantern_prop(MenuTable.AT + LANTERN_AT)
+	var at_table := _lantern_prop
+	var burning := _flame
+	# A second one hangs from the canvas, over the two on the crates.
+	var hook := Vector3(3.73, y + 1.74, -0.74)
+	_build_lantern_prop(hook - Vector3(0.0, 0.42, 0.0))
+	_rod(hook - Vector3(0.0, 0.17, 0.0), hook + Vector3(0.0, 0.12, -0.12), 0.004, rope)
+	_lantern_b = OmniLight3D.new()
+	_lantern_b.light_color = Color(1.0, 0.62, 0.28)
+	_lantern_b.omni_range = 3.6
+	_lantern_b.omni_attenuation = 1.3
+	_lantern_b.position = hook - Vector3(0.0, 0.30, -0.10)
+	add_child(_lantern_b)
+	_lantern_prop = at_table
+	_flame = burning
 
 
 ## The map table and what stands about at a halt.
@@ -648,7 +669,8 @@ func _build_command_post_interior() -> void:
 
 	for it in [
 		["crate_single", 2.25, -1.15, 1.25, 0.62], ["ammo_crates_de" if _is_german_side() else "ammo_crates_su", 3.05, -2.05, -0.2, 0.72],
-		["crate_single", -1.02, -1.22, 0.35, 0.60], ["jerrycans", 4.55, -1.75, 1.9, 0.9], ["crate_stack", 2.45, -2.35, 0.3, 0.62],
+		["crate_single", 3.40, -1.16, 0.05, 0.62], ["crate_single", 4.06, -1.16, -0.08, 0.62],
+		["crate_single", 1.55, -5.79, 0.28, 0.58], ["crate_single", -1.02, -1.22, 0.35, 0.60], ["jerrycans", 4.55, -1.75, 1.9, 0.9], ["crate_stack", 2.45, -2.35, 0.3, 0.62],
 	]:
 		_prop("ww2/%s" % it[0], it[1], it[2], it[3], it[4])
 
@@ -694,6 +716,9 @@ func _build_lantern_prop(pos: Vector3) -> void:
 
 
 func _is_german_side() -> bool:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--menu-side="):
+			return a.get_slice("=", 1) == "0"
 	return int(Settings.battle.get("side", 0)) == 0
 
 
@@ -1162,6 +1187,7 @@ func _process(delta: float) -> void:
 	_place_camera()
 	var flick := 1.0 + sin(_t * 7.3) * 0.04 + sin(_t * 13.1 + 1.0) * 0.025 + sin(_t * 2.1) * 0.03
 	_lantern.light_energy = float(HOURS[hour]["lantern"]) * flick
+	_lantern_b.light_energy = _lantern.light_energy * 0.75
 	_flame.scale = Vector3(1.0, lerpf(0.9, 1.15, clampf(flick - 0.5, 0.0, 1.0)) * flick, 1.0)
 	_flash_life = maxf(0.0, _flash_life - delta)
 	_horizon_flash.light_energy = _flash_life / 0.3 * (9.0 if hour in [NIGHT, FIRES] else 4.0)

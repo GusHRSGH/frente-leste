@@ -138,7 +138,7 @@ def bumps(z):
     return (n / np.linalg.norm(n, axis=2, keepdims=True) * 0.5 + 0.5) * 255
 
 
-STEEL = {'de_helmet': (0.232, 0.245, 0.228), 'su_helmet': (0.222, 0.234, 0.168)}  # as they were painted
+STEEL = {'de_helmet': (0.232, 0.245, 0.228), 'su_helmet': (0.222, 0.234, 0.168), 'su_helmet36': (0.205, 0.226, 0.150)}  # as they were painted
 
 
 def covered(g, name, box, s):

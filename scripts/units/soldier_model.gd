@@ -180,6 +180,7 @@ var _act_d := 0.0  # ground covered, for the acts that move
 var _act_whole := {}  # the act that has the whole body, or empty
 var _ik_w := [1.0, 1.0]  # how much each hand holds on to the weapon
 var _prop: MeshInstance3D
+var _hold_from: Array = []
 var _prop_kind := ""
 var _prop_side := 1
 static var _props := {}
@@ -213,10 +214,21 @@ func set_outline(on: bool) -> void:
 		m.material_overlay = _outline_mat if on else null
 
 
+const BareArms = preload("res://scripts/units/bare_arms.gd")
+var sleeves := 0  # see BareArms.CUT
+var suit := ""  # his uniform, a key of Wardrobe.SUITS
+
+
+func _pick_sleeves() -> int:
+	var u := fposmod(float(_seed) * 0.61803 + 0.37, 1.0)  # its own draw: nothing else about him changes
+	var bare := Wardrobe.bare(suit, 0.50 if _german else 0.36)
+	return 0 if u >= bare else (2 if u < bare * 0.55 else 1)
+
+
 func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictionary = {}) -> void:
 	set_physics_process(false)
 	_seed = int(extra.get("seed", randi()))
-	fresh = bool(extra.get("fresh", false))
+	fresh = bool(extra.get("fresh", true))
 	_rng.seed = _seed
 	var rank: String = extra.get("rank", "private")
 	look = BodyMesh.look_for(faction, role, weapon_type, rank, _rng)
@@ -246,6 +258,20 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	if hq_lod1 == null and hq_body != null:
 		hq_lod1 = hq_body
 	body_id = hid
+	# Nobody gave him a uniform (menus, ghosts): one that goes with his job.
+	var dressed := {}
+	if extra.has("suit"):
+		suit = extra["suit"]
+		if not extra.has("pieces"):
+			dressed = {"suit": suit}
+	elif not extra.has("pieces"):
+		dressed = Wardrobe.dress("de" if _german else "su", role, rank, String(extra.get("depot", "line")), _seed)
+		suit = dressed["suit"]
+	if BodyMesh._winter_coat >= 0.01:
+		suit = ""
+	# Buttoned at the wrist, turned up below the elbow or rolled above it: every man as he likes, except an officer.
+	var warm_day: bool = fresh and hid != "" and BodyMesh._winter_coat < 0.01 and rank != "officer"
+	sleeves = int(extra.get("sleeves", _pick_sleeves() if warm_day else 0))
 	_rng.randi()
 	if hq_body == null:
 		push_error("[SoldierModel] Missing HQ AI soldier mesh for hid='%s' (role=%s, faction=%s)" % [hid, role, str(faction.get("id", ""))])
@@ -257,7 +283,7 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 			mi.material_override = null
 			mi.set_meta("hq", true)
 		elif hq_lod1 != null:
-			mi.mesh = hq_lod1
+			mi.mesh = hq_lod1 if sleeves == 0 else BareArms.body(hq_lod1, hid + "_lod1", sleeves, true)
 			mi.material_override = null
 			mi.set_meta("hq", true)
 		else:
@@ -268,9 +294,9 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		mi.skeleton = NodePath("..")
 		mi.visible = l == 0
 		if fresh and l == 0 and hq_body != null:
-			mi.mesh = BodyMesh.handless(hid)
+			mi.mesh = BodyMesh.handless(hid) if sleeves == 0 else BareArms.body(BodyMesh.handless(hid), hid, sleeves, false)
 			hand_mi = MeshInstance3D.new()
-			hand_mi.mesh = load("res://assets/models/soldiers/hands.res")
+			hand_mi.mesh = load("res://assets/models/soldiers/hands.res") if sleeves == 0 else BareArms.arms(sleeves)
 			hand_mi.material_override = BodyMesh.hand_material()
 			hand_mi.skin = _skin
 			mi.add_child(hand_mi)
@@ -287,7 +313,7 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	else:  # nobody issued him anything: the usual kit of his job (menus, ghosts)
 		var std := Inventory.new()
 		var gun_id := Gear.gun_id(String(extra.get("weapon_name", "")))
-		std.issue("de" if _german else "su", role, rank, gun_id, 0, 0 if role in ["crew", "medic"] else 1, "m24" if _german else "rgd33", [], _rng)
+		std.issue("de" if _german else "su", role, rank, gun_id, 0, 0 if role in ["crew", "medic"] else 1, "m24" if _german else "rgd33", [], _rng, dressed)
 		wear(std.pieces())
 	lod = 0
 	# Canonical WeaponSocket_R node (weapons are NEVER skinned to arm/spine weights)
@@ -327,7 +353,7 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 	var tan_k := _rng.randf_range(0.84, 1.06)
 	var hq_skin := Color(tan_k, tan_k * _rng.randf_range(0.955, 1.0), tan_k * _rng.randf_range(0.92, 1.0), _rng.randf_range(0.25, 0.75) if _rng.randf() < 0.5 else 0.0)
 	_helmet_mud = _rng.randf_range(0.5, 0.9) if _rng.randf() < 0.3 else 0.0
-	if not String(look.get("head", "")).begins_with("helmet") or role == "medic":
+	if not ("de_helmet" in pieces or "su_helmet" in pieces or "su_helmet36" in pieces):
 		_helmet_mud = 0.0  # steel shines, cloth does not
 	_fade = fade
 	for mi in meshes:
@@ -335,10 +361,21 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 			mi.set_instance_shader_parameter("cloth_tint", hq_cloth)
 			mi.set_instance_shader_parameter("skin_tint", hq_skin)
 			if hand_mi != null:
-				hand_mi.set_instance_shader_parameter("skin_tint", hq_skin)
+				var own := BareArms.skin(hid)
+				hand_mi.set_instance_shader_parameter("skin_tint", Color(hq_skin.r * own.r, hq_skin.g * own.g, hq_skin.b * own.b, hq_skin.a))
 			continue
 		mi.set_instance_shader_parameter("cloth_tint", cloth)
 		mi.set_instance_shader_parameter("skin_tint", skin)
+	# Drawn from his number, not from _rng, so that nothing else about him changes.
+	var dice := RandomNumberGenerator.new()
+	dice.seed = _seed * 7919 + 13
+	var plain_man: bool = fresh and rank != "officer" and BodyMesh._winter_coat < 0.01
+	var own := Vector4(dice.randf_range(0.45, 1.0) if plain_man and dice.randf() < 0.55 else 0.0,
+			1.0 if plain_man and dice.randf() < 0.13 else 0.0, 1.0 if plain_man and dice.randf() < 0.13 else 0.0, dice.randf())
+	for mi in meshes:
+		if mi.has_meta("hq"):
+			mi.set_instance_shader_parameter("own", own)
+			Wardrobe.paint(mi, suit, _seed)
 	for gm in gears:
 		gm.set_instance_shader_parameter("cloth_tint", hq_cloth)
 	_apply_env()
@@ -461,7 +498,7 @@ func set_burning(amount: float) -> void:
 func _apply_env() -> void:
 	if hand_mi != null:
 		hand_mi.set_instance_shader_parameter("weather", Vector4(_mud, _wet, _dust, maxf(_burn, _soot)))
-		hand_mi.set_instance_shader_parameter("marks", Vector4(_dark, _gore, 0.0, _fade * 0.6))
+		hand_mi.set_instance_shader_parameter("marks", Vector4(_dark, _gore, fposmod(_seed * 0.0137, 1.0), _fade * 0.6))
 	for mi in meshes:
 		if mi.has_meta("hq"):
 			mi.set_instance_shader_parameter("weather", Vector4(_mud, _wet, _dust, maxf(_burn, _soot)))
@@ -2013,7 +2050,11 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 		_clip_out[i] = _q[i]
 	_clip_out_pel = _pelvis_cur
 	_act_layer(dt, p, act if info.get("part", "all") != "all" else "")
-	_show_prop(info, float(p.get("act_t", 0.0)))
+	if p.has("hold"):  # something he keeps in his hand whatever he does: [kind, side], and [.., from, how much] while he takes it
+		_hold_from = p["hold"].slice(2)
+		_show_prop({"prop": [p["hold"][0], p["hold"][1], 1.0]}, 0.0)
+	else:
+		_show_prop(info, float(p.get("act_t", 0.0)))
 
 
 ## The steps: two loops mixed in time with each other, smaller when he is only just setting off.
@@ -2125,7 +2166,7 @@ func _on_the_run(amp: float) -> void:
 
 
 ## How he stands about: every so often he puts his weight on the other leg.
-## The sample of the new face and the new way of standing (30 Dec 2026): on trial, only men built with "fresh".
+## The new face, hands and way of standing (30 Dec 2026, approved by the user); "fresh": false is the man before that.
 var hand_mi: MeshInstance3D  # the drawn hands of a "fresh" man
 var fresh := false
 const WAITS := ["wait_c", "wait_f", "wait_g", "wait_h"]  # the others stand with the feet together and swing the hips
@@ -2487,6 +2528,8 @@ func _place_prop(side: int) -> void:
 			_prop.transform = h * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(out, -0.078, -0.085 if _german else -0.035))
 			return
 		_prop.transform = h * Transform3D(Basis(), Vector3(0.0, -0.09, -0.02))
+		if not _hold_from.is_empty():
+			_prop.position = _prop.position.lerp(global_transform.affine_inverse() * (_hold_from[0] as Vector3), _hold_from[1])
 
 
 static func _prop_mesh(kind: String) -> Mesh:

@@ -55,6 +55,18 @@ Ele reclamou de "4 olhos e afins". A foto de um rosto colada de frente numa cabe
 - Feitos à mão em `kit_handmade.py` (`peaked_cap`, `su_tanker`, `de_beret`), desenhados em volta de uma cabeça padrão (`HEAD_X`, `HEAD_Y`) com a borda da frente em z = 0. No `kit_table.py`, `keep=True` guarda essa origem e assa cada face com a própria cor.
 - `HATS` no `gear_fit.py`: altura da borda sobre o nariz, na frente e atrás; largura e fundo saem da cabeça de cada um, no anel inclinado onde o chapéu fecha. Não meça a partir do topo do crânio: o cabelo engana.
 
+### Fardas e mangas (30/dez/2026)
+
+A farda é um item (`slot` "uniform" em `item_db.gd`); a aparência e o sorteio ficam em `scripts/units/wardrobe.gd`.
+
+- `SUITS`: cor da túnica e da calça (linear), tipo (`kind`: ameba, mangas de camisa, poncho de lona, marinheiro), gola e chance de manga arregaçada. O shader recolore o corpo pela luminosidade da pintura (`tone` em `data/bare_arms.json`) e veste o poncho e o macacão empurrando os vértices.
+- `COMPANIES`: o que cada depósito tinha. A **esquadra** sorteia o depósito (`company`), depois cada homem sorteia farda e chapéu (`dress`). Em 1944 não há guarda de fronteira nem SSh-36.
+- Estampas: `tools/camo_cloth.py` (desenho nosso). Ícones: `tools/wardrobe_icons.py`. Peças de cabeça novas: `kit_handmade.py` → `kit_pieces.py` → `gather` → `kit_atlas.py` → `gear_fit.py`.
+- Mangas: `scripts/units/bare_arms.gd` corta a manga do corpo e faz o rolo e o antebraço; `tools/sleeve_cloth.py` mede pano e pele de cada corpo. `warm()` prepara tudo no carregamento.
+- Farda nova: uma linha em `SUITS`, uma em `item_db.gd`, a parte dela em `COMPANIES`, a tradução e o ícone.
+
+O que a pesquisa mostrou: M36 com gola verde-garrafa e calça cinza-pedra, M40 toda feldgrau, as duas misturadas em 1941 ([Wikipedia](https://en.wikipedia.org/wiki/Uniforms_of_the_German_Army_(1935%E2%80%931945))); SSh-36 ainda distribuído até 1943 ([Wikipedia](https://en.wikipedia.org/wiki/SSh-36)); ameba desde 1938 ([Camopedia](https://camopedia.org/index.php/USSR)); guarda de fronteira com copa verde ([Under the Red Star](https://undertheredstar.com/border.htm)). **Fora:** blusas camufladas alemãs (1942) e SS. **Sem confirmação em fonte:** cor dos macacões de tanquista, brim verde no front em 1941 e a proporção de cada farda (escolha nossa).
+
 ### Acabamento (26/dez/2026)
 
 - **Cabeça e pescoço:** `tidy_head` em `tools/body_paint.py` define a linha do cabelo pela forma (não pelas três fotos), uma cor só de cabelo, garganta e bochecha no tom do próprio rosto, gola sem borda branca nem buraco.

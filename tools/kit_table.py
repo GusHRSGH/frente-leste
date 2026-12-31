@@ -47,6 +47,13 @@ PIECES = {
     'su_rgd33': dict(size=(0.056, 0.20, 0.056), tris=300, tile=256, shine=0.45, origin='mid'),
     'su_bundle': dict(size=(0.16, 0.21, 0.16), tris=700, tile=256, shine=0.45, origin='mid'),
     'su_bottle': dict(size=(0.070, 0.245, 0.070), tris=300, tile=256, shine=0.8, origin='mid'),
+    # New ones go to the end: whoever comes earlier keeps his tile.
+    'su_helmet36': dict(size=(0, 0, 0), tris=3800, exact=True, far=420, tile=512, shine=0.42, origin='rim'),
+    'su_capgreen': dict(size=(0, 0, 0), tris=6400, exact=True, keep=True, far=420, tile=512, shine=0.05, origin='rim'),
+    'su_sailorcap': dict(size=(0, 0, 0), tris=5200, exact=True, keep=True, far=380, tile=256, shine=0.05, origin='rim'),
+    'de_blackcap': dict(size=(0, 0, 0.262), tris=2400, exact=True, far=160, tile=256, shine=0.0, origin='rim'),
+    'de_leaf': dict(size=(0, 0, 0), tris=4200, exact=True, like='de_helmet', far=700, tile=256, shine=0.0, origin='rim'),
+    'de_helmband': dict(size=(0, 0, 0), tris=700, exact=True, like='de_helmet', far=120, tile=256, shine=0.0, origin='rim'),
 }
 STRAPS = ['de_belt', 'de_strap', 'su_belt', 'su_strap', 'mg_belt', 'de_buckle', 'su_buckle']
 

@@ -153,6 +153,15 @@ instance uniform float chest_band = 0.0;
 instance uniform vec4 tuck = vec4(0.0);
 // Living eyes: where he looks (right, up: -1 to 1), how far the lids are shut, 1 = he has them.
 instance uniform vec4 eyes = vec4(0.0);
+// What sets his uniform apart: sweat, a patch on the left knee, one on the right (0 or 1), and a number of his own.
+instance uniform vec4 own = vec4(0.0);
+// Another uniform over the same body (Wardrobe): colour of tunic and trousers and how strongly it takes,
+// then the kind of suit, a dark green collar, and a number of his own that moves the print.
+instance uniform vec4 coat_dye = vec4(0.0);
+instance uniform vec4 legs_dye = vec4(0.0);
+instance uniform vec4 suit = vec4(0.0);
+uniform vec2 tone = vec2(0.06, 0.05);  // how light tunic and trousers are in this body's picture
+uniform sampler2D camo_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 eye_at = vec3(0.0);  // x of the one on his left, x of the one on his right, height; 0 = not measured
 uniform vec3 iris : source_color = vec3(0.120, 0.092, 0.064);
 varying vec3 at;
@@ -163,6 +172,27 @@ void vertex() {
 	pic = UV2;
 	at = vec3(COLOR.r * 2.0 - 1.0, COLOR.g * 2.0, COLOR.b - 0.5);
 	arm = COLOR.a;
+	if (suit.x > 0.5 && at.y < 1.44) {  // cut wide and pulled over the uniform; drawn in at belt, wrist and boot
+		float belt = smoothstep(0.035, 0.10, abs(at.y - 1.02) + 0.2 * step(0.5, arm));
+		if (suit.x < 1.5) {
+			VERTEX += NORMAL * 0.011 * belt * smoothstep(0.40, 0.50, at.y) * smoothstep(1.44, 1.40, at.y) * mix(1.0, smoothstep(0.94, 1.0, at.y), step(0.5, arm));
+		} else if (suit.x > 2.5 && suit.x < 3.5) {
+			float hem = smoothstep(0.78, 0.84, at.y);
+			VERTEX += NORMAL * mix((0.014 + 0.012 * smoothstep(1.0, 0.82, at.y)) * belt * hem, 0.017 * smoothstep(1.17, 1.20, at.y), step(0.5, arm)) * smoothstep(1.44, 1.39, at.y);
+		}
+	}
+}
+
+// The print of a camouflage cloth, wrapped round trunk, arm or leg.
+vec3 print_at(float size) {
+	float is_arm = step(0.5, arm);
+	float leg = step(at.y, 0.86) * (1.0 - is_arm);
+	float side = sign(at.x);
+	vec2 c = vec2(at.x - side * (is_arm * 0.185 + leg * 0.097), at.z);
+	float r = mix(mix(0.165, 0.085, leg), 0.058, is_arm);
+	vec2 q = vec2(atan(c.x * mix(1.0, side, max(is_arm, leg)), -c.y) * r + side * (is_arm * 0.43 + leg * 0.21), at.y) / size + vec2(suit.w * 7.3, suit.w * 3.1);
+	float px = length(fwidth(at)) / size * 1024.0;
+	return textureLod(camo_tex, q, clamp(log2(max(px, 1.0)), 0.0, 6.0)).rgb;
 }
 
 // A strip of linen wound round a limb: how much of it is on, from 0 to 1.
@@ -264,7 +294,7 @@ void fragment() {
 	float fabric = smoothstep(0.12, 0.82, cloth) * (1.0 - skin) * (1.0 - aux.b);
 	float trouser = m.b / max(0.001, m.g + m.b);
 	float lightness = dot(c, vec3(0.2126, 0.7152, 0.0722));
-	fabric *= (1.0 - smoothstep(0.38, 0.64, lightness)) * (1.0 - smoothstep(1.55, 2.0, c.r / max(c.g, 0.012)));
+	fabric *= (1.0 - smoothstep(0.38, 0.64, lightness)) * (1.0 - smoothstep(1.55, 2.0, c.r / max(c.g, 0.012) - 0.9 * max(coat_dye.a, legs_dye.a)));
 	vec3 dye = field_grey ? mix(vec3(0.98, 1.035, 0.92), vec3(1.03, 1.0, 0.93), trouser)
 	                      : mix(vec3(1.26, 0.96, 0.63), vec3(1.22, 0.94, 0.66), trouser);
 	float depth = field_grey ? mix(1.00, 0.90, trouser) : mix(0.90, 0.82, trouser);
@@ -272,16 +302,77 @@ void fragment() {
 	if (tanker) {
 		dyed = mix(c, dyed, 0.30);
 	}
+	float tunic = 1.0 - trouser;
+	if (suit.x > 1.5 && suit.x < 2.5) {  // in shirt sleeves: what hangs under the belt belongs to the trousers
+		tunic *= smoothstep(1.005, 1.015, at.y);
+		vec3 soft = textureLod(col_tex, UV, 4.0).rgb;
+		dyed *= mix(1.0, dot(soft, vec3(0.2126, 0.7152, 0.0722)) / max(dot(texture(col_tex, UV).rgb, vec3(0.2126, 0.7152, 0.0722)), 0.004), 0.75 * tunic * (1.0 - step(0.5, arm)));
+		nt = mix(nt, textureLod(nrm_tex, UV, 3.2).rgb, 0.7 * tunic * (1.0 - step(0.5, arm)));
+	}
+	vec4 want_dye = mix(legs_dye, coat_dye, tunic);
+	{
+		float worn_l = dot(dyed, vec3(0.2126, 0.7152, 0.0722));
+		vec3 as_new = want_dye.rgb * clamp(worn_l / mix(tone.y, tone.x, 1.0 - trouser), 0.35, 1.9);
+		dyed = mix(dyed, as_new, want_dye.a);
+		if (suit.y > 0.5) {
+			dyed = mix(dyed, vec3(0.012, 0.024, 0.017) * clamp(worn_l / tone.x, 0.4, 1.8), smoothstep(1.388, 1.394, at.y + 0.02 * smoothstep(0.02, 0.07, abs(at.x))) * smoothstep(0.086, 0.080, abs(at.x)) * tunic * 0.92);
+		}
+		if (suit.x > 0.5 && suit.x < 1.5) {
+			float blot = smoothstep(0.42, 0.58, print_at(0.62).r);
+			vec3 cloth_c = mix(vec3(0.056, 0.063, 0.027), vec3(0.020, 0.015, 0.010), blot);
+			dyed = cloth_c * mix(1.0, clamp(worn_l / mix(tone.y, tone.x, 1.0 - trouser), 0.4, 1.7), 0.7);
+		} else if (suit.x > 2.5 && suit.x < 3.5) {
+			float on = tunic * mix(1.0, smoothstep(1.170, 1.176, at.y), step(0.5, arm));
+			vec3 p = print_at(0.55);
+			vec3 cloth_c = mix(mix(vec3(0.108, 0.095, 0.060), vec3(0.048, 0.030, 0.019), smoothstep(0.2, 0.3, p.g)), vec3(0.031, 0.043, 0.024), smoothstep(0.7, 0.8, p.g));
+			cloth_c = mix(cloth_c, vec3(0.036, 0.050, 0.026), p.b * 0.7);
+			nt = mix(nt, textureLod(nrm_tex, UV, 3.4).rgb, 0.75 * on);
+			dyed = mix(vec3(0.046, 0.051, 0.036) * clamp(worn_l / tone.x, 0.4, 1.8) * tunic + dyed * trouser, cloth_c * mix(1.0, clamp(worn_l / tone.x, 0.5, 1.5), 0.5), on);
+		} else if (suit.x > 3.5) {  // the striped vest in the opening of the jumper
+			float open_v = smoothstep(0.004, -0.004, abs(pic.x) - (pic.y - 1.275) * 0.46) * step(at.z, 0.0) * step(at.y, 1.47) * tunic;
+			float stripe = smoothstep(-0.12, 0.12, sin(pic.y * 6.2832 / 0.020));
+			dyed = mix(dyed, mix(vec3(0.34, 0.33, 0.30), vec3(0.018, 0.028, 0.070), stripe) * clamp(worn_l / tone.x, 0.4, 1.4), open_v);
+			nt = mix(nt, textureLod(nrm_tex, UV, 3.2).rgb, 0.7 * open_v);
+		}
+	}
 	// Fading follows the rest pose, so elbow and knee wear stays put in motion.
 	float knees = (1.0 - smoothstep(0.035, 0.15, abs(at.y - 0.51))) * trouser;
 	float elbows = (1.0 - smoothstep(0.03, 0.13, abs(at.y - 1.12))) * arm;
 	float cuff = (1.0 - smoothstep(0.32, 0.53, at.y + (big - 0.5) * 0.12)) * trouser;
 	float wear = max(knees, elbows) * (0.24 + 0.76 * fine) * (0.4 + 0.6 * big);
+	{  // on black or blue cloth the same dust would turn it brown
+		float deep = dot(want_dye.rgb, vec3(0.2126, 0.7152, 0.0722));
+		float dark_cloth = want_dye.a * smoothstep(0.032, 0.020, deep);
+		cuff *= 1.0 - 0.6 * dark_cloth;
+		wear *= 1.0 - 0.75 * dark_cloth;
+	}
 	if (tanker) {  // on black cloth the same dust looks like whitewash
 		cuff *= 0.35;
 		wear *= 0.35;
 	}
 	dyed *= 0.89 + 0.18 * fine + 0.32 * (big - 0.5);
+	if (own.x > 0.0) {  // marched in the sun: dark under the arms, down the back and round the neck
+		float s1 = 1.0 - length(vec2((abs(at.x) - 0.165) / 0.075, (at.y - 1.33) / 0.115));
+		float s2 = 1.0 - length(vec2(at.x / 0.105, (at.y - 1.30) / 0.19)) - step(at.z, 0.0) * 1.2;
+		float s3 = (1.0 - length(vec2(at.x / 0.085, (at.y - 1.395) / 0.10))) * 0.8 - step(0.0, at.z) * 0.6;
+		float damp = max(max(s1, s2), s3) + (big - 0.5) * 0.9 + (fine - 0.5) * 0.25 - (1.0 - own.x) * 0.5;
+		dyed *= 1.0 - 0.36 * smoothstep(0.0, 0.16, damp) * (1.0 - trouser);
+	}
+	float mend = at.x < 0.0 ? own.y : own.z;
+	if (mend > 0.5 && at.z < 0.02 && at.y < 0.65 && at.y > 0.35) {
+		vec2 k = vec2(pic.x - sign(at.x) * 0.097 + 0.010 * sin(own.w * 20.0), pic.y - 0.505 - 0.015 * sin(own.w * 33.0));
+		float slant = 0.18 * sin(own.w * 47.0);
+		k = vec2(k.x + k.y * slant, k.y - k.x * slant);
+		vec2 half_size = vec2(0.040, 0.052) + vec2(0.004) * (fine - 0.5);
+		float rim = max(abs(k.x) - half_size.x, abs(k.y) - half_size.y);
+		float on = smoothstep(0.0012, -0.0012, rim) * trouser;
+		vec3 other = lightness * dye * (own.w < 0.5 ? 0.60 : 1.42) * mix(vec3(1.05, 1.0, 0.92), vec3(0.94, 1.0, 1.04), fract(own.w * 5.0)) * depth;
+		dyed = mix(dyed, other * (0.92 + 0.16 * fine), on);
+		float along = abs(k.x) - half_size.x > abs(k.y) - half_size.y ? k.y : k.x;
+		float stitch = smoothstep(0.0016, 0.0006, abs(rim + 0.0045)) * step(0.45, fract(along * 130.0));
+		dyed *= 1.0 - 0.45 * stitch * trouser;
+		dyed *= 1.0 - 0.35 * smoothstep(0.004, 0.0, abs(rim)) * trouser;
+	}
 	dyed = mix(dyed, dyed * 1.22 + vec3(0.033, 0.026, 0.016), wear);
 	dyed = mix(dyed, vec3(0.095, 0.070, 0.043), cuff * (0.22 + 0.40 * fine));
 	c = mix(c, dyed, fabric);
@@ -594,7 +685,13 @@ static func hq_body_lod1(id: String) -> ArrayMesh:
 
 
 ## Where the eyes are modelled, as in tools/face_paint.py (left, right, height, in thousandths of its picture).
-const EYES := {"su_rifleman": [380, 620, 510]}
+const EYES := {
+	"de_crew": [395, 615, 545], "de_crew_b": [390, 615, 505], "de_medic": [398, 612, 536], "de_medic_b": [386, 624, 502],
+	"de_officer": [396, 612, 527], "de_officer_b": [393, 620, 527], "de_rifleman": [393, 620, 541], "de_rifleman_b": [385, 620, 485],
+	"su_crew": [380, 634, 487], "su_crew_b": [385, 620, 533], "su_medic": [385, 620, 527], "su_medic_b": [380, 625, 497],
+	"su_officer": [385, 625, 512], "su_officer_b": [385, 622, 529], "su_rifleman": [380, 620, 510], "su_rifleman_b": [385, 628, 502],
+	"su_rifleman_pilotka": [382, 625, 531], "su_rifleman_pilotka_b": [378, 632, 546],
+}
 
 
 ## Puts the uniform shader on a body; the plain material stays if its pictures are missing.
@@ -612,6 +709,12 @@ static func _dress(mesh: ArrayMesh, id: String, pics: String) -> void:
 	sm.set_shader_parameter("twill_tex", load(UNIFORM_DIR + "field_twill.webp"))
 	sm.set_shader_parameter("field_grey", id.begins_with("de_"))
 	sm.set_shader_parameter("tanker", "_crew" in id)
+	sm.set_shader_parameter("camo_tex", load(UNIFORM_DIR + "camo.png"))
+	if _tones.is_empty():
+		_tones = JSON.parse_string(FileAccess.get_file_as_string("res://data/bare_arms.json"))
+	if _tones.has(pics) and _tones[pics].has("tone"):
+		var l: Array = _tones[pics]["tone"]
+		sm.set_shader_parameter("tone", Vector2(l[0], l[1]) * 0.85)
 	for t in ["col", "mask", "nrm", "aux"]:
 		sm.set_shader_parameter(t + "_tex", load(UNIFORM_DIR + pics + "_" + t + ".webp"))
 	add_filled(sm)
@@ -625,6 +728,7 @@ static func _dress(mesh: ArrayMesh, id: String, pics: String) -> void:
 
 
 static var _uniform: Shader
+static var _tones := {}
 static var _uniforms: Array[ShaderMaterial] = []
 static var _winter_coat := 0.0
 

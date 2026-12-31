@@ -415,6 +415,9 @@ func _ready() -> void:
 				str(val.get("ok", false)), int(val.get("attempt", 1)),
 				(val.get("fixes", []) as Array).size(), str(val.get("stats", {}))
 			])
+	const Sleeves := preload("res://scripts/units/bare_arms.gd")
+	Sleeves.warm("de")
+	Sleeves.warm("su")
 	# Both navigation grids use the same cell centres. Reuse the first slope
 	# sample during loading only, so crater updates always read live heights.
 	var slopes := PackedFloat64Array()

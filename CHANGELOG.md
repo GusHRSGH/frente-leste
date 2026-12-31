@@ -2,6 +2,14 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Many uniforms, living men (30 Dec 2026)
+
+- **Uniforms of 1941, squad by squad.** Ten for the Germans, twelve for the Soviets: early and late field tunics, bleached ones, reed-green drill, shirt sleeves, the splinter shelter quarter worn as a poncho; khaki of four mills, the amoeba suit of the scouts, border guards with green caps, sailors with striped vests, commanders in blue breeches, overalls in four colours. A squad is dressed by one depot, so its men belong together. No German printed smocks: they came in 1942.
+- **New headgear**: the SSh-36 helmet, helmets with a bread-bag strap or grass, the black side cap, the border guard's cap and the sailor's cap.
+- **Rolled sleeves** below or above the elbow, with bare forearms, sweat, patched knees and now and then a wristwatch.
+- **Every soldier has living eyes, sculpted hands and weight**: he blinks, looks about, breathes, stands firm and keeps his hands closed.
+- **Four scenes behind the menu**: an argument over the map, two men sharing one cigarette, a soldier who fell out of the march with his sergeant beside him, and a crew resting on their tank. The men look at whoever has the word. Three new places for the camera.
+
 ## One light for men and machines (30 Dec 2026)
 
 - **Soldiers no longer glow in the dark.** The light in the shaded side of men, kit, vehicles, guns and aircraft is now one value, taken from the colour and strength of the ambient light. In the menu the men had a fixed light of their own, and in battle vehicles kept the light of the hour they were made in.

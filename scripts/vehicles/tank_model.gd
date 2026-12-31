@@ -1052,6 +1052,8 @@ func _part(parent: Node3D, parts: Dictionary, pname: String, at: Vector3, cache:
 	for i in src.mesh.get_surface_count():
 		mi.set_surface_override_material(i, _hq_mat(_kind, cache, dust, tint))
 	parent.add_child(mi)
+	if pname.begins_with("Hull"):
+		mi.name = pname  # MenuTraffic.seat looks for it
 	if base_y != 0.0 or pname.begins_with("Hull"):
 		mi.set_instance_shader_parameter("base_y", base_y)
 	return mi

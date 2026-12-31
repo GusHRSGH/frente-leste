@@ -7,6 +7,7 @@ picture of each with a clear background, raw/shots/<piece>.png, for tools/kit_at
 Metres; the front looks to -Y, up is Z.
 """
 import math
+import random
 import sys
 from pathlib import Path
 
@@ -59,6 +60,11 @@ LOOKS = {
     "red": ((0.330, 0.012, 0.012), (0.420, 0.050, 0.035), 0.25, 0.4, 0, "none"),
     "white": ((0.560, 0.545, 0.500), (0.420, 0.400, 0.350), 0.30, 0.6, 0, "none"),
     "cord": ((0.330, 0.270, 0.170), (0.230, 0.180, 0.110), 0.45, 0.9, 0, "weave"),
+    "wool_navy": ((0.013, 0.015, 0.022), (0.030, 0.032, 0.040), 0.35, 0.95, 0, "wool"),
+    "wool_border": ((0.040, 0.105, 0.042), (0.070, 0.140, 0.066), 0.35, 0.95, 0, "wool"),
+    "band_navy": ((0.014, 0.018, 0.036), (0.028, 0.032, 0.052), 0.30, 0.95, 0, "wool"),
+    "straw": ((0.250, 0.205, 0.095), (0.330, 0.285, 0.150), 0.45, 0.95, 0, "none"),
+    "blade_green": ((0.070, 0.098, 0.030), (0.130, 0.140, 0.055), 0.45, 0.95, 0, "none"),
     "silver": ((0.400, 0.400, 0.385), (0.260, 0.260, 0.245), 0.35, 0.5, 1, "none"),
 }
 
@@ -347,6 +353,66 @@ def su_helmet():
         rivet(d, 0.020, 0.0040)
 
 
+def su_helmet36():
+    """SSh-36: a deep dome with a small comb over its airing hole and a wide sloping brim, broadest at the sides."""
+    high = 0.127
+    rivet = steel_hat("helm_su", 0.1030, 0.1270, high, 0.040,
+                      ((0, 0.0), (32, -0.004), (75, -0.030), (110, -0.035), (180, -0.029)),
+                      ((0, 0.033), (35, 0.025), (75, 0.031), (115, 0.034), (180, 0.030)), visor=1.7)
+    for d in (-105, 0, 105):
+        rivet(d, 0.034, 0.0038)
+    bm, rows = bmesh.new(), []
+    for i in range(13):  # the comb
+        t = -1 + i / 6
+        y = 0.050 * t
+        z = 0.040 + (high - 0.040) * math.sqrt(1 - (y / 0.127) ** 2)
+        h = 0.0135 * (1 - abs(t) ** 3) - 0.0012
+        rows.append([bm.verts.new((x * (0.45 + 0.55 * (1 - abs(t) ** 4)), y, z + dz)) for x, dz in ((-0.0095, -0.002), (-0.0060, h * 0.75), (0.0, h), (0.0060, h * 0.75), (0.0095, -0.002))])
+    for p, q in zip(rows, rows[1:]):
+        for i in range(4):
+            bm.faces.new((p[i], p[i + 1], q[i + 1], q[i]))
+    add(bm, "helm_su")
+
+
+def on_steel(tufts):
+    """What is tied round the M35: the strap of the bread bag, and grass pushed under it. Same place as the helmet."""
+    rx, ry, z0 = 0.1050, 0.1300, 0.046
+    band("canvas_de", rx, ry, z0, 0.017, 0.0022, 48)
+    th = math.radians(28)
+    buckle((rx * math.sin(th), -ry * math.cos(th) - 0.002, z0), 0.011)
+    rnd = random.Random(1941)
+    for k in range(tufts):
+        th = TAU * (k + rnd.uniform(-0.3, 0.3)) / tufts
+        straw = rnd.random() < 0.45
+        bm = bmesh.new()
+        for j in range(rnd.randint(4, 7)):
+            a = th + rnd.uniform(-0.11, 0.11)
+            out, along = Vector((math.sin(a), -math.cos(a), 0)), Vector((math.cos(a), math.sin(a), 0))
+            root = Vector((rx * out.x, ry * out.y, z0 + rnd.uniform(-0.006, 0.004)))
+            up = 1 if rnd.random() < 0.78 else -0.45
+            long, lean, turn = rnd.uniform(0.040, 0.085), rnd.uniform(0.10, 0.55), rnd.uniform(-0.5, 0.5)
+            w = rnd.uniform(0.0016, 0.0032)
+            pts = []
+            for s in (0.0, 0.4, 0.75, 1.0):
+                hug = -0.030 * s if up > 0 else 0.0  # the dome falls away from it
+                p = root + out * (0.0025 + long * lean * s * s + hug * (1 - lean)) + along * turn * long * s + Vector((0, 0, up * long * s * (1 - 0.25 * s)))
+                pts.append((p, w * (1 - 0.85 * s)))
+            for flip in (1, -1):
+                v = [(bm.verts.new(p - along * q + out * 0.0003 * flip), bm.verts.new(p + along * q + out * 0.0003 * flip)) for p, q in pts]
+                for (a0, a1), (b0, b1) in zip(v, v[1:]):
+                    f = (a0, a1, b1, b0)
+                    bm.faces.new(f if flip > 0 else f[::-1])
+        add(bm, "straw" if straw else "blade_green")
+
+
+def de_leaf():
+    on_steel(26)
+
+
+def de_helmband():
+    on_steel(0)
+
+
 def side_cap(cloth, german):
     a, b, top, n = 0.080, 0.131, 0.108, 44
     shape = lambda t: ((1 - t ** 2.1) ** 0.62 * 0.92 + 0.08, 1.0 - 0.17 * t ** 2)  # noqa: E731
@@ -390,6 +456,11 @@ def side_cap(cloth, german):
 
 def de_fieldcap():
     side_cap("wool_de", True)
+
+
+def de_blackcap():
+    """The side cap of the tank crews, black, from 1940."""
+    side_cap("wool_black", True)
 
 
 def su_pilotka():
@@ -449,7 +520,7 @@ def stuffed(path, r, mat="leather_tank", flat=1.0):
 HEAD_X, HEAD_Y = 0.093, 0.113
 
 
-def peaked_cap(cloth, sash, piping, rise, spread, sag):
+def peaked_cap(cloth, sash, piping, rise, spread, sag, peak=True):
     """Band, crown and peak. rise: how high the crown stands in front and behind; spread: how far it
     stands out over the band; sag: how deep its top sinks."""
     n = 64
@@ -487,6 +558,8 @@ def peaked_cap(cloth, sash, piping, rise, spread, sag):
 
     cord(spread * 1.0, high + 0.004, 0.96, 0.0019, piping)
     cord(0.0016, high + 0.001, 0.0, 0.0024, piping)
+    if not peak:
+        return
     # the peak: a stiff half-moon, bent down before the brow
     wide, m = math.radians(66), 26
     top, low = [], []
@@ -526,15 +599,41 @@ def de_cap():
     eagle((0, y - 0.0215, 0.078), 0.040, "silver", 0.42)
 
 
-def su_cap():
+def su_cap(cloth="cotton_su", sash="band_su"):
     """Commander's cap of 1935: khaki crown, crimson band, black peak, the star on the band."""
-    peaked_cap("cotton_su", "band_su", "band_su", (0.047, 0.031), 0.027, 0.009)
+    peaked_cap(cloth, sash, "band_su", (0.047, 0.031), 0.027, 0.009)
     y = -(HEAD_Y + 0.0035)
     # the black strap over the peak
     stuffed([((HEAD_X + 0.0050) * math.sin(a), -(HEAD_Y + 0.0050) * math.cos(a), 0.0135) for a in [math.radians(-66 + 132 * i / 24) for i in range(25)]], 0.0022, "lacquer", 2.0)
     for s in (-1, 1):
         stud((s * (HEAD_X + 0.004) * math.sin(math.radians(66)), -(HEAD_Y + 0.004) * math.cos(math.radians(66)), 0.0125), 0.0055, "brass")
     star((0, y - 0.0012, 0.0265), 0.0145, "star", 0.0)
+
+
+def su_capgreen():
+    """The cap of the border troops, all ranks: green crown, dark blue band, crimson piping."""
+    su_cap("wool_border", "band_navy")
+
+
+def su_sailorcap():
+    """Beskozyrka of the Red Fleet: a flat black crown without a peak, the ribbon with its two loose ends."""
+    peaked_cap("wool_navy", "wool_navy", "white", (0.026, 0.024), 0.031, 0.004, False)
+    y = -(HEAD_Y + 0.0035)
+    band("lacquer", HEAD_X + 0.0050, HEAD_Y + 0.0050, 0.018, 0.026, 0.0010, 48)
+    star((0, y - 0.0020, 0.0560), 0.0115, "star", 0.25)
+    for s in (-1, 1):
+        for i in range(11):  # gold letters, too small to read
+            if i != 5:
+                box("cord", ((i - 5) * 0.0075, y - 0.0030 + 0.00012 * (i - 5) ** 2, 0.018), (0.0042, 0.0008, 0.0085), 0.0, None, 1)
+        bm, rows = bmesh.new(), []
+        for i in range(8):
+            t = i / 7
+            p = Vector((s * (0.012 + 0.020 * t), HEAD_Y + 0.0065 + 0.012 * math.sin(2.4 * t), 0.012 - 0.185 * t))
+            rows.append([bm.verts.new(p + Vector((dx, 0.0012 * k, 0))) for k in (1, -1) for dx in (-0.0125, 0.0125)])
+        for p, q in zip(rows, rows[1:]):
+            bm.faces.new((p[0], p[1], q[1], q[0]))
+            bm.faces.new((p[3], p[2], q[2], q[3]))
+        add(bm, "lacquer")
 
 
 def su_tanker():
@@ -887,8 +986,8 @@ def su_bottle():
 
 
 PIECES = [de_helmet, su_helmet, de_aframe, de_fieldcap, su_pilotka, de_beret, de_cap, su_cap, su_tanker, de_spade, su_spade, de_mask, de_tent, su_coat, de_binoc, su_binoc, de_ammobox, de_canteen,
-          su_canteen, de_holster, su_holster, de_bayonet, de_m24, de_bundle, su_rgd33, su_bundle, su_bottle]
-ASKEW = {"de_helmet": 38, "su_helmet": 38, "de_aframe": 24, "de_fieldcap": 38, "su_pilotka": 38, "de_beret": 20, "de_cap": 32, "su_cap": 32, "su_tanker": 38, "de_ammobox": 35, "de_mask": 18, "de_tent": 14, "su_coat": 14}
+          su_helmet36, su_capgreen, su_sailorcap, de_blackcap, de_leaf, de_helmband, su_canteen, de_holster, su_holster, de_bayonet, de_m24, de_bundle, su_rgd33, su_bundle, su_bottle]
+ASKEW = {"su_helmet36": 38, "su_capgreen": 32, "su_sailorcap": 32, "de_blackcap": 38, "de_helmet": 38, "su_helmet": 38, "de_aframe": 24, "de_fieldcap": 38, "su_pilotka": 38, "de_beret": 20, "de_cap": 32, "su_cap": 32, "su_tanker": 38, "de_ammobox": 35, "de_mask": 18, "de_tent": 14, "su_coat": 14}
 
 
 def shot(name):

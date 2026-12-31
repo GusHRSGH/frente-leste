@@ -81,7 +81,7 @@ func _man(side: String, p: Vector2, ang: float, how: String, r: RandomNumberGene
 		gun = "kar98k" if side == "germany" else "mosin"
 	var w: Dictionary = battle.weapons[gun]
 	var inv := Inventory.new()
-	inv.issue("de" if side == "germany" else "su", "rifleman", "private", gun, 30, 0, String(f.get("grenade", "m24")), [], r)
+	inv.issue("de" if side == "germany" else "su", "rifleman", "private", gun, 30, 0, String(f.get("grenade", "m24")), [], r, Wardrobe.dress("de" if side == "germany" else "su", "rifleman", "private", "line", r.randi()))
 	var pieces: PackedStringArray = inv.pieces()
 	var head: String = inv.worn["head"].id
 	var off := r.randf() < 0.55  # his helmet rolled away
@@ -99,7 +99,7 @@ func _man(side: String, p: Vector2, ang: float, how: String, r: RandomNumberGene
 	holder.add_child(m)
 	m.height_fn = Callable(battle.terrain, "height_at")
 	m.build(f, String(w.get("type", "rifle")), "rifleman",
-		{"weapon_name": String(w.get("name", "")), "rank": "private", "seed": r.randi(), "head": head, "pieces": pieces})
+		{"weapon_name": String(w.get("name", "")), "rank": "private", "seed": r.randi(), "head": head, "suit": inv.worn["uniform"].id, "pieces": pieces})
 	var away := Vector3(r.randf_range(-1.0, 1.0), 0.0, r.randf_range(-1.0, 1.0)).normalized()
 	m.fall(["torso", "head", "torso", "leg_l"][r.randi() % 4], away, r.randf_range(0.35, 0.6) if how == "shell" else 0.0, true)
 	for i in range(SETTLE):

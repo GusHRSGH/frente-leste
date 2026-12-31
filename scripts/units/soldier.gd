@@ -334,7 +334,11 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 	rng.seed = randi()
 	var side := "su" if String(f.get("id", "germany")) != "germany" else "de"
 	var gun_id := String(battle.weapons.find_key(w))
-	inv.issue(side, role, _rank_kind(), gun_id, int(w["reserve"]), bombs, String(f.get("grenade", "m24")), at, rng)
+	var late: bool = int(battle.get_tree().get_meta("front_battle", {}).get("year", 1941)) >= 1944
+	if not battle.has_meta("depot"):
+		battle.set_meta("depot", rng.randi() % 100000)
+	var depot := Wardrobe.company(side, int(battle.get_meta("depot")) + squad_id * 31 + team * 7, late)
+	inv.issue(side, role, _rank_kind(), gun_id, int(w["reserve"]), bombs, String(f.get("grenade", "m24")), at, rng, Wardrobe.dress(side, role, _rank_kind(), depot, rng.randi(), late))
 	inv.worn["primary"].rounds = int(w["mag"])
 	_feed = ItemDb.load_for(gun_id)
 	load_free = maxf(30.0, inv.kg() + 5.0)
@@ -499,7 +503,7 @@ func burden() -> float:
 
 
 func has_helmet() -> bool:
-	return inv.worn.has("head") and String(inv.worn["head"].id).ends_with("helmet")
+	return inv.worn.has("head") and "helmet" in String(inv.worn["head"].id)
 
 
 # ---------------------------------------------------------------- queries
@@ -4415,7 +4419,7 @@ func _build() -> void:
 	model.on_settled = _on_settled
 	model.build(faction, String(weapon.get("type", "rifle")), role,
 		{"weapon_name": String(weapon.get("name", "")), "rank": _rank_kind(), "seed": randi(),
-			"head": inv.worn["head"].id, "pieces": inv.pieces()})
+			"head": inv.worn["head"].id, "suit": inv.worn["uniform"].id, "pieces": inv.pieces()})
 	_env_timer = randf() * 2.0
 
 	ring = MeshInstance3D.new()

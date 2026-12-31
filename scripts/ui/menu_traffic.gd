@@ -35,7 +35,11 @@ func setup(german: bool, heights: Callable, road: Callable, what: String, halt: 
 	var low := int(Settings.video.get("quality", 1)) == 0
 	if halt != Vector3.ZERO:
 		var kinds: Array = HALTED[side]
-		var hold := _vehicle(defs[kinds[randi() % kinds.size()]], fac, 100 + randi() % 90)
+		var kind: String = kinds[randi() % kinds.size()]
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--menu-tank="):
+				kind = a.get_slice("=", 1)
+		var hold := _vehicle(defs[kind], fac, 100 + randi() % 90)
 		var m: Node3D = hold.get_child(0)
 		_halted = m
 		m.set_hatch_open(true)
@@ -61,6 +65,48 @@ func setup(german: bool, heights: Callable, road: Callable, what: String, halt: 
 		e["eng"] = _engine(hold, what)
 		_run.append(e)
 		_step(e, 0.0)
+
+
+## Where a man can sit on the side of the halted tank with his legs over the edge: [place, outwards], or [].
+func seat(towards: Vector3) -> Array:
+	if _halted == null:
+		return []
+	var hull := _halted.find_child("Hull*", true, false) as MeshInstance3D  # TankModel._part
+	if hull == null:
+		return []
+	var xf := hull.global_transform
+	var out := xf.basis.x.normalized()
+	if out.dot(towards - xf.origin) < 0.0:
+		out = -out
+	var ahead := -xf.basis.z.normalized()
+	var faces := hull.mesh.get_faces()
+	var best := []
+	for along in [0.55, 0.25, 0.85, -0.05]:
+		var top := {}  # height of the steel, by distance from the middle
+		for k in range(0, faces.size(), 3):
+			var a := xf * faces[k] - xf.origin
+			var b := xf * faces[k + 1] - xf.origin
+			var c := xf * faces[k + 2] - xf.origin
+			for step in range(7, 18):
+				var at := Vector2(step * 0.1, along)
+				var pa := Vector2(a.dot(out), a.dot(ahead))
+				var pb := Vector2(b.dot(out), b.dot(ahead))
+				var pc := Vector2(c.dot(out), c.dot(ahead))
+				if maxf(pa.x, maxf(pb.x, pc.x)) < at.x or minf(pa.x, minf(pb.x, pc.x)) > at.x:
+					continue
+				if Geometry2D.point_is_inside_triangle(at, pa, pb, pc):
+					top[step] = maxf(top.get(step, -9.0), (a.y + b.y + c.y) / 3.0)
+		var edge := 0
+		for step in top:
+			if float(top[step]) > 0.45:
+				edge = maxi(edge, step)
+		if edge > 0:
+			var y: float = top[edge]
+			for step in range(edge - 3, edge):
+				y = maxf(y, top.get(step, y))
+			best = [xf.origin + out * (edge * 0.1 - 0.14) + ahead * along + Vector3.UP * y, out]
+			break
+	return best
 
 
 func _vehicle(def: Dictionary, fac: Dictionary, number: int) -> Node3D:

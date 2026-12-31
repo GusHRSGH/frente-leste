@@ -46,9 +46,11 @@ BACK = {'de_pack': 1.235, 'de_aframe': 1.235, 'de_tent': 1.115, 'su_sidor': 1.23
 # headgear: how far its top stands over the skull, how far forward it sits, degrees it is tipped back
 # (steel: how high its front edge lies over the tip of his nose, just clear of the brows)
 HEAD = {'de_helmet': (0.053, 0.0, 0), 'de_medhelmet': (0.053, 0.0, 0), 'de_fieldcap': (0.028, 0.0, 4),
+        'de_blackcap': (0.028, 0.0, 4), 'su_helmet36': (0.055, 0.0, 0),
         'su_helmet': (0.055, 0.0, 0), 'su_medhelmet': (0.055, 0.0, 0), 'su_pilotka': (0.022, 0.0, 3)}
 # drawn round a head of ROUND metres (kit_handmade.py): how high its lower edge lies over the tip of his nose, in front and behind
-HATS = {'de_cap': (0.080, 0.056), 'de_beret': (0.082, 0.056), 'su_cap': (0.080, 0.056), 'su_tanker': (0.074, 0.074)}
+HATS = {'de_cap': (0.080, 0.056), 'de_beret': (0.082, 0.056), 'su_cap': (0.080, 0.056), 'su_tanker': (0.074, 0.074),
+        'su_capgreen': (0.080, 0.056), 'su_sailorcap': (0.084, 0.058)}
 ROUND = (0.186, 0.226)
 
 
@@ -315,7 +317,7 @@ def fit(name, sizes):
             k = float(np.clip(max(np.ptp(at_brow[:, 0]) / 0.187, np.ptp(at_brow[:, 2]) / 0.226), 0.96, 1.07))
         c, sn = math.cos(math.radians(tip)), math.sin(math.radians(tip))
         ax = np.array([[1, 0, 0], [0, c, sn], [0, -sn, c]]) * k
-        if m[3:] in ('pilotka', 'fieldcap'):  # drawn over the hair, however wide that is
+        if m[3:] in ('pilotka', 'fieldcap', 'blackcap'):  # drawn over the hair, however wide that is
             at_rim = h[np.abs(h[:, 1] - nose - 0.080) < 0.014]
             mid = (at_rim.max(0) + at_rim.min(0)) / 2
             wide_k, deep_k = ((np.ptp(at_rim[:, i]) + 0.007) / s[i] for i in (0, 2))
@@ -330,6 +332,9 @@ def fit(name, sizes):
         if real:
             f[m].update(also=[side + '_chinstrap'], steel=True)
             f[side + '_chinstrap'] = {'path': [chin_strap(b, mid, nose, nose + clear)], 'w': 0.0135, 't': 0.0022, 'uv': strip_of(side + '_strap'), 'rep': 0.5}
+    for m in ('de_leaf', 'de_helmband'):  # tied round the helmet, wherever that sits
+        if side == 'de' and m in sizes:
+            f[m] = {'m': m, 'xf': f['de_helmet']['xf'], 'b': [5, 1.0]}
     print('%-22s waist %.3f..%.3f  skull %.3f x %.3f top %.3f' % (name, r.min(), r.max(), wide, deep, top), flush=True)
     return f
 
