@@ -1,7 +1,7 @@
 class_name MarchTrail
 extends Node3D
-## The way the selected will go, as the marks they are about to leave: small boot prints for a squad, track
-## marks for a tank, faint on the ground along the real path. Each one goes when he treads on it. One trail per
+## The way the selected will go, as the marks they are about to leave: small boot prints for a squad, two
+## unbroken lines for a tank, faint on the ground along the real path. Each one goes when he treads on it. One trail per
 ## squad; over the last steps the others show theirs. The spacing tells the pace: long at a run, short when sneaking.
 
 const MOST := 1400  # prints at once
@@ -26,8 +26,7 @@ void vertex() {
 void fragment() {
 	float d;
 	if (track) {
-		vec2 q = abs(UV - 0.5) - vec2(0.42, 0.17);
-		d = max(q.x, q.y);
+		d = abs(UV.x - 0.5) - 0.30;  // one line without gaps: the quads meet end to end
 	} else {
 		// Sole, waist and heel of a left boot, toe up
 		vec2 p = UV - vec2(0.5);
@@ -104,7 +103,7 @@ func _lay() -> void:
 	var trails := {}
 	for s in battle.selected:
 		if is_instance_valid(s):
-			trails[s if (s.has_method("is_tank") or s.has_method("is_field_gun")) else s.squad_id] = true
+			trails[s.squad_id if _on_foot(s) else s] = true
 	var each := clampi(480 / maxi(1, trails.size()), 50, PER_TRAIL)
 	var now := {}
 	var led := {}
@@ -112,32 +111,24 @@ func _lay() -> void:
 		for s in battle.selected:
 			if not is_instance_valid(s) or not s.is_active():
 				continue
-			var tank: bool = s.has_method("is_tank") or s.has_method("is_field_gun")
-			var first: bool = tank or not led.has(s.squad_id)
-			var way := _way(s, tank)
+			var crew: bool = s.has_method("is_field_gun")  # men who carry or push their gun leave boot prints
+			var tank: bool = s.has_method("is_tank") and not crew
+			var first: bool = tank or crew or not led.has(s.squad_id)
+			var way := _way(s, tank or crew)
 			if way.size() < 2:
 				continue
-			if first and not tank:
+			if first and _on_foot(s):
 				led[s.squad_id] = true
 			var t := _trail(s, way, tank, PER_TRAIL if first else LAST_STEPS)
 			now[s] = t
-			_put(n, "track" if tank else "boot", t["marks"], int(t["at"]), _colour(s, tank), (0.42 if tank else 0.62) if first else 0.45, true, each)
+			_put(n, "track" if tank else "boot", t["marks"], int(t["at"]), _colour(s, tank or crew), (0.16 if tank else 0.62) if first else 0.45, true, each)
 	_cache = now
-	# The line drawn with the right button: where each will stand and which way he will look.
-	if battle.rdrag_line.size() == 2:
-		var plan: Dictionary = battle.plan_move((battle.rdrag_line[0] + battle.rdrag_line[1]) * 0.5, battle.armed_order, false, battle.rdrag_line[0], battle.rdrag_line[1])
-		for u in plan.keys():
-			var face: Vector3 = plan[u].get("face", Vector3.FORWARD)
-			var marks := []
-			if u.has_method("is_tank") or u.has_method("is_field_gun"):
-				for k in range(-3, 4):
-					_links(marks, plan[u]["pos"] + face.normalized() * 0.6 * k, face, u, 0.6)
-			else:
-				_foot(marks, plan[u]["pos"], face, _boot(), -1.0, 0, 0.45)
-				_foot(marks, plan[u]["pos"], face, _boot(), 1.0, 0, 0.45)
-			_put(n, "track" if (u.has_method("is_tank") or u.has_method("is_field_gun")) else "boot", marks, 0, SNEAK if plan[u].get("cover", false) else MOVE, 0.8, false)
 	for k in _mm:
 		_mm[k].visible_instance_count = n[k]
+
+
+func _on_foot(s) -> bool:
+	return not s.has_method("is_tank") and not s.has_method("is_field_gun")
 
 
 func _colour(s, tank: bool) -> Color:
@@ -172,7 +163,7 @@ func _way(s, tank: bool) -> PackedVector3Array:
 func _trail(s, way: PackedVector3Array, tank: bool, most: int) -> Dictionary:
 	var size := _boot()
 	var pace := 1.0
-	if not tank:
+	if _on_foot(s):
 		pace = 1.4 if s.move_mode == "sprint" else (0.75 if s.move_mode == "tactical" else 1.0)
 	var key := [way.size(), way[way.size() - 1], way[1] if way.size() > 2 else Vector3.ZERO, size, pace, most]
 	var t: Dictionary = _cache.get(s, {})
@@ -252,7 +243,7 @@ func _links(marks: Array, p: Vector3, dir: Vector3, tank, gap: float) -> void:
 	var right := Vector3(-f.z, 0.0, f.x)
 	var w: float = float(tank.def.get("width", 2.4))
 	for side in [-1.0, 1.0]:
-		marks.append(_lying(p + right * side * w * 0.40, f, Vector2(0.42, gap)))
+		marks.append(_lying(p + right * side * w * 0.40, f, Vector2(0.24, gap)))
 
 
 ## Flat on the slope, the toe ahead.

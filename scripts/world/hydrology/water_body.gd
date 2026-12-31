@@ -14,7 +14,10 @@ uniform vec3 silt : source_color = vec3(0.25, 0.205, 0.135);
 uniform vec3 deep : source_color = vec3(0.105, 0.115, 0.075);
 uniform float flow_speed = 0.35;
 uniform float winter_ice = 0.0;
+uniform sampler2D wake_tex : filter_linear, repeat_disable, hint_default_black;  // scripts/fx/water_waves.gd
+uniform vec4 wake = vec4(0.0, 0.0, 64.0, 0.0);  // middle, metres across, how much of it
 varying vec3 at;
+varying vec3 level;  // straight up, as seen from the camera
 
 float h(vec2 p) {
 	uvec2 q = uvec2(ivec2(p) + 32768) * uvec2(1597334673u, 3812015801u);
@@ -25,6 +28,12 @@ float n(vec2 p) {
 	vec2 f = fract(p);
 	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
 	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// Small broken water where it has been stirred: short, sharp crests, never a smooth swell.
+float chop(vec2 p) {
+	float t = TIME;
+	p += vec2(n(p * 0.9 + t * 0.4), n(p * 0.9 + 31.0 - t * 0.4)) * 0.9;
+	return n(p * 4.0 + vec2(t * 1.4, -t * 1.1)) * 0.55 + n(p * 9.0 + vec2(-t * 2.1, -t * 1.7) + 11.0) * 0.30 + n(p * 19.0 + vec2(t * 2.6, t * 2.2) + 5.0) * 0.15;
 }
 float waves(vec2 u) {
 	float t = TIME * flow_speed;
@@ -46,6 +55,19 @@ void fragment() {
 	float w = waves(u);
 	vec2 g = vec2(waves(u + vec2(e, 0.0)) - w, waves(u + vec2(0.0, e)) - w) / e;
 	g *= 0.16 / (1.0 + far * 0.012);
+	vec3 stirred = vec3(0.0);  // height, foam, mud
+	vec2 q = (at.xz - wake.xy) / wake.z + 0.5;
+	if (wake.w > 0.0 && all(greaterThan(q, vec2(0.01))) && all(lessThan(q, vec2(0.99)))) {
+		float t = 1.0 / 512.0;
+		stirred = texture(wake_tex, q).rba * wake.w;
+		g += vec2(texture(wake_tex, q + vec2(t, 0.0)).r - texture(wake_tex, q - vec2(t, 0.0)).r, texture(wake_tex, q + vec2(0.0, t)).r - texture(wake_tex, q - vec2(0.0, t)).r) * wake.w * 3.4;
+		g /= 1.0 + 1.6 * length(g);  // a steep wave must not flash like a mirror
+		float rough = smoothstep(0.01, 0.35, stirred.y + stirred.z * 0.45 + abs(stirred.x) * 3.0) / (1.0 + far * 0.02);
+		if (rough > 0.01) {
+			float c0 = chop(at.xz);
+			g += vec2(chop(at.xz + vec2(0.04, 0.0)) - c0, chop(at.xz + vec2(0.0, 0.04)) - c0) / 0.04 * 0.085 * rough;
+		}
+	}
 	vec4 p = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_tex, SCREEN_UV).r, 1.0);
 	float through = max(0.0, -p.z / p.w + VERTEX.z);
 	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
@@ -61,10 +83,21 @@ void fragment() {
 	// Darken shallow wet silt margin so water meets muddy bank organically (no pale flat edge)
 	c = mix(c, c * vec3(0.62, 0.58, 0.50), wet_band * 0.52);
 	// Soft natural reed-water froth along lapping waterline & drifting current foam streaks
-	c = mix(c, vec3(0.66, 0.64, 0.56), clamp(edge * 0.58 + streak * 0.22 * k, 0.0, 0.82));
+	c = mix(c, vec3(0.66, 0.64, 0.56), clamp(edge * 0.16 * patchy + streak * 0.05 * k, 0.0, 0.82));
+	c = mix(c, silt * 0.72, clamp(stirred.z * (0.35 + 0.9 * n(at.xz * 1.7)), 0.0, 0.5));  // mud off the bed
+	float lace = chop(at.xz * 1.5 + 5.0);  // foam in threads, not an even wash
+	float foam = smoothstep(0.16, 0.60, stirred.y * smoothstep(0.42, 0.72, lace) * 1.5);
+	c = mix(c, vec3(0.30, 0.30, 0.265), foam * 0.6);
 	// Gentle Fresnel cool sky reflection along glancing viewing angles
 	float fresnel = pow(1.0 - clamp(dot(up, VIEW), 0.0, 1.0), 3.2);
 	c = mix(c, vec3(0.36, 0.42, 0.46), fresnel * 0.28 * k);
+	level = up;
+	// What makes a ripple show is the sky it mirrors: each slope that leans away from the eye picks up more of it
+	vec3 facet = normalize((VIEW_MATRIX * vec4(normalize(vec3(-g.x, 1.0, -g.y)), 0.0)).xyz);
+	float lean = pow(1.0 - clamp(dot(facet, VIEW), 0.0, 1.0), 2.2) - pow(1.0 - clamp(dot(up, VIEW), 0.0, 1.0), 2.2);
+	float stir = clamp(abs(stirred.x) * 14.0 + stirred.y * 2.0 + stirred.z, 0.0, 1.0);
+	c = mix(c, vec3(0.34, 0.39, 0.42), clamp(lean * 0.75, 0.0, 0.5) * stir);
+	c *= 1.0 + clamp(lean, -0.35, 0.0) * 0.9 * stir;
 	if (winter_ice > 0.5) {
 		// Bleak frozen Eastern Front winter river: dark glacial slate-black water center, frosted cracked ice shelves & drifted snow along banks (ZERO pastel cyan!)
 		float bank_edge = abs(UV.x * 2.0 - 1.0);
@@ -83,10 +116,22 @@ void fragment() {
 	} else {
 		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-g.x, 1.0, -g.y)), 0.0)).xyz);
 		ALBEDO = c;
-		ALPHA = clamp(smoothstep(0.0, 0.16, down) * mix(0.56, 0.97, k) + edge * 0.28, 0.0, 0.98);
-		ROUGHNESS = mix(0.11, 0.32, edge);
-		SPECULAR = 0.55;
+		ALPHA = clamp(smoothstep(0.0, 0.16, down) * mix(0.56, 0.97, k) + edge * 0.05 + (foam * 0.3 + stirred.z * 0.25) * smoothstep(0.0, 0.10, down), 0.0, 0.98);
+		ROUGHNESS = mix(0.11, 0.45, max(edge, foam));
+		SPECULAR = mix(0.55, 0.25, foam);
 	}
+}
+
+// Water has no shaded side: the sun lights the brown below evenly, only the glints follow the ripples.
+void light() {
+	DIFFUSE_LIGHT += clamp(dot(level, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI;
+	vec3 half_way = normalize(LIGHT + VIEW);
+	float nh = clamp(dot(NORMAL, half_way), 0.0, 1.0);
+	float a2 = max(ROUGHNESS * ROUGHNESS, 0.02);
+	a2 *= a2;
+	float d = a2 / max(PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0), 1e-5);
+	float f = 0.03 + 0.97 * pow(1.0 - clamp(dot(half_way, VIEW), 0.0, 1.0), 5.0);
+	SPECULAR_LIGHT += min(d * f * 0.25, 3.0) * clamp(dot(level, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT;
 }
 """
 

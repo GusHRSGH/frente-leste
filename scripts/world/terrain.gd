@@ -362,7 +362,7 @@ void fragment() {
 	float rut_clod = gfbm(wpos.xz * 1.85 + vec2(4.2, 1.9));
 	float rut_fine = fbm3(wpos.xz * 5.2 + vec2(9.1, 3.4));
 	float rut_grit = vnoise(wpos.xz * 15.0);
-	float rut_edge_n = (rut_clod - 0.5) * 0.44 + (rut_fine - 0.5) * 0.24;
+	float rut_edge_n = (rut_clod - 0.5) * 0.22 + (rut_fine - 0.5) * 0.16;
 	float sc_broken = clamp((sc.b + rut_edge_n) * smoothstep(0.04, 0.20, sc.b), 0.0, 1.0);
 	float rut_core = smoothstep(0.24, 0.72, sc_broken);
 	float rut_berm = smoothstep(0.06, 0.34, sc_broken) * (1.0 - smoothstep(0.42, 0.78, sc_broken));
@@ -643,7 +643,7 @@ void fragment() {
 		float p_field = p_n + shore_jit;
 		// Crisp organically curved puddle shoreline + discontinuous rain puddles pooled inside deep churned rut troughs
 		float p_nat = smoothstep(0.555, 0.605, p_field);
-		float p_rut = smoothstep(0.56, 0.88, sc_broken) * smoothstep(0.34, 0.70, rut_clod) * 0.82;
+		float p_rut = smoothstep(0.56, 0.88, sc_broken) * smoothstep(0.50, 0.78, rut_clod) * 0.45;
 		puddle = clamp(max(p_nat, p_rut) * wet, 0.0, 1.0);
 		// Glistening dark-chocolate wet-mud collar hugging curved puddle shorelines & ragged churned track berms (never flat black!)
 		float rim_nat = smoothstep(0.42, 0.565, p_field) * (1.0 - p_nat * 0.85);
@@ -720,14 +720,14 @@ void fragment() {
 	} else {
 		col *= mix(vec3(1.0), vec3(0.68, 0.73, 0.80), cloud_shadow * 0.54);
 		ALBEDO = clamp(col * mix(1.0, 0.82, wet), vec3(0.045), vec3(0.82));
-		// Matte dry earth rim (0.90..0.96) -> glossy glistening wet-mud shoreline/ruts (0.12) -> mirror-glossy rainwater puddles (0.025)
+		// Matte dry earth rim (0.90..0.96) -> damp mud (0.50) -> rainwater (0.10); any glossier and a low sun turns it into white glare
 		float base_rough = clamp(mix(0.94, 0.58, wet) - (1.0 - dry_k) * 0.04 - road_mask * 0.07 + rock_k * 0.03, 0.52, 0.97);
 		float crater_rough = mix(0.93, 0.62, clamp(sc.g * 1.15, 0.0, 1.0));
-		ROUGHNESS = mix(mix(mix(base_rough, 0.12, mud_rim * 0.92), crater_rough, crater_mask), 0.025, puddle);
+		ROUGHNESS = mix(mix(mix(base_rough, 0.50, mud_rim * 0.92), crater_rough, crater_mask), 0.10, puddle);
 		METALLIC = puddle * 0.24;
-		SPECULAR = mix(mix(mix(0.12, 0.90, max(wet * 0.50, mud_rim)) + road_mask * 0.08, mix(0.10, 0.28, sc.g), crater_mask), 1.0, puddle);
-		CLEARCOAT = max(puddle, mud_rim * 0.85);
-		CLEARCOAT_ROUGHNESS = mix(0.06, 0.015, puddle);
+		SPECULAR = mix(mix(mix(0.12, 0.42, max(wet * 0.50, mud_rim)) + road_mask * 0.08, mix(0.10, 0.28, sc.g), crater_mask), 0.55, puddle);
+		CLEARCOAT = puddle * 0.35;
+		CLEARCOAT_ROUGHNESS = 0.12;
 	}
 }
 """

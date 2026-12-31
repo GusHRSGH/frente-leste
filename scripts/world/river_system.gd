@@ -162,6 +162,10 @@ func carve_into_terrain(terrain) -> void:
 				var over: float = terrain.heights[idx_i] - (water_y + 0.7 + maxf(0.0, d - half_width) * 0.3)
 				if over > 0.0:
 					terrain.heights[idx_i] -= over * (1.0 - smoothstep(half_width + 34.0, half_width + 70.0, d))
+			# Banks: where the country dips under the water line the river has a low levee, or it would drown the field.
+			if d > half_width - 1.0 and d < half_width + 30.0:
+				var levee: float = water_y + lerpf(-0.45, 0.32, smoothstep(half_width - 1.0, half_width + 4.5, d)) - maxf(0.0, d - half_width - 9.0) * 0.12
+				terrain.heights[idx_i] = maxf(terrain.heights[idx_i], levee)
 			if d > half_width + 6.5:
 				continue
 			var is_ford := _in_ford(wx, wz)
@@ -203,7 +207,7 @@ func build_visuals(parent: Node3D) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const U_STEPS := 8
 	var v_accum := 0.0
-	var full_hw := half_width + 4.2
+	var full_hw := half_width + 8.0  # on into the banks: the ground cuts the water off, not a straight edge
 	for i in range(points.size() - 1):
 		var a := points[i]
 		var b := points[i + 1]
@@ -340,6 +344,17 @@ func apply_nav_blocking(grid, vgrid = null) -> void:
 						grid.block_box(at, one)
 						if vgrid != null:
 							vgrid.block_box(at, one)
+
+
+## Metres of water over the ground there, 0 on dry land and on a bridge. The water that is drawn reaches past
+## the banks that water_state_at() knows, over the shallows.
+func water_over(terrain, x: float, z: float) -> float:
+	var under: float = water_y - terrain.height_at(x, z)
+	if under < 0.03 or terrain.on_deck(x, z):
+		return 0.0
+	if hydrology != null:
+		return under if int(hydrology.query_point(x, z)["bank_zone"]) in [Hydrology.BankZone.MUD, Hydrology.BankZone.SHALLOW_WATER, Hydrology.BankZone.DEEP_WATER] else 0.0
+	return under if points.size() > 1 and _dist_to_river(x, z) + _bay(x, z) < half_width + 8.0 else 0.0
 
 
 func water_state_at(x: float, z: float) -> String:

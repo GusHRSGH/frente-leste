@@ -398,6 +398,8 @@ func play(kind: String, pos: Vector3, volume_db := 0.0) -> void:
 func shout(ev: String, who) -> void:
 	if manager != null:
 		manager.voices.man(ev, who)
+		if manager.voices.battle != null and manager.voices.battle.soldier_chat != null:
+			manager.voices.battle.soldier_chat.cry(ev, who)
 
 
 ## One of these units answers the player.
@@ -500,7 +502,7 @@ func ground_at(pos: Vector3, muddy := false) -> String:
 	var t = battle.terrain
 	if t.on_deck(pos.x, pos.z):
 		return "wood"
-	if battle.river != null and battle.river.water_state_at(pos.x, pos.z) in ["ford", "deep"]:
+	if battle.river != null and battle.river.water_over(t, pos.x, pos.z) > 0.0:
 		return "water"
 	var room := _room_at(pos)
 	if room != null:

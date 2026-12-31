@@ -1,6 +1,6 @@
 class_name MoveGhosts
 extends Node3D
-## See-through men that show how an order will end: before the click where each of the selected would
+## See-through men, tanks and guns that show how an order will end: before the click where each of the selected would
 ## stand, crouch or lie, facing which way; after it, the same until he gets there.
 ## The places come from battle.plan_move(), which the order itself uses, so the ghost keeps its word.
 
@@ -12,7 +12,7 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_always, cull_back, shadows_disabled;
 instance uniform vec4 ghost = vec4(1.0, 0.7, 0.35, 0.5);
 void fragment() {
-	float rim = 1.0 - abs(dot(normalize(NORMAL), VIEW));
+	float rim = 1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);  // never normalize(): not a number on thin tubes, and they vanish
 	ALBEDO = ghost.rgb * (0.5 + 0.7 * rim * rim);
 	ALPHA = ghost.a * (0.72 + 0.28 * rim);
 }
@@ -26,7 +26,7 @@ uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable
 void fragment() {
 	vec4 p = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_tex, SCREEN_UV).r, 1.0);
 	float gap = -VERTEX.z + p.z / p.w;
-	float rim = 1.0 - abs(dot(normalize(NORMAL), VIEW));
+	float rim = 1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);  // never normalize(): not a number on thin tubes, and they vanish
 	ALBEDO = ghost.rgb;
 	ALPHA = ghost.a * smoothstep(0.03, 0.12, gap) * (1.0 - step(4.0, gap)) * (0.1 + 0.6 * rim * rim);
 }
@@ -40,6 +40,7 @@ var _asked: Array = []  # what _plan answers
 var _still := 0.0
 var _mouse := Vector2.INF
 static var _glass: ShaderMaterial
+static var _plate: Shader  # GLASS with a plain uniform: vehicles have more parts than there is room for per-instance values
 
 
 func _init(b) -> void:
@@ -56,8 +57,15 @@ func _process(delta: float) -> void:
 	var direct: bool = (battle.driver != null and battle.driver.active()) or (battle.soldier_driver != null and battle.soldier_driver.active())
 	if Settings.game.get("move_ghosts", true) and not direct and not battle.selected.is_empty() and not battle.game_over:
 		_look_ahead(real)
+		var who: Array = battle.selected.duplicate()
+		for u in _plan.keys():
+			if not who.has(u):
+				who.append(u)  # the gun of a crew that is selected
 		for u in battle.selected:
-			if want.size() >= MOST or not is_instance_valid(u) or not u.is_active() or u.has_method("is_tank") or u.has_method("is_field_gun"):
+			if is_instance_valid(u) and not _rides(u) and u.manned_gun != null and is_instance_valid(u.manned_gun) and not who.has(u.manned_gun):
+				who.append(u.manned_gun)
+		for u in who:
+			if want.size() >= MOST or not is_instance_valid(u) or not u.is_active():
 				continue
 			var going = battle.order_plan.get(u)
 			if going != null and _there(u, going):
@@ -65,7 +73,7 @@ func _process(delta: float) -> void:
 				going = null
 			if _plan.has(u):
 				want[u] = [_plan[u], 0.8]
-			elif going != null:
+			elif going != null and not (not _rides(u) and u.manned_gun != null):
 				want[u] = [going, 0.55]
 	else:
 		_plan = {}
@@ -82,14 +90,20 @@ func _process(delta: float) -> void:
 		_place(_used[u], want[u][0], want[u][1], real)
 
 
+static func _rides(u) -> bool:
+	return u.has_method("is_tank") or u.has_method("is_field_gun")
+
+
 ## He has arrived, or thinks of something else by now.
 func _there(u, plan: Dictionary) -> bool:
 	var d := Vector2(u.global_position.x - plan["pos"].x, u.global_position.z - plan["pos"].z).length()
 	if d < 0.7:
 		return true
+	if u.has_method("is_field_gun"):
+		return u.push_goal == null and battle.sim_time > plan["at"] + 2.5
 	if not u.is_moving() and battle.sim_time > plan["at"] + 2.5:
 		return true
-	if u.is_moving() and u.waypoints.is_empty() and battle.sim_time > plan["at"] + 1.5:
+	if u.is_moving() and u.waypoints.is_empty() and not u.path.is_empty() and battle.sim_time > plan["at"] + 1.5:
 		var end: Vector3 = u.path[u.path.size() - 1]
 		return Vector2(end.x - plan["pos"].x, end.z - plan["pos"].z).length() > 2.0
 	return false
@@ -99,6 +113,16 @@ func _there(u, plan: Dictionary) -> bool:
 func _look_ahead(real: float) -> void:
 	var cur = battle.order_cursor
 	var line: Array = battle.rdrag_line
+	var wheel = battle.radial_menu
+	if wheel != null and wheel.is_open:
+		# The hand is on the wheel, the order goes to where it was opened.
+		var at: Vector3 = battle.clamp_to_map(wheel.target_world)
+		var slot: String = wheel.ghost_order()
+		var now := [at, slot, battle.selected.duplicate()]
+		if now != _asked:
+			_asked = now
+			_plan = battle.plan_move(at, slot, Input.is_key_pressed(KEY_SHIFT), null, null)
+		return
 	if cur == null or (line.is_empty() and not (cur.now_kind() in ["move", "cover", "auto_cover", "attack", "sprint", "tactical", "defend", "retreat", "occupy", "dig"])):
 		_plan = {}
 		_asked = []
@@ -127,6 +151,10 @@ func _look_ahead(real: float) -> void:
 
 
 func _kind_of(u) -> String:
+	if u.has_method("is_tank"):
+		return "T|%s|%d" % [u.def.get("id", u.def.get("name", "")), u.team]
+	if u.has_method("is_field_gun"):
+		return "G|" + u.kind
 	return "%s|%s|%s|%s" % [u.team, u.role, u.weapon.get("name", ""), u.look_rank()]
 
 
@@ -134,12 +162,14 @@ func _take(u) -> void:
 	var key := _kind_of(u)
 	var pool: Array = _free.get(key, [])
 	var g: Dictionary
-	if pool.is_empty():
+	if pool.is_empty() and _rides(u):
+		g = _make_machine(u, key)
+	elif pool.is_empty():
 		var holder := Node3D.new()
 		add_child(holder)
 		var model = u.SoldierModel.new()
 		holder.add_child(model)
-		model.build(u.faction, String(u.weapon.get("type", "rifle")), u.role, {"weapon_name": String(u.weapon.get("name", "")), "rank": u.look_rank(), "seed": 11 + u.role.length()})
+		model.build(u.faction, String(u.weapon.get("type", "rifle")), u.look_role(), {"weapon_name": String(u.weapon.get("name", "")), "rank": u.look_rank(), "seed": 11 + u.role.length()})
 		# Tactical cover shield badge floating above ghost when taking cover
 		var shield := Label3D.new()
 		shield.font = UiKit.mono()
@@ -179,6 +209,106 @@ func _take(u) -> void:
 	_used[u] = g
 
 
+## The vehicle itself in glass, and on the ground its outline with a point at the bow.
+func _make_machine(u, key: String) -> Dictionary:
+	var holder := Node3D.new()
+	add_child(holder)
+	var g := {"holder": holder, "model": null, "key": key, "pose": {}, "parts": [], "settle": 0, "machine": true}
+	var half := Vector2(0.9, 1.7)
+	if u.has_method("is_tank"):
+		var m = u.TankModel.new()
+		m.height_fn = func(p: Vector3) -> float: return holder.global_position.y if not is_inside_tree() else battle.terrain.h(p)
+		holder.add_child(m)
+		m.scale = u.model.scale
+		m.build(u.def, u.faction, u.number)
+		m.set_process(false)
+		m.set_physics_process(false)
+		g["model"] = m
+		half = Vector2(float(u.def.get("width", 2.9)), float(u.def.get("length", 5.8))) * 0.5 * WorldMetrics.VEHICLE_SCALE
+	else:
+		var m: Node3D = u.root_node.duplicate(0)
+		m.visible = true
+		for n in m.find_children("*", "MeshInstance3D", true, false):
+			(n as Node3D).visible = true
+		holder.add_child(m)
+		g["model"] = m
+		half = Vector2(0.5, 0.75) if u.is_mg() else Vector2(0.9, 1.3)
+		if u.is_mg():
+			# The gun alone is all thin tubes: its two men make it readable.
+			g["men"] = []
+			for i in mini(2, u.crew.size()):
+				var s = u.crew[i]
+				var man = s.SoldierModel.new()
+				holder.add_child(man)
+				man.build(s.faction, String(s.weapon.get("type", "rifle")), s.look_role(), {"weapon_name": String(s.weapon.get("name", "")), "rank": s.look_rank(), "seed": 11 + i})
+				man.position = u._spots()[i] * u.size
+				man.rotation.y = -0.75 if i == 1 else 0.0
+				g["men"].append(man)
+	if _plate == null:
+		_plate = Shader.new()
+		_plate.code = GLASS.replace("instance uniform", "uniform").replace("(0.5 + 0.7 * rim * rim)", "(0.16 + 0.62 * pow(max(dot(NORMAL, normalize((VIEW_MATRIX * vec4(0.35, 0.85, 0.4, 0.0)).xyz)), 0.0), 1.5) + 0.8 * rim * rim)")
+	var coat := ShaderMaterial.new()
+	coat.shader = _plate
+	g["coat"] = coat
+	_coat(g["model"], g["parts"], coat)
+	for man in g.get("men", []):
+		_coat(man, g["parts"], coat)
+	var mark := MeshInstance3D.new()
+	mark.mesh = _outline(half + Vector2(0.12, 0.12))
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.no_depth_test = true
+	mark.material_override = mat
+	mark.position.y = 0.07
+	holder.add_child(mark)
+	g["ring_mat"] = mat
+	return g
+
+
+## A thin frame as big as the vehicle and an arrowhead before it: where it stands and which way it looks.
+static func _outline(half: Vector2) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bar := func(a: Vector2, b: Vector2, w: float) -> void:
+		var side := (b - a).normalized().orthogonal() * w * 0.5
+		var q := [a - side, b - side, b + side, a + side]
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.add_vertex(Vector3(q[i].x, 0.0, q[i].y))
+	var c := minf(half.x * 0.7, 0.7)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var k := Vector2(half.x * sx, half.y * sz)
+			bar.call(k, k - Vector2(c * sx, 0.0), 0.07)
+			bar.call(k, k - Vector2(0.0, c * sz), 0.07)
+	var tip := Vector2(0.0, -half.y - 0.75)
+	bar.call(tip, tip + Vector2(-0.45, 0.42), 0.10)
+	bar.call(tip, tip + Vector2(0.45, 0.42), 0.10)
+	return st.commit()
+
+
+func _place_machine(g: Dictionary, plan: Dictionary, strength: float) -> void:
+	var h: Node3D = g["holder"]
+	var at: Vector3 = battle.terrain.on_ground(plan["pos"])
+	var up: Vector3 = battle.terrain.normal_at(at.x, at.z)
+	var f: Vector3 = plan["face"]
+	var fwd := (f - up * f.dot(up)).normalized()
+	h.global_transform = Transform3D(Basis(fwd.cross(up).normalized(), up, -fwd), at)
+	if g["pose"] != {"at": at, "f": f}:
+		g["pose"] = {"at": at, "f": f}
+		g["settle"] = 14 if g.has("men") else 4
+	if g["settle"] > 0:
+		g["settle"] -= 1
+		if g["model"].has_method("tick"):
+			g["model"].tick(0.1, 0.0)
+		for man in g.get("men", []):
+			man.animate(0.09, {"pose": "kneel", "gun": "slung", "moving": false, "speed": 0.0, "reload_t": -1.0})
+	g["coat"].set_shader_parameter("ghost", Vector4(0.80, 0.40, 0.10, strength * 0.85))  # so much of one colour has to be deeper
+	g["ring_mat"].albedo_color = Color(MOVE.r, MOVE.g, MOVE.b, strength)
+
+
 func _give_back(u) -> void:
 	var g: Dictionary = _used[u]
 	g["holder"].visible = false
@@ -189,7 +319,7 @@ func _give_back(u) -> void:
 
 
 ## All of him, weapon included, in the same glass.
-func _coat(n: Node, parts: Array) -> void:
+func _coat(n: Node, parts: Array, own: ShaderMaterial = null) -> void:
 	if _glass == null:
 		_glass = ShaderMaterial.new()
 		_glass.shader = Shader.new()
@@ -199,14 +329,17 @@ func _coat(n: Node, parts: Array) -> void:
 		b.shader.code = BEHIND
 		_glass.next_pass = b
 	if n is GeometryInstance3D:
-		n.material_override = _glass
+		n.material_override = own if own != null else _glass
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parts.append(n)
 	for c in n.get_children():
-		_coat(c, parts)
+		_coat(c, parts, own)
 
 
 func _place(g: Dictionary, plan: Dictionary, strength: float, _real: float) -> void:
+	if g.has("machine"):
+		_place_machine(g, plan, strength)
+		return
 	var h: Node3D = g["holder"]
 	h.global_position = plan["pos"]
 	var f: Vector3 = plan["face"]

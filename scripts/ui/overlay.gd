@@ -1,20 +1,14 @@
 extends Node3D
 ## In-world information layer (keeps working while paused):
-## - cover preview around the cursor while soldiers are selected (Defilade-style):
-##   green = protected from known threats, yellow = partial, grey = not facing the threat;
-##   tall marker = high cover (soldier leans out), short = low cover (fires over it)
-## - "?" markers where enemies were last seen or heard, fading with age
+## - cover near the cursor while men on foot are selected: green = protected from known threats, yellow = partial
 ## The way they will go is drawn by MarchTrail.
 
-const PREVIEW_RADIUS := 7.0
+const PREVIEW_RADIUS := 5.0
 const POOL := 90
 
 var battle
 var _cover_pool: Array = []
 var _cover_mats := {}
-var _low_mesh: BoxMesh
-var _high_mesh: BoxMesh
-var _threat_labels := {}
 var _garrison_labels := {}   # Building -> Label3D showing active garrison count & windows
 var _garrison_acc := 0.0
 var _callouts: Array = []  # floating world-space ballistic / combat callout badges
@@ -26,21 +20,27 @@ var _ambush_mi: MeshInstance3D = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# Crisp tactical shield markers: low horizontal bunker bar (half cover) vs tall vertical shield post (full cover)
-	_low_mesh = BoxMesh.new()
-	_low_mesh.size = Vector3(0.42, 0.14, 0.14)
-	_high_mesh = BoxMesh.new()
-	_high_mesh.size = Vector3(0.42, 0.44, 0.14)
-	for key in ["good", "partial", "none"]:
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.no_depth_test = true
-		m.albedo_color = {"good": Color(0.28, 0.94, 0.46, 0.90), "partial": Color(0.98, 0.80, 0.24, 0.86),
-			"none": Color(0.68, 0.72, 0.76, 0.34)}[key]
+	var disc := PlaneMesh.new()
+	disc.size = Vector2(0.34, 0.34)
+	var look := Shader.new()
+	look.code = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
+uniform vec4 tint : source_color;
+void fragment() {
+	float d = length(UV - 0.5) * 2.0;
+	ALBEDO = tint.rgb;
+	ALPHA = tint.a * (0.35 * (1.0 - smoothstep(0.5, 0.75, d)) + smoothstep(0.62, 0.76, d) * (1.0 - smoothstep(0.86, 1.0, d)));
+}
+"""
+	for key in ["good", "partial"]:
+		var m := ShaderMaterial.new()
+		m.shader = look
+		m.set_shader_parameter("tint", {"good": Color(0.52, 0.80, 0.50, 0.75), "partial": Color(0.88, 0.76, 0.42, 0.65)}[key])
 		_cover_mats[key] = m
 	for i in range(POOL):
 		var mi := MeshInstance3D.new()
+		mi.mesh = disc
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visible = false
 		add_child(mi)
@@ -135,7 +135,6 @@ func _process(delta: float) -> void:
 	if _debug_gen and _debug_node == null:
 		_build_debug_zones()
 	_update_cover_preview()
-	_update_threat_markers()
 	_update_garrison_badges(delta)
 	_update_callouts(delta)
 	_update_ambush_cones()
@@ -285,10 +284,12 @@ func _mouse_ground():
 	return battle.mouse_ground(get_viewport().get_mouse_position())
 
 
+## Where a man on foot would find cover near the mouse: small soft discs lying on the ground.
 func _update_cover_preview() -> void:
 	var used := 0
 	var direct: bool = (battle.driver != null and battle.driver.active()) or (battle.soldier_driver != null and battle.soldier_driver.active())
-	var center = _mouse_ground() if not direct and not battle.selected.is_empty() and not battle.autobattle else null
+	var on_foot: bool = battle.selected.any(func(u): return is_instance_valid(u) and not u.has_method("is_tank") and not u.has_method("is_field_gun"))
+	var center = _mouse_ground() if not direct and on_foot and not battle.autobattle else null
 	if center != null:
 		var team: int = battle.player_team
 		var threats: Array = battle.threat_positions(team)
@@ -307,49 +308,15 @@ func _update_cover_preview() -> void:
 				if cp.pos.distance_to(center) > PREVIEW_RADIUS:
 					continue
 				var prot: float = battle.cover.protection(cp, threats)
-				var key := "good" if prot >= 0.75 else ("partial" if prot > 0.0 else "none")
-				var high: bool = prot > 0.0 and battle.cover.is_high_against(cp, threats[0])
+				if prot <= 0.0:
+					continue
 				var mi: MeshInstance3D = _cover_pool[used]
-				mi.mesh = _high_mesh if high else _low_mesh
-				mi.material_override = _cover_mats[key]
-				mi.position = cp.pos + Vector3(0.0, 0.2 if high else 0.06, 0.0)
+				mi.material_override = _cover_mats["good" if prot >= 0.75 else "partial"]
+				mi.position = cp.pos + Vector3(0.0, 0.05, 0.0)
 				mi.visible = true
 				used += 1
 	for i in range(used, POOL):
 		_cover_pool[i].visible = false
-
-
-func _update_threat_markers() -> void:
-	var team: int = battle.player_team
-	var lk: Dictionary = battle.last_known[team]
-	var alive := {}
-	if not battle.autobattle:
-		for e in lk.keys():
-			if not is_instance_valid(e) or not e.is_active() or battle.is_visible_to(team, e):
-				continue
-			var info: Dictionary = lk[e]
-			var age: float = battle.sim_time - float(info["time"])
-			if age > 20.0:
-				continue
-			alive[e] = true
-			var l: Label3D = _threat_labels.get(e)
-			if l == null:
-				l = Label3D.new()
-				l.text = "?"
-				l.font_size = 64
-				l.outline_size = 12
-				l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-				l.no_depth_test = true
-				l.fixed_size = true
-				l.pixel_size = 0.0003
-				add_child(l)
-				_threat_labels[e] = l
-			l.position = info["pos"] + Vector3(0.0, 1.2, 0.0)
-			l.modulate = Color(1.0, 0.3, 0.25, clampf(1.0 - age / 20.0, 0.15, 1.0))
-	for e in _threat_labels.keys():
-		if not alive.has(e):
-			_threat_labels[e].queue_free()
-			_threat_labels.erase(e)
 
 
 ## Crisp tactical garrison badge above occupied buildings (e.g. "[GARRISON · 4/6]").

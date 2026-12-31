@@ -245,17 +245,17 @@ void fragment() {
 			float px_e = fwidth(d.y) + 0.004;
 			vec3 lid = textureLod(col_tex, UV, 5.2).rgb;
 			// The photographed eye goes; a socket in shadow with a heavy lid over it takes its place.
-			c = mix(c, lid * vec3(0.56, 0.47, 0.43), smoothstep(1.55, 0.95, away));
+			c = mix(c, lid * vec3(0.76, 0.70, 0.67), smoothstep(1.45, 0.85, away));
 			nt = mix(nt, vec3(0.5, 0.5, 1.0), smoothstep(1.5, 1.0, away));
 			float out_x = d.x * (pic.x < 0.0 ? -1.0 : 1.0);  // towards the temple
 			float arc = max(0.0, 1.0 - d.x * d.x);
-			float open_up = 0.29 * pow(arc, 0.75) - 0.05 * out_x;
-			float low = -0.23 * arc - 0.05 * out_x;
+			float open_up = 0.36 * pow(arc, 0.75) - 0.05 * out_x;
+			float low = -0.26 * arc - 0.05 * out_x;
 			float top = mix(open_up, low + 0.02, eyes.z);
 			float inside = smoothstep(-px_e, px_e, d.y - low) * smoothstep(-px_e, px_e, top - d.y) * step(abs(d.x), 1.0);
 			vec2 ball = d - vec2(eyes.x * 0.30, eyes.y * 0.12 + 0.06);
 			float r = length(ball);
-			vec3 eye = vec3(0.120, 0.094, 0.080) * (1.0 - 0.45 * d.x * d.x);
+			vec3 eye = vec3(0.185, 0.160, 0.142) * (1.0 - 0.45 * d.x * d.x);
 			vec3 ring = iris * (0.75 + 0.7 * smoothstep(0.30, -0.30, ball.y));
 			eye = mix(eye, ring * 0.35, smoothstep(0.40 + px_e, 0.37, r));
 			eye = mix(eye, ring, smoothstep(0.34 + px_e, 0.31, r));

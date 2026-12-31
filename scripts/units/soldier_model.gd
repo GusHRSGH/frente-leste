@@ -72,6 +72,7 @@ var _fingers_stale := true
 var look: Dictionary = {}
 var lod := 1
 var height_fn: Callable  # terrain height (x, z) -> y, for feet and the ragdoll
+var on_step: Callable  # told of every step he takes, with his speed
 var sound = null  # sound.gd, for footsteps and handling noises
 var fx = null
 
@@ -801,6 +802,11 @@ func _keep_picture() -> void:
 	_pic_gun = [_pic_gun[1], gun_now]
 
 
+## Drops an arm signal that somebody taking him over would otherwise find frozen in the air.
+func drop_gestures() -> void:
+	_signal_t = -1.0
+
+
 ## The man was put somewhere else: forget where he was drawn last.
 func snap_home() -> void:
 	if top_level:
@@ -1436,6 +1442,8 @@ func _footstep(s: float) -> void:
 			sound.foley(_kit_sound(), global_position, -17.0)
 		return
 	sound.footstep(global_position, s, _german, _wet > 0.4, _last_pose == "crouch")
+	if on_step.is_valid():
+		on_step.call(s)
 
 
 func _kit_sound() -> String:
@@ -1652,6 +1660,12 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 			_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.UP, pyaw * 0.42)
 			_q[NECK] = (_q[NECK] as Quaternion) * Quaternion(Vector3.UP, pyaw * 0.12)
 			_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion(Vector3.UP, pyaw * 0.08)
+	var twist := float(p.get("twist", 0.0))
+	if absf(twist) > 0.01:
+		# Hips and legs go one way, shoulders and weapon another.
+		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion(Vector3.UP, twist * 0.42)
+		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.UP, twist * 0.48)
+		_q[NECK] = (_q[NECK] as Quaternion) * Quaternion(Vector3.UP, twist * 0.10)
 	if p.has("sit"):
 		_sit(p["sit"])
 	if p.has("fight"):
@@ -1670,6 +1684,8 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 		_bearing(dt)
 		_breathe(dt)
 	_fk(0, NMAIN)
+	if lod < 2 and _rd_w <= 0.0 and not p.has("sit") and String(p.get("pose", "stand")) in ["stand", "crouch", "drag"]:
+		_clear_body(dt)
 	if _clip_fade < 1.0 and _rd_w <= 0.0:
 		# Between two captured movements a leg may pass under the ground: he is lifted that much.
 		var deep := 0.0
@@ -2644,6 +2660,35 @@ func _clip_keep_arms(p: Dictionary) -> void:
 	if wound == "arm_r" and not _ik_arms[1]:
 		for i in [UA_R, FA_R]:
 			_q[i] = Quaternion.from_euler(_cur[i])
+
+
+var _clear := [0.0, 0.0]
+
+
+## The captured actor wore no belt and no pouches: arms that swing free are kept outside the man himself.
+func _clear_body(dt: float) -> void:
+	var ch: Transform3D = _glob[CHEST]
+	var low: Vector3 = (_glob[PELVIS] as Transform3D).origin
+	var flat := Basis(Vector3.UP, ch.basis.get_euler().y)
+	for side in 2:
+		var ua := UA_L if side == 0 else UA_R
+		var sx := -1.0 if side == 0 else 1.0
+		var need := 0.0
+		if not _ik_arms[side]:
+			var sh: Vector3 = (_glob[ua] as Transform3D).origin
+			var el: Vector3 = (_glob[ua + 1] as Transform3D).origin
+			var ha: Vector3 = (_glob[ua + 2] as Transform3D).origin
+			for at: Vector3 in [el, (el + ha) * 0.5, ha + (ha - el).normalized() * 0.07]:
+				var up := clampf((at.y - low.y) / maxf(0.1, ch.origin.y - low.y), 0.0, 1.0)
+				var d := flat.inverse() * (at - low.lerp(ch.origin, up))
+				if absf(d.z) >= 0.19 or at.y < low.y - 0.22:
+					continue
+				var wide := 0.245 * sqrt(1.0 - d.z * d.z / 0.0361)  # half of him there, kit and the thickness of an arm included
+				need = maxf(need, (wide - d.x * sx) / maxf(0.18, sh.y - at.y))
+		_clear[side] = lerpf(_clear[side], clampf(need, 0.0, 0.55), 1.0 - exp(-dt * 14.0))
+		if _clear[side] > 0.004:
+			_q[ua] = Quaternion(Vector3.BACK, sx * _clear[side]) * (_q[ua] as Quaternion)
+			_fk(ua, ua + 3)
 
 
 ## Model-space transforms of the main bones from the local rotations.

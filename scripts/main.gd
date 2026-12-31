@@ -33,6 +33,7 @@ const SoldierPanelScr = preload("res://scripts/ui/soldier_panel.gd")
 const MASK_WORLD := 1
 const MASK_UNITS := 2
 const MASK_VEHICLE := 4
+const MASK_TRUNKS := OrganicTrees.TRUNK_LAYER
 const FACTION_IDS := ["germany", "soviet"]
 
 var grid
@@ -63,7 +64,6 @@ var mode := "skirmish"
 var capture: Capture = null
 var squad_labels := [{}, {}]
 var minimap: Minimap
-var frontline_overlay: FrontlineOverlay = null
 var map_def: Dictionary = {}
 const VIEW_RANGE := 90.0
 var weather: Weather
@@ -480,10 +480,6 @@ func _ready() -> void:
 		var fow := FowOverlay.new()
 		world_root.add_child(fow)
 		fow.setup(self)
-		var frontline := FrontlineOverlay.new()
-		world_root.add_child(frontline)
-		frontline.setup(self, terrain.HALF)
-		frontline_overlay = frontline
 		minimap = Minimap.new(self)
 		hud.add_child(minimap)
 		order_cursor = OrderCursor.new(self)
@@ -1033,7 +1029,7 @@ func _spawn_tanks(team: int) -> void:
 
 
 ## A tank bought in the capture mode: it drives in from our edge.
-func spawn_tank(team: int, kind: String, z: float):
+func spawn_tank(team: int, kind: String, z: float, at_edge := false):
 	if not vehicle_defs.has(kind):
 		return null
 	# Real variants in their June 1941 proportions (e.g. T-34 with the F-34 or the L-11 gun).
@@ -1063,7 +1059,7 @@ func spawn_tank(team: int, kind: String, z: float):
 	t.name = "%s_tank_r%d" % [FACTION_IDS[team], num]
 	t.cmdr = spawning
 	units_root.add_child(t)
-	t.setup(self, team, kind, vehicle_defs[kind], f, num, _tank_spawn_point(team, z), names)
+	t.setup(self, team, kind, vehicle_defs[kind], f, num, _tank_spawn_point(team, z, at_edge), names)
 	tanks.append(t)
 	if level_of(team, t.cmdr) != 1:
 		_harden(t)
@@ -1071,8 +1067,8 @@ func spawn_tank(team: int, kind: String, z: float):
 	return t
 
 
-## How far from the middle line (x) reinforcements of a side enter a big map: down the road behind their own
-## men, not at the far edge three minutes away; at the edge when the enemy already stands there.
+## How far from the middle line (x) reinforcements of a side gather on a big map: down the road behind their own
+## men; at the edge when the enemy already stands there. They enter at the edge (Capture.entry_point) and march.
 func rear_x(team: int) -> float:
 	var edge := MAP_HALF - 10.0
 	if MAP_HALF < 300.0 or is_sandbox:
@@ -1093,12 +1089,12 @@ func rear_x(team: int) -> float:
 
 
 ## Behind our start line, on open ground a tank can drive from (guaranteed >=9.5m clearance from all vehicles & guns!).
-func _tank_spawn_point(team: int, z: float) -> Vector3:
+func _tank_spawn_point(team: int, z: float, at_edge := false) -> Vector3:
 	var sx := -1.0 if team == 0 else 1.0
 	var dz_list := [0.0, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 42.0, -42.0, 56.0, -56.0, 70.0, -70.0]
 	var back_list := [10.0, 18.0, 26.0, 34.0, 44.0, 54.0]
 	var fallback_clear := Vector3.INF
-	var rear := rear_x(team) + 10.0
+	var rear := MAP_HALF if at_edge else rear_x(team) + 10.0
 	for back in back_list:
 		for dz in dz_list:
 			var p := Vector3(sx * minf(rear - 10.0 + back, MAP_HALF - 10.0) if rear < MAP_HALF - 1.0 else sx * (MAP_HALF - back), 0.0, clampf(z + dz, -MAP_HALF + 16.0, MAP_HALF - 16.0))
@@ -1342,14 +1338,21 @@ func active_soldiers(team: int) -> Array:
 	return out
 
 
-## Smoke clouds on the field: {pos, r, until}. They block sight, not bullets or blast.
+## Smoke on the field (smoke_bank.gd): {pos, r, until}, growing and creeping as it is drawn. It blocks sight, not
+## bullets or blast.
+const SmokeBank := preload("res://scripts/fx/smoke_bank.gd")
 var smokes: Array = []
+var _smokes_at := -1.0
 
 
 ## Does a smoke cloud hide b from a? (the segment against each cloud's sphere)
 func smoke_blocks(a: Vector3, b: Vector3) -> bool:
 	if smokes.is_empty():
 		return false
+	if _smokes_at != sim_time:
+		_smokes_at = sim_time
+		for sm in smokes:
+			SmokeBank.settle(sm, sim_time)
 	var ab := b - a
 	var len2 := ab.length_squared()
 	if len2 < 0.01:
@@ -1370,11 +1373,12 @@ func has_los(a: Vector3, b: Vector3, exclude: Array = []) -> bool:
 	return has_los_solid(a, b, exclude)
 
 
-## Only solid things block it: blast, fragments, grenades rolling.
+## Only solid things block it: blast, fragments, grenades rolling. A tree trunk hides one man from another; with
+## something left out (`exclude`) it is about a vehicle, and no trunk hides that.
 func has_los_solid(a: Vector3, b: Vector3, exclude: Array = []) -> bool:
 	var q: PhysicsRayQueryParameters3D
 	if exclude.is_empty():
-		q = PhysicsRayQueryParameters3D.create(a, b, MASK_WORLD | MASK_VEHICLE)
+		q = PhysicsRayQueryParameters3D.create(a, b, MASK_WORLD | MASK_VEHICLE | MASK_TRUNKS)
 	else:
 		var ex: Array[RID] = []
 		ex.assign(exclude)
@@ -1848,7 +1852,7 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 	for t in tanks:
 		if t.team == shooter.team:
 			excl.append(t.get_rid())
-	var q := PhysicsRayQueryParameters3D.create(origin, end, MASK_WORLD | MASK_UNITS | MASK_VEHICLE, excl)
+	var q := PhysicsRayQueryParameters3D.create(origin, end, MASK_WORLD | MASK_UNITS | MASK_VEHICLE | MASK_TRUNKS, excl)
 	var hit := _space.intersect_ray(q)
 	var impact := end
 	var victim = null
@@ -1900,6 +1904,10 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 			fx.impact(impact, nrm, pk)
 			if randf() < 0.7:
 				sound.impact("hard" if pk == "masonry" else "wood", impact, -7.0)
+		elif col.has_meta("wood"):
+			fx.impact(impact, nrm, "wood")
+			if randf() < 0.7:
+				sound.impact("wood", impact, -7.0)
 		elif col.has_meta("house"):
 			fx.impact(impact, nrm, "masonry")
 			if randf() < 0.55:
@@ -2652,6 +2660,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_ESCAPE:
 			if armed_order != "":
 				armed_order = ""
+			elif support != null and support.pending != null:
+				support.pending = null
+				hud.flash(L.t("Fire mission cancelled"))
 			elif follow_view.on() and not hud.menu_open():
 				follow_view.stop()
 			else:
@@ -2825,7 +2836,7 @@ func _poll_radial_hold() -> void:
 		radial_menu.open_at(vp * 0.5, camera_rig.position, false, world_root)
 		radial_menu.hovered_idx = 0
 		radial_menu._open_anim = 1.0
-	# Open RMB Radial Wheel when player holds RMB > 140ms without drawing a formation drag line
+	# Open RMB Radial Wheel when player holds RMB > 220ms without drawing a formation drag line
 	if _rdragging and radial_menu != null and not radial_menu.is_open and not selected.is_empty():
 		var held_ms := Time.get_ticks_msec() - _rmb_down_ms
 		var cur_mp := get_viewport().get_mouse_position()
@@ -3898,15 +3909,9 @@ func command_world(point: Vector3, queue := false, line_a = null, line_b = null)
 	for x in selected:
 		if is_instance_valid(x) and "dig_there" in x:
 			x.dig_there = false
-	var men: Array = []
-	var veh: Array = []
-	for x in selected:
-		if not is_instance_valid(x) or not x.is_active():
-			continue
-		if x.has_method("is_tank") or x.has_method("is_field_gun"):
-			veh.append(x)
-		else:
-			men.append(x)
+	var sent := _who_goes()
+	var men: Array = sent[0]
+	var veh: Array = sent[1]
 	if not queue and line_a == null and not men.is_empty() and _garrison(men, point):
 		var inside := {}
 		for u in men:
@@ -3920,12 +3925,15 @@ func command_world(point: Vector3, queue := false, line_a = null, line_b = null)
 	var slots := {}
 	for u in plan.keys():
 		slots[u] = plan[u]["pos"]
-		if plan[u].has("face"):
+		if plan[u].has("watch"):
 			u.watch_dir = plan[u]["watch"]
 			if not queue:
 				u._reaction_delay = plan[u]["delay"]
 	if platoon != null and platoon.deploying and not queue:
 		slots = platoon.set_down(slots)
+		for u in plan.keys():
+			if plan[u].has("vehicle") and not slots.has(u):
+				u.heading = atan2(-plan[u]["face"].x, -plan[u]["face"].z)
 	_show_order(_order_kind, point, slots)
 	var on_foot: Array = []
 	for u in slots.keys():
@@ -3933,10 +3941,14 @@ func command_world(point: Vector3, queue := false, line_a = null, line_b = null)
 		u.focus_target = null
 		if queue and (_pending_orders.any(func(o): return o[2].has(u)) or u.is_moving() or not u.waypoints.is_empty() or (u.has_method("is_tank") and u.order_goal != null)):
 			u.waypoints.append(goal)
+			if plan[u].has("vehicle"):
+				u.end_facing = plan[u]["face"]
 			continue
 		u.waypoints.clear()
 		if u.has_method("is_tank") or u.has_method("is_field_gun"):
 			u.order_move(goal, false, true)
+			u.end_facing = plan[u]["face"]
+			order_plan[u] = plan[u]
 		else:
 			on_foot.append(u)
 			order_plan[u] = plan[u]
@@ -3957,9 +3969,9 @@ func plan_move(point: Vector3, kind: String, queue := false, line_a = null, line
 	if men == null:
 		men = []
 		veh = []
-		for x in selected:
-			if is_instance_valid(x) and x.is_active():
-				(veh if (x.has_method("is_tank") or x.has_method("is_field_gun")) else men).append(x)
+		var sent := _who_goes()
+		men = sent[0]
+		veh = sent[1]
 		if line_a == null and not queue and not men.is_empty():
 			var inside := _house_plan(men, point)
 			if not inside.is_empty():
@@ -4004,8 +4016,8 @@ func plan_move(point: Vector3, kind: String, queue := false, line_a = null, line
 	var taken: Array = []
 	for u in slots.keys():
 		var p := clamp_to_map(slots[u])
-		if u.has_method("is_tank"):
-			out[u] = {"pos": p}
+		if u.has_method("is_tank") or u.has_method("is_field_gun"):
+			out[u] = _plan_vehicle(u, p, threats, deploying)
 			continue
 		var cp = snapped.get(u, null)
 		if cp == null and not deploying and cover != null and kind != "dig" and kind != "sprint" and kind != "retreat" and line_a == null:
@@ -4039,6 +4051,52 @@ func plan_move(point: Vector3, kind: String, queue := false, line_a = null, line
 	for t in taken:
 		t[0].reserved_by = t[1]
 	return out
+
+
+## Where a vehicle or a gun will come to stand, and which way its front will point there.
+func _plan_vehicle(u, p: Vector3, threats: Array, deploying: bool) -> Dictionary:
+	var g = vgrid if u.has_method("is_tank") else grid
+	var c: Vector2i = g.world_to_cell(p)
+	if not g.is_walkable(c):
+		var free: Vector2i = g.nearest_walkable(c)
+		if free.x >= 0:
+			p = g.cell_to_world(free)
+	var plan: Array = _watch_plan.get(u, [Vector3.ZERO, false])
+	var face: Vector3 = plan[0]
+	if not bool(plan[1]) and (u.has_method("is_field_gun") or deploying):
+		# Nobody said which way: a gun is laid on the nearest enemy known, or on his side of the map.
+		var foe := Vector3(enemy_side_x(u.team), 0.0, p.z)
+		var best := 180.0
+		for t in threats:
+			var d := Vector2(t.x - p.x, t.z - p.z).length()
+			if d < best:
+				best = d
+				foe = t
+		face = foe - p
+	face.y = 0.0
+	face = face.normalized() if face.length_squared() > 0.01 else (u.hull_forward() as Vector3)
+	return {"pos": terrain.on_ground(p), "face": face, "at": sim_time, "pose": {}, "vehicle": true, "drawn": bool(plan[1])}
+
+
+## The selected who obey an order to go somewhere: [men, vehicles and guns]. The crew of a gun goes
+## with the gun; one man picked out of it alone leaves it.
+func _who_goes() -> Array:
+	var men: Array = []
+	var veh: Array = []
+	for x in selected:
+		if not is_instance_valid(x) or not x.is_active():
+			continue
+		if x.has_method("is_tank") or x.has_method("is_field_gun"):
+			if not veh.has(x):
+				veh.append(x)
+			continue
+		var g = x.manned_gun
+		if g != null and is_instance_valid(g) and g.is_active() and (selected.has(g) or g.crew.all(func(c): return selected.has(c)) and g.crew.size() > 1):
+			if not veh.has(g):
+				veh.append(g)
+			continue
+		men.append(x)
+	return [men, veh]
 
 
 ## The windows of a house for these men, as far from each other as they can be.
@@ -4214,8 +4272,18 @@ func formation(men: Array, veh: Array, point: Vector3, queue: bool, line_a = nul
 		var sorted_veh: Array = veh.duplicate()
 		sorted_veh.sort_custom(func(a, b): return _order_origin(a, queue).dot(axis) < _order_origin(b, queue).dot(axis))
 		var back := 12.0 if n > 0 else 0.0
+		var gap := 10.0
+		var front := dir
+		if has_drag and n == 0:
+			if m == 1:
+				# One alone: it stands where the line begins, and its front points along it.
+				front = axis
+				center = line_a
+			else:
+				gap = clampf((line_b as Vector3).distance_to(line_a) / float(m - 1), 5.5, 22.0)
 		for i in range(m):
-			out[sorted_veh[i]] = center - dir * back + axis * (i - (m - 1) * 0.5) * 10.0
+			out[sorted_veh[i]] = center - dir * back + axis * (i - (m - 1) * 0.5) * gap
+			_watch_plan[sorted_veh[i]] = [front, has_drag]
 	return out
 
 
@@ -4305,16 +4373,24 @@ func smoke_burst(g) -> void:
 	deploy_smoke_screen(p, rad, dur, g.team, "SMOKE SCREEN")
 
 
-## Deploys a compact tactical smoke screen (~8-12m, blocks LOS for both sides with natural wind-drifting puffs).
+## A smoke pot or grenade starts to burn here, for `duration` seconds; its smoke hangs about as long again and hides
+## both sides from each other.
 func deploy_smoke_screen(p: Vector3, radius: float, duration: float, _team: int, callout_txt: String = "") -> void:
 	var g: Vector3 = terrain.on_ground(p)
-	smokes.append({"pos": g, "r": maxf(radius, 7.5), "until": sim_time + duration})
-	if vfx != null:
-		vfx.spawn_smoke_screen_compact(g, radius, duration)
+	light_smoke(g, clampf(radius, 4.2, 5.6), duration, duration * 1.4)
 	if sound != null:
 		sound.foley("cloth", g + Vector3.UP, -2.0)
 	if overlay != null and callout_txt != "":
 		overlay.spawn_callout(g + Vector3(0.0, 2.0, 0.0), callout_txt, Color(0.86, 0.90, 0.94), 0.90, 2.2)
+
+
+## radius: of the bank it makes, burn: how long it gives off smoke, hang: how long that stays in the air.
+func light_smoke(g: Vector3, radius: float, burn: float, hang: float) -> void:
+	var sm: Dictionary = SmokeBank.pot(g, radius, burn, hang, vfx.get_wind_vector() if vfx != null else Vector3(2.8, 0.0, 1.9), sim_time)
+	smokes.append(sm)
+	_smokes_at = -1.0
+	if vfx != null:
+		vfx.burn_smoke(sm)
 
 
 func _order_smoke(pos: Vector2) -> void:

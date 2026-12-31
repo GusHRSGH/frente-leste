@@ -1019,50 +1019,7 @@ func _build_living_atmosphere() -> void:
 	dust.mesh = dqm
 	add_child(dust)
 
-	# 2. Something burns behind the horizon: a leaning column that thins out as it climbs
-	var smoke := CPUParticles3D.new()
-	smoke.position = Vector3(13.0, -0.5, -46.0)
-	smoke.amount = 70
-	smoke.lifetime = 26.0
-	smoke.preprocess = 26.0
-	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	smoke.emission_sphere_radius = 0.7
-	smoke.direction = Vector3(0.18, 1.0, 0.0)
-	smoke.spread = 7.0
-	smoke.gravity = Vector3(0.045, 0.0, 0.0)
-	smoke.initial_velocity_min = 0.55
-	smoke.initial_velocity_max = 0.85
-	smoke.angle_min = 0.0
-	smoke.angle_max = 360.0
-	smoke.angular_velocity_min = -5.0
-	smoke.angular_velocity_max = 5.0
-	smoke.scale_amount_min = 0.8
-	smoke.scale_amount_max = 1.3
-	var grow := Curve.new()
-	grow.max_value = 7.0
-	grow.add_point(Vector2(0.0, 1.2))
-	grow.add_point(Vector2(1.0, 6.5))
-	smoke.scale_amount_curve = grow
-	var thin := Gradient.new()
-	thin.offsets = PackedFloat32Array([0.0, 0.08, 0.5, 1.0])
-	thin.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.42), Color(1.3, 1.25, 1.2, 0.20), Color(1.6, 1.5, 1.4, 0.0)])
-	smoke.color_ramp = thin
-	var sqm := QuadMesh.new()
-	sqm.size = Vector2.ONE
-	var smat := StandardMaterial3D.new()
-	smat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	smat.billboard_keep_scale = true
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.vertex_color_use_as_albedo = true
-	smat.disable_fog = true
-	smat.albedo_color = (HOURS[hour]["cloud"] as Color).darkened(0.35)
-	smat.albedo_texture = load("res://assets/textures/vfx/vfx_smoke.png")
-	sqm.material = smat
-	smoke.mesh = sqm
-	add_child(smoke)
-
-	# 3. The dust of the march, hanging over the road
+	# 2. The dust of the march, hanging over the road
 	var march := CPUParticles3D.new()
 	march.position = Vector3(0.0, POST_Y + 0.95, -8.6)
 	march.amount = 64
@@ -1086,7 +1043,14 @@ func _build_living_atmosphere() -> void:
 	march.color_ramp = fade
 	var mqm := QuadMesh.new()
 	mqm.size = Vector2.ONE
-	var mamat := smat.duplicate() as StandardMaterial3D
+	var mamat := StandardMaterial3D.new()
+	mamat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mamat.billboard_keep_scale = true
+	mamat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mamat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mamat.vertex_color_use_as_albedo = true
+	mamat.disable_fog = true
+	mamat.albedo_texture = load("res://assets/textures/vfx/vfx_smoke.png")
 	mamat.albedo_color = (HOURS[hour]["hor"] as Color).lerp(HOURS[hour]["glow"], 0.35)
 	mamat.proximity_fade_enabled = true
 	mamat.proximity_fade_distance = 0.8

@@ -26,6 +26,7 @@ var _crater_log: Array = []
 var _blood_pools: Array = []  # Array of {x, z, r, age, dried}
 var _blood_ring_idx := 0
 var _dry_acc := 0.0
+var _since := 0.0
 
 
 func setup(terr) -> void:
@@ -34,7 +35,9 @@ func setup(terr) -> void:
 	if _half > 300.0:
 		_res = BattleScarsConfig.SPLAT_RES * 4  # crisp ~0.37m/px twin separated tank tracks on 760m+ maps!
 	elif _half > 220.0:
-		_res = BattleScarsConfig.SPLAT_RES * 2  # crisp ~0.5m/px twin track ruts on medium maps!
+		_res = BattleScarsConfig.SPLAT_RES * 4
+	else:
+		_res = BattleScarsConfig.SPLAT_RES * 2
 	_noise.seed = 194177
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_noise.frequency = 0.22
@@ -84,7 +87,9 @@ func _process(delta: float) -> void:
 					if wet <= 0.01:
 						bp["dried"] = true
 
-	if _dirty:
+	_since += delta
+	if _dirty and _since > 0.12:  # the whole picture goes to the card: not with every link a track lays
+		_since = 0.0
 		_splat_tex.update(_splat_img)
 		_dirty = false
 	if _wet_dirty:
@@ -336,41 +341,36 @@ func _paint_shrapnel_gash(wx: float, wz: float, ang: float, length: float, width
 					_splat_img.set_pixel(px, pz, Color(maxf(cur.r, fall * 0.44), maxf(cur.g, fall * 0.34), cur.b, cur.a))
 
 
-## Stamps two parallel vehicle track/wheel ruts with an intact grass/soil strip between them.
+## Two ruts side by side at one place, for tracks that were there before the battle.
 func stamp_track(world_pos: Vector3, forward_dir: Vector3, half_track_width: float = 1.05, intensity := BattleScarsConfig.TRACK_INTENSITY) -> void:
+	var f := Vector2(forward_dir.x, forward_dir.z)
+	if f.length_squared() < 0.001:
+		return
+	f = f.normalized() * 0.5
+	var c := Vector2(world_pos.x, world_pos.z)
+	var right := f.normalized().orthogonal() * half_track_width
+	for side in [-1.0, 1.0]:
+		lay_rut(c + right * side - f, c + right * side + f, half_track_width, intensity)
+
+
+## One track's rut from where it was to where it is now: a stretch, not a dot, so that they join into a line.
+func lay_rut(a: Vector2, b: Vector2, half_track_width: float, intensity := BattleScarsConfig.TRACK_INTENSITY) -> void:
 	if terrain == null:
 		return
-	var fwd := Vector2(forward_dir.x, forward_dir.z)
-	if fwd.length_squared() < 0.001:
-		return
-	fwd = fwd.normalized()
-	var right := fwd.orthogonal()
-	var px_per_m := float(_res) / (_half * 2.0)
-	# Authentic steel tread width flush under tank tracks (ZERO wide blurry charcoal halo spilling past hulls!)
-	var tread_half_m := clampf(half_track_width * 0.28, 0.25, 0.37)
-	var rut_r := clampf(tread_half_m * px_per_m, 0.95, 2.35)
-	var rut_px := int(ceilf(rut_r)) + 1
-
-	for side_v in [-1.0, 1.0]:
-		var side: float = float(side_v)
-		var p: Vector2 = Vector2(world_pos.x, world_pos.z) + right * (side * half_track_width)
-		# True sub-pixel floating-point distance -> crisp tight curving twin tracks
-		var fx := (p.x + _half) * px_per_m
-		var fz := (p.y + _half) * px_per_m
-		var cx := int(floorf(fx))
-		var cz := int(floorf(fz))
-		for oz in range(-rut_px, rut_px + 1):
-			for ox in range(-rut_px, rut_px + 1):
-				var px := cx + ox; var pz := cz + oz
-				if px < 0 or px >= _res or pz < 0 or pz >= _res:
-					continue
-				var dist := Vector2(float(px) + 0.5 - fx, float(pz) + 0.5 - fz).length()
-				var fall := clampf(1.0 - dist / (rut_r + 0.28), 0.0, 1.0)
-				fall = fall * fall * (3.0 - 2.0 * fall)
-				if fall > 0.03:
-					var cur := _splat_img.get_pixel(px, pz)
-					var val := maxf(cur.b, fall * intensity)
-					_splat_img.set_pixel(px, pz, Color(cur.r, cur.g, val, cur.a))
+	var k := float(_res) / (_half * 2.0)
+	var r := clampf(clampf(half_track_width * 0.28, 0.25, 0.37) * k, 0.95, 2.6) + 0.35
+	var p := (a + Vector2(_half, _half)) * k
+	var q := (b + Vector2(_half, _half)) * k
+	var d := q - p
+	var l2 := maxf(d.length_squared(), 0.0001)
+	for pz in range(maxi(0, int(minf(p.y, q.y) - r)), mini(_res - 1, int(maxf(p.y, q.y) + r) + 1) + 1):
+		for px in range(maxi(0, int(minf(p.x, q.x) - r)), mini(_res - 1, int(maxf(p.x, q.x) + r) + 1) + 1):
+			var c := Vector2(px + 0.5, pz + 0.5)
+			var off := c.distance_to(p + d * clampf((c - p).dot(d) / l2, 0.0, 1.0))
+			var fall := smoothstep(0.0, 1.0, clampf((1.0 - off / r) * 1.35, 0.0, 1.0)) * intensity
+			var cur := _splat_img.get_pixel(px, pz)
+			if fall > cur.b + 0.02:
+				_splat_img.set_pixel(px, pz, Color(cur.r, cur.g, fall, cur.a))
 	_dirty = true
 
 

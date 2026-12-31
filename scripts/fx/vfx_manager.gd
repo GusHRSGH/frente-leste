@@ -42,6 +42,10 @@ var _spots: Array = []
 var _carried: Array = []  # [{holder, mi, light, size, fire, seed}]
 var _bits: Array = []  # clods and splinters
 var _bit_cursor := 0
+var trails  # dust and smoke along a path, each one body (smoke_trails.gd)
+var blasts  # the dust explosions leave (blast_dust.gd)
+var bank  # smoke pots, grenades and shells (smoke_bank.gd)
+var waves  # the surface of the river (water_waves.gd)
 var _thrown: Array = []  # tank parts in the air
 var _clock := 0.0
 var _light_check := 0.0
@@ -74,6 +78,21 @@ func _ready() -> void:
 		_mats.append(m)
 		for _i in [VfxConfig.POOL_SMALL, VfxConfig.POOL_BIG][k]:
 			(_small if k == 0 else _big).append({"mi": _box(box, m), "on": false})
+	trails = preload("res://scripts/fx/smoke_trails.gd").new()
+	add_child(trails)
+	trails.setup(_noise, q)
+	_mats.append_array(trails.mats)
+	bank = preload("res://scripts/fx/smoke_bank.gd").new()
+	add_child(bank)
+	bank.setup(_noise, q)
+	_mats.append_array(bank.mats)
+	blasts = preload("res://scripts/fx/blast_dust.gd").new()
+	add_child(blasts)
+	blasts.setup(_noise, q)
+	_mats.append_array(blasts.mats)
+	waves = preload("res://scripts/fx/water_waves.gd").new()
+	waves.battle = battle
+	add_child(waves)
 	var streak_mesh := BoxMesh.new()
 	streak_mesh.size = Vector3(0.45, 0.45, 1.0)
 	for _i in VfxConfig.POOL_SPARKS:
@@ -515,10 +534,6 @@ func launch_smoke_canister(from: Vector3, to: Vector3, radius := 5.4, duration :
 	vel.y += 0.5 * FALL * flight_t
 	# Crisp muzzle pop spark at the discharger tube
 	spark(from, 0.09, 0.24, vel.normalized() * 7.5 + Vector3(0.0, 2.0, 0.0), Color(1.0, 0.92, 0.72))
-	cloud(PUFF, from, Vector3(0.65, 0.65, 0.65), {
-		"life": 1.6, "col": Color(0.86, 0.87, 0.85), "dense": 1.8, "grow": 1.7,
-		"vel": vel.normalized() * 1.4 + Vector3(0.0, 0.5, 0.0), "wind": 0.35, "boil": 0.8,
-	})
 	_smoke_pots.append({
 		"node": pot, "pos": from, "vel": vel, "landed": false, "bounces": 0,
 		"radius": radius, "duration": duration, "team": team, "callout": callout_txt,
@@ -526,30 +541,10 @@ func launch_smoke_canister(from: Vector3, to: Vector3, radius := 5.4, duration :
 	})
 
 
-## Compact, natural tactical smoke screen (~8-12m) built from distinct wind-drifting puffs (never an oversized blob).
-func spawn_smoke_screen_compact(g: Vector3, radius := 6.0, duration := 20.0) -> void:
-	var r := clampf(radius, 4.0, 9.0)
-	var far := _far(g)
-	var puff_n := 4 if far < 130.0 else 2
-	var col_base := Color(0.82, 0.84, 0.82)
-	var col_light := Color(0.90, 0.91, 0.89)
-	for i in range(puff_n):
-		var a := float(i) * (TAU / float(puff_n)) + randf_range(-0.35, 0.35)
-		var dist := r * (0.08 if i == 0 else randf_range(0.28, 0.48))
-		var off := Vector3(cos(a) * dist, randf_range(0.75, 1.35), sin(a) * dist)
-		var sx := r * randf_range(0.56, 0.72)
-		var sy := clampf(r * randf_range(0.42, 0.56), 2.1, 4.4)
-		cloud(PUFF, g + off, Vector3(sx, sy, sx), {
-			"life": duration * randf_range(0.78, 0.96),
-			"col": col_base if i % 2 == 0 else col_light,
-			"dense": randf_range(2.2, 2.85),
-			"grow": randf_range(1.20, 1.34),
-			"vel": Vector3(cos(a) * 0.25, randf_range(0.18, 0.36), sin(a) * 0.25),
-			"wind": randf_range(0.32, 0.48),
-			"boil": 0.62,
-			"grain": 0.34,
-		})
-	flash(g + Vector3(0.0, 0.4, 0.0), Color(0.96, 0.94, 0.86), 1.8, 4.5, 0.09)
+## A smoke pot starts to burn (smoke_bank.gd): the same record that blocks sight in main.gd.
+func burn_smoke(sm: Dictionary) -> void:
+	bank.add(sm)
+	flash(sm["at"] + Vector3(0.0, 0.25, 0.0), Color(0.96, 0.94, 0.86), 1.2, 3.0, 0.09)
 
 
 func _update_smoke_pots(dt: float, wind: Vector3) -> void:
@@ -568,10 +563,8 @@ func _update_smoke_pots(dt: float, wind: Vector3) -> void:
 			sp["trail_t"] = float(sp["trail_t"]) - dt
 			if float(sp["trail_t"]) <= 0.0:
 				sp["trail_t"] = 0.024
-				cloud(PUFF, p, Vector3(0.56, 0.56, 0.56), {
-					"life": 1.65, "col": Color(0.88, 0.89, 0.87), "dense": 1.25, "grow": 1.95,
-					"vel": Vector3(0.0, 0.22, 0.0) + wind * 0.14, "wind": 0.35, "boil": 0.65,
-				})
+				trails.feed("canister", p, {"reach": 2.2, "gap": 0.35, "life": 2.0, "size": 0.20, "grow": 3.2, "col": Color(0.62, 0.63, 0.62),
+					"dense": 2.2, "vel": Vector3(0.0, 0.15, 0.0), "wind": 0.10, "grain": 0.75, "boil": 0.5, "come": 0.08})
 			if p.y <= gy:
 				p.y = gy
 				var b_cnt: int = int(sp["bounces"])
@@ -580,7 +573,7 @@ func _update_smoke_pots(dt: float, wind: Vector3) -> void:
 					sp["bounces"] = b_cnt + 1
 				else:
 					sp["landed"] = true
-					sp["burn_left"] = float(sp["duration"]) * 0.55
+					sp["burn_left"] = float(sp["duration"])
 					sp["puff_t"] = 0.2
 					vel = Vector3.ZERO
 					if battle != null:
@@ -595,16 +588,6 @@ func _update_smoke_pots(dt: float, wind: Vector3) -> void:
 			if float(sp["burn_left"]) <= 0.0:
 				node.queue_free()
 				continue
-			sp["puff_t"] = float(sp["puff_t"]) - dt
-			if float(sp["puff_t"]) <= 0.0:
-				sp["puff_t"] = randf_range(0.85, 1.35)
-				var p2: Vector3 = sp["pos"]
-				if _far(p2) < 130.0:
-					var r2 := clampf(float(sp["radius"]), 4.0, 8.5)
-					cloud(PUFF, p2 + Vector3(randf_range(-0.6, 0.6), 0.45, randf_range(-0.6, 0.6)), Vector3(r2 * 0.45, r2 * 0.36, r2 * 0.45), {
-						"life": 5.5, "col": Color(0.87, 0.88, 0.86), "dense": 2.1, "grow": 1.45,
-						"vel": Vector3(0.0, 0.45, 0.0), "wind": 0.48, "boil": 0.7, "grain": 0.38,
-					})
 			kept.append(sp)
 	_smoke_pots = kept
 
@@ -661,8 +644,7 @@ func _burn(dt: float) -> void:
 ## Realistic, dirty Gates-of-Hell / Fury ground & structure explosions with RTX 4050 distance LOD:
 ## - White-hot flash, over in a tenth of a second (no cartoon fireball)
 ## - Earth thrown up in ragged jets out of one hole (ERUPT), raining back
-## - Low dust the blast sweeps off the ground, that lingers
-## - Dirty cloud over the crater, thinning downwind for ten seconds
+## - The dust it drives out, standing round the crater as one body for some seconds (blast_dust.gd)
 ## - Physical bouncing clods, brick shards, wood splinters & sharp hot shrapnel sparks
 func contextual_explosion(pos: Vector3, caliber: String = "artillery", k := -1.0) -> void:
 	if battle.river != null and battle.river.water_state_at(pos.x, pos.z) in ["deep", "ford"]:
@@ -704,15 +686,8 @@ func contextual_explosion(pos: Vector3, caliber: String = "artillery", k := -1.0
 		# The earth goes up in ragged jets and rains back.
 		cloud(ERUPT, foot, Vector3(14.0, 10.5, 14.0) * k, {
 			"life": 2.1 + 0.7 * k, "col": soil, "dense": 7.5, "fire": 1.3, "instant": true, "boil": 0.5, "grain": 0.30 / maxf(0.45, k)})
-		# The blast sweeps the ground; the dust it lifts stays low for a long time.
-		cloud(SHOCKWAVE, foot + Vector3(0.0, 0.05, 0.0), Vector3(17.0, 2.1, 17.0) * k, {
-			"life": 4.6 + 1.8 * k, "col": dust.darkened(0.12), "dense": 2.3, "grow": 1.35, "wind": 0.20, "boil": 1.1, "grain": 0.30 / maxf(0.45, k)})
-		# What stays in the air: a dirty cloud over the hole, thinning downwind.
-		cloud(PUFF, foot + Vector3(0.0, 1.6 * k, 0.0), Vector3(8.6, 5.0, 8.6) * k, {
-			"come": 0.9, "life": 7.0 + 3.0 * k, "col": spent, "dense": 1.35, "grow": 1.8, "vel": Vector3(0.0, 0.75, 0.0), "wind": 0.24, "boil": 0.8, "grain": 0.26 / maxf(0.45, k)})
-		if lod_mid:
-			cloud(PUFF, foot + Vector3(0.0, 3.3 * k, 0.0), Vector3(6.8, 6.4, 6.8) * k, {
-				"come": 1.3, "life": 8.0 + 4.0 * k, "col": spent.lerp(smoke_top, 0.14), "dense": 1.0, "grow": 2.1, "vel": Vector3(0.0, 1.5, 0.0), "wind": 0.34, "boil": 0.7, "grain": 0.24 / maxf(0.45, k)})
+		# What stays: one bank of dust round the hole and over it.
+		blasts.burst(foot, k, soil.lerp(spent, 0.35), dust.lerp(spent, 0.45), far)
 		# 6. Physical bouncing clods / bricks / wood splinters (LOD-scaled for steady 60+ FPS on RTX 4050)
 		var bit_count := (int(38 * k) + 6) if lod_near else ((int(16 * k) + 3) if lod_mid else 4)
 		for _i in bit_count:
@@ -728,8 +703,9 @@ func contextual_explosion(pos: Vector3, caliber: String = "artillery", k := -1.0
 				mat_kind, randf_range(5.5, 13.0))
 	else:
 		# Structural / armor airburst hit
+		var spent_wall := dirt.lerp(Color(0.15, 0.14, 0.13), 0.45)
 		cloud(PUFF, pos, Vector3.ONE * 1.9 * k, {"life": 0.18, "col": Color(0.42, 0.26, 0.12), "dense": 4.2, "fire": 1.9, "grow": 1.6, "boil": 7.5})
-		cloud(PUFF, pos, Vector3(3.2, 2.8, 3.2) * k, {"life": 4.8, "col": dirt.lerp(Color(0.15, 0.14, 0.13), 0.45), "dense": 5.2, "grow": 1.75, "vel": Vector3(0.0, 1.6, 0.0), "wind": 0.45, "boil": 1.2})
+		blasts.burst(pos - Vector3(0.0, 0.6 * k, 0.0), k * 0.72, spent_wall, dust.lerp(spent_wall, 0.45), far, {"tall": 0.55, "wide": 0.75})
 		var s_bits := int(14 * k) if lod_near else int(7 * k)
 		for _i in s_bits:
 			var mk := "brick" if (surf == "urban" and randf() < 0.55) else "steel"
@@ -747,8 +723,32 @@ func water_splash(pos: Vector3, caliber: String = "artillery") -> void:
 	var k: float = VfxConfig.BURST_SIZE.get(caliber, 0.8)
 	var at := Vector3(pos.x, battle.river.water_y, pos.z)
 	cloud(BURST, at, Vector3(6.0, 9.5, 6.0) * k, {"life": 2.4, "col": Color(0.80, 0.84, 0.86), "dense": 6.0, "boil": -2.0, "grain": 0.16 / k})
-	cloud(PUFF, at + Vector3(0.0, 0.8, 0.0), Vector3(4.0, 1.8, 4.0) * k, {"life": 3.0, "col": Color(0.82, 0.86, 0.88), "dense": 1.6, "grow": 1.8, "wind": 0.4})
+	blasts.burst(at, k * 0.8, Color(0.60, 0.63, 0.63), Color(0.54, 0.57, 0.57), _far(pos), {"life": 3.2 + k, "tall": 0.4, "dense": 0.30})
 	_trigger_shake(pos, float(VfxConfig.CALIBER_TRAUMA.get(caliber, 0.35)) * 0.7)
+
+
+## One step of a man in the river: rings, a few drops, spray when he runs.
+func wade(at: Vector3, speed: float, way: Vector3) -> void:
+	if _far(at) > 90.0:
+		return
+	var k := clampf(speed / 2.4, 0.3, 1.2)
+	waves.push(at + way * 0.10, 0.17, 0.016 + 0.030 * k, 0.02 + 0.07 * k, 0.05, 0.09)
+	waves.push(at - way * 0.20, 0.24, -0.008 * k, 0.04 * k, 0.05, 0.14)
+
+
+## Tracks or wheels in the ford: a bow wave to both sides and a churned wake.
+func plough(pos: Vector3, fwd: Vector3, half_w: float, speed: float) -> void:
+	if _far(pos) > 175.0:
+		return
+	var up := Vector3(pos.x, battle.river.water_y, pos.z)
+	var k := clampf(absf(speed) / 3.0, 0.3, 1.2)
+	var right := Vector3(-fwd.z, 0.0, fwd.x).normalized()
+	var ahead := fwd.normalized() * signf(speed)
+	for side: float in [-1.0, 1.0]:
+		waves.push(up + right * side * half_w + ahead * 1.3, 0.34, 0.040 * k, 0.12 * k, 0.09, 0.12)
+		waves.push(up + right * side * half_w - ahead * 1.5, 0.42, -0.018 * k, 0.14 * k, 0.10, 0.16)
+	trails.feed("spray", up + ahead * 1.0 + Vector3(0.0, 0.05, 0.0), {"reach": 3.0, "gap": 0.35, "life": 0.9, "size": 0.42 + 0.2 * k, "grow": 1.7, "tracks": half_w,
+		"col": Color(0.40, 0.42, 0.40), "dense": 1.5 * k, "flat": 0.62, "vel": Vector3(0.0, 0.35 * k, 0.0), "wind": 0.05, "grain": 1.1, "boil": -0.6, "come": 0.1})
 
 
 ## Solid shot that goes into the ground.
@@ -857,10 +857,7 @@ func roof_collapse_burst(pos: Vector3, footprint: Rect2) -> void:
 	if _far(pos) > 240.0:
 		return
 	var span := clampf(maxf(footprint.size.x, footprint.size.y) * 0.45, 2.2, 5.5)
-	cloud(PUFF, pos + Vector3(0.0, 1.2, 0.0), Vector3(span * 1.4, span * 0.9, span * 1.4), {
-		"life": 7.5, "col": Color(0.54, 0.49, 0.42), "dense": 4.4, "grow": 2.2,
-		"vel": Vector3(0.0, 1.8, 0.0), "wind": 0.42, "boil": 0.85, "grain": 0.22,
-	})
+	blasts.burst(Vector3(pos.x, _ground(pos), pos.z), span * 0.27, Color(0.50, 0.45, 0.38), Color(0.56, 0.51, 0.44), _far(pos), {"life": 13.0, "tall": 1.1})
 	for _i in 16:
 		var a := randf() * TAU
 		var r := randf_range(0.4, span * 0.6)
@@ -926,6 +923,9 @@ func clear_all() -> void:
 		if is_instance_valid(sp.get("node")):
 			(sp["node"] as Node).queue_free()
 	_smoke_pots.clear()
+	trails.clear_all()
+	bank.clear_all()
+	blasts.clear_all()
 
 
 # ---------------------------------------------------------------- guns and armour
@@ -973,14 +973,9 @@ func emit_exhaust(pos: Vector3, back_dir: Vector3, engine_kind: String, throttle
 		return
 	var diesel := engine_kind == "diesel"
 	var load_k := clampf(throttle_load, 0.15, 1.0)
-	var col := Color(0.42, 0.45, 0.49) if diesel else Color(0.44, 0.45, 0.47)
-	var sz := (0.34 + 0.24 * load_k) if diesel else (0.24 + 0.18 * load_k)
-	var dense := (0.30 + 0.45 * load_k) if diesel else (0.08 + 0.26 * load_k)
-	cloud(PUFF, pos, Vector3(sz * randf_range(0.8, 1.5), sz * randf_range(0.6, 0.9), sz * randf_range(0.8, 1.5)), {
-		"life": randf_range(1.2, 2.0), "col": col, "dense": dense, "grow": 4.2,
-		"vel": back_dir * (0.9 + 1.1 * load_k) + Vector3(0.0, 0.55 + 0.40 * load_k, 0.0),
-		"wind": 0.6, "boil": 1.8, "grain": 1.6
-	})
+	trails.feed("diesel" if diesel else "petrol", pos, {"reach": 2.8, "way": back_dir.normalized(), "gap": 0.12, "life": 1.9, "size": 0.13 + 0.05 * load_k, "grow": 3.6,
+		"col": Color(0.36, 0.38, 0.41) if diesel else Color(0.44, 0.45, 0.47), "dense": 3.6 if diesel else 2.4, "much": 0.35 + 0.65 * load_k,
+		"vel": back_dir * (0.7 + 0.8 * load_k) + Vector3(0.0, 0.40 + 0.30 * load_k, 0.0), "wind": 0.28, "grain": 1.1, "boil": 0.9, "come": 0.06})
 
 
 func armor_ricochet(pos: Vector3, normal: Vector3, bounce_dir: Vector3) -> void:
@@ -1012,20 +1007,17 @@ func cordite_puff(pos: Vector3, dir: Vector3) -> void:
 
 
 func emit_track_dust(pos: Vector3, fwd: Vector3, half_w: float, speed: float) -> void:
+	if battle.river != null and battle.river.water_over(battle.terrain, pos.x, pos.z) > 0.0:
+		plough(pos, fwd, half_w, speed)
+		return
 	if absf(speed) < VfxConfig.TRACK_DUST_MIN_SPEED or _far(pos) > 175.0 or battle.weather.raining:
 		return
 	var surf := _classify_surface(pos)
-	if surf == "asphalt" and randf() > 0.35:
-		return
-	var right := Vector3(-fwd.z, 0.0, fwd.x).normalized()
-	var back := -fwd.normalized() * signf(speed) * 1.4
+	var back := -fwd.normalized() * signf(speed)
 	var k := clampf(absf(speed) / 5.5, 0.35, 1.0)
-	var dcol := Color(0.84, 0.86, 0.9) if surf == "winter" else Color(0.47, 0.39, 0.29)
-	for side: float in [-1.0, 1.0]:
-		cloud(PUFF, pos + right * (side * half_w) + back + Vector3(0.0, 0.24, 0.0), Vector3(1.25, 0.72, 1.25) * (0.75 + 0.55 * k), {
-			"life": randf_range(2.2, 3.4), "col": dcol, "dense": 2.9 * k, "grow": 2.6,
-			"vel": back * 0.42 + Vector3(0.0, 0.42 * k, 0.0), "wind": 0.24, "boil": 1.0, "grain": 0.48
-		})
+	trails.feed("dust", pos + back * 1.5 + Vector3(0.0, 0.16, 0.0), {"reach": 3.5, "gap": 0.7, "life": 3.8, "size": 0.80 + 0.35 * k, "grow": 2.3, "tracks": half_w,
+		"col": Color(0.84, 0.86, 0.9) if surf == "winter" else Color(0.47, 0.42, 0.345), "dense": 5.0, "much": (0.35 if surf == "asphalt" else 1.0) * (0.35 + 0.65 * k),
+		"flat": 0.80, "vel": back * 0.35 + Vector3(0.0, 0.34 * k, 0.0), "wind": 0.16, "grain": 0.42, "boil": 0.45, "come": 0.12, "stay": 0.15})
 
 
 # ---------------------------------------------------------------- the end of a tank
@@ -1079,10 +1071,9 @@ func detonate_tank(tank, fate: String) -> void:
 	flash(at + Vector3(0.0, 1.2, 0.0), Color(1.0, 0.80, 0.52), 30.0, 38.0, 0.11)
 	flash(at + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.56, 0.22), 11.0, 18.0, 0.5)
 	cloud(PUFF, at + Vector3(0.0, 0.5, 0.0), Vector3(3.2, 3.0, 3.2), {"life": 0.55, "col": Color(0.28, 0.2, 0.13), "dense": 5.0, "fire": 1.6, "grow": 1.7, "vel": Vector3(0.0, 3.0, 0.0), "boil": 5.0})
-	cloud(SHOCKWAVE, ground, Vector3(17.0, 2.2, 17.0), {"life": 6.0, "col": Color(0.42, 0.37, 0.30), "dense": 2.2, "grow": 1.3, "wind": 0.2, "boil": 1.1, "grain": 0.28})
 	cloud(ERUPT, ground, Vector3(13.0, 11.5, 13.0), {"life": 2.6, "col": Color(0.17, 0.14, 0.12), "dense": 6.0, "fire": 1.5, "instant": true, "boil": 0.6, "grain": 0.28})
 	cloud(BURST, ground, Vector3(9.5, 8.5, 9.5), {"come": 0.5, "life": 6.0, "col": Color(0.31, 0.27, 0.23), "dense": 8.0, "lean": Vector2(wind.x, wind.z) * 0.1, "boil": 1.4, "grain": 0.10})
-	cloud(PUFF, at + Vector3(0.0, 2.6, 0.0), Vector3(4.6, 4.2, 4.6), {"life": 9.0, "col": Color(0.30, 0.285, 0.27), "dense": 4.4, "grow": 2.1, "vel": Vector3(0.0, 2.2, 0.0), "drag": 0.5, "wind": 0.45, "boil": 1.2, "grain": 0.13})
+	blasts.burst(ground, 1.15, Color(0.20, 0.17, 0.15), Color(0.37, 0.34, 0.30), _far(at), {"life": 14.0, "tall": 1.35, "dense": 1.25})
 	for _i in 22:
 		spark(at, randf_range(0.07, 0.17), randf_range(0.5, 1.5), Vector3(randf_range(-6, 6), randf_range(3.0, 13.0), randf_range(-6, 6)), Color(1.0, 0.58, 0.2))
 	for _i in 16:
@@ -1150,7 +1141,8 @@ func _fly(dt: float) -> void:
 			e["trail"] -= dt
 			if e["big"] and e["trail"] <= 0.0:
 				e["trail"] = 0.035  # close together, or the trail turns into a string of balls
-				cloud(PUFF, e["at"] + Vector3(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2), randf_range(-0.2, 0.2)), Vector3.ONE * randf_range(0.8, 1.2), {"life": 1.1, "col": Color(0.27, 0.26, 0.25), "dense": 0.9, "grow": 1.8, "wind": 0.3, "grain": 0.9})
+				trails.feed("thrown", e["at"], {"reach": 3.0, "gap": 0.5, "life": 1.8, "size": 0.45, "grow": 2.2, "col": Color(0.24, 0.23, 0.22), "dense": 1.8,
+					"vel": Vector3(0.0, 0.2, 0.0), "wind": 0.15, "grain": 0.5, "come": 0.06})
 		else:  # it rolls over onto the nearest side that will hold it
 			var up: Vector3 = (e["turn"] as Basis).inverse() * Vector3.UP
 			var side := Vector3.ZERO
@@ -1332,6 +1324,12 @@ func _process(delta: float) -> void:
 					_spot(p, randf_range(0.05, 0.14))
 					s["stay"] = 0.0
 		mi.global_position = p
+	trails.tick(dt, wind)
+	blasts.tick(dt, wind)
+	if battle != null:
+		bank.tick(dt, wind, battle.sim_time)
+	waves.battle = battle
+	waves.tick(dt)
 	_burn(dt)
 	_fly(dt)
 	_update_flares(dt, wind)

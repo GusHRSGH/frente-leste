@@ -5,6 +5,7 @@
 
 Usage:
   blender -b --factory-startup -P tools/blender/wave3_assets.py -- all
+  (or guns, air, portraits, or the names of single guns: mg34_tripod flak38 aa37)
 """
 import math
 import os
@@ -162,39 +163,103 @@ def build_flak38():
     g = lib.Part("Gun")
     lib.box(g, (0.0, gy, 0.08), (0.20, 0.24, 0.68), m.steel)
     lib.box(g, (-0.28, gy + 0.04, 0.02), (0.36, 0.16, 0.14), m.paint)  # horizontal 20-rd mag box
-    lib.tube(g, (0.0, gy, -0.26), (0.0, gy, -1.96), 0.038, m.steel, 0.024, seg=14)
-    lib.tube(g, (0.0, gy, -1.94), (0.0, gy, -2.14), 0.024, m.steel, 0.052, seg=12)  # conical flash hider
+    lib.tube(g, (0.0, gy, -0.26), (0.0, gy, -0.62), 0.030, m.steel, 0.026, seg=14)
+    lib.tube(g, (0.0, gy, -0.60), (0.0, gy, -1.98), 0.020, m.steel, 0.014, seg=14)
+    lib.tube(g, (0.0, gy, -1.97), (0.0, gy, -2.14), 0.015, m.steel, 0.028, seg=14)  # conical flash hider
     g.finish(30.0, origin=(0, gy, 0), box_uv=0.5)
 
 
 # =========================================================================
 # 4. sMG 34 LAFETTE TRIPOD (DE)
 # =========================================================================
+def _cradle(p, m, y, z0, z1):
+    """The Lafette's cradle: two pressed rails with their cross members and the spring housing."""
+    for s in (-1, 1):
+        lib.box(p, (s * 0.052, y, (z0 + z1) / 2), (0.014, 0.046, z1 - z0), m.paint)
+        lib.box(p, (s * 0.052, y - 0.026, (z0 + z1) / 2), (0.030, 0.007, z1 - z0), m.paint)
+    for k in range(5):
+        z = z0 + 0.03 + (z1 - z0 - 0.06) * k / 4
+        lib.tube(p, (-0.052, y - 0.004, z), (0.052, y - 0.004, z), 0.009, m.steel, seg=8)
+    lib.tube(p, (0.0, y - 0.034, z0 + 0.10), (0.0, y - 0.034, z1 - 0.16), 0.017, m.steel, seg=12)
+
+
+def _leg(p, m, a, b, r=0.019, spade=True):
+    """A telescoping leg: thick outer tube, thin inner one, a clamp between them, a spade at the end."""
+    q = [a[i] + (b[i] - a[i]) * 0.56 for i in range(3)]
+    lib.tube(p, a, q, r, m.paint, seg=12)
+    lib.tube(p, q, b, r * 0.72, m.steel, seg=10)
+    e = [a[i] + (b[i] - a[i]) * 0.60 for i in range(3)]
+    w = [a[i] + (b[i] - a[i]) * 0.53 for i in range(3)]
+    lib.tube(p, w, e, r * 1.35, m.paint, seg=12)
+    lib.tube(p, (q[0] - 0.045, q[1], q[2]), (q[0] + 0.045, q[1], q[2]), 0.007, m.steel, seg=8)
+    if spade:
+        lib.lathe_y(p, [(0.0, 0.0), (0.050, 0.0), (0.050, 0.012), (0.018, 0.024), (0.0, 0.024)], (b[0], 0.0, b[2]), m.steel, seg=14)
+        lib.box(p, (b[0], 0.018, b[2] + 0.028), (0.060, 0.030, 0.012), m.steel, -0.5)
+
+
 def build_mg34_tripod():
+    """Lafette 34, set up for a kneeling gunner. The MG 34 itself is the one the men carry
+    (def "weapon_model"); "Folded" is the mount on the second man's back."""
     m = tl.Mats(tl.GERMAN_GREY, seed=34)
     c = lib.Part("Hull")
-    # Classic folding Lafette 34 heavy sustained-fire tripod with front leg + 2 splayed rear legs
-    lib.tube(c, (0.0, 0.58, -0.05), (0.0, 0.06, -0.92), 0.026, m.paint, seg=8)
+    top = 0.60
+    _leg(c, m, (0.0, top, -0.16), (0.0, 0.02, -0.86), 0.021)
     for s in (-1, 1):
-        lib.tube(c, (s * 0.06, 0.56, 0.02), (s * 0.56, 0.06, 0.84), 0.026, m.paint, seg=8)
-        lib.box(c, (s * 0.56, 0.05, 0.86), (0.12, 0.08, 0.10), m.steel)
-    lib.box(c, (0.0, 0.62, 0.0), (0.22, 0.10, 0.34), m.paint)
-    # Ammo box resting beside tripod
-    lib.box(c, (-0.34, 0.14, 0.04), (0.16, 0.24, 0.32), m.paint)
+        _leg(c, m, (s * 0.075, top - 0.02, 0.10), (s * 0.47, 0.02, 0.66))
+        lib.tube(c, (s * 0.075, top - 0.02, 0.10), (0.0, top - 0.02, 0.05), 0.016, m.steel, seg=8)
+        # back pads on the front leg
+        lib.box(c, (s * 0.062, 0.39, -0.44), (0.080, 0.170, 0.030), m.canvas, 0.86)
+    lib.lathe_y(c, [(0.0, top - 0.05), (0.075, top - 0.05), (0.090, top - 0.02), (0.090, top + 0.012), (0.0, top + 0.012)], (0, 0, 0.0), m.paint, seg=20)
+    lib.box(c, (0.0, top - 0.02, -0.10), (0.085, 0.055, 0.15), m.paint)
+    # the traversing bar across the rear legs
+    lib.tube(c, (-0.24, 0.40, 0.33), (0.24, 0.40, 0.33), 0.012, m.steel, seg=10)
+    # ammunition boxes, one of them open
+    for bx, bz in ((-0.40, 0.02), (-0.52, 0.30)):
+        lib.box(c, (bx, 0.095, bz), (0.105, 0.185, 0.36), m.paint)
+        lib.box(c, (bx, 0.192, bz), (0.112, 0.014, 0.37), m.paint)
+        lib.tube(c, (bx, 0.208, bz - 0.06), (bx, 0.208, bz + 0.06), 0.008, m.steel, seg=8)
+        lib.box(c, (bx, 0.12, bz - 0.184), (0.03, 0.05, 0.010), m.steel)
     c.finish(30.0, box_uv=0.4)
 
     sh = lib.Part("Shield")
-    lib.box(sh, (0.0, 0.72, 0.04), (0.12, 0.14, 0.42), m.steel)
+    # the arc on which it swings, the elevating gear with its handwheel, the grip with the trigger
+    lib.lathe_y(sh, [(0.0, top + 0.012), (0.060, top + 0.012), (0.050, top + 0.070), (0.0, top + 0.070)], (0, 0, 0), m.steel, seg=16)
+    lib.box(sh, (0.0, top + 0.075, 0.12), (0.070, 0.022, 0.42), m.paint)
+    lib.tube(sh, (0.0, top + 0.07, 0.30), (0.0, top + 0.17, 0.30), 0.014, m.steel, seg=10)
+    lib.lathe(sh, [(0.0, 0.055), (0.050, 0.055), (0.050, 0.070), (0.0, 0.070)], (0.0, top + 0.09, 0.30), m.steel, seg=16)
     sh.finish(30.0, origin=(0, 0, 0), box_uv=0.4)
 
     gy = 0.82
     g = lib.Part("Gun")
-    lib.box(g, (0.0, gy, 0.16), (0.085, 0.095, 0.42), m.steel)
-    lib.box(g, (0.0, gy - 0.02, 0.46), (0.055, 0.11, 0.24), m.wood)  # buttstock
-    lib.tube(g, (0.0, gy + 0.01, -0.05), (0.0, gy + 0.01, -0.82), 0.028, m.steel, 0.022, seg=12)
-    lib.tube(g, (0.0, gy + 0.01, -0.82), (0.0, gy + 0.01, -0.92), 0.032, m.steel, 0.036, seg=10)
-    lib.box(g, (-0.14, gy - 0.01, 0.04), (0.16, 0.12, 0.09), m.paint)  # ammo feed tray
+    _cradle(g, m, gy - 0.075, -0.34, 0.33)
+    lib.box(g, (0.0, gy - 0.048, -0.31), (0.060, 0.050, 0.030), m.steel)
+    lib.box(g, (0.0, gy - 0.10, 0.30), (0.040, 0.050, 0.060), m.steel)
+    # MGZ 34 sight on its bracket, to the left
+    lib.box(g, (-0.085, gy - 0.02, 0.12), (0.045, 0.020, 0.030), m.steel)
+    lib.box(g, (-0.105, gy + 0.045, 0.12), (0.045, 0.110, 0.055), m.paint)
+    lib.tube(g, (-0.105, gy + 0.085, 0.155), (-0.105, gy + 0.085, 0.215), 0.016, m.black, 0.021, seg=12)
+    lib.tube(g, (-0.105, gy + 0.115, 0.085), (-0.105, gy + 0.115, 0.045), 0.018, m.paint, seg=12)
+    # belt of 7.92 out of the box
+    for k in range(9):
+        u = k / 8.0
+        lib.box(g, (-0.075 - 0.20 * u, gy + 0.006 - 0.10 * u * u, -0.105), (0.030, 0.010, 0.075), m.brass if hasattr(m, "brass") else m.steel)
     g.finish(30.0, origin=(0, gy, 0), box_uv=0.4)
+
+    f = lib.Part("Folded")
+    # upright on his back: cradle in the middle, legs folded along it
+    for s in (-1, 1):
+        lib.box(f, (s * 0.045, 0.02, 0.0), (0.014, 0.62, 0.046), m.paint)
+        lib.tube(f, (s * 0.105, -0.30, 0.022), (s * 0.105, 0.17, 0.022), 0.019, m.paint, seg=12)
+        lib.tube(f, (s * 0.105, 0.17, 0.022), (s * 0.105, 0.36, 0.022), 0.014, m.steel, seg=10)
+        lib.box(f, (s * 0.105, 0.37, 0.022), (0.055, 0.020, 0.050), m.steel)
+        lib.box(f, (s * 0.060, 0.06, -0.046), (0.085, 0.20, 0.028), m.canvas)
+    for k in range(5):
+        lib.tube(f, (-0.105, -0.26 + 0.13 * k, 0.0), (0.105, -0.26 + 0.13 * k, 0.0), 0.009, m.steel, seg=8)
+    lib.tube(f, (0.0, -0.32, 0.045), (0.0, 0.20, 0.045), 0.021, m.paint, seg=12)
+    lib.tube(f, (0.0, 0.20, 0.045), (0.0, 0.42, 0.045), 0.015, m.steel, seg=10)
+    lib.box(f, (0.0, 0.43, 0.045), (0.070, 0.020, 0.060), m.steel)
+    lib.box(f, (0.0, -0.10, 0.075), (0.11, 0.14, 0.05), m.paint)
+    f.finish(30.0, origin=(0, 0, 0), box_uv=0.4)
 
 
 # =========================================================================
@@ -292,8 +357,9 @@ def build_aa37():
     g = lib.Part("Gun")
     lib.box(g, (0.0, gy, 0.14), (0.24, 0.28, 0.82), m.steel)
     lib.box(g, (0.0, gy + 0.34, 0.02), (0.14, 0.44, 0.18), m.paint)  # vertical 5-rd clip hopper!
-    lib.tube(g, (0.0, gy, -0.26), (0.0, gy, -2.55), 0.056, m.paint, 0.036, seg=14)
-    lib.tube(g, (0.0, gy, -2.53), (0.0, gy, -2.76), 0.036, m.steel, 0.068, seg=12)  # flash cone
+    lib.tube(g, (0.0, gy, -0.26), (0.0, gy, -0.95), 0.048, m.paint, 0.040, seg=14)
+    lib.tube(g, (0.0, gy, -0.93), (0.0, gy, -2.58), 0.031, m.paint, 0.024, seg=14)
+    lib.tube(g, (0.0, gy, -2.56), (0.0, gy, -2.76), 0.025, m.steel, 0.046, seg=14)  # flash cone
     g.finish(30.0, origin=(0, gy, 0), box_uv=0.5)
 
 
@@ -614,8 +680,10 @@ def main():
     os.makedirs(OUT_VEH, exist_ok=True)
     os.makedirs(OUT_PORT, exist_ok=True)
 
-    if only == ["all"] or "guns" in only:
+    if only == ["all"] or "guns" in only or any(g[0] in only for g in GUNS):
         for gid, side, fn, cam_d, tgt_y in GUNS:
+            if only != ["all"] and "guns" not in only and gid not in only:
+                continue
             out_glb = os.path.join(OUT_VEH, gid + ".glb")
             stem = os.path.splitext(out_glb)[0]
             print("================ BUILDING GUN %s (%s) ================" % (gid, side))
@@ -624,6 +692,15 @@ def main():
             tank_finish.finish(out_glb, size=1024, seed=float(sum(map(ord, gid)) % 40))
             lib.export(out_glb)
             _bind_baked_tank_mat(stem)
+            if gid == "mg34_tripod":
+                bpy.data.objects.remove(bpy.data.objects["Folded"])
+                had = set(bpy.data.objects)
+                bpy.ops.import_scene.gltf(filepath=os.path.join(OUT_VEH, "..", "weapons", "mg34.glb"))
+                for ob in set(bpy.data.objects) - had:
+                    if ob.name.startswith("Bipod"):
+                        bpy.data.objects.remove(ob)
+                    elif ob.parent is None:
+                        ob.location.z += 0.82
             _setup_chiaroscuro_scene(
                 os.path.join(OUT_PORT, "%s_%s.jpg" % (side, gid)),
                 cam_loc=(-cam_d * 0.65, tgt_y + cam_d * 0.24, -cam_d * 0.78),

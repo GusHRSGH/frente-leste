@@ -216,7 +216,7 @@ Nenhuma arma nem lista de tanques foi alterada. No `village300`, um tanque a mai
 
 Tanque (`tank.gd`): ele mandava a si mesmo avançar para ter tiro limpo e parava meio segundo depois, ficando atrás da crista a batalha toda. Agora vai até o ponto com linha de tiro (`_clear_spot`) e desiste por 15 s de um alvo inalcançável.
 
-Linha de frente (`frontline_overlay.gd`): recalculava um mapa de 128 x 128 em GDScript a cada quadro, mesmo invisível. Agora só calcula com a câmera longe (85 m ou mais), 2 vezes por segundo, em 64 x 64. De perto o jogo foi de ~50 para ~229 fps no PC de desenvolvimento (RTX 4050).
+Linha de frente (`frontline_overlay.gd`, retirada em 31/dez/2026 a pedido do usuário): recalculava um mapa de 128 x 128 em GDScript a cada quadro, mesmo invisível. Agora só calcula com a câmera longe (85 m ou mais), 2 vezes por segundo, em 64 x 64. De perto o jogo foi de ~50 para ~229 fps no PC de desenvolvimento (RTX 4050).
 
 ### A morte (23/dez/2026)
 

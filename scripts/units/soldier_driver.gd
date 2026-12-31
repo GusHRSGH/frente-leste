@@ -118,6 +118,7 @@ func _process(delta: float) -> void:
 	soldier.manual_move_dir = world_dir
 	soldier.manual_sprint = Input.is_key_pressed(KEY_SHIFT) and not battle.camera_rig.sight
 	soldier.manual_aim_point = aim_point
+	soldier.manual_sight = battle.camera_rig.sight
 	soldier.manual_facing = fwd
 	if _fire_held and want_capture:
 		_try_fire(true)

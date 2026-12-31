@@ -1,11 +1,13 @@
 class_name SoldierChat
 extends CanvasLayer
-## Talk between the fights. When the player's men stand idle and it is quiet, two who are close together chat in
-## speech bubbles over their heads. Text only: what is shouted in a fight is recorded (VoiceCalloutSystem).
+## Talk between the fights, and shouts in them. When the player's men stand idle and it is quiet, two who are close
+## together chat in speech bubbles over their heads. Text only: the voices of a fight are recorded (VoiceCalloutSystem).
+## With the enemy about nobody tells stories: then a bubble is one short line about what is happening to that man
+## (`cry`: contact, a hit, reloading; `_look_round`: pinned, flanked, crossing water), and perhaps a comrade's answer.
 ## Three kinds: something that has just happened (a wound, a flag, a burning tank), a story one of them tells,
 ## or small talk. The first shot, an order or a zoom out ends it; a story goes on later where it stopped.
-## Lines and when they fit: tools/soldier_chats.txt and tools/soldier_stories.txt (built into
-## data/soldier_chats.json by tools/soldier_chats.py). The bubble is frosted glass in the colours of his side.
+## Lines and when they fit: tools/soldier_chats.txt, soldier_stories.txt and soldier_combat.txt, built into
+## data/soldier_chats.json by tools/soldier_chats.py. The bubble is frosted glass in the colours of his side.
 
 const MAX_CAM := 78.0  # above this the bubbles would hide more than they tell
 const NEAR := 9.0  # metres between the two men
@@ -22,6 +24,12 @@ const NAME := [Color(0.80, 0.85, 0.90), Color(1.0, 0.80, 0.42)]
 const EMBLEM := ["res://assets/ui/chat/iron_cross.png", "res://assets/ui/chat/hammer_sickle.png"]
 const EMBLEM_INK := [Color(0.93, 0.95, 0.97, 0.26), Color(1.0, 0.77, 0.33, 0.34)]
 const TAIL := 10.0
+const FIGHT_CAM := 95.0  # shouts are short, so they may be read from higher up
+const FIGHT_NEAR := 100.0  # an enemy in sight this close, or a man under fire, is a fight
+const GAP := 2.6  # seconds between two shouts
+## How much a cry matters: a greater one cuts in on a lesser one.
+const WEIGHT := {"grenade_in": 5, "pain": 4, "tank": 4, "medic": 4, "flank": 4, "casualty": 3, "panic": 3, "retreat": 3, "tank_dead": 3, "contact": 3,
+	"pinned": 2, "low_ammo": 2, "medic_answer": 2, "fear": 2, "grenade_out": 2, "hit": 2, "reload": 1, "water": 1, "advance": 1, "tree": 1, "quiet": 1, "fight": 0}
 const ROOM := 14.0  # for the shadow round the glass
 const AGAIN := ["Where was I? Right.", "So, as I was saying.", "Now, where did I stop? Yes.", "Anyway. My story."]
 const GLASS := """
@@ -98,6 +106,12 @@ var _t := 0.0
 var _len := 0.0
 var _rest := 4.0
 var _rng := RandomNumberGenerator.new()
+var _hold := 0.0  # until the next shout
+var _look := 0.0
+var _again := {}  # cry -> when it may come back
+var _weight := 0
+var _hot := -1000.0  # when there was last a fight in the picture
+var _wrecks := 0
 
 
 func _ready() -> void:
@@ -132,6 +146,23 @@ func _process(delta: float) -> void:
 	if _flags < 0:
 		_flags = _held()
 	delta /= maxf(Engine.time_scale, 0.01)
+	_hold -= delta
+	_look -= delta
+	if _look <= 0.0:
+		_look = 1.1
+		_look_round()
+	if _kind == "combat" and not _pair.is_empty():
+		_t += delta
+		var who = _pair[int(_lines[_at][0])]
+		if not is_instance_valid(who) or not (who.is_active() or who.is_down()):
+			_end(6.0)
+		elif _t >= _len:
+			_at += 1
+			if _at < _lines.size() and is_instance_valid(_pair[1]) and _pair[1].is_active():
+				_line()
+			else:
+				_end(6.0)
+		return
 	if _pair.is_empty():
 		_rest -= delta
 		if _rest <= 0.0:
@@ -139,7 +170,7 @@ func _process(delta: float) -> void:
 			if bool(Settings.game.get("soldier_chats", true)) and battle.camera_rig.distance <= MAX_CAM:
 				_begin()
 		return
-	if not _idle(_pair[0]) or not _idle(_pair[1]) or battle.camera_rig.distance > MAX_CAM * 1.15:
+	if not _idle(_pair[0]) or not _idle(_pair[1]) or _fight_at(_pair[0]) or battle.camera_rig.distance > MAX_CAM * 1.15:
 		if _kind == "story" and _at > 0 and _at < _lines.size() - 1:
 			_broken = {"pair": _pair, "lines": _lines, "at": _at}
 		_end(6.0)
@@ -177,9 +208,11 @@ func _resume() -> bool:
 
 
 func _begin() -> void:
-	if _resume():
+	if battle.sim_time - _hot > 15.0 and _resume():
 		return
 	var men: Array = battle.active_soldiers(battle.player_team).filter(func(s): return _idle(s) and _on_screen(s))
+	if men.size() < 2 or battle.sim_time - _hot < 15.0 or _fight_at(men[0]):
+		return
 	var best: Array = []
 	var top := INF
 	for i in men.size():
@@ -294,10 +327,149 @@ func _fits(when: String) -> bool:
 	return battle.weather != null and battle.weather.time_key == when
 
 
+# ---------------------------------------------------------------- in the fight
+
+## An enemy we see near him, or one of ours near him under fire.
+func _fight_at(s) -> bool:
+	var at: Vector3 = s.global_position
+	var r2 := FIGHT_NEAR * FIGHT_NEAR
+	for o in battle.active_soldiers(battle.player_team):
+		if (o.target != null or battle.sim_time - float(o.last_hit_time) < QUIET or battle.sim_time - float(o.last_suppressed_time) < QUIET) \
+				and o.global_position.distance_squared_to(at) < r2:
+			return true
+	return battle.visible_enemies(battle.player_team).any(func(e): return e.global_position.distance_squared_to(at) < r2)
+
+
+## Something happens to `who` that he would shout about (Sound.shout). Most of it nobody hears.
+func cry(ev: String, who) -> void:
+	if not WEIGHT.has(ev) or battle == null or battle.background or battle.camera_rig == null or not battle.ready_done or not bool(Settings.game.get("soldier_chats", true)):
+		return
+	if not is_instance_valid(who) or not "squad_id" in who or who.team != battle.player_team or battle.camera_rig.distance > FIGHT_CAM:
+		return
+	var w: int = WEIGHT[ev]
+	var busy: bool = not _pair.is_empty() and _kind == "combat"
+	if (busy and (w <= _weight or _t < 0.7)) or (not busy and _hold > 0.0 and w < 4) or battle.sim_time < float(_again.get(ev, -1.0)) or not _on_screen(who):
+		return
+	var side := "de" if battle.player_team == 0 else "ru"
+	var fits: Array = _all.get(side, []).filter(func(c): return c["kind"] == "combat" and c["when"] == ev)
+	if fits.is_empty():
+		return
+	var foe = _foe_of(who)
+	if ev in ["contact", "tank", "flank"] and foe == null:
+		return
+	var mate = null
+	var near := 14.0 * 14.0
+	for o in battle.squad_members(who.team, who.squad_id):
+		var d: float = o.global_position.distance_squared_to(who.global_position)
+		if o != who and o.is_active() and o.state != o.State.PANIC and o.riding_vehicle == null and d < near:
+			near = d
+			mate = o
+	if _kind == "story" and _at > 0 and _at < _lines.size() - 1 and not _pair.is_empty():
+		_broken = {"pair": _pair, "lines": _lines, "at": _at}
+	var c: Dictionary = fits[_rng.randi() % fits.size()]
+	_pair = [who, mate if mate != null else who]
+	_lines = _compose(c["turns"], c["who"])
+	if mate == null:
+		_lines = _lines.filter(func(l): return l[0] == 0 and not str(l[1]).contains(_surname(who)))
+		if _lines.is_empty():
+			_pair = []
+			return
+	elif _lines.size() > 1 and _rng.randf() < 0.35:
+		_lines.resize(1)
+	if foe != null:
+		for l in _lines:
+			l[1] = str(l[1]).replace("{where}", _where(foe.global_position, who.global_position))
+	_kind = "combat"
+	_weight = w
+	_at = 0
+	_again[ev] = battle.sim_time + (9.0 if w >= 3 else 16.0)
+	who.speech_timer = 0.0  # one bubble says it, not two
+	_line()
+
+
+## The tank or man he would mean.
+func _foe_of(who):
+	if who.target != null and is_instance_valid(who.target):
+		return who.target
+	var best = null
+	var top := 160.0 * 160.0
+	for e in battle.visible_enemies(who.team) + battle.visible_tanks[who.team].keys():
+		if is_instance_valid(e) and e.is_active():
+			var d: float = e.global_position.distance_squared_to(who.global_position)
+			if d < top:
+				top = d
+				best = e
+	return best
+
+
+## Where that is, in words: by what stands there, else by the compass (north is up on the map).
+func _where(at: Vector3, from: Vector3) -> String:
+	for h in battle.grid.rooms:
+		if h.contains(at):
+			return "in the house"
+	for h in battle.grid.rooms:
+		if at.distance_to(h.global_position) < 11.0:
+			return "by the house"
+	if battle.river != null and battle.river.water_over(battle.terrain, at.x, at.z) > 0.0:
+		return "in the river"
+	if OrganicTrees.trunk_near(at, 5.0) != Vector3.INF:
+		return "in the trees"
+	var d := at - from
+	return "to the " + ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][posmod(roundi(atan2(d.x, -d.z) / (PI / 4.0)), 8)]
+
+
+## What a man says without anybody having made a noise about it.
+func _look_round() -> void:
+	if battle.camera_rig.distance > FIGHT_CAM or not bool(Settings.game.get("soldier_chats", true)):
+		return
+	var dead := 0
+	for t in battle.tanks:
+		if is_instance_valid(t) and t.team != battle.player_team and not t.is_alive():
+			dead += 1
+	var men: Array = battle.active_soldiers(battle.player_team).filter(func(s): return s.riding_vehicle == null and s.manned_gun == null and s.state != s.State.PANIC and _on_screen(s))
+	if men.is_empty():
+		_wrecks = dead
+		return
+	men.shuffle()
+	var in_fight := _fight_at(men[0])
+	if in_fight:
+		_hot = battle.sim_time
+	if dead > _wrecks:
+		_wrecks = dead
+		cry("tank_dead", men[0])
+	if _hold > 0.0 or not _pair.is_empty():
+		return
+	if not in_fight:
+		if battle.sim_time - _hot > 7.0 and battle.sim_time - _hot < 13.0:
+			cry("quiet", men[0])
+		return
+	for s in men.slice(0, 8):
+		var ev := ""
+		if s.is_moving():
+			if battle.river != null and battle.river.water_over(battle.terrain, s.global_position.x, s.global_position.z) > 0.15:
+				ev = "water"
+			elif s.suppression > 8.0 or s.target != null:
+				ev = "advance"
+		elif s.suppression > 50.0:
+			ev = "pinned"
+		else:
+			var foe = s.target if s.target != null and is_instance_valid(s.target) else null
+			if foe != null and s.facing.dot((foe.global_position - s.global_position).normalized()) < -0.2 and foe.global_position.distance_to(s.global_position) < 70.0:
+				ev = "flank"
+			elif foe != null and OrganicTrees.trunk_near(s.global_position, 1.3) != Vector3.INF and _rng.randf() < 0.5:
+				ev = "tree"
+			elif foe != null:
+				ev = "fight"
+		if ev != "":
+			cry(ev, s)
+			if not _pair.is_empty():
+				return
+
+
 func _line() -> void:
 	var text: String = _lines[_at][1]
 	_t = 0.0
-	_len = 1.7 + text.length() * 0.055 + (0.9 if text.begins_with("...") else 0.0)
+	_len = (1.25 + text.length() * 0.036) if _kind == "combat" else 1.7 + text.length() * 0.055 + (0.9 if text.begins_with("...") else 0.0)
 	said.append([text, _pair[int(_lines[_at][0])]])
 	if battle.test_chat:
 		print("[chat] %s %d/%d %s: %s" % [_kind, _at + 1, _lines.size(), _surname(said[-1][1]), text])
@@ -305,6 +477,7 @@ func _line() -> void:
 
 func _end(rest: float) -> void:
 	_pair = []
+	_hold = GAP if _kind == "combat" else 0.0
 	_rest = 1.0 if battle.test_chat else rest
 	_canvas.queue_redraw()
 

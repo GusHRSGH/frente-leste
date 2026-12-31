@@ -635,10 +635,9 @@ func _land(p: Vector3, item: Dictionary, team: int) -> void:
 		var sm: Dictionary = item["smoke"]
 		var life := float(sm.get("life", 60.0))
 		var rad := float(sm.get("r", 9.0))
-		battle.fx.smoke_screen(p, life, rad)
+		battle.light_smoke(battle.terrain.on_ground(p), rad * 0.6, life * 0.5, life * 0.7)
 		battle.fx.dust_puff(p, 1.5)
 		battle.sound.impact("dirt", p, 2.0)
-		battle.smokes.append({"pos": p + Vector3(0.0, 2.0, 0.0), "r": rad, "until": battle.sim_time + life})
 		return
 	var he: Dictionary = (item["he"] as Dictionary).duplicate()
 	he["struct_power"] = float(item.get("struct", 300.0))

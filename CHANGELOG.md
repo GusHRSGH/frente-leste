@@ -2,6 +2,29 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Water, dust and smoke as one body (31 Dec 2026)
+
+- **The river answers to whoever crosses it.** Wakes of men and tanks spread, meet and die out on the water itself instead of appearing as one ring for every step. Ripples show by the sky they mirror, with broken water and foam behind the tracks.
+- **Dust behind tracks hangs as one long cloud** that widens, drifts with the wind and settles, instead of puff after puff.
+- **Exhaust, smoking engines and the trail of a smoke canister** are one continuous plume each.
+- **Smoke grenades burn where they land.** The pot gives off smoke for about 24 seconds; it starts as a jet, creeps downwind close to the ground, widens into a bank and only then frays. A tank's two canisters hide it from about the tenth second to the fortieth or so, where the old cloud was already fading after fourteen. Hand grenades and mortar smoke work the same way.
+- **Smoke hides what it really covers.** The patch that blocks sight now grows and drifts with the cloud, so a grenade no longer hides anyone in its first moments.
+- **Every explosion leaves dust.** The blast drives one ragged bank of dust out around the crater; it stands for some seconds, leans with the wind and is gone after about ten. Shells, mortars, grenades, bombs, hits on walls, exploding tanks and falling roofs all have it; in the river it is a short mist.
+
+## Twenty things from a playtest (31 Dec 2026)
+
+- **Men speak about the fight they are in.** Where the enemy is ("By the house!"), a hit, an empty rifle, a wound, being pinned or outflanked, a tank, a grenade, crossing water: one short bubble at a time, sometimes with a comrade's answer. Stories and small talk wait until fifteen seconds after the last fighting near by.
+- **Tree trunks stop bullets and eyes.** A man behind a trunk has to lean out to shoot. A tree run over by a tank falls as the tree it was and leaves a stump.
+- **Reinforcements march in from your edge of the map** instead of appearing behind the flag.
+- **The enemy buys armour** when it has fewer tanks than you, the Soviets above all.
+- **The order wheel shows ghosts for tanks, guns and machine-gun teams too**, with a frame and an arrow for the way they will face.
+- **Tank ruts are unbroken**, and so is the line that shows a tank's way. Men carrying a machine gun leave boot prints, not track marks.
+- **Machine-gun crews are plain infantry** who carry the gun and its mount on their backs. New tripod for the MG 34; slimmer barrels on the Wirbelwind, the Flak 38 and the 37 mm AA gun.
+- **Direct control**: the weapon stays in both hands, legs and shoulders turn separately, and no gesture stays frozen.
+- **Running**: empty hands keep clear of the body, and nobody slides sideways into a run.
+- **Kit screen**: a pose of his own for every man, straight legs, level helmet, calmer light on the face, clearer eyes.
+- **Taken out**: the front line overlay, the "?" where an enemy was last seen, fire support circles that stayed after a click, the smoke column behind the menu. Esc or a right click drops a fire mission you have not called yet.
+
 ## Every house made anew (31 Dec 2026)
 
 - **Three log houses, the kolkhoz barn and the church** were modelled again from scratch, on the level of the white huts: round logs with moss between them and sawn ends at the corners, carved window frames, gables and porches, roofs of boards, straw or shingles, brick chimneys, a barn on brick piers with open gates, and a limewashed church with belfry, bells, onion domes and brick showing through.

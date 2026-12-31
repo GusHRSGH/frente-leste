@@ -277,6 +277,9 @@ func _update_panel() -> void:
 	_position_panel()
 
 
+var _aiming := false
+
+
 func _process(delta: float) -> void:
 	_pulse_t += delta / maxf(Engine.time_scale, 0.01)
 	_refresh -= delta
@@ -285,7 +288,9 @@ func _process(delta: float) -> void:
 		if _refresh <= 0.0:
 			_refresh = 0.25
 			_update_panel()
-	if support.pending != null:
+	# Once more after it is given or dropped, or the last circle stays on the screen for good.
+	if support.pending != null or _aiming:
+		_aiming = support.pending != null
 		queue_redraw()
 
 

@@ -8,6 +8,7 @@ extends AnimatableBody3D
 const Shell = preload("res://scripts/combat/shell.gd")
 const TankModel = preload("res://scripts/vehicles/tank_model.gd")
 const BodyMesh = preload("res://scripts/units/body_mesh.gd")
+const WeaponMesh = preload("res://scripts/units/weapon_mesh.gd")
 const HQ_DIR := "res://assets/models/vehicles/"
 const SCALE := WorldMetrics.VEHICLE_SCALE
 
@@ -48,6 +49,9 @@ var push_goal = null
 var order_goal = null
 var waypoints: Array = []
 var path := PackedVector3Array()
+var path_index := 0
+var end_facing = null         # which way the muzzle is to point once there
+var _turn_goal = null
 var move_mode := "jog"
 var squad_id := -1
 var forced_posture := -1
@@ -105,6 +109,7 @@ func setup(b, t: int, k: String, d: Dictionary, pos: Vector3, num: int, spawn_cr
 	number = num
 	short_name = str(d.get("short", k))
 	display_name = "%s #%d" % [short_name, num]
+	portable = bool(d.get("portable", false))
 	max_hp = float(d.get("hp", 260.0))
 	hp = max_hp
 	heading = -PI * 0.5 if team == 0 else PI * 0.5
@@ -142,7 +147,9 @@ func setup(b, t: int, k: String, d: Dictionary, pos: Vector3, num: int, spawn_cr
 
 func _build_visuals() -> void:
 	root_node = Node3D.new()
-	root_node.scale = Vector3.ONE * SCALE
+	# What men carry is as big as in their hands.
+	size = WorldMetrics.SOLDIER_SCALE if bool(def.get("portable", false)) else SCALE
+	root_node.scale = Vector3.ONE * size
 	add_child(root_node)
 
 	var glb_path := HQ_DIR + kind + ".glb"
@@ -176,6 +183,9 @@ func _build_visuals() -> void:
 
 	for mname in meshes.keys():
 		var src: MeshInstance3D = meshes[mname]
+		if mname == "Folded":
+			_folded = src.mesh  # the mount as it is carried on a back
+			continue
 		var dst := MeshInstance3D.new()
 		dst.name = mname
 		dst.mesh = src.mesh
@@ -191,10 +201,21 @@ func _build_visuals() -> void:
 		else:
 			carriage_node.add_child(dst)
 	hq = not meshes.is_empty()
+	if def.has("weapon_model"):
+		# The very weapon he has on his shoulder when they move.
+		var wm: Dictionary = WeaponMesh.get_weapon(String(def["weapon_model"]), "mg")
+		_weapon = MeshInstance3D.new()
+		_weapon.name = "Weapon"
+		_weapon.mesh = _without_bipod(wm)
+		if not wm.get("hq", false):
+			_weapon.material_override = BodyMesh.material()
+		gun_node.add_child(_weapon)
 
 	# Canonical 3D MuzzleSocket strictly on the actual frontmost barrel vertex ring!
 	var tip := Vector3(0.0, 0.0, float(def.get("muzzle_z", -2.2)))
-	if meshes.has("Gun") and (meshes["Gun"] as MeshInstance3D).mesh != null:
+	if _weapon != null:
+		tip = Vector3(0.0, 0.02, -0.89)
+	elif meshes.has("Gun") and (meshes["Gun"] as MeshInstance3D).mesh != null:
 		var faces := (meshes["Gun"] as MeshInstance3D).mesh.get_faces()
 		if not faces.is_empty():
 			var min_z := INF
@@ -219,19 +240,26 @@ func _build_visuals() -> void:
 	# Crisp tactical ground selection ring
 	_ring = MeshInstance3D.new()
 	var tor := TorusMesh.new()
-	tor.inner_radius = 1.65
-	tor.outer_radius = 1.82
-	tor.rings = 24
+	var wide := 0.80 if is_mg() else 1.45
+	tor.inner_radius = wide - 0.05
+	tor.outer_radius = wide
+	tor.rings = 40
 	tor.ring_segments = 6
 	_ring.mesh = tor
+	_ring.scale = Vector3(1.0, 0.1, 1.0)
 	var rm := StandardMaterial3D.new()
-	rm.albedo_color = Color(0.95, 0.66, 0.25, 0.92)
+	rm.albedo_color = Color(0.94, 0.50, 0.24, 0.85)
 	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_ring.material_override = rm
 	_ring.position = Vector3(0.0, 0.08, 0.2)
 	_ring.visible = false
 	add_child(_ring)
+
+
+## The bipod comes off when the weapon sits on a mount.
+static func _without_bipod(wm: Dictionary) -> Mesh:
+	return wm["parts"]["Body"] if wm.has("parts") and wm["parts"].has("Body") else wm["mesh"]
 
 
 func _make_paint_material() -> ShaderMaterial:
@@ -245,10 +273,10 @@ func _make_paint_material() -> ShaderMaterial:
 		var fpath: String = "%s_%s.webp" % [stem, p]
 		if ResourceLoader.exists(fpath):
 			sm.set_shader_parameter(p, load(fpath))
-	sm.set_shader_parameter("dust", 0.35)
+	sm.set_shader_parameter("dust", 0.7)
 	sm.set_shader_parameter("whitewash", TankModel._winter_whitewash)
 	BodyMesh.add_filled(sm)
-	sm.set_shader_parameter("tint", Vector3(1.0, 1.0, 1.0))
+	sm.set_shader_parameter("tint", Vector3(0.60, 0.60, 0.58))  # out in the weather, not fresh from the works
 	_paint_mats.append(sm)
 	TankModel._live_paint_mats.append(weakref(sm))
 	return sm
@@ -260,7 +288,8 @@ func _spawn_initial_crew() -> void:
 	var side_w := "kar98k" if team == 0 else "mosin"
 	var smg_w := "mp40" if team == 0 else "ppsh41"
 	for i in range(n_crew):
-		slots.append({"role": "crew", "weapon": smg_w if i == 0 else side_w})
+		# Infantrymen in field uniform; "crew" only keeps the squad commanders' hands off them.
+		slots.append({"role": "crew", "dress": "rifleman", "weapon": smg_w if i == 0 and not is_mg() else side_w})
 	var sq_id: int = battle.spawn_squad(team, slots, global_position + Vector3(0, 0, 1.5), short_name + " Crew", hull_forward())
 	var men: Array = battle.squad_members(team, sq_id)
 	for s in men:
@@ -537,12 +566,12 @@ func assign_crewman(s) -> bool:
 	s.waypoints.clear()
 	s.manned_gun = self
 	s.crew_gun_target = null
-	s.posture = s.Posture.CROUCH
 	crew.append(s)
 	return true
 
 
 func release_crewman(s) -> void:
+	_unload(s)
 	crew.erase(s)
 	if is_instance_valid(s):
 		s.manned_gun = null
@@ -551,8 +580,7 @@ func release_crewman(s) -> void:
 func hook_to(veh) -> bool:
 	if not can_tow_me(veh):
 		return false
-	push_goal = null
-	order_goal = null
+	stop()
 	towed_by = veh
 	veh.towed_gun = self
 	team = veh.team
@@ -597,11 +625,223 @@ func order_move(goal: Vector3, _take_cover := false, _from_player := true) -> vo
 	push_goal = battle.terrain.on_ground(battle.clamp_to_map(goal))
 	order_goal = push_goal
 	focus_target = null
+	end_facing = null
+	_turn_goal = null
+	path_index = 0
+	# Wheels need the room of a vehicle; what is carried goes where a man goes.
+	path = PackedVector3Array() if portable else battle.vgrid.find_path(global_position, push_goal)
+	if path.is_empty():
+		path = battle.grid.find_path(global_position, push_goal)
+	if path.is_empty():
+		path = PackedVector3Array([push_goal])
+	_walk_try = 0.0
 
 
 func stop() -> void:
 	push_goal = null
 	order_goal = null
+	path = PackedVector3Array()
+	path_index = 0
+
+
+## There: on to the next point, or the muzzle round to where it was wanted.
+func _reached() -> void:
+	var way = end_facing
+	stop()
+	if not waypoints.is_empty():
+		order_move(waypoints.pop_front())
+		end_facing = way
+	elif way != null:
+		end_facing = null
+		_turn_goal = atan2(-way.x, -way.z)
+
+
+# ---------------------------------------------------------------- moving it
+
+var portable := false         # taken apart and carried (sMG 34 on its Lafette)
+var size := SCALE
+var carried := false          # on their shoulders right now
+var pushing := 0.0            # metres a second the crew walks it along
+var _work := 0.0              # seconds left of taking it apart or setting it up
+var _walk_try := 0.0
+var _folded: Mesh
+var _weapon: MeshInstance3D
+var _gunner = null
+var _mate = null
+var _pack: BoneAttachment3D
+const WORK_S := 1.5
+
+
+## The gun is taken off its mount: one man shoulders it, the other has the mount on his back.
+func _lift() -> void:
+	carried = true
+	root_node.visible = false
+	_gunner = crew[0]
+	_gunner.model.set_weapon(String(def["weapon_model"]), "mg")
+	_gunner.model.sling(String(battle.weapons.find_key(_gunner.weapon)))
+	_mate = crew[1] if crew.size() > 1 else null
+	if _mate != null and _folded != null:
+		_pack = BoneAttachment3D.new()
+		_pack.bone_idx = _mate.model.CHEST
+		_mate.model.skel.add_child(_pack)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _folded
+		mi.material_override = _paint_mats[0]
+		mi.position = Vector3(0.0, 0.02, 0.21)
+		_pack.add_child(mi)
+	battle.sound.foley("metal", global_position, -8.0)
+	_walk()
+
+
+func _walk() -> void:
+	for i in range(crew.size()):
+		var s = crew[i]
+		s.gun_walk = true
+		s.move_mode = "jog"
+		var back := Vector3.ZERO
+		if i > 0 and path.size() > 0:
+			back = (global_position - push_goal) * Vector3(1, 0, 1)
+			back = back.normalized() * 0.9 * i
+		s.order_move(battle.clamp_to_map(push_goal + back), false, false)
+		s.gun_walk = false
+
+
+## He gets his own rifle back.
+func _unload(s) -> void:
+	if s == _gunner:
+		if is_instance_valid(s) and s.model != null:
+			if is_instance_valid(s.model._fallen_gun):
+				s.model._fallen_gun.queue_free()
+			else:
+				s.model.set_weapon(String(s.weapon.get("name", "")), String(s.weapon.get("type", "rifle")))
+				s.model.sling("")
+		_gunner = null
+	if s == _mate:
+		if is_instance_valid(_pack):
+			_pack.queue_free()
+		_pack = null
+		_mate = null
+
+
+func _put_down() -> void:
+	carried = false
+	var g = _gunner
+	if g != null and is_instance_valid(g):
+		var way: Vector3 = end_facing if end_facing != null else g.facing
+		heading = atan2(-way.x, -way.z)
+		var at: Vector3 = g.global_position + way.normalized() * _spots()[0].z * size
+		if battle.grid.is_walkable_world(at):
+			global_position = battle.terrain.on_ground(at)
+	_unload(_gunner)
+	_unload(_mate)
+	for s in crew:
+		if is_instance_valid(s):
+			s.stop()
+	gun_yaw = 0.0
+	gun_pitch = 0.0
+	root_node.visible = true
+	_work = WORK_S
+	_apply_pose()
+	battle.sound.foley("metal", global_position, -6.0)
+
+
+## true: they are at that and at nothing else.
+func _tick_portable(delta: float) -> bool:
+	if carried:
+		if crew.is_empty() or _gunner == null or not crew.has(_gunner):
+			# The man with the gun is hit: it lies where he fell. If one is left he takes it up again.
+			_put_down()
+			return false
+		global_position = battle.terrain.on_ground(_gunner.global_position)
+		heading = atan2(-_gunner.facing.x, -_gunner.facing.z)
+		rotation.y = heading
+		if push_goal == null:
+			_put_down()
+			return true
+		var d := Vector2(_gunner.global_position.x - push_goal.x, _gunner.global_position.z - push_goal.z).length()
+		if d < 0.9:
+			if waypoints.is_empty():
+				_put_down()
+				stop()
+			else:
+				_reached()
+				_walk()
+		elif not _gunner.is_moving():
+			_walk_try += delta
+			if _walk_try > 5.0:
+				_put_down()
+				stop()
+			elif fmod(_walk_try, 1.0) < delta:
+				_walk()
+		return true
+	if _work > 0.0:
+		_work -= delta
+		if _work <= 0.0 and push_goal != null and not crew.is_empty():
+			_lift()
+		return true
+	if push_goal != null:
+		_work = WORK_S
+		battle.sound.foley("metal", global_position, -8.0)
+		return true
+	return false
+
+
+## Where the crew stands to the gun (its own measures): behind it, feeding it, or to push it.
+func _spots() -> Array:
+	if is_mg():
+		return [Vector3(0.0, 0.0, 0.66), Vector3(-0.56, 0.0, 0.52), Vector3(0.70, 0.0, 1.10)]
+	return [Vector3(-0.62, 0.0, 0.92), Vector3(0.62, 0.0, 0.92), Vector3(0.0, 0.0, 1.52)]
+
+
+## What a man at the gun does with his body and hands (Soldier._model_pose).
+func crew_pose(s, p: Dictionary) -> void:
+	if carried:
+		return
+	var i := crew.find(s)
+	if i < 0:
+		return
+	for k in ["act", "act_t", "rest", "rise", "hidden", "corner", "reload_t"]:
+		p.erase(k)
+	p["gun"] = "slung"
+	var along := Basis(Vector3.UP, heading + gun_yaw)
+	var mid: Vector3 = root_node.global_position
+	if s.gun_pace > 0.05:
+		p["pose"] = "stand"
+		if pushing > 0.05:
+			# Bent to it, hands on the trail or the handle.
+			p["bend"] = 0.42
+			var sp: Vector3 = _spots()[mini(i, 2)]
+			var grips := []
+			for side in [-1.0, 1.0]:
+				grips.append({"at": mid + along * (Vector3(sp.x + 0.17 * side, 1.02, sp.z - 0.62) * size), "r": 0.03, "axis": along.x * side, "to": -along.z})
+			p["grips"] = grips
+		return
+	p["pose"] = "kneel"
+	if _work > 0.0:
+		var grips := []
+		var t: float = battle.sim_time * 3.1 + i * 1.7
+		for side in [-1.0, 1.0]:
+			grips.append({"at": mid + along * (Vector3(0.10 * side + 0.05 * sin(t + side), 0.62 + 0.10 * sin(t * 0.8 + side * 1.3), 0.22) * size), "r": 0.03, "axis": along.x * side, "to": -along.z})
+		p["grips"] = grips
+		p["bend"] = 0.3
+	elif is_mg() and i == 0 and gun_node != null:
+		var gx := gun_node.global_transform
+		var b := gx.basis.orthonormalized()
+		if def.has("weapon_model"):
+			# Right hand round the pistol grip, the left on the stock, cheek near it.
+			p["grips"] = [{"at": gx * Vector3(-0.005, -0.015, 0.235), "r": 0.022, "axis": b.x, "to": -b.y},
+				{"at": gx * Vector3(0.0, -0.075, 0.030), "r": 0.018, "axis": -b.y, "to": -b.z}]
+		else:
+			p["grips"] = [{"at": gx * Vector3(-0.065, 0.0, 0.38), "r": 0.018, "axis": -b.y, "to": -b.z},
+				{"at": gx * Vector3(0.065, 0.0, 0.38), "r": 0.018, "axis": -b.y, "to": -b.z}]
+		p["bend"] = 0.18
+	elif is_mg() and i == 1:
+		var gx2 := gun_node.global_transform
+		var b2 := gx2.basis.orthonormalized()
+		var firing: bool = float(battle.sim_time) - last_fired_time < 0.4
+		var j := 0.012 * sin(battle.sim_time * 40.0) if firing else 0.0
+		p["grips"] = [{"at": gx2 * Vector3(-0.30, -0.10 + j, -0.02), "r": 0.02, "axis": b2.z, "to": b2.x},
+			{"at": gx2 * Vector3(-0.17, -0.02 + j, -0.06), "r": 0.02, "axis": b2.z, "to": b2.x}]
 
 
 func set_selected(v: bool) -> void:
@@ -708,32 +948,49 @@ func _physics_process(delta: float) -> void:
 			_apply_pose()
 		return
 
-	_position_crew()
+	pushing = 0.0
+	if portable and _tick_portable(delta):
+		if not carried:
+			_position_crew(delta)
+		return
+	_position_crew(delta)
 	if crew.is_empty():
 		return
 
 	# Slow crew push movement (or facing rotation)
 	if push_goal != null:
-		var to: Vector3 = push_goal - global_position
+		if path_index >= path.size():
+			path = PackedVector3Array([push_goal])
+			path_index = 0
+		var last := path_index == path.size() - 1
+		var to: Vector3 = path[path_index] - global_position
 		to.y = 0.0
 		var d := to.length()
-		if d < 0.75:
-			push_goal = null
-			order_goal = null
-			if not waypoints.is_empty():
-				push_goal = waypoints.pop_front()
-				order_goal = push_goal
+		if d < (0.35 if last else 0.6):
+			path_index += 1
+			if last:
+				_reached()
 		else:
 			var want_h := atan2(-to.x, -to.z)
 			var diff := wrapf(want_h - heading, -PI, PI)
 			heading = wrapf(heading + clampf(diff, -delta * 1.25, delta * 1.25), -PI, PI)
 			if absf(diff) < 0.45:
 				var spd := float(def.get("push_speed", 1.4)) * (0.7 + 0.3 * float(crew.size()) / maxf(1.0, float(def.get("crew", 3))))
+				pushing = spd
 				var nxt := global_position + hull_forward() * minf(spd * delta, d)
 				global_position = Vector3(nxt.x, battle.terrain.h(nxt), nxt.z)
 			gun_yaw = move_toward(gun_yaw, 0.0, delta * 2.0)
 			_apply_pose()
 			return
+
+	if _turn_goal != null and not manual:
+		var left := wrapf(float(_turn_goal) - heading, -PI, PI)
+		heading = wrapf(heading + clampf(left, -delta * 0.9, delta * 0.9), -PI, PI)
+		gun_yaw = move_toward(gun_yaw, 0.0, delta * 2.0)
+		if absf(left) < 0.02:
+			_turn_goal = null
+		_apply_pose()
+		return
 
 	# Direct Control 2.0: player aims & fires emplaced FieldGun / AA / MG directly!
 	if manual:
@@ -787,19 +1044,30 @@ func _physics_process(delta: float) -> void:
 	_apply_pose()
 
 
-func _position_crew() -> void:
-	# Seat real physical crew soldiers crouched directly behind the armored gun shield!
-	var offsets := [Vector3(-0.62, 0.0, 0.92), Vector3(0.62, 0.0, 0.92), Vector3(0.0, 0.0, 1.52)]
+## They keep to their places at the gun, and walk there: nobody is ever set down on the spot.
+func _position_crew(delta: float) -> void:
+	var offsets := _spots()
 	var yaw_basis := Basis(Vector3.UP, heading + gun_yaw)
 	var fwd := Vector3(-sin(heading + gun_yaw), 0.0, -cos(heading + gun_yaw))
 	for i in range(crew.size()):
 		var s = crew[i]
-		var off: Vector3 = offsets[mini(i, offsets.size() - 1)] * SCALE
+		var off: Vector3 = offsets[mini(i, offsets.size() - 1)] * size
 		var wp: Vector3 = global_position + yaw_basis * off
-		wp.y = battle.terrain.h(wp)
-		s.global_position = wp
-		s.facing = fwd
-		s.posture = s.Posture.CROUCH
+		var to: Vector3 = (wp - s.global_position) * Vector3(1, 0, 1)
+		var d := to.length()
+		if d > 9.0:
+			s.global_position = battle.terrain.on_ground(wp)
+			d = 0.0
+		var pace := 0.0
+		if d > 0.02:
+			pace = minf(d / maxf(delta, 0.001), maxf(1.15, pushing * 1.5) if d > 0.12 else maxf(0.5, pushing * 1.5))
+			var at: Vector3 = s.global_position + to / d * pace * delta
+			s.global_position = Vector3(at.x, battle.terrain.h(at), at.z)
+		s.gun_pace = maxf(pushing, pace if d > 0.12 else 0.0)
+		s.facing = to.normalized() if d > 0.45 and pushing < 0.05 else fwd
+		if is_mg() and i == 1 and s.gun_pace < 0.05:
+			s.facing = fwd.rotated(Vector3.UP, -0.75)  # turned to the feed
+		s.posture = s.Posture.STAND if s.gun_pace > 0.05 else s.Posture.CROUCH
 
 
 func _apply_pose() -> void:

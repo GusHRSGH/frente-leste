@@ -1,0 +1,90 @@
+# What a man says in the middle of a fight, in a bubble over his head. Build with: python tools/soldier_chats.py
+# "= side event": side is both, de or ru; the events are listed in COMBAT in soldier_chats.py.
+# ">" is the man it happens to, "<" what a comrade close by may answer (left out when nobody is there).
+# "|" separates versions; every answer must fit every version before it. Short: nobody makes speeches under fire.
+# {where} where the enemy is ("by the house", "in the trees", "to the north-west"), {mate} the comrade.
+
+= both contact
+> Enemy {where}! | There, {where}! | Contact! {where}! | I see one, {where}! | Movement {where}! | They're {where}! | Heads down! {where}!
+< I see him! | On it! | Got him in my sights. | Where? Ah. Yes.
+= both contact
+> Riflemen {where}. More than one. | Somebody's moving {where}. | They've seen us! {where}!
+< Wait for a clear shot. | Don't bunch up! | Pick your man.
+= both hit
+> Got him. | He's down. | One less. | That one's not getting up. | He dropped. | I hit him! | Down he goes.
+< Good shot. | Next one! | Stay low, there are more. | Keep going!
+= both reload
+> Reloading! | Empty! Cover me! | New clip! | I'm out, loading! | Wait, wait, loading!
+< I've got you! | Go, I'm covering! | Take your time. No, don't! | Hurry up!
+= both pain
+> I'm hit! | They got me! | My arm... | Ah! I'm bleeding! | It's gone right through...
+< Stay down, {mate}! | Press on it! Hard! | Don't move, I see you! | You'll live! Keep your head down!
+= both casualty
+> {mate}, they got him! | Man down! | He's down! Somebody get him! | We've lost one! | He was right beside me...
+< Don't look. Keep firing! | We'll get him later! | Eyes front!
+= both medic
+> Medic! Over here! | I need a medic! | Medic! Quick! | Somebody help me!
+< Hold on, he's coming! | Stay awake! Talk to me! | Hang on!
+= both medic_answer
+> I'm coming! Don't move! | Hold on, I've got you! | Easy. I'm here. | Cover me, I'm going out there!
+= both fear
+> They're all around us! | I can't see where it's coming from! | We can't stay here! | This is madness!
+< Breathe. Then shoot. | Stay with me, {mate}! | Hold your place!
+= both panic
+> I'm getting out of here! | No! No more! | Let me go! | We're finished!
+< Come back here! | {mate}! Get down, you fool! | Stop him!
+= both low_ammo
+> Last clip! | I'm nearly dry! | Who has rounds? | Five shots left!
+< Make them count. | Take mine! Here! | Search the dead ones.
+= both tank
+> Tank! {where}! | Armour, {where}! | That's an engine. {where}! | It's turning its gun on us! {where}!
+< Get off the open ground! | Leave it to the gunners! | Down! Let it pass! | Who has the charges?
+= both grenade_in
+> Grenade! Down! | Grenade! | Get away from it! | Down! Down!
+= both grenade_out
+> Grenade going over! | Throwing! Heads down! | Catch this! | Fire in the hole!
+= both retreat
+> Back! Back! | Fall back, one by one! | We can't hold this! Back! | Pull out! Keep shooting!
+< I'm behind you! | Go, I'll cover! | Don't run in a straight line!
+= both pinned
+> I can't get my head up! | They've got us pinned! | He's got my range! | Every time I move, he fires!
+< Stay flat! | Wait till he reloads! | Throw something at him! | Then don't move!
+= both pinned
+> That was close. | One went through my sleeve! | They're shooting my cover to bits!
+< Find better cover! | Crawl, {mate}! Crawl!
+= both flank
+> On our flank! {where}! | They're getting round us! {where}! | Behind us! {where}!
+< Turn round! Turn! | I'll take that side! | How did they get there?
+= both fight
+> Hold your fire till you see him. | He's behind that cover. I know he is. | Come on, show yourself. | He moved. Did you see? | Don't waste rounds! | Aim low! You're shooting over them!
+< I'm trying! | Watching. | Give me a second. | He's there, all right.
+= both fight
+> Keep his head down, I'll work round. | You from the left, I from the right. | Two shots, then move! | Change your place, he knows where you are!
+< Understood! | Go! | On your word! | Moving!
+= both tree
+> This tree's too thin for two! | Good thick trunk, this. | He's chipping my tree! | Stay behind the trunk!
+< Then find your own! | Lean out on the right! | Better than nothing!
+= both advance
+> Go, go, go! | Move! Don't stop in the open! | To the next cover! | Keep running!
+< Right behind you! | I'm with you! | Don't wait for me!
+= both water
+> It's cold! Keep the rifle up! | Faster! We're ducks in here! | Mind the deep part!
+< Just get across! | Don't stop! | My boots are full!
+= both tank_dead
+> It's burning! Look at that! | That one's finished! | They got the tank!
+< Watch the hatches! | Good riddance! | Now the infantry!
+= both quiet
+> Is that it? | It's gone quiet. | Did we get them all? | Everybody still here?
+< For now. Reload. | Don't stand up yet. | Count the men.
+= de contact
+> Russians {where}! | Ivan's {where}! | Red Army men {where}!
+< Let them come closer. | I count three. | Seen!
+= ru contact
+> Germans {where}! | Fritzes {where}! | Grey coats {where}!
+< Let them come closer. | I count three. | Seen!
+= de fight
+> Where's our machine gun? | The MG has them. Go on! | Shoot when the MG stops!
+< It's coming up! | I hear it! | Always the same!
+= ru fight
+> Not one step back, boys! | Where's the Degtyaryov? | Let him come, he'll get his!
+< We're holding! | Closer. Let them come closer. | I'm not going anywhere!

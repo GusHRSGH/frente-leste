@@ -141,6 +141,7 @@ var turret_fate := ""  # what the explosion did to it
 var force_fate := ""  # for tests
 var _charred := 0.0  # how far the paint has burnt
 var _track_dist := 0.0
+var _rut_from := []  # where each track last left its mark
 var _exhaust_t := 0.0
 # Wave 2 transport, tank riders, supply truck & towing
 var passengers: Array = []   # embarked live Soldiers
@@ -858,7 +859,28 @@ func order_move(goal: Vector3, _take_cover := false, _from_player := true) -> bo
 	clear_ambush_sector()
 	order_goal = goal
 	hold_position = false
+	end_facing = null
+	_turn_goal = null
 	return _plan_to(goal, false)
+
+
+## Which way the front is to point once there (set after the order), null = as it comes.
+var end_facing = null
+
+
+## The place ordered is reached: on to the next one, or turn the front where it was wanted.
+func _reached() -> void:
+	order_goal = null
+	hold_position = true
+	var way = end_facing
+	if not waypoints.is_empty():
+		order_move(waypoints.pop_front())
+		end_facing = way
+		return
+	stop()
+	if way != null:
+		end_facing = null
+		_turn_toward(atan2(-way.x, -way.z), 0.0)
 
 
 func stop() -> void:
@@ -1103,11 +1125,11 @@ func deploy_defensive_smoke(threat_pos = null) -> bool:
 	var p1: Vector3 = battle.clamp_to_map(global_position + dir * 8.2 - right * 3.1)
 	var p2: Vector3 = battle.clamp_to_map(global_position + dir * 8.8 + right * 3.1)
 	if battle.vfx != null and battle.vfx.has_method("launch_smoke_canister"):
-		battle.vfx.launch_smoke_canister(orig_l, battle.terrain.on_ground(p1), 5.2, 20.0, team, "SMOKE SCREEN!")
-		battle.vfx.launch_smoke_canister(orig_r, battle.terrain.on_ground(p2), 5.2, 20.0, team, "")
+		battle.vfx.launch_smoke_canister(orig_l, battle.terrain.on_ground(p1), 5.2, 24.0, team, "SMOKE SCREEN!")
+		battle.vfx.launch_smoke_canister(orig_r, battle.terrain.on_ground(p2), 5.2, 24.0, team, "")
 	else:
-		battle.deploy_smoke_screen(p1, 5.2, 20.0, team, "SMOKE SCREEN!")
-		battle.deploy_smoke_screen(p2, 5.2, 20.0, team, "")
+		battle.deploy_smoke_screen(p1, 5.2, 24.0, team, "SMOKE SCREEN!")
+		battle.deploy_smoke_screen(p2, 5.2, 24.0, team, "")
 	battle.log_event("%s launches defensive smoke canisters (%d left)" % [display_name, smoke_charges])
 	return true
 
@@ -1120,11 +1142,8 @@ func _plan_movement() -> void:
 		return
 	if is_unarmed():
 		if order_goal != null:
-			if global_position.distance_to(order_goal) < 4.0:
-				order_goal = null
-				hold_position = true
-				if not waypoints.is_empty():
-					order_move(waypoints.pop_front())
+			if global_position.distance_to(order_goal) < 4.0 and (path.is_empty() or not waypoints.is_empty() or stuck_timer > 1.5):
+				_reached()
 			elif path.is_empty():
 				_plan_to(order_goal, false)
 		return
@@ -1147,9 +1166,8 @@ func _plan_movement() -> void:
 			return
 	if is_rocket_artillery() or is_indirect_mortar():
 		if order_goal != null:
-			if global_position.distance_to(order_goal) < 5.0:
-				order_goal = null
-				hold_position = true
+			if global_position.distance_to(order_goal) < 5.0 and path.is_empty():
+				_reached()
 			elif path.is_empty():
 				_plan_to(order_goal, false)
 		return
@@ -1193,11 +1211,8 @@ func _plan_movement() -> void:
 			battle.log_event("%s backs away from enemy infantry" % display_name)
 		return
 	if order_goal != null:
-		if global_position.distance_to(order_goal) < 4.0:
-			order_goal = null
-			hold_position = true
-			if not waypoints.is_empty():
-				order_move(waypoints.pop_front())
+		if global_position.distance_to(order_goal) < 4.0 and (path.is_empty() or not waypoints.is_empty() or stuck_timer > 1.5):
+			_reached()
 		elif path.is_empty():
 			_plan_to(order_goal, false)
 		return
@@ -1679,7 +1694,7 @@ func _drive(delta: float) -> void:
 		var last := path_index == path.size() - 1
 		# Cut the corner to the next point only if the straight line there is clear;
 		# otherwise drive on to this point first (or we nose into what the path went round).
-		var reached: bool = dist < 2.0 if last else (dist < 1.2 or (dist < 3.5 and battle.vgrid.segment_clear(global_position, path[path_index + 1])))
+		var reached: bool = (dist < 0.5 or (dist < 2.0 and absf(wrapf(atan2(-to.x, -to.z) + (PI if reverse_move else 0.0) - heading, -PI, PI)) > 0.5)) if last else (dist < 1.2 or (dist < 3.5 and battle.vgrid.segment_clear(global_position, path[path_index + 1])))
 		if reached:
 			path_index += 1
 			if path_index >= path.size():
@@ -3367,12 +3382,20 @@ func _update_visuals(_delta: float) -> void:
 	model.capture_sync(turret_yaw, gun_pitch)
 	ride.tick(_delta)
 	if state == "active" and absf(speed) > 0.25 and battle != null and battle.battle_scars != null:
+		var fwd := Vector3(-sin(heading), 0.0, -cos(heading))
+		var hw := float(def.get("width", 2.2)) * 0.44 * SCALE
+		# Under the rear end, where the track lets go of the ground.
+		var tail := global_position - fwd * float(def["length"]) * 0.3 * SCALE * signf(speed)
+		var at := [Vector2(tail.x - fwd.z * hw, tail.z + fwd.x * hw), Vector2(tail.x + fwd.z * hw, tail.z - fwd.x * hw)]
+		if _rut_from.is_empty() or _rut_from[0].distance_to(at[0]) > 4.0:
+			_rut_from = at
+		elif maxf(_rut_from[0].distance_to(at[0]), _rut_from[1].distance_to(at[1])) > 0.45:
+			for i in 2:
+				battle.battle_scars.lay_rut(_rut_from[i], at[i], hw)
+			_rut_from = at
 		_track_dist += absf(speed) * _delta
 		if _track_dist >= BattleScarsConfig.TRACK_STAMP_SPACING_M:
 			_track_dist = 0.0
-			var fwd := Vector3(-sin(heading), 0.0, -cos(heading))
-			var hw := float(def.get("width", 2.2)) * 0.44 * SCALE
-			battle.battle_scars.stamp_track(global_position, fwd, hw)
 			if "vfx" in battle and battle.vfx != null:
 				battle.vfx.emit_track_dust(global_position, fwd, hw, speed)
 	if state == "active" and battle != null and "vfx" in battle and battle.vfx != null and module_state("engine") < 2:

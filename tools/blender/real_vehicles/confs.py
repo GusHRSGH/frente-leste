@@ -154,7 +154,10 @@ def wirbel(G,out,M):
     np=G["np"]; s=1.81; mv=(1.5,1.37,-.22)
     t=source_part(G,"0995d38d",lambda lo,hi,n:(n==4643),s,mv,math.pi/2); cutfaces(t,lambda x,y,z:(abs(x)<.4 and .55<z<1.33 and y>2.02)); G["merge"](out,"Turret",t); G["shift"](t,(0,1.75,-.05)) if False else None
     t.data.transform(Matrix.Translation(-Vector((0,1.75,-.05)))); t.location=(0,1.75,-.05)
-    g=source_part(G,"0995d38d",lambda lo,hi,n:(n==776)|(n==789),s,mv,math.pi/2); g.data.transform(Matrix.Translation(-Vector((0,2.49,-.85)))); g.location=(0,2.49,-.85); g["game"]=1; out["Gun_flakvierling"]=g; g.name="Gun_flakvierling"
+    g=source_part(G,"0995d38d",lambda lo,hi,n:(n==776)|(n==789),s,mv,math.pi/2); g.data.transform(Matrix.Translation(-Vector((0,2.49,-.85))))
+    import os,sys; sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..")); from slim_flak import slim
+    for k in g.data.vertices: k.co=Vector(slim(*k.co))  # the source has barrels as thick as an arm
+    g.location=(0,2.49,-.85); g["game"]=1; out["Gun_flakvierling"]=g; g.name="Gun_flakvierling"
     for q in g.data.polygons: q.material_index=2
     l=G["lib"]; p=part(G)
     # gunner's seat and the four ammunition trays in place of the sculpted crewman

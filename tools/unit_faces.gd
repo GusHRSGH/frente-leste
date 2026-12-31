@@ -61,7 +61,7 @@ func _run() -> void:
 			cam.size = 0.66
 			cam.look_at_from_position(Vector3(0.0, 1.68, -4.0), Vector3(0.0, 1.53, 0.0))
 			for k in range(40):
-				man.animate(1.0 / 30.0, {"pose": "stand", "gun": "slung", "moving": false, "morale": 80.0})
+				man.animate(1.0 / 30.0, {"pose": "stand", "gun": "slung", "moving": false, "morale": 80.0, "eyes": Vector3(0.0, 1.62, -4.0)})
 				await process_frame
 			await RenderingServer.frame_post_draw
 			var img := vp.get_texture().get_image()

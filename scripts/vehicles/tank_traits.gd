@@ -186,8 +186,8 @@ func _leak() -> void:
 	var at: Vector3 = tank.global_transform * (Vector3(randf_range(-0.4, 0.4), float(tank.def["hull_height"]) * 0.95, float(tank.def["length"]) * 0.3) * WorldMetrics.VEHICLE_SCALE)
 	if tank.battle.vfx._far(at) > 160.0:
 		return
-	tank.battle.vfx.cloud(VfxManager.PUFF, at, Vector3.ONE * (0.5 if st == 1 else 0.85), {"life": randf_range(2.2, 3.4), "col": Color(0.10, 0.095, 0.09),
-		"dense": 1.4 if st == 1 else 2.6, "grow": 3.0, "vel": Vector3(0.0, 1.5, 0.0), "wind": 0.5, "boil": 1.0})
+	tank.battle.vfx.trails.feed("engine", at, {"reach": 3.0, "gap": 0.25, "life": 3.2, "size": 0.26 if st == 1 else 0.42, "grow": 3.4, "col": Color(0.10, 0.095, 0.09),
+		"dense": 1.8 if st == 1 else 3.2, "vel": Vector3(0.0, 1.5, 0.0), "wind": 0.35, "grain": 0.6, "boil": 1.0, "drag": 0.8})
 
 
 # ---------------------------------------------------------------- the work she was built for

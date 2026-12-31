@@ -149,6 +149,16 @@ func tank_count(team: int) -> int:
 	return n
 
 
+## Tanks and assault guns of a side, those on the way included: what has a real gun and carries nobody.
+func armour(team: int) -> int:
+	var is_arm := func(d: Dictionary) -> bool: return float(d.get("gun", {}).get("caliber", 0.0)) >= 37.0 and not d.has("indirect_mortar") and not d.has("rocket_artillery")
+	var n: int = battle.active_tanks(team).filter(func(t): return is_arm.call(t.def)).size()
+	for q in queue:
+		if q["team"] == team and q["item"].has("tank") and is_arm.call(battle.vehicle_defs.get(str(q["item"]["tank"]), {})):
+			n += 1
+	return n
+
+
 ## Why an item cannot be bought right now ("" if it can).
 func cannot_buy(team: int, item: Dictionary) -> String:
 	if battle.game_over:
@@ -176,6 +186,8 @@ func buy(team: int, item: Dictionary) -> bool:
 		return false
 	cp[team] -= float(item["cost"])
 	var t := float(item.get("arrive", 30))
+	if battle.MAP_HALF >= 300.0:
+		t *= 0.3  # the rest of the wait is the march from the edge of the map
 	queue.append({"team": team, "cmdr": seat[team], "item": item, "eta": t, "total": t})
 	bought[team] += 1
 	battle.log_event("%s: %s on the way" % [battle.team_name(team), item["name"]])
@@ -197,6 +209,7 @@ func _physics_process(delta: float) -> void:
 	if battle == null or not battle.ready_done or battle.game_over:
 		return
 	haul(delta)
+	hurry(delta)
 	_tick -= delta
 	if _tick <= 0.0:
 		_tick = 0.5
@@ -476,38 +489,147 @@ func _lane(_team: int) -> float:
 	return 0.0
 
 
+## Where they come onto the map: the edge behind `rally`, on ground from which they can get there.
+func entry_point(rally: Vector3, back: Vector3) -> Vector3:
+	var side := back.cross(Vector3.UP)
+	var half: float = battle.MAP_HALF - 14.0
+	for dz in [0.0, 24.0, -24.0, 50.0, -50.0, 85.0, -85.0]:
+		var p: Vector3 = rally + side * dz
+		p.x = clampf(p.x, -half, half)
+		p.z = clampf(p.z, -half, half)
+		var far := INF
+		if absf(back.x) > 0.01:
+			far = minf(far, (signf(back.x) * half - p.x) / back.x)
+		if absf(back.z) > 0.01:
+			far = minf(far, (signf(back.z) * half - p.z) / back.z)
+		var c: Vector2i = battle.grid.nearest_walkable(battle.grid.world_to_cell(p + back * maxf(far, 0.0)))
+		if c.x < 0:
+			continue
+		var at: Vector3 = battle.grid.cell_to_world(c)
+		if not battle.grid.find_path(at, rally).is_empty():
+			return battle.terrain.on_ground(at)
+	return rally
+
+
+## On the way in: [{"u", "goal", "back", "sent", "n"}].
+var coming: Array = []
+const HEADLONG := 3.0  # what nobody watches marches this many times as fast
+const GUN_IN := 5.0  # m/s, a gun: as if behind a lorry
+
+
+## Units that have just come over the edge go to `rally`, each keeping his place among the others.
+## The computer's squads and tanks have their own orders; its guns do not.
+func send_in(units: Array, rally: Vector3, back: Vector3, lead: bool) -> void:
+	var c := Vector3.ZERO
+	for u in units:
+		c += u.global_position / units.size()
+	if c.distance_to(rally) < 25.0:
+		return
+	for u in units:
+		var goal: Vector3 = rally + (u.global_position - c).limit_length(14.0)
+		var gun: bool = u.has_method("is_field_gun")
+		coming.append({"u": u, "goal": goal, "back": back, "sent": not (lead or gun), "led": lead or gun, "from": u.global_position, "t": 0.0})
+
+
+## A march behind one's own lines is nothing to wait for: out of the picture, and with no enemy about, it goes
+## quicker. In the picture everybody walks as always.
+func hurry(delta: float) -> void:
+	var orders := 0
+	for r in coming.duplicate():
+		var u = r["u"]
+		if not is_instance_valid(u) or not u.is_active() or (u.global_position - r["goal"]).dot(r["back"]) < 8.0 or _in_contact(u):
+			coming.erase(r)
+			continue
+		if not r["sent"]:
+			if orders < 2:
+				orders += 1
+				r["sent"] = true
+				if not (_man(u) and (u.manned_gun != null or u.riding_vehicle != null)):
+					u.order_move(battle.terrain.on_ground(battle.clamp_to_map(r["goal"])), false, false)
+			continue
+		r["t"] += delta
+		if r["led"] and r["t"] > 4.0:
+			r["t"] = -INF
+			if u.global_position.distance_to(r["from"]) < 3.0:  # the word did not reach him
+				r["t"] = 0.0
+				r["sent"] = false
+				continue
+		if battle.on_screen(u.global_position) and DisplayServer.get_name() != "headless":
+			continue
+		_slip(u, delta)
+
+
+## Further along his own route, without the cost of walking there.
+func _slip(u, delta: float) -> void:
+	if (_man(u) and (u.manned_gun != null or u.riding_vehicle != null)) or u.path_index >= u.path.size():
+		return
+	var gun: bool = u.has_method("is_field_gun")
+	var pace: float = GUN_IN if gun else (HEADLONG - 1.0) * (u._cur_vel_speed if _man(u) else absf(u.speed))
+	var to: Vector3 = u.path[u.path_index] - u.global_position
+	to.y = 0.0
+	var step := to.limit_length(minf(pace * delta, maxf(0.0, to.length() - 0.8)))
+	if step.length_squared() < 0.000001:
+		return
+	for m in ([u] + u.crew if gun else [u]):
+		if not is_instance_valid(m):
+			continue
+		var p: Vector3 = m.global_position + step
+		p.y += battle.terrain.h(p) - battle.terrain.h(m.global_position)
+		m.global_position = p
+
+
+func _man(u) -> bool:
+	return not u.has_method("is_tank") and not u.has_method("is_field_gun")
+
+
+func _in_contact(u) -> bool:
+	if _man(u) and (u.target != null or u.suppression > 1.0):
+		return true
+	if (Engine.get_physics_frames() + u.get_instance_id()) % 30 != 0:
+		return false
+	return battle.active_soldiers(1 - u.team).any(func(e): return e.global_position.distance_squared_to(u.global_position) < 19600.0)
+
+
 func _arrive(team: int, item: Dictionary) -> void:
 	var ours: bool = team == battle.player_team and battle.spawning == 0 and not battle.spectator
-	var at := arrival_point(team)
+	var rally := arrival_point(team)
+	var back := Vector3(-1.0 if team == 0 else 1.0, 0.0, 0.0)
+	var at := entry_point(rally, back) if battle.MAP_HALF >= 300.0 else rally
+	var edge := at != rally
+	var lead: bool = team == battle.player_team and battle.spawning == 0 and not battle.autobattle  # nobody else gives them orders
 	var label := _label(team, item)
 	if item.has("transport"):
-		var t = battle.spawn_tank(team, str(item["transport"]), at.z)
+		var t = battle.spawn_tank(team, str(item["transport"]), at.z, edge)
 		var sq: int = battle.spawn_squad(team, _slots(team, item), t.global_position if t != null else at, label)
 		if t != null:
 			for s in battle.squad_members(team, sq):
 				t.embark_soldier(s, true)
+			send_in([t], rally, back, lead)
 		battle.log_event("%s: %s arrived mounted" % [battle.team_name(team), battle.squad_name(team, sq)])
 		if ours:
 			battle.hud.flash("%s arrived mounted in %s" % [battle.squad_name(team, sq), t.short_name if t != null else "transport"])
 		return
 	if item.has("tank"):
-		var t = battle.spawn_tank(team, str(item["tank"]), at.z)
+		var t = battle.spawn_tank(team, str(item["tank"]), at.z, edge)
 		if t != null:
+			send_in([t], rally, back, lead)
 			battle.log_event("%s arrived" % t.display_name)
 			if ours:
-				battle.hud.flash(L.tf("%s arrived", [t.display_name]))
+				battle.hud.flash(L.tf("%s marching in from our edge", [t.display_name]))
 		return
 	if item.has("field_gun"):
 		var fg = battle.spawn_field_gun(team, str(item["field_gun"]), at)
 		if fg != null:
+			send_in([fg] + fg.crew, rally, back, lead)
 			battle.log_event("%s arrived" % fg.display_name)
 			if ours:
-				battle.hud.flash(L.tf("%s arrived", [fg.display_name]))
+				battle.hud.flash(L.tf("%s marching in from our edge", [fg.display_name]))
 		return
 	var sq: int = battle.spawn_squad(team, _slots(team, item), at, label)
+	send_in(battle.squad_members(team, sq), rally, back, lead)
 	battle.log_event("%s: %s arrived" % [battle.team_name(team), battle.squad_name(team, sq)])
 	if ours:
-		battle.hud.flash(L.tf("%s arrived", [battle.squad_name(team, sq)]))
+		battle.hud.flash(L.tf("%s marching in from our edge", [battle.squad_name(team, sq)]))
 
 
 func _label(team: int, item: Dictionary) -> String:
@@ -540,6 +662,8 @@ func _ai_buy(team: int) -> void:
 		var my_supply := 0
 		var my_flame := 0
 		var low_ammo_veh := false
+		var my_arm := armour(team)
+		var short := maxi(0, armour(foe) - my_arm)  # tanks we are behind the enemy
 		for tk in my_tanks_list:
 			if tk.is_spaa(): my_spaa += 1
 			if tk.is_rocket_artillery() or tk.is_indirect_mortar(): my_arty += 1
@@ -579,7 +703,8 @@ func _ai_buy(team: int) -> void:
 			var w := 0.0
 			if item.has("transport"):
 				# Mounted mechanized / motorized squads rush objectives in halftracks & scout cars!
-				if not battle.no_tanks and my_tanks < max_tanks and men_count(team) + _slots(team, item).size() <= max_men:
+				# Lorries and halftracks leave room for tanks.
+				if not battle.no_tanks and my_tanks < (max_tanks if my_arm >= 3 else max_tanks - 2) and men_count(team) + _slots(team, item).size() <= max_men:
 					w = 2.1 if owned(team) <= owned(foe) else 1.25
 			elif item.has("field_gun"):
 				if my_guns < 3:
@@ -605,16 +730,23 @@ func _ai_buy(team: int) -> void:
 					elif td.has("flamethrower"):
 						w = 1.25 if my_flame == 0 else 0.0
 					elif int(td.get("transport_cap", 0)) >= 4 and float(td.get("gun", {}).get("caliber", 20.0)) < 30.0:
-						w = 0.55  # recon MG carriers
+						w = 0.55 if short == 0 else 0.15  # recon MG carriers
 					else:
 						# Full combined-arms armor pool (light/medium/heavy tanks, tank destroyers & assault guns)
 						var cal_m := float(td.get("gun", {}).get("caliber", 45.0))
 						w = 1.35 + (0.65 if (foe_tanks >= 2 and cal_m >= 75.0) else 0.0)
+						# Tanks are answered with tanks, and the Red Army of 1941 had more of them than anybody.
+						# When behind, rather two light ones soon than a heavy one late.
+						w *= (1.0 + 1.7 * short) * (1.6 if my_arm == 0 else 1.0) * (1.6 if team == 1 else 1.0)
+						if short > 0:
+							w *= clampf(300.0 / float(item["cost"]), 0.5, 1.3)
 			else:
 				w = float(inf_weights.get(iid, 1.0))
 				if iid in ["medics", "mortar", "mortar_med", "sniper"] and _has_support(team, iid):
 					w = 0.0
 			w *= _taste(team, item)
+			if short > 0 and not (item.has("tank") and w > 1.2):
+				w /= 1.0 + 0.6 * short
 			if w > 0.0 and cannot_buy(team, item) == "":
 				# Slight preference for items we can actually afford soon
 				if cp[team] >= float(item["cost"]):

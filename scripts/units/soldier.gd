@@ -72,6 +72,9 @@ var manual_loot_target = null  # 1-click contextual resupply/loot target body
 var eng_job: Dictionary = {}   # active engineering task: {kind, pos, tank, work_left, spark_t}
 var riding_vehicle = null      # vehicle currently transporting this soldier (truck / halftrack / tank desant)
 var board_target = null        # friendly vehicle this soldier is running to board
+var gun_walk := false          # the order comes from the gun he belongs to (FieldGun._walk)
+var gun_pace := 0.0            # how fast he walks beside it
+var _dress := ""               # looks like this job, whatever his role
 var manned_gun = null          # emplaced FieldGun this soldier is currently crewing
 var crew_gun_target = null     # unmanned/under-crewed FieldGun this soldier is running to crew
 var selected := false
@@ -79,6 +82,9 @@ var seen := true
 var kills := 0
 var manual := false
 var manual_move_dir := Vector3.ZERO
+var manual_sight := false  # weapon at the shoulder, on purpose
+var _manual_twist := 0.0   # how far his shoulders are turned from his hips
+var _manual_back := false  # goes backwards, front to the enemy
 var manual_sprint := false
 var manual_aim_point := Vector3.ZERO
 var manual_facing := Vector3(1, 0, 0)
@@ -312,6 +318,7 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 	squad_index = idx
 	faction = f
 	role = slot["role"]
+	_dress = slot.get("dress", role)
 	weapon = w
 	display_name = nm
 	experience = randf_range(0.2, 0.8)
@@ -338,7 +345,9 @@ func setup(b, t: int, idx: int, f: Dictionary, slot: Dictionary, w: Dictionary, 
 	if not battle.has_meta("depot"):
 		battle.set_meta("depot", rng.randi() % 100000)
 	var depot := Wardrobe.company(side, int(battle.get_meta("depot")) + squad_id * 31 + team * 7, late)
-	inv.issue(side, role, _rank_kind(), gun_id, int(w["reserve"]), bombs, String(f.get("grenade", "m24")), at, rng, Wardrobe.dress(side, role, _rank_kind(), depot, rng.randi(), late))
+	if role == "crew" and _dress != "crew":
+		depot = "line"  # a gun is served by plain infantry, not by men in peaked caps
+	inv.issue(side, _dress, _rank_kind(), gun_id, int(w["reserve"]), bombs, String(f.get("grenade", "m24")), at, rng, Wardrobe.dress(side, _dress, _rank_kind(), depot, rng.randi(), late))
 	inv.worn["primary"].rounds = int(w["mag"])
 	_feed = ItemDb.load_for(gun_id)
 	load_free = maxf(30.0, inv.kg() + 5.0)
@@ -929,6 +938,8 @@ func order_move(goal: Vector3, take_cover: bool, from_player: bool) -> bool:
 			visible = true
 			collision_layer = 2
 			collision_mask = 1
+	if manned_gun != null and not from_player and not gun_walk and is_instance_valid(manned_gun):
+		return false  # he stays with his gun
 	if from_player and manned_gun != null:
 		if is_instance_valid(manned_gun) and manned_gun.has_method("release_crewman"):
 			manned_gun.release_crewman(self)
@@ -1793,7 +1804,29 @@ func set_manual(on: bool) -> void:
 	manual = on
 	manual_move_dir = Vector3.ZERO
 	manual_sprint = false
+	# Whatever he was in the middle of ends here, or he would stay frozen in it.
+	if not busy() or on:
+		act = ""
+		model.drop_gestures()
+	_once = ""
+	_gait = []
+	_pivoting = false
+	_cur_vel_speed = 0.0
+	_turn_v = 0.0
+	_manual_twist = 0.0
+	_manual_back = false
 	if on:
+		stop_digging()
+		if flag_job != null:
+			leave_flag()
+		if rescuing != null:
+			_end_rescue()
+		lean = Vector3.ZERO
+		_lean_goal = Vector3.ZERO
+		lean_timer = 0.0
+		look_t = 0.0
+		target = null
+		suppress_pos = null
 		stop()
 		if state == State.PANIC or state == State.RETREATING:
 			state = State.IDLE
@@ -1833,9 +1866,12 @@ func manual_fire_at(aim: Vector3, ads: bool) -> bool:
 	# Immediately sync visual yaw/facing with the player's crosshair BEFORE firing so muzzle flash & tracer align 1:1
 	var aim_flat := Vector3(aim.x - global_position.x, 0.0, aim.z - global_position.z)
 	if aim_flat.length_squared() > 0.04:
-		facing = aim_flat.normalized()
-		_body_yaw = atan2(-facing.x, -facing.z)
-		pivot.rotation.y = _body_yaw
+		var aim_dir := aim_flat.normalized()
+		if _cur_vel_speed < 0.2 or absf(facing.signed_angle_to(aim_dir, Vector3.UP)) > 1.35:
+			facing = aim_dir
+			_body_yaw = atan2(-facing.x, -facing.z)
+			pivot.rotation.y = _body_yaw
+		_manual_twist = facing.signed_angle_to(aim_dir, Vector3.UP)
 	var origin := eye_position()
 	var wtype := str(weapon.get("type", "rifle"))
 	if wtype == "atr" and has_method("_fire_atr"):
@@ -1861,23 +1897,59 @@ func _manual_update(delta: float, _now: float) -> void:
 			var take: int = mini(need, ammo_reserve)
 			ammo_mag += take
 			ammo_reserve -= take
-	if manual_facing.length_squared() > 0.001:
-		facing = manual_facing.normalized()
-	if manual_move_dir.length_squared() > 0.001:
-		var spd := 1.4 if posture == Posture.PRONE else (2.6 if posture == Posture.CROUCH else (5.0 if manual_sprint else 3.4))
-		var step := manual_move_dir * spd * delta
-		var next_p: Vector3 = battle.clamp_to_map(global_position + step)
-		if battle.grid == null or battle.grid.is_walkable_world(next_p):
-			global_position.x = next_p.x
-			global_position.z = next_p.z
-		velocity = manual_move_dir * spd
+	_gait = []
+	var look := manual_facing.normalized() if manual_facing.length_squared() > 0.001 else facing
+	var wants: bool = manual_move_dir.length_squared() > 0.001 and throw_windup <= 0.0
+	var ready: bool = manual_ready()
+	# Weapon up he keeps his front to where he aims and his legs carry him at an angle, or backwards;
+	# otherwise he simply turns and goes where he is sent. The steps move him, as in Soldier._move.
+	var goes := manual_move_dir.normalized() if wants else look
+	_manual_back = wants and ready and goes.dot(look) < -0.35
+	var body := -goes if _manual_back else goes
+	if not wants:
+		body = look
+	var off := absf(facing.signed_angle_to(body, Vector3.UP))
+	_turn_to(body, (9.0 if ready else 7.0) if posture != Posture.PRONE else 2.4, delta)
+	_manual_twist = lerp_angle(_manual_twist, clampf(facing.signed_angle_to(look, Vector3.UP), -1.35, 1.35) if ready else 0.0, 1.0 - exp(-delta * 12.0))
+	var top := 0.0
+	if wants:
+		if posture == Posture.PRONE:
+			top = SoldierMoveConfig.SPEED_PRONE * 1.25
+		elif posture == Posture.CROUCH:
+			top = SoldierMoveConfig.SPEED_CROUCH * 1.2
+		elif ready:
+			top = SoldierMoveConfig.SPEED_SLOW_TACTICAL * 1.15
+		else:
+			top = SoldierMoveConfig.SPEED_SPRINT * 1.2 if manual_sprint and stamina > 0.05 else SoldierMoveConfig.SPEED_JOG * 1.15
+		if wounded and _wound_region.begins_with("leg"):
+			top = minf(top, SoldierMoveConfig.SPEED_LIMP)
+		top *= clampf(1.25 - off / 1.6, 0.15, 1.0)
+	_cur_vel_speed = move_toward(_cur_vel_speed, top, (SoldierMoveConfig.ACCELERATION if top > _cur_vel_speed else SoldierMoveConfig.DECELERATION) * 1.8 * delta)
+	var step := _gait_step(_cur_vel_speed, delta)
+	if _manual_back and not _gait.is_empty():
+		_gait[3] = 1.0 - float(_gait[3])
+	if step > 0.0:
+		var way := -facing if _manual_back else facing
+		for part: Vector3 in [way * step, Vector3(way.x * step, 0.0, 0.0), Vector3(0.0, 0.0, way.z * step)]:
+			var next_p: Vector3 = battle.clamp_to_map(global_position + part)
+			if part.length() > step * 0.2 and (battle.grid == null or battle.grid.is_walkable_world(next_p) or not battle.grid.is_walkable_world(global_position)):
+				global_position.x = next_p.x
+				global_position.z = next_p.z
+				break
+	velocity = facing * _cur_vel_speed
+	if wants:
 		if state == State.IN_COVER:
 			_set_cover(null)
 		state = State.MOVING
-	else:
-		velocity = Vector3.ZERO
-		if state == State.MOVING:
-			state = State.IDLE
+	elif state == State.MOVING:
+		state = State.IDLE
+
+
+## Under direct control: weapon at the shoulder, because he aims or has just fired.
+func manual_ready() -> bool:
+	if reload_timer > 0.0 or throw_windup > 0.0:
+		return false
+	return manual_sight or battle.sim_time - last_fired_time < 1.6
 
 
 func on_kill() -> void:
@@ -1940,9 +2012,21 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(manned_gun) or not manned_gun.is_alive():
 			manned_gun = null
 		else:
-			posture = Posture.CROUCH
-			_cur_vel_speed = 0.0
-			_move_speed = 0.0
+			_step_dt = delta
+			_gait = []
+			suppression = maxf(0.0, suppression - 14.0 * delta)
+			target = null
+			if manned_gun.carried:
+				posture = Posture.STAND
+				if act != "":
+					_update_act(delta)
+				_move(delta)
+				_snap_to_ground()
+			else:
+				act = ""
+				_cur_vel_speed = gun_pace
+				_gait_step(gun_pace, delta)
+			_apply_shape()
 			_update_visuals()
 			return
 	if crew_gun_target != null:
@@ -3288,8 +3372,11 @@ func _move(delta: float) -> void:
 		elif act not in ON_THE_MOVE:
 			act = ""
 			_gait_step(2.4, delta * 1.3)
-	# Between the points of the route it is enough to pass close by.
-	if dist_to_wp <= maxf(step, 0.03 if is_final else 0.22):
+	# Between the points of the route it is enough to pass close by; he is never set over onto one.
+	if not is_final and path_index < path.size() - 1 and dist_to_wp <= maxf(step, 0.22 if off < 0.6 else 0.45):
+		path_index += 1
+		dist_to_wp = 1.0
+	elif dist_to_wp <= maxf(step, 0.03 if is_final else 0.22):
 		if not _advance(to, tgt):
 			return
 		path_index += 1
@@ -3301,10 +3388,14 @@ func _move(delta: float) -> void:
 			_arrived()
 		return
 	var way := dir
-	if not free_move and off < pivot_at and dist_to_wp > 0.35:
+	if not free_move and dist_to_wp > 0.35:
+		# Braking for a sharp turn he runs on the way his feet point: a man does not slide sideways.
 		var ahead := facing * maxf(step, 0.2)
 		if battle.grid.is_walkable_world(global_position + ahead):
 			way = facing
+		elif off >= pivot_at:
+			_cur_vel_speed = 0.0
+			return
 	_advance(way * step, tgt)
 
 
@@ -3742,6 +3833,10 @@ func _stoops() -> bool:
 		_stoop_look = battle.sim_time + 0.5
 		_stoop_on = suppression > 12.0 or _shot_at() or _nearest_dist(battle.threat_positions(team)) < (62.0 if _stoop_on else 50.0)
 	return _stoop_on
+
+
+func look_role() -> String:
+	return _dress if _dress != "" else role
 
 
 func look_rank() -> String:
@@ -4414,10 +4509,11 @@ func _build() -> void:
 	pivot.add_child(model)
 	model.height_fn = Callable(battle.terrain, "height_at")
 	model.sound = battle.sound
+	model.on_step = _on_step
 	model.fx = battle.fx
 	model.on_landed = _blood_under
 	model.on_settled = _on_settled
-	model.build(faction, String(weapon.get("type", "rifle")), role,
+	model.build(faction, String(weapon.get("type", "rifle")), _dress,
 		{"weapon_name": String(weapon.get("name", "")), "rank": _rank_kind(), "seed": randi(),
 			"head": inv.worn["head"].id, "suit": inv.worn["uniform"].id, "pieces": inv.pieces()})
 	_env_timer = randf() * 2.0
@@ -4556,9 +4652,10 @@ func _update_visuals() -> void:
 		return
 	_update_status_label()
 	var urgent := state in [State.SURRENDERED, State.DOWN, State.PANIC, State.RETREATING] or is_pinned()
-	if selected != _outlined:
-		_outlined = selected
-		model.set_outline(selected)
+	var lit: bool = selected and not manual  # the man you are needs no pointing out
+	if lit != _outlined:
+		_outlined = lit
+		model.set_outline(lit)
 	ring.visible = selected or urgent or (team == battle.player_team and suppression > 30.0)
 	var color := Color(0.92, 0.48, 0.24, 0.88)
 	if state == State.SURRENDERED:
@@ -4613,6 +4710,13 @@ func _model_pose() -> Dictionary:
 			p["aim_pitch"] = clampf(atan2(aim_at.y - global_position.y, maxf(flat, 1.0)), -0.5, 0.5)
 	elif engaging and hiding:
 		p["gun"] = "low"
+	if manual and p["gun"] == "carry":
+		p["gun"] = "low"  # ready for the next shot: never swinging the weapon in one hand
+	if manual and manual_ready():
+		p["gun"] = "aim"
+		p["twist"] = _manual_twist
+		var far := Vector2(manual_aim_point.x - global_position.x, manual_aim_point.z - global_position.z).length()
+		p["aim_pitch"] = clampf(atan2(manual_aim_point.y - eye_position().y, maxf(far, 1.0)), -0.6, 0.6)
 	if lean.length() > 0.03 and posture != Posture.PRONE:
 		var side_sign := signf(lean.dot(facing.cross(Vector3.UP)))
 		p["corner"] = clampf(lean.length() / 0.30, 0.0, 1.0) * side_sign
@@ -4634,7 +4738,7 @@ func _model_pose() -> Dictionary:
 		if peeking() and peek_stand and _cover_top > 0.0 and lean.length() < 0.1:
 			p["rest"] = _cover_top
 		# Butt in the shoulder and looking over it until he is about to shoot.
-		p["cheek"] = aim_timer < 0.55 or peeking() or posture == Posture.PRONE
+		p["cheek"] = aim_timer < 0.55 or peeking() or posture == Posture.PRONE or (manual and manual_sight)
 		p["hip"] = _from_hip()
 	if _wall_pull > 0.0:
 		p["wall"] = _wall_pull
@@ -4674,6 +4778,8 @@ func _model_pose() -> Dictionary:
 		p["pose"] = "stand" if _high_cover() and not moving and (peeking() or lean.length() > 0.14 or not is_pinned()) else "crouch"
 	if p.has("pose_hint") and p["pose"] in ["stand", "crouch"]:
 		p["pose"] = p["pose_hint"]
+	if manned_gun != null and is_instance_valid(manned_gun):
+		manned_gun.crew_pose(self, p)
 	if melee != null:
 		for k in ["act", "act_t", "gait", "rest", "reload_t", "hidden", "corner", "rise"]:
 			p.erase(k)
@@ -4753,6 +4859,15 @@ func _act_pose(p: Dictionary, moving: bool) -> void:
 
 
 ## Mud on boots and knees, wet in the rain, breath in the cold damp air.
+var _soak := 0.0  # has been in the river; dries in a minute
+
+
+func _on_step(speed: float) -> void:
+	if battle.river != null and battle.river.water_over(battle.terrain, global_position.x, global_position.z) > 0.0:
+		_soak = 0.75
+		battle.vfx.wade(global_position, speed, facing)
+
+
 func _update_env(dt: float) -> void:
 	_env_timer -= dt
 	if _env_timer > 0.0:
@@ -4775,6 +4890,8 @@ func _update_env(dt: float) -> void:
 		wet = 0.22
 	if battle.vfx.fire_near(global_position, 5.0):
 		model.spatter(0.0, 0.03)
+	_soak = maxf(0.0, _soak - 0.012)
+	wet = maxf(wet, _soak)
 	model.set_env(minf(mud, 0.9), wet, 0.0 if w == 3 else 0.2)
 	if (w == 2 or w == 3) and battle.fx != null and is_inside_tree():
 		var cam := get_viewport().get_camera_3d()

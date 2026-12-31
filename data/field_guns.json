@@ -84,6 +84,8 @@
     "era": 1941,
     "crew": 2,
     "towable": false,
+    "portable": true,
+    "weapon_model": "MG 34",
     "push_speed": 1.95,
     "gun_y": 0.82,
     "muzzle_z": -0.92,

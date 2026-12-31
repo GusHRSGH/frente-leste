@@ -137,7 +137,7 @@ func _game() -> void:
 		func(on): Settings.set_value("game", "show_help", on)))
 	_body.add_child(UiKit.check(L.t("Show event log"), bool(g["show_log"]),
 		func(on): Settings.set_value("game", "show_log", on)))
-	_body.add_child(UiKit.check(L.t("Show the men chatting when it is quiet"), bool(g.get("soldier_chats", true)),
+	_body.add_child(UiKit.check(L.t("Show what the men say in bubbles"), bool(g.get("soldier_chats", true)),
 		func(on): Settings.set_value("game", "soldier_chats", on)))
 	_body.add_child(UiKit.check(L.t("Show ghosts of my men where an order takes them"), bool(g.get("move_ghosts", true)),
 		func(on): Settings.set_value("game", "move_ghosts", on)))

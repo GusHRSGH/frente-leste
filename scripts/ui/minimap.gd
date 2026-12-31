@@ -1,19 +1,15 @@
 class_name Minimap
 extends Control
 ## Tactical diamond minimap (top-right): high-definition topographic terrain with contour lines,
-## roads, buildings, smooth GPU-synced continuous frontline texture, directional tank markers,
+## roads, buildings, directional tank markers,
 ## upright sector labels, combat pings, and projected camera frustum.
 ## Click or drag LMB to pan camera; RMB sends selected units directly.
 
 const SIZE := 164.0
 const RES := 224  # crisp topographic resolution per side
-const FL_REFRESH_S := 0.22
 
 var battle
 var _tex: ImageTexture
-var _fl_img: Image = null
-var _fl_tex: ImageTexture = null
-var _fl_acc := 0.0
 var _half := 150.0
 var _dragging := false
 var _font: Font
@@ -33,7 +29,6 @@ func _ready() -> void:
 	size = Vector2(SIZE, SIZE)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_bake()
-	_refresh_frontline_tex()
 
 
 func ping(world_pos: Vector3, col := Color(1.0, 0.78, 0.32, 0.95), duration := 0.85) -> void:
@@ -88,51 +83,6 @@ func _bake() -> void:
 	_tex = ImageTexture.create_from_image(img)
 
 
-## Builds a smooth high-res RGBA texture from FrontlineSolver (no blocky squares!):
-## soft translucent BLUE/RED territory tint + crisp continuous luminous frontline edge.
-func _refresh_frontline_tex() -> void:
-	if battle == null or battle.frontline_overlay == null:
-		return
-	var fo: FrontlineOverlay = battle.frontline_overlay
-	if fo.solver == null or fo.solver.display_field.is_empty():
-		return
-	var solver: FrontlineSolver = fo.solver
-	var g_n: int = solver.res
-	if g_n <= 1 or solver.display_field.size() != g_n * g_n:
-		return
-	if _fl_img == null or _fl_img.get_width() != g_n:
-		_fl_img = Image.create(g_n, g_n, false, Image.FORMAT_RGBA8)
-	var thr: float = fo.config.frontline_threshold if fo.config != null else 0.16
-	var col_b: Color = fo.config.blue_color if fo.config != null else Color("#1E6BFF")
-	var col_r: Color = fo.config.red_color if fo.config != null else Color("#E52525")
-	var rim_b := Color(0.65, 0.90, 1.0)
-	var rim_r := Color(1.0, 0.70, 0.68)
-	var field := solver.display_field
-	var cont := solver.contested_field
-	var band := 0.055
-	for gz in range(g_n):
-		var row := gz * g_n
-		for gx in range(g_n):
-			var fv: float = field[row + gx]
-			var d := absf(fv) - thr
-			if d < -band:
-				_fl_img.set_pixel(gx, gz, Color(0, 0, 0, 0))
-				continue
-			var is_blue := fv >= 0.0
-			var base_c := col_b if is_blue else col_r
-			var rim_c := rim_b if is_blue else rim_r
-			var inside := clampf((d + band * 0.5) / band, 0.0, 1.0)
-			var edge := 1.0 - clampf(absf(d) / (band * 0.78), 0.0, 1.0)
-			var c_val: float = cont[row + gx] if row + gx < cont.size() else 0.0
-			var rgb := base_c.lerp(rim_c, edge * 0.85)
-			var alpha := inside * 0.25 + edge * (0.72 + c_val * 0.18)
-			_fl_img.set_pixel(gx, gz, Color(rgb.r, rgb.g, rgb.b, clampf(alpha, 0.0, 0.92)))
-	if _fl_tex == null:
-		_fl_tex = ImageTexture.create_from_image(_fl_img)
-	else:
-		_fl_tex.update(_fl_img)
-
-
 func _to_map(p: Vector3) -> Vector2:
 	return Vector2((p.x + _half) / (_half * 2.0), (p.z + _half) / (_half * 2.0)) * SIZE
 
@@ -144,10 +94,6 @@ func _to_world(m: Vector2) -> Vector3:
 func _process(delta: float) -> void:
 	var rdt := delta / maxf(Engine.time_scale, 0.01)
 	_pulse_t += rdt
-	_fl_acc += rdt
-	if _fl_acc >= FL_REFRESH_S:
-		_fl_acc = 0.0
-		_refresh_frontline_tex()
 	# Advance & prune combat pings
 	if not _pings.is_empty():
 		var keep: Array = []
@@ -197,10 +143,6 @@ func _draw() -> void:
 	# Outer tactical slab shadow + double diorama bezel
 	draw_rect(Rect2(Vector2(-5, -5), Vector2(SIZE + 10, SIZE + 10)), Color(0.048, 0.055, 0.066, 0.95))
 	draw_texture_rect(_tex, Rect2(Vector2.ZERO, Vector2(SIZE, SIZE)), false, Color(1, 1, 1, 0.96))
-
-	# Smooth bilinear Frontline overlay texture (exact match to 3D continuous frontline!)
-	if _fl_tex != null:
-		draw_texture_rect(_fl_tex, Rect2(Vector2.ZERO, Vector2(SIZE, SIZE)), false, Color(1, 1, 1, 0.92))
 
 	# Subtle tactical grid hairlines (3x3 reference grid)
 	for gi: int in [1, 2]:

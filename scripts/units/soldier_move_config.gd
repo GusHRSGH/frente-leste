@@ -41,7 +41,7 @@ const SPEED_JITTER_MIN := 0.93
 const SPEED_JITTER_MAX := 1.07
 
 # --- 5. RMB Radial Order Wheel ---
-const RMB_HOLD_THRESHOLD_MS := 140
+const RMB_HOLD_THRESHOLD_MS := 220
 const RADIAL_INNER_RADIUS := 34.0
 const RADIAL_OUTER_RADIUS := 124.0
 

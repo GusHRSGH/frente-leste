@@ -298,13 +298,6 @@ func fire_patch(p: Vector3, life: float) -> void:
 	tw.tween_callback(root.queue_free)
 
 
-## A smoke shell's cloud, low over the ground: it spreads for a few seconds and thins out at the end.
-func smoke_screen(p: Vector3, life: float, radius: float) -> void:
-	for k in 2:
-		battle.vfx.cloud(VfxManager.SCREEN, p + Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)) * radius * 0.35 * k - Vector3(0.0, 0.4, 0.0), Vector3(2.3, 0.95, 2.3) * radius * (1.0 - 0.25 * k),
-			{"life": life * (1.05 - 0.15 * k), "col": Color(0.86, 0.86, 0.84), "dense": 5.0, "grow": 1.35, "wind": 0.03, "drag": 0.3, "boil": 0.45, "grain": 0.75 / radius})
-
-
 func move_marker(p: Vector3) -> void:
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.5

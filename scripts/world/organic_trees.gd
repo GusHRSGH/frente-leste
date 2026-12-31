@@ -139,10 +139,119 @@ static func populate(parent: Node3D, placements: Array, _biome: String) -> void:
 
 
 static var _solo_trunk: StandardMaterial3D
+static var _log_shader: Shader
+## A felled trunk: gone below the cut, with the furrows of bark that a standing one is too far away to show.
+const LOG := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform float cut = 0.0;  // height of the cut on the mesh
+varying vec3 at;
+float h3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float n3(vec3 p) {
+	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+void vertex() { at = VERTEX; }
+void fragment() {
+	if (at.y < cut) { discard; }
+	float furrow = n3(at * vec3(34.0, 3.2, 34.0)) * 0.65 + n3(at * vec3(90.0, 14.0, 90.0)) * 0.35;
+	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
+	ALBEDO = c * mix(0.55, 2.3, smoothstep(0.25, 0.75, furrow));
+	ROUGHNESS = 0.95;
+}
+"""
 static var _solo_leaves := {}
 static var _tree_cells := {}  # Vector2i -> Array[{pos, xf, sp, col, t_mm, l_mm, idx, alive}]
 static var _holder_ref: Node3D = null
 const TREE_CELL_M := 16.0
+
+
+## Radius of each trunk at the foot, before the tree's own size.
+const GIRTH := {"birch": 0.13, "broadleaf_wide": 0.30, "broadleaf_slim": 0.21, "pine": 0.20, "conifer": 0.21, "bush": 0.045, "poplar": 0.19,
+	"willow": 0.30, "apple": 0.13, "dead": 0.17, "bare_autumn": 0.17}
+
+
+## Bullets and eyes stop at a trunk. A layer of its own: camera, mouse, wheels and shells ignore it.
+const TRUNK_LAYER := 8
+const TRUNK_H := 3.2
+
+
+## The nearest standing trunk within `r` metres, or Vector3.INF.
+static func trunk_near(p: Vector3, r: float) -> Vector3:
+	var best := Vector3.INF
+	var top := r * r
+	for cz in range(int(floorf((p.z - r) / TREE_CELL_M)), int(floorf((p.z + r) / TREE_CELL_M)) + 1):
+		for cx in range(int(floorf((p.x - r) / TREE_CELL_M)), int(floorf((p.x + r) / TREE_CELL_M)) + 1):
+			for rec in _tree_cells.get(Vector2i(cx, cz), []):
+				if not rec["alive"] or not rec.has("wall"):
+					continue
+				var d := Vector2(rec["pos"].x - p.x, rec["pos"].z - p.z).length_squared()
+				if d < top:
+					top = d
+					best = rec["pos"]
+	return best
+
+
+## One body per cell of the grid, one cylinder per trunk thick enough to matter.
+static func _stand(holder: Node3D, cell: Vector2i, rec: Dictionary) -> void:
+	var xf: Transform3D = rec["xf"]
+	var r: float = GIRTH.get(str(rec["sp"]).trim_suffix("0").trim_suffix("1"), 0.17) * xf.basis.y.length()
+	if r < 0.07:
+		return
+	var key := "Trunks_%d_%d" % [cell.x, cell.y]
+	var wall: StaticBody3D = holder.get_node_or_null(key)
+	if wall == null:
+		wall = StaticBody3D.new()
+		wall.name = key
+		wall.collision_layer = TRUNK_LAYER
+		wall.collision_mask = 0
+		wall.set_meta("wood", true)
+		holder.add_child(wall)
+	var shape := CylinderShape3D.new()
+	shape.radius = r
+	shape.height = TRUNK_H
+	var own := wall.create_shape_owner(wall)
+	wall.shape_owner_add_shape(own, shape)
+	wall.shape_owner_set_transform(own, Transform3D(Basis.IDENTITY, xf.origin + Vector3(0.0, TRUNK_H * 0.5 - 0.2, 0.0)))
+	rec["wall"] = wall
+	rec["own"] = own
+
+
+## What stays in the ground: bark outside, a torn edge, pale wood inside.
+static func _stump(r: float, h: float, at: Vector3, white: bool) -> Mesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(at.x * 91.0 + at.z * 37.0)
+	var bark := Color(0.52, 0.50, 0.46) if white else Color(0.21, 0.17, 0.13)
+	var wood := Color(0.55, 0.43, 0.28)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 11
+	var edge := []
+	for i in n:
+		edge.append(h * rng.randf_range(0.62, 1.15))
+	for i in n:
+		var a0 := TAU * i / n
+		var a1 := TAU * (i + 1) / n
+		var d0 := Vector3(cos(a0), 0.0, sin(a0))
+		var d1 := Vector3(cos(a1), 0.0, sin(a1))
+		var b0 := d0 * r * 1.3 - Vector3(0.0, 0.15, 0.0)
+		var b1 := d1 * r * 1.3 - Vector3(0.0, 0.15, 0.0)
+		var t0: Vector3 = d0 * r * 0.95 + Vector3(0.0, edge[i], 0.0)
+		var t1: Vector3 = d1 * r * 0.95 + Vector3(0.0, edge[(i + 1) % n], 0.0)
+		for v in [[b0, bark * 0.7], [t0, bark], [t1, bark], [b0, bark * 0.7], [t1, bark], [b1, bark * 0.7], [t0, wood], [Vector3(0.0, h * 0.7, 0.0), wood * 0.8], [t1, wood]]:
+			st.set_color(v[1])
+			st.add_vertex(v[0])
+	st.generate_normals()
+	var m := st.commit()
+	if _solo_trunk == null:
+		_solo_trunk = StandardMaterial3D.new()
+		_solo_trunk.vertex_color_use_as_albedo = true
+		_solo_trunk.vertex_color_is_srgb = true
+		_solo_trunk.roughness = 0.94
+		_solo_trunk.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.surface_set_material(0, _solo_trunk)
+	return m
 
 
 ## Physically knocks down chunked MultiMesh trees within `radius` (tank crush or heavy HE blast!).
@@ -168,6 +277,8 @@ static func knock_down_trees(world_pos: Vector3, radius: float, push_dir := Vect
 				if dx * dx + dz * dz > r2:
 					continue
 				rec["alive"] = false
+				if rec.has("wall") and is_instance_valid(rec["wall"]):
+					(rec["wall"] as StaticBody3D).shape_owner_set_disabled(int(rec["own"]), true)
 				knocked += 1
 				var zero_xf := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), tp)
 				var t_mm: MultiMesh = rec["t_mm"]
@@ -186,73 +297,57 @@ static func knock_down_trees(world_pos: Vector3, radius: float, push_dir := Vect
 				# Natural angle jitter per fallen tree so clusters fan out organically instead of identical domino rows!
 				var j_ang := fposmod(tp.x * 0.73 + tp.z * 1.19, 1.0) * 0.96 - 0.48
 				dir_f = dir_f.normalized().rotated(Vector3.UP, j_ang)
-				# Spawn a prominent splintered tree stump with bright pale freshly-snapped heartwood top!
-				var stump_root := Node3D.new()
-				_holder_ref.add_child(stump_root)
-				stump_root.global_position = tp
-				var bark_mat := StandardMaterial3D.new()
-				bark_mat.albedo_color = Color(0.36, 0.27, 0.18)
-				bark_mat.roughness = 0.94
-				var wood_mat := StandardMaterial3D.new()
-				wood_mat.albedo_color = Color(0.76, 0.62, 0.42)  # freshly snapped pale wood heartwood
-				wood_mat.roughness = 0.88
-				var stump := MeshInstance3D.new()
-				var st_cyl := CylinderMesh.new()
-				st_cyl.top_radius = 0.26
-				st_cyl.bottom_radius = 0.36
-				st_cyl.height = 0.85
-				st_cyl.radial_segments = 8
-				stump.mesh = st_cyl
-				stump.material_override = bark_mat
-				stump.position = Vector3(0.0, 0.38, 0.0)
-				stump_root.add_child(stump)
-				var cap := MeshInstance3D.new()
-				var cap_cyl := CylinderMesh.new()
-				cap_cyl.top_radius = 0.24
-				cap_cyl.bottom_radius = 0.25
-				cap_cyl.height = 0.08
-				cap_cyl.radial_segments = 8
-				cap.mesh = cap_cyl
-				cap.material_override = wood_mat
-				cap.position = Vector3(0.0, 0.82, 0.0)
-				stump_root.add_child(cap)
-				# Spawn physical falling 3D tree with a clearly readable exposed brown timber log & pale snapped butt!
-				var sp_name: String = str(rec["sp"])
-				var col: Color = rec["col"]
+				# He falls as the tree he was: his own trunk and crown, over a stump of his own girth.
 				var xf: Transform3D = rec["xf"]
+				var sp_name: String = str(rec["sp"])
+				var grown := xf.basis.y.length()
+				var girth: float = GIRTH.get(sp_name.trim_suffix("0").trim_suffix("1"), 0.17) * grown
+				if push_dir != Vector3.ZERO:
+					# Pushed over by a hull: he goes down beside it, not under it.
+					var beside := 1.0 if Vector3(dx, 0.0, dz).dot(push_dir.cross(Vector3.UP)) > 0.0 else -1.0
+					dir_f = push_dir.normalized().rotated(Vector3.UP, -beside * (0.9 + absf(j_ang)))
+				var cut := 0.0
+				if girth > 0.07:
+					cut = girth * 1.5 + 0.12
+					var stump := MeshInstance3D.new()
+					stump.mesh = _stump(girth * 1.3, cut, tp, sp_name.begins_with("birch"))
+					_holder_ref.add_child(stump)
+					stump.global_position = tp
 				var pivot := Node3D.new()
 				_holder_ref.add_child(pivot)
-				pivot.global_position = tp + Vector3(0.0, 0.46, 0.0) + dir_f * 0.45
-				var fallen := single(sp_name, col)
-				fallen.transform = Transform3D(xf.basis, Vector3(0.0, 1.35, 0.0))
+				pivot.global_position = tp + Vector3(0.0, cut, 0.0)
+				var fallen := single(sp_name, rec["col"])
+				# What lies there is what stood above the cut: the stump keeps the roots.
+				fallen.transform = Transform3D(xf.basis, Vector3(0.0, -cut, 0.0))
+				if cut > 0.0:
+					if _log_shader == null:
+						_log_shader = Shader.new()
+						_log_shader.code = LOG
+					var bark := ShaderMaterial.new()
+					bark.shader = _log_shader
+					bark.set_shader_parameter("cut", cut / maxf(grown, 0.01))
+					(fallen.get_child(0) as MeshInstance3D).material_override = bark
+					var face := MeshInstance3D.new()
+					var disc := CylinderMesh.new()
+					disc.top_radius = girth * 1.02
+					disc.bottom_radius = girth * 1.02
+					disc.height = 0.02
+					disc.radial_segments = 14
+					disc.rings = 1
+					face.mesh = disc
+					var wood := StandardMaterial3D.new()
+					wood.albedo_color = Color(0.52, 0.41, 0.28)
+					wood.roughness = 0.95
+					face.material_override = wood
+					pivot.add_child(face)
 				pivot.add_child(fallen)
-				var log_mi := MeshInstance3D.new()
-				var log_cyl := CylinderMesh.new()
-				log_cyl.top_radius = 0.16
-				log_cyl.bottom_radius = 0.26
-				log_cyl.height = 4.6
-				log_cyl.radial_segments = 8
-				log_mi.mesh = log_cyl
-				log_mi.material_override = bark_mat
-				log_mi.position = Vector3(0.0, 2.3, 0.0)
-				pivot.add_child(log_mi)
-				var butt_mi := MeshInstance3D.new()
-				var butt_cyl := CylinderMesh.new()
-				butt_cyl.top_radius = 0.25
-				butt_cyl.bottom_radius = 0.25
-				butt_cyl.height = 0.10
-				butt_cyl.radial_segments = 8
-				butt_mi.mesh = butt_cyl
-				butt_mi.material_override = wood_mat
-				butt_mi.position = Vector3(0.0, 0.05, 0.0)
-				pivot.add_child(butt_mi)
 				var fall_axis := Vector3.UP.cross(dir_f).normalized()
 				if fall_axis.length_squared() < 0.01:
 					fall_axis = Vector3.RIGHT
 				var start_q := Quaternion.IDENTITY
-				var down_q := Quaternion(fall_axis, deg_to_rad(83.0))
-				var bounce_q := Quaternion(fall_axis, deg_to_rad(78.0))
-				var rest_q := Quaternion(fall_axis, deg_to_rad(84.0))
+				var down_q := Quaternion(fall_axis, deg_to_rad(86.0))
+				var bounce_q := Quaternion(fall_axis, deg_to_rad(81.0))
+				var rest_q := Quaternion(fall_axis, deg_to_rad(87.0))
 				var tw := pivot.create_tween()
 				tw.tween_method(func(q: Quaternion):
 					if is_instance_valid(pivot):
@@ -263,9 +358,15 @@ static func knock_down_trees(world_pos: Vector3, radius: float, push_dir := Vect
 				tw.tween_method(func(q: Quaternion):
 					if is_instance_valid(pivot):
 						pivot.basis = Basis(q), bounce_q, rest_q, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				if cut > 0.0:  # off the stump and onto the ground
+					var lies := tp + dir_f * girth * 2.2
+					if battle != null:
+						lies = battle.terrain.on_ground(lies)
+					pivot.create_tween().tween_property(pivot, "global_position", lies + Vector3(0.0, girth * 0.85, 0.0), 0.35).set_delay(0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 				if battle != null:
 					if battle.vfx != null and battle.vfx.has_method("structure_debris"):
-						battle.vfx.structure_debris(tp + Vector3(0.0, 2.0, 0.0), Vector3(1.6, 3.8, 1.6), "wood", world_pos, true)
+						if girth > 0.07:
+							battle.vfx.structure_debris(tp + Vector3(0.0, cut, 0.0), Vector3.ONE * girth * 3.0, "wood", world_pos, true)
 					if battle.sound != null:
 						battle.sound.foley("wood", tp, -2.0)
 	return knocked
@@ -279,6 +380,7 @@ static func single(sp: String, col: Color, variant := 0) -> Node3D:
 		_solo_trunk.vertex_color_use_as_albedo = true
 		_solo_trunk.vertex_color_is_srgb = true
 		_solo_trunk.roughness = 0.94
+		_solo_trunk.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var pack: Dictionary = _cached_meshes.get(sp, _cached_meshes.get(sp + str(variant % 2), {}))
 	var base_sp := sp.trim_suffix("0").trim_suffix("1")
 	var card: String = CARD_OF.get(base_sp, "broadleaf")
@@ -403,6 +505,7 @@ static func _populate_chunked_proxies(holder: Node3D, placements: Array, chunk_s
 				"pos": xf_r.origin, "xf": xf_r, "sp": sp, "col": list[i]["color"],
 				"t_mm": t_mm, "l_mm": l_mm, "idx": i, "alive": true,
 			})
+			_stand(holder, cell_k, _tree_cells[cell_k][-1])
 	if is_win:
 		_spawn_winter_tree_collars(holder, placements)
 

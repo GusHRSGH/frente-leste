@@ -210,7 +210,7 @@ func target(p: Dictionary) -> Transform3D:
 	var butt: float = d.get("butt", 0.35)
 	var butt_y: float = d.get("butt_y", -0.05)
 	var pitch: float = p.get("aim_pitch", 0.0)
-	var level := Basis(Vector3.RIGHT, pitch)
+	var level := Basis(Vector3.UP, float(p.get("twist", 0.0))) * Basis(Vector3.RIGHT, pitch)
 	var sway: Vector2 = m._sway
 	var wob := Basis.from_euler(Vector3(sway.y, sway.x, 0.0))
 	var fear: float = clampf((float(p.get("suppression", 0.0)) - 25.0) / 60.0, 0.0, 1.0)
@@ -889,7 +889,8 @@ var _brace_wait := 0.0
 
 
 func _left_hand(dt: float, p: Dictionary, wound: String) -> void:
-	var may: bool = mode == "trail" and type != "pistol" and float(m._speed_s) > 1.75 and p.has("gait") and not wound.begins_with("arm") \
+	var idle: bool = mode in ["none", "slung", "sling", "holster"]  # a medic, a man with his rifle on his back
+	var may: bool = (idle or mode == "trail" and type != "pistol") and float(m._speed_s) > 1.75 and p.has("gait") and not wound.begins_with("arm") \
 		and (m._act_whole as Dictionary).is_empty() and m._act_w <= 0.0 and m._signal_t < 0.0 and m.lod < 2 and not p.get("panic", false)
 	_brace_wait -= dt
 	if may and _brace_wait <= 0.0:
@@ -899,7 +900,7 @@ func _left_hand(dt: float, p: Dictionary, wound: String) -> void:
 	elif not may:
 		_brace_wait = minf(_brace_wait, 0.25)
 	_brace_w = move_toward(_brace_w, 1.0 if may and _brace > 0 and _brace_wait > 0.4 else 0.0, dt * 3.2)
-	if _brace_w <= 0.01 or mode != "trail":
+	if _brace_w <= 0.01 or not (idle or mode == "trail"):
 		return
 	if _brace == 1:
 		var hd: Transform3D = m._glob[m.HEAD]

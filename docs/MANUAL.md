@@ -41,7 +41,7 @@ These are the default bindings. Reassign keys in Options except for number keys,
 | Right-click a house | Occupy its doors and windows. |
 | Right-drag | Draw a formation line. Soldiers keep their relative order. |
 | Shift + right-click | Queue waypoints. Soldiers seek cover at the final destination. |
-| Hold right mouse button | Open the order wheel and release over a command. |
+| Hold right mouse button | Open the order wheel and release over a command. Ghosts show where everybody will stand and which way tanks and guns will face. |
 | U | Assault: half the squad fires while the other half runs. With a loaded transport selected: everybody out. With a towing vehicle: unhook the gun. |
 | R / Y | Run without stopping, or sneak crouched. |
 | I / O | Defend a position, or fall back to one. |
@@ -51,7 +51,7 @@ These are the default bindings. Reassign keys in Options except for number keys,
 | J | Start or stop digging at the current position. Use Dig In on the wheel to pick another site. |
 | K | Send one or two of the selected soldiers to raise the nearest flag, or stop them. |
 | B / N | Open the reinforcement cards or fire support. |
-| T | Take or release direct control of a selected tank or field gun. |
+| T | Take or release direct control of a selected soldier, tank or field gun. |
 | M | Toggle the minimap. Left-click it to move the camera or right-click to send units. |
 | WASD / arrows | Pan the camera, faster with Shift. Edge scrolling is optional. |
 | Q / E or middle-drag | Rotate the camera. |
@@ -118,7 +118,7 @@ There is room for two. If you send a whole squad, the others take cover around t
 
 Each side starts with 500 victory points. Holding fewer flags drains your total. A wider gap accelerates the loss, and casualties cost points too. Reach zero and you lose. After 40 minutes, the higher score wins.
 
-Command points accumulate faster for each flag held. Press B to order riflemen, assault troops, machine-gun teams, snipers, stretcher bearers or tanks. Allow 20–45 seconds for arrival from the road behind your own men. Each side can field up to 60 soldiers and four tanks in this mode.
+Command points accumulate faster for each flag held. Press B to order riflemen, assault troops, machine-gun teams, snipers, stretcher bearers or tanks. They march or drive in from your own edge of the map, so allow about a minute until they reach their place. Each side can field up to 60 soldiers and four tanks in this mode.
 
 ## Terrain and visibility
 
@@ -137,7 +137,7 @@ Choose late afternoon, misty morning, rain or random weather. Morning fog initia
 
 ## Voices and small talk
 
-Selected units and units given an order answer you. Bring the camera close to a fight to hear the men call out contacts, reloads, wounds and fear, and answer each other. Unseen enemies keep their words to themselves, but anyone may scream. Move the camera close to men standing idle and they talk in speech bubbles: small talk, what has just happened, or a whole story. Shooting breaks a story off; the man picks it up again when it is quiet. Voice volume is under Options / Audio, and the bubbles can be switched off under Options / Game.
+In a fight one man at a time also says in a bubble what is happening to him; stories are for quiet hours. The bubbles can be turned off in the options. Selected units and units given an order answer you. Bring the camera close to a fight to hear the men call out contacts, reloads, wounds and fear, and answer each other. Unseen enemies keep their words to themselves, but anyone may scream. Move the camera close to men standing idle and they talk in speech bubbles: small talk, what has just happened, or a whole story. Shooting breaks a story off; the man picks it up again when it is quiet. Voice volume is under Options / Audio, and the bubbles can be switched off under Options / Game.
 
 ## Reading the battlefield
 

@@ -1,7 +1,7 @@
 class_name RadialOrderMenu
 extends CanvasLayer
 ## Tactical RMB Radial Order Wheel (Defilade frosted dark-glass aesthetic).
-## Hold RMB (>140ms) to open centered at cursor; drag to slice & release RMB (or LMB click)
+## Hold RMB (>220ms) to open centered at cursor; drag to slice & release RMB (or LMB click)
 ## to execute; release in center or press ESC to cancel.
 
 signal order_chosen(order_id: String, world_pos: Vector3)
@@ -70,6 +70,11 @@ func confirm_current() -> bool:
 	return true
 
 
+## What the ghosts show while the wheel is open: the slice under the hand, a plain move before that.
+func ghost_order() -> String:
+	return String(_active_slices()[hovered_idx]["id"]) if hovered_idx >= 0 else "auto_cover"
+
+
 func update_cursor(mouse_pos: Vector2) -> void:
 	if not is_open:
 		return
@@ -109,9 +114,9 @@ func _show_ground_marker(pos: Vector3, parent: Node3D) -> void:
 	if _ground_marker == null or not is_instance_valid(_ground_marker):
 		_ground_marker = MeshInstance3D.new()
 		var tm := TorusMesh.new()
-		tm.inner_radius = 0.55
-		tm.outer_radius = 0.72
-		tm.rings = 16
+		tm.inner_radius = 0.16
+		tm.outer_radius = 0.20
+		tm.rings = 24
 		tm.ring_segments = 6
 		_ground_marker.mesh = tm
 		var mat := StandardMaterial3D.new()

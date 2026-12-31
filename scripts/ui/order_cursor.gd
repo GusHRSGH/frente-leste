@@ -251,7 +251,9 @@ func _on_the_way(k: float) -> void:
 		if not _pings.is_empty():
 			continue
 		var end = null
-		if tank:
+		if tank or s.has_method("is_field_gun"):
+			if Settings.game.get("move_ghosts", true):
+				continue  # its ghost stands there
 			end = s.order_goal
 		elif s.is_moving():
 			end = s.path[s.path.size() - 1]

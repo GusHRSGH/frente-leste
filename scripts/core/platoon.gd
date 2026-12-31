@@ -320,6 +320,11 @@ func set_down(slots: Dictionary) -> Dictionary:
 			rest[u] = p
 		elif u.has_method("is_tank"):
 			put_tank(u, p)
+		elif u.has_method("is_field_gun"):
+			u.stop()
+			u.global_position = battle.terrain.on_ground(p)
+			for s in u.crew:
+				s.global_position = battle.terrain.on_ground(p)
 		else:
 			var c: Vector2i = battle.grid.nearest_walkable(battle.grid.world_to_cell(p))
 			if c.x < 0:
@@ -360,6 +365,7 @@ func _physics_process(delta: float) -> void:
 		if q["eta"] <= 0.0:
 			queue.erase(q)
 			_arrive(q["team"], q["item"])
+	hurry(delta)
 	_tick -= delta
 	if _tick <= 0.0:
 		_tick = 8.0

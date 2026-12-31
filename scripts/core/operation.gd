@@ -338,15 +338,19 @@ func arrival_point(team: int) -> Vector3:
 
 func _arrive(team: int, item: Dictionary) -> void:
 	var fwd: Vector3 = _look[team]
-	var at := _ground(arrival_point(team) + fwd.cross(Vector3.UP) * randf_range(-45.0, 45.0))
+	var rally := _ground(arrival_point(team) + fwd.cross(Vector3.UP) * randf_range(-45.0, 45.0))
+	var at := entry_point(rally, -fwd.normalized())
+	var lead: bool = team == battle.player_team and not battle.autobattle
 	var who := str(item["name"])
 	if item.has("tank"):
 		var t = _tank_at(team, str(item["tank"]), at)
 		if t != null:
 			who = t.display_name
+			send_in([t], rally, -fwd.normalized(), lead)
 	else:
 		var sq: int = battle.spawn_squad(team, _slots(team, item), at, _label(team, item), fwd)
 		who = battle.squad_name(team, sq)
+		send_in(battle.squad_members(team, sq), rally, -fwd.normalized(), lead)
 	battle.log_event("%s: %s arrived" % [battle.team_name(team), who])
 	if team == battle.player_team and not battle.spectator:
 		battle.hud.flash(L.tf("%s arrived", [who]))

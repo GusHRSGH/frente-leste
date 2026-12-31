@@ -87,6 +87,7 @@ func _ready() -> void:
 		var d := DirectionalLight3D.new()
 		d.rotation_degrees = Vector3(l[0].x, l[0].y + 180.0, 0.0)
 		d.light_energy = l[1]
+		d.light_specular = 0.35  # blued steel, not chrome
 		d.light_color = l[2]
 		d.shadow_enabled = l[3]
 		_view.add_child(d)
@@ -125,13 +126,13 @@ func _show(s) -> void:
 	_model = s.SoldierModel.new()
 	_view.add_child(_model)
 	_model.near_always = true
-	_model.build(s.faction, String(s.weapon.get("type", "rifle")), s.role, {"weapon_name": String(s.weapon.get("name", "")), "rank": s.look_rank(),
+	_model.build(s.faction, String(s.weapon.get("type", "rifle")), s.look_role(), {"weapon_name": String(s.weapon.get("name", "")), "rank": s.look_rank(),
 		"seed": s.model._seed, "head": s.inv.worn["head"].id if s.inv.worn.has("head") else "", "pieces": s.inv.pieces()})
 	var k: float = _model.scale.y
 	if _floor_disc != null:
 		_floor_disc.scale = Vector3.ONE * k
 		_floor_disc.position = Vector3(0.0, -0.004 * k, 0.0)
-	_turn = 0.44
+	_turn = [0.44, -0.38, 0.30, -0.52, 0.55][absi(int(s.model._seed)) % 5]
 	_model.rotation.y = _turn
 	_model._home = _model.transform
 	_cam.position = Vector3(0.0, 0.94 * k, -4.45 * k)
@@ -141,51 +142,21 @@ func _show(s) -> void:
 	var wp := _idle_pose()
 	for _i in range(28):
 		_model.animate(0.04, wp)
-	_refine_inventory_stance()
 	_look_round()
 
 
+## Every man stands in his own way: where he carries the weapon, how he is turned, where he looks.
 func _idle_pose() -> Dictionary:
-	var has_gun: bool = man != null and man.inv.worn.has("primary")
 	var k: float = _model.scale.y if _model != null else 1.0
-	# Subtle organic glance in front of the soldier so he feels alive while inspecting kit
-	var look_x := -0.25 + sin(_t * 0.42) * 0.48 + sin(_t * 0.17) * 0.20
-	var look_y := 1.54 * k + sin(_t * 0.31) * 0.06 * k
-	return {
-		"pose": "stand",
-		"gun": "low" if has_gun else "none",
-		"moving": false,
-		"speed": 0.0,
-		"reload_t": 0.0,
-		"edge": 0.5,
-		"suppression": 0.0,
-		"morale": float(man.morale) if man != null else 80.0,
-		"eyes": Vector3(look_x, look_y, -3.5 * k),
-	}
-
-
-## Brings the combat-wide A-pose legs into a natural relaxed military stance while keeping
-## live mocap breathing, subtle weight shift and full two-hand weapon IK intact.
-func _refine_inventory_stance() -> void:
-	if _model == null or _model.skel == null:
-		return
-	var sk: Skeleton3D = _model.skel
-	var sway := sin(_t * 0.55) * 0.018
-	var breath := sin(_t * 1.45) * 0.012
-	# Narrow wide-splayed thighs into natural standing posture & subtle hip weight-shift
-	var q_th_l := Quaternion.from_euler(Vector3(-0.04 + sway, -0.05, 0.14))
-	var q_th_r := Quaternion.from_euler(Vector3(0.05 - sway, 0.06, -0.14))
-	var q_sh_l := Quaternion.from_euler(Vector3(0.08, 0.0, -0.04))
-	var q_sh_r := Quaternion.from_euler(Vector3(0.04, 0.0, 0.04))
-	var q_ft_l := Quaternion.from_euler(Vector3(-0.04, 0.0, -0.10))
-	var q_ft_r := Quaternion.from_euler(Vector3(-0.06, 0.0, 0.10))
-	sk.set_bone_pose_rotation(_model.TH_L, (sk.get_bone_pose_rotation(_model.TH_L) * q_th_l).normalized())
-	sk.set_bone_pose_rotation(_model.TH_R, (sk.get_bone_pose_rotation(_model.TH_R) * q_th_r).normalized())
-	sk.set_bone_pose_rotation(_model.SH_L, (sk.get_bone_pose_rotation(_model.SH_L) * q_sh_l).normalized())
-	sk.set_bone_pose_rotation(_model.SH_R, (sk.get_bone_pose_rotation(_model.SH_R) * q_sh_r).normalized())
-	sk.set_bone_pose_rotation(_model.FT_L, (sk.get_bone_pose_rotation(_model.FT_L) * q_ft_l).normalized())
-	sk.set_bone_pose_rotation(_model.FT_R, (sk.get_bone_pose_rotation(_model.FT_R) * q_ft_r).normalized())
-	sk.set_bone_pose_rotation(_model.CHEST, (sk.get_bone_pose_rotation(_model.CHEST) * Quaternion.from_euler(Vector3(breath, 0.0, sway * 0.6))).normalized())
+	var s: int = absi(int(man.model._seed)) if man != null else 0
+	var gun := "none"
+	if man != null and man.inv.worn.has("primary"):
+		var ways: Array = {"rifle": ["lowready", "slung", "low", "slung"], "smg": ["belly", "slung", "belly", "low"], "mg": ["shoulder", "hip"], "atr": ["shoulder"], "pistol": ["holster"]}.get(String(man.weapon.get("type", "rifle")), ["lowready"])
+		gun = ways[(s / 3) % ways.size()]
+	# Now and then past the one who looks at him, mostly at him.
+	var side := sin(_t * 0.31 + s % 7) * 0.55 + sin(_t * 0.13 + s % 5) * 0.35
+	return {"pose": "stand", "gun": gun, "moving": false, "speed": 0.0, "reload_t": -1.0, "suppression": 0.0,
+		"morale": float(man.morale) if man != null else 80.0, "eyes": Vector3(side, (1.56 + 0.05 * sin(_t * 0.23)) * k, -3.5 * k)}
 
 
 func _redress() -> void:
@@ -503,7 +474,6 @@ func _process(delta: float) -> void:
 		_model.rotation.y = _turn
 		_model._home = _model.transform
 		_model.animate(delta, _idle_pose())
-		_refine_inventory_stance()
 	_over = _thing_at(_mouse) if _held == null else {}
 	queue_redraw()
 
