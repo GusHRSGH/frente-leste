@@ -302,14 +302,14 @@ func _build(a: Craft) -> void:
 		a.siren = _voice(a, "stuka_siren", -60.0, 70.0)
 
 
-## A recording that goes round and round on the machine, wherever it flies.
-func _voice(a: Craft, key: String, db: float, unit: float) -> AudioStreamPlayer3D:
+## A recording that goes round and round on the machine, wherever it flies; with `from`, played once from that second on.
+func _voice(a: Craft, key: String, db: float, unit: float, from := -1.0) -> AudioStreamPlayer3D:
 	if battle.sound == null or battle.sound.bank == null:
 		return null
 	var st = battle.sound.bank.pick_stream("field/" + key)
 	if st == null:
 		return null
-	st.loop = true
+	st.loop = from < 0.0
 	var p := AudioStreamPlayer3D.new()
 	p.stream = st
 	p.bus = "SFX"
@@ -318,7 +318,7 @@ func _voice(a: Craft, key: String, db: float, unit: float) -> AudioStreamPlayer3
 	p.volume_db = db
 	p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
 	a.node.add_child(p)
-	p.play(randf() * st.get_length())
+	p.play(randf() * st.get_length() if from < 0.0 else from)
 	return p
 
 
@@ -513,21 +513,22 @@ func _stuka(a: Craft, delta: float) -> void:
 			if d < 165.0:
 				_go(a, "dive")
 		"dive":
-			var over := smoothstep(0.0, 0.7, a.t) * (1.0 - smoothstep(1.5, 3.0, a.t))
-			if a.t < 0.45:
-				_steer(a, a.fwd, delta, 1.0, 58.0)
+			# Throttle back, dive brakes out: she hangs a moment on her back, then comes down at a steady speed.
+			var over := smoothstep(0.0, 1.3, a.t) * (1.0 - smoothstep(2.6, 4.8, a.t))
+			if a.t < 0.7:
+				_steer(a, a.fwd, delta, 1.0, 40.0)
 			else:
-				_steer(a, a.target - a.pos, delta, 3.0, 80.0)
+				_steer(a, a.target - a.pos, delta, 2.1, 33.0)
 			a.roll = PI * over * a.side + 0.05 * sin(a.age * 2.3) * (1.0 - over)
 			_place(a, delta)
-			if _over(a) < 88.0 or a.t > 13.0:
+			if _over(a) < 88.0 or a.t > 20.0:
 				_release(a)
 				a.roll = 0.0
 				_go(a, "pull")
 		"pull":
 			var ahead := Vector3(a.fwd.x, 0.0, a.fwd.z).normalized()
-			_steer(a, ahead + Vector3.UP * 0.42, delta, 4.4, 74.0)
-			if a.t > 3.4:
+			_steer(a, ahead + Vector3.UP * 0.42, delta, 3.6, 64.0)
+			if a.t > 3.8:
 				_go(a, "out")
 
 
@@ -903,7 +904,8 @@ func _down(a: Craft, by: String) -> void:
 	if a.siren != null:
 		a.siren.stop()
 	if a.fate != "glide":
-		a.scream = _voice(a, "plane_fall", -14.0, 62.0)
+		# One howl of half a minute that climbs all the way: begun early enough to last until she hits, never twice.
+		a.scream = _voice(a, "plane_fall", -14.0, 62.0, randf_range(3.0, 6.0) * clampf(1.4 - _over(a) / 200.0, 0.0, 1.0))
 		if a.scream != null:
 			a.scream.pitch_scale = randf_range(0.86, 0.95)
 		if a.engine != null:

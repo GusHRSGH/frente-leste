@@ -18,8 +18,8 @@
 - **Turret numbers and crosses are paint on the plate:** they follow its curve, fade, get dirty and burn with it.
 - **IS-2, T-26, Puma and BT-7** have new, more exact shapes.
 - **Aircraft burn and fall.** One that is shot down trails fire and one long body of smoke, then goes down in a spiral, loses a wing or its tail, breaks up in the air or tries to land on its belly. The wreck burns on where it fell. Fires no longer give off loose pale puffs.
-- **The Stuka comes in high,** rolls over, dives steeply on its target with the siren on, lets the bomb go and pulls out.
-- **Real sounds:** the siren is the Stuka's own, from a film of 1940; each aircraft has its own engine and pass, and one going down howls louder and higher until it hits.
+- **The Stuka comes in high,** rolls over, dives steeply on its target with the siren on and the dive brakes out, at a steady speed, lets the bomb go and pulls out.
+- **Real sounds:** the siren is the Stuka's own, from a film of 1940; each aircraft has its own engine and pass, and one going down howls louder and higher, without a break, until it hits.
 
 ## A voice for every tank (31 Dec 2026)
 
