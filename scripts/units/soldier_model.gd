@@ -1630,6 +1630,7 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion(Vector3.RIGHT, -0.24 * bend)
 		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.RIGHT, -0.18 * bend)
 	if fresh and lod < 2 and _speed_s < 0.3 and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel"]:
+		_bearing(dt)
 		_breathe(dt)
 	_fk(0, NMAIN)
 	if _clip_fade < 1.0 and _rd_w <= 0.0:
@@ -2127,7 +2128,7 @@ func _on_the_run(amp: float) -> void:
 ## The sample of the new face and the new way of standing (30 Dec 2026): on trial, only men built with "fresh".
 var hand_mi: MeshInstance3D  # the drawn hands of a "fresh" man
 var fresh := false
-const WAITS := ["wait_a", "wait_b", "wait_c", "wait_d", "wait_e", "wait_f", "wait_g", "wait_h"]
+const WAITS := ["wait_c", "wait_f", "wait_g", "wait_h"]  # the others stand with the feet together and swing the hips
 var _waiting := ""
 var _wait_from := 0.0
 var _wait_past: Array = []
@@ -2139,7 +2140,7 @@ func _wait() -> String:
 		var pool := WAITS.filter(func(w: String) -> bool: return w not in _wait_past)
 		var next: String = pool[_rng.randi() % pool.size()]
 		_wait_past.append(next)
-		if _wait_past.size() > 4:
+		if _wait_past.size() > 2:
 			_wait_past.pop_front()
 		_wait_from = _t if _waiting != "" else _t - _rng.randf_range(0.0, 2.0)
 		_waiting = next + ("m" if _rng.randf() < 0.5 else "")
@@ -2154,6 +2155,49 @@ var _blink_t := -1.0
 var _blink_wait := 2.0
 
 
+var _firm := 0.0
+const STANCE := 0.29  # between the boots
+var _spread := 0.0
+
+
+## A soldier's bearing over what the captured actor did: he turns, looks and leans like the actor, but his
+## boots stand apart, the hips stay level under him and the arms hang heavy.
+func _bearing(dt: float) -> void:
+	_firm = move_toward(_firm, 1.0 if _clip_src.begins_with("wait_") else 0.0, dt / 0.5)
+	if _firm <= 0.0:
+		return
+	var k := smoothstep(0.0, 1.0, _firm)
+	var pel: Quaternion = _q[PELVIS]
+	var e := pel.get_euler()
+	var level := Quaternion.from_euler(Vector3(e.x * 0.5, e.y * 0.35, e.z * 0.12))
+	level = pel.slerp(level, k)
+	var keep := level.inverse() * pel
+	_q[PELVIS] = level
+	_pelvis_cur.x *= lerpf(1.0, 0.30, k)
+	_pelvis_cur.z *= lerpf(1.0, 0.45, k)
+	# The boots apart, toes a little out.
+	var gap := 0.0
+	for th in [TH_L, TH_R]:
+		_q[th] = keep * (_q[th] as Quaternion)
+		var at := Transform3D(Basis(level), Vector3.ZERO)
+		for i in [th, th + 1, th + 2]:
+			at = at * Transform3D(Basis(_q[i] as Quaternion), _rest[i])
+		gap += at.origin.x * (-1.0 if th == TH_L else 1.0)
+	_spread = lerpf(_spread, clampf((STANCE - gap) * 0.5 / (THIGH + SHIN), -0.05, 0.16), 1.0 - exp(-dt * 3.0))
+	_q[TH_L] = Quaternion(Vector3.BACK, -_spread * k) * (_q[TH_L] as Quaternion)
+	_q[TH_R] = Quaternion(Vector3.BACK, _spread * k) * (_q[TH_R] as Quaternion)
+	for i in [SPINE, CHEST, NECK, HEAD]:
+		var b := (_q[i] as Quaternion).get_euler()
+		var up := 0.75 if i <= CHEST else 0.60
+		_q[i] = (_q[i] as Quaternion).slerp(Quaternion.from_euler(Vector3(b.x * up, b.y * 0.85, b.z * 0.15)), k)
+	for side in 2:
+		var sx := -1.0 if side == 0 else 1.0
+		var ua := UA_L if side == 0 else UA_R
+		var hang := [Quaternion.from_euler(Vector3(-0.03, -sx * 0.22, sx * 0.17)), Quaternion.from_euler(Vector3(0.30, 0.0, 0.0)), Quaternion.from_euler(Vector3(0.0, -sx * 0.18, 0.0))]
+		for i in 3:
+			_q[ua + i] = (_q[ua + i] as Quaternion).slerp((hang[i] as Quaternion).slerp(_q[ua + i], 0.08), k)
+
+
 ## Breath lifts the ribs and the shoulders with them, in quicker than out.
 func _breathe(dt: float) -> void:
 	_breath = fposmod(_breath + dt * lerpf(0.24, 0.55, clampf(_run_worn, 0.0, 1.0)), 1.0)
@@ -2163,11 +2207,8 @@ func _breathe(dt: float) -> void:
 	_q[NECK] = (_q[NECK] as Quaternion) * Quaternion(Vector3.RIGHT, -deep * 0.8 * in_air)
 	_q[UA_L] = (_q[UA_L] as Quaternion) * Quaternion(Vector3.BACK, -deep * 0.6 * in_air)
 	_q[UA_R] = (_q[UA_R] as Quaternion) * Quaternion(Vector3.BACK, deep * 0.6 * in_air)
-	if _clip_src.begins_with("wait_"):  # the captured man looked at the floor of the studio
-		for i in [NECK, HEAD]:
-			_q[i] = (_q[i] as Quaternion).slerp(Quaternion.IDENTITY, 0.35)
 	# Nobody stands still: the body hangs a little to and fro over the feet.
-	_pelvis_cur.x += 0.006 * sin(_t * 0.61 + _seed) + 0.004 * sin(_t * 1.13 + _seed * 2.0)
+	_pelvis_cur.x += 0.005 * sin(_t * 0.61 + _seed)
 	_pelvis_cur.z += 0.005 * sin(_t * 0.47 + _seed * 3.0)
 
 
