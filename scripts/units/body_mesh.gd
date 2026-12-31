@@ -223,7 +223,7 @@ void fragment() {
 			discard;
 		}
 		// Under the brim it is dark, whatever the hour.
-		shade = tuck.w < 0.0 ? 0.80 * smoothstep(0.074, 0.030, edge - at.y) : 0.55 * smoothstep(0.030, 0.008, edge - at.y);
+		shade = tuck.w < 0.0 ? 0.46 * smoothstep(0.074, 0.030, edge - at.y) : 0.55 * smoothstep(0.030, 0.008, edge - at.y);
 	}
 	vec3 c = texture(col_tex, UV).rgb;
 	vec3 m = texture(mask_tex, UV).rgb;
@@ -245,28 +245,30 @@ void fragment() {
 			float px_e = fwidth(d.y) + 0.004;
 			vec3 lid = textureLod(col_tex, UV, 5.2).rgb;
 			// The photographed eye goes; a socket in shadow with a heavy lid over it takes its place.
-			c = mix(c, lid * vec3(0.76, 0.70, 0.67), smoothstep(1.45, 0.85, away));
+			c = mix(c, lid * vec3(0.86, 0.80, 0.77), smoothstep(1.45, 0.85, away));
 			nt = mix(nt, vec3(0.5, 0.5, 1.0), smoothstep(1.5, 1.0, away));
 			float out_x = d.x * (pic.x < 0.0 ? -1.0 : 1.0);  // towards the temple
 			float arc = max(0.0, 1.0 - d.x * d.x);
-			float open_up = 0.36 * pow(arc, 0.75) - 0.05 * out_x;
-			float low = -0.26 * arc - 0.05 * out_x;
+			float open_up = 0.34 * pow(arc, 0.75) + 0.03 * out_x;
+			float low = -0.23 * arc + 0.03 * out_x;
 			float top = mix(open_up, low + 0.02, eyes.z);
 			float inside = smoothstep(-px_e, px_e, d.y - low) * smoothstep(-px_e, px_e, top - d.y) * step(abs(d.x), 1.0);
 			vec2 ball = d - vec2(eyes.x * 0.30, eyes.y * 0.12 + 0.06);
 			float r = length(ball);
-			vec3 eye = vec3(0.185, 0.160, 0.142) * (1.0 - 0.45 * d.x * d.x);
+			vec3 eye = vec3(0.150, 0.124, 0.106) * (1.0 - 0.50 * d.x * d.x);
 			vec3 ring = iris * (0.75 + 0.7 * smoothstep(0.30, -0.30, ball.y));
 			eye = mix(eye, ring * 0.35, smoothstep(0.40 + px_e, 0.37, r));
 			eye = mix(eye, ring, smoothstep(0.34 + px_e, 0.31, r));
-			eye = mix(eye, vec3(0.008), smoothstep(0.17 + px_e, 0.15, r));
+			eye = mix(eye, vec3(0.012), smoothstep(0.17 + px_e, 0.15, r));
 			eye *= mix(0.30, 1.0, smoothstep(0.0, 0.26, top - d.y));  // the lid throws a shadow on it
-			eye += vec3(0.22) * smoothstep(0.055 + px_e, 0.02, length(d - vec2(eyes.x * 0.27 + 0.10, eyes.y * 0.10 + 0.11)));
+			eye += vec3(0.13) * smoothstep(0.055 + px_e, 0.02, length(d - vec2(eyes.x * 0.27 + 0.10, eyes.y * 0.10 + 0.11)));
 			c = mix(c, eye, inside);
 			lash = smoothstep(0.075 + px_e, 0.0, abs(d.y - top - 0.02)) * smoothstep(1.12, 0.9, abs(d.x));
+			float thin = 0.08 / (0.076 + px_e);  // a line narrower than a pixel gets fainter, not wider: from afar it was black glasses
+			lash *= thin;
 			c = mix(c, vec3(0.028, 0.018, 0.014), lash * 0.9);
-			c *= 1.0 - 0.45 * smoothstep(0.07 + px_e, 0.0, abs(d.y - low + 0.02)) * step(abs(d.x), 1.0) * (1.0 - inside);
-			c *= 1.0 - 0.35 * smoothstep(0.08 + px_e, 0.0, abs(d.y - open_up - 0.20)) * smoothstep(1.15, 0.7, abs(d.x));
+			c *= 1.0 - 0.45 * thin * smoothstep(0.07 + px_e, 0.0, abs(d.y - low + 0.02)) * step(abs(d.x), 1.0) * (1.0 - inside);
+			c *= 1.0 - 0.35 * thin * smoothstep(0.08 + px_e, 0.0, abs(d.y - open_up - 0.20)) * smoothstep(1.15, 0.7, abs(d.x));
 			wet_eye = inside;
 			skin *= 1.0 - max(inside, lash * 0.6);
 		}
@@ -410,6 +412,7 @@ void fragment() {
 	c = mix(c, c * skin_tint.rgb * vec3(1.20, 1.27, 1.30), skin);
 	// Weeks without washing: grime in the hollows, smudges on cheek, brow and knuckles.
 	float grime = smoothstep(0.42, 0.78, big * 0.45 + fine * 0.35 + 0.35 * (1.0 - ao)) * (0.45 + 0.75 * weather.z + 0.4 * weather.x);
+	grime *= eyes.w > 0.5 && at.y > 1.44 ? 0.45 : 1.0;  // hands may be spotted, a face is not camouflage
 	c = mix(c, c * vec3(0.60, 0.53, 0.45), skin * clamp(grime, 0.0, 0.8));
 	float jaw = smoothstep(1.555, 1.525, at.y) * smoothstep(1.44, 1.47, at.y) * step(at.z, 0.02);
 	c = mix(c, c * vec3(0.5, 0.5, 0.52), skin * jaw * skin_tint.a * (0.6 + 0.4 * fine));
@@ -423,11 +426,11 @@ void fragment() {
 		float lips = 1.0 - smoothstep(0.034, 0.026, fp.x) * smoothstep(0.017, 0.010, abs(fp.y + 0.072));
 		float beard = max(chin, cheek) * lips * smoothstep(-0.18, -0.13, fp.y) * eyes.w;
 		c = mix(c, c * vec3(0.40, 0.37, 0.36), face * beard * clamp(skin_tint.a * 1.5, 0.0, 1.0) * (0.72 + 0.4 * n3(at * vec3(420.0, 260.0, 420.0))));
-		float smear = smoothstep(0.42, 0.70, n3(at * vec3(17.0, 34.0, 17.0) + far) * 0.62 + n3(at * 88.0 + far) * 0.38);
+		float smear = smoothstep(0.30, 0.85, n3(at * vec3(15.0, 24.0, 15.0) + far) * 0.75 + n3(at * 60.0 + far) * 0.25);
 		float brow = smoothstep(0.010, 0.030, fp.y);
-		c = mix(c, vec3(0.060, 0.047, 0.036), skin * clamp(smear * lips * (0.38 + 0.5 * weather.x + 0.8 * weather.w) + (brow * 0.25 + 0.30 * smoothstep(0.0, 0.05, at.z)), 0.0, 0.72));
+		c = mix(c, vec3(0.060, 0.047, 0.036), skin * clamp(min(smear * lips * (0.18 + 0.30 * weather.x + 0.8 * weather.w), 0.30 + 0.4 * weather.w) + (brow * 0.25 + 0.30 * smoothstep(0.0, 0.05, at.z)), 0.0, 0.72));
 		// The brim keeps brow and eyes in the dark.
-		c *= 1.0 - 0.42 * step(tuck.w, -0.001) * smoothstep(-0.030, 0.012, fp.y) * step(at.z, 0.02);
+		c *= 1.0 - 0.26 * step(tuck.w, -0.001) * smoothstep(-0.030, 0.012, fp.y) * step(at.z, 0.02);
 	}
 	float rough = clamp(aux.g + (fine - 0.5) * 0.12, 0.05, 1.0);
 	float spec = mix(mix(0.2, 0.42, aux.b), 0.4, skin);

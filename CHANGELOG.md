@@ -2,15 +2,22 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Vehicle cards painted like the men's (31 Dec 2026)
+
+- **Every tank, vehicle, gun and aircraft now has a dark painted card.** The 48 cards that were plain photographs of the 3D model on a blue studio floor are repainted in the grim light of the soldier portraits: the reinforcement panel, the bar at the bottom, the sandbox and fire support all match. Each picture is painted over the game's own model, so guns, tracks and camouflage are the ones on the field.
+
+## Heads, faces and running for it (31 Dec 2026)
+
+- **Smaller heads.** They were too wide and deep for the bodies. Head, helmet, cap and chin strap shrink together, and the eye still meets the sight.
+- **Calmer faces.** The photographer's lamp is gone from the skin: no more white cheek beside a black one. Both halves of a face match, dirt lies thinner, and seen from a few metres the eyes no longer look like dark glasses.
+- **Empty hands run differently.** Medics and men with the weapon on their back or in the holster have five ways of using their arms, each mostly his own.
+- **Running for their lives.** Men who panic or fall back go flat out, look over their shoulder, stumble, throw one arm or both over the helmet, or pitch forward and barely stay on their feet.
+
 ## A historical file for the troops you pick (31 Dec 2026)
 
 - **Pointing at a unit card opens its file.** A sheet on the table tells what those men wore in 1941, the colour of their arm, and the documents it comes from: a German Army booklet of January 1941, a wall chart of about 1940, period photographs, US handbooks. OPEN shows the document in your browser. In battle the reinforcement cards carry a short version.
 - Units without a checked source say so instead of guessing.
 - Unit names on the cards can be read again, and DEPLOY no longer falls off a 1600x900 screen.
-
-## Vehicle cards painted like the men's (31 Dec 2026)
-
-- **Every tank, vehicle, gun and aircraft now has a dark painted card.** The 48 cards that were plain photographs of the 3D model on a blue studio floor are repainted in the grim light of the soldier portraits: the reinforcement panel, the bar at the bottom, the sandbox and fire support all match. Each picture is painted over the game's own model, so guns, tracks and camouflage are the ones on the field.
 
 ## Water, dust and smoke as one body (31 Dec 2026)
 

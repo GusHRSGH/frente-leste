@@ -280,6 +280,31 @@ def tidy_head(c, q, nv, skin, hair, hand, seen, mid_y):
     return c, skin, hair
 
 
+def even_light(got, p, hair, tone):
+    """The lamp of the photographer taken out of his skin: one cheek white and the other black is what made him look
+    like a mask, whatever light the game threw on him. Both halves get the same broad light, brows and lips stay."""
+    from scipy.spatial import cKDTree
+    lw = np.array([0.3, 0.59, 0.11])
+    other = cKDTree(p).query(p * [-1, 1, 1], workers=2)[1]
+    man = Around(p, np.zeros(len(p)), 0.003)
+    skin = np.where(hair, 1e-4, 1.0)
+    lt = np.log(tone @ lw)
+    l = np.log(np.maximum(got @ lw, 3))
+    hue = got / np.maximum(got @ lw, 3)[:, None]
+    near = man.mean(l, skin, 0.010)[0]
+    l1 = l + 0.92 * (0.5 * (near + near[other]) - near) * ~hair
+    l1 = l1 - 0.85 * (man.mean(l1, skin, 0.026)[0] - lt) * ~hair
+    l1 = np.where(l1 < lt - 0.55, lt - 0.55 - 0.45 * (lt - 0.55 - l1), l1) * ~hair + l * hair  # no brow of tar
+    l1 = np.where(hair, l, np.minimum(l1, l + 0.45))
+    top = lt + 0.06
+    l1 = np.where(~hair & (l1 > top), top + 0.10 * np.tanh((l1 - top) * 3), l1)  # nothing on a face is white
+    own = tone / (tone @ lw)
+    for i in range(3):
+        broad = man.mean(hue[:, i], skin, 0.008)[0]
+        hue[:, i] += (0.35 * (broad + broad[other]) + 0.30 * own[i] - broad) * ~hair
+    return hue * np.exp(l1)[:, None]
+
+
 def new_face(body, c, q, nv, skin, hair, want, mid_y):
     """His face from the pictures made on his own head (tools/face_paint.py), in the skin tone of his neck and hands."""
     from face_paint import wear
@@ -305,6 +330,7 @@ def new_face(body, c, q, nv, skin, hair, want, mid_y):
     l2 = l - 0.75 * np.clip(wide - lt, -0.7, 0.5) * np.maximum(flesh, 0.8 * (rest.mean(flesh, one0, 0.02)[0] > 0.6))
     l2 = np.where(l2 > lt + 0.10, lt + 0.10 + 0.22 * np.tanh((l2 - lt - 0.10) * 2.5), l2)
     got = got * np.exp(l2 - l)[:, None]
+    got = even_light(got, p, hair[a], tone)
     # Painted like the rest of the game: shade in the hollows, weather on nose, cheeks and ears, a beard of some days,
     # and eyes that do not shine out of the face.
     from face_paint import EYES, SPAN, Head, shape

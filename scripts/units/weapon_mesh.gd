@@ -38,9 +38,9 @@ static func hq_id(name: String, type: String) -> String:
 	if n.begins_with("kar98"):
 		return "kar98k_zf" if n.contains("zf") else "kar98k"
 	if n.begins_with("mosin"):
-		return "mosin_pu" if n.contains("pu") else "mosin"
+		return "mosin_pu" if n.contains("pu") else ("mosin_pe" if n.contains("pe") else "mosin")
 	for e in [["svt", "svt40"], ["gewehr", "svt40"], ["g43", "svt40"], ["mp 40", "mp40"], ["mp40", "mp40"], ["stg", "stg44"],
-			["ppsh", "ppsh41"], ["pps-43", "pps43"], ["pps43", "pps43"], ["mg 34", "mg34"], ["mg34", "mg34"], ["mg 42", "mg42"], ["mg42", "mg42"],
+			["ppsh", "ppsh41"], ["ppd", "ppd40"], ["pps-43", "pps43"], ["pps43", "pps43"], ["mg 34", "mg34"], ["mg34", "mg34"], ["mg 42", "mg42"], ["mg42", "mg42"],
 			["mg 37", "mg34"], ["dp", "dp28"], ["pzb", "pzb39"], ["ptrd", "ptrd41"], ["ptrs", "ptrs41"], ["panzerfaust", "panzerfaust"]]:
 		if n.begins_with(e[0]):
 			return e[1]
@@ -78,6 +78,8 @@ const HOLD := {
 	"svt40": {"grip": Vector3(0.0, -0.028, 0.052), "rake": 1.0, "hold": "under", "lh": Vector3(0.0, -0.038, -0.31), "eye": Vector3(0.0, 0.058, 0.140), "butt_y": -0.055, "bolt": Vector3(0.042, 0.034, -0.055), "mag": Vector3(0.0, -0.100, -0.10), "muzzle": 0.866, "butt": 0.362, "pull": 0.080},
 	"mp40": {"grip": Vector3(0.0, -0.066, 0.036), "rake": 0.28, "hold": "post", "lh": Vector3(0.0, -0.068, -0.200), "eye": Vector3(0.0, 0.052, 0.150), "butt_y": -0.035, "bolt": Vector3(-0.050, 0.024, -0.150), "mag": Vector3(0.0, -0.160, -0.200), "muzzle": 0.50, "butt": 0.326, "pull": 0.090},
 	"ppsh41": {"grip": Vector3(0.0, -0.030, 0.050), "rake": 1.0, "hold": "post", "lh": Vector3(0.0, -0.110, -0.110), "eye": Vector3(0.0, 0.054, 0.150), "butt_y": -0.055, "bolt": Vector3(0.046, 0.027, -0.105), "mag": Vector3(0.0, -0.110, -0.132), "muzzle": 0.473, "butt": 0.369, "pull": 0.085},
+	"ppd40": {"grip": Vector3(0.0, -0.030, 0.050), "rake": 1.0, "hold": "post", "lh": Vector3(0.0, -0.110, -0.110), "eye": Vector3(0.0, 0.054, 0.140), "butt_y": -0.058, "bolt": Vector3(0.045, 0.026, -0.088), "mag": Vector3(0.0, -0.110, -0.132), "muzzle": 0.453, "butt": 0.331, "pull": 0.080},
+	"mosin_pe": {"grip": Vector3(0.0, -0.022, 0.066), "rake": 1.2, "hold": "under", "lh": Vector3(0.0, -0.033, -0.34), "eye": Vector3(0.0, 0.078, 0.185), "butt_y": -0.05, "bolt": Vector3(0.052, -0.030, 0.008), "mag": Vector3(0.0, 0.045, -0.06), "muzzle": 0.88, "butt": 0.352, "pull": 0.095},
 	"mg34": {"grip": Vector3(0.0, -0.062, 0.038), "rake": 0.30, "hold": "butt", "lh": Vector3(0.0, -0.035, 0.225), "eye": Vector3(0.0, 0.066, 0.165), "butt_y": -0.035, "bolt": Vector3(0.050, 0.010, -0.120), "mag": Vector3(-0.110, 0.0, -0.105), "muzzle": 0.889, "butt": 0.330, "pull": 0.110},
 	"dp28": {"grip": Vector3(0.0, -0.030, 0.052), "rake": 1.0, "hold": "butt", "lh": Vector3(0.0, -0.040, 0.215), "eye": Vector3(0.0, 0.066, 0.165), "butt_y": -0.055, "bolt": Vector3(0.048, -0.006, -0.100), "mag": Vector3(-0.115, 0.060, -0.125), "muzzle": 0.91, "butt": 0.356, "pull": 0.090},
 	"pzb39": {"grip": Vector3(0.0, -0.064, 0.030), "rake": 0.30, "hold": "butt", "lh": Vector3(0.0, -0.040, 0.270), "eye": Vector3(0.0, 0.064, 0.215), "butt_y": -0.035, "bolt": Vector3(0.040, 0.030, -0.070), "mag": Vector3(0.0, 0.050, -0.040), "muzzle": 1.20, "butt": 0.420, "pull": 0.0},
@@ -152,6 +154,8 @@ static func _load_hq(id: String) -> Dictionary:
 ## The photograph laid over the weapon from both sides (tools/gun_skins.py): [material, middle, height of the
 ## picture in metres], empty when there is none. The picture was taken as tools/gun_icons.gd stands its camera.
 static func _photo(id: String, root: Node) -> Array:
+	if id == "mosin_pe":  # the same rifle under another scope, on the same outline
+		id = "mosin_pu"
 	var path := "res://assets/textures/weapons/%s.webp" % id
 	if not ResourceLoader.exists(path):
 		return []

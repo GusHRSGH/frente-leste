@@ -246,6 +246,7 @@ func build(faction: Dictionary, weapon_type: String, role: String, extra: Dictio
 		_rest.append(table[i][2])
 		_parent.append(table[i][1])
 	skel.reset_bone_poses()
+	skel.set_bone_pose_scale(HEAD, HEAD_SIZE)
 	var mat := BodyMesh.material()
 	# ALWAYS use HQ AI soldier meshes across ALL LODs (LOD0 full 22k-tri, LOD1 & LOD2 lightweight 3k-tri).
 	# Never silently fall back to the primitive thin-box body!
@@ -1835,6 +1836,8 @@ func _sit(s: Dictionary) -> void:
 			_q[ua + 1] = (was[ua + 1] as Quaternion).slerp(Quaternion.from_euler(Vector3(0.85, sx * -0.35, 0.0)), w)
 
 
+## The modelled heads are too wide and deep for the bodies (1:7 instead of 1:7.6). Everything on the head follows.
+const HEAD_SIZE := Vector3(0.87, 0.91, 0.86)
 var _eyes_q := Quaternion.IDENTITY
 
 
@@ -2021,12 +2024,15 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 			var h := ClipLibrary.move(hold)
 			_clip_write(h, _rise * (int(h["frames"]) - 1) if hold == "kneel_stand" else (_t - _wait_from) * float(h["fps"]) if h.has("xz") else pingpong((_t + float(_seed % 13)) * float(h["fps"]), int(h["frames"]) - 1), false, 1.0, smooth, legs_only)
 		else:
-			var scared: bool = p.get("panic", false) and loops[0] != "panic"
-			if scared:
+			if p.get("panic", false):
+				_ik_arms = [false, false]
+			var over_head := []
+			if float(_arms[AR_HEAD_L]) + float(_arms[AR_HEAD_R]) > 0.02 and loops[0] != "panic":
 				var pm := ClipLibrary.move("panic")
 				_clip_write(pm, fposmod(_phase / TAU, 1.0) * int(pm["frames"]), true, 1.0, smooth, false)
-				_ik_arms = [false, false]
-			_clip_steps(loops, smooth, scared)
+				over_head = _q.slice(UA_L, UA_L + 3) + _q.slice(UA_R, UA_R + 3)
+			_clip_steps(loops, smooth, false)
+			_free_arms(dt, p, loops, over_head)
 			_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(_accel_lean * 0.6, 0.0, _bank_lean * 0.6))
 			if loops[0] == "panic":
 				_ik_arms = [false, false]  # the clip already holds the helmet
@@ -2128,6 +2134,79 @@ const MANNERS := [
 	[0.20, 1.1, 0.85, 0.042, 0.08],   # hunched, chin on the chest
 	[-0.02, 1.2, 1.8, 0.0, 0.02],    # winds himself from the shoulders
 ]
+## How a man with nothing in his hands uses his arms when he runs, and how one runs for his life:
+## [how much of it is ours and not the capture's, swing, where the swing is centred, bend of the elbow, how much
+## more it bends in front, elbows out, left and right arm over his head, back bent forward, chin up, hips low].
+const AR_HEAD_L := 6
+const AR_HEAD_R := 7
+const ARMS_FREE := [
+	[0.0, 0.7, 0.0, 1.4, 0.2, 0.12, 0.0, 0.0, 0.0, 0.0, 0.0],       # as captured
+	[1.0, 0.82, 0.05, 1.62, 0.28, 0.10, 0.0, 0.0, 0.05, 0.0, 0.0],   # drives with his fists, elbows close
+	[1.0, 0.46, 0.02, 1.12, 0.22, 0.24, 0.0, 0.0, 0.0, 0.03, 0.0],   # heavy, short, low
+	[1.0, 0.58, 0.28, 1.50, 0.15, 0.16, 0.0, 0.0, 0.13, 0.05, 0.02], # bent forward, fists before his belly
+	[1.0, 0.66, -0.10, 1.32, 0.45, 0.17, 0.0, 0.0, -0.05, 0.0, 0.0],  # upright, elbows thrown back
+]
+const ARMS_ROUT := [
+	[1.0, 1.12, 0.08, 1.45, 0.35, 0.22, 0.0, 0.0, 0.10, 0.14, 0.0],   # flat out, head back
+	[1.0, 0.80, 0.05, 1.50, 0.25, 0.16, 1.0, 0.0, 0.20, -0.08, 0.03],  # one arm over his helmet
+	[1.0, 0.80, 0.05, 1.50, 0.25, 0.16, 0.0, 1.0, 0.20, -0.08, 0.03],
+	[1.0, 0.80, 0.05, 1.50, 0.25, 0.16, 1.0, 1.0, 0.24, -0.12, 0.04],  # both
+	[1.0, 0.62, 0.55, 0.95, 0.20, 0.20, 0.0, 0.0, 0.34, 0.16, 0.05],  # nearly falling, hands out before him
+	[1.0, 0.95, 0.0, 1.30, 0.40, 0.30, 0.0, 0.0, 0.02, 0.02, 0.0],    # heavy and wild, from side to side
+]
+var _arms: Array = ARMS_FREE[0].duplicate()
+var _arms_way := -1
+var _arms_wait := 0.0
+var _rout := 0.0
+
+
+func _free_arms(dt: float, p: Dictionary, loops: Array, over_head: Array) -> void:
+	_rout = move_toward(_rout, float(p.get("rout", 0.0)), dt * 2.5)
+	var flees := float(p.get("rout", 0.0)) > 0.0
+	var runs: bool = ClipLibrary.kind(loops[0]) in ["run", "sprint"] or ClipLibrary.kind(loops[1]) in ["run", "sprint"] and float(loops[2]) > 0.5
+	var empty: bool = p.get("panic", false) or String(p.get("gun", "")) in ["none", "slung"] or String(gun_def.get("type", "")) == "pistol"
+	var pool: Array = ARMS_ROUT if flees else ARMS_FREE
+	_arms_wait -= dt
+	if _arms_wait <= 0.0 or _arms_way >= pool.size():
+		# Mostly his own way of running, now and then another.
+		_arms_way = (_seed >> 3) % pool.size() if _arms_way < 0 or _rng.randf() < 0.45 else _rng.randi() % pool.size()
+		_arms_wait = _rng.randf_range(1.4, 3.4) if flees else _rng.randf_range(4.0, 9.0)
+	var want: Array = pool[_arms_way]
+	var k := 1.0 - exp(-dt * (5.0 if flees else 3.0))
+	for i in range(_arms.size()):
+		var to: float = want[i] if runs and (empty or flees) else 0.0
+		_arms[i] = lerpf(_arms[i], to if i != 1 or to != 0.0 else 0.7, k)
+	var on: float = _arms[0]
+	if on < 0.01:
+		return
+	var amp: float = loops[4] if loops.size() > 4 else 1.0
+	var c := cos(_phase)
+	var size: float = float(_arms[1]) * (0.88 + 0.24 * fposmod(_seed * 0.37, 1.0)) * amp
+	var fall := 0.0
+	if _trip_t >= 0.0:
+		fall = smoothstep(0.0, 0.25, _trip_t) * (1.0 - smoothstep(0.45, 1.0, _trip_t))
+	for side in range(2):
+		var sx := -1.0 if side == 0 else 1.0
+		var ua := UA_L if side == 0 else UA_R
+		var ahead := c * sx  # the arm goes with the other leg
+		var up := Quaternion.from_euler(Vector3(float(_arms[2]) + size * ahead + 0.55 * fall, 0.0, sx * (float(_arms[5]) + 0.25 * fall)))
+		up = up * Quaternion(Vector3.UP, sx * 0.30 * maxf(0.0, ahead))  # in front the fist comes towards the middle
+		var fore := Quaternion(Vector3.RIGHT, maxf(0.15, float(_arms[3]) + float(_arms[4]) * ahead - 0.7 * fall))
+		var head_w: float = _arms[AR_HEAD_L + side]
+		if over_head.size() == 6 and head_w > 0.02:
+			up = up.slerp(over_head[side * 3], head_w)
+			fore = fore.slerp(over_head[side * 3 + 1], head_w)
+		_q[ua] = (_q[ua] as Quaternion).slerp(up, on)
+		_q[ua + 1] = (_q[ua + 1] as Quaternion).slerp(fore, on)
+		_q[ua + 2] = (_q[ua + 2] as Quaternion).slerp(over_head[side * 3 + 2] if over_head.size() == 6 and head_w > 0.5 else Quaternion.IDENTITY, on)
+	var lean: float = float(_arms[8]) * on
+	_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-lean * 0.55, 0.10 * c * _rout, 0.09 * sin(_phase) * _rout))
+	_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-lean * 0.45, 0.10 * c * _rout, 0.0))
+	_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion.from_euler(Vector3(lean * 0.6 + float(_arms[9]) * on, 0.0, 0.10 * sin(_phase * 0.5) * _rout))
+	_hips_up -= float(_arms[10]) * on
+	_jaw = maxf(_jaw, 0.45 * _rout)
+
+
 var _run_low := 0.0      # shot at: bent low
 var _run_worn := 0.0     # out of breath: head hanging, rolling
 var _glance_t := -1.0    # looks round over the shoulder while he runs
@@ -2150,7 +2229,7 @@ func _run_moods(dt: float, p: Dictionary) -> void:
 		if _glance_t >= 1.0:
 			_glance_t = -1.0
 	elif runs:
-		_glance_wait -= dt
+		_glance_wait -= dt * (1.0 + 3.0 * _rout)  # is he after me?
 		if _glance_wait <= 0.0:
 			_glance_wait = _rng.randf_range(3.5, 11.0)
 			_glance_t = 0.0
@@ -2160,7 +2239,7 @@ func _run_moods(dt: float, p: Dictionary) -> void:
 		if _trip_t >= 1.0:
 			_trip_t = -1.0
 	elif runs:
-		_trip_wait -= dt * (1.0 + 1.5 * _run_worn + _run_low)
+		_trip_wait -= dt * (1.0 + 1.5 * _run_worn + _run_low + 4.0 * _rout)
 		if _trip_wait <= 0.0:
 			_trip_wait = _rng.randf_range(18.0, 60.0)
 			_trip_t = 0.0
@@ -2169,12 +2248,12 @@ func _run_moods(dt: float, p: Dictionary) -> void:
 func _on_the_run(amp: float) -> void:
 	if _glance_t >= 0.0:
 		var g := smoothstep(0.0, 0.30, _glance_t) * (1.0 - smoothstep(0.62, 1.0, _glance_t)) * _glance_to * amp
-		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.UP, g * 0.15)
+		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion(Vector3.UP, g * (0.15 + 0.35 * _rout))
 		_q[NECK] = (_q[NECK] as Quaternion) * Quaternion(Vector3.UP, g * 0.35)
 		_q[HEAD] = (_q[HEAD] as Quaternion) * Quaternion(Vector3.UP, g * 0.50)
 	if _trip_t >= 0.0:
 		# Pitches forward at once, comes up again over two steps.
-		var t := smoothstep(0.0, 0.28, _trip_t) * (1.0 - smoothstep(0.40, 1.0, _trip_t)) * amp
+		var t := smoothstep(0.0, 0.28, _trip_t) * (1.0 - smoothstep(0.40, 1.0, _trip_t)) * amp * (1.0 + 0.9 * _rout)
 		_hips_up -= 0.060 * t
 		_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3(-0.24 * t, 0.0, 0.10 * t))
 		_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3(-0.16 * t, 0.10 * t, 0.0))

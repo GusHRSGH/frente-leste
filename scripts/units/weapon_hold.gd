@@ -10,7 +10,7 @@ const WeaponMesh = preload("res://scripts/units/weapon_mesh.gd")
 const HALF := 0.0165       # from the hand's bone line to the skin of the palm
 const MID := -0.078        # how far down the hand the middle of the grasp is
 const REACH := 0.527       # shoulder to wrist, arm nearly straight
-const EYE := Vector3(0.031, 0.070, -0.088)  # the right eye, from the head bone
+const EYE := Vector3(0.031 * 0.87, 0.070 * 0.91, -0.088 * 0.86)  # the right eye, from the head bone
 const TWO_HANDS := ["aim", "ready", "port", "lowready", "belly", "reload", "low", "prone_aim", "prone_carry", "blind", "rest_aim", "assault", "fight"]
 
 var m  # the SoldierModel
@@ -375,7 +375,7 @@ func _carry_point() -> Array:
 			return [Vector3(0.0, 0.082, -0.580), 0.008]
 		"mp40":
 			return [Vector3(0.0, 0.0, -0.090), 0.022]
-		"ppsh41":
+		"ppsh41", "ppd40":
 			return [Vector3(0.0, -0.006, -0.045), 0.022]
 		"svt40":
 			return [Vector3(0.0, -0.012, -0.200), 0.022]
@@ -548,10 +548,10 @@ func _keep_clear() -> void:
 	var gun: Transform3D = m._gun_xf
 	var a := gun * Vector3(0.0, 0.0, float(d.get("butt", 0.35)))
 	var b := gun * Vector3(0.0, 0.0, -float(m.gun_def.get("muzzle", 0.75)))
-	var head: Vector3 = (m._glob[m.HEAD] as Transform3D) * Vector3(0.0, 0.10, -0.01)
+	var head: Vector3 = (m._glob[m.HEAD] as Transform3D) * Vector3(0.0, 0.09, -0.01)
 	var off := Geometry3D.get_closest_point_to_segment(head, a, b) - head
-	if off.length() < 0.135:
-		m._gun_xf.origin += (off.normalized() if off.length() > 0.01 else Vector3.RIGHT) * (0.135 - off.length())
+	if off.length() < 0.120:
+		m._gun_xf.origin += (off.normalized() if off.length() > 0.01 else Vector3.RIGHT) * (0.120 - off.length())
 	var low := minf(a.y, b.y)
 	if low < 0.35 and not m.height_fn.is_null() and m.is_inside_tree():
 		# near the ground, which may slope or be the side of a hole
@@ -630,7 +630,7 @@ func _grasp(side: int, t: Transform3D) -> Transform3D:
 	if type == "pistol":
 		var cp: Vector3 = t * lh
 		return cup(0, cp, b * Vector3(1.0, 0.15, 0.0), b * Vector3(0.1, -0.25, -1.0))
-	if String(d.get("id", "")) == "ppsh41":
+	if String(d.get("id", "")) in ["ppsh41", "ppd40"]:
 		# the drum lies in the palm
 		var at0: Vector3 = t * Vector3(-0.010, -0.168, -0.132)
 		return _ease_wrist(0, cup(0, at0, b * Vector3(0.18, 1.0, 0.0), b * Vector3(1.0, 0.0, -0.4)), at0, b * Vector3.UP, 0.9)
@@ -741,7 +741,7 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 		hands[0] = _grasp(0, gun)
 		curl[1] = bend(0.0165)
 		var thick := 0.026
-		if String(d.get("id", "")) == "ppsh41":
+		if String(d.get("id", "")) in ["ppsh41", "ppd40"]:
 			thick = 0.074
 		elif String(d.get("hold", "")) == "post":
 			thick = 0.018
@@ -904,7 +904,7 @@ func _left_hand(dt: float, p: Dictionary, wound: String) -> void:
 		return
 	if _brace == 1:
 		var hd: Transform3D = m._glob[m.HEAD]
-		hands[0] = cup(0, hd * Vector3(-0.095, 0.195, -0.045), hd.basis * Vector3(0.80, -0.60, 0.0), hd.basis * Vector3(0.55, 0.70, -0.45))
+		hands[0] = cup(0, hd * Vector3(-0.083, 0.177, -0.039), hd.basis * Vector3(0.80, -0.60, 0.0), hd.basis * Vector3(0.55, 0.70, -0.45))
 		curl[0] = Vector2(0.30, 0.35)
 	else:
 		var hip: Transform3D = m._glob[m.PELVIS]
@@ -1083,7 +1083,7 @@ func _on_mag(gun: Transform3D) -> Transform3D:
 	var b := gun.basis
 	var at: Vector3 = gun * (d.get("mag", Vector3(0.0, -0.1, -0.1)) as Vector3)
 	match String(d.get("id", "")):
-		"ppsh41":
+		"ppsh41", "ppd40":
 			return cup(0, gun * Vector3(-0.010, -0.168, -0.132), b * Vector3(0.18, 1.0, 0.0), b * Vector3(1.0, 0.0, -0.4))
 		"dp28":
 			return cup(0, gun * Vector3(-0.095, 0.082, -0.125), b * Vector3(0.35, -1.0, 0.0), b * Vector3(1.0, 0.25, -0.2))
@@ -1142,7 +1142,7 @@ func _reload(t: float, gun: Transform3D) -> void:
 	hl = hl.interpolate_with(left, _seg(t, 0.74, 0.84))
 	hl = _within(0, hl)
 	hands[0] = hl
-	curl[0] = bend(0.016) if type != "mg" and String(d.get("id", "")) != "ppsh41" else bend(0.06)
+	curl[0] = bend(0.016) if type != "mg" and String(d.get("id", "")) not in ["ppsh41", "ppd40"] else bend(0.06)
 	var held: bool = t > 0.12 and t < 0.71
 	if _mis.has("Mag"):
 		var mi: MeshInstance3D = _mis["Mag"]

@@ -34,6 +34,12 @@ Quase todas aceitam `--missing`. Tamanhos e ladrilhos em `tools/kit_table.py`. *
 - **Bolsas, latas e madeira:** `aged()` no `kit_atlas.py`.
 - **Memória:** cada `body_paint.py` usa uns 2,5 GB. No máximo 4 ou 5 ao mesmo tempo, com o ComfyUI desligado.
 
+### Tamanho da cabeça e luz do rosto (31/dez/2026)
+
+- As cabeças mediam 1/7 do corpo e eram largas e fundas demais (até 21 x 26 cm). `HEAD_SIZE` (`soldier_model.gd`) escala o osso da cabeça; capacete, boné e jugular vão junto porque pendem do mesmo osso. Não refaça `gear_fit.json` por causa disso: ele mede no tamanho do modelo.
+- `even_light` (`tools/body_paint.py`): iguala a luz larga dos dois lados do rosto, puxa a cor para o tom da pele e limita o claro (sem limite, orelha e queixo ficavam brancos).
+- Olho no `UNIFORM_SHADER`: cílio e contorno perdem força quando ficam mais finos que um pixel (`thin`).
+
 ### Rostos (26/dez/2026)
 
 Ele reclamou de "4 olhos e afins". A foto de um rosto colada de frente numa cabeça nunca casa com o relevo: pálpebra, nariz e boca da foto caem ao lado dos esculpidos. Agora o caminho é o contrário:

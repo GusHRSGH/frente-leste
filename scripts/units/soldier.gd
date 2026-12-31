@@ -3666,6 +3666,11 @@ func _my_bound() -> bool:
 	return global_position.distance_to(target.global_position) > 12.0 and fmod(battle.sim_time + (3.5 if squad_index % 2 == 1 else 0.0), 7.0) < 3.5
 
 
+## Falling back because his nerve is going, or because the battle is lost.
+func _runs_for_it() -> bool:
+	return state == State.RETREATING or withdrawing and state in [State.IDLE, State.MOVING, State.IN_COVER]
+
+
 func _speed() -> float:
 	if battle.grid.is_vault(battle.grid.world_to_cell(global_position)):
 		return 1.2  # climbing over a low wall
@@ -3688,6 +3693,8 @@ func _speed() -> float:
 		v = minf(v, SoldierMoveConfig.SPEED_JOG)
 	if _shot_at() and posture == Posture.STAND and move_mode != "tactical" and stamina > 0.25:
 		v = lerpf(v, SoldierMoveConfig.SPEED_SPRINT, 0.7)  # nobody jogs with bullets about his ears
+	if _runs_for_it() and posture == Posture.STAND:
+		v = SoldierMoveConfig.SPEED_SPRINT
 	v *= _speed_jitter * (1.0 - 0.35 * burden()) * (1.0 - 0.22 * _tired()) * (1.0 - 0.13 * _heavy_ground())
 	if act == "slide_cover":
 		v = minf(v, 2.6 * (1.0 - clampf(act_t / 0.9, 0.0, 0.85)))
@@ -3858,6 +3865,8 @@ func _update_posture() -> void:
 	elif throw_windup > 0.0:
 		want = Posture.PRONE if _throw_low else Posture.STAND  # you have to get up to throw: the dangerous moment
 	elif state == State.PANIC:
+		want = Posture.STAND
+	elif _runs_for_it() and is_moving() and not is_pinned():
 		want = Posture.STAND
 	elif _spading:
 		want = Posture.CROUCH
@@ -4684,6 +4693,7 @@ func _model_pose() -> Dictionary:
 	var p := {"moving": moving, "steps": true, "speed": _move_speed, "gun": "carry", "pose": "stand",
 		"suppression": suppression, "morale": morale, "officer": role == "officer",
 		"panic": state == State.PANIC and moving,
+		"rout": 0.0 if not moving else (1.0 if state == State.PANIC else (0.7 if _runs_for_it() else 0.0)),
 		"vault": moving and battle.grid.is_vault(battle.grid.world_to_cell(global_position))}
 	if not _gait.is_empty():
 		p["gait"] = _gait

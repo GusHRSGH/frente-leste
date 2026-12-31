@@ -335,9 +335,9 @@ func issue(side: String, role: String, rank: String, gun: String, rounds: int, b
 		wear("de_breadbag" if de else "su_gasbag")
 	match gun:
 		"kar98k", "kar98k_zf", "g43": wear("de_pouches")
-		"mosin", "mosin_pu", "svt40": wear("su_pouches")
+		"mosin", "mosin_pu", "mosin_pe", "svt40": wear("su_pouches")
 		"mp40", "stg44": wear("de_pouches_mp")
-		"ppsh41", "pps43": wear("su_drumpouch")
+		"ppsh41", "ppd40", "pps43": wear("su_drumpouch")
 		"mg34", "mg42": wear("de_ammobox")
 		"dp28": wear("su_panbag")
 	if not crew and not officer:

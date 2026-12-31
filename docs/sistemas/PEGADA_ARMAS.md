@@ -89,6 +89,8 @@ O que saiu daí:
 - **Jeito do corpo:** `MANNERS` em `soldier_model.gd` (inclinação, ombro, torção, quadril, queixo). Olhada para trás, tropeço, cansaço: `_run_moods` e `_on_the_run`.
 - **Mão livre:** `_left_hand` em `weapon_hold.gd` (balança, segura o capacete, segura o bornal). Só no sprint com a arma numa mão.
 - **Parado:** 12 posturas (`IDLES_ALL`), troca o peso a cada 9 a 16 s. Homens colocados à mão (menu, estúdio) ficam na sua.
+- **Mãos vazias:** médico, arma nas costas ou pistola no coldre. Cinco jeitos em `ARMS_FREE` (`soldier_model.gd`): o da captura, punhos altos, curto e pesado, curvado, cotovelos para trás. As pernas continuam sendo da captura; os braços seguem a mesma fase. Troca a cada 4 a 9 s, quase sempre para o jeito dele.
+- **Fuga:** `"rout"` = 1 em pânico, 0,7 recuando ou com a batalha perdida. Seis jeitos em `ARMS_ROUT`: a toda, um braço ou os dois sobre o capacete, quase caindo, de um lado para o outro. Olha para trás e tropeça bem mais. Quem ainda tem a arma na mão solta só o braço livre.
 - Reprovadas por emenda ruim ou pé sem apoio: `69_13`, `22_01`, `91_*`, `17_03`, `77_15`, `77_29`, `77_32` a `77_34`.
 
 ## Peso no movimento (26/dez/2026)
