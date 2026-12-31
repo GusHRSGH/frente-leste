@@ -116,7 +116,7 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
 - **Catorze bugs visuais do vídeo (31/dez/2026, falta ele avaliar):** pedido dele: "Conserta todos". O que importa para quem mexer:
   - **Tiro não é explosão:** ele reclamou que "os tiros parecem uma mini explosão". Impacto de bala = esguicho fino na altura da canela (`bullet_impact`), some em meio segundo, nada de disco de poeira nem jato escuro; clarão do cano pequeno, a luz não acende o chão (`muzzle_flash`).
   - Controle direto: o soldado anda na direção da tecla (`_manual_way` em `soldier.gd`), o corpo só acompanha; mirando, o quadril fica a no máximo `SIDE_STEP` da mira.
-  - Chão contra a luz: brilho rasante vem do `SPECULAR` no Godot; abaixo de ~0,2 ele some. Fora do mapa: `FAR_COUNTRY` em `terrain.gd`.
+  - Chão contra a luz: brilho rasante vem do `SPECULAR` no Godot; mantenha perto de 0,1, também nas poças, e sem `METALLIC`. Fora do mapa: `FAR_COUNTRY` em `terrain.gd`.
   - Interior da casa: `INSIDE` e `_stove()` em `house_room.gd`. Vidro some quando a casa está aberta.
   - Ferido sentado: `_sit_down()` em `soldier_model.gd` encosta quadril e botas no chão de verdade.
   - Cobertura no fantasma: escudinho desenhado (`_badge`), sem texto.

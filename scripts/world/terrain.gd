@@ -728,10 +728,11 @@ void fragment() {
 		float base_rough = clamp(mix(0.94, 0.58, wet) - (1.0 - dry_k) * 0.04 - road_mask * 0.07 + rock_k * 0.03, 0.52, 0.97);
 		float crater_rough = mix(0.93, 0.62, clamp(sc.g * 1.15, 0.0, 1.0));
 		ROUGHNESS = mix(mix(mix(base_rough, 0.50, mud_rim * 0.92), crater_rough, crater_mask), 0.10, puddle);
-		METALLIC = puddle * 0.24;
-		// Below 0.22 the grazing shine of a low sun goes out by itself: above it wet earth against the light burns white like snow.
-		SPECULAR = mix(mix(mix(0.09, 0.19, max(wet * 0.50, mud_rim)), mix(0.08, 0.17, sc.g), crater_mask), 0.42, puddle);
-		CLEARCOAT = puddle * 0.18;
+		METALLIC = 0.0; // any metal here gives the grazing sun its full strength back
+		// Keep it near 0.1: the grazing shine of a low sun grows with its square, and at 0.2 wet earth against the light burns white like snow.
+		SPECULAR = mix(mix(mix(0.07, 0.10, max(wet * 0.50, mud_rim)), mix(0.07, 0.10, sc.g), crater_mask), 0.14, puddle);
+		// Only open water keeps a thin glint; the wet shore round it stays dull.
+		CLEARCOAT = smoothstep(0.75, 1.0, puddle) * 0.05;
 		CLEARCOAT_ROUGHNESS = 0.12;
 	}
 }
