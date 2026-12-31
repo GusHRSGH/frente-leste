@@ -297,7 +297,7 @@ func _field_in_parts(team: int, roster: Dictionary) -> void:
 	for i in [1, 2]:
 		for item in armoury(team):
 			for _k in range(int(parts[i].get(item["id"], 0))):
-				queue.append({"team": team, "item": item, "eta": 120.0 * i, "total": 120.0 * i})
+				queue.append({"team": team, "cmdr": seat[team], "item": item, "eta": 120.0 * i, "total": 120.0 * i})
 
 
 func _stack_dump(at: Vector3, team: int) -> void:

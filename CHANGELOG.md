@@ -2,6 +2,10 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Campaign battles count their reserves (31 Dec 2026)
+
+- Battles of the Grand Campaign fought by a force too big to field at once lost count of the men and tanks still on their way, with an error behind the scenes. They count now, so buying reinforcements there keeps to the limits again.
+
 ## Uniforms by the book (31 Dec 2026)
 
 - **Every man wears his arm and rank.** Germans: collar bars, dark green or field-grey collar, shoulder straps piped in the colour of the arm (white infantry, black pioneers, red artillery, pink armour, dark blue medics, light blue supply), braid for sergeants, chevrons for Gefreite, silver cords for officers and the eagle on the right breast, without its swastika. Soviets: collar patches by arm with triangles, squares or bars; gold chevrons for officers, a red star on the sleeve for political officers.
