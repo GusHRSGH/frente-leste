@@ -64,7 +64,7 @@ Patentes na gola: triângulos para sargentos (1 a 4), quadrados para tenentes (1
 
 ## Fichas na seleção de tropas
 
-`data/history.json` liga cada carta a uma ficha (o que vestia, cor da arma, fontes) e `scripts/ui/unit_history.gd` a mostra: folha ao lado das cartas no menu, resumo na dica dos reforços na batalha. Carta sem ficha diz que ainda não foi conferida. Foto da fonte: `assets/history/<ficha>.jpg` aparece sozinha na folha se existir. Texto novo precisa de tradução em `tools/mkpt.py`. Cores das armas alemãs conferidas na [prancha IX do manual de 1943](https://commons.wikimedia.org/wiki/File:1943_Handbook_On_German_Military_Forces_Page_074_TM-E_30-451_Colors_of_army_arms_(Wehrmacht)_-_no_known_copyright.jpg): infantaria branco, engenharia preto, saúde azul-escuro, artilharia vermelho, suprimento azul-claro, Panzer rosa.
+`data/history.json` liga cada carta a uma ficha (o que vestia, cor da arma, fontes) e `scripts/ui/unit_history.gd` a mostra: folha ao lado das cartas no menu, resumo na dica dos reforços na batalha. Carta sem ficha diz que ainda não foi conferida. Imagem da fonte: campo `picture` da ficha (arquivo em `assets/history/`, recortado por `tools/history_pictures.py`) com legenda em `caption`. A foto TASS de 5/ago/1941 ficou só como link: domínio público apenas pela lei russa. Texto novo precisa de tradução em `tools/mkpt.py`. Cores das armas alemãs conferidas na [prancha IX do manual de 1943](https://commons.wikimedia.org/wiki/File:1943_Handbook_On_German_Military_Forces_Page_074_TM-E_30-451_Colors_of_army_arms_(Wehrmacht)_-_no_known_copyright.jpg): infantaria branco, engenharia preto, saúde azul-escuro, artilharia vermelho, suprimento azul-claro, Panzer rosa.
 
 ## Como o jogo desenha (31/dez/2026)
 
@@ -72,6 +72,7 @@ Anacronismos de arma e tropa: resolvidos, ver `ARSENAL_DATAS.md`.
 
 - `Wardrobe.badge()` monta o código `arma + 16 x patente + 256 x estilo` a partir do lado, da função, do posto e da data; vai em `suit.z` e a função `badge` do `UNIFORM_SHADER` (`body_mesh.gd`) desenha gola, ombreira, águia e manga. Nada é sorteado: a arma vem de `slot["arm"]` (`data/factions.json`, `field_gun.gd`, `Wardrobe.VEHICLES`) ou da função.
 - `COLLARS` (`body_mesh.gd`): ponta e ombro da gola de cada corpo, medidos em metros na pose de repouso. Corpo novo precisa dessa medida. Nos dois tanquistas alemães o número é o meio do emblema.
+- Canhão de assalto e caça-tanques: barras claras no emblema, como na prancha II do US43 (1943). Se em 1941 era caveira, falta fonte.
 - Águia, caveira e estrela: `tools/insignia.py`. A cor do vértice guarda só a profundidade (`BodyMesh.place`); x e y vêm do UV2.
 - Datas: emblema colorido até 1/ago/1941, cáqui até jan/1943, ombreira depois. Sem data (sandbox) = verão de 1941.
 - `low_boots()`: botina com faixa (42% dos soviéticos) ou polaina (7% dos alemães, 45% em 1943-44). **Proporções são estimativa nossa.** Também são nossas: 40% dos comandantes de tanque em cinza-aço, um comissário em cada seis oficiais, a troca de túnica M36 por M40 com os anos.

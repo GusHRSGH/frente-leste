@@ -111,14 +111,18 @@ func _write(team: int, item: Dictionary) -> void:
 		row.add_child(patch)
 		row.add_child(_line("%s  ·  %s" % [f["arm"], L.t(f["colour_name"])], 13, UiKit.C_DIM))
 		_body.add_child(row)
-	var pic: String = PICTURES % f["key"]
+	var pic: String = PICTURES % f.get("picture", f["key"])
 	if ResourceLoader.exists(pic):
 		var tr := TextureRect.new()
 		tr.texture = load(pic)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.custom_minimum_size = Vector2(0, 300)
+		tr.custom_minimum_size = Vector2(0, 280)
 		_body.add_child(tr)
+		if f.has("caption"):
+			var under := _line(L.t(f["caption"]), 11, UiKit.C_DIM)
+			under.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_body.add_child(under)
 	_body.add_child(_line(L.t("WORN IN 1941"), 12, UiKit.C_ACCENT))
 	for s in f["wore"]:
 		_body.add_child(_line(L.t(s), 14, UiKit.C_TEXT))

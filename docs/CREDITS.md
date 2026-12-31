@@ -19,6 +19,14 @@ Some movements were captured from videos made with Google Flow.
 
 Pictures edited with [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) by Black Forest Labs (Apache License 2.0), cut out with BiRefNet and turned into models with TRELLIS 2, all on our own machine. Bodies, fitting, rig and textures by our own tools.
 
+## Pictures in the unit files
+
+Cut and reduced by `tools/history_pictures.py`, all by way of Wikimedia Commons.
+
+- *Taschenbuch Russisches Heer*, Oberkommando des Heeres, January 1941: [pages 52 and 53](https://commons.wikimedia.org/wiki/File:Taschebuch_Russisches_Heer_(OKH_Januar_1941)_German_WWII_booklet_on_Soviet_Russian_Red_Army_-_Rote_Armee_Uniformen_Kavallerist_Sergeant_Don-Kosak_cavalry_infantry_cosak_uniforms_-_No_known_copyright.jpg), [page 47](https://commons.wikimedia.org/wiki/File:Taschebuch_Russisches_Heer_(OKH_Januar_1941)_German_WWII_booklet_on_Soviet_Russian_Red_Army_-_M%C3%BCtze_Stahlhelm_Uniformen_Rote_Armee_Waffengattung_Farbe_caps_corps_colours_-_No_known_copyright.jpg). Marked public domain there.
+- *Uniformtafel der Roten Armee*, about 1940, Hauptstaatsarchiv Stuttgart: [wall chart](https://commons.wikimedia.org/wiki/File:Uniform-_und_Abzeichentafel_der_Roten_Armee_42_x_59_cm_Hauptstaatsarchiv_Stuttgart._Soviet_Red_Army_WWII_uniforms_and_rank_insignia_German_text_wall_chart_ca_1940_No_known_copyright_restrictions.jpg). Marked public domain there.
+- *Handbook on German Military Forces*, TM-E 30-451, Military Intelligence Division, US War Department, 1943: [plate I](https://commons.wikimedia.org/wiki/File:1943_Handbook_On_German_Military_Forces_Page_066_TM-E_30-451_Army_(Wehrmacht_)_continental_uniforms_officers_and_enlisted_men_-_no_known_copyright.jpg), [plate II](https://commons.wikimedia.org/wiki/File:1943_Handbook_On_German_Military_Forces_Page_067_TM-E_30-451_Army_(Wehrmacht_)_continental_uniforms_mobile_troops_-_no_known_copyright.jpg). A work of the US government; the uploads are marked [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and our cuts of them are offered on the same terms. Changed: single figures cut out, what stood beside them removed, paper toned.
+
 ## Menu music
 
 Instruments: [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios (CC0 1.0). Arrangements by our own `tools/compose_songs.py`. Melodies in the public domain: Korobeiniki (folk song, 1861), The Internationale (Pierre De Geyter, 1888), Smelo, tovarishchi (Leonid Radin, 1896), Ein Heller und ein Batzen and Wenn die Soldaten (traditional, 19th century), Der gute Kamerad (Friedrich Silcher, 1825).

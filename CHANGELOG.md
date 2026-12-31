@@ -9,6 +9,7 @@
 - **Tank crews** wear real black, with a grey shirt, a black tie and skulls on the collar. Assault gun and tank destroyer crews have the same jacket in field grey. Drivers of lorries and half-tracks no longer dress as tank men. Soviet tank commanders have their steel-grey uniform.
 - **Boots are black**, and some men march in ankle boots: puttees for the Soviets, canvas gaiters for the Germans.
 - **The drill suit lost its breast pockets**, as the real one had none.
+- **The unit files have pictures**: plates from the German Army booklet of 1941, a wall chart of about 1940 and the US handbook of 1943.
 
 ## The arsenal of the year (31 Dec 2026)
 

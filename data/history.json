@@ -67,7 +67,9 @@
     "photo_de",
     "us43",
     "us43c"
-   ]
+   ],
+   "picture": "de_infantry",
+   "caption": "US War Department plate, 1943"
   },
   "de_pioneers": {
    "title": "German pioneer",
@@ -85,7 +87,9 @@
    "sources": [
     "us43",
     "us43c"
-   ]
+   ],
+   "picture": "de_infantry",
+   "caption": "US War Department plate, 1943"
   },
   "de_medics": {
    "title": "German medic",
@@ -103,7 +107,9 @@
    "sources": [
     "us43",
     "us43c"
-   ]
+   ],
+   "picture": "de_infantry",
+   "caption": "US War Department plate, 1943"
   },
   "de_artillery": {
    "title": "German artillery observer",
@@ -121,7 +127,9 @@
    "sources": [
     "us43",
     "us43c"
-   ]
+   ],
+   "picture": "de_gunner",
+   "caption": "An artillery captain. US War Department plate, 1943"
   },
   "de_panzer": {
    "title": "German tank crewman",
@@ -140,7 +148,9 @@
    "sources": [
     "us43m",
     "us43c"
-   ]
+   ],
+   "picture": "de_panzer",
+   "caption": "US War Department plate, 1943"
   },
   "de_recon": {
    "title": "German armoured car crewman",
@@ -166,12 +176,15 @@
    "colour_name": "Bright red",
    "wore": [
     "The jacket has the cut of the black tank uniform, in field grey.",
-    "These crews belonged to the artillery, so their piping was red."
+    "These crews belonged to the artillery, so their piping was red.",
+    "The collar patches carry pale bars in the 1943 plate, not the skull of the tank crews."
    ],
    "sources": [
     "us43m",
     "us43c"
-   ]
+   ],
+   "picture": "de_assault_gun",
+   "caption": "US War Department plate, 1943"
   },
   "de_transport": {
    "title": "German lorry driver",
@@ -189,7 +202,9 @@
    "sources": [
     "us43",
     "us43c"
-   ]
+   ],
+   "picture": "de_infantry",
+   "caption": "US War Department plate, 1943"
   },
   "su_infantry": {
    "title": "Soviet rifleman",
@@ -208,7 +223,9 @@
    "sources": [
     "okh41",
     "photo_su"
-   ]
+   ],
+   "picture": "su_infantry",
+   "caption": "German Army booklet, January 1941"
   },
   "su_sappers": {
    "title": "Soviet sapper",
@@ -226,7 +243,9 @@
    "sources": [
     "okh41c",
     "okh41"
-   ]
+   ],
+   "picture": "su_patches",
+   "caption": "Wall chart, about 1940"
   },
   "su_medics": {
    "title": "Soviet medic",
@@ -244,7 +263,9 @@
    "sources": [
     "okh41c",
     "okh41"
-   ]
+   ],
+   "picture": "su_colours",
+   "caption": "German Army booklet, January 1941"
   },
   "su_artillery": {
    "title": "Soviet gunner",
@@ -262,7 +283,9 @@
    "sources": [
     "okh41c",
     "okh41"
-   ]
+   ],
+   "picture": "su_patches",
+   "caption": "Wall chart, about 1940"
   },
   "su_tanks": {
    "title": "Soviet tank crewman",
@@ -280,7 +303,9 @@
    "sources": [
     "okh41c",
     "tafel"
-   ]
+   ],
+   "picture": "su_patches",
+   "caption": "Wall chart, about 1940"
   }
  },
  "cards": {

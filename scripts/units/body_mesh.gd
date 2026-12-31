@@ -272,8 +272,14 @@ vec4 badge(int code, float left_x) {
 			float b = box_at(c, vec2(0.0235, 0.0270), px);
 			o = over(o, DE_ARM[arm_k], b);
 			o = over(o, style == 3 ? vec3(0.0075) : BOTTLE, box_at(c, vec2(0.0207, 0.0242), px));
+			if (style == 4) {  // assault guns: pale bars, as in the US handbook of 1943
+				float b2 = box_at(vec2(abs(c.x) - 0.0066, c.y), vec2(0.0046, 0.0185), px);
+				o = over(o, GREY_BRAID * 1.10, b2);
+				o = over(o, GREY_BRAID * 0.45, box_at(vec2(abs(c.x) - 0.0066, c.y), vec2(0.0004, 0.0170), px));
+			} else {
 			vec4 t = texture(badge_tex, vec2(0.5 + 0.25 * clamp(0.5 - c.x / 0.034, 0.0, 1.0), clamp(0.5 - c.y / 0.034, 0.0, 1.0)));
 			o = over(o, mix(SILVER, vec3(0.010), t.b), t.a * box_at(c, vec2(0.017), px));
+			}
 		} else if (german) {
 			if (style == 1) {
 				o = over(o, BOTTLE, leaf_on);
