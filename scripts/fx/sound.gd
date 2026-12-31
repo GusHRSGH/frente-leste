@@ -525,7 +525,7 @@ func footstep(pos: Vector3, speed: float, german: bool, muddy: bool, crouched :=
 	if what < 0.62:
 		foley("cloth", body, db - 9.0)
 	elif what < 0.76:
-		foley("strap", body, db - 11.0)
+		foley("kit_walk", body, db - 11.0)
 	elif what < 0.88:
 		foley("kit_de" if german else "kit_su", body, db - 13.0)
 	_gaps["worn"] = _rng.randf_range(0.7, 2.4)
@@ -553,7 +553,7 @@ func _boots(pos: Vector3, speed: float, surface: String, crouched: bool, man: in
 			rank += 1
 	if rank >= NEAREST.size():
 		return
-	var st := bank.pick_stream("foley/run_boot")
+	var st := bank.pick_stream("foley/run_" + surface)
 	if st == null:
 		return
 	heard["boot"] = int(heard.get("boot", 0)) + 1
@@ -563,10 +563,6 @@ func _boots(pos: Vector3, speed: float, surface: String, crouched: bool, man: in
 	for p in _foley:
 		p.unit_size = unit
 	_start(_foley, st, pos, db, pitch)
-	if surface not in ["dirt", "grass"]:  # mud, stone, boards, water and snow under the same boot
-		var on := bank.pick_stream("foley/step_" + surface)
-		if on != null:
-			_start(_foley, on, pos, db - 7.0, pitch)
 	if rank < 2:
 		var gear := bank.pick_stream("foley/run_gear")
 		if gear != null:
@@ -638,7 +634,7 @@ func ground_at(pos: Vector3, muddy := false) -> String:
 	return "grass"
 
 
-## Endless sounds of a tank: "diesel_idle", "diesel_drive", the same of "petrol", or "light" and "petrol" on wheels.
+## Endless sounds of a vehicle: "run_t34_idle", "run_t34_drive" and the like (Tank.RUNS_AS), or "light" and "petrol" on wheels.
 func engine_stream(kind: String) -> AudioStream:
 	var st := bank.pick_stream("field/" + kind)
 	if st != null:

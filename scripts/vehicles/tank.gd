@@ -129,8 +129,14 @@ var ring: MeshInstance3D
 var ring_mat: StandardMaterial3D
 var engine_sound: AudioStreamPlayer3D
 var track_sound: AudioStreamPlayer3D  # the loop on the move, tracks and all
+## Whose engine and tracks each vehicle is heard with (tools/audio/engines.py). Those not here run on wheels.
+const RUNS_AS := {
+	"t34": "t34", "t34_40": "t34", "t34_85": "t34", "ot34": "t34", "su85": "t34", "kv1": "kv", "kv1_40": "kv", "kv1e": "kv", "kv2": "kv",
+	"is2": "is", "isu152": "is", "bt7": "bt", "bt7_35": "bt", "t26": "t26", "t26_33": "t26", "t40": "t60", "t60": "t60", "su76": "t60",
+	"zsu37": "t60", "pz2": "pz2", "pz2_f": "pz2", "pz38t": "pz38", "pz38t_c": "pz38", "marder2": "pz2", "pz3": "pz3", "pz3_f": "pz3",
+	"stug3": "pz3", "pz4": "pz4", "pz4_f": "pz4", "pz4_h": "pz4", "wirbelwind": "pz4", "brummbar": "pz4", "panther": "pz5", "tiger1": "pz6",
+}
 var _real_drive := false
-var _small_engine := false
 const IDLE_DB := -14.0
 const DRIVE_DB := -3.0
 var _rev_speed := 0.0
@@ -3286,8 +3292,7 @@ func _setup_drive_audio() -> void:
 	engine_sound.bus = "SFX"
 	# Tracked vehicles have two loops of a real tank, standing and on the move with its tracks; one fades into the other.
 	_real_drive = not bool(def.get("gear", {}).get("wheeled", false))
-	_small_engine = _engine_kind() == "light"
-	var voice := "diesel" if _engine_kind() == "diesel" else "petrol"
+	var voice := "run_" + str(RUNS_AS.get(kind, "half" if def.get("gear", {}).get("halftrack", false) else "pz3"))
 	engine_sound.stream = battle.sound.engine_stream(voice + "_idle" if _real_drive else _engine_kind())
 	engine_sound.unit_size = 32.0
 	engine_sound.max_db = -9.0 if _real_drive else -6.0
@@ -3345,11 +3350,10 @@ func _update_drive_audio(delta: float) -> void:
 ## Standing and moving are two recordings of the same tank: the first gives way to the second as it gathers speed.
 func _mix_drive(v: float, pull: float, turning: float, response: float) -> void:
 	var r := clampf(v / maxf(2.0, float(def.get("speed_road", 10.0)) * 0.45), 0.0, 1.0)
-	var small := 1.12 if _small_engine else 1.0  # a light tank turns a smaller engine faster
 	var on := clampf(r * 1.25 + turning * 0.35, 0.0, 1.0)
-	engine_sound.pitch_scale = lerpf(engine_sound.pitch_scale, (0.97 + 0.10 * r + 0.28 * pull) * small, response * 0.5)
+	engine_sound.pitch_scale = lerpf(engine_sound.pitch_scale, 0.97 + 0.10 * r + 0.28 * pull, response * 0.5)
 	engine_sound.volume_db = lerpf(engine_sound.volume_db, IDLE_DB + linear_to_db(maxf(cos(on * PI * 0.5), 0.01)) + pull * 3.0, response)
-	track_sound.pitch_scale = lerpf(track_sound.pitch_scale, (0.84 + 0.18 * r + 0.08 * pull + 0.05 * turning) * small, response * 0.5)
+	track_sound.pitch_scale = lerpf(track_sound.pitch_scale, 0.84 + 0.18 * r + 0.08 * pull + 0.05 * turning, response * 0.5)
 	var gain := lerpf(db_to_linear(track_sound.volume_db), sin(on * PI * 0.5) * db_to_linear(DRIVE_DB), response)
 	track_sound.volume_db = linear_to_db(maxf(gain, 0.001))
 	if on > 0.02 and not track_sound.playing and track_sound.stream != null:

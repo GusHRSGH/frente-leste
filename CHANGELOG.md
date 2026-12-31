@@ -2,6 +2,11 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## A voice for every tank (31 Dec 2026)
+
+- **Thirteen engines instead of two:** T-34, KV, IS-2, BT-7, T-26, T-60, Panzer II, 38(t), III, IV, Panther, Tiger and the half-tracks each idle, pull away and rattle on their tracks in their own way. Relatives share a voice: a StuG sounds like a Panzer III.
+- **Boots tell you the ground.** Running and walking sound different on earth, grass, stone, mud, boards, snow and in water, with 12 to 20 takes of each. Packs and crawling have new sounds too.
+
 ## Heavier explosions (31 Dec 2026)
 
 - **Grenades, mortar bombs, shells and tanks blowing up** hit at once, with weight, and roll on over the country for seconds. **Shells that glance off** strike the steel and whine away. All from public-domain recordings, chosen by ear from three versions.

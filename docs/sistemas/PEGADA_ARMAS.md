@@ -159,6 +159,7 @@ Deitada, a metralhadora ficou mais precisa; a dispersão base subiu para compens
 - O peso já vem **dentro** de cada gravação (`tools/audio/dress_guns.py`). Rodar sempre a partir das gravações sem corpo (commit `93f1f03`); em cima das prontas, dobra o grave.
 - O eco do campo é código: `Sound._after()` espera o fim da rajada e `_roll()` toca um só rolar. Rua e casa seguem com o eco antigo.
 - `cap` em `_start()`: perto da câmera todo som bate no teto; tetos iguais deixam o eco tão alto quanto o tiro.
-- **Explosões e artilharia ficam como estão** (ele recusou todas as opções). Tanques: ele escolheu a amostra 2 de motor/canhão e de ricochete (`tools/audio/tank_takes.py`).
+- **Canhões:** ele escolheu a amostra 2 (`tools/audio/tank_takes.py`).
 - **Explosões, tanque destruído e ricochete** (versão A, escolhida por ele em 31/12/2026): `tools/audio/blasts.py`. Gravações livres da USC, seis faixas, cada uma levada por uma curva; as curvas são números nossos. A tomada já é inteira: não pôr camada em cima no código.
+- **Motores e passos** (aprovados por ele em 31/12/2026): `tools/audio/engines.py` faz parado e andando de 13 tipos (`Tank.RUNS_AS` diz quem usa qual; a velocidade e o peso já vêm na gravação, não acelerar por código); `tools/audio/steps.py` faz `run_<chão>`, `step_<chão>`, `run_gear`, `kit_walk` e `crawl`. Rodar os passos sempre a partir do commit `31db30f`.
 - **`build/sounds_local/` (só no PC dele):** pasta que substitui sons por outros do próprio jogador. **Nunca** entra no Git, no exe nem em `assets/`. Som de outro jogo só fica ali.

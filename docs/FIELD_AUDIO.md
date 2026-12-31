@@ -228,6 +228,8 @@ Cut by `tools/audio/field_cuts.py` (kinds `foot` and `crowd`), chosen by ear out
 - Boots: Vendarro / [gravel forest road](https://freesound.org/s/584321/); kyles / [dirt](https://freesound.org/s/637549/).
 - Gear: Puerta118m / [backpack when running](https://freesound.org/s/471616/). Group: dlanders / [group running on dirt](https://freesound.org/s/508410/).
 
+Since the evening of 31 December 2026 `tools/audio/steps.py` makes the boots out of these takes and the older steps credited above: running (`run_<ground>`) and walking (`step_<ground>`) on earth, grass, stone, mud, wood, snow and in water, `run_gear`, `kit_walk` and `crawl`. The takes it starts from are in commit `31db30f`.
+
 ## Soldier voices
 
 The soldiers speak only through 22 edited recordings of real people, grouped by cue type; the generated voices were removed on 30 December 2026. A line with few takes rests longer before it is heard again, so most of what a fight sounds like is the real cries listed above.
@@ -247,11 +249,12 @@ Both come from the USC Sound Effects Library, digitised by Craig Smith, [CC0](ht
 
 ## Real tanks (31 December 2026)
 
-Made by `tools/audio/tank_takes.py` (cut, equalised, looped and mixed):
+Engines and tracks, `run_<tank>_idle` and `run_<tank>_drive`, are made by `tools/audio/engines.py` for thirteen kinds of tank and half-track: slowed or quickened, with a copy an octave lower under them, their bands brought to a balance of their own, looped and mixed. The guns are made by `tools/audio/tank_takes.py`. There is no free recording of most of these tanks; the ones used are:
 
-- `diesel_idle`: T-34-85, [video of 6 May 2014 in Luhansk](https://commons.wikimedia.org/wiki/File:6_%D0%BC%D0%B0%D1%8F_2014_%D0%B3%D0%BE%D0%B4%D0%B0,_%D0%9B%D1%83%D0%B3%D0%B0%D0%BD%D1%81%D0%BA._%D0%A2%D0%B0%D0%BD%D0%BA!_%D0%A3%D0%A0%D0%90%D0%90%D0%90%D0%90%D0%90!_(4).ogv) by the channel «Че Гевара», Wikimedia Commons, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-- `diesel_drive`: [T-34-85 tanks in Alabino](https://commons.wikimedia.org/wiki/File:T-34-85_tanks_in_Alabino_(31-03-2020).webm), Ministry of Defence of the Russian Federation, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- `petrol_idle`, `petrol_drive`: nicStage, Sherman E8 [starting and running](https://freesound.org/s/368670/) and [driving](https://freesound.org/s/368671/), CC BY 4.0.
+- Soviet diesels at rest: T-34-85, [video of 6 May 2014 in Luhansk](https://commons.wikimedia.org/wiki/File:6_%D0%BC%D0%B0%D1%8F_2014_%D0%B3%D0%BE%D0%B4%D0%B0,_%D0%9B%D1%83%D0%B3%D0%B0%D0%BD%D1%81%D0%BA._%D0%A2%D0%B0%D0%BD%D0%BA!_%D0%A3%D0%A0%D0%90%D0%90%D0%90%D0%90%D0%90!_(4).ogv) by the channel «Че Гевара», Wikimedia Commons, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- Soviet diesels on the move: [T-34-85 tanks in Alabino](https://commons.wikimedia.org/wiki/File:T-34-85_tanks_in_Alabino_(31-03-2020).webm), Ministry of Defence of the Russian Federation, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Most German tanks and the BT-7: nicStage, Sherman E8 [starting and running](https://freesound.org/s/368670/) and [driving](https://freesound.org/s/368671/), CC BY 4.0.
+- Light tanks, half-tracks and all tracks: USC Sound Effects Library, digitised by Craig Smith, CC0: `G15-21` light tank, `G15-23` to `G15-26` M4 tanks, and an army tank driving.
 - The new layers of `tank_big` and `tank_mid`: USC Sound Effects Library, digitised by Craig Smith, CC0; the guns keep the takes credited above.
 
 ## Explosions and glancing shells (31 December 2026)
