@@ -169,7 +169,7 @@ Open the order wheel over the ground you want covered and choose **Ambush**. Tan
 
 ### Aircraft
 
-A called aircraft takes about ten seconds to arrive. The Ju 87 dives and drops one bomb, which can miss. The Il-2 makes two passes with cannon and rockets. Either can be turned back or shot down by enemy fighters and anti-aircraft guns, so bring your own (Flak 38, Wirbelwind, 37 mm AA, ZSU-37) when the enemy flies. Fighters and bombers also cross the field on their own, except at night and in rain.
+A called aircraft takes about ten seconds to arrive. The Ju 87 comes in high, dives with its siren on and drops one bomb, which can miss; the climb and the dive give you a few seconds to move. The Il-2 makes two passes with cannon and rockets. Either can be turned back or shot down by enemy fighters and anti-aircraft guns, so bring your own (Flak 38, Wirbelwind, 37 mm AA, ZSU-37) when the enemy flies. Fighters and bombers also cross the field on their own, except at night and in rain.
 
 ### The end of a battle
 

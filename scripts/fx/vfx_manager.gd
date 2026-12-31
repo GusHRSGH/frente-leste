@@ -364,6 +364,23 @@ func carry(holder: Node3D, size: Vector2, col: Color, dense: float, fire: float,
 				break
 
 
+## Fire that streams back from a burning aircraft. Whoever asks for it moves it with set_stream() and frees it.
+func stream() -> MeshInstance3D:
+	var mi := _box(_big[0]["mi"].mesh, _mats[1])
+	mi.set_instance_shader_parameter("tint", Vector4(0.012, 0.011, 0.011, 0.42))
+	mi.set_meta("seed", randf() * 10.0)
+	return mi
+
+
+## root: where it burns; back: the way the air tears it; size: width and length; heat: 0..1.2
+func set_stream(mi: MeshInstance3D, root: Vector3, back: Vector3, size: Vector2, heat: float) -> void:
+	mi.visible = heat > 0.02
+	var b := Basis(Quaternion(Vector3.UP, back)) if back.y > -0.999 else Basis(Vector3.RIGHT, PI)
+	mi.global_transform = Transform3D(b * Basis.from_scale(Vector3(size.x, size.y, size.x)), root + back * size.y * 0.47)
+	mi.set_instance_shader_parameter("a", Vector4(8.0, 0.0, mi.get_meta("seed"), 3.4 * minf(1.0, heat * 1.5)))
+	mi.set_instance_shader_parameter("b", Vector4(0.0, 0.0, heat, 26.0))
+
+
 func _drop(e: Dictionary) -> void:
 	e["mi"].queue_free()
 	if e["light"] != null:
@@ -629,13 +646,6 @@ func _burn(dt: float) -> void:
 				var w := size.x * 0.11
 				spark(e["at"] + Vector3(randf_range(-w, w), 0.35, randf_range(-w, w)), randf_range(0.05, 0.10), randf_range(1.0, 2.4),
 					Vector3(randf_range(-0.55, 0.55), randf_range(1.8, 3.8), randf_range(-0.55, 0.55)) + wind * 0.38, Color(1.0, 0.58, 0.18), -0.35)
-				# Layered lighter grey wind-swept smoke crown detaching from the dark burning column top
-				if far_b < 110.0 and randf() < 0.24:
-					var top_p: Vector3 = e["at"] + Vector3(blow.x * size.y * 0.45, size.y * 0.78, blow.z * size.y * 0.45)
-					cloud(PUFF, top_p, Vector3(size.x * 0.42, size.x * 0.34, size.x * 0.42), {
-						"life": 4.8, "col": Color(0.46, 0.45, 0.43), "dense": 1.25, "grow": 1.85,
-						"vel": Vector3(0.0, 0.85, 0.0), "wind": 0.65, "boil": 0.55, "grain": 0.26,
-					})
 		keep.append(e)
 	_carried = keep
 

@@ -303,6 +303,7 @@ def main():
         data[k].update(copy.deepcopy(extra))
     # The 1941 sub-variants of the remodelled tanks.
     data["pz38t_c"]["gear"] = copy.deepcopy(data["pz38t"]["gear"])
+    data["t26"]["turret"]["pos"] = [-0.2, 1.45, -0.15]  # over to the left, the driver sits on the right
     t26_33 = copy.deepcopy(data["t26"])
     t26_33.update({"name": "T-26 obr. 1933", "turret_model": "Turret_33", "hatch_model": "Hatch_33"})
     t26_33["armor"]["turret"].update({"front": [15, 0], "side": [15, 0], "rear": [15, 0]})

@@ -19,6 +19,57 @@ HW = 0.93           # hull half width
 FEN_Y = 0.9
 
 
+def details(h, m):
+    """What makes the hull read as riveted plate and not as boxes."""
+    # stern: angle irons, the two doors to the engine, starter cover, number-plate lamp
+    zs = lambda y: 2.3 - (0.8 - y) * 0.23
+    for y in (0.5, 0.76):
+        tl.rivets(h, m, (-0.86, y, zs(y)), (0.86, y, zs(y)), 16, 0.012, (0, 0, 1))
+    for s in (-1, 1):
+        lib.hull(h, [(s * x, y, zs(y) + d) for x in (0.12, 0.44) for y in (0.54, 0.73) for d in (-0.01, 0.016)], m.paint)
+        for y in (0.58, 0.69):
+            lib.tube(h, (s * 0.44, y - 0.025, zs(y) + 0.015), (s * 0.44, y + 0.025, zs(y) + 0.015), 0.012, m.steel, seg=8)
+        lib.path_tube(h, [(s * 0.70, 0.64, 2.27), (s * 0.70, 0.52, 2.38), (s * 0.80, 0.52, 2.38), (s * 0.80, 0.64, 2.27)], 0.016, m.steel, seg=8)
+        # angle iron along the foot of the fighting compartment and up its corners
+        lib.box(h, (s * 1.035, FEN_Y + 0.035, -0.36), (0.035, 0.05, 1.72), m.paint)
+        for z in (-1.13, 0.50):
+            lib.box(h, (s * 1.026, 1.17, z), (0.014, 0.50, 0.05), m.paint)
+        tl.rivets(h, m, (s * 0.90, 1.05, 0.62), (s * 0.90, 1.05, 2.0), 13, 0.011, (s, 0, 0))
+        # struts of the track guards
+        for z in (-1.75, 1.95):
+            lib.tube(h, (s * 0.93, 0.62, z), (s * 1.20, FEN_Y - 0.03, z), 0.012, m.steel, seg=6)
+        # boxes: straps, padlock hasp, a rib pressed in the lid
+        for z in (0.93, 1.47):
+            lib.box(h, (s * 1.09, FEN_Y + 0.275, z), (0.27, 0.010, 0.035), m.steel)
+        lib.box(h, (s * 1.226, FEN_Y + 0.19, 1.2), (0.02, 0.06, 0.05), m.steel)
+        # grab rail on the side of the compartment
+        lib.path_tube(h, [(s * 1.02, 1.335, -1.0), (s * 1.07, 1.335, -1.0), (s * 1.07, 1.335, -0.80), (s * 1.02, 1.335, -0.80)], 0.010, m.steel, seg=6)
+        lib.path_tube(h, [(s * 0.72, 1.02, -1.42), (s * 0.80, 1.10, -1.48), (s * 0.72, 1.12, -1.50)], 0.012, m.steel, seg=6)      # lamp stays
+    # spare road wheel lying on the engine deck's cover, spare shoes on the glacis under a bar
+    c = (0.38, ROOF - 0.075, 1.60)
+    lib.lathe_y(h, [(0.03, 0.0), (0.15, 0.0), (0.155, 0.01), (0.155, 0.07), (0.145, 0.08), (0.115, 0.08), (0.11, 0.05), (0.05, 0.03), (0.05, 0.09), (0.03, 0.09)], c, m.rubber if hasattr(m, "rubber") else m.black, seg=24)
+    lib.lathe_y(h, [(0.0, 0.0), (0.112, 0.0), (0.112, 0.055), (0.05, 0.035), (0.05, 0.095), (0.0, 0.095)], c, m.paint, seg=24)
+    g = lambda x, z, d: (x, 0.80 + (z + 2.24) * 0.2115 + d, z)
+    for k in range(7):
+        x = -0.36 + k * 0.12
+        lib.hull(h, [g(x + a, -2.08 + b, d) for a in (-0.048, 0.048) for b in (-0.11, 0.11) for d in (0.004, 0.030)], m.track)
+        lib.hull(h, [g(x + a, -2.08 + b, d) for a in (-0.02, 0.02) for b, d in ((-0.03, 0.03), (0.03, 0.03), (0, 0.08))], m.track)
+    lib.tube(h, g(-0.46, -2.13, 0.045), g(0.46, -2.13, 0.045), 0.010, m.steel, seg=6)
+    # engine deck: filler caps, hinges and handles of the doors
+    for x in (-0.62, 0.62):
+        lib.lathe_y(h, [(0, 0), (0.07, 0), (0.07, 0.025), (0.05, 0.04), (0, 0.04)], (x, ROOF - 0.115, 1.32), m.cast, seg=16)
+    for x in (-0.3, 0.3):
+        lib.box(h, (x, ROOF - 0.045, 1.42), (0.14, 0.02, 0.05), m.steel)
+    lib.box(h, (0.0, ROOF - 0.05, 1.60), (0.012, 0.03, 0.46), m.black, 0.08)
+    # silencer: straps and the pipe that feeds it
+    for x in (-0.52, 0.52):
+        lib.tube(h, (x - 0.02, ROOF - 0.12, 2.16), (x + 0.02, ROOF - 0.12, 2.16), 0.128, m.steel, seg=20)
+    lib.path_tube(h, [(-0.62, ROOF - 0.10, 1.75), (-0.70, ROOF - 0.04, 1.92), (-0.68, ROOF - 0.08, 2.10)], 0.04, m.steel, seg=10)
+    # horn and signal lamp beside the driver, wire run in its tube
+    lib.lathe(h, [(0, -0.05), (0.055, -0.05), (0.03, 0.0), (0.03, 0.06), (0, 0.06)], (0.80, 1.22, -1.27), m.steel, seg=14)
+    lib.path_tube(h, [(0.72, 1.06, -1.52), (0.80, 1.00, -1.36), (0.84, 1.04, -1.27)], 0.008, m.black, seg=5)
+
+
 def build():
     m = tl.Mats(tl.SOVIET_4BO, seed=26)
     h = lib.Part("Hull")
@@ -91,6 +142,7 @@ def build():
     tl.tools_on_fender(h, m, -1.12, FEN_Y + 0.01, -0.55, -1)
     lib.box(h, (1.13, FEN_Y + 0.08, -0.9), (0.18, 0.15, 0.45), m.paint)
     tl.tow_cable(h, m, (BX + 0.02, 1.33, -0.55), (BX + 0.02, 1.33, 0.4), r=0.012)
+    details(h, m)
     h.finish(30.0, box_uv=0.6)
 
     soviet45.turrets(m, TP, 0.62, 0.7, 0.62, 2.47, "33", "39")

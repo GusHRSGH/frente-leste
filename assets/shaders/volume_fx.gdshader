@@ -136,6 +136,18 @@ vec2 shape(vec3 p, bool fine) {
 		return vec2(d * mix(1.0, 0.24, clamp(b.z, 0.0, 1.0)), hot);
 	}
 
+	if (kind > 7.5) {  // 8: STREAM — a fire in the slipstream of a falling aircraft: long rags torn off backwards, soot between them
+		vec2 whip = texture(noise, vec3(a.z, h * 0.8 - clock * 2.3, a.z * 0.7)).rg - 0.5;
+		vec2 off = p.xz - whip * 0.95 * h;
+		float f = fbm3(vec3(w.x * 2.3, w.y * 0.62, w.z * 2.3) - vec3(0.0, boil, 0.0), fine);
+		float gust = texture(noise, vec3(a.z * 0.3, clock * 1.7, a.z)).r - 0.5;
+		float wide = mix(0.17, 0.52, pow(h, 0.62));
+		float body = 1.0 - length(off) / wide - (1.0 - f) * mix(0.30, 1.50, h);
+		float fire_ = smoothstep(0.0, 0.40, body) * (1.0 - smoothstep(0.42, 0.98, h + (1.0 - f) * 0.42 - gust * 0.7)) * smoothstep(0.0, 0.03, h);
+		float soot = smoothstep(-0.25, 0.40, body) * smoothstep(0.16, 0.62, h) * (1.0 - smoothstep(0.84, 1.0, h));
+		return vec2(soot, b.z * fire_ * (0.45 + 0.85 * f) * (1.0 - 0.45 * h));
+	}
+
 	if (kind > 6.5) {  // 7: FLAME — fire roaring out of a hatch: it whips about, tears into tongues and never ends at one height
 		float when = clock * 0.9 + a.z;
 		vec2 whip = texture(noise, vec3(a.z, h * 0.55 - clock * 0.95, a.z * 0.7)).rg - 0.5;

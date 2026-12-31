@@ -240,15 +240,6 @@ func _tail(key: String, pos: Vector3, d: float) -> void:
 		_propagate(_rumble, st, pos, -7.5 - d * 0.025, randf_range(0.91, 0.99), d, 0.105, ff_bus)
 
 
-## Authentic Ju-87 Stuka Jericho-Trompete dive siren + prop roar!
-func stuka_dive(pos: Vector3) -> void:
-	var st := bank.pick_stream("field/stuka_siren")
-	if st == null:
-		st = bank.pick_stream("field/whistle")
-	if st != null:
-		_start(_heavy, st, pos, 2.0, randf_range(0.97, 1.03), _dist(pos), "SFX")
-
-
 ## Authentic BM-13N Katyusha / Nebelwerfer screaming rail-rocket salvo!
 func katyusha_salvo(pos: Vector3) -> void:
 	var st := bank.pick_stream("field/katyusha_launch")
@@ -351,10 +342,10 @@ func cannon(caliber: float, pos: Vector3) -> void:
 
 
 ## Each take is whole: the blow, the low end and the roll (tools/audio/blasts.py).
-func explosion(pos: Vector3, big: bool, db := 6.0) -> void:
+func explosion(pos: Vector3, big: bool, db := 6.0, deafen := true) -> void:
 	var d := _dist(pos)
 	_bang("burst_%s_%s" % ["big" if big else "small", "near" if d < MID else "far"], pos, db - (4.5 if big else 7.5), d, 0.07)
-	if big and d < 26.0 and focus != null and focus.distance < 70.0:
+	if deafen and big and d < 26.0 and focus != null and focus.distance < 70.0:
 		_hear(clampf(1.15 - d / 40.0 - focus.distance / 140.0, 0.0, 1.0))
 	if big:
 		_tail("burst_far", pos, d)

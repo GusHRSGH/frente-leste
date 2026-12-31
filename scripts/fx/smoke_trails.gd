@@ -5,7 +5,7 @@ extends Node3D
 
 const SHADER := preload("res://assets/shaders/volume_trail.gdshader")
 const MOST := 16  # points of one trail, as in the shader
-const POOL := 44
+const POOL := 68
 const STEPS := [12, 22, 30]  # by quality
 const TAPS := [1, 1, 2]
 
@@ -34,7 +34,7 @@ func setup(noise: Texture3D, quality: int) -> void:
 
 ## More of it at `at`. The trail of this kind that ended close by goes on, or a new one begins.
 ## more: reach (how far the last bit may lie), way (it must lie along this line), gap, life, size, grow (times its
-## size at the end), col, dense, flat, tracks (half their distance), vel, wind, drag, grain, boil, much.
+## size at the end), span (for how long this one is fed, if that is less than its life), col, dense, flat, tracks (half their distance), vel, wind, drag, grain, boil, much.
 func feed(kind: String, at: Vector3, more: Dictionary) -> void:
 	var s = _going_on(kind, at, float(more.get("reach", 2.5)), more.get("way", Vector3.ZERO))
 	if s == null:
@@ -44,11 +44,11 @@ func feed(kind: String, at: Vector3, more: Dictionary) -> void:
 	s["fed"] = 0.0
 	var tip: Vector3 = s["tip"]
 	# So that the whole path fits into the points there are
-	var gap: float = maxf(float(more.get("gap", 0.6)), float(s["pace"]) * float(more["life"]) / (MOST - 3))
+	var gap: float = maxf(float(more.get("gap", 0.6)), float(s["pace"]) * float(more.get("span", more["life"])) / (MOST - 3))
 	if not s["pts"].is_empty():
 		s["run"] += tip.distance_to(at)
 	s["tip"] = at
-	if not s["pts"].is_empty() and s["run"] < gap and s["since"] < float(more["life"]) / (MOST - 3):
+	if not s["pts"].is_empty() and s["run"] < gap and s["since"] < float(more.get("span", more["life"])) / (MOST - 3):
 		return
 	if s["since"] > 0.01:
 		s["pace"] = lerpf(s["pace"], s["run"] / s["since"], 0.5)
@@ -98,6 +98,7 @@ func _start(kind: String, more: Dictionary):
 		m.set_shader_parameter("dense", more.get("dense", 2.0))
 		m.set_shader_parameter("grain", more.get("grain", 0.4))
 		m.set_shader_parameter("lumps", more.get("lumps", 0.45))
+		m.set_shader_parameter("soft", more.get("soft", 0.46))
 		m.set_shader_parameter("flat_k", s["flat"])
 		m.set_shader_parameter("boil", more.get("boil", 0.6))
 		return s

@@ -91,44 +91,8 @@ def isu_split(G,out,M):
     for k in ("Hull","Gun_ml20s_152"): G["slim"](out[k],17000 if k=="Hull" else 2600)
 CONF["isu152"]=dict(src="6038174e",fwd="+y",side="su",fix=(.07675,-14,2.48/.07675,0),gear=ISG,pre=isu_pre,post=isu_split,rubber=False,gunid="ml20s_152",tris=dict(Hull=60000),tp=(.3,1.6,-1.6),gp=(.3,1.72,-2.3))
 def is2_build(G,out,M):
-    l=G["lib"]; H=out["Hull"]; np=G["np"]; kn=lambda z:-1
-    # the fighting compartment of the gun carriage goes, engine deck and lower hull stay
-    knife(H,(0,1.04,0),(0,1,0)); knife(H,(0,0,.66),(0,0,1)); cutfaces(H,lambda x,y,z:(y>1.045 and z<.66 and not(abs(x)>1.3 and z>.3)))
-    p=part(G); c=M.cast; pa=M.paint
-    tub(G,p,M)
-    # upper hull: cast stepped bow, sides sloped over the tracks, turret race
-    D=1.62; zf,zb=-1.75,.58
-    l.hull(p,[(s*1.42,1.05,z) for s in(-1,1) for z in(-1.1,zb)]+[(s*1.02,D,z) for s in(-1,1) for z in(-1.0,zb)]+[(s*.72,1.05,-1.95) for s in(-1,1)]+[(s*.62,D,-1.35) for s in(-1,1)],pa)
-    l.hull(p,[(s*.8,.55,-3.02) for s in(-1,1)]+[(s*.8,.95,-3.12) for s in(-1,1)]+[(s*.8,1.12,-2.75) for s in(-1,1)]+[(s*.7,1.14,-1.9) for s in(-1,1)]+[(s*.8,.55,-1.9) for s in(-1,1)],c)
-    l.hull(p,[(s*.66,1.1,-2.02) for s in(-1,1)]+[(s*.5,1.56,-1.72) for s in(-1,1)]+[(s*.6,1.56,-1.3) for s in(-1,1)]+[(s*.75,1.1,-1.3) for s in(-1,1)],c)
-    l.box(p,(0,1.4,-1.84),(.42,.2,.09),pa,.6); l.box(p,(0,1.42,-1.9),(.26,.035,.05),M.black,.6)
-    l.lathe_y(p,[(0,-.05),(1.0,-.05),(1.0,.03),(.95,.06),(0,.06)],(0,D,-.42),pa,seg=48)
-    for s in(-1,1):
-        l.tube(p,(s*.52,1.12,-2.78),(s*.52,1.2,-2.86),.05,M.steel,seg=12); l.path_tube(p,[(s*.55,.98,-3.1),(s*.55,.98,-3.24),(s*.4,.98,-3.24),(s*.4,.98,-3.1)],.03,M.steel)
-        for z in(-1.0,-.1): l.tube(p,(s*1.18,1.62,z),(s*1.3,1.42,z),.014,M.steel,seg=8)
-        l.box(p,(s*1.3,1.13,-1.5),(.24,.17,.62),pa)
-    l.tube(p,(-.62,1.62,-1.15),(-.62,1.72,-1.15),.09,pa,seg=16)
-    add(G,out,"Hull",p,30)
-    # cast turret: long flat egg, widest a third back, bustle overhanging the engine deck
-    ty=1.68; t=part(G,"Turret"); R=[]
-    for z,hw,b,h,sq in((-1.52,.46,.12,.62,.55),(-1.42,.66,.08,.68,.5),(-1.15,.88,.03,.74,.42),(-.8,1.0,.0,.78,.36),(-.4,1.05,.0,.8,.34),(.1,1.03,.0,.81,.34),(.55,.95,.05,.8,.36),(.95,.84,.1,.77,.42),(1.2,.72,.16,.72,.5),(1.3,.55,.22,.66,.55)):
-        R.append((z,l.section(0,ty+h,ty+b,hw,24,sq)))
-    l.loft(t,R,c); x=-.42; z=.32; y=ty+.8
-    l.lathe_y(t,[(0,-.2),(.36,-.2),(.36,.1),(.34,.14),(.33,.2),(.28,.22),(0,.22)],(x,y-.03,z),c,seg=32)
-    for k in range(6): a=k*math.tau/6; l.box(t,(x+.35*math.sin(a),y+.09,z+.35*math.cos(a)),(.11,.05,.05) if k%3==0 else(.06,.05,.1),M.glass)
-    l.lathe_y(t,[(0,0),(.25,0),(.25,.035),(0,.045)],(x,y+.19,z),pa,seg=28); l.box(t,(x,y+.22,z),(.46,.03,.05),M.steel)
-    l.lathe_y(t,[(0,-.05),(.27,-.05),(.27,.04),(.24,.06),(0,.06)],(.42,y-.02,.05),pa,seg=28); l.box(t,(.42,y+.05,-.2),(.24,.04,.06),M.steel)
-    l.lathe_y(t,[(0,-.05),(.1,-.05),(.1,.1),(.07,.15),(0,.16)],(.42,y-.02,-.55),pa,seg=20); l.box(t,(.42,y+.09,-.66),(.09,.05,.03),M.glass)
-    l.lathe_y(t,[(0,-.1),(.2,-.1),(.2,.05),(.13,.12),(0,.13)],(.0,y-.03,.72),pa,seg=24)
-    for s in(-1,1):
-        l.path_tube(t,[(s*1.02,ty+.35,-.5),(s*1.13,ty+.4,-.45),(s*1.13,ty+.4,.35),(s*1.0,ty+.4,.42)],.016,M.steel); l.path_tube(t,[(s*.74,ty+.5,.98),(s*.86,ty+.5,1.12),(s*.6,ty+.5,1.36),(s*.45,ty+.5,1.28)],.016,M.steel); l.tube(t,(s*.7,ty+.76,-1.0),(s*.78,ty+.8,-1.0),.03,M.steel,seg=10)
-    l.lathe_y(t,[(0,-.12),(.13,-.12),(.13,.0),(0,.02)],(-.42,ty+.45,1.32),c,seg=16); l.tube(t,(-.42,ty+.42,1.3),(-.42,ty+.42,1.62),.014,M.steel,seg=10)
-    add(G,out,"Turret",t,42,(0,ty,-.42)); g=part(G,"Gun"); gy=ty+.4; q=lambda z:(0,gy,z)
-    l.loft(g,[(-1.38,l.section(0,gy+.34,gy-.32,.56,16,.6)),(-1.62,l.section(0,gy+.33,gy-.31,.54,16,.6)),(-1.8,l.section(0,gy+.24,gy-.24,.42,16,.5)),(-1.9,l.section(0,gy+.19,gy-.19,.24,16,.2))],c)
-    l.tube(g,q(-1.85),q(-2.35),.17,c,.155,seg=28); l.tube(g,q(-2.3),q(-5.55),.115,pa,.088,seg=28); l.tube(g,q(-3.3),q(-3.36),.122,pa,seg=28)
-    for a,b,r0,r1 in((-5.5,-5.62,.1,.15),(-5.62,-5.7,.15,.15),(-5.7,-5.78,.1,.1),(-5.78,-5.86,.15,.15),(-5.86,-5.96,.15,.11)): l.tube(g,q(a),q(b),r0,pa,r1,seg=28)
-    l.tube(g,q(-5.955),q(-5.97),.061,M.black,seg=20); l.tube(g,(.33,gy+.05,-1.75),(.33,gy+.05,-1.86),.03,M.black,seg=12)
-    add(G,out,"Gun_d25t",g,32,(0,gy,-1.45))
+    """IS-2 of 1944, drawn from its dimensions (hull 6.77 x 3.09 m, straight 60 degree glacis, cast oval turret): nothing of the gun carriage is left but the running gear"""
+    from real_vehicles import is2; is2.build(G,out,M,part,add,cutfaces,tub)
 CONF["is2"]=dict(CONF["isu152"],post=is2_build,gunid=None,cast=False,tp=(0,1.68,-.42),gp=(0,2.08,-1.45),tris=dict(Hull=24000))
 # --- OT-34: the T-34 with the ATO-41 flame projector in the hull ball mount
 def flame(G,out,M):

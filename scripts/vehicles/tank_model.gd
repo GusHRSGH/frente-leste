@@ -719,6 +719,20 @@ func _markings(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 	# Turret number (white numerals were common on both sides in 1941; skip on unarmed/open-top vehicles without turret side plates).
 	if bool(def.get("unarmed", false)) or turret == null or (hq and not _gear.has("num")):
 		return
+	if hq:
+		var on: Dictionary = _marks_of(kind).get("num", {})
+		var pick := "Turret"
+		for t in on:
+			if t == String(def.get("turret_model", "Turret")) or on.size() == 1:
+				pick = t
+		var german := String(faction.get("id", "")).begins_with("ger")
+		var done := 0
+		for grid in on.get(pick, []):
+			if grid != null:
+				done += 1
+				_painted(turret, grid, str(number), Color(0.36, 0.045, 0.030) if german else Color(0.74, 0.72, 0.64), Color(0.70, 0.67, 0.58) if german else Color(0, 0, 0, 0))
+		if done > 0:
+			return
 	for side in [-1.0, 1.0]:
 		var l := Label3D.new()
 		l.text = str(number)
@@ -798,6 +812,7 @@ uniform float heat = 0.0;  // embers glowing in the seams
 uniform vec3 fill = vec3(0.0);  // light bounced into the shaded side, as on the soldiers
 uniform float gain = 1.0;
 instance uniform float base_y = 0.0;
+instance uniform float gear = 0.0;  // 1 wheel, 2 track shoe: these turn, so "low" means nothing on them
 varying float vy;
 varying float up;
 varying vec3 lp;
@@ -837,10 +852,22 @@ void fragment() {
 	float d = dust * (0.08 + 0.5 * smoothstep(0.55, 0.98, up) * (0.35 + 0.65 * grit) + 0.35 * (1.0 - o.r)) * (0.45 + big);
 	vec3 dust_col = mix(vec3(0.27, 0.225, 0.155), vec3(0.24, 0.25, 0.27), whitewash);
 	c = mix(c, dust_col, clamp(d, 0.0, 0.54));
-	float mud_h = mix(0.95, 1.15, whitewash);
-	float mud = smoothstep(mud_h, 0.22, vy + (big - 0.5) * 0.5 + (grit - 0.5) * 0.25) * (0.24 + dust * 0.58 + whitewash * 0.24);
-	vec3 mud_c = mix(vec3(0.135, 0.105, 0.07), vec3(0.072, 0.058, 0.046), whitewash);
-	c = mix(c, mud_c, clamp(mud, 0.0, 0.78));
+	// Earth thrown up by the running gear: a dry film low down, lumps with an edge of their own, and
+	// flecks flying higher. It is darkest where it is thick, and still damp.
+	float wet = clamp(dust * 0.9 + whitewash * 0.3, 0.0, 1.0);
+	float low = smoothstep(1.35, 0.30, vy + (big - 0.5) * 0.55);
+	float hollow = 1.0 - smoothstep(0.30, 0.85, o.r);
+	float thrown = gear > 1.5 ? 0.10 + hollow * 0.55 : (gear > 0.5 ? 0.20 + hollow * 0.45 : low * 0.72 + hollow * low * 0.35);
+	float clod = thrown + (big - 0.5) * 0.42 + (n3(lp * 17.0 + 11.0) - 0.5) * 0.26 + (grit - 0.5) * 0.22 + (micro - 0.5) * 0.24;
+	float edge_at = 0.74 - wet * 0.34;
+	float crust = smoothstep(edge_at, edge_at + 0.16, clod);
+	float fleck = gear > 0.5 ? 0.0 : smoothstep(0.74, 0.80, n3(lp * 26.0 + 3.0)) * smoothstep(1.75, 0.55, vy) * (0.35 + wet);
+	float film = thrown * (0.15 + wet * 0.34);
+	float mud = clamp(max(film, max(crust * 0.96, fleck * 0.8)), 0.0, 0.96) * step(0.001, dust) * (1.0 - o.b * (gear > 1.5 ? 0.85 : 0.3));
+	float damp = crust * smoothstep(edge_at + 0.08, edge_at + 0.34, clod);
+	vec3 mud_c = mix(vec3(0.155, 0.118, 0.076), vec3(0.082, 0.066, 0.052), whitewash) * (0.72 + 0.5 * micro);
+	mud_c = mix(mud_c, mud_c * 0.42, damp * 0.85);
+	c = mix(c, mud_c, mud);
 	float lum = dot(c, vec3(0.33));
 	vec3 burnt = mix(vec3(0.030, 0.029, 0.030), vec3(0.088, 0.054, 0.038), clamp(lum * 1.35 * smoothstep(0.38, 0.72, big * 0.6 + grit * 0.4), 0.0, 1.0));
 	// The burn spreads in patches, first where the flames lick up, and blisters the paint at its edge.
@@ -852,8 +879,20 @@ void fragment() {
 	EMISSION = c * eff_fill * (1.0 - scorch * 0.7) * mix(0.25, 1.0, o.r) + vec3(1.0, 0.24, 0.04) * heat * char_ * smoothstep(0.45, 0.9, 1.0 - o.r) * grit * 0.35;
 	NORMAL_MAP = texture(nrm, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.0;
+	// The lumps stand proud of the plate: the normal leans with their height, close to only.
+	float near = smoothstep(26.0, 7.0, length(VERTEX));
+	// No branch round this: a derivative taken inside one is garbage along its border and draws dashed contour lines.
+	float hgt = mud * crust * (0.35 + 0.35 * grit + 0.30 * micro) * 0.006;
+	vec3 dx = dFdx(VERTEX);
+	vec3 dy = dFdy(VERTEX);
+	vec3 r1 = cross(dy, NORMAL);
+	vec3 r2 = cross(NORMAL, dx);
+	float det = dot(dx, r1);
+	vec3 g = sign(det) * (dFdx(hgt) * r1 + dFdy(hgt) * r2);
+	vec3 leaned = abs(det) * NORMAL - g;
+	NORMAL = normalize(mix(NORMAL, leaned / max(length(leaned), 1e-12), near * 0.6 * smoothstep(0.02, 0.12, mud)));
 	METALLIC = o.b * (1.0 - scorch) * (1.0 - clamp(d + mud, 0.0, 1.0));
-	ROUGHNESS = clamp(o.g + (d + mud) * 0.25 + scorch * 0.15, 0.05, 1.0);
+	ROUGHNESS = clamp(mix(o.g + d * 0.25, mix(0.97, 0.42, damp), mud) + (micro - 0.5) * 0.10 + scorch * 0.15, 0.05, 1.0);
 	SPECULAR = 0.45;
 	AO = o.r;
 	AO_LIGHT_AFFECT = 0.25;
@@ -873,7 +912,7 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 	var parts := {}
 	_collect(scn, parts)
 	var cache := {}
-	var dust := rng.randf_range(0.12, 0.5)
+	var dust := rng.randf_range(0.26, 0.66)
 	var tint := Color(1.0, 1.0, 1.0).lerp(Color(1.05, 1.02, 0.9), rng.randf())
 	body = Node3D.new()
 	add_child(body)
@@ -947,6 +986,7 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 				"y0": sk.position.y + bx.position.y, "y1": sk.position.y + bx.end.y})
 		elif String(k).begins_with("Var_") and String(k).substr(4) in def.get("show", []):
 			_part(body, parts, k, Vector3.ZERO, cache, dust, tint)
+	_stow(kind, faction, rng, cache, dust)
 	for row: Array in skirts:  # where two plates overlap, each answers for its own half
 		row.sort_custom(func(p, q): return p["z0"] + p["z1"] < q["z0"] + q["z1"])
 		for i in range(1, row.size()):
@@ -990,6 +1030,7 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 				mmi.multimesh = mm
 				mmi.material_override = _hq_mat(kind, cache, dust, tint)
 				mmi.position = Vector3(side * tx, 0.0, 0.0)
+				mmi.set_instance_shader_parameter("gear", 2.0)
 				tn.add_child(mmi)
 				_links[si][li] = mmi
 			if _halftrack and parts.has("FrontWheel"):
@@ -1014,6 +1055,47 @@ func _build_hq(def: Dictionary, faction: Dictionary, number: int, kind: String) 
 	set_hatch_open(false)
 
 
+static var _kits := {}  # army -> {piece: Mesh}
+static var _layouts := {}  # vehicle -> layouts, from data/stowage.json (tools/blender/stowage_fit.py)
+
+
+## The crew's belongings: one of the layouts worked out for this vehicle, with a piece missing here and there.
+func _stow(kind: String, faction: Dictionary, rng: RandomNumberGenerator, cache: Dictionary, dust: float) -> void:
+	if _layouts.is_empty():
+		var js = JSON.parse_string(FileAccess.get_file_as_string("res://data/stowage.json"))
+		_layouts = js if js is Dictionary else {"": []}
+	var plans: Array = _layouts.get(kind, [])
+	if plans.is_empty():
+		return
+	var kit := "kit_de" if String(faction.get("id", "")).begins_with("de") or String(faction.get("id", "")).begins_with("ger") else "kit_su"
+	if not _kits.has(kit):
+		var scn: Node = (load(HQ_DIR + kit + ".glb") as PackedScene).instantiate()
+		var got := {}
+		_collect(scn, got)
+		for k in got:
+			got[k] = got[k].mesh
+		_kits[kit] = got
+		scn.free()
+	var mat := _hq_mat(kit, cache, dust * 0.8, Color.WHITE)
+	for e: Array in plans[rng.randi() % plans.size()]:
+		if not _kits[kit].has(e[0]) or rng.randf() < 0.12 and not String(e[0]).begins_with("X_"):
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = _kits[kit][e[0]]
+		mi.material_override = mat
+		mi.position = Vector3(e[2], e[3], e[4])
+		mi.quaternion = Quaternion(e[5], e[6], e[7], e[8]).normalized()
+		mi.visibility_range_end = 120.0
+		mi.visibility_range_end_margin = 10.0
+		var on_turret: bool = int(e[1]) == 1
+		(turret if on_turret else body).add_child(mi)
+		mi.set_instance_shader_parameter("base_y", float(e[3]) + (turret.position.y if on_turret else 0.0))
+		if on_turret:
+			turret_parts.append(mi)
+		else:
+			loose.append(mi)
+
+
 var _cross_nodes: Array = []
 
 
@@ -1021,6 +1103,12 @@ var _cross_nodes: Array = []
 ## vehicle's gear data puts it.
 func _crosses(_faction: Dictionary) -> void:
 	if not _gear.has("cross"):
+		return
+	var painted: Array = _marks_of(_kind).get("cross", [])
+	for grid in painted:
+		if grid != null:
+			_cross_nodes.append(_painted(body, grid, "+", Color(0.030, 0.030, 0.032), Color(0.66, 0.65, 0.60)))
+	if not painted.is_empty():
 		return
 	var cp: Array = _gear["cross"]
 	var white := _mat(Color(0.72, 0.71, 0.66))
@@ -1033,6 +1121,122 @@ func _crosses(_faction: Dictionary) -> void:
 		_cross_nodes.append(_box(body, Vector3(0.012, s * 0.28, s), p, white, lean))
 		_cross_nodes.append(_box(body, Vector3(0.02, s * 0.84, s * 0.14), p, black, lean))
 		_cross_nodes.append(_box(body, Vector3(0.02, s * 0.14, s * 0.84), p, black, lean))
+
+
+static var _sites := {}  # vehicle -> clear pieces of plate, data/vehicle_marks.json (tools/blender/stowage_fit.py)
+static var _mark_shader: Shader
+
+
+func _marks_of(kind: String) -> Dictionary:
+	if _sites.is_empty():
+		var js = JSON.parse_string(FileAccess.get_file_as_string("res://data/vehicle_marks.json"))
+		_sites = js if js is Dictionary else {"": {}}
+	return _sites.get(kind, {})
+
+
+## Number or cross as paint on the plate: a sheet that follows its curve, worn, dusty and burning like the rest.
+## `grid` is 10 x 5 points, top left to bottom right.
+func _painted(parent: Node3D, grid: Array, text: String, fill: Color, edge: Color) -> MeshInstance3D:
+	var pts := PackedVector3Array()
+	var mid := Vector3.ZERO
+	for i in 50:
+		pts.append(Vector3(grid[i * 3], grid[i * 3 + 1], grid[i * 3 + 2]))
+		mid += pts[i] / 50.0
+	var at := func(u: float, v: float) -> Vector3:
+		var x := clampf(u, 0.0, 1.0) * 9.0
+		var y := clampf(v, 0.0, 1.0) * 4.0
+		var i := mini(int(x), 8)
+		var j := mini(int(y), 3)
+		return pts[j * 10 + i].lerp(pts[j * 10 + i + 1], x - i).lerp(pts[j * 10 + i + 10].lerp(pts[j * 10 + i + 11], x - i), y - j) - mid
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := text.length()
+	var cell := (pts[9] - pts[0]).length()
+	var high := (pts[40] - pts[0]).length()
+	var wide := high * 0.571 / maxf(cell, 0.01)  # a digit's cell, as a share of the sheet
+	if text != "+":
+		wide = minf(wide, 1.0 / n)
+	for k in n:
+		var u0 := 0.0 if text == "+" else 0.5 + (k - n * 0.5) * wide
+		var u1 := 1.0 if text == "+" else u0 + wide
+		var a0 := 10.0 / 12.0 if text == "+" else float(int(text[k])) / 12.0
+		var a1 := 1.0 if text == "+" else a0 + 1.0 / 12.0
+		var va := 0.0625 if text == "+" else 0.0  # the cross's cell is wider than high
+		for i in 4:
+			for j in 4:
+				var q := []
+				for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+					var f := Vector2((i + c.x) / 4.0, (j + c.y) / 4.0)
+					q.append([at.call(lerpf(u0, u1, f.x), f.y), Vector2(lerpf(a0, a1, f.x), lerpf(-va, 1.0 + va, f.y))])
+				for c: int in [0, 1, 2, 0, 2, 3]:
+					st.set_uv(q[c][1])
+					st.add_vertex(q[c][0])
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.position = mid
+	if _mark_shader == null:
+		_mark_shader = Shader.new()
+		_mark_shader.code = MARK_SHADER
+	var sm := ShaderMaterial.new()
+	sm.shader = _mark_shader
+	sm.set_shader_parameter("atlas", load("res://assets/textures/vehicle_marks.png"))
+	sm.set_shader_parameter("inner", fill)
+	sm.set_shader_parameter("edge", edge)
+	sm.set_shader_parameter("seed", Vector3(number_seed % 13, number_seed % 7, number_seed % 5))
+	BodyMesh.add_filled(sm)
+	_paint_mats.append(sm)
+	mi.material_override = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 140.0
+	parent.add_child(mi)
+	return mi
+
+
+## Brushed on by hand: thin where the brush ran dry, chipped at the edges, dulled by dust.
+const MARK_SHADER := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, skip_vertex_transform;
+uniform sampler2D atlas : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec4 inner : source_color;
+uniform vec4 edge : source_color;
+uniform vec3 seed;
+uniform float scorch = 0.0;
+uniform float heat = 0.0;
+uniform vec3 fill = vec3(0.0);
+varying vec3 lp;
+float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.1377)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+float n3(vec3 p) {
+	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+void vertex() {
+	lp = VERTEX + seed;
+	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz * 0.9988;  // a hair nearer than the plate it is painted on
+	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec2 m = texture(atlas, UV).rg;
+	float big = n3(lp * 9.0);
+	float grain = n3(lp * vec3(70.0, 22.0, 70.0));
+	float chip = n3(lp * 46.0) * 0.55 + n3(lp * 105.0) * 0.45;
+	float body = smoothstep(0.38, 0.62, m.g + (chip - 0.5) * 0.25);
+	float rim = smoothstep(0.38, 0.62, m.r + (chip - 0.5) * 0.25) * edge.a;
+	vec3 c = mix(edge.rgb, inner.rgb, body);
+	float a = max(body, rim);
+	a *= 0.96 - 0.22 * smoothstep(0.55, 0.85, grain) - 0.90 * smoothstep(0.66, 0.76, chip * 0.7 + big * 0.3);
+	c *= 0.82 + 0.26 * big;
+	c = mix(c, vec3(0.20, 0.17, 0.12), 0.08 + 0.16 * big);
+	c = mix(c, vec3(0.03), scorch);
+	ALBEDO = c;
+	ALPHA = clamp(a, 0.0, 1.0) * (1.0 - scorch * 0.85);
+	EMISSION = c * fill;
+	ROUGHNESS = 0.86;
+	SPECULAR = 0.35;
+	if (!FRONT_FACING) { discard; }
+}
+"""
 
 
 func _collect(n: Node, out: Dictionary) -> void:
@@ -1056,6 +1260,8 @@ func _part(parent: Node3D, parts: Dictionary, pname: String, at: Vector3, cache:
 		mi.name = pname  # MenuTraffic.seat looks for it
 	if base_y != 0.0 or pname.begins_with("Hull"):
 		mi.set_instance_shader_parameter("base_y", base_y)
+	if pname.contains("Wheel") or pname in ["Sprocket", "Idler", "Roller"]:
+		mi.set_instance_shader_parameter("gear", 1.0)
 	return mi
 
 

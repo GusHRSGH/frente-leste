@@ -89,7 +89,7 @@ These replaced the last synthesised sounds of the game. All come from Freesound 
 - CharliesFoley / [step snow](https://freesound.org/s/841534/).
 - chris_dagorne / [bird cuckoo](https://freesound.org/s/425315/).
 - clif_creates / [plane pass](https://freesound.org/s/251971/).
-- craigsmith / [plane pass](https://freesound.org/s/437786/), [plane, plane drone](https://freesound.org/s/437839/), [metal](https://freesound.org/s/481921/), [bed front, far burst](https://freesound.org/s/486027/).
+- craigsmith / [plane pass](https://freesound.org/s/437786/), [plane](https://freesound.org/s/437839/), [metal](https://freesound.org/s/481921/), [bed front, far burst](https://freesound.org/s/486027/).
 - crcavol / [radio](https://freesound.org/s/154654/).
 - Danwardvs / [belt, casing](https://freesound.org/s/205126/).
 - deleted_user_11205508 / [bird sparrow](https://freesound.org/s/512805/).
@@ -264,3 +264,12 @@ Made by `tools/audio/blasts.py`: `burst_small`, `burst_big`, `burst_far`, `wreck
 - USC Sound Effects Library, digitised by Craig Smith, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): bombs, grenades and gunfire from the Gold and Red tapes (`R30-06`, `R30-07`, `G33-03`, `G33-07`, `G33-19`, `G33-32`, `G35-15`), a heavy sharp explosion, blows on metal and rifle ricochets.
 
 Sounds a player puts in `sounds_local` are not part of the project and are never committed or built into the game.
+
+## Aircraft (31 December 2026)
+
+Every aircraft has its own engine and its own pass overhead, cut by `tools/audio/field_cuts.py` like the rest; the game shifts the pitch with speed and distance.
+
+- **Ju 87 siren:** the dive-bombers' own, from the German film *Sieg im Westen* (1941), reel 7, 4:48 to 4:57, where Stukas dive on ships in the Channel. US National Archives, [ARC 44317](https://archive.org/details/gov.archives.arc.44317.7), listed there as [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) / public domain. The hiss of the film was lowered around the tones and the steady part made into a loop. It replaces a generated tone.
+- craigsmith (USC and Warner libraries), CC0 1.0 / [Stuka engine, also in the He 111](https://freesound.org/s/437771/), [C-47 engine, for the Il-2](https://freesound.org/s/437839/), [radial engine and pass](https://freesound.org/s/437726/), [aircraft spinning down](https://freesound.org/s/437748/).
+- Fight2FlyPhoto, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) / [Bf 109 E, DB 601 engine](https://freesound.org/s/142898/), [Bf 109 pass](https://freesound.org/s/143558/), [P-47 pass, for the radial engines](https://freesound.org/s/143560/). Trimmed, filtered and levelled.
+- YleArkisto, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) / [Viima trainer of 1939 diving, for the radial engines](https://freesound.org/s/254511/). Trimmed, filtered and levelled.

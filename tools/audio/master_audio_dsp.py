@@ -4,7 +4,7 @@ Ostfront Audio 2.0 DSP Mastering Pipeline (100% real recordings, 0% AI audio).
 1. Strips leading silence (< -36 dB) on field weapon/cannon recordings for 0 ms muzzle-flash sync.
 2. Applies cohesive WWII spectral EQ matching (lifts archival MG34/DP28 presence to match modern Mosin/Kar98k)
    and loudnorm (-14 LUFS, -1.5 dBTP) so every firearm & cannon lives in the same acoustic space.
-3. Synthesizes physics-grounded Stuka Jericho-Trompete dive pass & Katyusha Stalin's Organ rocket launch
+3. Synthesizes physics-grounded Katyusha Stalin's Organ rocket launch
    by DSP-processing existing real recordings (plane_01.ogg, whistle_01.ogg, cookoff_01.ogg, burst_big_01.ogg).
 """
 import os
@@ -69,29 +69,9 @@ def master_field_recordings() -> int:
 
 def build_special_wwii_sfx() -> list[str]:
     created = []
-    plane_src = AMB_DIR / "plane_01.ogg"
     whistle_src = FIELD_DIR / "whistle_01.ogg"
     cookoff_src = FIELD_DIR / "cookoff_01.ogg"
     burst_src = FIELD_DIR / "burst_big_01.ogg"
-
-    # 1. Ju-87 Stuka Jericho-Trompete dive siren layered with real propeller plane_01.ogg (pure acoustic wind-horn Doppler sweep, 0% AI)
-    stuka_out = FIELD_DIR / "stuka_siren_01.ogg"
-    if plane_src.exists():
-        # Sweeping descending air-driven siren harmonics (880Hz -> 310Hz Doppler dive) + real prop roar
-        siren_expr = (
-            "aevalsrc='"
-            "0.22*sin(2*PI*(860*t - 78*t*t))*(1-exp(-t*3.2))*exp(-gt(t,3.4)*(t-3.4)*1.6)"
-            "+0.12*sin(2*PI*2.0*(860*t - 78*t*t))*(1-exp(-t*3.2))*exp(-gt(t,3.4)*(t-3.4)*1.6)"
-            "+0.06*sin(2*PI*3.0*(860*t - 78*t*t))*(1-exp(-t*3.2))*exp(-gt(t,3.4)*(t-3.4)*1.6)"
-            "':d=4.4:s=44100"
-        )
-        fc = (
-            f"{siren_expr},bandpass=f=680:width_type=q:w=1.4,tremolo=f=11.0:d=0.18[sir];"
-            "[0:a]atrim=0:4.4,afade=t=in:st=0:d=0.4,afade=t=out:st=3.6:d=0.8,volume=0.85[eng];"
-            "[sir][eng]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-13:TP=-1.5:LRA=10[out]"
-        )
-        if run_ff(["-i", str(plane_src), "-filter_complex", fc, "-map", "[out]", "-c:a", "libvorbis", "-q:a", "6", str(stuka_out)]):
-            created.append(stuka_out.name)
 
     # 2. BM-13N Katyusha / Nebelwerfer screaming rail-rocket ignition ("Stalin's Organ" shriek + propellant roar from real cookoff + whistle + burst)
     if whistle_src.exists() and cookoff_src.exists() and burst_src.exists():

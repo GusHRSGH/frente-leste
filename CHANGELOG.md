@@ -2,6 +2,16 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Vehicles that have been to war, aircraft that really fall (31 Dec 2026)
+
+- **Every vehicle and field gun is worn.** Paint rubbed down to primer and steel on the edges, rust running from it, oil on the engine deck, earth caked in the hollows and track shoes ground bright by the road.
+- **Crews' baggage** is modelled piece by piece (rolls, tarpaulins, nets, crates, cans, packs, helmets, spare links) and lies only where it fits, in several layouts per vehicle, so two tanks of a kind differ.
+- **Turret numbers and crosses are paint on the plate:** they follow its curve, fade, get dirty and burn with it.
+- **IS-2, T-26, Puma and BT-7** have new, more exact shapes.
+- **Aircraft burn and fall.** One that is shot down trails fire and one long body of smoke, then goes down in a spiral, loses a wing or its tail, breaks up in the air or tries to land on its belly. The wreck burns on where it fell. Fires no longer give off loose pale puffs.
+- **The Stuka comes in high,** rolls over, dives steeply on its target with the siren on, lets the bomb go and pulls out.
+- **Real sounds:** the siren is the Stuka's own, from a film of 1940; each aircraft has its own engine and pass, and one going down howls louder and higher until it hits.
+
 ## A voice for every tank (31 Dec 2026)
 
 - **Thirteen engines instead of two:** T-34, KV, IS-2, BT-7, T-26, T-60, Panzer II, 38(t), III, IV, Panther, Tiger and the half-tracks each idle, pull away and rattle on their tracks in their own way. Relatives share a voice: a StuG sounds like a Panzer III.

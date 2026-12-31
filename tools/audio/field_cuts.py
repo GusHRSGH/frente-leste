@@ -12,6 +12,7 @@ sources are credited in docs/FIELD_AUDIO.md. Needs ffmpeg and numpy. Seven kinds
   bed   the steadiest stretch, its end faded into its beginning, for a loop
   take  the exact passages listed as [recording, from, to] in seconds; a fourth number slows it like a tape (0.85: a deeper man)
 A new cut takes the loudness of the file it replaces, so the mix stays as it was.
+"tones": true clears the hiss of an old film from around a steady tone.
 A name that ends in + adds takes to a bank and leaves the ones it has: they are numbered from 21.
 """
 import json
@@ -49,6 +50,22 @@ def fade(y, a, b):
     if a: y[:a] *= np.sin(np.linspace(0, np.pi / 2, a)) ** 2
     if b: y[-b:] *= np.cos(np.linspace(0, np.pi / 2, b)) ** 2
     return y
+
+
+def tones(x, keep=.22):
+    """Lifts steady tones out of the hiss of an old film: bins that do not stand out from their neighbours go down to `keep`."""
+    n, h = 4096, 1024
+    w = np.hanning(n)
+    f = np.fft.rfft(np.stack([x[i:i + n] * w for i in range(0, len(x) - n, h)]), axis=1)
+    m = np.abs(f)
+    k = 15  # about a third of a second, so the mask does not chirp
+    m = np.stack([np.convolve(c, np.ones(k) / k, "same") for c in m.T]).T
+    side = np.stack([np.median(m[:, max(0, i - 24):i + 25], axis=1) for i in range(m.shape[1])]).T
+    g = np.clip((m / (side + 1e-9) - 1.15) / 1.3, keep, 1)
+    y = np.zeros(len(x))
+    for i, r in enumerate(np.fft.irfft(f * g, axis=1)):
+        y[i * h:i * h + n] += r * w / 1.5
+    return y.astype(np.float32)
 
 
 def slow(x, by=1.0):
@@ -176,6 +193,8 @@ def main():
             count = len(got)
         for i, s in enumerate(j.get("src", [])):
             x = load(src / f"{s}.ogg", chain)
+            if j.get("tones"):
+                x = tones(x)
             if "cut" in j and str(s) in j["cut"]:
                 a, b = j["cut"][str(s)]
                 x = x[int(a * SR):int(b * SR)]

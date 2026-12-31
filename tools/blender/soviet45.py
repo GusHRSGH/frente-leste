@@ -43,14 +43,35 @@ def turrets(m, tp, cyl_r, con_r, h, gun_len, tag_cyl, tag_con, bustle=0.45):
     # --- conical, welded, sloped 18 degrees, with a sloped bustle
     top = con_r - h * math.tan(math.radians(18))
     k = lib.Part("Turret_" + tag_con)
-    lib.lathe_y(k, [(0.0, 0.0), (con_r, 0.0), (top, h), (0.0, h)], T(0, 0, 0), m.paint, seg=48)
-    lib.lathe_y(k, [(0.0, -0.01), (con_r + 0.03, -0.01), (con_r + 0.03, 0.04), (0.0, 0.04)], T(0, 0, 0), m.cast, seg=48)
+    # One plan all the way up: a round front whose sides run back as tangents into the bustle, leaning in 18 degrees.
+    def plan(r, back):
+        arc = [(math.sin(a) * r, -math.cos(a) * r) for a in [math.radians(-104 + 208 * q / 26) for q in range(27)]]
+        return arc + [(r * 0.80, back * 0.62), (r * 0.66, back - 0.035), (r * 0.60, back), (-r * 0.60, back), (-r * 0.66, back - 0.035), (-r * 0.80, back * 0.62)]
+    tl.shell(k, T(0, 0, 0), [(0.045, plan(con_r - 0.045 * math.tan(math.radians(18)), con_r + bustle)), (h, plan(top, top + bustle * 0.86))], m.paint)
+    lib.lathe_y(k, [(0.0, -0.01), (con_r + 0.03, -0.01), (con_r + 0.03, 0.045), (0.0, 0.05)], T(0, 0, 0), m.cast, seg=48)
+    rb, rt, bb, bt = con_r - 0.015, top, con_r + bustle, top + bustle * 0.86
     for s in (-1, 1):
-        tl.seam(k, m, T(s * con_r * 0.70, 0.08, con_r * 0.72), T(s * top * 0.7, h - 0.02, top * 0.7), 0.011)
+        tl.seam(k, m, T(s * rb * 0.80, 0.05, bb * 0.62), T(s * rt * 0.80, h - 0.01, bt * 0.62), 0.009)
+        tl.seam(k, m, T(s * rb * 0.60, 0.05, bb), T(s * rt * 0.60, h - 0.01, bt), 0.009)
         lib.path_tube(k, [T(s * 0.42, h, -0.1), T(s * 0.42, h + 0.05, -0.08), T(s * 0.42, h + 0.05, 0.0), T(s * 0.42, h, 0.02)], 0.012, m.steel, seg=8)
-    lib.hull(k, [T(sx * con_r * 0.7, 0.06, con_r * 0.45) for sx in (-1, 1)] + [T(sx * con_r * 0.62, 0.1, con_r + bustle) for sx in (-1, 1)]
-             + [T(sx * top * 0.7, h, top * 0.4) for sx in (-1, 1)] + [T(sx * top * 0.6, h - 0.05, top + bustle * 0.8) for sx in (-1, 1)],
-             m.paint)
+        # pistol-port plug on its chain, lifting eye at the back
+        lib.tube(k, T(s * (con_r + top) * 0.46, h * 0.46, 0.22), T(s * ((con_r + top) * 0.46 + 0.035), h * 0.46 + 0.012, 0.22), 0.045, m.cast, 0.032, seg=14)
+        lib.path_tube(k, [T(s * top * 0.5, h, bt - 0.12), T(s * top * 0.5, h + 0.045, bt - 0.10), T(s * top * 0.5, h + 0.045, bt - 0.04), T(s * top * 0.5, h, bt - 0.03)], 0.011, m.steel, seg=7)
+    # The door in the back of the bustle that the gun comes out through, bolted all round, with the rear machine-gun ball
+    lean = (bb - bt) / h
+    q = lambda x, y, d: T(x, y, bb - y * lean + d)
+    lib.hull(k, [q(sx * x, y, d) for sx in (-1, 1) for x, y in ((0.27, 0.11), (0.29, 0.14), (0.27, h - 0.09), (0.25, h - 0.07)) for d in (0.0, 0.016)], m.paint)
+    for sx in (-1, 1):
+        tl.rivets(k, m, q(sx * 0.255, 0.15, 0.016), q(sx * 0.24, h - 0.11, 0.016), 5, 0.011, (0, 0.2, 1))
+    tl.rivets(k, m, q(-0.2, 0.13, 0.016), q(0.2, 0.13, 0.016), 5, 0.011, (0, 0.2, 1))
+    lib.tube(k, q(0, h * 0.52, 0.0), q(0, h * 0.52, 0.06), 0.11, m.cast, 0.085, seg=20)
+    lib.tube(k, q(0, h * 0.52, 0.04), q(0, h * 0.52, 0.10), 0.05, m.steel, 0.035, seg=14)
+    lib.tube(k, q(0, h * 0.52, 0.08), q(0, h * 0.52, 0.42), 0.013, m.steel, seg=8)
+    # roof: ventilator, the plate's bolts, a weld round its edge
+    lib.lathe_y(k, [(0, 0), (0.10, 0), (0.105, 0.02), (0.07, 0.05), (0, 0.055)], T(0.0, h - 0.003, bt - 0.24), m.cast, seg=20)
+    for q_ in range(14):
+        a = math.radians(-100 + 200 * q_ / 13)
+        lib.lathe_y(k, [(0, 0), (0.012, 0), (0.012, 0.008), (0, 0.01)], T(math.sin(a) * (top - 0.05), h, -math.cos(a) * (top - 0.05)), m.steel, seg=6)
     for s in (-1, 1):
         a = math.radians(55) * s
         r = (con_r + top) / 2
@@ -83,4 +104,9 @@ def turrets(m, tp, cyl_r, con_r, h, gun_len, tag_cyl, tag_con, bustle=0.45):
     lib.tube(g, gl(0.17, 0, -0.2), gl(0.17, 0, -0.33), 0.03, m.steel, seg=8)
     lib.tube(g, gl(0.17, 0, -0.32), gl(0.17, 0, -0.335), 0.012, m.black, seg=8)
     lib.box(g, gl(-0.16, 0.05, -0.205), (0.05, 0.05, 0.02), m.black)
+    for sx in (-1, 1):   # bolts of the shield, sight tube
+        tl.rivets(g, m, gl(sx * 0.225, 0.10, -0.214), gl(sx * 0.225, -0.10, -0.214), 3, 0.012, (0, 0, -1))
+    for sy in (-1, 1):
+        tl.rivets(g, m, gl(-0.12, sy * 0.115, -0.214), gl(0.12, sy * 0.115, -0.214), 3, 0.012, (0, 0, -1))
+    lib.tube(g, gl(0, 0, -0.49), gl(0, 0, -0.53), 0.052, m.paint, 0.050, seg=18)
     g.finish(30.0, origin=gp, box_uv=0.6)

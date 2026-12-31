@@ -28,3 +28,13 @@ O que cada veículo faz de próprio está em `scripts/vehicles/tank_traits.gd`.
 ## Aviões
 
 Os seis aviões (`ju87_stuka`, `il2_sturmovik`, `la5`, `i16`, `he111`, `bf109f`) saem dos `air_*.py`: `air_parts.py` extrai as imagens do modelo, `air_skins.py` repinta (camuflagem, cruzes, estrelas; sem suástica) e `air_plane.py -- NOME PASTA` separa `Body`, `Glass`, `Prop`/`Prop2`, `Bomb` e `Rocket0..7`, com o nariz em -Z. `air_look.py` tira as fotos. O voo e o combate estão em `scripts/core/air.gd`.
+
+## Acabamento de guerra, tralha e números (31/dez/2026)
+
+Vale para qualquer veículo ou canhão, venha de onde vier. Depois do `tank_finish.py` (ou dos passos acima), nesta ordem:
+
+1. `tools/blender/tank_weather.py -- PASTA_LIMPA PASTA_SAIDA id ...` gasta a pintura (lascas, ferrugem, óleo, lama nos vãos, esteira polida). Parte sempre dos mapas **limpos**: rodar em cima do próprio resultado acumula sujeira.
+2. Copie os mapas para `assets/models/vehicles/` e rode `tools/blender/stowage_fit.py -- id ...`: raios procuram onde a tralha cabe (`data/stowage.json`) e onde há chapa livre para número e cruz (`data/vehicle_marks.json`). Todos de uma vez: `part=1/3` em paralelo, depois `join`.
+3. `--import`, e refaça o cartão do veículo.
+
+A tralha é modelada em `tools/blender/stowage_kit.py` (`kit_de.glb`, `kit_su.glb`); os algarismos em `tools/vehicle_marks.py`. No jogo: `_stow` e `_markings` em `tank_model.gd`.

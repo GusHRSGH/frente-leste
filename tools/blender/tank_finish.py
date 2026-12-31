@@ -385,7 +385,7 @@ def finish(out, size=2048, seed=1.0):
                 cache[k], use = _material(src, images, seed, geared)
                 uses.append(use)
             ob.data.materials[i] = cache[k]
-    hull = next(o for o in obs if o.name.startswith("Hull"))
+    hull = next((o for o in obs if o.name.startswith("Hull")), None)
     for p, spp in (("col", 24), ("orm", 48), ("nrm", 16)):
         for use in uses:
             use(p)

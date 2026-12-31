@@ -292,6 +292,56 @@ def ann(p,o,z,r0,r1,m,f,n=20):
     for k in range(n): q=[a[0][k],a[0][(k+1)%n],a[1][(k+1)%n],a[1][k]]; p.face(q if f<0 else q[::-1],m)
     b=[p.bm.verts.new(P(o[0]+math.cos(k/n*2*pi)*r0,o[1]+math.sin(k/n*2*pi)*r0,z+f*.05)) for k in range(n)]
     for k in range(n): q=[a[0][k],b[k],b[(k+1)%n],a[0][(k+1)%n]]; p.face(q if f>0 else q[::-1],m)
+def puma_hull(p,M,c,nr,ng,x0,x1,top):
+    """welds, bolts, racks and tools: what makes the eight-wheeler's armour read as plate"""
+    pa=M.paint; st=M.steel; sm=lambda u,v,r=.009:[tl.seam(p,M,(s*u[0],u[1],u[2]),(s*v[0],v[1],v[2]),r) for s in(-1,1)]
+    for u,v in(("a","n"),("n","g"),("g","d"),("d","r1"),("r1","e"),("e","t"),("t","u"),("g","bn"),("n","bn"),("r1","bm"),("e","be"),("d","bn"),("t","be")): sm(c[u],c[v])
+    for k in("n","g","d","r1","e","t"): q=c[k]; tl.seam(p,M,(-q[0],q[1],q[2]),(q[0],q[1],q[2]),.009)
+    lerp=lambda u,v,t:tuple(u[i]+(v[i]-u[i])*t for i in range(3))
+    boltrow(p,(-.36,1.215,-2.27),(.36,1.215,-2.27),7,st,ng); boltrow(p,(-.36,1.06,-2.80),(.36,1.06,-2.80),7,st,ng)
+    # nose: tow eyes, splash strip, the round inspection cover, grab rails up the glacis
+    lib.hull(p,[(sx*x,y+h_,z) for sx in(-1,1) for x,y,z in((.50,1.205,-2.20),(.50,1.205,-2.18)) for h_ in(0,.05)],pa)
+    for s in(-1,1):
+        lib.path_tube(p,[(s*.50,1.20,-2.10),(s*.50,1.28,-2.12),(s*.50,1.44,-1.94),(s*.50,1.42,-1.86)],.011,st,seg=6)
+        lib.hull(p,[(s*x,y,z) for x in(.27,.33) for y,z in((.93,-2.92),(.76,-2.76),(.80,-3.02),(.88,-3.04))],M.cast)
+        # wings: pressed ribs, a rolled lip, stays to the hull, mud flaps, triangular gussets at the ends
+        for z in np.arange(-2.25,2.4,.45): lib.box(p,(s*(x0+x1)/2,top+.004,z),((x1-x0)*.94,.012,.026),pa)
+        lib.tube(p,(s*(x1-.004),top-.002,-2.45),(s*(x1-.004),top-.002,2.45),.013,pa,seg=8)
+        for z in(-2.75,2.75): lib.hull(p,[(s*(x1-.04),.70,z+.18*(1 if z>0 else -1)),(s*(x1-.52),.70,z+.18*(1 if z>0 else -1)),(s*(x1-.04),.52,z+.20*(1 if z>0 else -1)),(s*(x1-.34),.52,z+.20*(1 if z>0 else -1)),(s*(x1-.04),.70,z+.19*(1 if z>0 else -1)),(s*(x1-.34),.52,z+.21*(1 if z>0 else -1))],M.black)
+        for z in(-1.72,-.98,.98,1.72): lib.box(p,(s*(x1+.004),.985,z),(.010,.17,.032),st)
+        # locker straps and padlock hasps, fuel filler, convoy plate
+        for z in(-1.35,0,1.35):
+            for dz in(-.11,.11): lib.box(p,(s*(x1+.012),1.0,z+dz),(.010,.17,.022),st)
+        lib.lathe_y(p,[(0,0),(.05,0),(.05,.03),(.035,.045),(0,.045)],(s*.92,top,2.25),st,seg=14)
+        # conduit and bolts along the foot of the upper side plate
+        lib.path_tube(p,[(s*.83,1.13,-1.8),(s*.86,1.135,-1.2),(s*.875,1.135,.9),(s*.83,1.135,2.3)],.010,pa,seg=6)
+        N=(s*.95,.31,0)
+        boltrow(p,lerp((s*c["bn"][0],c["bn"][1],c["bn"][2]),(s*c["d"][0],c["d"][1],c["d"][2]),.10),lerp((s*c["bm"][0],c["bm"][1],c["bm"][2]),(s*c["r1"][0],c["r1"][1],c["r1"][2]),.10),24,st,N)
+        # engine doors: bolts round them, lifting eyes, mesh over the outlet
+        for x in(.05,.59): boltrow(p,(s*x,1.632-.1125*.2,1.15),(s*x,1.632-.1125*1.36,2.31),9,st,nr)
+        lib.path_tube(p,[(s*.60,1.62,1.0),(s*.60,1.69,1.02),(s*.60,1.69,1.12),(s*.60,1.61,1.14)],.013,st,seg=7)
+        lib.hull(p,[(s*x,1.50-.02*k,2.40+.04*k) for x in(.12,.46) for k in(-1,1)]+[(s*x,1.55-.02*k,2.40+.04*k) for x in(.16,.42) for k in(-1,1)],pa)
+        [lib.hull(p,[(s*x,y+d,z+d*.8) for x in(.10,.50) for y,z in((1.30-k*.055,2.70+k*.053),(1.32-k*.055,2.72+k*.053)) for d in(0,.022)],pa) for k in range(5)]      # louvres of the sloping tail
+    # right: tow cable on its hooks and a wooden block; left: jack, axe, wire cutters, two fuel cans in a rack
+    tl.tow_cable(p,M,(.80,1.36,-1.45),(.80,1.36,-.40),.013); lib.box(p,(.98,top+.10,-1.02),(.24,.18,.26),M.wood); lib.box(p,(.98,top+.10,-1.02),(.25,.19,.03),st)
+    tl.jack(p,M,(-.98,top+.07,.55)); spade(p,M,(-1.08,top+.03,-.62),(-1.08,top+.03,.02),False)
+    lib.path_tube(p,[(-.85,1.16,-1.68),(-.85,1.30,-1.68),(-1.11,1.30,-1.68),(-1.11,1.16,-1.68)],.010,st,seg=6); lib.path_tube(p,[(-.85,1.30,-1.20),(-1.11,1.30,-1.20),(-1.11,1.30,-1.68),(-.85,1.30,-1.68),(-.85,1.30,-1.20)],.010,st,seg=6)
+def puma_turret(T,M,y,z,y1,lo,hi):
+    """turret of the 234/2: welds between the plates, bolted roof, hooks, periscopes, the rack behind"""
+    pa=M.paint; st=M.steel
+    for s in(-1,1):
+        for u,v in zip(lo,hi): tl.seam(T,M,(s*u[0],y+.03,z+u[1]),(s*v[0],y1-.005,z+v[1]),.0085)
+        for i in(0,2): b,c=hi[i],hi[i+1]; boltrow(T,(s*(b[0]-.035),y1,z+b[1]+.01),(s*(c[0]-.035),y1,z+c[1]),5,st,(0,1,0),.009,.007)
+        for h_ in((s*.44,-.40),(s*.40,.66)): lib.path_tube(T,[(h_[0],y1-.02,z+h_[1]-.05),(h_[0]*1.1,y1+.055,z+h_[1]-.03),(h_[0]*1.1,y1+.055,z+h_[1]+.03),(h_[0],y1-.02,z+h_[1]+.05)],.012,st,seg=7)
+        # brackets of the smoke tubes, rail along the side
+        lib.path_tube(T,[(s*.60,y+.50,z+.42),(s*.70,y+.53,z+.42),(s*.66,y+.53,z+.70),(s*.55,y+.50,z+.72)],.010,st,seg=6)
+        # rack behind, either side of the bin
+        lib.path_tube(T,[(s*.42,y+.14,z+.95),(s*.46,y+.14,z+1.22),(s*.46,y+.40,z+1.22),(s*.38,y+.40,z+.86)],.011,st,seg=6)
+    for h_ in(.14,.40): lib.tube(T,(-.46,y+h_,z+1.22),(.46,y+h_,z+1.22),.011,st,seg=6)
+    for k in range(5): lib.tube(T,(-.32+k*.16,y+.14,z+1.20),(-.32+k*.16,y+.40,z+1.22),.007,st,seg=5)
+    # frame the gun shield slides in, rain strip over it
+    a,b=lo[0],hi[0]; lib.hull(T,[(sx*x,y+h_,z+c) for sx in(-1,1) for x,h_,c in((b[0]+.03,.60,b[1]-.005),(b[0]+.03,.60,b[1]-.05),(b[0]+.03,.625,b[1]+.03),(b[0]+.05,.56,b[1]-.045))],pa)
+    lib.lathe_y(T,[(0,0),(.035,0),(.035,.05),(.02,.06),(0,.06)],(.0,y1,z+.52),st,seg=12); lib.tube(T,(-.42,y1,z+.50),(-.42,y1+.16,z+.50),.010,st,seg=6)
 # ------------------------------------------------------------ Sd.Kfz. 234/2 Puma
 def puma():
     K=Kit("puma",YELLOW,7,.9); M=K.M; p=lib.Part("Hull"); pa=M.paint; W=[-2.0,-.70,.70,2.0]
@@ -314,6 +364,7 @@ def puma():
         lib.tube(p,(s*.98,1.20,1.6),(s*.98,1.20,2.5),.085,pa,seg=18); [lib.tube(p,(s*.98,1.20,1.68+k*.055),(s*.98,1.20,1.70+k*.055),.090,M.steel,seg=18) for k in range(14)]; lib.path_tube(p,[(s*.98,1.20,2.5),(s*.98,1.20,2.62),(s*1.04,1.18,2.76)],.032,M.steel); lib.tube(p,(s*.72,1.30,1.5),(s*.98,1.20,1.62),.035,M.steel)
         for c in W: lib.tube(p,(s*.35,.50,c),(s*.95,.48,c),.045,M.steel,seg=12); [lib.tube(p,(s*.42,.62+k*.1,c+.08),(s*.92,.52+k*.05,c+.03),.024,M.steel) for k in(0,1)]
         [tl.jerrycan(p,M,(s*.98,1.27,z)) for z in((-1.55,-1.33) if s<0 else (.55,))]; crate(p,M,(s*.98,1.20,-.35),(.26,.20,.70)) if s>0 else spade(p,M,(s*.98,1.12,-.6),(s*.98,1.12,.1))
+    puma_hull(p,M,dict(a=a,n=n,g=g,d=d,bn=bn,r1=r1,bm=bm,e=e,be=be,t=t,u=u),nr,ng,x0,x1,top)
     lib.path_tube(p,[(-.38,1.13,2.90),(-.38,.9,3.02),(.38,.9,3.02),(.38,1.13,2.90)],.02,M.steel); K.add("Hull",p,None,28); q=lib.Part("a"); tl.antenna(q,M,(.60,1.64,.80),1.7); K.add("Hull",q)
     tyre_from(K,"FrontWheel",.48,.86); tyre_from(K,"Wheel",.48,.86); K.g=dict(wheeled=True,wheels_z=W,wheel_r=.48,wheel_y=.48,track_x=.98,track_w=.28,cmd=[-.24,.82,.24],hatch_open=1.9)
     # turret: faceted oval body, Saukopf mantlet
@@ -326,6 +377,7 @@ def puma():
         for k in range(3): c=(s*(.70+k*.0),y+.22+k*.115,z-.42+k*.05); d_=Vector((s*.62,.52,-.58)).normalized(); lib.tube(T,c,tuple(Vector(c)+d_*.24),.052,pa,seg=16); lib.tube(T,tuple(Vector(c)+d_*.238),tuple(Vector(c)+d_*.243),.045,M.black,seg=14)
         lib.hull(T,[(s*x,y+h_,z+c) for x in(.60,.70) for h_ in(.16,.48) for c in(-.44,-.30)],pa)
     lib.lathe_y(T,[(0,0),(.21,0),(.21,.03),(.19,.045),(0,.045)],(.24,y1-.005,z+.24),pa,seg=28); hatch(T,M,(.24,y1+.045,z+.24),.26,.26,(0,1,0),1,.012); lib.lathe_y(T,[(0,0),(.22,0),(.22,.05),(0,.05)],(-.24,y1-.02,z+.24),pa,seg=28); lib.lathe_y(T,[(0,0),(.09,0),(.10,.03),(.07,.07),(0,.08)],(0,y1-.005,z-.28),pa,seg=20); [lib.box(T,(x,y1+.03,z+c),(.13,.06,.08),pa) for x,c in((-.24,-.10),(.24,-.10))]; crate(T,M,(0,y+.28,z+1.06),(.62,.28,.22))
+    puma_turret(T,M,y,z,y1,lo,hi)
     K.add("Turret",T,tp,24); hz=lib.Part("Hatch"); hc=(-.24,y1+.035,z+.46); lib.lathe_y(hz,[(0,0),(.20,0),(.20,.022),(.17,.04),(0,.045)],(-.24,y1+.035,z+.24),pa,seg=28); lib.path_tube(hz,[(-.30,y1+.075,z+.16),(-.30,y1+.11,z+.16),(-.18,y1+.11,z+.16),(-.18,y1+.075,z+.16)],.010,M.steel); lib.tube(hz,(-.34,y1+.05,hc[2]),(-.14,y1+.05,hc[2]),.018,M.steel); K.add("Hatch",hz,hc)
     gp=(0,y+.33,z-.80); G=lib.Part("g"); sc=lambda w,h_,o=0:lib.section(0,gp[1]+h_+o,gp[1]-h_+o,w,28,.12); lib.loft(G,[(gp[2]+.08,sc(.40,.25)),(gp[2]-.02,sc(.41,.255)),(gp[2]-.12,sc(.37,.235)),(gp[2]-.24,sc(.27,.19)),(gp[2]-.36,sc(.17,.14)),(gp[2]-.46,sc(.115,.112)),(gp[2]-.50,sc(.108,.108))],M.cast)
     bar(G,gp,[(.48,.072),(.72,.070),(.74,.052),(1.55,.046),(2.18,.040)],M.steel,22); bar(G,gp,[(2.18,.056),(2.22,.066),(2.27,.066),(2.275,.044),(2.34,.044),(2.345,.066),(2.40,.066),(2.44,.054)],M.steel,22); bore(G,M,gp,2.44,.027); lib.tube(G,(.22,gp[1]+.02,gp[2]-.20),(.22,gp[1]+.02,gp[2]-.44),.018,M.steel,seg=12); lib.tube(G,(-.22,gp[1]+.05,gp[2]-.24),(-.22,gp[1]+.05,gp[2]-.262),.02,M.black,seg=12)
