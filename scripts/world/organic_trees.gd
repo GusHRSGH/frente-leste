@@ -260,6 +260,18 @@ static func _stump(r: float, h: float, at: Vector3, white: bool) -> Mesh:
 	return m
 
 
+static var _bark_solid: ShaderMaterial
+
+
+## Furrowed bark over the colours of the mesh.
+static func _bark_mat() -> ShaderMaterial:
+	if _bark_solid == null:
+		_bark_solid = ShaderMaterial.new()
+		_bark_solid.shader = _bark()
+		_bark_solid.set_shader_parameter("cut", -10.0)
+	return _bark_solid
+
+
 static func _bark() -> Shader:
 	if _log_shader == null:
 		_log_shader = Shader.new()
@@ -399,7 +411,7 @@ static func single(sp: String, col: Color, variant := 0) -> Node3D:
 	var n := Node3D.new()
 	var t := MeshInstance3D.new()
 	t.mesh = pack["trunk"]
-	t.material_override = _solo_trunk
+	t.material_override = _bark_mat() if base_sp == "dead" and String(Settings.battle.get("map", "")) != "winter_steppe" else _solo_trunk
 	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	n.add_child(t)
 	if pack["leaves"] != null:
@@ -408,7 +420,7 @@ static func single(sp: String, col: Color, variant := 0) -> Node3D:
 		l.material_override = _solo_leaves[card]
 		l.set_instance_shader_parameter("own_tint", Vector3(col.r, col.g, col.b))
 		n.add_child(l)
-	elif base_sp == "dead":
+	elif base_sp == "dead" and String(Settings.battle.get("map", "")) == "winter_steppe":
 		# Ground standalone shattered winter dead trunks with a soft drifted snow-collar mound so base NEVER floats!
 		var cmi := MeshInstance3D.new()
 		cmi.mesh = _build_winter_tree_collar_mesh()
@@ -468,6 +480,8 @@ static func _populate_chunked_proxies(holder: Node3D, placements: Array, chunk_s
 		var t_mi := MultiMeshInstance3D.new()
 		t_mi.multimesh = t_mm
 		t_mi.material_override = trunk_mat
+		if sp == "dead" and not is_win:
+			t_mi.material_override = _bark_mat()
 		t_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (vis_begin == 0.0 and (pack["leaves"] == null or is_win)) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if vis_begin > 0.0:
 			t_mi.visibility_range_begin = vis_begin
@@ -875,43 +889,79 @@ static func _grow(s: Dictionary) -> Dictionary:
 	return {"trunk": t_st.commit(), "leaves": l_st.commit()}
 
 
-## A shelled tree: flared root buttresses + weathered furrowed charcoal-grey splintered trunk + asymmetric staggered broken stubs!
+## A shelled tree: a crooked trunk torn off high up, long pale splinters where it broke, stumps of boughs with torn ends.
 static func _build_dead() -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 883
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0)
-	var c0 := Color(0.26, 0.24, 0.22)
-	var c1 := Color(0.38, 0.36, 0.33)
-	var c_frost := Color(0.54, 0.57, 0.61)
-	# Flared root buttresses grounding the trunk organically into drifted snow
-	for ri in range(4):
-		var ra := float(ri) * TAU / 4.0 + rng.randf_range(-0.25, 0.25)
-		var rp0 := Vector3(cos(ra) * 0.10, 0.52, sin(ra) * 0.10)
-		var rp1 := Vector3(cos(ra) * 0.46, -0.22, sin(ra) * 0.46)
-		_add_branch_seg(st, rp0, rp1, 0.11, 0.055, c0, c0)
-	# Tapered curved trunk with subtle bend
-	_add_branch_seg(st, Vector3(0.0, -0.35, 0.0), Vector3(0.05, 0.75, 0.02), 0.30, 0.20, c0, c1)
-	_add_branch_seg(st, Vector3(0.05, 0.75, 0.02), Vector3(0.11, 2.05, 0.08), 0.20, 0.145, c1, c1)
-	_add_branch_seg(st, Vector3(0.11, 2.05, 0.08), Vector3(0.04, 3.25, 0.15), 0.145, 0.085, c1, c_frost)
-	# Asymmetric jagged snapped heartwood crest (no symmetrical 4-prong fork!)
-	_add_branch_seg(st, Vector3(0.04, 3.15, 0.15), Vector3(0.08, 3.78, 0.18), 0.055, 0.010, Color(0.52, 0.45, 0.37), Color(0.62, 0.55, 0.46))
-	_add_branch_seg(st, Vector3(0.02, 3.12, 0.14), Vector3(-0.04, 3.52, 0.12), 0.042, 0.008, Color(0.46, 0.40, 0.33), Color(0.56, 0.50, 0.42))
-	# Staggered asymmetric broken bough stubs at distinct heights (ZERO symmetrical 45-degree Y-slingshot!)
-	var stub_heights := [1.25, 1.88, 2.48, 2.92]
-	var stub_angles := [0.4, 2.35, 4.15, 5.45]
-	for i in range(stub_heights.size()):
-		var y0: float = stub_heights[i]
-		var a: float = stub_angles[i] + rng.randf_range(-0.2, 0.2)
-		var p0 := Vector3(0.08, y0, 0.08)
-		var elev := rng.randf_range(0.18, 0.55)
-		var d_out := Vector3(cos(a), elev, sin(a)).normalized()
-		var p1 := p0 + d_out * rng.randf_range(0.32, 0.72)
-		_add_branch_seg(st, p0, p1, 0.055 - float(i) * 0.006, 0.018, c1, c_frost)
+	var bark := Color(0.30, 0.25, 0.20)
+	var wood := Color(0.60, 0.48, 0.33)
+	var old := Color(0.42, 0.35, 0.27)
+	var n := 16
+	var way := [Vector3(0.0, -0.35, 0.0), Vector3(0.01, 0.12, 0.0), Vector3(0.05, 0.75, 0.02), Vector3(0.09, 1.45, 0.05), Vector3(0.11, 2.1, 0.08), Vector3(0.07, 2.75, 0.13), Vector3(0.04, 3.2, 0.15)]
+	var thick := [0.34, 0.245, 0.19, 0.172, 0.155, 0.135, 0.120]
+	var knots := []
+	for i in n:
+		knots.append(rng.randf_range(-1.0, 1.0))
+	var rings := []
+	for k in way.size():
+		var ring := []
+		for i in n:
+			var a := TAU * i / n
+			var foot := maxf(0.0, 1.0 - k * 0.5) * 0.22 * maxf(0.0, sin(a * 4.0 + 0.7))  # the roots
+			var r: float = thick[k] * (1.0 + 0.07 * knots[i] + 0.05 * sin(a * 3.0 + k * 1.3) + foot)
+			var p: Vector3 = way[k] + Vector3(cos(a) * r, 0.0, sin(a) * r)
+			if k == way.size() - 1:
+				p.y += 0.22 * cos(a - 0.8) + rng.randf_range(-0.12, 0.16)  # torn on a slant
+			ring.append(p)
+		rings.append(ring)
+	for k in rings.size() - 1:
+		var c0 := bark.lerp(old, k / 9.0)
+		var c1 := bark.lerp(old, (k + 1) / 9.0)
+		for i in n:
+			var o := (i + 1) % n
+			for v in [[rings[k][i], c0], [rings[k + 1][o], c1], [rings[k][o], c0], [rings[k][i], c0], [rings[k + 1][i], c1], [rings[k + 1][o], c1]]:
+				st.set_color(v[1])
+				st.add_vertex(v[0])
+	st.set_smooth_group(-1)
+	# The break: fibres standing in a ragged crown, highest on the side that held longest.
+	var top: Vector3 = way[-1]
+	for i in 15:
+		var a := rng.randf() * TAU
+		var r := 0.105 * sqrt(rng.randf())
+		var h := rng.randf_range(0.10, 0.30) + maxf(0.0, cos(a - 0.8)) * rng.randf_range(0.10, 0.50)
+		var p0 := top + Vector3(cos(a) * r, -0.14 + 0.12 * cos(a - 0.8), sin(a) * r)
+		_add_splinter(st, p0, p0 + Vector3(cos(a) * 0.05 + rng.randf_range(-0.04, 0.04), h + 0.16, sin(a) * 0.05 + rng.randf_range(-0.04, 0.04)), rng.randf_range(0.022, 0.042), a, wood * rng.randf_range(0.62, 1.0))
+	# Boughs shot off short.
+	var heights := [1.25, 1.88, 2.42, 2.85]
+	var angles := [0.4, 2.35, 4.15, 5.45]
+	for i in heights.size():
+		var a: float = angles[i] + rng.randf_range(-0.2, 0.2)
+		var p0 := Vector3(0.09, heights[i], 0.08)
+		var d := Vector3(cos(a), rng.randf_range(0.25, 0.6), sin(a)).normalized()
+		var p1 := p0 + d * rng.randf_range(0.34, 0.70)
+		var r0 := 0.062 - i * 0.006
+		_add_branch_seg(st, p0, p1, r0, r0 * 0.68, bark, old)
+		for _k in 4:
+			var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * r0 * 0.4
+			_add_splinter(st, p1 - d * 0.05 + off, p1 + d * rng.randf_range(0.06, 0.20) + off * 1.3, r0 * 0.34, rng.randf() * TAU, wood * rng.randf_range(0.6, 0.95))
 	st.index()
 	st.generate_normals()
 	return {"trunk": st.commit(), "leaves": null}
+
+
+## One torn fibre: a three-sided spike.
+static func _add_splinter(st: SurfaceTool, foot: Vector3, tip: Vector3, r: float, turn: float, col: Color) -> void:
+	var up := (tip - foot).normalized()
+	var t1 := up.cross(Vector3.RIGHT if absf(up.x) < 0.8 else Vector3.FORWARD).normalized().rotated(up, turn)
+	for i in 3:
+		var a := t1.rotated(up, i * TAU / 3.0) * r
+		var b := t1.rotated(up, (i + 1) * TAU / 3.0) * r
+		for v in [[foot + a, col * 0.7], [foot + b, col * 0.7], [tip, col]]:
+			st.set_color(Color(v[1].r, v[1].g, v[1].b))
+			st.add_vertex(v[0])
 
 
 ## Spruce: boughs in close whorls, hanging at their tips, skirted almost to the ground.

@@ -136,6 +136,21 @@ vec2 shape(vec3 p, bool fine) {
 		return vec2(d * mix(1.0, 0.24, clamp(b.z, 0.0, 1.0)), hot);
 	}
 
+	if (kind > 6.5) {  // 7: FLAME — fire roaring out of a hatch: it whips about, tears into tongues and never ends at one height
+		float when = clock * 0.9 + a.z;
+		vec2 whip = texture(noise, vec3(a.z, h * 0.55 - clock * 0.95, a.z * 0.7)).rg - 0.5;
+		vec2 curl = texture(noise, vec3(h * 1.6 - clock * 1.7, a.z * 0.3, a.z)).rg - 0.5;
+		vec2 off = p.xz - vec2(b.x, b.y) * h - whip * 1.7 * h - curl * 0.75 * h * h;
+		float f = fbm3(vec3(w.x * 2.2, w.y * 0.95, w.z * 2.2) - vec3(0.0, boil, 0.0), fine);
+		float gust = 0.62 + 0.75 * (texture(noise, vec3(when * 0.55, a.z, 0.31)).r - 0.22);
+		float u = h / max(gust, 0.25);
+		float wide = mix(0.17, 0.46, smoothstep(0.0, 0.34, u)) * (1.0 - 0.62 * smoothstep(0.34, 1.0, u));
+		float body = 1.0 - length(off) / wide - (1.0 - f) * mix(0.35, 1.75, u);
+		float fire_ = smoothstep(0.0, 0.42, body) * (1.0 - smoothstep(0.55, 1.05, u + (1.0 - f) * 0.35)) * smoothstep(0.0, 0.03, h);
+		float reek = smoothstep(-0.25, 0.35, body) * smoothstep(0.25, 0.7, u) * (1.0 - smoothstep(0.7, 1.0, h));
+		return vec2(reek * 0.8, b.z * fire_ * (0.45 + 0.85 * f) * (1.0 - 0.55 * u));
+	}
+
 	if (kind > 5.5) {  // 6: ERUPT — earth thrown up by a shell: many ragged jets out of one hole, that hang, tear and rain back
 		float up_ = 1.0 - exp(-age * 9.0);
 		vec3 q = vec3(p.x, h * 1.25 + 0.015, p.z);
@@ -196,7 +211,7 @@ void fragment() {
 
 	float big = max(metres.x, metres.y) * PROJECTION_MATRIX[1][1] / max(1.0, length(VERTEX));
 	int count = int(max(6.0, float(steps) * clamp(big * 1.75, 0.35, 1.0)));
-	if (a.x > 1.5 && (a.x < 2.5 || (a.x > 3.5 && a.x < 4.5))) {
+	if (a.x > 1.5 && (a.x < 2.5 || (a.x > 3.5 && a.x < 4.5) || a.x > 6.5)) {
 		count = count * 9 / 5;
 	}
 	float dt = (t1 - t0) / float(count);

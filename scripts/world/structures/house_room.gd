@@ -107,14 +107,7 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 	var log_house := str(plan.get("of", "clay")) == "log"
 	var top: float = plan.get("top", TOP)
 	var head: float = plan.get("head", HEAD)
-	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = Color(0.33, 0.25, 0.17) if log_house else Color(0.62, 0.59, 0.52)
-	wall_mat.roughness = 0.95
-	if log_house and ResourceLoader.exists(PLANKS):
-		wall_mat.albedo_texture = load(PLANKS)
-		wall_mat.albedo_color = Color(1.5, 1.3, 1.08)
-		wall_mat.uv1_triplanar = true
-		wall_mat.uv1_scale = Vector3(0.8, 0.8, 0.8)
+	var wall_mat := _inside(str(plan.get("of", "clay")), half)
 
 	for side in ["f", "b", "r", "l"]:
 		var o := _out(side)
@@ -154,7 +147,8 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 	var filled: Array[Rect2] = []  # where nobody can stand
 	if plan.has("stove"):
 		var stove := Vector3(plan["stove"] * k, 0.45, -half.y + 0.55)
-		_box(body, inner, wall_mat, Vector3(0.8, 0.95, 0.8), stove)
+		_box(body, null, null, Vector3(0.8, 0.95, 0.8), stove)
+		inner.add_child(_stove(stove))
 		filled.append(Rect2(stove.x - 0.4, stove.z - 0.4, 0.8, 0.8))
 		for n in [body, inner]:
 			n.get_child(-1).set_meta("stove", true)
@@ -226,12 +220,126 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 		var kind: Shader = (own as ShaderMaterial).shader
 		if not _open_shaders.has(kind):
 			_open_shaders[kind] = Shader.new()
-			_open_shaders[kind].code = kind.code.replace("void fragment() {", "uniform float cut_y = 0.0;\nvoid fragment() {\n	if ((MODEL_MATRIX * vec4(lpos, 1.0)).y > cut_y) { discard; }")
+			_open_shaders[kind].code = kind.code.replace("void fragment() {", "uniform float cut_y = 0.0;\nvoid fragment() {\n	if ((MODEL_MATRIX * vec4(lpos, 1.0)).y > cut_y || (COLOR.a > 0.29 && COLOR.a < 0.42)) { discard; }  // and no glass: one looks out through the window")
 		b.cut_mat.shader = _open_shaders[kind]
 	elif src != null:
 		b.cut_mat.set_shader_parameter("tex", src.albedo_texture)
 		b.cut_mat.set_shader_parameter("tint", src.albedo_color)
 	b.cut_mat.set_shader_parameter("cut_y", gy + CUT)
+
+
+## The walls and the stove as they look from the room: limewash gone grey from the lamp and yellow by the stove,
+## or bare logs; where the house is cut open one sees what the wall is made of.
+const INSIDE := """
+shader_type spatial;
+render_mode cull_back;
+uniform sampler2D lime : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D planks : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D raw : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float logs = 0.0;
+uniform vec2 room = vec2(2.0);
+uniform vec3 mouth = vec3(0.0, -9.0, 0.0);
+varying vec3 at;
+varying vec3 way;
+instance uniform vec3 mid = vec3(0.0);
+void vertex() { at = VERTEX + mid; way = NORMAL; }
+void fragment() {
+	vec2 u = abs(way.x) > 0.6 ? at.zy : (abs(way.y) > 0.6 ? at.xz : at.xy);
+	float big = texture(grain, u * 0.21 + 0.13).r;
+	float fine = texture(grain, u * 1.7).r;
+	vec3 c;
+	if (abs(way.y) > 0.6 && at.y > 0.6 && mouth.y < -1.0) {
+		c = texture(raw, u * 0.7).rgb * 0.62;  // the cut
+	} else if (logs > 0.5) {
+		float beam = fract(at.y / 0.165);
+		float round_ = sqrt(max(0.0, 1.0 - pow(beam * 2.0 - 1.0, 2.0)));
+		c = texture(planks, vec2(u.x * 0.55, u.y * 0.9 + floor(at.y / 0.165) * 0.37)).rgb * vec3(0.80, 0.68, 0.54) * mix(0.28, 1.0, round_);
+	} else {
+		c = texture(lime, vec2(u.x * 0.42, -u.y * 0.62)).rgb * vec3(0.60, 0.565, 0.49);
+		c = mix(c, c * vec3(0.62, 0.52, 0.38), smoothstep(0.50, 0.74, big) * 0.6);
+		c = mix(c, vec3(0.20, 0.155, 0.105) * (0.7 + 0.6 * fine), (1.0 - smoothstep(0.05, 0.30, at.y + (fine - 0.5) * 0.24)) * 0.75);
+	}
+	c *= 0.86 + 0.28 * fine;
+	// Dark in the corners and along the floor.
+	vec2 gap = room - abs(at.xz);
+	c *= mix(0.62, 1.0, smoothstep(0.0, 0.5, max(gap.x, gap.y))) * mix(0.6, 1.0, smoothstep(-0.02, 0.28, at.y));
+	if (mouth.y > -1.0) {  // soot above the fire hole
+		c = mix(c, vec3(0.030, 0.026, 0.023), smoothstep(0.34, 0.06, length((at - mouth) * vec3(1.15, 0.8, 0.7)) + (fine - 0.5) * 0.16) * 0.9);
+	}
+	ALBEDO = c;
+	ROUGHNESS = 0.96;
+	SPECULAR = 0.12;
+}
+"""
+static var _inside_shader: Shader = null
+
+
+static func _inside(of: String, half: Vector2) -> ShaderMaterial:
+	if _inside_shader == null:
+		_inside_shader = Shader.new()
+		_inside_shader.code = INSIDE
+	var m := ShaderMaterial.new()
+	m.shader = _inside_shader
+	const T := "res://assets/textures/houses/"
+	m.set_shader_parameter("lime", load(T + "lime_col.webp"))
+	m.set_shader_parameter("planks", load(T + "wood_col.webp"))
+	m.set_shader_parameter("raw", load(T + {"clay": "clay_col.webp", "log": "wood_col.webp", "brick": "brick_col.webp"}[of]))
+	var n := NoiseTexture2D.new()
+	n.seamless = true
+	n.width = 256
+	n.height = 256
+	n.generate_mipmaps = true
+	n.noise = FastNoiseLite.new()
+	n.noise.frequency = 0.02
+	m.set_shader_parameter("grain", n)
+	m.set_shader_parameter("logs", 1.0 if of == "log" else 0.0)
+	m.set_shader_parameter("room", half)
+	return m
+
+
+## The big stove of a village house: whitewashed clay on a plinth, the fire hole with its arch and hearth plate,
+## the sleeping ledge behind and the foot of the chimney. `at` is the middle of its place in the room.
+static func _stove(at: Vector3) -> Node3D:
+	var hold := Node3D.new()
+	hold.position = Vector3(at.x, 0.0, at.z)
+	var clay := _inside("clay", Vector2(9.0, 9.0))
+	clay.set_shader_parameter("mouth", Vector3(0.0, 0.54, 0.40))
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.018, 0.015, 0.013)
+	dark.roughness = 1.0
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(0.085, 0.080, 0.075)
+	iron.roughness = 0.6
+	iron.metallic = 0.4
+	var wood := StandardMaterial3D.new()
+	wood.albedo_texture = load("res://assets/textures/houses/wood_col.webp")
+	wood.albedo_color = Color(0.62, 0.50, 0.38)
+	wood.roughness = 0.95
+	wood.uv1_triplanar = true
+	# The front is pierced: two cheeks, the arch above, nothing between.
+	for p in [[Vector3(0.80, 0.80, 0.46), Vector3(0.0, 0.38, -0.17), clay], [Vector3(0.80, 0.36, 0.34), Vector3(0.0, 0.16, 0.23), clay],
+			[Vector3(0.22, 0.44, 0.34), Vector3(-0.29, 0.56, 0.23), clay], [Vector3(0.22, 0.44, 0.34), Vector3(0.29, 0.56, 0.23), clay],
+			[Vector3(0.40, 0.14, 0.34), Vector3(0.0, 0.71, 0.23), clay], [Vector3(0.36, 0.34, 0.02), Vector3(0.0, 0.48, 0.075), dark],
+			[Vector3(0.86, 0.045, 0.86), Vector3(0.0, 0.80, 0.0), clay], [Vector3(0.44, 0.022, 0.14), Vector3(0.0, 0.352, 0.44), iron],
+			[Vector3(0.34, 0.20, 0.30), Vector3(0.18, 0.90, -0.20), clay], [Vector3(0.90, 0.10, 0.90), Vector3(0.0, 0.02, 0.0), clay],
+			[Vector3(0.20, 0.10, 0.02), Vector3(0.0, 0.13, 0.402), dark]]:
+		_box(null, hold, p[2], p[0], p[1])
+	for sx: float in [-1.0, 1.0]:  # the shoulders of the arch
+		_box(null, hold, clay, Vector3(0.14, 0.05, 0.33), Vector3(sx * 0.145, 0.635, 0.23))
+		(hold.get_child(-1) as Node3D).rotation.z = -sx * 0.75
+	for i in 3:  # firewood beside it
+		var c := CylinderMesh.new()
+		c.top_radius = 0.035
+		c.bottom_radius = 0.04
+		c.height = 0.42
+		var log_ := MeshInstance3D.new()
+		log_.mesh = c
+		log_.material_override = wood
+		log_.position = Vector3(-0.50 - 0.02 * i, 0.06 + 0.062 * i, 0.12 - 0.03 * i)
+		log_.rotation = Vector3(PI * 0.5, 0.12 * i, 0.0)
+		hold.add_child(log_)
+	return hold
 
 
 static func _wall(body: Node3D, inner: Node3D, mat: Material, o: Vector2, along: Vector2, at: float, a0: float, a1: float, y0: float, y1: float) -> void:
@@ -260,6 +368,8 @@ static func _box(body: Node3D, inner: Node3D, mat: Material, size: Vector3, pos:
 		mi.mesh = bm
 		mi.position = pos
 		mi.material_override = mat
+		if mat is ShaderMaterial:
+			mi.set_instance_shader_parameter("mid", pos)  # the pattern runs on from box to box
 		inner.add_child(mi)
 
 

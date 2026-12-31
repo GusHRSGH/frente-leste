@@ -598,7 +598,7 @@ func _flow(inv: Inventory, who, c: Rect2, y: float) -> float:
 			var s := ItemDb.size_of(i.id)
 			n += s.x * s.y
 		_text(Vector2(x + 2, y + 13), name, 12, UiKit.C_DIM, w - 36.0)
-		_text(Vector2(x + box.w * CELL - 34.0 if box.w > 3 else x + w - 34.0, y + 13), "%d/%d" % [n, box.w * box.h], 11, UiKit.C_DIM, 34.0, true)
+		_text(Vector2(x + w - 34.0, y + 13), "%d/%d" % [n, box.w * box.h], 11, UiKit.C_DIM, 34.0, true)
 		low = maxf(low, _draw_box(inv, who, box, Vector2(x, y + 19.0), box.h))
 		x += w + 12.0
 	return low + 10.0

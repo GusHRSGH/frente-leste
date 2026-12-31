@@ -2,6 +2,17 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Fourteen visual bugs (31 Dec 2026)
+
+- **Bullets are bullets.** A round in the ground raises a thin spurt as high as a man's shin that is gone in half a second, instead of something like a small shell burst. The flash at the muzzle is smaller and no longer lights the field.
+- **Direct control goes where the keys say**, from the first step, in every stance. The body follows; with the weapon up the man side-steps and keeps his sights on the target.
+- **Ground:** no more white glare against the sun, muddy pools with a ragged shore in the craters, and fields and woods to the horizon beyond the edge of the map.
+- **Dead trees** have bark, splinters and a torn crown. **Weeds** grow out of the ground as clumps, with real umbels.
+- **Tank fires** whip about and tear in the wind instead of standing like a pipe.
+- **Inside the houses:** a clay stove with its fire hole and firewood, limewashed or log walls, and windows one can look through.
+- **Men:** a crew bailing out no longer lands in one spot, bystanders keep clear of a hand-to-hand fight, routed men run with natural arms, and a wounded man sits on the ground to tie his tourniquet.
+- **Interface:** cover on the order ghosts is a small shield (full or half) instead of words, speech bubbles keep off the gun sight, and long names in the inventory no longer run into the count.
+
 ## Campaign battles count their reserves (31 Dec 2026)
 
 - Battles of the Grand Campaign fought by a force too big to field at once lost count of the men and tanks still on their way, with an error behind the scenes. They count now, so buying reinforcements there keeps to the limits again.

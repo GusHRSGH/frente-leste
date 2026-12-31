@@ -82,11 +82,12 @@ func tick(s, delta: float) -> void:
 	if rest <= 0.0:
 		var push := smoothstep(0.18, HIT_AT, u) * (1.0 - smoothstep(0.62, 1.0, u))
 		want -= 0.16 * push
-	var step: Vector3 = dir * clampf((d - want) * 0.5, -1.3 * delta, 1.3 * delta)
+	var step: Vector3 = dir * clampf((d - want) * 0.5, -(1.3 if d > 0.6 else 2.6) * delta, 1.3 * delta)
 	if s.battle.grid.is_walkable_world(s.global_position + step):
 		s.global_position += step
 	if s != men[0]:
 		return
+	_make_room(s, o, delta)
 	# the clock runs once for both
 	if rest > 0.0:
 		rest -= delta
@@ -108,6 +109,23 @@ func tick(s, delta: float) -> void:
 		rest = WARY * randf_range(0.7, 1.5)
 		kind = _pick(men[blow])
 		t = 0.0
+
+
+## Nobody walks through two men fighting: the others keep an arm's length away.
+func _make_room(a, b, delta: float) -> void:
+	for x in a.battle.soldiers:
+		if not is_instance_valid(x) or x == a or x == b or not x.is_active() or x.manual or x.riding_vehicle != null or x.leaving != null or x.manned_gun != null:
+			continue
+		for m in [a, b]:
+			var to: Vector3 = x.global_position - m.global_position
+			to.y = 0.0
+			var d := to.length()
+			if d > 0.72:
+				continue
+			var way: Vector3 = to / d if d > 0.05 else (b.global_position - a.global_position).normalized().cross(Vector3.UP)
+			var at: Vector3 = x.global_position + way * minf(0.72 - d, 2.2 * delta)
+			if a.battle.grid.is_walkable_world(at):
+				x.global_position = Vector3(at.x, x.global_position.y, at.z)
 
 
 func _chance(a, b) -> float:

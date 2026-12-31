@@ -113,6 +113,13 @@ Decisões, medições e ordem de construção em `docs/sistemas/COVER_ANIMACAO.m
   - Cabeça: `HEAD_SIZE` em `soldier_model.gd` escala o osso e tudo que está nele. Hoje 0,95 x 0,965 x 0,94: o original ele achou grande, e 0,87 x 0,91 x 0,86 "pequenas demais"; não saia dessa faixa. Medida na cabeça = medida do modelo x `HEAD_SIZE` (veja `EYE` em `weapon_hold.gd`).
   - Rosto: `even_light` em `tools/body_paint.py` tira a luz da foto e iguala os dois lados. No shader, traço do olho mais fino que um pixel tem de ficar mais fraco, nunca mais grosso: de longe virava óculos escuros.
   - Corrida: `ARMS_FREE`, `ARMS_ROUT` e `_free_arms` em `soldier_model.gd`; `"rout"` na pose vem de `_runs_for_it()` em `soldier.gd`.
+- **Catorze bugs visuais do vídeo (31/dez/2026, falta ele avaliar):** pedido dele: "Conserta todos". O que importa para quem mexer:
+  - **Tiro não é explosão:** ele reclamou que "os tiros parecem uma mini explosão". Impacto de bala = esguicho fino na altura da canela (`bullet_impact`), some em meio segundo, nada de disco de poeira nem jato escuro; clarão do cano pequeno, a luz não acende o chão (`muzzle_flash`).
+  - Controle direto: o soldado anda na direção da tecla (`_manual_way` em `soldier.gd`), o corpo só acompanha; mirando, o quadril fica a no máximo `SIDE_STEP` da mira.
+  - Chão contra a luz: brilho rasante vem do `SPECULAR` no Godot; abaixo de ~0,2 ele some. Fora do mapa: `FAR_COUNTRY` em `terrain.gd`.
+  - Interior da casa: `INSIDE` e `_stove()` em `house_room.gd`. Vidro some quando a casa está aberta.
+  - Ferido sentado: `_sit_down()` em `soldier_model.gd` encosta quadril e botas no chão de verdade.
+  - Cobertura no fantasma: escudinho desenhado (`_badge`), sem texto.
 - **Vinte pontos do playtest (31/dez/2026, APROVADOS por ele: "ficou excepcional"):** ver o CHANGELOG. O que importa para quem mexer:
   - Saíram a pedido dele: linha de front, "?" do inimigo perdido, coluna de fumaça do menu, círculo de apoio preso.
   - Falas de combate: `tools/soldier_combat.txt` + `python tools/soldier_chats.py`; entram por `Sound.shout()` → `SoldierChat.cry()` e por `_look_round()`. História só com 15 s sem luta por perto (`_fight_at`).

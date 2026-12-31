@@ -321,7 +321,7 @@ void fragment() {
 			// Up close this is the soil under the stalks; from far away it stands in for the crop itself.
 			vec3 near_c = mix(vec3(0.15, 0.115, 0.07), crop * 0.55, 0.35 + rows * 0.4) * (0.8 + 0.4 * vnoise(wpos.xz * 5.0));
 			float swell = vnoise(vec2(across * 0.9, dot(wpos.xz, vec2(cos(a), sin(a))) * 0.09));
-			vec3 far_c = crop * (0.7 + 0.22 * swell + 0.12 * vnoise(wpos.xz * 1.7)) * mix(1.0, 0.86, crop_lodged(wpos.xz, f.b)) * vec3(1.0, 0.94, 0.76);
+			vec3 far_c = crop * (0.7 + 0.22 * swell + 0.12 * vnoise(wpos.xz * 1.7)) * mix(1.0, 0.86, crop_lodged(wpos.xz, f.b)) * vec3(0.74, 0.67, 0.50);
 			vec3 c = mix(near_c, far_c, far_k);
 			c = mix(c, crop * vec3(1.0, 0.94, 0.78) * mix(0.72 + 0.4 * vnoise(wpos.xz * vec2(9.0, 3.0)), 0.62, far_k), trail * 0.85);
 			col = mix(col, c, k);
@@ -660,7 +660,7 @@ void fragment() {
 		float ndv = clamp(dot(level_n, normalize(VIEW)), 0.0, 1.0);
 		float fresnel = pow(1.0 - ndv, 2.4);
 		float sky_cloud = gfbm(wpos.xz * 0.14 + vec2(VIEW.x, VIEW.z) * 2.2);
-		vec3 sky_refl = mix(vec3(0.24, 0.30, 0.38), vec3(0.68, 0.75, 0.84), smoothstep(0.32, 0.68, sky_cloud));
+		vec3 sky_refl = mix(vec3(0.17, 0.19, 0.22), vec3(0.36, 0.39, 0.43), smoothstep(0.32, 0.68, sky_cloud));
 		vec3 water_dark = vec3(0.035, 0.038, 0.042);
 		vec3 puddle_col = mix(water_dark, sky_refl, clamp(0.16 + 0.78 * fresnel + 0.14 * smoothstep(0.48, 0.74, sky_cloud), 0.0, 0.82));
 		col = mix(col, puddle_col, puddle * 0.94);
@@ -674,17 +674,21 @@ void fragment() {
 		// Water left standing in the shell holes, brown and still, with the grey sky in it.
 		float hole = texture(tex_pools, scar_uv).r;
 		if (hole > 0.02) {
-			float shore = hole + (gnoise(wpos.xz * 0.55) - 0.5) * 0.46 + (gnoise(wpos.xz * 3.1) - 0.5) * 0.10;
-			float pond = smoothstep(0.50, 0.56, shore);
-			float damp = smoothstep(0.30, 0.50, shore) * (1.0 - pond);
-			col = mix(col, vec3(0.080, 0.060, 0.042), damp * 0.7);
-			mud_rim = max(mud_rim, damp * 0.8);
+			// A shallow brown pool: it thins out over the mud, clods stand out of it, and only the deep middle holds the sky.
+			float shore = hole + (gnoise(wpos.xz * 0.55) - 0.5) * 0.46 + (gnoise(wpos.xz * 1.7 + 3.0) - 0.5) * 0.20 + (gnoise(wpos.xz * 5.5) - 0.5) * 0.12;
+			float pond = smoothstep(0.55, 0.66, shore);
+			float deep = smoothstep(0.62, 0.98, shore);
+			float damp = smoothstep(0.26, 0.56, shore) * (1.0 - pond);
+			col = mix(col, col * vec3(0.50, 0.46, 0.42) + vec3(0.012, 0.008, 0.004), damp * 0.85);
+			mud_rim = max(mud_rim, damp * 0.55);
 			vec3 flat_n = normalize((VIEW_MATRIX * vec4(sin(wpos.x * 7.0 + TIME * 1.3) * 0.008, 1.0, cos(wpos.z * 7.0 - TIME * 1.1) * 0.008, 0.0)).xyz);
-			NORMAL = normalize(mix(NORMAL, flat_n, pond));
-			float fr = pow(1.0 - clamp(dot(flat_n, normalize(VIEW)), 0.0, 1.0), 2.2);
+			NORMAL = normalize(mix(NORMAL, flat_n, pond * mix(0.7, 1.0, deep)));
+			float fr = pow(1.0 - clamp(dot(flat_n, normalize(VIEW)), 0.0, 1.0), 2.6);
 			float cloud = gfbm(wpos.xz * 0.16 + vec2(VIEW.x, VIEW.z) * 2.0);
-			vec3 broth = mix(vec3(0.070, 0.056, 0.040), vec3(0.25, 0.262, 0.27), clamp(0.05 + 0.70 * fr + 0.22 * smoothstep(0.42, 0.68, cloud), 0.0, 0.8));
-			col = mix(col, broth, pond * 0.95);
+			vec3 broth = mix(vec3(0.105, 0.078, 0.050), vec3(0.052, 0.043, 0.032), deep);
+			broth = mix(broth, vec3(0.185, 0.182, 0.172), clamp(0.04 + 0.62 * fr + 0.14 * smoothstep(0.42, 0.68, cloud), 0.0, 0.7) * mix(0.25, 1.0, deep));
+			col = mix(col, mix(col * vec3(0.50, 0.45, 0.39), broth, mix(0.45, 0.96, deep)), pond);
+			pond *= mix(0.72, 1.0, deep);
 			puddle = max(puddle, pond);
 		}
 	}
@@ -725,8 +729,9 @@ void fragment() {
 		float crater_rough = mix(0.93, 0.62, clamp(sc.g * 1.15, 0.0, 1.0));
 		ROUGHNESS = mix(mix(mix(base_rough, 0.50, mud_rim * 0.92), crater_rough, crater_mask), 0.10, puddle);
 		METALLIC = puddle * 0.24;
-		SPECULAR = mix(mix(mix(0.12, 0.42, max(wet * 0.50, mud_rim)) + road_mask * 0.08, mix(0.10, 0.28, sc.g), crater_mask), 0.55, puddle);
-		CLEARCOAT = puddle * 0.35;
+		// Below 0.22 the grazing shine of a low sun goes out by itself: above it wet earth against the light burns white like snow.
+		SPECULAR = mix(mix(mix(0.09, 0.19, max(wet * 0.50, mud_rim)), mix(0.08, 0.17, sc.g), crater_mask), 0.42, puddle);
+		CLEARCOAT = puddle * 0.18;
 		CLEARCOAT_ROUGHNESS = 0.12;
 	}
 }
@@ -1701,6 +1706,53 @@ func _pick_weighted_species(rng: RandomNumberGenerator, weights: Dictionary) -> 
 	return "broadleaf_wide"
 
 
+## The land outside the map. Strips and blocks of field in their own colours, broken by woods; no picture repeats.
+const FAR_COUNTRY := """
+shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+uniform sampler2D meadow : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float autumn = 0.0;
+uniform float map_half = 400.0;
+varying vec3 at;
+float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float n2(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y);
+}
+float f2(vec2 p) { return n2(p) * 0.55 + n2(p * 2.13 + 7.1) * 0.29 + n2(p * 4.31 + 3.7) * 0.16; }
+void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec2 p = at.xz;
+	float away = length(VERTEX);
+	vec2 bent = p + (vec2(f2(p * 0.0045), f2(p * 0.0045 + 19.0)) - 0.5) * 150.0;
+	// Each district lays its fields its own way.
+	float turn = floor(n2(p * 0.0011 + 5.0) * 4.0) * 0.55 + 0.3;
+	vec2 q = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * bent;
+	vec2 cell = q / vec2(230.0, 120.0);
+	cell.x += h2(vec2(floor(cell.y), 3.0)) * 0.8;
+	vec2 id = floor(cell);
+	float pick = h2(id + 11.0);
+	vec3 green = mix(vec3(0.085, 0.100, 0.042), vec3(0.125, 0.128, 0.060), f2(p * 0.012));
+	vec3 fallow = mix(vec3(0.105, 0.083, 0.056), vec3(0.150, 0.120, 0.080), f2(p * 0.019 + 4.0));
+	vec3 ripe = mix(vec3(0.200, 0.160, 0.080), vec3(0.265, 0.222, 0.125), f2(p * 0.015 + 9.0));
+	vec3 c = pick < 0.46 ? green : (pick < 0.74 ? fallow : (pick < 0.90 ? ripe * 0.86 : green * 0.80));
+	vec2 in_ = min(fract(cell), 1.0 - fract(cell)) * vec2(230.0, 120.0);
+	c = mix(c, green * 0.62, (1.0 - smoothstep(2.0, 7.0, min(in_.x, in_.y))) * 0.6);  // the unmown strip between two fields
+	c = mix(c, c * vec3(1.18, 0.98, 0.76), autumn * 0.7);
+	c *= 0.78 + 0.44 * f2(p * 0.05 + 2.0);
+	float wood = smoothstep(0.555, 0.60, f2(p * 0.0031 + 31.0) * 0.8 + f2(p * 0.02) * 0.2);
+	c = mix(c, mix(vec3(0.028, 0.038, 0.019), vec3(0.060, 0.050, 0.024), autumn) * (0.6 + 0.8 * n2(p * 0.16)), wood);
+	// Next to the border it is the same meadow as inside.
+	float out_ = max(abs(p.x), abs(p.y)) - map_half;
+	c = mix(green, c, smoothstep(0.0, 60.0, out_ + (f2(p * 0.03) - 0.5) * 50.0));
+	float blade = dot(texture(meadow, p * 0.11).rgb, vec3(0.333)) + dot(texture(meadow, p.yx * 0.037 + 0.3).rgb, vec3(0.333));
+	c *= mix(clamp(0.35 + blade * 1.35, 0.6, 1.5), 1.0, smoothstep(60.0, 260.0, away));
+	ALBEDO = c;
+	ROUGHNESS = 1.0;
+}
+"""
+
+
 ## Double crisp diorama border around the playable board + pale faded outer terrain skirt
 ## so the arena reads like a physical military tabletop diorama.
 func _build_diorama_frame(parent: Node3D) -> void:
@@ -1745,24 +1797,28 @@ func _build_diorama_frame(parent: Node3D) -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(mi)
 
-	# Seamless biome-matched outer terrain skirt (snowfield aerial PBR on WINTER -> ZERO dark brown horizon bar!)
-	var skirt_mat := StandardMaterial3D.new()
-	skirt_mat.roughness = 0.96
+	# The country beyond the map: fields, pasture and woods as far as the sky (snow in winter).
+	var skirt_mat: Material
 	if is_win_skirt:
-		skirt_mat.albedo_color = Color(0.76, 0.81, 0.87)
+		var snow := StandardMaterial3D.new()
+		snow.roughness = 0.96
+		snow.cull_mode = BaseMaterial3D.CULL_DISABLED
+		snow.albedo_color = Color(0.76, 0.81, 0.87)
 		const PBR_WIN := "res://assets/textures/pbr_cc0/snow_field_aerial_albedo.jpg"
 		if ResourceLoader.exists(PBR_WIN):
-			skirt_mat.albedo_texture = load(PBR_WIN)
-			skirt_mat.uv1_triplanar = true
-			skirt_mat.uv1_world_triplanar = true
-			skirt_mat.uv1_scale = Vector3.ONE * 0.025
+			snow.albedo_texture = load(PBR_WIN)
+			snow.uv1_triplanar = true
+			snow.uv1_world_triplanar = true
+			snow.uv1_scale = Vector3.ONE * 0.025
+		skirt_mat = snow
 	else:
-		skirt_mat.albedo_color = AtmosphereConfig.backdrop_color(bk) * Color(0.8, 1.12, 1.35)
-		if ResourceLoader.exists(TEX_DIR + "steppe_meadow_01.jpg"):
-			skirt_mat.albedo_texture = load(TEX_DIR + "steppe_meadow_01.jpg")
-			skirt_mat.uv1_triplanar = true
-			skirt_mat.uv1_world_triplanar = true
-			skirt_mat.uv1_scale = Vector3.ONE * 0.05
+		var land := ShaderMaterial.new()
+		land.shader = Shader.new()
+		land.shader.code = FAR_COUNTRY
+		land.set_shader_parameter("meadow", load(TEX_DIR + "steppe_meadow_01.jpg"))
+		land.set_shader_parameter("autumn", 1.0 if bk == "AUTUMN" else 0.0)
+		land.set_shader_parameter("map_half", HALF)
+		skirt_mat = land
 	# The country goes on past the edge of the map: it starts at the height of the border and levels out.
 	var level := 0.0
 	for k in range(16):
@@ -1770,7 +1826,7 @@ func _build_diorama_frame(parent: Node3D) -> void:
 		level += (height_at(t, -HALF) + height_at(t, HALF) + height_at(-HALF, t) + height_at(HALF, t)) / 64.0
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var out := [0.0, 14.0, 45.0, 110.0, HALF * 2.2]
+	var out := [0.0, 14.0, 45.0, 110.0, HALF * 2.2, 3000.0]
 	var n := 48
 	for side in range(4):
 		for r in range(out.size()):
@@ -1790,7 +1846,6 @@ func _build_diorama_frame(parent: Node3D) -> void:
 					st.add_index(q)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	skirt_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = skirt_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(mi)

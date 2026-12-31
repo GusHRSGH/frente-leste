@@ -86,6 +86,8 @@ var manual_move_dir := Vector3.ZERO
 var manual_sight := false  # weapon at the shoulder, on purpose
 var _manual_twist := 0.0   # how far his shoulders are turned from his hips
 var _manual_back := false  # goes backwards, front to the enemy
+var _manual_way := Vector3.FORWARD  # the line he moves along
+const SIDE_STEP := 0.96     # radians between hips and aim when he side-steps
 var manual_sprint := false
 var manual_aim_point := Vector3.ZERO
 var manual_facing := Vector3(1, 0, 0)
@@ -1817,6 +1819,7 @@ func set_manual(on: bool) -> void:
 	_turn_v = 0.0
 	_manual_twist = 0.0
 	_manual_back = false
+	_manual_way = facing
 	if on:
 		stop_digging()
 		if flag_job != null:
@@ -1903,19 +1906,26 @@ func _manual_update(delta: float, _now: float) -> void:
 	var look := manual_facing.normalized() if manual_facing.length_squared() > 0.001 else facing
 	var wants: bool = manual_move_dir.length_squared() > 0.001 and throw_windup <= 0.0
 	var ready: bool = manual_ready()
-	# Weapon up he keeps his front to where he aims and his legs carry him at an angle, or backwards;
-	# otherwise he simply turns and goes where he is sent. The steps move him, as in Soldier._move.
+	# He goes exactly where the keys say, from the first step. Weapon up he keeps his front to where he aims and
+	# side-steps or walks backwards; otherwise he first swings round on the spot, then sets off.
 	var goes := manual_move_dir.normalized() if wants else look
-	_manual_back = wants and ready and goes.dot(look) < -0.35
-	var body := -goes if _manual_back else goes
-	if not wants:
-		body = look
-	var off := absf(facing.signed_angle_to(body, Vector3.UP))
-	_turn_to(body, (9.0 if ready else 7.0) if posture != Posture.PRONE else 2.4, delta)
-	_manual_twist = lerp_angle(_manual_twist, clampf(facing.signed_angle_to(look, Vector3.UP), -1.35, 1.35) if ready else 0.0, 1.0 - exp(-delta * 12.0))
+	var prone := posture == Posture.PRONE
+	var side := look.signed_angle_to(goes, Vector3.UP) if wants else 0.0
+	_manual_back = wants and (ready or prone) and absf(side) > (1.75 if not _manual_back else 1.45)
+	var body := look
+	if wants:
+		body = -goes if _manual_back else goes
+		if ready or prone:  # never further from his aim than the shoulders can make good
+			body = look.rotated(Vector3.UP, clampf(look.signed_angle_to(body, Vector3.UP), -SIDE_STEP, SIDE_STEP))
+	var off := facing.signed_angle_to(body, Vector3.UP)
+	var swing := (13.0 if not prone else 4.0) * delta
+	facing = facing.rotated(Vector3.UP, clampf(off * (1.0 - exp(-delta * 16.0)), -swing, swing)).normalized()
+	_turn_v = 0.0
+	off = absf(facing.signed_angle_to(body, Vector3.UP))
+	_manual_twist = lerp_angle(_manual_twist, clampf(facing.signed_angle_to(look, Vector3.UP), -1.35, 1.35) if ready else 0.0, 1.0 - exp(-delta * 16.0))
 	var top := 0.0
 	if wants:
-		if posture == Posture.PRONE:
+		if prone:
 			top = SoldierMoveConfig.SPEED_PRONE * 1.25
 		elif posture == Posture.CROUCH:
 			top = SoldierMoveConfig.SPEED_CROUCH * 1.2
@@ -1925,20 +1935,24 @@ func _manual_update(delta: float, _now: float) -> void:
 			top = SoldierMoveConfig.SPEED_SPRINT * 1.2 if manual_sprint and stamina > 0.05 else SoldierMoveConfig.SPEED_JOG * 1.15
 		if wounded and _wound_region.begins_with("leg"):
 			top = minf(top, SoldierMoveConfig.SPEED_LIMP)
-		top *= clampf(1.25 - off / 1.6, 0.15, 1.0)
+		top *= clampf(1.6 - off * 1.5, 0.0, 1.0)  # still turning: no step yet
+		if off > 1.0:
+			_cur_vel_speed = minf(_cur_vel_speed, 0.6)  # a sharp turn costs him his run
 	_cur_vel_speed = move_toward(_cur_vel_speed, top, (SoldierMoveConfig.ACCELERATION if top > _cur_vel_speed else SoldierMoveConfig.DECELERATION) * 1.8 * delta)
 	var step := _gait_step(_cur_vel_speed, delta)
 	if _manual_back and not _gait.is_empty():
 		_gait[3] = 1.0 - float(_gait[3])
-	if step > 0.0:
-		var way := -facing if _manual_back else facing
+	if wants:
+		_manual_way = goes
+	if step > 0.0 and off < 1.05:
+		var way := _manual_way  # letting go of the keys he runs out along the line he was on
 		for part: Vector3 in [way * step, Vector3(way.x * step, 0.0, 0.0), Vector3(0.0, 0.0, way.z * step)]:
 			var next_p: Vector3 = battle.clamp_to_map(global_position + part)
 			if part.length() > step * 0.2 and (battle.grid == null or battle.grid.is_walkable_world(next_p) or not battle.grid.is_walkable_world(global_position)):
 				global_position.x = next_p.x
 				global_position.z = next_p.z
 				break
-	velocity = facing * _cur_vel_speed
+	velocity = _manual_way * _cur_vel_speed
 	if wants:
 		if state == State.IN_COVER:
 			_set_cover(null)

@@ -155,23 +155,23 @@ func muzzle_flash(p: Vector3, dir: Vector3 = Vector3.ZERO, anchor: Node3D = null
 	var dur := randf_range(0.045, 0.070)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.80, 0.46)
-	light.light_energy = randf_range(1.1, 1.55)
-	light.omni_range = 1.65
+	light.light_energy = randf_range(0.28, 0.45)  # a wink on his hands and the stock, it never lights the field
+	light.omni_range = 0.95
 	light.shadow_enabled = false
 	add_child(light)
 	var anc_off := valid_anc.global_transform.affine_inverse() * p if valid_anc != null else Vector3.ZERO
 	light.global_position = p
 	_lights.append({"node": light, "life": dur, "anchor": valid_anc, "anchor_off": anc_off})
 	# Crisp local muzzle flash quad strictly anchored to MuzzleSocket/weapon
-	var sz := randf_range(0.28, 0.44)
-	var flash_pos := p + (dir.normalized() * 0.08 if dir.length_squared() > 0.01 else Vector3.ZERO)
+	var sz := randf_range(0.11, 0.19)
+	var flash_pos := p + (dir.normalized() * 0.05 if dir.length_squared() > 0.01 else Vector3.ZERO)
 	_puff(_puff_fire, flash_pos, sz, dur, Vector3.ZERO, 1.6)
 	if valid_anc != null and not _items.is_empty():
 		var last_it: Dictionary = _items[_items.size() - 1]
 		last_it["anchor"] = valid_anc
 		last_it["anchor_off"] = valid_anc.global_transform.affine_inverse() * flash_pos
 	if dir.length_squared() > 0.01 and battle.vfx._far(p) < 60.0:
-		battle.vfx.cloud(VfxManager.JET, p, Vector3(0.16, randf_range(0.30, 0.48), 0.16), {
+		battle.vfx.cloud(VfxManager.JET, p, Vector3(0.09, randf_range(0.18, 0.34), 0.09), {
 			"life": dur * 1.4, "col": Color(0.4, 0.3, 0.2), "dense": 3.0, "fire": 1.6, "dir": dir, "boil": 6.0, "grain": 5.0,
 			"anchor": valid_anc, "anchor_off": anc_off,
 		})

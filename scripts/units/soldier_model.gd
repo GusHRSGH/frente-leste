@@ -1710,10 +1710,13 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 			_feet(dt, p)
 		else:
 			_foot_state = [0, 0]
+			if _sit_w > 0.0 and lod < 2 and not height_fn.is_null() and is_inside_tree():
+				_sit_down()
 			if lod < 2 and cam_d < FEET_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel"]:
 				_off_the_bank(dt)
 			else:
 				_bank = 0.0
+		_sit_w = 0.0
 		_ease_legs(dt)
 		hold.far = cam_d >= WorldMetrics.SOLDIER_IK_MAX_DIST
 		hold.place(dt, p, first)
@@ -2010,6 +2013,8 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 				var bent := smoothstep(0.0, 0.12, _tie_u) * (1.0 - smoothstep(0.92, 1.0, _tie_u))
 				var tug := _tie_tug(_tie_u)
 				var leg := act.begins_with("tie_leg")
+				_sit_w = bent  # see _sit_down()
+				_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion(Vector3.RIGHT, (-0.14 if leg else -0.30) * bent)
 				_q[SPINE] = (_q[SPINE] as Quaternion) * Quaternion.from_euler(Vector3((-0.30 if leg else -0.08) + 0.12 * tug, -0.10 * sd, 0.0) * bent)
 				_q[CHEST] = (_q[CHEST] as Quaternion) * Quaternion.from_euler(Vector3((-0.24 if leg else -0.06) + 0.10 * tug, -0.10 * sd, 0.0) * bent)
 				# He looks at his hands, whichever way the captured man was looking.
@@ -2152,9 +2157,9 @@ const ARMS_FREE := [
 ]
 const ARMS_ROUT := [
 	[1.0, 1.12, 0.08, 1.45, 0.35, 0.22, 0.0, 0.0, 0.10, 0.14, 0.0],   # flat out, head back
-	[1.0, 0.80, 0.05, 1.50, 0.25, 0.16, 1.0, 0.0, 0.20, -0.08, 0.03],  # one arm over his helmet
-	[1.0, 0.80, 0.05, 1.50, 0.25, 0.16, 0.0, 1.0, 0.20, -0.08, 0.03],
-	[1.0, 0.80, 0.05, 1.50, 0.25, 0.16, 1.0, 1.0, 0.24, -0.12, 0.04],  # both
+	# (Running with the hands over the head looked like a broken puppet: elbows out, forearms across the face.)
+	[1.0, 0.86, 0.12, 1.38, 0.30, 0.13, 0.0, 0.0, 0.24, -0.10, 0.04],  # bent low, pumping
+	[1.0, 1.00, 0.02, 1.58, 0.22, 0.17, 0.0, 0.0, 0.16, 0.06, 0.0],   # short quick arms
 	[1.0, 0.62, 0.55, 0.95, 0.20, 0.20, 0.0, 0.0, 0.34, 0.16, 0.05],  # nearly falling, hands out before him
 	[1.0, 0.95, 0.0, 1.30, 0.40, 0.30, 0.0, 0.0, 0.02, 0.02, 0.0],    # heavy and wild, from side to side
 ]
@@ -2813,6 +2818,26 @@ var _foot_last := Vector3.ZERO
 var _foot_vel := Vector3.ZERO
 var _foot_drop := 0.0
 var _hips_up := 0.0
+var _sit_w := 0.0
+
+
+## Tying off a wound in the open. The captured man sat on something and leant on a wall: this one comes
+## down on the ground as it lies under him, and his boots stand on it as well.
+func _sit_down() -> void:
+	var inv := global_transform.affine_inverse()
+	var ground := func(q: Vector3) -> float:
+		var w := global_transform * q
+		return (inv * Vector3(w.x, height_fn.call(w.x, w.z), w.z)).y
+	_pelvis_cur.y = lerpf(_pelvis_cur.y, ground.call(_pelvis_cur) + 0.115, _sit_w)
+	_fk(0, NMAIN)
+	for th: int in [TH_L, TH_R]:
+		var foot: Vector3 = (_glob[th + 2] as Transform3D).origin
+		foot.y = lerpf(foot.y, ground.call(foot) + 0.085, _sit_w)
+		var knee: Vector3 = (_glob[th + 1] as Transform3D).origin - (_glob[th] as Transform3D).origin
+		var res := _two_bone((_glob[th] as Transform3D).origin, foot, THIGH, SHIN, knee + Vector3(0.0, 0.2, 0.0), true)
+		_set_ik(th, th + 1, -1, res[0], res[1], true)
+
+
 var _hips_now := 0.0
 
 

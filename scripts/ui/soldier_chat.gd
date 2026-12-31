@@ -516,6 +516,11 @@ func _draw_bubble() -> void:
 	var h := ts.y + 29.0
 	var view := _canvas.get_viewport_rect()
 	var r := Rect2(clampf(tip.x - w * 0.5, 6.0, view.size.x - w - 6.0), tip.y - h - TAIL + (1.0 - smoothstep(0.0, 0.18, _t)) * 6.0, w, h)
+	if battle.driver != null and battle.driver.active() or battle.soldier_driver != null and battle.soldier_driver.active():
+		# The middle of the sight belongs to the target and what is written over it.
+		var keep := Rect2(view.size * 0.5 - Vector2(250, 64), Vector2(500, 128))
+		if r.intersects(keep):
+			r.position.y = maxf(6.0, keep.position.y - h - TAIL - 4.0)
 	var side: int = who.team
 	_glass.position = r.position - Vector2(ROOM, ROOM)
 	_glass.size = r.size + Vector2(ROOM, ROOM) * 2.0

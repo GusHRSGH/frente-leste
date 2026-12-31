@@ -288,21 +288,41 @@ def weeds(name, seed, flowers):
         bend = r.uniform(-0.25, 0.25) * L
         dry = r.random() < 0.3
         base = (150, 134, 78) if dry else (84 + r.randrange(30), 104 + r.randrange(26), 46)
-        pts = [(x + bend * (k / 10) ** 2, S - L * k / 10) for k in range(11)]
+        # All of it grows out of the middle and leans outwards: a clump, not a strip cut off along the ground.
+        root = S * 0.5 + (x - S * 0.5) * 0.42
+        pts = [(root + (x - root) * math.sin(k / 10 * math.pi / 2) + bend * (k / 10) ** 2, S - L * k / 10) for k in range(11)]
         for k, (a, b) in enumerate(zip(pts, pts[1:])):
             c = tuple(int(v * (0.5 + 0.6 * k / 10)) for v in base) + (255,)
             d.line([a, b], fill=c, width=int(19 - 1.4 * k))
         if i % 4 == 0:
             for k in range(3, 9):
                 leaf(d, pts[k][0], pts[k][1], r.uniform(-2.8, -0.3), 95, 24, r.uniform(84, 118), (0.78, 1.0, 0.42))
+    # Leaves close to the ground: without them the clump stands on a row of spikes.
+    for i in range(150):
+        u = max(-1.0, min(1.0, r.gauss(0, 0.42)))
+        x = S * (0.5 + 0.42 * u)
+        y = S * (1 - r.uniform(0.0, 0.10) - 0.17 * abs(u) ** 1.5)
+        leaf(d, x, y, r.uniform(-2.7, -0.45), r.uniform(80, 170), r.uniform(16, 34), r.uniform(58, 100), (0.80, 1.0, 0.44))
     for col, count, size, flat in flowers:
         for i in range(count):
             x = r.uniform(0.12, 0.88) * S
             y = S * r.uniform(0.06, 0.42)
-            d.line([(x + r.uniform(-60, 60), S * 0.9), (x, y)], fill=(78, 94, 44, 255), width=8)
-            for k in range(26 if flat else 7):
-                q = (x + r.gauss(0, size * (1.0 if flat else 0.4)), y + r.gauss(0, size * (0.2 if flat else 0.35)))
-                w = size * (0.17 if flat else 0.5)
+            d.line([(S * 0.5 + (x - S * 0.5) * 0.5, S * 0.93), (x, y)], fill=(78, 94, 44, 255), width=8)
+            if flat:  # an umbel: rays from one point, a small domed head of florets at the end of each
+                foot = (x, y + size * 0.75)
+                for k in range(13):
+                    u = (k / 12 - 0.5) * 2
+                    q = (x + u * size * 1.15 + r.gauss(0, 4), y + u * u * size * 0.34 + r.gauss(0, 5))
+                    d.line([foot, q], fill=(92, 106, 56, 255), width=5)
+                    for _ in range(9):
+                        w = size * 0.075
+                        e = (q[0] + r.gauss(0, size * 0.10), q[1] + r.gauss(0, size * 0.05))
+                        j = r.uniform(0.52, 0.80)
+                        d.ellipse([e[0] - w, e[1] - w, e[0] + w, e[1] + w], fill=tuple(int(v * j) for v in col) + (255,))
+                continue
+            for k in range(7):
+                q = (x + r.gauss(0, size * 0.4), y + r.gauss(0, size * 0.35))
+                w = size * 0.5
                 j = r.uniform(0.82, 1.05)
                 d.ellipse([q[0] - w, q[1] - w, q[0] + w, q[1] + w], fill=tuple(min(255, int(v * j)) for v in col) + (255,))
     finish(im, name)

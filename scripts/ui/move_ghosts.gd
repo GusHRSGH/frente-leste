@@ -158,6 +158,30 @@ func _kind_of(u) -> String:
 	return "%s|%s|%s|%s" % [u.team, u.role, u.weapon.get("name", ""), u.look_rank()]
 
 
+## A small shield over the man: filled for full cover, the lower half for half cover. No words, they ran into each other.
+static var _badges := {}
+
+
+static func _badge(full: bool) -> Texture2D:
+	if not _badges.has(full):
+		var n := 40
+		var img := Image.create(n, n, true, Image.FORMAT_RGBA8)
+		for y in n:
+			for x in n:
+				var u := (x + 0.5) / n * 2.0 - 1.0
+				var v := (y + 0.5) / n
+				var half := 0.72 if v < 0.45 else 0.72 * sqrt(maxf(0.0, 1.0 - pow((v - 0.45) / 0.5, 2.0)))
+				var d := minf(half - absf(u), (v - 0.06) * 2.0)  # how far inside the edge
+				var c := Color(0.03, 0.035, 0.04, 0.0)
+				if d > 0.0:
+					var ink := d > 0.14 and (d < 0.30 or full or v > 0.48)
+					c = Color(1, 1, 1, 1) if ink else Color(0.03, 0.035, 0.04, 0.85 if d <= 0.14 else 0.55)
+				img.set_pixel(x, y, c)
+		img.generate_mipmaps()
+		_badges[full] = ImageTexture.create_from_image(img)
+	return _badges[full]
+
+
 func _take(u) -> void:
 	var key := _kind_of(u)
 	var pool: Array = _free.get(key, [])
@@ -171,16 +195,13 @@ func _take(u) -> void:
 		holder.add_child(model)
 		model.build(u.faction, String(u.weapon.get("type", "rifle")), u.look_role(), {"weapon_name": String(u.weapon.get("name", "")), "rank": u.look_rank(), "seed": 11 + u.role.length()})
 		# Tactical cover shield badge floating above ghost when taking cover
-		var shield := Label3D.new()
-		shield.font = UiKit.mono()
-		shield.font_size = 24
-		shield.outline_size = 7
-		shield.outline_modulate = Color(0.03, 0.035, 0.04, 0.92)
+		var shield := Sprite3D.new()
+		shield.texture = _badge(false)
 		shield.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		shield.no_depth_test = true
 		shield.fixed_size = true
-		shield.pixel_size = 0.00038
-		shield.position = Vector3(0.0, 2.05, 0.0)
+		shield.pixel_size = 0.00031
+		shield.position = Vector3(0.0, 1.42, 0.0)
 		shield.visible = false
 		holder.add_child(shield)
 		# Crisp ground foot ring under each ghost for instant formation spacing readability
@@ -379,9 +400,9 @@ func _place(g: Dictionary, plan: Dictionary, strength: float, _real: float) -> v
 	var rmat: StandardMaterial3D = g.get("ring_mat")
 	if rmat != null:
 		rmat.albedo_color = Color(col.r, col.g, col.b, strength * 0.85)
-	var shield: Label3D = g.get("shield")
+	var shield: Sprite3D = g.get("shield")
 	if shield != null:
 		shield.visible = has_cov
 		if has_cov:
-			shield.text = "FULL COVER" if high_cov else "HALF COVER"
+			shield.texture = _badge(high_cov)
 			shield.modulate = Color(col.r, col.g, col.b, clampf(strength + 0.15, 0.0, 1.0))

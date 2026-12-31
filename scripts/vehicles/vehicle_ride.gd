@@ -229,10 +229,37 @@ func crew_out(s, post: String, side: float, wait: float) -> void:
 		m["seated"] = true
 	else:
 		m["at"] = _hatch_at(body) - Vector3(0.0, 1.6, 0.0)
-	m["z"] = clampf((m["at"] as Vector3).z, -float(t.def.get("length", 5.0)) * 0.32, float(t.def.get("length", 5.0)) * 0.32)
+	var most := float(t.def.get("length", 5.0)) * 0.32
+	# Each man has a place of his own on the edge and on the ground: two never come down on one another.
+	var mates := men.values().filter(func(o): return o["kind"] == "out" and o["door"] == m["door"] and o.has("drop"))
+	var hatch: float = (m["at"] as Vector3).z
+	m["z"] = clampf(hatch, -most, most)
+	if not mates.is_empty() and not m.has("sill"):
+		var best := -1.0
+		for i in 9:
+			var z := clampf(hatch + (i - 4) * 0.42, -most, most)
+			var free := 9.0
+			for o in mates:
+				free = minf(free, absf(float(o["z"]) - z))
+			var worth := minf(free, 1.0) - absf(z - hatch) * 0.12
+			if worth > best:
+				best = worth
+				m["z"] = z
 	var foot := _ground(_his(m)[0])
 	var out: Vector3 = body.basis.x.normalized() * (-1.0 if m["door"] == -1 else 1.0)
-	m["drop"] = t._drop_place(foot + out * randf_range(0.7, 1.4) + body.basis.z.normalized() * randf_range(-0.7, 0.7))
+	var along: Vector3 = body.basis.z.normalized()
+	var wide := -1.0
+	for i in 12:
+		var p: Vector3 = t._drop_place(foot + out * randf_range(0.7, 2.0) + along * randf_range(-1.1, 1.1))
+		var free := 9.0
+		for o in men.values():
+			if o.has("drop"):
+				free = minf(free, p.distance_to(o["drop"]))
+		if free > wide:
+			wide = free
+			m["drop"] = p
+		if free > 1.0:
+			break
 	men[s] = m
 	s.leaving = t
 	s.collision_layer = 0

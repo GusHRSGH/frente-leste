@@ -360,11 +360,11 @@ func _verges(root: Node3D, terrain) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for k in range(3):
 		var d := Vector3(cos(k * PI / 3.0), 0, sin(k * PI / 3.0)) * 0.52
-		var out := Vector3(-d.z, 0, d.x).normalized() * (0.22 if k != 1 else -0.2)
+		var out := Vector3(-d.z, 0, d.x).normalized() * (0.13 if k != 1 else -0.11)
 		for v in [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1], [1, 1], [1, 0], [-1, 0], [-1, 1], [1, 1], [-1, 0]]:
 			st.set_normal(Vector3.UP)
 			st.set_uv(Vector2(v[0] * 0.5 + 0.5, 1.0 - v[1]))
-			st.add_vertex(d * v[0] + out * v[1] + Vector3(0, 0.86 * v[1], 0))
+			st.add_vertex(d * v[0] + out * v[1] + Vector3(0, 0.98 * v[1] - 0.12, 0))  # the cut foot stands in the ground
 	var mesh := st.commit()
 	for k in range(2):
 		var m := StandardMaterial3D.new()
