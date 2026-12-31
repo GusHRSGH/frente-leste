@@ -254,7 +254,7 @@ Both come from the USC Sound Effects Library, digitised by Craig Smith, [CC0](ht
 
 Made by `tools/audio/tank_takes.py` (cut, equalised, looped and mixed):
 
-- `diesel_idle`: T-34-85, video of 6 May 2014 in Luhansk by the channel «Че Гевара», Wikimedia Commons, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- `diesel_idle`: T-34-85, [video of 6 May 2014 in Luhansk](https://commons.wikimedia.org/wiki/File:6_%D0%BC%D0%B0%D1%8F_2014_%D0%B3%D0%BE%D0%B4%D0%B0,_%D0%9B%D1%83%D0%B3%D0%B0%D0%BD%D1%81%D0%BA._%D0%A2%D0%B0%D0%BD%D0%BA!_%D0%A3%D0%A0%D0%90%D0%90%D0%90%D0%90%D0%90!_(4).ogv) by the channel «Че Гевара», Wikimedia Commons, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - `diesel_drive`: [T-34-85 tanks in Alabino](https://commons.wikimedia.org/wiki/File:T-34-85_tanks_in_Alabino_(31-03-2020).webm), Ministry of Defence of the Russian Federation, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - `petrol_idle`, `petrol_drive`: nicStage, Sherman E8 [starting and running](https://freesound.org/s/368670/) and [driving](https://freesound.org/s/368671/), CC BY 4.0.
 - `armor_skip` and the new layers of `tank_big` and `tank_mid`: USC Sound Effects Library, digitised by Craig Smith, CC0; the guns keep the takes credited above.
