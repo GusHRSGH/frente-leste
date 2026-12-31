@@ -243,3 +243,9 @@ The edits use mono conversion, cuts, filtering, fades, level matching and Ogg Vo
 - Russian / qubodup, [Russian Cheeky Soldier Voice](https://freesound.org/people/qubodup/sounds/212429/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Five cuts cover a move order, two fire commands, a response to panic and victory.
 - Thogarma, uploaded by balloonhead, [sighting](https://freesound.org/s/443433/), [quickly](https://freesound.org/s/443434/) and [get him](https://freesound.org/s/443436/). [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 - qubodup, [Grunts of pain by military soldiers](https://freesound.org/s/166944/), and marc3122, [Male Screams](https://freesound.org/s/556976/). [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+## Body and echo of the small arms (31 December 2026)
+
+`tools/audio/dress_guns.py` puts a low thump under the existing takes of Kar98k, Mosin, SVT-40, pistol, MP 40, PPSh-41, MG 34 and DP-28, cuts automatic fire short and levels them all; it must start from the bare takes (commit `93f1f03`), never from dressed ones. It also cuts `field/roll_*`, the echo over open ground that `Sound._roll()` plays after a shot or a burst.
+
+Both come from the USC Sound Effects Library, digitised by Craig Smith, [CC0](https://creativecommons.org/publicdomain/zero/1.0/): the thump from [R30-21 Pistol or Rifle Single Shots](https://archive.org/details/Red_Library_Guns_Misc), the echo from [G35-18 Drawn Out Rifle Shots](https://archive.org/details/GOLD_TAPE_35_Gun_Shots).

@@ -153,3 +153,10 @@ Deitada, a metralhadora ficou mais precisa; a dispersão base subiu para compens
 - **Área de acerto = modelo na tela** (pedido do usuário): tudo em `tank.gd` que vira posição no mundo leva `VEHICLE_SCALE`; os dados (`def`, blindagem) ficam em metros reais e o ponto do tiro é dividido por ela em `hit_info`.
 - **Voltar ao tanque:** `man_up` (subir, `cross`, `hatch`), ver `IA_COMBATE.md`.
 - Quem chega já embarcado usa `embark_soldier(s, true)`, sem a cena de subir.
+
+## Som das armas (31/dez/2026, amostra C escolhida por ele)
+
+- O peso já vem **dentro** de cada gravação (`tools/audio/dress_guns.py`). Rodar sempre a partir das gravações sem corpo (commit `93f1f03`); em cima das prontas, dobra o grave.
+- O eco do campo é código: `Sound._after()` espera o fim da rajada e `_roll()` toca um só rolar. Rua e casa seguem com o eco antigo.
+- `cap` em `_start()`: perto da câmera todo som bate no teto; tetos iguais deixam o eco tão alto quanto o tiro.
+- **Explosões e artilharia ficam como estão** (ele recusou todas as opções). Tanques: ele gosta do original e quer só mais nítido, com gravação real de tanque; amostras antes de pôr no jogo.

@@ -2,6 +2,12 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Small arms with body and echo (31 Dec 2026)
+
+- **Every rifle, pistol, submachine gun and machine gun hits harder.** Each keeps its own real recording, now with a low thump under it, and they stay easy to tell apart. Chosen out of three samples.
+- **The shot rolls away over the field** for about two seconds: once for a rifle, once for a whole burst. Streets keep their short, hard echo.
+- Near the camera an echo is no longer as loud as the shot itself. Shells and explosions sound as before.
+
 ## Straight runs and heavy boots (31 Dec 2026)
 
 - **Nobody runs crooked.** The lean of the captured run, the man's own manner, fear and braking were all added up, and a man fleeing could end up bent double and twisted sideways. The back now keeps within natural limits whatever happens to him; the bent run and the two limps bent double are gone, and so are the manners that rolled and wound the shoulders.

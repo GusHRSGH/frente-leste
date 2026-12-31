@@ -14,6 +14,9 @@ const SETS := {"Kar98k": "kar98k", "Kar98k ZF39": "kar98k", "Gewehr 43": "svt40"
 	"MG 34": "mg34", "MG 42": "mg34", "MG 37(t)": "mg34", "DP-28": "dp28", "DT": "dp28", "MP 40": "mp40", "StG 44": "mp40", "PPSh-41": "ppsh41", "PPD-40": "ppsh41", "PPS-43": "ppsh41",
 	"PTRS-41": "atr", "Panzerfaust 30": "mortar", "8 cm GrW 34": "mortar", "82-PM-37": "mortar"}
 const TYPES := {"rifle": "kar98k", "mg": "mg34", "smg": "mp40", "pistol": "pistol", "atr": "atr", "mortar": "mortar"}
+const AUTO := ["mg34", "dp28", "mp40", "ppsh41"]
+const ARMS_DB := 7.0  # over the rest of the battle; the takes are made by tools/audio/dress_guns.py
+const ROLL_DB := -13.0
 const FOLEY_REACH := 48.0  # from the middle of the view
 const FOLEY_CAM := 170.0  # higher than this nobody's boots are heard
 ## Least time between two sounds of one kind, so a platoon marching is a texture, not a hundred voices.
@@ -35,13 +38,14 @@ var _heavy: Array = []
 var _wrecks: Array = []
 var _rumble: Array = []
 var _echo: Array = []
+var _bursts := {}  # gun and place -> [seconds since its last round, place, db, distance, rounds]
 var _foley: Array = []
 var _treads: Array = []
 var _cries: Array = []
 var _deaf := 0.0  # a shell just burst beside the view: the ears close, then open again
 var _ears: AudioEffectLowPassFilter
 var _turn := {}
-var _late: Array = []  # [seconds left, player pool, stream, place, db, pitch, distance, bus]
+var _late: Array = []  # [seconds left, player pool, stream, place, db, pitch, distance, bus, cap]
 var _rng := RandomNumberGenerator.new()
 var _gaps := {}
 var _crack_cooldown := 0.0
@@ -60,7 +64,7 @@ func _ready() -> void:
 	_wrecks = _pool(6, 68.0, 1700.0, 9500.0)
 	_rumble = _pool(16, 55.0, 900.0, 9000.0)
 	_far = _pool(18, 55.0, 1500.0, 3200.0)
-	_echo = _pool(6, 40.0, 700.0, 3400.0)
+	_echo = _pool(10, 40.0, 700.0, 3400.0)
 	_foley = _pool(26, 10.0, 260.0, 8000.0)
 	_treads = _pool(10, 38.0, 210.0, 6200.0)
 	_cries = _pool(4, 40.0, 420.0, 9000.0)
@@ -122,6 +126,12 @@ func _process(delta: float) -> void:
 	if _deaf > 0.0:
 		_hear(maxf(0.0, _deaf - delta * 0.55))
 	_feet *= exp(-delta / 1.2)
+	for k in _bursts.keys():
+		var u: Array = _bursts[k]
+		u[0] += delta
+		if u[0] > 0.2:  # that was the last round of the burst
+			_bursts.erase(k)
+			_roll(u[1], u[2], u[3])
 	_run_crowd(delta)
 	for k in _gaps:
 		_gaps[k] -= delta
@@ -130,7 +140,7 @@ func _process(delta: float) -> void:
 		if _late[i][0] <= 0.0:
 			var l: Array = _late[i]
 			_late.remove_at(i)
-			_start(l[1], l[2], l[3], l[4], l[5], l[6], l[7])
+			_start(l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8])
 	_afar -= delta
 	if _afar <= 0.0:
 		_afar = _rng.randf_range(9.0, 24.0)
@@ -156,7 +166,9 @@ func _dist(pos: Vector3) -> float:
 	return Vector2(pos.x - focus.global_position.x, pos.z - focus.global_position.z).length() + maxf(0.0, focus.distance - 90.0) * 0.5
 
 
-func _start(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float, distance := -1.0, bus := "SFX") -> void:
+## `cap`: how loud it may be at the very ear. Near the camera every player reaches its cap, so sounds that share one
+## (0) come out equally loud there, an echo as loud as its shot. Small arms give each layer its own.
+func _start(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float, distance := -1.0, bus := "SFX", cap := 0.0) -> void:
 	var id: int = pool[0].get_instance_id()
 	var i: int = _turn.get(id, 0)
 	# Take a silent player if there is one; otherwise the oldest gives way.
@@ -170,6 +182,7 @@ func _start(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float,
 	p.bus = bus
 	p.global_position = pos
 	p.volume_db = db
+	p.max_db = clampf(cap, -24.0, 6.0)
 	p.pitch_scale = pitch
 	if distance >= 0.0:
 		var t := clampf(distance / 510.0, 0.0, 1.0)
@@ -190,15 +203,15 @@ func _field_key(key: String) -> String:
 	return key
 
 
-func _propagate(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float, d: float, extra := 0.0, bus := "SFX") -> void:
+func _propagate(pool: Array, st: AudioStream, pos: Vector3, db: float, pitch: float, d: float, extra := 0.0, bus := "SFX", cap := 0.0) -> void:
 	var delay := (minf(1.3, d / 343.0) if d > 130.0 else 0.0) + extra
 	if delay <= 0.0:
-		_start(pool, st, pos, db, pitch, d, bus)
+		_start(pool, st, pos, db, pitch, d, bus, cap)
 	elif _late.size() < 96 or pool == _wrecks:
-		_late.append([delay, pool, st, pos, db, pitch, d, bus])
+		_late.append([delay, pool, st, pos, db, pitch, d, bus, cap])
 
 
-func _bang(key: String, pos: Vector3, db: float, d: float, spread := 0.05, bus := "SFX") -> void:
+func _bang(key: String, pos: Vector3, db: float, d: float, spread := 0.05, bus := "SFX", cap := 0.0) -> void:
 	var st := bank.pick_stream("field/" + _field_key(key))
 	if st == null:
 		st = bank.pick_stream("guns/" + key)
@@ -215,7 +228,7 @@ func _bang(key: String, pos: Vector3, db: float, d: float, spread := 0.05, bus :
 	var eff_bus := bus
 	if d >= MID and AudioServer.get_bus_index("FarField") >= 0:
 		eff_bus = "FarField"
-	_propagate(pool, st, pos, db, pitch, d, 0.0, eff_bus)
+	_propagate(pool, st, pos, db, pitch, d, 0.0, eff_bus, cap)
 
 
 # A distant recording under the direct report gives large weapons a low, rolling tail.
@@ -285,7 +298,7 @@ func _stir(d: float, how_much: float) -> void:
 func shot(w: Dictionary, pos: Vector3, db := 0.0, shooter_at := Vector3.INF) -> void:
 	var g: String = SETS.get(str(w.get("name", "")), TYPES.get(str(w.get("type", "rifle")), "kar98k"))
 	var d := _dist(pos)
-	var loud := db - (3.5 if g in ["mg34", "dp28", "mp40", "ppsh41"] else 0.0)
+	var loud := db + (ARMS_DB if not g in ["atr", "mortar"] else 0.0) - (2.0 if g in AUTO else 0.0)
 	var bus := "SFX"
 	if g != "mortar" and d < MID:
 		# The muzzle can be outside the window while the shooter is indoors.
@@ -298,9 +311,34 @@ func shot(w: Dictionary, pos: Vector3, db := 0.0, shooter_at := Vector3.INF) -> 
 			var where := "town" if room != null else _surroundings(at)
 			if where == "open":
 				bus = "OpenField"
-			_answer(pos, d, loud - 12.0, where)
-	_bang("%s_%s" % [g, "near" if d < NEAR else ("mid" if d < MID else "far")], pos, loud - (0.0 if d < NEAR else 1.8), d, 0.020, bus)
+			if where == "open":
+				_after(g, pos, loud, d)
+			else:
+				_answer(pos, d, loud - 12.0, where)
+	_bang("%s_%s" % [g, "near" if d < NEAR else ("mid" if d < MID else "far")], pos, loud - (0.0 if d < NEAR else 1.8), d, 0.020, bus, 0.0 if g in ["atr", "mortar"] else loud)
 	_stir(d, 0.12)
+
+
+## Over open ground a shot rolls away for two seconds: one roll for a rifle, one for a whole burst.
+func _after(g: String, pos: Vector3, db: float, d: float) -> void:
+	if not g in AUTO:
+		_roll(pos, db, d)
+		return
+	var k := "%s %d %d" % [g, roundi(pos.x / 3.0), roundi(pos.z / 3.0)]
+	var n: int = _bursts[k][4] + 1 if _bursts.has(k) else 1
+	_bursts[k] = [0.0, pos, db, d, n]
+	if n % 6 == 0:
+		_roll(pos, db - 4.0, d)
+
+
+func _roll(pos: Vector3, db: float, d: float) -> void:
+	if _gaps.get("roll", 0.0) > 0.0:
+		return
+	var st := bank.pick_stream("field/roll")
+	if st != null:
+		_gaps["roll"] = 0.09
+		heard["roll"] = int(heard.get("roll", 0)) + 1
+		_propagate(_echo, st, pos, db + ROLL_DB, _rng.randf_range(0.96, 1.04), d, 0.05, "SFX", db + ROLL_DB)
 
 
 ## A tank gun, by calibre in millimetres.
@@ -558,7 +596,7 @@ func _boots(pos: Vector3, speed: float, surface: String, crouched: bool, man: in
 	if rank < 2:
 		var gear := bank.pick_stream("foley/run_gear")
 		if gear != null:
-			_late.append([0.06, _foley, gear, pos + Vector3(0.0, 0.5, 0.0), db + GEAR_DB - BOOT_DB + _rng.randf_range(-3.0, 2.0), _rng.randf_range(0.92, 1.05), -1.0, "SFX"])
+			_late.append([0.06, _foley, gear, pos + Vector3(0.0, 0.5, 0.0), db + GEAR_DB - BOOT_DB + _rng.randf_range(-3.0, 2.0), _rng.randf_range(0.92, 1.05), -1.0, "SFX", 0.0])
 
 
 ## Softer from higher up, and under fire.
