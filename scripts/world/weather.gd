@@ -19,6 +19,7 @@ var drizzle := false  # a thin rain out of a grey sky: wet ground, but nobody se
 var _ash: CPUParticles3D
 var _ash_thick: CPUParticles3D
 var _ash_t := 0.0
+var living: LivingLight  # sun on its way, clouds, lamps, lightning
 var time_key := "DAY"  # DAWN, DAY, DUSK or NIGHT, as the light is
 var rain: CPUParticles3D
 var snow_fall: CPUParticles3D
@@ -193,6 +194,7 @@ func _rain() -> void:
 ## Rain or winter blizzard flurries & ground spindrift around the camera; dark filmic vignette on bleak fronts.
 func dress(camera_rig: Node3D, terrain_mat: Material) -> void:
 	_cam_rig = camera_rig
+	living = LivingLight.setup(self)
 	var is_win := env_ctrl != null and env_ctrl.current_biome == "WINTER"
 	if is_win:
 		_dress_winter_storm(camera_rig)

@@ -35,6 +35,7 @@ var _cursor := [0, 0]
 var _sparks: Array = []
 var _spark_cursor := 0
 var _lights: Array = []
+var _flicker := FastNoiseLite.new()  # how fires burn: about one gust a second at 1.0
 var _light_cursor := 0
 var _flares: Array = []  # active parachute illumination flares descending across the battlefield
 var _smoke_pots: Array = []  # flying & burning tactical smoke canisters (Nebelkerzen / hand smoke)
@@ -109,6 +110,7 @@ func _ready() -> void:
 		mi.material_override = mat
 		add_child(mi)
 		_sparks.append({"mi": mi, "mat": mat, "on": false})
+	_flicker.frequency = 0.35
 	for _i in VfxConfig.POOL_LIGHTS:
 		var l := OmniLight3D.new()
 		l.shadow_enabled = false
@@ -273,6 +275,11 @@ func flash(at: Vector3, col: Color, energy: float, reach: float, life: float, an
 	l.light_energy = energy
 	l.omni_range = reach
 	l.visible = true
+	# A big burst throws the shadows of men and trees outward; one at a time, and only close to the camera.
+	l.shadow_enabled = energy * reach > 150.0 and int(Settings.video.get("shadows", 2)) > 0 and _far(at) < 110.0 \
+			and not _lights.any(func(o): return o["on"] and o["light"] != l and o["light"].shadow_enabled)
+	if energy * reach > 150.0 and battle != null and battle.weather != null and battle.weather.living != null:
+		battle.weather.living.startle(at)
 	s.merge({"on": true, "life": life, "life0": life, "energy": energy, "anchor": anchor, "anchor_off": anchor_off}, true)
 
 
@@ -336,6 +343,18 @@ func _spot(p: Vector3, size: float) -> void:
 # ---------------------------------------------------------------- lasting fire and smoke
 
 ## Hangs a column on holder. size: width and height in metres. fire: 0 only smoke, 1 a blaze.
+## Every light that burns for a while: fires and flares (LivingLight says which of them cast shadows).
+func glowing() -> Array:
+	var out := []
+	for e in _carried:
+		if e["light"] != null and not e["horizon"]:
+			out.append(e["light"])
+	for fl in _flares:
+		if is_instance_valid(fl["light"]):
+			out.append(fl["light"])
+	return out
+
+
 ## Is there something burning this close?
 func fire_near(p: Vector3, reach: float) -> bool:
 	for e in _carried:
@@ -351,9 +370,9 @@ func carry(holder: Node3D, size: Vector2, col: Color, dense: float, fire: float,
 	var light: OmniLight3D = null
 	if fire > 0.0:
 		light = OmniLight3D.new()
-		light.light_color = Color(1.0, 0.44, 0.12)
-		light.omni_range = size.x * 2.4
-		light.omni_attenuation = 1.55
+		light.light_color = Color(1.0, 0.68, 0.40)
+		light.omni_range = size.x * 3.4
+		light.omni_attenuation = 1.5
 		add_child(light)
 	_carried.append({"holder": holder, "mi": mi, "light": light, "size": size, "fire": fire, "dense": dense, "seed": randf() * 10.0, "age": 60.0 if horizon else 0.0, "horizon": horizon, "ember": 0.0, "out": 0.0, "at": holder.global_position})
 	if _carried.size() > VfxConfig.MAX_SMOKE_COLUMNS:
@@ -636,8 +655,11 @@ func _burn(dt: float) -> void:
 		mi.set_instance_shader_parameter("b", Vector4(blow.x, blow.z, fire, size.y * 0.16))
 		if e["light"] != null:
 			var l: OmniLight3D = e["light"]
-			l.global_position = e["at"] + Vector3(0.0, size.x * 0.22, 0.0)
-			l.light_energy = fire * (4.0 + 1.1 * sin(_clock * 11.0 + e["seed"] * 9.0) + 0.7 * sin(_clock * 23.0 + e["seed"]))
+			# Flames lick and duck without a beat, and the shadows sway with them.
+			var beat := _clock * 5.2 + float(e["seed"]) * 57.0
+			var lick := Vector3(_flicker.get_noise_1d(beat), _flicker.get_noise_1d(beat + 300.0), _flicker.get_noise_1d(beat + 600.0))
+			l.global_position = e["at"] + Vector3(blow.x * 0.3, 0.32, blow.z * 0.3) * size.x + lick * Vector3(0.16, 0.10, 0.16) * size.x
+			l.light_energy = fire * 4.2 * (1.0 + 0.55 * _flicker.get_noise_1d(beat * 1.7 + 900.0) + 0.25 * _flicker.get_noise_1d(beat * 4.1))
 		e["ember"] -= dt
 		if fire > 0.4 and e["ember"] <= 0.0:
 			e["ember"] = randf_range(0.11, 0.38)

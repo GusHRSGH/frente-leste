@@ -135,7 +135,7 @@ Sandbox also offers an empty field.
 
 - **Open country.** Ridges, ravines and crater rims can block sight and bullets. Wheat hides prone troops but does not stop fire. Tree trunks provide physical protection.
 
-Choose late afternoon, misty morning, rain or random weather. Morning fog initially reduces sight distance to about 55% of normal and lifts over roughly five minutes. Local sounds change with weather, location and nearby activity.
+The hour goes on during the battle: over 25 minutes the sun travels, the shadows turn and the sky changes, but it never gets so dark that sight distance drops. In the dark, vehicles on the march show blackout lamps, which go out when they stop or find a target; they do not make a vehicle easier to spot. Choose late afternoon, misty morning, rain or random weather. Morning fog initially reduces sight distance to about 55% of normal and lifts over roughly five minutes. Local sounds change with weather, location and nearby activity.
 
 ## Voices and small talk
 

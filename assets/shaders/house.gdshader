@@ -21,6 +21,7 @@ uniform float wet : hint_range(0.0, 1.0) = 0.0;
 varying vec3 lpos;
 varying float tint;
 varying float whim;
+instance uniform float lamp : hint_range(0.0, 1.0) = 0.0;  // somebody is at home (LivingLight)
 
 void vertex() {
 	lpos = VERTEX;
@@ -79,6 +80,9 @@ void fragment() {
 	} else if (cls > 0.29) {
 		c = c * mix(0.6, 1.5, big);
 		r = 0.12 + 0.2 * fine;
+		// An oil lamp on the table behind a drawn curtain: brighter low down, and not in every window alike.
+		float pane = fract(sin(dot(floor(lpos.xz / 0.9), vec2(41.3, 17.7))) * 9341.7);
+		EMISSION = vec3(1.0, 0.50, 0.16) * lamp * mix(0.35, 1.5, pane) * mix(0.55, 1.1, fine) * 0.9;
 	} else if (cls > 0.21) {
 		// Lime on brick: it peels where water stands and under the cornices, course by course.
 		vec2 u = vec2(UV.x * 0.30, -up * 0.45) + vec2(floor(whim * 9.0) * 0.17, 0.0);

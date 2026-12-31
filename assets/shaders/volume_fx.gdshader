@@ -271,6 +271,11 @@ void fragment() {
 		vec3 fire = mix(fire_lo, vec3(1.82, 0.52, 0.042), smoothstep(0.60, 1.30, hot));
 		// Tight fiery under-glow illuminating ONLY the lowest rolling oil-soot billows right above the flames
 		float glow_up = b.z * (1.0 - smoothstep(-0.96, -0.44, p.y)) * (a.x > 1.5 && a.x < 2.5 ? 2.2 : 0.0);
+		// By night the blaze lights its own smoke from below, weaker with every metre it rises; by day the sun outshines it.
+		if (a.x > 1.5 && a.x < 2.5 && b.z > 0.01) {
+			float climb = h_col * metres.y / metres.x;
+			lit += (base_col + vec3(0.045)) * vec3(1.0, 0.40, 0.11) * b.z * 1.15 * exp(-climb * 1.0) * (1.0 - 0.55 * s.x);
+		}
 		vec3 c = mix(lit + (base_col + vec3(0.03)) * vec3(1.0, 0.28, 0.04) * glow_up, fire, clamp(s.y * 1.85, 0.0, 1.0));
 
 		float cover = 1.0 - exp(-(k * 0.92 + s.y * 2.2) * step_ * 2.0);

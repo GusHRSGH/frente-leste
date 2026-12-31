@@ -31,7 +31,7 @@ const LIFE := {
 	"shutter": {"place": "town", "hours": [], "calm": 0.0, "rest": [30.0, 80.0], "db": -9.0, "up": 1.5, "wet": true, "wind": 0.5},
 	"drip": {"place": "town", "hours": [], "calm": 0.0, "rest": [2.0, 7.0], "db": -12.0, "up": 1.0, "wet": true, "rain": true},
 	"gust": {"place": "any", "hours": [], "calm": 0.0, "rest": [14.0, 40.0], "db": -9.0, "up": 6.0, "wet": true, "wind": 0.55},
-	"thunder": {"place": "any", "hours": [], "calm": 0.0, "rest": [35.0, 100.0], "db": -3.0, "up": 60.0, "wet": true, "rain": true, "far": true},
+	"thunder": {"place": "any", "hours": [], "calm": 0.0, "rest": [35.0, 100.0], "db": -3.0, "up": 60.0, "wet": true, "rain": true, "far": true, "storm": true},
 	"plane": {"place": "any", "hours": ["DAWN", "DAY", "DUSK"], "calm": 0.0, "rest": [170.0, 380.0], "db": -8.0, "up": 80.0},
 	"far_gun": {"place": "any", "hours": [], "calm": 0.0, "rest": [12.0, 48.0], "db": -17.0, "up": 5.0, "wet": true, "flat": true},
 	"far_blast": {"place": "any", "hours": [], "calm": 0.0, "rest": [25.0, 80.0], "db": -18.0, "up": 5.0, "wet": true, "flat": true},
@@ -241,12 +241,21 @@ func fitting() -> Array:
 			continue
 		if raining and not e.get("wet", false) or not raining and e.get("rain", false):
 			continue
+		if e.get("storm", false):
+			continue  # it follows the lightning
 		if e.get("near", false) and focus.distance > 90.0:
 			continue
 		if e["place"] != "any" and _spots_of[e["place"]].is_empty():
 			continue
 		out.append(k)
 	return out
+
+
+## Lightning was seen: the thunder follows once the sound has come the way.
+func storm(after: float) -> void:
+	await get_tree().create_timer(after, false).timeout
+	if is_inside_tree() and focus != null and is_instance_valid(focus):
+		_sing("thunder", life["thunder"])
 
 
 func _sing(kind: String, e: Dictionary) -> void:

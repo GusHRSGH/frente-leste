@@ -2,6 +2,15 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Light that moves (31 Dec 2026)
+
+- **Fires, flares and big bursts throw shadows.** They sway with the flames, turn under a flare as it swings on its parachute, and a fire lights its own smoke from below.
+- **The hour goes on during the battle.** The sun travels, shadows grow or shorten and the sky changes with it over 25 minutes. A battle that starts in the evening gets dark without becoming night, so men see as far as before.
+- **Clouds pass:** their shade drifts over the field with the wind.
+- **Lamps in the dark.** Vehicles on the march show blackout lamps, a slit and a weak pool of light on the road; they go out when the vehicle stops or finds a target. Behind some windows an oil lamp burns until a shell lands close by.
+- **Lightning** in the rain, with the recorded thunder a few seconds behind it.
+- The **Shadows** option decides how many fires cast shadows at once: none, one or three.
+
 ## Vehicles that have been to war, aircraft that really fall (31 Dec 2026)
 
 - **Every vehicle and field gun is worn.** Paint rubbed down to primer and steel on the edges, rust running from it, oil on the engine deck, earth caked in the hollows and track shoes ground bright by the road.
