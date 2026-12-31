@@ -2,6 +2,10 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## Vehicle cards painted like the men's (31 Dec 2026)
+
+- **Every tank, vehicle, gun and aircraft now has a dark painted card.** The 48 cards that were plain photographs of the 3D model on a blue studio floor are repainted in the grim light of the soldier portraits: the reinforcement panel, the bar at the bottom, the sandbox and fire support all match. Each picture is painted over the game's own model, so guns, tracks and camouflage are the ones on the field.
+
 ## Water, dust and smoke as one body (31 Dec 2026)
 
 - **The river answers to whoever crosses it.** Wakes of men and tanks spread, meet and die out on the water itself instead of appearing as one ring for every step. Ripples show by the sky they mirror, with broken water and foam behind the tracks.
