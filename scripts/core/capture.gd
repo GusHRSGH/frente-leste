@@ -111,11 +111,8 @@ func catalog(team: int) -> Array:
 	var all: Array = battle.factions[battle.FACTION_IDS[team]].get("reinforcements", [])
 	var fb: Dictionary = battle.get_tree().get_meta("front_battle", {})
 	var kinds: Dictionary = fb.get("kinds", {})
-	var campaign_year: int = int(fb.get("year", 1944))  # Skirmish/Platoon/Sandbox = 1944 (all eras unlocked!)
 	var out: Array = []
-	for e in all:
-		if int(e.get("era", 1941)) > campaign_year:
-			continue
+	for e in Era.only(all):
 		if kinds.has(team) and e.has("tank") and not (e["tank"] in kinds[team]):
 			continue
 		out.append(e)

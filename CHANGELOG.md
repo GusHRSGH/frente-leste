@@ -2,6 +2,15 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## The arsenal of the year (31 Dec 2026)
+
+- **Every battle has a date.** Customize and Skirmish have a YEAR row: summer 1941 (the default), autumn 1941, 1942, 1943 or 1944. Only what had reached the front by then can be picked, bought or met, and what had left it is gone. The campaign uses its own calendar: no Katyusha before 14 July 1941. The sandbox keeps everything.
+- **Men carry the weapon of the day.** In the summer of 1941 the Red Army has the PPD-40, not the PPSh-41, and snipers use the older, longer PE scope. The anti-tank rifle arrives in late 1941; before it, tank destroyers go in with grenade bundles and fire bottles. Penal units exist from 1942.
+- **A Katyusha of 1941.** It stands on the Soviet ZiS-6; the American lorry comes later in 1942.
+- **Models of their own** for the PPD-40, PE sniper rifle, MG 42, StG 44, PPS-43, G43, PTRS-41, Panzerfaust and both 8 cm mortars, which were boxes or borrowed shapes. A mortar man on the march now carries the tube, not the whole weapon set up.
+- **Inventory pictures redrawn** from the game's own weapons and from the real measures of cartridges, bombs and mines. The old Luger was not a Luger and one magazine was stamped 1994.
+- Rifle squads no longer have a sniper each. The 1944 campaign fields StuG III, Pz IV H, Panther, T-34-85, SU-76 and IS-2 instead of the tanks of 1941.
+
 ## Vehicle cards painted like the men's (31 Dec 2026)
 
 - **Every tank, vehicle, gun and aircraft now has a dark painted card.** The 48 cards that were plain photographs of the 3D model on a blue studio floor are repainted in the grim light of the soldier portraits: the reinforcement panel, the bar at the bottom, the sandbox and fire support all match. Each picture is painted over the game's own model, so guns, tracks and camouflage are the ones on the field.

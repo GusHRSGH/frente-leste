@@ -208,10 +208,7 @@ func _seat(first: Craft, k: int) -> Vector3:
 func _fighter(team: int) -> String:
 	if team == 0:
 		return "bf109"
-	var y := int(battle.get_tree().get_meta("front_battle", {}).get("year", 0))
-	if y == 0:
-		return "i16" if randf() < 0.5 else "la5"
-	return "i16" if y <= 1942 else "la5"
+	return "i16" if Era.now() < 1942.75 else "la5"  # the La-5 came over Stalingrad
 
 
 func _sandbox() -> bool:

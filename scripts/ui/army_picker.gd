@@ -14,6 +14,7 @@ var roster := {}  # {item id: how many}, the caller's own dictionary
 var tanks := true
 var points := Platoon.BUDGET
 var max_tanks := Capture.MAX_TANKS
+var date := -1.0  # of the battle, set before setup; -1 = the one in the settings
 var tanks_only := false  # set before setup: a battle without infantry
 var _cat: Array = []
 var _cards := {}
@@ -27,7 +28,14 @@ func setup(p_team: int, p_roster: Dictionary, with_tanks: bool) -> void:
 	roster = p_roster
 	tanks = with_tanks
 	var f: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/factions.json"))
-	_cat = f[["germany", "soviet"][team]]["reinforcements"]
+	_cat = Era.only(f[["germany", "soviet"][team]]["reinforcements"], date)
+	var there := _cat.map(func(e): return e["id"])
+	for id in roster.keys():  # picked for another year
+		if not id in there:
+			var heir := Era.tank(id, date if date > 0.0 else Era.now())
+			if heir in there:
+				roster[heir] = int(roster.get(heir, 0)) + int(roster[id])
+			roster.erase(id)
 	add_theme_constant_override("separation", 6)
 	var head := HBoxContainer.new()
 	add_child(head)
@@ -80,7 +88,7 @@ func _card(item: Dictionary) -> Button:
 	hi.border_color = UiKit.C_ACCENT
 	for s in [["normal", st], ["hover", hi], ["pressed", hi]]:
 		b.add_theme_stylebox_override(s[0], s[1])
-	b.tooltip_text = describe(team, item)
+	b.tooltip_text = describe(team, item, date)
 	var pic := thumb(team, item["id"])
 	if pic != null:
 		var tr := TextureRect.new()
@@ -164,7 +172,7 @@ static func thumb(for_team: int, id: String) -> Texture2D:
 
 
 ## What comes with a card, for its tooltip: "Assault squad: 6 men, 4x MP 40, 2x Kar98k".
-static func describe(for_team: int, item: Dictionary) -> String:
+static func describe(for_team: int, item: Dictionary, when := -1.0) -> String:
 	if item.has("transport"):
 		var slots_m: Array = item["slots"] if item["slots"] is Array else []
 		return "%s: mounted squad (%d troops inside %s)" % [item["name"], slots_m.size(), str(item["transport"]).to_upper()]
@@ -177,7 +185,7 @@ static func describe(for_team: int, item: Dictionary) -> String:
 	var slots: Array = f[["germany", "soviet"][for_team]]["squad"] if item["slots"] is String else item["slots"]
 	var n := {}
 	for s in slots:
-		var nm := str(w[s["weapon"]]["name"])
+		var nm := str(w[Era.gun(s["weapon"], when)]["name"])
 		n[nm] = int(n.get(nm, 0)) + 1
 	var parts: PackedStringArray = []
 	for k in n:

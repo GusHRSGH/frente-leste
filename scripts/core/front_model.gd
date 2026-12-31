@@ -71,17 +71,17 @@ static var TEMPO:=44.0  # how fast a fight leans over to the stronger side
 static var BLOOD:=0.0042  # the share of its men an hour of even fighting costs a formation
 
 ## What a tank counts for on paper, and how the armoured divisions were made up.
-const TANK:={"pz2":0.20,"pz38t":0.36,"pz3":0.46,"pz4":0.52,"t26":0.28,"bt7":0.30,"t40":0.16,"t34":0.62,"kv1":0.78}
-const TANK_NAME:={"pz2":"Pz II","pz38t":"Pz 38(t)","pz3":"Pz III","pz4":"Pz IV","t26":"T-26","bt7":"BT-7","t40":"T-40","t34":"T-34","kv1":"KV-1"}
+const TANK:={"pz2":0.20,"pz38t":0.36,"pz3":0.46,"pz4":0.52,"t26":0.28,"bt7":0.30,"t40":0.16,"t34":0.62,"kv1":0.78,"stug3":0.54,"pz4_h":0.62,"panther":0.86,"t34_85":0.74,"su76":0.42,"is2":0.95}
+const TANK_NAME:={"pz2":"Pz II","pz38t":"Pz 38(t)","pz3":"Pz III","pz4":"Pz IV","t26":"T-26","bt7":"BT-7","t40":"T-40","t34":"T-34","kv1":"KV-1","stug3":"StuG III","pz4_h":"Pz IV H","panther":"Panther","t34_85":"T-34-85","su76":"SU-76","is2":"IS-2"}
 const PARK:=[[[{"pz3":46,"pz4":20,"pz2":30},{"pz38t":56,"pz4":18,"pz2":22}],[{"t26":46,"bt7":30,"t34":16,"t40":4},{"bt7":52,"t34":24,"kv1":10,"t40":10}]],
-	[[{"pz4":60,"pz3":36}],[{"t34":84,"kv1":12}]]]
+	[[{"pz4_h":54,"stug3":42}],[{"t34":50,"t34_85":30,"su76":16}]]]
 ## The divisions that can be raised. gear: what its infantry carries. park: by operation and side.
 const NEW:=[
 	{"name":"Rifle division","gear":"rifle","men":8400,"cost":[4,1,4,9,3],"days":3},
 	{"name":"Machine-gun division","gear":"guns","men":7000,"cost":[7,1,4,8,6],"days":4},
 	{"name":"Anti-tank division","gear":"atr","men":7000,"cost":[7,2,4,8,6],"days":4},
-	{"name":"Light armoured division","gear":"rifle","men":5200,"cost":[10,6,4,6,9],"days":5,"park":[[{"pz38t":70,"pz2":26},{"t26":60,"bt7":36}],[{"pz3":80},{"t34":60}]]},
-	{"name":"Heavy armoured division","gear":"rifle","men":6200,"cost":[16,9,4,7,14],"days":7,"park":[[{"pz3":60,"pz4":36},{"t34":66,"kv1":30}],[{"pz4":96},{"t34":80,"kv1":20}]]}]
+	{"name":"Light armoured division","gear":"rifle","men":5200,"cost":[10,6,4,6,9],"days":5,"park":[[{"pz38t":70,"pz2":26},{"t26":60,"bt7":36}],[{"stug3":80},{"su76":30,"t34":36}]]},
+	{"name":"Heavy armoured division","gear":"rifle","men":6200,"cost":[16,9,4,7,14],"days":7,"park":[[{"pz3":60,"pz4":36},{"t34":66,"kv1":30}],[{"pz4_h":70,"panther":26},{"t34_85":80,"is2":16}]]}]
 const NAMESAKES:=[["Weber","Hartmann","Keller","Brandt","Bauer","Hoffmann","Kraus","Vogel","Braun","Klein","Roth","Beck","Lindner","Otto","Ritter","Ziegler"],
 	["Orlov","Sokolov","Volkov","Lebedev","Popov","Pavlov","Ivanov","Morozov","Smirnov","Kozlov","Fedorov","Antonov","Zhukovsky","Mironov","Danilov","Kuzmin"]]
 
@@ -724,10 +724,18 @@ func _soften(out:PackedVector2Array)->PackedVector2Array:
 	for _k in 2:  # rounds the corners off
 		if out.size()<3: break
 		var soft:=PackedVector2Array([out[0]])
-		for k in range(1,out.size()-1): soft.append((out[k-1]+out[k]*2.0+out[k+1])/4.0)
+		for k in range(1,out.size()-1):
+			var q:Vector2=(out[k-1]+out[k]*2.0+out[k+1])/4.0
+			soft.append(out[k] if wades(soft[-1],q) or wades(q,out[k+1]) else q)
 		soft.append(out[-1])
 		out=soft
 	return out
+
+## Does a straight line clip the sea anywhere? A formation walks all of it, not only from square to square.
+static func wades(a:Vector2,b:Vector2)->bool:
+	for k in range(1,ceili(a.distance_to(b)/2.0)+1):
+		if sea(cell(a.move_toward(b,k*2.0))): return true
+	return false
 
 ## A way drawn by hand, taken as it is except where it leads through the sea.
 func traced(i,line:PackedVector2Array,from=null)->PackedVector2Array:
@@ -738,9 +746,7 @@ func traced(i,line:PackedVector2Array,from=null)->PackedVector2Array:
 		var last:Vector2=out[-1] if not out.is_empty() else here
 		var d:=last.distance_to(p)
 		if d<CELL: continue
-		var wet_:=false
-		for k in range(1,int(d/CELL)+1): wet_=wet_ or sea(cell(last.move_toward(p,k*CELL)))
-		if wet_: out.append_array(route(i,p,last))
+		if wades(last,p): out.append_array(route(i,p,last))
 		else:
 			for k in range(1,int(d/CELL)+1): out.append(last.move_toward(p,k*CELL))
 			if out[-1]!=p: out.append(p)
@@ -1379,7 +1385,7 @@ const COMPANY_ATTACHMENTS_1941 := {
 const COMPANY_ATTACHMENTS := {
 	0: [
 		{"id": "pak40", "label": "+ PaK 40 AT", "cost": [2, 0, 0, 1, 1]},
-		{"id": "wirbelwind", "label": "+ Wirbelwind AA", "cost": [2, 1, 0, 1, 2]},
+		{"id": "sdkfz7_1", "label": "+ Sd.Kfz. 7/1 AA", "cost": [2, 1, 0, 1, 1]},
 		{"id": "panzerwerfer", "label": "+ Panzerwerfer", "cost": [3, 1, 0, 1, 2]},
 		{"id": "sdkfz251_16", "label": "+ 251/16 Flamm", "cost": [2, 1, 0, 1, 1]},
 	],
@@ -1394,7 +1400,10 @@ const COMPANY_ATTACHMENTS := {
 
 ## What a side can attach in the year of this campaign.
 func support_for(team: int) -> Array:
-	return (COMPANY_ATTACHMENTS_1941 if scenario == 0 else COMPANY_ATTACHMENTS).get(team, [])
+	var all: Array = (COMPANY_ATTACHMENTS_1941 if scenario == 0 else COMPANY_ATTACHMENTS).get(team, [])
+	if scenario == 0 and hour < 22 * 24:  # the first salvo of the Katyusha: Orsha, 14 July 1941
+		return all.filter(func(e): return e["id"] != "bm13_katyusha")
+	return all
 
 
 ## Attachments destroyed in a battle in 3D are gone; the company's own tanks do not pay for them.
@@ -1438,7 +1447,7 @@ func _retreat(j,from:Vector2)->PackedVector2Array:
 		for far in [96.0,78.0,60.0]:
 			var p:Vector2=u.p+Vector2.from_angle(away+step_*0.2)*far
 			if p.x<-8.0 or p.y<-8.0 or p.x>1178.0 or p.y>1178.0: continue
-			if ground[cell(p)]==115 or ground[cell(u.p.lerp(p,0.5))]==115 or land[cell(p)]!=u.team or not _free(j,p): continue
+			if wades(u.p,p) or land[cell(p)]!=u.team or not _free(j,p): continue
 			if foes(u.team,true).any(func(e):return units[e].p.distance_to(p)<CONTACT+4.0): continue
 			var v:float=(p-u.p).dot(home)*0.7+far*0.3-absf(step_)*2.0
 			if v>score:

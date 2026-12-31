@@ -259,7 +259,7 @@ func _attach_gun_sockets(def: Dictionary) -> void:
 		"sdkfz251_2":
 			muzzle_socket.position = Vector3(0.0, 0.90, -0.68)
 			muzzle_sockets.append(muzzle_socket)
-		"bm13_katyusha":
+		"bm13_katyusha", "bm13_zis6":
 			# 8 rails, a rocket above and below each, modelled at 0.36 rad of elevation (light_su.py)
 			var cp := cos(0.36)
 			var sp := sin(0.36)
@@ -372,7 +372,7 @@ func muzzle_world_position() -> Vector3:
 ## Exact world forward direction of the 3D gun barrel (-Z of gun node; accounts for baked Katyusha rail pitch).
 func muzzle_world_direction() -> Vector3:
 	if gun != null and gun.is_inside_tree():
-		if _kind == "bm13_katyusha":
+		if _kind in ["bm13_katyusha", "bm13_zis6"]:
 			return (gun.global_transform.basis * Vector3(0.0, sin(0.36), -cos(0.36))).normalized()
 		if _kind == "sdkfz251_2":
 			return (gun.global_transform.basis * Vector3(0.0, 0.78, -0.62)).normalized()

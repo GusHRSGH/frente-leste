@@ -20,10 +20,10 @@ var deploying := false
 var placing = null
 
 
-static func default_roster(team: int, mode := "platoon") -> Dictionary:
+static func default_roster(team: int, mode := "platoon", date := -1.0) -> Dictionary:
 	if mode == "armour":
-		return {"pz4": 1, "pz3": 3, "pz38t": 2} if team == 0 else {"t34": 3, "bt7": 1, "t26": 2}
-	return (DEFAULT[team] as Dictionary).duplicate()
+		return Era.roster({"pz4": 1, "pz3": 3, "pz38t": 2} if team == 0 else {"t34": 3, "bt7": 1, "t26": 2}, date)
+	return Era.roster(DEFAULT[team], date)
 
 
 ## Points a roster costs; items the side does not have count for nothing.
@@ -125,8 +125,8 @@ func armoury(team: int) -> Array:
 	var out := catalog(team)
 	var brought := _attached(team)
 	for item in battle.factions[battle.FACTION_IDS[team]].get("reinforcements", []):
-		if item["id"] in brought and not item in out:
-			out.append(item)
+		if item["id"] in brought and not out.any(func(e): return e["id"] == item["id"]):
+			out.append(Era.item(item))
 	return out
 
 

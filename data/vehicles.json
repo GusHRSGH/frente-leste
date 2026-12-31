@@ -10939,7 +10939,7 @@
     ]
   },
   "sdkfz250": {
-    "name": "Sd.Kfz. 250/1 Neu",
+    "name": "Sd.Kfz. 250/1",
     "short": "SdKfz 250",
     "model": "sdkfz250",
     "gun_model": "mg34_mount",
@@ -16179,7 +16179,7 @@
     "show": []
   },
   "kv2": {
-    "name": "KV-2 M1940 Dreadnought",
+    "name": "KV-2 obr. 1940",
     "short": "KV-2",
     "model": "kv2",
     "gun_model": "m10t_152",
@@ -16485,7 +16485,7 @@
     ]
   },
   "isu152": {
-    "name": "ISU-152 Zveroboy",
+    "name": "ISU-152",
     "short": "ISU-152",
     "model": "isu152",
     "gun_model": "ml20s_152",
@@ -17027,6 +17027,257 @@
       "wheel_y": 0.47,
       "track_x": 0.86,
       "track_w": 0.24,
+      "rollers": [],
+      "link_t": 0.035,
+      "links": 0
+    },
+    "show": []
+  },
+  "bm13_zis6": {
+    "name": "BM-13-16 Katyusha (ZiS-6)",
+    "short": "Katyusha",
+    "model": "bm13_zis6",
+    "gun_model": "m13_rails",
+    "category": "armor",
+    "color": [
+      0.29,
+      0.33,
+      0.19
+    ],
+    "length": 6.47,
+    "width": 2.23,
+    "hull_bottom": 0.38,
+    "hull_height": 2.2,
+    "track_top": 0.96,
+    "turret": {
+      "pos": [
+        0,
+        1.32,
+        2.08
+      ],
+      "size": [
+        1.75,
+        0.95,
+        3.8
+      ],
+      "ring": 1.1
+    },
+    "muzzle": 3.0,
+    "casemate": true,
+    "gun_arc_deg": 18.0,
+    "transport_cap": 0,
+    "open_riders": false,
+    "rocket_artillery": {
+      "salvo": 16,
+      "interval": 0.24,
+      "min_range": 52.0,
+      "max_range": 410.0,
+      "spread": 32.0,
+      "caliber": 132,
+      "reload_salvo": 46.0,
+      "struct": 520,
+      "ammo_max": 32,
+      "rocket": {
+        "trail_col": [
+          0.98,
+          0.64,
+          0.24
+        ],
+        "flame": [
+          1.0,
+          0.44,
+          0.08
+        ]
+      },
+      "he": {
+        "damage": 310.0,
+        "radius": 13.5,
+        "suppress_radius": 42.0
+      }
+    },
+    "speed_road": 16.0,
+    "speed_field": 8.4,
+    "reverse": 3.5,
+    "turn_rate": 40.0,
+    "traverse": 16.0,
+    "armor": {
+      "hull": {
+        "front": [
+          4,
+          0
+        ],
+        "side": [
+          3,
+          0
+        ],
+        "rear": [
+          3,
+          0
+        ],
+        "top": [
+          2,
+          90
+        ],
+        "bottom": [
+          4,
+          90
+        ]
+      },
+      "turret": {
+        "front": [
+          4,
+          0
+        ],
+        "side": [
+          3,
+          0
+        ],
+        "rear": [
+          3,
+          0
+        ],
+        "top": [
+          2,
+          90
+        ],
+        "bottom": [
+          4,
+          90
+        ]
+      }
+    },
+    "gun": {
+      "name": "132 mm M-13 Rockets (x16)",
+      "caliber": 132,
+      "reload": 46.0,
+      "dispersion": 1.5,
+      "ammo": {
+        "HE": {
+          "name": "M-13 Rocket",
+          "count": 32,
+          "velocity": 120,
+          "pen100": 18,
+          "pen500": 18,
+          "he": {
+            "damage": 310,
+            "radius": 13.5,
+            "suppress_radius": 42.0
+          }
+        }
+      }
+    },
+    "coax": "",
+    "crew": [
+      {
+        "station": "driver",
+        "title": "driver",
+        "pos": [
+          -0.42,
+          1.38,
+          -0.68
+        ]
+      },
+      {
+        "station": "commander",
+        "title": "rocket operator",
+        "pos": [
+          0.42,
+          1.38,
+          -0.68
+        ]
+      }
+    ],
+    "modules": [
+      {
+        "id": "engine",
+        "pos": [
+          0.0,
+          1.073,
+          -2.22
+        ],
+        "size": [
+          1.1,
+          0.65,
+          1.25
+        ]
+      },
+      {
+        "id": "fuel",
+        "pos": [
+          -0.55,
+          1.0175,
+          0.25
+        ],
+        "size": [
+          0.35,
+          0.45,
+          0.85
+        ]
+      },
+      {
+        "id": "ammo",
+        "pos": [
+          0.55,
+          1.073,
+          1.35
+        ],
+        "size": [
+          0.42,
+          0.48,
+          0.85
+        ]
+      },
+      {
+        "id": "transmission",
+        "pos": [
+          0.0,
+          0.8325,
+          -1.48
+        ],
+        "size": [
+          1.1,
+          0.45,
+          0.55
+        ]
+      }
+    ],
+    "vision": [
+      {
+        "id": "driver",
+        "pos": [
+          -0.35,
+          1.25,
+          -1.35
+        ]
+      },
+      {
+        "id": "commander",
+        "pos": [
+          0.0,
+          2.25,
+          -0.82
+        ]
+      },
+      {
+        "id": "gunsight",
+        "pos": [
+          -0.2,
+          2.0,
+          -1.17
+        ]
+      }
+    ],
+    "gear": {
+      "wheeled": true,
+      "wheels_z": [
+        -1.905,
+        1.455,
+        2.62
+      ],
+      "wheel_r": 0.454,
+      "wheel_y": 0.454,
+      "track_x": 0.8,
+      "track_w": 0.28,
       "rollers": [],
       "link_t": 0.035,
       "links": 0

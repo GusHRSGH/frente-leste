@@ -79,6 +79,7 @@ func _ready() -> void:
 	add_child(UiKit.field("Victory points", _pick("vp", VP, ["Short", "Normal", "Long"], 1)))
 	add_child(UiKit.field("Weather", UiKit.choice_row(["Random", "Golden Hour", "Misty", "Rain", "Night"], int(form.get("weather", 1)),
 		func(i): form["weather"] = i)))
+	add_child(UiKit.field("Year", UiKit.choice_row(Era.NAMES, Era.index(float(form.get("year", Era.YEARS[0]))), func(i): form["year"] = Era.YEARS[i])))
 	add_child(UiKit.field("Tanks", UiKit.choice_row(["Yes", "No"], 0 if bool(form.get("tanks", true)) else 1, func(i): form["tanks"] = i == 0, 96.0)))
 
 	var row := HBoxContainer.new()

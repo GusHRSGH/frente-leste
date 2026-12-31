@@ -96,8 +96,8 @@
         "weapon": "p08"
       },
       {
-        "role": "sniper",
-        "weapon": "kar98k_zf"
+        "role": "rifleman",
+        "weapon": "kar98k"
       }
     ],
     "grenade": "m24",
@@ -293,14 +293,16 @@
         "name": "Pz 38(t)",
         "cost": 260,
         "arrive": 45,
-        "tank": "pz38t"
+        "tank": "pz38t",
+        "until": 1942.5
       },
       {
         "id": "pz2",
         "name": "Pz II",
         "cost": 180,
         "arrive": 40,
-        "tank": "pz2"
+        "tank": "pz2",
+        "until": 1943.0
       },
       {
         "id": "patrol",
@@ -332,14 +334,16 @@
         "name": "Pz III F",
         "cost": 285,
         "arrive": 46,
-        "tank": "pz3_f"
+        "tank": "pz3_f",
+        "until": 1942.5
       },
       {
         "id": "pz3",
         "name": "Pz III",
         "cost": 340,
         "arrive": 55,
-        "tank": "pz3"
+        "tank": "pz3",
+        "until": 1943.8
       },
       {
         "id": "pz4",
@@ -383,7 +387,7 @@
         "label": "Panzerjäger",
         "cost": 115,
         "arrive": 24,
-        "era": 1943,
+        "era": 1943.7,
         "slots": [
           {
             "role": "atr",
@@ -426,7 +430,7 @@
         "label": "PzGren",
         "cost": 195,
         "arrive": 32,
-        "era": 1943,
+        "era": 1943.9,
         "slots": [
           {
             "role": "officer",
@@ -524,7 +528,7 @@
         "name": "StuG III G",
         "cost": 340,
         "arrive": 50,
-        "era": 1942,
+        "era": 1942.85,
         "tank": "stug3"
       },
       {
@@ -532,7 +536,7 @@
         "name": "Marder II",
         "cost": 270,
         "arrive": 42,
-        "era": 1942,
+        "era": 1942.3,
         "tank": "marder2"
       },
       {
@@ -540,7 +544,7 @@
         "name": "Pz IV H",
         "cost": 380,
         "arrive": 55,
-        "era": 1943,
+        "era": 1943.3,
         "tank": "pz4_h"
       },
       {
@@ -548,7 +552,7 @@
         "name": "Panther A",
         "cost": 490,
         "arrive": 65,
-        "era": 1943,
+        "era": 1943.65,
         "tank": "panther"
       },
       {
@@ -556,7 +560,7 @@
         "name": "Tiger I E",
         "cost": 560,
         "arrive": 75,
-        "era": 1943,
+        "era": 1942.7,
         "tank": "tiger1"
       },
       {
@@ -565,14 +569,15 @@
         "cost": 110,
         "arrive": 24,
         "era": 1941,
-        "field_gun": "pak36"
+        "field_gun": "pak36",
+        "until": 1942.8
       },
       {
         "id": "pak40",
         "name": "7.5 cm PaK 40",
         "cost": 190,
         "arrive": 32,
-        "era": 1942,
+        "era": 1941.9,
         "field_gun": "pak40"
       },
       {
@@ -628,7 +633,7 @@
         "label": "Mech. PzGren",
         "cost": 345,
         "arrive": 34,
-        "era": 1943,
+        "era": 1941,
         "transport": "sdkfz251",
         "slots": [
           {
@@ -675,7 +680,46 @@
             "weapon": "panzerfaust",
             "vet": 0.85
           }
-        ]
+        ],
+        "before": {
+          "until": 1943.9,
+          "name": "Mech. riflemen",
+          "label": "Schützen",
+          "slots": [
+            {
+              "role": "officer",
+              "weapon": "mp40"
+            },
+            {
+              "role": "mg",
+              "weapon": "mg34"
+            },
+            {
+              "role": "assistant",
+              "weapon": "kar98k"
+            },
+            {
+              "role": "rifleman",
+              "weapon": "kar98k"
+            },
+            {
+              "role": "rifleman",
+              "weapon": "kar98k"
+            },
+            {
+              "role": "rifleman",
+              "weapon": "kar98k"
+            },
+            {
+              "role": "rifleman",
+              "weapon": "kar98k"
+            },
+            {
+              "role": "rifleman",
+              "weapon": "kar98k"
+            }
+          ]
+        }
       },
       {
         "id": "kubelwagen",
@@ -722,7 +766,7 @@
         "name": "251/9 Stummel",
         "cost": 245,
         "arrive": 36,
-        "era": 1942,
+        "era": 1942.5,
         "tank": "sdkfz251_9"
       },
       {
@@ -730,7 +774,7 @@
         "name": "251/16 Flamm",
         "cost": 260,
         "arrive": 38,
-        "era": 1943,
+        "era": 1943.0,
         "tank": "sdkfz251_16"
       },
       {
@@ -738,7 +782,7 @@
         "name": "Brummbär",
         "cost": 430,
         "arrive": 56,
-        "era": 1943,
+        "era": 1943.4,
         "tank": "brummbar"
       },
       {
@@ -746,7 +790,7 @@
         "name": "Panzerwerfer",
         "cost": 360,
         "arrive": 48,
-        "era": 1943,
+        "era": 1943.3,
         "tank": "panzerwerfer"
       },
       {
@@ -754,7 +798,7 @@
         "name": "Puma 8x8",
         "cost": 290,
         "arrive": 40,
-        "era": 1944,
+        "era": 1943.7,
         "tank": "puma"
       },
       {
@@ -762,7 +806,7 @@
         "name": "Wirbelwind",
         "cost": 310,
         "arrive": 44,
-        "era": 1944,
+        "era": 1944.5,
         "tank": "wirbelwind"
       }
     ],
@@ -781,7 +825,8 @@
         "struct": 200,
         "he": {
           "damage": 260.0,
-          "radius": 13.0, "falloff": 1.35,
+          "radius": 13.0,
+          "falloff": 1.35,
           "suppress_radius": 26.0
         }
       },
@@ -798,7 +843,8 @@
         "struct": 450,
         "he": {
           "damage": 400.0,
-          "radius": 20.0, "falloff": 1.35,
+          "radius": 20.0,
+          "falloff": 1.35,
           "suppress_radius": 38.0
         }
       },
@@ -821,7 +867,7 @@
         "id": "nebelwerfer",
         "name": "Nebelwerfer 41",
         "cost": 290,
-        "era": 1942,
+        "era": 1941,
         "caliber": 150,
         "delay": 24,
         "rounds": 12,
@@ -843,7 +889,8 @@
         },
         "he": {
           "damage": 340.0,
-          "radius": 15.0, "falloff": 1.35,
+          "radius": 15.0,
+          "falloff": 1.35,
           "suppress_radius": 42.0
         }
       },
@@ -970,8 +1017,8 @@
         "weapon": "tt33"
       },
       {
-        "role": "sniper",
-        "weapon": "mosin_pu"
+        "role": "rifleman",
+        "weapon": "mosin"
       }
     ],
     "grenade": "rgd33",
@@ -1125,7 +1172,47 @@
             "role": "rifleman",
             "weapon": "mosin"
           }
-        ]
+        ],
+        "era": 1941,
+        "before": {
+          "until": 1941.85,
+          "name": "Tank destroyers",
+          "label": "Tank destroyers",
+          "slots": [
+            {
+              "role": "rifleman",
+              "weapon": "svt40",
+              "at": {
+                "item": "bundle_su",
+                "count": 2
+              }
+            },
+            {
+              "role": "rifleman",
+              "weapon": "mosin",
+              "at": {
+                "item": "bundle_su",
+                "count": 2
+              }
+            },
+            {
+              "role": "rifleman",
+              "weapon": "mosin",
+              "at": {
+                "item": "molotov",
+                "count": 3
+              }
+            },
+            {
+              "role": "rifleman",
+              "weapon": "mosin",
+              "at": {
+                "item": "molotov",
+                "count": 3
+              }
+            }
+          ]
+        }
       },
       {
         "id": "mortar",
@@ -1170,14 +1257,16 @@
         "name": "T-26",
         "cost": 220,
         "arrive": 45,
-        "tank": "t26"
+        "tank": "t26",
+        "until": 1942.5
       },
       {
         "id": "bt7",
         "name": "BT-7",
         "cost": 240,
         "arrive": 45,
-        "tank": "bt7"
+        "tank": "bt7",
+        "until": 1942.5
       },
       {
         "id": "t34",
@@ -1216,21 +1305,25 @@
         "name": "T-60",
         "cost": 175,
         "arrive": 46,
-        "tank": "t60"
+        "tank": "t60",
+        "era": 1941.75,
+        "until": 1943.6
       },
       {
         "id": "t40",
         "name": "T-40",
         "cost": 140,
         "arrive": 40,
-        "tank": "t40"
+        "tank": "t40",
+        "until": 1942.5
       },
       {
         "id": "kv1",
         "name": "KV-1",
         "cost": 520,
         "arrive": 70,
-        "tank": "kv1"
+        "tank": "kv1",
+        "until": 1943.8
       },
       {
         "id": "sappers",
@@ -1267,7 +1360,7 @@
         "label": "AT Hunters",
         "cost": 115,
         "arrive": 24,
-        "era": 1943,
+        "era": 1944.0,
         "slots": [
           {
             "role": "atr",
@@ -1296,7 +1389,7 @@
         "slots": [
           {
             "role": "observer",
-            "weapon": "pps43"
+            "weapon": "mosin"
           },
           {
             "role": "radio_op",
@@ -1310,7 +1403,7 @@
         "label": "Guards",
         "cost": 185,
         "arrive": 32,
-        "era": 1943,
+        "era": 1943.0,
         "slots": [
           {
             "role": "officer",
@@ -1413,7 +1506,8 @@
             "role": "rifleman",
             "weapon": "mosin"
           }
-        ]
+        ],
+        "era": 1942.57
       },
       {
         "id": "mortar_med",
@@ -1450,14 +1544,15 @@
         "cost": 170,
         "arrive": 30,
         "era": 1941,
-        "tank": "ba10"
+        "tank": "ba10",
+        "until": 1943.0
       },
       {
         "id": "su76",
         "name": "SU-76M",
         "cost": 260,
         "arrive": 42,
-        "era": 1942,
+        "era": 1943.5,
         "tank": "su76"
       },
       {
@@ -1465,7 +1560,7 @@
         "name": "SU-85",
         "cost": 370,
         "arrive": 52,
-        "era": 1943,
+        "era": 1943.6,
         "tank": "su85"
       },
       {
@@ -1473,7 +1568,7 @@
         "name": "T-34-85",
         "cost": 450,
         "arrive": 58,
-        "era": 1944,
+        "era": 1944.2,
         "tank": "t34_85"
       },
       {
@@ -1481,7 +1576,7 @@
         "name": "IS-2",
         "cost": 550,
         "arrive": 75,
-        "era": 1944,
+        "era": 1944.1,
         "tank": "is2"
       },
       {
@@ -1497,7 +1592,7 @@
         "name": "76.2 mm ZiS-3",
         "cost": 195,
         "arrive": 32,
-        "era": 1942,
+        "era": 1942.2,
         "field_gun": "zis3"
       },
       {
@@ -1522,7 +1617,7 @@
         "label": "Mot. Assault",
         "cost": 275,
         "arrive": 28,
-        "era": 1942,
+        "era": 1942.2,
         "transport": "m3_scout",
         "slots": [
           {
@@ -1565,7 +1660,7 @@
         "label": "Mech. Guards",
         "cost": 335,
         "arrive": 34,
-        "era": 1943,
+        "era": 1943.0,
         "transport": "m3_halftrack",
         "slots": [
           {
@@ -1619,7 +1714,7 @@
         "name": "GAZ-67B",
         "cost": 75,
         "arrive": 18,
-        "era": 1941,
+        "era": 1943.7,
         "tank": "gaz67"
       },
       {
@@ -1636,22 +1731,27 @@
         "cost": 470,
         "arrive": 66,
         "era": 1941,
-        "tank": "kv2"
+        "tank": "kv2",
+        "until": 1941.95
       },
       {
         "id": "bm13_katyusha",
         "name": "BM-13 Katyusha",
         "cost": 370,
         "arrive": 48,
-        "era": 1941,
-        "tank": "bm13_katyusha"
+        "era": 1941.5,
+        "tank": "bm13_katyusha",
+        "before": {
+          "until": 1942.5,
+          "tank": "bm13_zis6"
+        }
       },
       {
         "id": "ba64",
         "name": "BA-64B",
         "cost": 120,
         "arrive": 24,
-        "era": 1942,
+        "era": 1943.4,
         "tank": "ba64"
       },
       {
@@ -1659,7 +1759,7 @@
         "name": "M3 Scout Car",
         "cost": 165,
         "arrive": 28,
-        "era": 1942,
+        "era": 1942.2,
         "tank": "m3_scout"
       },
       {
@@ -1667,7 +1767,7 @@
         "name": "M3 Halftrack",
         "cost": 185,
         "arrive": 32,
-        "era": 1942,
+        "era": 1942.5,
         "tank": "m3_halftrack"
       },
       {
@@ -1675,7 +1775,7 @@
         "name": "Studebaker 6x6",
         "cost": 135,
         "arrive": 26,
-        "era": 1942,
+        "era": 1942.3,
         "tank": "studebaker"
       },
       {
@@ -1683,7 +1783,7 @@
         "name": "OT-34 Flamm",
         "cost": 410,
         "arrive": 56,
-        "era": 1942,
+        "era": 1942.0,
         "tank": "ot34"
       },
       {
@@ -1691,7 +1791,7 @@
         "name": "ZSU-37 AA",
         "cost": 295,
         "arrive": 42,
-        "era": 1944,
+        "era": 1945.0,
         "tank": "zsu37"
       },
       {
@@ -1699,7 +1799,7 @@
         "name": "ISU-152",
         "cost": 495,
         "arrive": 65,
-        "era": 1944,
+        "era": 1943.95,
         "tank": "isu152"
       }
     ],
@@ -1718,7 +1818,8 @@
         "struct": 200,
         "he": {
           "damage": 265.0,
-          "radius": 13.0, "falloff": 1.35,
+          "radius": 13.0,
+          "falloff": 1.35,
           "suppress_radius": 26.0
         }
       },
@@ -1735,7 +1836,8 @@
         "struct": 550,
         "he": {
           "damage": 440.0,
-          "radius": 22.0, "falloff": 1.35,
+          "radius": 22.0,
+          "falloff": 1.35,
           "suppress_radius": 42.0
         }
       },
@@ -1758,7 +1860,7 @@
         "id": "katyusha",
         "name": "BM-13 Katyusha",
         "cost": 310,
-        "era": 1941,
+        "era": 1941.5,
         "caliber": 132,
         "delay": 22,
         "rounds": 16,
@@ -1780,7 +1882,8 @@
         },
         "he": {
           "damage": 310.0,
-          "radius": 14.0, "falloff": 1.35,
+          "radius": 14.0,
+          "falloff": 1.35,
           "suppress_radius": 44.0
         }
       },

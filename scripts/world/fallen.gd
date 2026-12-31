@@ -76,7 +76,7 @@ func _man(side: String, p: Vector2, ang: float, how: String, r: RandomNumberGene
 	var f: Dictionary = battle.factions[side]
 	var gun: String = "kar98k" if side == "germany" else "mosin"
 	if r.randf() < 0.15:
-		gun = "mp40" if side == "germany" else "ppsh41"
+		gun = Era.gun("mp40" if side == "germany" else "ppsh41")
 	if not battle.weapons.has(gun):
 		gun = "kar98k" if side == "germany" else "mosin"
 	var w: Dictionary = battle.weapons[gun]

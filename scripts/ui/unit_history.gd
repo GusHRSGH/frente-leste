@@ -92,7 +92,7 @@ func _write(team: int, item: Dictionary) -> void:
 	var f := of(team, item["id"])
 	_body.add_child(_line(L.w(str(item["name"])).to_upper(), 12, UiKit.C_ACCENT))
 	if f.is_empty():
-		var year := int(item.get("era", 1941))
+		var year := int(float(item.get("era", 1941)))
 		_body.add_child(_line(L.tf("Reached the front in %d", [year]) if year > 1941 else L.t("File still open"), 20, UiKit.C_TEXT))
 		_body.add_child(_line(L.t("What these men wore has not been checked against a document yet."), 13, UiKit.C_DIM))
 		return

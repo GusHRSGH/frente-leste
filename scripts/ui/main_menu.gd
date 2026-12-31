@@ -903,6 +903,11 @@ func _page_battle(watch: bool) -> void:
 			func(i): _form["difficulty"] = i, 96.0)))
 	_modal_body.add_child(UiKit.field("Weather", UiKit.choice_row(["Random", "Golden Hour", "Misty", "Rain", "Night"], int(_form.get("weather", 1)),
 		func(i): _form["weather"] = i)))
+	_modal_body.add_child(UiKit.field("Year", UiKit.choice_row(Era.NAMES, Era.index(float(_form.get("year", Era.YEARS[0]))),
+		func(i):
+			_form["year"] = Era.YEARS[i]
+			if platoon:
+				_open_page.call_deferred("new"))))
 	if not tanks_only:
 		_modal_body.add_child(UiKit.field("Tanks", UiKit.choice_row(["Yes", "No"], 0 if bool(_form.get("tanks", true)) else 1,
 			func(i):
@@ -918,9 +923,10 @@ func _page_battle(watch: bool) -> void:
 		if not _form.has(key):
 			_form[key] = {}
 		if (_form[key] as Dictionary).get(side, {}).is_empty():
-			_form[key][side] = Platoon.default_roster(side, mode["id"])
+			_form[key][side] = Platoon.default_roster(side, mode["id"], float(_form.get("year", Era.YEARS[0])))
 		picker = ArmyPicker.new()
 		picker.tanks_only = tanks_only
+		picker.date = float(_form.get("year", Era.YEARS[0]))
 		picker.points = int(mode.get("points", Platoon.BUDGET))
 		picker.max_tanks = int(mode.get("tanks", Capture.MAX_TANKS))
 		picker.setup(side, _form[key][side], tanks_only or bool(_form.get("tanks", true)))

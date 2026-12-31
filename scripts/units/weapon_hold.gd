@@ -1369,7 +1369,7 @@ func _parts(dt: float, _p: Dictionary, vis: bool) -> void:
 	if parts.is_empty():
 		return
 	# Close up the parts are separate; from afar the weapon is one mesh.
-	var split: bool = vis and (m.lod == 0 or _mis.has("Bipod"))
+	var split: bool = vis and (m.lod == 0 or _mis.has("Bipod") or parts.has("Rest"))
 	if split != _split:
 		_split = split
 		m.gun_mi.mesh = parts["Body"] if split else parts["all"]

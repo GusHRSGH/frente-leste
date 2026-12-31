@@ -224,6 +224,8 @@ func _ready() -> void:
 			versus["seats"] = Skirmish.seats_of_text(a.get_slice("=", 1))
 			if a.get_slice_count(":") > 2:
 				versus["cp"] = int(a.get_slice(":", 2))
+		elif a.begins_with("--year="):
+			Settings.battle["year"] = float(a.get_slice("=", 1))
 		elif a.begins_with("--map="):
 			map_id = a.get_slice("=", 1)
 		elif a.begins_with("--map-seed="):
@@ -720,7 +722,7 @@ func _place_squad(team: int, sq: int, slots: Array, at: Vector3, look := Vector3
 		fwd = Vector3(1.0, 0.0, 0.0)
 	var spawned: Array = []
 	for i in range(slots.size()):
-		var slot: Dictionary = slots[i]
+		var slot: Dictionary = slots[i].merged({"weapon": Era.gun(slots[i]["weapon"])}, true)  # what he carried by that date
 		var s = Soldier.new()
 		s.name = "%s_%d_%d" % [FACTION_IDS[team], sq, i]
 		s.squad_id = sq
@@ -812,6 +814,8 @@ func spawn_sandbox_unit(team: int, unit_id: String, at: Vector3, yaw := 0.0, src
 	# 4. Wave 1-4 Infantry Squad from factions.json (or legacy Dev Mode IDs)
 	if not reinf_item.is_empty() and reinf_item.has("slots"):
 		var raw_s = reinf_item["slots"]
+		reinf_item = Era.item(reinf_item)
+		raw_s = reinf_item["slots"]
 		var slots2: Array = fac_dict.get("squad", []) if raw_s is String else raw_s
 		var look_v := Vector3(-sin(yaw), 0.0, -cos(yaw))
 		return spawn_squad(team, slots2, at, str(reinf_item.get("label", reinf_item.get("name", unit_id))), look_v)
@@ -983,7 +987,7 @@ func squad_members(team: int, sq: int) -> Array:
 
 func _spawn_tanks(team: int) -> void:
 	var f: Dictionary = factions[FACTION_IDS[team]]
-	var kinds: Array = f.get("tanks", []).duplicate()
+	var kinds: Array = f.get("tanks", []).map(func(k): return Era.tank(k))
 	if get_tree().has_meta("front_battle"):
 		var fb: Dictionary = get_tree().get_meta("front_battle")
 		if fb.has("armour"):
@@ -1034,7 +1038,7 @@ func spawn_tank(team: int, kind: String, z: float, at_edge := false):
 		return null
 	# Real variants in their June 1941 proportions (e.g. T-34 with the F-34 or the L-11 gun).
 	var vars: Array = vehicle_defs[kind].get("variants", [])
-	if get_tree().get_meta("front_battle", {}).get("year", 1941) >= 1944:  # the newest build of each
+	if Era.now() >= 1944.0:  # the newest build of each
 		kind = {"pz4": "pz4_f", "t34": "t34", "pz3": "pz3", "kv1": "kv1e"}.get(kind, kind)
 		vars = []
 	if not vars.is_empty():

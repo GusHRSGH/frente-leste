@@ -11,7 +11,7 @@ Press any key to approach the map table. Use the mouse or arrow keys and Enter t
 | Menu | Purpose |
 | --- | --- |
 | Play | Start with the last configuration shown on the order sheet. |
-| Customize | Choose a side, map, mode, difficulty, weather and force composition. |
+| Customize | Choose a side, map, mode, difficulty, weather, year and force composition. The year decides which weapons and vehicles exist. |
 | Sandbox | Set up both forces and experiment with generated terrain. |
 | Watch Battle | Observe two computer-controlled forces and adjust the simulation speed. |
 | News | Read the latest changes. |

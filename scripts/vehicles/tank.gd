@@ -2314,7 +2314,7 @@ func _update_rocket_artillery(delta: float) -> void:
 	if barrage_salvo_cd > 0.0 and traits.may_reload_rack():
 		barrage_salvo_cd = maxf(0.0, barrage_salvo_cd - delta)
 	var rdef: Dictionary = def["rocket_artillery"]
-	var is_katy := str(def.get("model", "")) == "bm13_katyusha"
+	var is_katy := str(def.get("model", "")) in ["bm13_katyusha", "bm13_zis6"]
 	var rest_pitch := 0.0 if is_katy else deg_to_rad(10.0)
 	var fire_pitch := deg_to_rad(10.0) if is_katy else deg_to_rad(26.0)
 	# Auto-acquire spotted enemy cluster if FIRE FREE, idle, stationary & rack loaded

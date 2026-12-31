@@ -242,7 +242,7 @@ func crew_out(s, post: String, side: float, wait: float) -> void:
 
 ## A lorry: its crew sits in a cab.
 func _cab() -> bool:
-	return String(t.def.get("model", "")) in ["opel_blitz", "zis5", "studebaker", "bm13_katyusha", "gaz_aaa_4m"]
+	return String(t.def.get("model", "")) in ["opel_blitz", "zis5", "studebaker", "bm13_katyusha", "bm13_zis6", "gaz_aaa_4m"]
 
 
 func _hatch_at(body: Transform3D) -> Vector3:

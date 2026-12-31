@@ -149,7 +149,21 @@ def mosin(scope=False):
     box(m, (0, B + 0.012, -0.852), (0.011, 0.009, 0.026), M["blued"])
     ztube(m, -0.842, -0.864, 0.0085, M["blued"], y=B + 0.0245, seg=12)  # globe over the post
     ztube(m, -0.8415, -0.8645, 0.0066, M["black"], y=B + 0.0245, seg=12)
-    if scope:
+    if scope == "pe":
+        # The PE of before 1942: 27 cm long, in two rings above the bore on a tall mount
+        y = B + 0.053
+        ztube(m, 0.070, -0.150, 0.0150, M["blued"], y=y, seg=16)
+        ztube(m, 0.070, 0.105, 0.0180, M["blued"], y=y, seg=16)
+        ztube(m, -0.150, -0.169, 0.0165, M["blued"], y=y, seg=16)
+        ztube(m, 0.1052, 0.106, 0.0145, M["black"], y=y, seg=16)
+        ztube(m, -0.169, -0.1698, 0.0140, M["black"], y=y, seg=16)
+        tube(m, (0, y, -0.035), (0, y + 0.022, -0.035), 0.0095, M["blued"], seg=12)
+        tube(m, (0, y, -0.035), (-0.028, y, -0.035), 0.0095, M["blued"], seg=12)
+        ztube(m, -0.012, -0.058, 0.0172, M["blued"], y=y, seg=16)
+        box(m, (-0.020, B + 0.022, -0.060), (0.007, 0.050, 0.095), M["blued"])
+        for z in (-0.020, -0.100):
+            band(m, z, 0.014, y + 0.0165, B + 0.012, 0.0175, M["blued"])
+    elif scope:
         x = -0.012
         ztube(m, 0.045, -0.115, 0.0125, M["blued"], y=B + 0.052, x=x, seg=16)
         ztube(m, 0.045, 0.065, 0.0150, M["blued"], y=B + 0.052, x=x, seg=16)
@@ -214,7 +228,7 @@ def svt40():
     bo.finish(35)
     mg = lib.Part("Mag")
     loft(mg, [(-0.066, section(0, -0.030, -0.096, 0.0105, 12, 0.8)), (-0.132, section(0, -0.030, -0.106, 0.0105, 12, 0.8))], M["blued"])
-    box(mg, (0, -0.101, -0.099), (0.024, 0.005, 0.070), M["blued"], rot_x=0.15)
+    box(mg, (0, -0.1035, -0.099), (0.024, 0.005, 0.070), M["blued"], rot_x=-0.15)
     mg.finish(35, origin=(0, -0.060, -0.10))
     sling(0.27, -0.085, -0.42, -0.034)
 
@@ -313,6 +327,48 @@ def ppsh41():
     box(mg, (0, -0.022, -0.132), (0.030, 0.020, 0.040), M["blued"])
     mg.finish(35, origin=(0, -0.092, -0.132))
     sling(0.30, -0.075, -0.24, -0.006, 0.03)
+
+
+def ppd40():
+    """The Soviet submachine gun of the summer of 1941, before the PPSh came off the lines."""
+    w = wood("birch")
+    st = lib.Part("stock")
+    stock(st, [
+        (0.327, -0.004, -0.120, 0.0205, 0.5), (0.27, -0.002, -0.110, 0.0215, 0.45), (0.19, -0.004, -0.084, 0.0205, 0.4),
+        (0.12, -0.004, -0.058, 0.0185, 0.35), (0.075, 0.000, -0.046, 0.0175, 0.3), (0.042, 0.002, -0.058, 0.0178, 0.3),
+        (0.012, 0.006, -0.050, 0.0195, 0.4), (-0.030, 0.008, -0.036, 0.0215, 0.45), (-0.092, 0.008, -0.034, 0.0215, 0.45)], w)
+    # the piece of its own in front of the drum
+    stock(st, [(-0.172, 0.008, -0.034, 0.0215, 0.45), (-0.215, 0.008, -0.030, 0.0205, 0.4), (-0.236, 0.006, -0.020, 0.0180, 0.35)], w)
+    st.finish(40)
+    m = lib.Part("metal")
+    loft(m, [(0.3275, section(0, -0.002, -0.122, 0.0212, 16, 0.5)), (0.335, section(0, -0.002, -0.122, 0.0212, 16, 0.5))], M["worn"])
+    ztube(m, 0.058, -0.205, 0.0180, M["blued"], seg=20)  # turned from a tube, not pressed
+    ztube(m, 0.058, 0.076, 0.0188, M["blued"], 0.0165, seg=20)
+    ztube(m, -0.205, -0.440, 0.0185, M["blued"], seg=20)
+    ztube(m, -0.440, -0.447, 0.0190, M["worn"], 0.0150, seg=20)
+    slots(m, (-0.262, -0.330, -0.398), 0.050, (0, 60, 120, 180, 240, 300), 0.0185, 0.0085)
+    ztube(m, -0.440, -0.453, 0.0078, M["blued"], seg=12)
+    ztube(m, -0.4531, -0.4535, 0.0045, M["black"], seg=10)
+    box(m, (0, B + 0.026, -0.425), (0.004, 0.018, 0.012), M["blued"])
+    box(m, (0, B + 0.021, -0.150), (0.017, 0.010, 0.070), M["blued"])  # sliding sight on its base
+    box(m, (0, B + 0.029, -0.128), (0.017, 0.010, 0.006), M["blued"])
+    box(m, (0.0172, B + 0.006, -0.062), (0.003, 0.008, 0.095), M["black"])
+    box(m, (0, -0.018, -0.132), (0.034, 0.036, 0.072), M["blued"])
+    guard(m, -0.052, 0.022, -0.034, -0.064, M["blued"])
+    m.finish(35)
+    bo = lib.Part("Bolt")
+    tube(bo, (0.014, B + 0.006, -0.088), (0.038, B + 0.006, -0.088), 0.0046, M["steel"], seg=10)
+    tube(bo, (0.034, B + 0.006, -0.088), (0.045, B + 0.006, -0.088), 0.0070, M["steel"], seg=10)
+    bo.finish(35)
+    mg = lib.Part("Mag")
+    c = (0, -0.092, -0.132)
+    tube(mg, (0, c[1], c[2] + 0.030), (0, c[1], c[2] - 0.030), 0.074, M["blued"], seg=24)
+    tube(mg, (0, c[1], c[2] - 0.030), (0, c[1], c[2] - 0.034), 0.060, M["worn"], 0.056, seg=24)
+    tube(mg, (0, c[1], c[2] - 0.034), (0, c[1], c[2] - 0.040), 0.014, M["worn"], seg=12)
+    tube(mg, (0, c[1], c[2] + 0.030), (0, c[1], c[2] + 0.033), 0.066, M["worn"], 0.062, seg=24)
+    box(mg, (0, -0.022, -0.132), (0.030, 0.020, 0.040), M["blued"])
+    mg.finish(35, origin=(0, -0.092, -0.132))
+    sling(0.27, -0.075, -0.215, -0.012, 0.03)
 
 
 # ------------------------------------------------------------------ machine guns
@@ -476,6 +532,7 @@ def p08():
     _pistol_grip(m, M["blued"], 0.006, -0.092, 0.046, 0.004, 0.042, 0.0115)
     _pistol_grip(m, w, -0.004, -0.086, 0.040, 0.006, 0.032, 0.0140)
     box(m, (0, 0.014, -0.020), (0.022, 0.020, 0.105), M["blued"])
+    box(m, (0, 0.029, -0.052), (0.016, 0.014, 0.050), M["blued"])  # the fork the barrel is screwed into
     ztube(m, -0.060, -0.080, 0.0105, M["blued"], y=0.030, seg=14)
     ztube(m, -0.080, -0.146, 0.0075, M["blued"], 0.0065, y=0.030, seg=14)
     ztube(m, -0.1455, -0.1475, 0.0045, M["black"], y=0.030, seg=10)
@@ -545,10 +602,251 @@ def mortar(soviet):
     m.finish(35)
 
 
+# ------------------------------------------------------------------ what came after 1941
+
+def _grip(m, mat, z=0.022, y0=-0.018):
+    """The raked pistol grip shared by the pressed-steel guns, from y0 down."""
+    g = [(z, y0), (z + 0.010, y0 - 0.034), (z + 0.020, y0 - 0.064), (z + 0.030, y0 - 0.094)]
+    for (z0, a), (z1, b) in zip(g, g[1:]):
+        lib.hull(m, [(sx * 0.0135, a, z0 + dz) for sx in (-1, 1) for dz in (-0.021, 0.021)] +
+                 [(sx * 0.0135, b, z1 + dz) for sx in (-1, 1) for dz in (-0.021, 0.021)] +
+                 [(sx * 0.0160, (a + b) / 2, (z0 + z1) / 2) for sx in (-1, 1)], mat)
+
+
+def mg42():
+    w = wood("walnut")
+    st = lib.Part("stock")
+    stock(st, [(0.322, B + 0.010, -0.090, 0.0200, 0.5), (0.27, B + 0.016, -0.076, 0.0215, 0.5), (0.20, B + 0.018, -0.030, 0.0200, 0.45),
+               (0.135, B + 0.018, -0.010, 0.0190, 0.45)], w)
+    st.finish(40)
+    m = lib.Part("metal")
+    loft(m, [(z, section(0, B + 0.026, -0.018, 0.0240, 14, 0.8)) for z in (0.135, -0.250)], M["blued"])
+    loft(m, [(z, section(0, B + 0.042, B + 0.022, hw, 12, 0.7)) for z, hw in ((0.030, 0.0200), (0.000, 0.0260), (-0.215, 0.0260))], M["worn"])  # feed cover
+    _grip(m, M["bakelite"])
+    guard(m, -0.050, 0.010, -0.016, -0.054, M["blued"])
+    # the square barrel jacket with its long slots, open on the right for changing the barrel
+    loft(m, [(z, section(0, B + 0.028, B - 0.026, 0.0220, 14, 0.85)) for z in (-0.250, -0.780)], M["worn"])
+    for z in (-0.315, -0.405, -0.495, -0.585, -0.675):
+        box(m, (-0.0222, B + 0.002, z), (0.002, 0.022, 0.062), M["black"])
+        box(m, (0, B + 0.0282, z), (0.018, 0.002, 0.062), M["black"])
+    box(m, (0.0222, B + 0.002, -0.500), (0.002, 0.030, 0.430), M["black"])
+    ztube(m, -0.250, -0.780, 0.0125, M["blued"], seg=12)
+    ztube(m, -0.780, -0.815, 0.0215, M["blued"], seg=18)
+    ztube(m, -0.815, -0.868, 0.0195, M["blued"], 0.0150, seg=18)
+    ztube(m, -0.868, -0.900, 0.0150, M["blued"], 0.0235, seg=18)  # the flaring booster
+    ztube(m, -0.8995, -0.9015, 0.0120, M["black"], seg=12)
+    box(m, (0, B + 0.038, -0.750), (0.005, 0.022, 0.012), M["blued"])
+    box(m, (0, B + 0.040, -0.270), (0.014, 0.022, 0.014), M["blued"])
+    m.finish(35)
+    bo = lib.Part("Bolt")
+    tube(bo, (0.022, B - 0.010, -0.120), (0.052, B - 0.010, -0.120), 0.0055, M["steel"], seg=10)
+    box(bo, (0.050, B - 0.010, -0.120), (0.010, 0.030, 0.014), M["steel"])
+    bo.finish(35)
+    mg = lib.Part("Mag")
+    c = (-0.082, B - 0.020, -0.105)
+    tube(mg, (c[0], c[1], c[2] + 0.034), (c[0], c[1], c[2] - 0.034), 0.054, M["grey"], seg=20)
+    tube(mg, (c[0], c[1], c[2] + 0.034), (c[0], c[1], c[2] + 0.037), 0.040, M["worn"], 0.036, seg=20)
+    box(mg, (-0.050, B + 0.018, -0.105), (0.040, 0.012, 0.058), M["grey"])
+    for k in range(4):
+        tube(mg, (-0.030 - k * 0.013, B + 0.027 - k * 0.002, -0.080), (-0.030 - k * 0.013, B + 0.027 - k * 0.002, -0.128), 0.0052, M["brass"], seg=8)
+    mg.finish(35, origin=c)
+    bipod(-0.740, B - 0.026, 0.265, 0.110, M["blued"])
+
+
+def stg44():
+    w = wood("walnut")
+    st = lib.Part("stock")
+    stock(st, [(0.338, B + 0.004, -0.112, 0.0190, 0.5), (0.27, B + 0.010, -0.090, 0.0200, 0.5), (0.17, B + 0.012, -0.050, 0.0190, 0.45), (0.075, B + 0.014, -0.022, 0.0185, 0.45)], w)
+    st.finish(40)
+    m = lib.Part("metal")
+    loft(m, [(0.338, section(0, B + 0.004, -0.114, 0.0196, 16, 0.5)), (0.344, section(0, B + 0.004, -0.114, 0.0196, 16, 0.5))], M["worn"])
+    loft(m, [(0.078, section(0, B + 0.024, -0.026, 0.0200, 14, 0.7)), (-0.110, section(0, B + 0.026, -0.026, 0.0215, 14, 0.7)), (-0.200, section(0, B + 0.026, -0.022, 0.0215, 14, 0.7))], M["blued"])
+    box(m, (0.0216, B + 0.010, -0.110), (0.002, 0.016, 0.070), M["black"])
+    _grip(m, w)
+    guard(m, -0.052, 0.012, -0.024, -0.060, M["blued"])
+    lib.hull(m, [(sx * 0.0165, y, z) for sx in (-1, 1) for y, z in ((-0.015, -0.112), (-0.015, -0.186), (-0.056, -0.118), (-0.056, -0.190))], M["blued"])
+    # pressed handguard, the gas tube over the barrel, the tall front sight
+    loft(m, [(z, section(0, B + 0.022, -0.024, 0.0200, 14, 0.6)) for z in (-0.200, -0.370)], M["worn"])
+    for z in (-0.235, -0.285, -0.335):
+        for s in (-1, 1):
+            box(m, (s * 0.0202, B - 0.004, z), (0.002, 0.012, 0.030), M["black"])
+    ztube(m, -0.370, -0.600, 0.0092, M["blued"], y=B, seg=14)
+    ztube(m, -0.370, -0.520, 0.0088, M["blued"], y=B + 0.024, seg=12)
+    ztube(m, -0.520, -0.545, 0.0050, M["worn"], y=B + 0.024, seg=10)
+    box(m, (0, B + 0.013, -0.500), (0.018, 0.034, 0.030), M["blued"])
+    ztube(m, -0.580, -0.602, 0.0110, M["blued"], seg=14)
+    ztube(m, -0.6015, -0.6035, 0.0045, M["black"], seg=10)
+    box(m, (0, B + 0.028, -0.565), (0.008, 0.040, 0.016), M["blued"])
+    ztube(m, -0.556, -0.574, 0.0085, M["blued"], y=B + 0.050, seg=12)
+    ztube(m, -0.5555, -0.5745, 0.0066, M["black"], y=B + 0.050, seg=12)
+    box(m, (0, B + 0.036, -0.215), (0.016, 0.020, 0.050), M["blued"])
+    m.finish(35)
+    bo = lib.Part("Bolt")
+    tube(bo, (-0.018, B + 0.008, -0.150), (-0.046, B + 0.008, -0.150), 0.0055, M["steel"], seg=10)
+    bo.finish(35)
+    mg = lib.Part("Mag")
+    ring = []
+    for k in range(6):  # thirty rounds in a gentle curve forward
+        t = k / 5.0
+        ring.append((-0.040 - 0.190 * t, -0.150 - 0.050 * t * t))
+    for (y0, z0), (y1, z1) in zip(ring, ring[1:]):
+        lib.hull(mg, [(sx * 0.0115, y, z + dz) for sx in (-1, 1) for y, z in ((y0, z0), (y1, z1)) for dz in (-0.027, 0.027)], M["blued"])
+    mg.finish(35, origin=(0, -0.060, -0.150))
+
+
+def pps43():
+    m = lib.Part("metal")
+    # one pressing from the back of the receiver to the slanted muzzle brake
+    loft(m, [(z, section(0, B + 0.022, -0.020, 0.0170, 14, 0.75)) for z in (0.055, -0.225)], M["blued"])
+    loft(m, [(z, section(0, B + 0.021, B - 0.020, 0.0165, 14, 0.7)) for z in (-0.225, -0.440)], M["worn"])
+    for z in (-0.255, -0.300, -0.345, -0.390):
+        for s in (-1, 1):
+            tube(m, (s * 0.012, B + 0.001, z), (s * 0.0172, B + 0.001, z), 0.0105, M["black"], seg=12)
+    lib.hull(m, [(sx * 0.0165, y, z) for sx in (-1, 1) for y, z in ((B + 0.019, -0.438), (B - 0.018, -0.438), (B - 0.018, -0.448), (B + 0.019, -0.478))], M["worn"])
+    ztube(m, -0.430, -0.466, 0.0075, M["blued"], seg=12)
+    _grip(m, M["bakelite"])
+    guard(m, -0.050, 0.012, -0.018, -0.054, M["blued"])
+    lib.hull(m, [(sx * 0.0165, y, z) for sx in (-1, 1) for y, z in ((-0.015, -0.150), (-0.015, -0.210), (-0.062, -0.158), (-0.062, -0.216))], M["blued"])
+    box(m, (0.0175, B + 0.006, -0.090), (0.002, 0.010, 0.130), M["black"])
+    box(m, (0, B + 0.030, -0.420), (0.005, 0.018, 0.012), M["blued"])
+    for s in (-1, 1):
+        box(m, (s * 0.008, B + 0.029, -0.420), (0.002, 0.020, 0.018), M["blued"])
+    box(m, (0, B + 0.028, -0.060), (0.015, 0.014, 0.018), M["blued"])
+    # the stock, unfolded: two flat arms and a curved plate
+    for s in (-1, 1):
+        box(m, (s * 0.0165, B + 0.004, 0.170), (0.003, 0.012, 0.250), M["blued"])
+    path_tube(m, [(0, B + 0.012, 0.292), (0, B - 0.020, 0.300), (0, -0.045, 0.300), (0, -0.085, 0.292)], 0.0100, M["blued"], seg=8)
+    tube(m, (-0.018, B + 0.004, 0.292), (0.018, B + 0.004, 0.292), 0.0060, M["blued"], seg=8)
+    m.finish(35)
+    bo = lib.Part("Bolt")
+    tube(bo, (0.014, B + 0.006, -0.140), (0.044, B + 0.006, -0.140), 0.0055, M["steel"], seg=10)
+    bo.finish(35)
+    mg = lib.Part("Mag")
+    ring = [(-0.045 - 0.165 * k / 5.0, -0.184 - 0.034 * (k / 5.0) ** 2) for k in range(6)]
+    for (y0, z0), (y1, z1) in zip(ring, ring[1:]):
+        lib.hull(mg, [(sx * 0.0125, y, z + dz) for sx in (-1, 1) for y, z in ((y0, z0), (y1, z1)) for dz in (-0.020, 0.020)], M["blued"])
+    mg.finish(35, origin=(0, -0.060, -0.185))
+
+
+def g43():
+    w = wood("walnut")
+    st = lib.Part("stock")
+    stock(st, [
+        (0.356, -0.002, -0.120, 0.0205, 0.5), (0.30, 0.001, -0.110, 0.0215, 0.45), (0.20, -0.001, -0.086, 0.0210, 0.4),
+        (0.13, -0.002, -0.062, 0.0195, 0.35), (0.085, 0.001, -0.052, 0.0185, 0.3), (0.045, 0.005, -0.060, 0.0185, 0.3),
+        (0.012, 0.010, -0.052, 0.0200, 0.4), (-0.03, 0.010, -0.042, 0.0225, 0.5), (-0.17, 0.010, -0.040, 0.0225, 0.5),
+        (-0.30, 0.012, -0.030, 0.0205, 0.45), (-0.485, 0.012, -0.020, 0.0175, 0.4)], w)
+    loft(st, [(z, section(0, B + 0.026, B - 0.006, hw, 12, 0.3)) for z, hw in ((-0.195, 0.0185), (-0.40, 0.0170))], w)
+    st.finish(40)
+    m = lib.Part("metal")
+    loft(m, [(0.3565, section(0, 0.000, -0.122, 0.0212, 16, 0.5)), (0.364, section(0, 0.000, -0.122, 0.0212, 16, 0.5))], M["worn"])
+    box(m, (0, B, -0.080), (0.036, 0.040, 0.230), M["blued"])
+    guard(m, -0.030, 0.034, -0.040, -0.066, M["blued"])
+    ztube(m, -0.19, -0.755, 0.0105, M["blued"], 0.0088, seg=16)
+    ztube(m, -0.7545, -0.7565, 0.0045, M["black"], seg=10)
+    ztube(m, -0.40, -0.52, 0.0065, M["blued"], y=B + 0.018, seg=10)
+    box(m, (0, B + 0.010, -0.525), (0.018, 0.030, 0.034), M["blued"])
+    band(m, -0.470, 0.012, B + 0.010, -0.0215, 0.0185, M["blued"])
+    box(m, (0, B + 0.014, -0.725), (0.014, 0.016, 0.026), M["blued"])
+    ztube(m, -0.715, -0.737, 0.0085, M["blued"], y=B + 0.028, seg=12)
+    ztube(m, -0.7145, -0.7375, 0.0066, M["black"], y=B + 0.028, seg=12)
+    box(m, (0, B + 0.028, -0.215), (0.018, 0.010, 0.070), M["blued"])
+    m.finish(35)
+    bo = lib.Part("Bolt")
+    box(bo, (0, B + 0.022, -0.070), (0.026, 0.014, 0.150), M["steel"])
+    tube(bo, (-0.012, B + 0.020, -0.045), (-0.040, B + 0.020, -0.045), 0.0055, M["steel"], seg=10)
+    bo.finish(35)
+    mg = lib.Part("Mag")
+    loft(mg, [(-0.062, section(0, -0.030, -0.096, 0.0115, 12, 0.8)), (-0.140, section(0, -0.030, -0.106, 0.0115, 12, 0.8))], M["blued"])
+    mg.finish(35, origin=(0, -0.060, -0.10))
+    sling(0.27, -0.085, -0.44, -0.028)
+
+
+def ptrs41():
+    w = wood("birch")
+    m = lib.Part("metal")
+    lib.hull(m, [(sx * 0.024, y, z) for sx in (-1, 1) for y in (B + 0.028, -0.088) for z in (0.478, 0.512)], M["leather"])
+    loft(m, [(0.478, section(0, B + 0.012, -0.066, 0.0205, 14, 0.5)), (0.36, section(0, B + 0.010, -0.040, 0.0190, 14, 0.5)), (0.115, section(0, B + 0.012, -0.024, 0.0190, 14, 0.5))], w)
+    _pistol_grip(m, w, -0.018, -0.110, 0.022, 0.040, 0.044, 0.0150)
+    loft(m, [(z, section(0, B + 0.028, -0.026, 0.0230, 14, 0.75)) for z in (0.120, -0.250)], M["blued"])
+    box(m, (0.0232, B + 0.010, -0.080), (0.002, 0.018, 0.130), M["black"])
+    guard(m, -0.030, 0.026, -0.024, -0.060, M["blued"])
+    lib.hull(m, [(sx * 0.0175, y, z) for sx in (-1, 1) for y, z in ((-0.020, -0.050), (-0.020, -0.215), (-0.088, -0.200), (-0.066, -0.060))], M["blued"])  # five rounds in the fixed magazine
+    ztube(m, -0.250, -0.330, 0.0210, M["blued"], seg=18)
+    ztube(m, -0.330, -1.490, 0.0165, M["blued"], 0.0125, seg=18)
+    ztube(m, -0.330, -0.800, 0.0085, M["blued"], y=B + 0.028, seg=12)
+    box(m, (0, B + 0.014, -0.810), (0.022, 0.044, 0.040), M["blued"])
+    box(m, (0, B, -1.525), (0.046, 0.034, 0.075), M["blued"])
+    for z in (-1.508, -1.530, -1.552):
+        for s in (-1, 1):
+            box(m, (s * 0.0232, B, z), (0.002, 0.020, 0.010), M["black"])
+    ztube(m, -1.5620, -1.5640, 0.0085, M["black"], seg=12)
+    box(m, (0, B + 0.030, -1.445), (0.006, 0.034, 0.014), M["blued"])
+    box(m, (0, B + 0.040, -0.300), (0.018, 0.022, 0.060), M["blued"])
+    path_tube(m, [(0, B + 0.020, -0.430), (0, B + 0.082, -0.440), (0, B + 0.082, -0.560), (0, B + 0.020, -0.570)], 0.0070, w, seg=8)
+    m.finish(35)
+    bo = lib.Part("Bolt")
+    tube(bo, (0.020, B + 0.008, -0.060), (0.052, B + 0.008, -0.060), 0.0065, M["steel"], seg=10)
+    bo.finish(35)
+    bipod(-0.640, B - 0.016, 0.300, 0.130, M["blued"])
+
+
+def panzerfaust(tube=True):
+    """Panzerfaust 30: a tube 80 cm long and 44 mm across, a bomb of 149 mm on its front."""
+    c = lib.mat_plain("PaintSand", (0.235, 0.205, 0.120), 0.7)
+    m = lib.Part("metal")
+    if not tube:  # the bomb alone, on its wooden tail, for the inventory
+        ztube(m, -0.180, -0.400, 0.0200, lib.mat_plain("Tail", (0.30, 0.20, 0.10), 0.7), seg=16)
+    else:
+        ztube(m, 0.400, -0.400, 0.0220, c, seg=20)
+    prof = [(-0.395, 0.0240), (-0.440, 0.0310), (-0.520, 0.0660), (-0.548, 0.0745), (-0.580, 0.0745), (-0.622, 0.0500), (-0.640, 0.0300)]
+    for (z0, r0), (z1, r1) in zip(prof, prof[1:]):
+        ztube(m, z0, z1, r0, c, r1, seg=24)
+    if tube:
+        ztube(m, 0.4005, 0.4025, 0.0185, M["black"], seg=16)
+        box(m, (0, B + 0.028, -0.150), (0.016, 0.014, 0.090), M["worn"])  # firing lever and its housing
+        box(m, (0, B + 0.062, -0.215), (0.020, 0.080, 0.003), M["worn"])  # the sight, raised
+        box(m, (0, B + 0.084, -0.2170), (0.007, 0.010, 0.002), M["black"])
+    m.finish(35)
+
+
+def mortar8(soviet):
+    """The 8 cm battalion mortars, set up: tube, round or square plate, bipod with its spindle."""
+    c = M["green"] if soviet else M["grey"]
+    ln = 1.20 if soviet else 1.12
+    m = lib.Part("metal")
+    ztube(m, -0.040, -ln, 0.0475, c, 0.0455, y=0.0, seg=24)
+    ztube(m, -ln, -ln - 0.022, 0.0500, M["worn"], y=0.0, seg=24)
+    ztube(m, -ln - 0.0215, -ln - 0.0225, 0.0408, M["black"], y=0.0, seg=20)
+    ztube(m, 0.000, -0.090, 0.0540, c, 0.0500, y=0.0, seg=24)
+    ztube(m, 0.022, 0.000, 0.0200, M["worn"], y=0.0, seg=16)
+    m.finish(35)
+    m = lib.Part("Rest")  # plate and legs: on the march they are other men's loads
+    if soviet:  # a round plate
+        ztube(m, 0.020, 0.036, 0.2500, c, y=0.0, seg=32)
+        ztube(m, 0.010, 0.020, 0.1200, c, 0.1800, y=0.0, seg=24)
+    else:  # a rectangular one, ribbed
+        lib.hull(m, [(sx * 0.280, sy * 0.180, z) for sx in (-1, 1) for sy in (-1, 1) for z in (0.020, 0.034)], c)
+        for x in (-0.190, -0.065, 0.065, 0.190):
+            box(m, (x, 0, 0.014), (0.014, 0.330, 0.014), c)
+    zc = -ln * 0.70
+    band(m, zc, 0.060, 0.058, -0.058, 0.0580, M["worn"])
+    tube(m, (-0.110, -0.078, zc), (0.110, -0.078, zc), 0.0130, M["worn"], seg=10)
+    tube(m, (0.110, -0.078, zc), (0.122, -0.078, zc), 0.0330, M["worn"], seg=14)
+    knee = (0, -0.330, zc + 0.250)
+    tube(m, (0, -0.078, zc), knee, 0.0190, c, 0.0160, seg=12)
+    for s in (-1, 1):
+        tube(m, (0, knee[1] + 0.120, knee[2] - 0.120), (s * 0.330, -0.800, zc + 0.520), 0.0160, c, 0.0130, seg=10)
+        tube(m, (s * 0.330, -0.800, zc + 0.520), (s * 0.334, -0.825, zc + 0.535), 0.0300, M["worn"], seg=10)
+    box(m, (-0.085, 0.010, zc), (0.040, 0.070, 0.060), M["blued"])
+    m.finish(35)
+
+
 BUILD = {
-    "mosin": mosin, "mosin_pu": lambda: mosin(True), "svt40": svt40, "mp40": mp40, "ppsh41": ppsh41,
+    "mosin": mosin, "mosin_pu": lambda: mosin(True), "mosin_pe": lambda: mosin("pe"), "svt40": svt40, "mp40": mp40, "ppsh41": ppsh41, "ppd40": ppd40,
     "mg34": mg34, "dp28": dp28, "pzb39": pzb39, "ptrd41": ptrd41, "p08": p08, "tt33": tt33,
-    "legrw36": lambda: mortar(False), "rm40": lambda: mortar(True),
+    "mg42": mg42, "stg44": stg44, "pps43": pps43, "g43": g43, "ptrs41": ptrs41, "panzerfaust": panzerfaust,
+    "grw34": lambda: mortar8(False), "pm37": lambda: mortar8(True), "legrw36": lambda: mortar(False), "rm40": lambda: mortar(True),
 }
 
 if __name__ == "__main__":

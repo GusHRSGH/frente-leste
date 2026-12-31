@@ -39,7 +39,7 @@ static func hq_id(name: String, type: String) -> String:
 		return "kar98k_zf" if n.contains("zf") else "kar98k"
 	if n.begins_with("mosin"):
 		return "mosin_pu" if n.contains("pu") else ("mosin_pe" if n.contains("pe") else "mosin")
-	for e in [["svt", "svt40"], ["gewehr", "svt40"], ["g43", "svt40"], ["mp 40", "mp40"], ["mp40", "mp40"], ["stg", "stg44"],
+	for e in [["svt", "svt40"], ["gewehr", "g43"], ["g43", "g43"], ["mp 40", "mp40"], ["mp40", "mp40"], ["stg", "stg44"],
 			["ppsh", "ppsh41"], ["ppd", "ppd40"], ["pps-43", "pps43"], ["pps43", "pps43"], ["mg 34", "mg34"], ["mg34", "mg34"], ["mg 42", "mg42"], ["mg42", "mg42"],
 			["mg 37", "mg34"], ["dp", "dp28"], ["pzb", "pzb39"], ["ptrd", "ptrd41"], ["ptrs", "ptrs41"], ["panzerfaust", "panzerfaust"]]:
 		if n.begins_with(e[0]):
@@ -50,6 +50,8 @@ static func hq_id(name: String, type: String) -> String:
 		"pistol":
 			return "tt33" if n.begins_with("tt") else "p08"
 		"mortar":
+			if n.begins_with("8"):
+				return "pm37" if n.contains("pm") else "grw34"
 			return "legrw36" if n.begins_with("5 ") or n.contains("legrw") or n.contains("gr") else "rm40"
 		"mg":
 			return "mg34"
@@ -88,11 +90,14 @@ const HOLD := {
 	"tt33": {"grip": Vector3(0.0, -0.042, 0.020), "rake": 0.18, "hold": "post", "lh": Vector3(-0.030, -0.055, 0.015), "eye": Vector3(0.0, 0.048, 0.450), "butt_y": 0.0, "bolt": Vector3(0.0, 0.036, 0.025), "mag": Vector3(0.0, -0.095, 0.025), "muzzle": 0.137, "butt": 0.050, "pull": 0.045},
 	"legrw36": {"muzzle": 0.477, "lh": Vector3(0.0, 0.035, -0.30)},
 	"rm40": {"muzzle": 0.612, "lh": Vector3(0.0, 0.035, -0.30)},
+	"grw34": {"muzzle": 1.142, "lh": Vector3(0.0, 0.050, -0.45)},
+	"pm37": {"muzzle": 1.222, "lh": Vector3(0.0, 0.050, -0.45)},
+	"g43": {"grip": Vector3(0.0, -0.028, 0.052), "rake": 1.0, "hold": "under", "lh": Vector3(0.0, -0.036, -0.30), "eye": Vector3(0.0, 0.054, 0.140), "butt_y": -0.055, "bolt": Vector3(-0.040, 0.040, -0.045), "mag": Vector3(0.0, -0.100, -0.10), "muzzle": 0.756, "butt": 0.360, "pull": 0.080},
 	"mg42": {"grip": Vector3(0.0, -0.062, 0.038), "rake": 0.30, "hold": "butt", "lh": Vector3(0.0, -0.035, 0.225), "eye": Vector3(0.0, 0.066, 0.165), "butt_y": -0.035, "bolt": Vector3(0.050, 0.010, -0.120), "mag": Vector3(-0.110, 0.0, -0.105), "muzzle": 0.90, "butt": 0.330, "pull": 0.110},
-	"stg44": {"grip": Vector3(0.0, -0.066, 0.036), "rake": 0.28, "hold": "post", "lh": Vector3(0.0, -0.055, -0.220), "eye": Vector3(0.0, 0.062, 0.145), "butt_y": -0.040, "bolt": Vector3(-0.045, 0.025, -0.160), "mag": Vector3(0.0, -0.155, -0.150), "muzzle": 0.58, "butt": 0.330, "pull": 0.085},
+	"stg44": {"grip": Vector3(0.0, -0.066, 0.036), "rake": 0.28, "hold": "post", "lh": Vector3(0.0, -0.055, -0.220), "eye": Vector3(0.0, 0.062, 0.145), "butt_y": -0.040, "bolt": Vector3(-0.045, 0.025, -0.160), "mag": Vector3(0.0, -0.155, -0.150), "muzzle": 0.603, "butt": 0.340, "pull": 0.085},
 	"pps43": {"grip": Vector3(0.0, -0.064, 0.036), "rake": 0.28, "hold": "post", "lh": Vector3(0.0, -0.068, -0.195), "eye": Vector3(0.0, 0.052, 0.145), "butt_y": -0.035, "bolt": Vector3(0.045, 0.024, -0.140), "mag": Vector3(0.0, -0.150, -0.185), "muzzle": 0.48, "butt": 0.300, "pull": 0.085},
 	"ptrs41": {"grip": Vector3(0.0, -0.060, 0.042), "rake": 0.18, "hold": "butt", "lh": Vector3(0.0, -0.052, 0.280), "eye": Vector3(-0.030, 0.085, 0.230), "butt_y": -0.020, "bolt": Vector3(0.070, -0.008, 0.035), "mag": Vector3(0.0, -0.080, -0.100), "muzzle": 1.56, "butt": 0.500, "pull": 0.130},
-	"panzerfaust": {"grip": Vector3(0.0, -0.020, 0.030), "rake": 0.55, "hold": "under", "lh": Vector3(0.0, -0.025, -0.260), "eye": Vector3(0.0, 0.095, 0.100), "butt_y": -0.020, "bolt": Vector3(0.0, 0.04, 0.0), "mag": Vector3(0.0, 0.0, -0.55), "muzzle": 0.68, "butt": 0.450, "pull": 0.0},
+	"panzerfaust": {"grip": Vector3(0.0, -0.020, 0.030), "rake": 0.55, "hold": "under", "lh": Vector3(0.0, -0.025, -0.260), "eye": Vector3(0.0, 0.095, 0.100), "butt_y": -0.020, "bolt": Vector3(0.0, 0.04, 0.0), "mag": Vector3(0.0, 0.0, -0.55), "muzzle": 0.64, "butt": 0.400, "pull": 0.0},
 }
 
 
@@ -119,7 +124,7 @@ static func _load_hq(id: String) -> Dictionary:
 			xf = xf * (node as Node3D).transform
 		if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
 			var part := "Body"
-			for k in ["Bolt", "Mag", "Bipod", "sling"]:
+			for k in ["Bolt", "Mag", "Bipod", "sling", "Rest"]:
 				if String(node.name).begins_with(k):
 					part = k
 			if part != "Body":
@@ -311,7 +316,7 @@ static func get_weapon_code(name: String, type: String) -> Dictionary:
 		d["muzzle"] = 0.45
 		d["butt"] = 0.3
 		d["mag"] = Vector3(0.0, -0.13, -0.17)
-	elif n.begins_with("ppsh"):
+	elif n.begins_with("ppsh") or n.begins_with("ppd"):
 		_ppsh(mb)
 		d["lh"] = Vector3(0.0, -0.08, -0.26)
 		d["muzzle"] = 0.5

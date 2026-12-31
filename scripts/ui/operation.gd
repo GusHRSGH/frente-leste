@@ -602,7 +602,7 @@ func _to_battle(watching: bool) -> void:
 	elif m.sky >= 2:
 		battle_map = "rasputitsa_1941"
 	battle.emit({"mode": kind, "map": battle_map, "seed": 1941 + n * 7 + m.hour / 6, "weather": op_weather, "squads": 2, "difficulty": 1, "side": m.side, "spectator": watching,
-		"year": 1941 if m.scenario == 0 else 1944, "tanks": armour.max() > 0, "armour": armour, "roster": army, "kinds": kinds, "country": m.country(spot), "xp": xp, "nerve": nerve, "reserve": reserve,
+		"year": m.stamp().year + (m.stamp().month - 1) / 12.0 + m.stamp().day / 372.0, "tanks": armour.max() > 0, "armour": armour, "roster": army, "kinds": kinds, "country": m.country(spot), "xp": xp, "nerve": nerve, "reserve": reserve,
 		"veterans": veterans, "attached": attached, "pair": [i, j], "fight": m.fights.find(fight), "snapshot": m.snapshot().duplicate(true)})
 
 

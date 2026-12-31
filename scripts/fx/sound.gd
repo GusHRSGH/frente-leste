@@ -10,9 +10,9 @@ extends Node3D
 const NEAR := 95.0
 const MID := 270.0
 ## Which set of recordings a weapon uses, by its name in weapons.json.
-const SETS := {"Kar98k": "kar98k", "Kar98k ZF39": "kar98k", "Gewehr 43": "svt40", "Mosin-Nagant 91/30": "mosin", "Mosin 91/30 PU": "mosin", "SVT-40": "svt40",
-	"MG 34": "mg34", "MG 42": "mg34", "MG 37(t)": "mg34", "DP-28": "dp28", "DT": "dp28", "MP 40": "mp40", "StG 44": "mp40", "PPSh-41": "ppsh41", "PPS-43": "ppsh41",
-	"PTRS-41": "atr", "Panzerfaust 60": "mortar", "8 cm GrW 34": "mortar", "82-PM-37": "mortar"}
+const SETS := {"Kar98k": "kar98k", "Kar98k ZF39": "kar98k", "Gewehr 43": "svt40", "Mosin-Nagant 91/30": "mosin", "Mosin 91/30 PU": "mosin", "Mosin 91/30 PE": "mosin", "SVT-40": "svt40",
+	"MG 34": "mg34", "MG 42": "mg34", "MG 37(t)": "mg34", "DP-28": "dp28", "DT": "dp28", "MP 40": "mp40", "StG 44": "mp40", "PPSh-41": "ppsh41", "PPD-40": "ppsh41", "PPS-43": "ppsh41",
+	"PTRS-41": "atr", "Panzerfaust 30": "mortar", "8 cm GrW 34": "mortar", "82-PM-37": "mortar"}
 const TYPES := {"rifle": "kar98k", "mg": "mg34", "smg": "mp40", "pistol": "pistol", "atr": "atr", "mortar": "mortar"}
 const FOLEY_REACH := 48.0  # from the middle of the view
 const FOLEY_CAM := 170.0  # higher than this nobody's boots are heard

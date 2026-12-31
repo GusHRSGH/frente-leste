@@ -85,7 +85,7 @@ func _optic_spec(t) -> Dictionary:
 			return {"name": "TSh-17", "style": "soviet", "tint": Color(0.82, 0.86, 0.74, 0.042)}
 		"zsu37", "gaz_aaa_4m":
 			return {"name": "AZP-37", "style": "soviet", "tint": Color(0.82, 0.88, 0.78, 0.040)}
-		"bm13_katyusha", "panzerwerfer":
+		"bm13_katyusha", "bm13_zis6", "panzerwerfer":
 			return {"name": "PG-1M PANORAMA", "style": "soviet" if t.team == 1 else "german", "tint": Color(0.82, 0.86, 0.76, 0.042)}
 		"kv1":
 			return {"name": "TOD-6", "style": "soviet", "tint": Color(0.82, 0.86, 0.74, 0.042)}

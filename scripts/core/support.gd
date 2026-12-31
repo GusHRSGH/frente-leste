@@ -47,12 +47,8 @@ func setup(b) -> void:
 func catalog(team: int) -> Array:
 	var raw: Array = battle.factions[battle.FACTION_IDS[team]].get("support", [])
 	var fb: Dictionary = battle.get_tree().get_meta("front_battle", {})
-	var campaign_year: int = int(fb.get("year", 1944))
 	var base: Array = []
-	for it in raw:
-		if int(it.get("era", 1941)) > campaign_year:
-			continue
-		base.append(it)
+	base.append_array(Era.only(raw))
 	# Always offer Parachute Illumination Flares (especially vital for DUSK/NIGHT combat)
 	var has_flare := false
 	for it in base:

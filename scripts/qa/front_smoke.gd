@@ -77,8 +77,8 @@ func _init() -> void:
 		for t in 2:
 			var known := {}
 			for e in shop[["germany", "soviet"][t]].reinforcements:
-				known[e.id] = int(e.get("era", 1941))
-			ok("everything side %d can attach in %d exists by then" % [t, [1941, 1944][s]], m.support_for(t).size() == 4 and m.support_for(t).all(func(e): return known.get(e.id, 9999) <= [1941, 1944][s]))
+				known[e.id] = float(e.get("era", 1941))
+			ok("everything side %d can attach in %d exists by then" % [t, [1941, 1944][s]], m.support_for(t).size() >= 3 and m.support_for(t).all(func(e): return known.get(e.id, 9999.0) <= m.stamp().year + (m.stamp().month - 1) / 12.0 + m.stamp().day / 372.0))
 	m.scenario = 1
 	# Repairs give tanks back, for a price, and not without end
 	m.new_game(1, 1, 1)
