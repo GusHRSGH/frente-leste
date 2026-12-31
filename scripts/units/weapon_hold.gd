@@ -10,7 +10,7 @@ const WeaponMesh = preload("res://scripts/units/weapon_mesh.gd")
 const HALF := 0.0165       # from the hand's bone line to the skin of the palm
 const MID := -0.078        # how far down the hand the middle of the grasp is
 const REACH := 0.527       # shoulder to wrist, arm nearly straight
-const EYE := Vector3(0.031 * 0.87, 0.070 * 0.91, -0.088 * 0.86)  # the right eye, from the head bone
+const EYE := Vector3(0.031 * 0.95, 0.070 * 0.965, -0.088 * 0.94)  # the right eye, from the head bone
 const TWO_HANDS := ["aim", "ready", "port", "lowready", "belly", "reload", "low", "prone_aim", "prone_carry", "blind", "rest_aim", "assault", "fight"]
 
 var m  # the SoldierModel
@@ -548,10 +548,10 @@ func _keep_clear() -> void:
 	var gun: Transform3D = m._gun_xf
 	var a := gun * Vector3(0.0, 0.0, float(d.get("butt", 0.35)))
 	var b := gun * Vector3(0.0, 0.0, -float(m.gun_def.get("muzzle", 0.75)))
-	var head: Vector3 = (m._glob[m.HEAD] as Transform3D) * Vector3(0.0, 0.09, -0.01)
+	var head: Vector3 = (m._glob[m.HEAD] as Transform3D) * Vector3(0.0, 0.096, -0.01)
 	var off := Geometry3D.get_closest_point_to_segment(head, a, b) - head
-	if off.length() < 0.120:
-		m._gun_xf.origin += (off.normalized() if off.length() > 0.01 else Vector3.RIGHT) * (0.120 - off.length())
+	if off.length() < 0.129:
+		m._gun_xf.origin += (off.normalized() if off.length() > 0.01 else Vector3.RIGHT) * (0.129 - off.length())
 	var low := minf(a.y, b.y)
 	if low < 0.35 and not m.height_fn.is_null() and m.is_inside_tree():
 		# near the ground, which may slope or be the side of a hole
@@ -904,7 +904,7 @@ func _left_hand(dt: float, p: Dictionary, wound: String) -> void:
 		return
 	if _brace == 1:
 		var hd: Transform3D = m._glob[m.HEAD]
-		hands[0] = cup(0, hd * Vector3(-0.083, 0.177, -0.039), hd.basis * Vector3(0.80, -0.60, 0.0), hd.basis * Vector3(0.55, 0.70, -0.45))
+		hands[0] = cup(0, hd * Vector3(-0.090, 0.188, -0.042), hd.basis * Vector3(0.80, -0.60, 0.0), hd.basis * Vector3(0.55, 0.70, -0.45))
 		curl[0] = Vector2(0.30, 0.35)
 	else:
 		var hip: Transform3D = m._glob[m.PELVIS]

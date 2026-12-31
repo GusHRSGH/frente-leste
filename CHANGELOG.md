@@ -17,7 +17,7 @@
 
 ## Heads, faces and running for it (31 Dec 2026)
 
-- **Smaller heads.** They were too wide and deep for the bodies. Head, helmet, cap and chin strap shrink together, and the eye still meets the sight.
+- **Slightly smaller heads.** They were a little too wide and deep for the bodies. Head, helmet, cap and chin strap shrink together, and the eye still meets the sight.
 - **Calmer faces.** The photographer's lamp is gone from the skin: no more white cheek beside a black one. Both halves of a face match, dirt lies thinner, and seen from a few metres the eyes no longer look like dark glasses.
 - **Empty hands run differently.** Medics and men with the weapon on their back or in the holster have five ways of using their arms, each mostly his own.
 - **Running for their lives.** Men who panic or fall back go flat out, look over their shoulder, stumble, throw one arm or both over the helmet, or pitch forward and barely stay on their feet.

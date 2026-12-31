@@ -1837,7 +1837,7 @@ func _sit(s: Dictionary) -> void:
 
 
 ## The modelled heads are too wide and deep for the bodies (1:7 instead of 1:7.6). Everything on the head follows.
-const HEAD_SIZE := Vector3(0.87, 0.91, 0.86)
+const HEAD_SIZE := Vector3(0.95, 0.965, 0.94)
 var _eyes_q := Quaternion.IDENTITY
 
 
