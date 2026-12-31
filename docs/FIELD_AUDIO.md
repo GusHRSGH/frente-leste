@@ -228,11 +228,10 @@ Cut by `tools/audio/field_cuts.py` (kind `take`) from Freesound's Ogg versions, 
 
 ## Men on the run (31 Dec 2026)
 
-The banks `foley/run_dirt`, `run_grass`, `run_mud` and `run_stone` are single footfalls out of recordings of people running, cut by `tools/audio/field_cuts.py` (kind `step`). All from Freesound, each page checked: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); the names are given as thanks.
+Cut by `tools/audio/field_cuts.py` (kinds `foot` and `crowd`), chosen by ear out of three mixes. `foley/run_boot`: whole footfalls with their attack; `run_gear`: what a man carries, low-passed; `run_crowd`: a stereo loop of a group. All from Freesound, each page checked: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); the names are given as thanks.
 
-- UnplugTheFridge / [gritty soil](https://freesound.org/s/529224/); kyles / [dirt](https://freesound.org/s/637549/); TILIADESIGN / [stony path](https://freesound.org/s/591533/); TRP / [forest path](https://freesound.org/s/577313/); worthahep88 / [dirt, in place](https://freesound.org/s/319224/).
-- Nox_Sound / [boots on grass](https://freesound.org/s/556042/), [boots in mud](https://freesound.org/s/548384/); SoundsForHim / [jogging in a forest](https://freesound.org/s/395562/); Alex_hears_things / [path with leaves](https://freesound.org/s/636842/).
-- Vrymaa / [moss](https://freesound.org/s/770095/), [mud](https://freesound.org/s/770097/), [rock](https://freesound.org/s/770085/).
+- Boots: Vendarro / [gravel forest road](https://freesound.org/s/584321/); kyles / [dirt](https://freesound.org/s/637549/).
+- Gear: Puerta118m / [backpack when running](https://freesound.org/s/471616/). Group: dlanders / [group running on dirt](https://freesound.org/s/508410/).
 
 ## Soldier voices
 

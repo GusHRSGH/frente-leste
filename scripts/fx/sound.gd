@@ -122,6 +122,7 @@ func _process(delta: float) -> void:
 	if _deaf > 0.0:
 		_hear(maxf(0.0, _deaf - delta * 0.55))
 	_feet *= exp(-delta / 1.2)
+	_run_crowd(delta)
 	for k in _gaps:
 		_gaps[k] -= delta
 	for i in range(_late.size() - 1, -1, -1):
@@ -433,7 +434,7 @@ func near_ear(pos: Vector3) -> bool:
 func foley(kind: String, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
 	if not near_ear(pos):
 		return
-	var group := "step" if kind.begins_with("step_") or kind.begins_with("run_") else ("kit" if kind.begins_with("kit_") else kind)
+	var group := "step" if kind.begins_with("step_") else ("kit" if kind.begins_with("kit_") else kind)
 	if GAP.has(group):
 		if _gaps.get(group, 0.0) > 0.0:
 			return
@@ -487,6 +488,9 @@ var _feet := 0.0  # footfalls a second there are now, near the view
 func footstep(pos: Vector3, speed: float, german: bool, muddy: bool, crouched := false, man := 0) -> void:
 	if not near_ear(pos):
 		return
+	if speed > 1.5:
+		_boots(pos, speed, ground_at(pos, muddy), crouched, man)
+		return
 	_feet += 1.0 / 1.2  # dies away over 1.2 s, see _process
 	var crowd := maxf(1.0, _feet / FEET)
 	if _gaps.get("step", 0.0) > 0.0 or _rng.randf() > 1.0 / crowd:
@@ -498,9 +502,6 @@ func footstep(pos: Vector3, speed: float, german: bool, muddy: bool, crouched :=
 	var kind := "step_" + surface
 	if surface == "grass":
 		db -= 4.0  # cut louder than the others
-	if speed > 1.5 and bank.has_key("foley/run_" + surface):
-		kind = "run_" + surface
-		db += 4.0 if surface == "grass" else 0.0
 	# His weight and his boots are his own, and the two feet are not alike.
 	foley(kind, pos, db, 0.90 + float(posmod(man, 11)) * 0.018 + (0.012 if posmod(man, 2) == 0 else -0.012) * _rng.randf())
 	_gaps["step"] = _rng.randf_range(0.07, 0.15)
@@ -515,9 +516,85 @@ func footstep(pos: Vector3, speed: float, german: bool, muddy: bool, crouched :=
 		foley("strap", body, db - 11.0)
 	elif what < 0.88:
 		foley("kit_de" if german else "kit_su", body, db - 13.0)
-	elif speed > 2.0:
-		foley("breath", body, db - 7.0)
 	_gaps["worn"] = _rng.randf_range(0.7, 2.4)
+
+
+## Men on the run, as he chose it by ear (sample A, 31/12/2026): every step of the nearest few is heard whole, at
+## the moment the boot lands; what they carry swings with it, low; all the others are one crowd (_run_crowd).
+const NEAREST := [0.0, -3.0, -9.0, -12.0]
+const BOOT_DB := 5.0
+const GEAR_DB := -3.0
+const CROWD_DB := -11.0
+var _runners := {}  # man -> [how far from the camera, seconds since he last put a foot down]
+var _crowd: AudioStreamPlayer
+var _crowd_now := 0.0
+
+
+func _boots(pos: Vector3, speed: float, surface: String, crouched: bool, man: int) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var from := cam.global_position if cam != null else focus.global_position
+	var d := from.distance_to(pos)
+	_runners[man] = [d, 0.0]
+	var rank := 0
+	for m in _runners:
+		if m != man and float(_runners[m][0]) < d and float(_runners[m][1]) < 0.7:
+			rank += 1
+	if rank >= NEAREST.size():
+		return
+	var st := bank.pick_stream("foley/run_boot")
+	if st == null:
+		return
+	heard["boot"] = int(heard.get("boot", 0)) + 1
+	var db: float = BOOT_DB + NEAREST[rank] + _rng.randf_range(-1.8, 1.2) + clampf(speed - 3.0, -1.5, 1.0) - (4.0 if crouched else 0.0) + _afoot_db()
+	var pitch := 0.94 + 0.03 * float(posmod(man, 4)) + _rng.randf_range(-0.02, 0.02)
+	var unit := clampf(focus.distance * 0.42, 8.0, 60.0)
+	for p in _foley:
+		p.unit_size = unit
+	_start(_foley, st, pos, db, pitch)
+	if surface not in ["dirt", "grass"]:  # mud, stone, boards, water and snow under the same boot
+		var on := bank.pick_stream("foley/step_" + surface)
+		if on != null:
+			_start(_foley, on, pos, db - 7.0, pitch)
+	if rank < 2:
+		var gear := bank.pick_stream("foley/run_gear")
+		if gear != null:
+			_late.append([0.06, _foley, gear, pos + Vector3(0.0, 0.5, 0.0), db + GEAR_DB - BOOT_DB + _rng.randf_range(-3.0, 2.0), _rng.randf_range(0.92, 1.05), -1.0, "SFX"])
+
+
+## Softer from higher up, and under fire.
+func _afoot_db() -> float:
+	return -maxf(0.0, focus.distance - 30.0) * 0.06 - minf(6.0, combat * 1.5)
+
+
+## The tramp of everybody who is running near the view: one recording of a group, louder the more they are.
+func _run_crowd(delta: float) -> void:
+	var many := 0.0
+	for m in _runners.keys():
+		_runners[m][1] += delta
+		if float(_runners[m][1]) > 1.0:
+			_runners.erase(m)
+		else:
+			many += 1.0
+	var want := clampf((many - 2.0) / 6.0, 0.0, 1.6) if focus != null and not get_tree().paused else 0.0
+	_crowd_now = move_toward(_crowd_now, want, delta * (1.1 if want > _crowd_now else 0.8))
+	if _crowd_now < 0.01:
+		if _crowd != null and _crowd.playing:
+			_crowd.stop()
+		return
+	if _crowd == null:
+		var st := bank.pick_stream("foley/run_crowd")
+		if st == null:
+			return
+		st = st.duplicate()
+		if st is AudioStreamOggVorbis:
+			(st as AudioStreamOggVorbis).loop = true
+		_crowd = AudioStreamPlayer.new()
+		_crowd.bus = "SFX"
+		_crowd.stream = st
+		add_child(_crowd)
+	_crowd.volume_db = CROWD_DB + linear_to_db(_crowd_now) + _afoot_db() - maxf(0.0, focus.distance - 30.0) * 0.05
+	if not _crowd.playing:
+		_crowd.play(_rng.randf_range(0.0, 15.0))
 
 
 func ground_at(pos: Vector3, muddy := false) -> String:

@@ -2157,6 +2157,9 @@ const MANNERS := [
 ## than this on the way: forward, forward while shot at, sideways, turned (radians). The user would not have
 ## anybody running crooked.
 const RUN_BACK := [0.40, 0.56, 0.06, 0.24]
+## Legs on the move: the foot between these parts of the hip's half width, the knee's sideways share, the boot's turn and tilt.
+## The captured men kicked a heel out to the side at every stride.
+const LEG_LINE := [0.50, 1.05, 0.10, 0.10, 0.06]
 ## How a man with nothing in his hands uses his arms when he runs, and how one runs for his life:
 ## [how much of it is ours and not the capture's, swing, where the swing is centred, bend of the elbow, how much
 ## more it bends in front, elbows out, left and right arm over his head, back bent forward, chin up, hips low].
@@ -3072,6 +3075,27 @@ func _ease_legs(dt: float) -> void:
 var _knee_way := [Vector3.ZERO, Vector3.ZERO]  # where each knee pointed the moment before
 
 
+## How far the legs are held to the line he runs on (0 = as captured).
+func _leg_line(gait: Array, p: Dictionary) -> float:
+	if String(p.get("pose", "stand")) != "stand" or ClipLibrary.kind(gait[0]) not in ["walk", "run", "sprint", "limp"]:
+		return 0.0
+	return smoothstep(0.3, 0.9, _speed_s)
+
+
+## A boot keeps its pitch but not a turn or a tilt to the side: lifted behind him it hung with the toes
+## outwards, and from the back every stride looked like a kick to the side.
+func _true_boot(b: Basis, line: float) -> Basis:
+	if line <= 0.0:
+		return b
+	var x := b.x.normalized()
+	var y := clampf(x.y, -LEG_LINE[4], LEG_LINE[4])
+	var z := clampf(x.z, -LEG_LINE[3], LEG_LINE[3])
+	var goal := Vector3(sqrt(1.0 - y * y - z * z), y, z)
+	if x.dot(goal) < -0.9:
+		return b
+	return Basis(Quaternion.IDENTITY.slerp(Quaternion(x, goal), line)) * b
+
+
 func _feet(dt: float, p: Dictionary) -> void:
 	var xf := global_transform
 	var inv := xf.affine_inverse()
@@ -3101,10 +3125,19 @@ func _feet(dt: float, p: Dictionary) -> void:
 	var turn := [0.0, 0.0]
 	var want := [Vector3.ZERO, Vector3.ZERO]
 	var way := [yaw, yaw]  # where each foot points in the movement itself
+	var line := _leg_line(gait, p) if walking else 0.0
 	for side in range(2):
-		var ft := (TH_L if side == 0 else TH_R) + 2
-		want[side] = xf * ((_glob[ft] as Transform3D).origin - Vector3(0.0, _hips_now, 0.0))
-		var toe: Vector3 = -(_glob[ft] as Transform3D).basis.z
+		var th := TH_L if side == 0 else TH_R
+		var ft := th + 2
+		var at: Vector3 = (_glob[ft] as Transform3D).origin
+		if line > 0.0:
+			var mid: float = (_glob[PELVIS] as Transform3D).origin.x
+			var half: float = (_glob[th] as Transform3D).origin.x - mid
+			at.x = lerpf(at.x, mid + half * _ease_to((at.x - mid) / half, LEG_LINE[0], LEG_LINE[1]), line)
+		elif standing and String(p.get("pose", "stand")) == "stand":
+			at.x += (-0.035 if side == 0 else 0.035)  # stands square, feet apart
+		want[side] = xf * (at - Vector3(0.0, _hips_now, 0.0))
+		var toe: Vector3 = -_true_boot((_glob[ft] as Transform3D).basis, line).z
 		if Vector2(toe.x, toe.z).length() > 0.3:
 			way[side] = yaw + atan2(-toe.x, -toe.z)
 	# Standing: which foot is worse off goes first, and never both at once.
@@ -3191,7 +3224,7 @@ func _feet(dt: float, p: Dictionary) -> void:
 	_foot_drop = lerpf(_foot_drop, clampf(drop, 0.0, 0.35), 1.0 - exp(-dt * 18.0))
 	var soles := []
 	for side in range(2):
-		soles.append((_glob[(TH_L if side == 0 else TH_R) + 2] as Transform3D).basis)
+		soles.append(_true_boot((_glob[(TH_L if side == 0 else TH_R) + 2] as Transform3D).basis, line))
 	if _foot_drop > 0.001:
 		_pelvis_cur.y -= _foot_drop
 		_fk(PELVIS, NMAIN)
@@ -3205,6 +3238,9 @@ func _feet(dt: float, p: Dictionary) -> void:
 		var bent := knee - (hip + (_glob[th + 2] as Transform3D).origin) * 0.5
 		if bent.length() > 0.05:
 			pole = bent.normalized().rotated(Vector3.UP, clampf(turn[side], -0.8, 0.8) * 0.5)
+		if line > 0.0:  # the knee drives forward, not in or out
+			var ahead := Vector3(clampf(pole.x, -LEG_LINE[2], LEG_LINE[2]), pole.y, minf(pole.z, -0.5))
+			pole = pole.lerp(ahead, line).normalized()
 		var res := _two_bone(hip, target[side], THIGH, SHIN, pole, true)
 		# Doubled up over his own foot, the knee must not change sides from one moment to the next.
 		var along := (res[1] - hip as Vector3).normalized()

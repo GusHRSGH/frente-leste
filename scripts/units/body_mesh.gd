@@ -1099,6 +1099,7 @@ static func _merge_skinned(root: Node) -> ArrayMesh:
 				for k in range(at.size()):
 					pic[k] = Vector2(at[k].x, at[k].y)
 				arr[Mesh.ARRAY_TEX_UV2] = pic
+				arr[Mesh.ARRAY_VERTEX] = _true_legs(at, bo, bw)
 			var flags: int = m.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
 			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, flags)
 			var sm: Material = m.surface_get_material(s)
@@ -1123,6 +1124,84 @@ static func _merge_skinned(root: Node) -> ArrayMesh:
 			out.surface_set_material(out.get_surface_count() - 1, sm)
 	root.free()
 	return out if out.get_surface_count() > 0 else null
+
+
+## The bodies were modelled standing with their legs apart, but the bones hang straight down from the hips.
+## Standing it hardly showed; with the knee bent the whole boot stuck out to the side (14 cm on the left leg of
+## the German rifleman), and he ran as if kicking sideways. The legs are brought over their bones here.
+const LEG_CUTS := [0.20, 0.44, 0.78]  # heights where the middle of the leg is measured
+const LEG_AT := 0.102                 # how far from the middle of the body it belongs
+const TOES_OUT := 0.12                # and how much the toes may point outwards (rad)
+static func _true_legs(at: PackedVector3Array, bo: PackedInt32Array, bw: PackedFloat32Array) -> PackedVector3Array:
+	var out := at.duplicate()
+	var per := bo.size() / at.size()
+	for side in range(2):
+		var sx := -1.0 if side == 0 else 1.0
+		var th: int = TH_L if side == 0 else TH_R
+		var own := PackedFloat32Array()  # how much of each vertex belongs to this leg
+		own.resize(at.size())
+		var lo := [9.0, 9.0, 9.0]
+		var hi := [-9.0, -9.0, -9.0]
+		var heel := Vector3.ZERO
+		var toe := Vector3.ZERO
+		var back := -9.0
+		var front := 9.0
+		for k in range(at.size()):
+			var w := 0.0
+			for j in range(k * per, (k + 1) * per):
+				if bo[j] >= th and bo[j] <= th + 2:
+					w += bw[j]
+			own[k] = w
+			if w < 0.5:
+				continue
+			var p := at[k]
+			for c in range(3):
+				if absf(p.y - LEG_CUTS[c]) < 0.04:
+					lo[c] = minf(lo[c], p.x)
+					hi[c] = maxf(hi[c], p.x)
+			if p.y < 0.09:
+				back = maxf(back, p.z)
+				front = minf(front, p.z)
+		if hi[0] < lo[0] or hi[1] < lo[1] or hi[2] < lo[2]:
+			continue
+		var off := [0.0, 0.0, 0.0]
+		for c in range(3):
+			off[c] = sx * LEG_AT - (lo[c] + hi[c]) * 0.5
+		var nh := 0
+		var nt := 0
+		for k in range(at.size()):
+			if own[k] >= 0.5 and at[k].y < 0.09:
+				if at[k].z > back - 0.05:
+					heel += at[k]
+					nh += 1
+				elif at[k].z < front + 0.05:
+					toe += at[k]
+					nt += 1
+		var turn := 0.0
+		if nh > 0 and nt > 0:
+			var d := toe / nt - heel / nh
+			var a := atan2(d.x * sx, -d.z)
+			turn = (a - clampf(a, 0.0, TOES_OUT)) * sx
+		var ankle := Vector2(sx * LEG_AT, 0.03)
+		for k in range(at.size()):
+			if own[k] <= 0.0:
+				continue
+			var p := at[k]
+			var dx: float
+			if p.y < LEG_CUTS[1]:  # below the ankle it goes on along the same line
+				dx = lerpf(off[0], off[1], (p.y - LEG_CUTS[0]) / (LEG_CUTS[1] - LEG_CUTS[0]))
+			elif p.y < LEG_CUTS[2]:
+				dx = lerpf(off[1], off[2], (p.y - LEG_CUTS[1]) / (LEG_CUTS[2] - LEG_CUTS[1]))
+			else:
+				dx = off[2] * clampf((0.92 - p.y) / (0.92 - LEG_CUTS[2]), 0.0, 1.0)
+			var q := Vector3(p.x + dx, p.y, p.z)
+			var foot := 1.0 - smoothstep(0.08, 0.30, p.y)
+			if foot > 0.0 and turn != 0.0:
+				var r := Vector2(q.x - ankle.x, q.z - ankle.y).rotated(-turn * foot)
+				q.x = ankle.x + r.x
+				q.z = ankle.y + r.y
+			out[k] = p.lerp(q, minf(own[k], 1.0))
+	return out
 
 
 ## Vertex colour of the uniform shader: how deep, in two channels, and whether it is an arm.

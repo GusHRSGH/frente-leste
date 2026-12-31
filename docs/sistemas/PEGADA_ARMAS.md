@@ -85,7 +85,7 @@ O que saiu daí:
 ## Cada um corre do seu jeito (26/dez/2026)
 
 - **Capturas:** variantes com o nome `passo:quem` (`run:b`, `run:bm` = espelhada), cortadas em `OTHERS` de `tools/retarget_clips.py`. `ClipLibrary.kind()` devolve o passo sem o sufixo: compare sempre por ele, nunca `== "run"`.
-- **Quem usa qual:** `GAITS`, `_roll_gaits` e `_own_gait` em `soldier.gd`. O homem tem o dele (semente do modelo) e às vezes sai diferente. `sprint:c` (abaixado), `limp:b` e `limp:bm` (dobrados) saíram: ele achou "todo torto". Seja qual for a soma de inclinações, `_straight_back` prende o tronco em `RUN_BACK`: ~23° para a frente (32° sob fogo), 3° de lado, 14° de giro.
+- **Quem usa qual:** `GAITS`, `_roll_gaits` e `_own_gait` em `soldier.gd`. O homem tem o dele (semente do modelo) e às vezes sai diferente. `sprint:c` (abaixado), `limp:b` e `limp:bm` (dobrados) saíram: ele achou "todo torto". Seja qual for a soma de inclinações, `_straight_back` prende o tronco em `RUN_BACK`: ~23° para a frente (32° sob fogo), 3° de lado, 14° de giro. As pernas ficam na linha da corrida por `LEG_LINE`, e a malha delas é posta sobre os ossos por `_true_legs` (`body_mesh.gd`).
 - **Jeito do corpo:** `MANNERS` em `soldier_model.gd` (inclinação, ombro, torção, quadril, queixo). Olhada para trás, tropeço, cansaço: `_run_moods` e `_on_the_run`.
 - **Mão livre:** `_left_hand` em `weapon_hold.gd` (balança, segura o capacete, segura o bornal). Só no sprint com a arma numa mão.
 - **Parado:** 12 posturas (`IDLES_ALL`), troca o peso a cada 9 a 16 s. Homens colocados à mão (menu, estúdio) ficam na sua.

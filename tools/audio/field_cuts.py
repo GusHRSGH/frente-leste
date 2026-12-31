@@ -3,10 +3,11 @@
     python tools/audio/field_cuts.py FOLDER_WITH_THE_RECORDINGS [name ...]
 
 The recordings are named by their Freesound number (505999.ogg, ...); which goes where is in field_cuts.json, whose
-sources are credited in docs/FIELD_AUDIO.md. Needs ffmpeg and numpy. Six kinds of cut:
+sources are credited in docs/FIELD_AUDIO.md. Needs ffmpeg and numpy. Seven kinds of cut:
   call  the passages that stand out most from their surroundings (an animal, a gust, thunder)
   hit   single short events, each from its attack until it has died away (a step, a bolt, a case on the ground)
-  step  footfalls out of somebody running: the ordinary ones, not the loudest, each without its hard click
+  foot  footfalls out of somebody running, whole, each beginning 25 ms before the boot lands
+  crowd many men running, as a stereo loop
   pass  an aircraft going over, its loudest moment 2.2 s in
   bed   the steadiest stretch, its end faded into its beginning, for a loop
   take  the exact passages listed as [recording, from, to] in seconds; a fourth number slows it like a tape (0.85: a deeper man)
@@ -55,11 +56,12 @@ def slow(x, by=1.0):
 
 
 def save(name, x, target):
-    x = x * (target / max(loud(x), 1e-6))
+    ch = x.ndim
+    x = x * (target / max(loud(x.mean(axis=1) if ch > 1 else x), 1e-6))
     x = np.where(np.abs(x) > .6, np.sign(x) * (.6 + .3 * np.tanh((np.abs(x) - .6) / .3)), x)
     p = OUT / name
     codec = ["-c:a", "libvorbis", "-q:a", "5"] if p.suffix == ".ogg" else ["-c:a", "pcm_s16le"]
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", *codec, str(p)],
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", str(ch), "-i", "-", *codec, str(p)],
                    input=x.astype(np.float32).tobytes(), check=True)
 
 
@@ -113,34 +115,30 @@ def hits(x, longest, n, gap=.12):
     return got
 
 
-def steps(x, longest, n):
-    """The footfalls of a man on the run. The loudest tenth (a stone, a stumble) and the faintest stay out."""
-    e, w = env(x, 10)
-    soft = np.convolve(e, np.hanning(9) / np.hanning(9).sum(), "same")
-    near = np.array([np.median(soft[max(0, i - 60):i + 60]) for i in range(len(soft))])
-    at = [i for i in range(3, len(e) - 30) if soft[i] == soft[max(0, i - 11):i + 12].max() and soft[i] > near[i] * 1.35]
-    if not at:
-        return []
-    lo, hi = np.percentile([soft[i] for i in at], [25, 90])
-    got = []
-    for i in at:
-        if not lo <= soft[i] <= hi:
-            continue
-        a = i - 1
-        while a > 0 and i - a < 9 and soft[a - 1] < soft[a]:
-            a -= 1
-        z = i + 6
-        while z < len(e) - 1 and (z - a) * w < longest * SR and soft[z] > max(near[i] * .6, soft[i] * .10):
-            z += 1
-        y = x[a * w:z * w].copy()
-        # A boot heard from some way off: its first hard edge goes down to the level of the body of the step.
-        g, k = env(y, 3)
-        cap = np.percentile(g, 80) * 1.5
-        gain = np.minimum(1.0, cap / np.maximum(np.convolve(g, np.ones(3) / 3, "same"), 1e-7))
-        y *= np.interp(np.arange(len(y)), np.arange(len(g)) * k + k / 2, gain)
-        got.append(fade(y, .008, min(.12, len(y) / SR * .5)))
+def feet(x, secs, n):
+    """Whole footfalls of a man on the run, the attack left as it was recorded (without it a boot has no weight).
+    Each begins 25 ms before the boot is loudest. The faintest third and the few loudest stay out."""
+    e, w = env(x, 5)
+    at = [i for i in range(26, len(e) - 70) if e[i] == e[i - 26:i + 27].max()]
+    v = np.array([e[i] for i in at])
+    lo, hi = np.percentile(v, [35, 93])
+    got = [fade(x[(i - 5) * w:(i - 5) * w + int(secs * SR)], .006, .13) for i, q in zip(at, v) if lo <= q <= hi]
     pick = np.linspace(0, len(got) - 1, min(n, len(got))).astype(int) if got else []
     return [(1.0, got[i]) for i in pick]
+
+
+def crowd(x, secs, xf=1.2):
+    """Many men running, as a stereo loop: the passage laid end to end, and a second reading of it on the other side."""
+    k = int(xf * SR)
+    t = np.linspace(0, np.pi / 2, k)
+    out = x
+    while len(out) < secs * SR + k:
+        out = np.concatenate([out[:-k], out[-k:] * np.cos(t) + x[:k] * np.sin(t), x[k:]])
+    n = int(secs * SR)
+    y = out[:n].copy()
+    y[:k] = out[:k] * np.sin(t) + out[n:n + k] * np.cos(t)
+    z = np.roll(y, int(2.7 * SR))
+    return np.stack([y * .8 + z * .35, y * .35 + z * .8], 1)
 
 
 def bed(x, secs):
@@ -170,6 +168,8 @@ def main():
         count = j.get("n", max(1, len(old)))
         ref = float(np.median([loud(load(p)) for p in old])) if old else j.get("level", .1)
         chain = f"highpass=f={j.get('hp', 60)},lowpass=f={j.get('lp', 14000)}"
+        if "low" in j:  # more weight, less edge
+            chain += f",equalizer=f=110:t=q:w=0.9:g={j['low']},equalizer=f=3500:t=q:w=0.8:g={j.get('edge', 0)}"
         got = []
         if j["kind"] == "take":
             got = [(1.0, fade(slow(load(src / f"{s}.ogg", chain)[int(a * SR):int(b * SR)], *k), j.get("rise", .012), min(.6, (b - a) * .3))) for s, a, b, *k in j["takes"]]
@@ -186,8 +186,10 @@ def main():
                 got.append([(1.0, fade(x[a:a + int(j["secs"] * SR)], 1.4, 2.6))])
             elif j["kind"] == "bed":
                 got.append([(1.0, bed(x, j["secs"]))])
-            elif j["kind"] == "step":
-                got.append(steps(x, j["secs"], -(-count // len(j["src"])) + 3))
+            elif j["kind"] == "crowd":
+                got.append([(1.0, crowd(x, j["secs"]))])
+            elif j["kind"] == "foot":
+                got.append(feet(x, j["secs"], -(-count // len(j["src"])) + 3))
             else:
                 got.append(sorted((calls if j["kind"] == "call" else hits)(x, j["secs"], max(3, count)), key=lambda g: -g[0]))
         # One from each recording in turn, the clearest first.
