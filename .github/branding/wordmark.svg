@@ -1,13 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2456" height="540" viewBox="0 -35 614 135">
+<svg xmlns="http://www.w3.org/2000/svg" width="2520" height="540" viewBox="-16 -35 630 135">
 <title>Under Orders: Ostfront</title>
-<path fill="#d34830" d="M0 -20h67v4H0zm547 0h67v4h-67z"/>
-<text x="307" y="-10" fill="#f3eedb" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="24" textLength="430" lengthAdjust="spacing">UNDER ORDERS</text>
-<g transform="translate(0 0)"><path fill="#f3eedb" fill-rule="evenodd" d="M0 15L15 0H53L68 15V85L53 100H15L0 85ZM21 22V78L25 82H43L47 78V22L43 18H25Z"/><path fill="#d34830" d="M28 60L87 29L68 58L54 52Z"/></g>
-<g transform="translate(92 0)"><path fill="#f3eedb" fill-rule="evenodd" d="M0 15L15 0H65V18H25L21 22V36L65 56V85L50 100H0V82H40L44 78V68L0 48Z"/></g>
-<g transform="translate(166 0)"><path fill="#f3eedb" fill-rule="evenodd" d="M0 0H66V19H44V100H22V19H0Z"/></g>
-<g transform="translate(242 0)"><path fill="#f3eedb" fill-rule="evenodd" d="M0 0H60V19H22V42H52V60H22V100H0Z"/></g>
-<g transform="translate(310 0)"><path fill="#f3eedb" fill-rule="evenodd" d="M0 0H52L67 15V48L54 61L71 100H48L32 64H22V100H0ZM22 18V46H41L46 41V23L41 18Z"/></g>
-<g transform="translate(390 0)"><path fill="#f3eedb" fill-rule="evenodd" d="M0 15L15 0H53L68 15V85L53 100H15L0 85ZM21 22V78L25 82H43L47 78V22L43 18H25Z"/></g>
-<g transform="translate(469 0)"><path fill="#f3eedb" fill-rule="evenodd" d="M0 100V0H20L50 55V0H70V100H51L20 44V100Z"/></g>
-<g transform="translate(548 0)"><path fill="#f3eedb" fill-rule="evenodd" d="M0 0H66V19H44V100H22V19H0Z"/></g>
+<path fill="#d34830" d="M-16 -20h67v4h-67zm563 0h67v4h-67z"/>
+<text x="299" y="-10" fill="#f3eedb" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="24" textLength="430" lengthAdjust="spacing">UNDER ORDERS</text>
+<mask id="gap"><path fill="#fff" d="M-20 -5h640v110h-640z"/><path fill="#000" d="M-20.24 50L34 38.4L88.24 50L34 61.6Z"/></mask>
+<g mask="url(#gap)"><path transform="translate(0)" fill="#f3eedb" fill-rule="evenodd" d="M0 15L15 0H53L68 15V85L53 100H15L0 85ZM21 22V78L25 82H43L47 78V22L43 18H25Z"/>
+<path transform="translate(92)" fill="#f3eedb" fill-rule="evenodd" d="M0 15L15 0H65V18H25L21 22V36L65 56V85L50 100H0V82H40L44 78V68L0 48Z"/>
+<path transform="translate(166)" fill="#f3eedb" fill-rule="evenodd" d="M0 0H66V19H44V100H22V19H0Z"/>
+<path transform="translate(242)" fill="#f3eedb" fill-rule="evenodd" d="M0 0H60V19H22V42H52V60H22V100H0Z"/>
+<path transform="translate(310)" fill="#f3eedb" fill-rule="evenodd" d="M0 0H52L67 15V48L54 61L71 100H48L32 64H22V100H0ZM22 18V46H41L46 41V23L41 18Z"/>
+<path transform="translate(390)" fill="#f3eedb" fill-rule="evenodd" d="M0 15L15 0H53L68 15V85L53 100H15L0 85ZM21 22V78L25 82H43L47 78V22L43 18H25Z"/>
+<path transform="translate(469)" fill="#f3eedb" fill-rule="evenodd" d="M0 100V0H20L50 55V0H70V100H51L20 44V100Z"/>
+<path transform="translate(548)" fill="#f3eedb" fill-rule="evenodd" d="M0 0H66V19H44V100H22V19H0Z"/></g>
+<path fill="#e04c30" d="M34 41L82 50L34 50Z"/><path fill="#a42c1c" d="M34 50L82 50L34 59Z"/><path fill="#96988c" d="M34 41L-14 50L34 50Z"/><path fill="#62645c" d="M34 50L-14 50L34 59Z"/><circle cx="34" cy="50" r="3" fill="#f3eedb"/>
 </svg>

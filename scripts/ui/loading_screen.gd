@@ -207,7 +207,7 @@ func _build(info: Dictionary) -> void:
 		_root.add_child(words)
 		words.add_child(_line(str(info.get("over", "")), UiKit.typed(), 17, RED.lightened(0.12)))
 		words.add_child(_line(str(info.get("title", "")), UiKit.stencil(), 46, INK))
-		var brief := _line(str(info.get("text", "")), UiKit.sans(), 17, INK)
+		var brief := _line(str(info.get("text", "")), UiKit.typed(), 17, INK)
 		brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if brief.text != "":
 			words.add_child(brief)
@@ -247,5 +247,5 @@ func _draw_bar() -> void:
 	UiKit.typed().draw_string(_bar, Vector2(64.0, y + 32.0), _what, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, DIM)
 	UiKit.typed().draw_string(_bar, Vector2(64.0, y + 32.0), "%d%%" % roundi(_at * 100.0), HORIZONTAL_ALIGNMENT_RIGHT, wide, 15, DIM)
 	var tip := L.t(TIPS[_tip])
-	var tall := UiKit.sans().get_multiline_string_size(tip, HORIZONTAL_ALIGNMENT_RIGHT, 430.0, 16).y
-	UiKit.sans().draw_multiline_string(_bar, Vector2(size.x - 494.0, size.y - 122.0 - tall + UiKit.sans().get_ascent(16)), tip, HORIZONTAL_ALIGNMENT_RIGHT, 430.0, 16, -1, DIM)
+	var tall := UiKit.typed().get_multiline_string_size(tip, HORIZONTAL_ALIGNMENT_RIGHT, 430.0, 16).y
+	UiKit.typed().draw_multiline_string(_bar, Vector2(size.x - 494.0, size.y - 122.0 - tall + UiKit.typed().get_ascent(16)), tip, HORIZONTAL_ALIGNMENT_RIGHT, 430.0, 16, -1, DIM)

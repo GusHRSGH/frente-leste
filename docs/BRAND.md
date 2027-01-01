@@ -4,9 +4,9 @@ Use **Under Orders: Ostfront** on first mention and **Ostfront** thereafter. In 
 
 [Wide banner](../.github/ostfront.png) · [Social preview](../.github/social-preview.jpg)
 
-The cut corners of the first O frame a red compass needle pointing east. The icon uses the same outline on a dark field. Keep the lettering in ivory and allow at least half a letter height of clear space.
+A whole compass needle lies across the first O, on its pin, with the red half to the east: *Ost* is east. Always draw both halves; the red half alone reads as an arrow. The icon uses the same outline on a dark field. Keep the lettering in ivory and allow at least half a letter height of clear space.
 
-The banner, header capsule and wallpaper use in-engine views of the command post captured in Godot at 3840 × 2160. The wallpaper uses the full frame. The smaller crops keep the map table clear of the lettering.
+The banner, social preview, header capsule and wallpaper use in-engine views of the company on the march, captured in Godot at 3840 × 2160 with `tools/loading_shots.gd` and lettered by `tools/promo_art.py`.
 
 ## Artwork
 
@@ -17,7 +17,7 @@ The banner, header capsule and wallpaper use in-engine views of the command post
 - [Steam header capsule, 920 × 430](../.github/branding/steam-header.png)
 - [Desktop wallpaper, 3840 × 2160](../.github/branding/ostfront-4k.jpg)
 
-The painted icon, the `.ico`, the full logo, the first picture and the pointer come from `python tools/brand.py`. Edit the script, not the images, then import. Sizes up to 32 pixels are drawn flat, without wear.
+The painted icon, the `.ico`, the vectors, the wordmark, the full logo, the first picture and the pointer come from `python tools/brand.py`. Edit the script, not the images, then import. Sizes up to 32 pixels are drawn flat, without wear.
 
 The loading screen uses six in-engine views of the march, without flag or tanks: `tools/loading_shots.gd` takes them and `tools/loading_grade.py` tones them down.
 
