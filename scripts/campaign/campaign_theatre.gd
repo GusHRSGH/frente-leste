@@ -5,6 +5,7 @@ extends SubViewportContainer
 ## scripts/ui/operation.gd. What stands and is written over the map is drawn by campaign_tokens.gd.
 
 const Country := preload("res://scripts/campaign/campaign_country.gd")
+const Command := preload("res://scripts/core/front_command.gd")
 const NEAR := 46.0  # how close the camera comes, in metres of this world
 const FAR := 1180.0
 const FOV := 38.0
@@ -52,6 +53,8 @@ var _cloudy := 0.3
 var _mud := 0.0
 var _arrows: MeshInstance3D
 var _strikes: MeshInstance3D
+var _plans: MeshInstance3D  # the lines the armies hold
+var _dashes: MeshInstance3D  # lines to fall back to, rings round the cut off
 var _reach: MeshInstance3D  # of the depots, the railways in use, the country under our aircraft
 var _trains := {}  # its number: the engine
 var _engine: ArrayMesh
@@ -76,6 +79,7 @@ class Ink:
 	var turn_based := false
 	var turn_step := 24
 	var trail := PackedVector2Array()
+	var army := -1  # whose sheet lies on the table
 	var aimed := -1
 
 
@@ -106,6 +110,8 @@ func _ready() -> void:
 	_build_towns()
 	_plant()
 	_sky()
+	_plans = _strip_node(5)
+	_dashes = _strip_node(6)
 	_arrows = _strip_node(2)
 	_strikes = _strip_node(3)
 	_reach = _strip_node(4)
@@ -431,6 +437,8 @@ func _draw_arrows() -> void:
 		if u.team != m.side or u.men <= 0 or u.route.is_empty() or m.fight_of(i) != null:
 			continue
 		var on: bool = i in ink.chosen
+		if not on and not (m.leads(i) and (u.hand or u.aim >= 0)):  # who only takes his place in the line draws no arrow
+			continue
 		var q := PackedVector2Array([u.p])
 		q.append_array(u.route)
 		if u.aim >= 0 and m.units[u.aim].men > 0:
@@ -444,8 +452,18 @@ func _draw_arrows() -> void:
 		for i in f.a:
 			var p: Vector2 = m.units[i].p
 			_strip(strike, smooth(PackedVector2Array([p, foe]), 3.0), 1.5 * _big, Color(Color(0.27, 0.44, 0.66) if m.units[i].team == 0 else Color(0.68, 0.14, 0.10), 0.96), 6.0 * _big)
+	var lines := _arrays()
+	var dashes := _arrays()
+	_draw_plans(lines, dashes, march, strike)
 	if ink.trail.size() > 1:
-		_strip(march, smooth(ink.trail), 1.2 * _big, Color(0.95, 0.80, 0.45, 0.95), 5.0 * _big)
+		if ink.mode == "line":
+			_strip(lines, smooth(ink.trail), 2.0 * _big, Color(1.0, 0.78, 0.32, 1.0))
+		elif ink.mode == "back":
+			_strip(dashes, smooth(ink.trail), 1.6 * _big, Color(0.98, 0.90, 0.66, 1.0))
+		else:
+			_strip(march, smooth(ink.trail), (3.0 if ink.mode == "arrow" else 1.2) * _big, Color(0.95, 0.80, 0.45, 0.95), (11.0 if ink.mode == "arrow" else 5.0) * _big)
+	_plans.mesh = _mesh(lines)
+	_dashes.mesh = _mesh(dashes)
 	var reach := _arrays()
 	if ink.map_layer == "supply":
 		var used := {}
@@ -474,6 +492,50 @@ func _draw_arrows() -> void:
 	_reach.mesh = _mesh(reach)
 	_arrows.mesh = _mesh(march)
 	_strikes.mesh = _mesh(strike)
+
+
+## What our armies have been told: the stretch of front each holds, its arrows, the line behind it.
+func _draw_plans(lines: Dictionary, dashes: Dictionary, march: Dictionary, strike: Dictionary) -> void:
+	var ours := Color(0.27, 0.44, 0.66) if m.side == 0 else Color(0.68, 0.14, 0.10)
+	for k in m.armies.size():
+		var a: Dictionary = m.armies[k]
+		if a.team != m.side or a.line.size() < 2 or ink.map_layer == "supply":
+			continue
+		var led: bool = a.led
+		var on: bool = k == ink.army and led
+		var col := Color(0.98, 0.68, 0.24, 0.98) if on else (Color(0.84, 0.62, 0.34, 0.75) if led else Color(0.72, 0.74, 0.74, 0.50))
+		var line := PackedVector2Array()
+		var n := maxi(2, int(Command.length(a.line) / 9.0))
+		for j in n + 1:  # drawn a little behind the front itself
+			var q := Command.along(a.line, Command.length(a.line) * (0.015 + 0.97 * j / n))
+			var side_: Vector2 = q[1].orthogonal()
+			if m.land[m.cell(q[0] + side_ * 24.0)] != m.side and m.land[m.cell(q[0] - side_ * 24.0)] == m.side or (m.land[m.cell(q[0] + side_ * 24.0)] == m.land[m.cell(q[0] - side_ * 24.0)] and side_.x * (1.0 if m.side == 0 else -1.0) > 0.0):
+				side_ = -side_
+			line.append(q[0] + (Vector2.ZERO if a.fixed else side_ * (3.0 + 1.25 * _big)))
+		line = Command.tidy(line, 9.0)
+		_strip(lines, smooth(line), (1.05 if on else 0.6) * _big, col)
+		for e in [[line[0], line[0] - line[1]], [line[-1], line[-1] - line[-2]]]:  # where its stretch ends
+			var d: Vector2 = e[1].orthogonal().normalized() * 7.0 * sqrt(_big)
+			_strip(lines, PackedVector2Array([e[0] - d, e[0] + d]), 0.7 * _big, col)
+		if a.back.size() > 1 and (led or a.plan == "back"):
+			_strip(dashes, smooth(a.back), (1.3 if on else 0.9) * _big, Color(0.96, 0.88, 0.66, 0.95))
+		for r in a.arrows:
+			var way := smooth(r.line)
+			var wide: float = (3.1 if on else (2.5 if led else 1.7)) * _big
+			if a.plan == "attack":
+				_strip(strike, way, wide, Color(Color(0.93, 0.56, 0.16) if led else ours, 0.95 if led else 0.72), wide * 3.6)
+			else:
+				_strip(march, way, wide, Color(0.60, 0.56, 0.46, 0.55) if led else Color(ours, 0.34), wide * 3.6)
+				if led and a.prep > 8.0:  # it fills as the preparations go on
+					_strip(lines, smooth(Command.part(r.line, 0.0, Command.length(r.line) * 0.86 * a.prep / 100.0)), wide * 0.42, Color(0.98, 0.66, 0.22, 0.9))
+	for p in m.pockets:
+		var there: Array = p.who.filter(func(i): return shown(i) and m.units[i].men > 0)
+		if there.is_empty():
+			continue
+		var pts := PackedVector2Array()
+		for i in there:
+			pts.append_array(_ring(m.units[i].p, 40.0, 14))
+		_strip(dashes, smooth(Geometry2D.convex_hull(pts)), 1.5 * _big, Color(0.95, 0.20, 0.12, 0.95) if p.team == m.side else Color(1.0, 0.80, 0.30, 0.95))
 
 
 static func _ring(p: Vector2, r: float, n := 96) -> PackedVector2Array:

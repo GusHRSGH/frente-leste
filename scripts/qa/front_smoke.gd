@@ -1,5 +1,6 @@
 extends SceneTree
 ## The rules of the grand campaign, in memory: godot --headless --path . --script res://scripts/qa/front_smoke.gd
+const Command = preload("res://scripts/core/front_command.gd")
 const Model = preload("res://scripts/core/front_model.gd")
 var bad := 0
 
@@ -24,7 +25,7 @@ func _init() -> void:
 	var kyiv: Dictionary = m.country(at.call("Kyiv"))
 	ok("the 3D map is told everything it needs", ["woods", "fields", "town", "marsh"].all(func(k): return kyiv.has(k)))
 	# Marching
-	var i: int = m.units.find(m.units.filter(func(u): return u.team == 0 and not u.arm)[0])
+	var i: int = m.units.find(m.units.filter(func(u): return u.team == 0 and not u.arm and u.p.y > 560.0)[0])
 	var from: Vector2 = m.units[i].p
 	m.units[i].pose = 1
 	m.order([i], from + Vector2(-60, 0))
@@ -136,6 +137,7 @@ func _init() -> void:
 			for _h in 30:
 				r.step()
 		ok("a save of version %d is carried over and runs" % version, fine and r.hour > 40)
+	_armies(m, r)
 	# Nobody leaves the land, and an hour is short
 	for s in 2:
 		m.new_game(s, s, 5)
@@ -152,3 +154,43 @@ func _init() -> void:
 		ok("%s for %d hours: nobody in the sea, the longest hour %d ms" % [Model.TITLES[s], m.hour, longest], dry and longest < 400)
 	print("ALL PASS" if bad == 0 else "%d FAILED" % bad)
 	quit(bad)
+
+
+## The armies: their lines, offensives, retreats, rings, and what high command says.
+func _armies(m, r) -> void:
+	for s in 2:
+		m.new_game(s, s, 1, 2)
+		ok("%s: ten armies, and each of them has men and a line" % Model.TITLES[s], m.armies.size() == 10 and range(10).all(func(k): return Command.who(m, k).size() >= 2 and m.armies[k].line.size() > 1))
+	m.new_game(0, 0, 1, 2)
+	var k: int = m.armies.find(m.armies.filter(func(a): return a.led)[0])
+	var a: Dictionary = m.armies[k]
+	ok("the player leads one army and no other", m.armies.filter(func(x): return x.led).size() == 1 and range(m.units.size()).all(func(i): return m.leads(i) == (m.units[i].army == k)))
+	var mid: Vector2 = Command.along(a.line, Command.length(a.line) * 0.5)[0]
+	ok("a short scratch on the map is no offensive", not Command.add_arrow(m, k, PackedVector2Array([mid, mid + Vector2(4, 0)])))
+	ok("an arrow into enemy country is", Command.add_arrow(m, k, PackedVector2Array([mid, mid + Vector2(70, 10), mid + Vector2(140, 20)])))
+	ok("a line to fall back to runs through our own country", Command.set_back(m, k, PackedVector2Array([a.line[0] + Vector2(-70, 0), mid + Vector2(-70, 0), a.line[-1] + Vector2(-70, 0)])) and not Command.set_back(m, k, PackedVector2Array([mid + Vector2(90, -60), mid + Vector2(90, 60)])))
+	for _h in 12:
+		m.step()
+	ok("nobody attacks before the word is given", a.plan == "hold" and m.fights.all(func(f): return not f.a.any(func(i): return m.leads(i))))
+	ok("the offensive is launched", Command.launch(m, k) and a.plan == "attack")
+	for _h in 72:
+		m.step()
+	ok("and it gains ground or fights for it", a.plan != "attack" or a.arrows.any(func(x): return x.got > 0.0) or m.fights.any(func(f): return f.a.any(func(i): return m.leads(i))))
+	m.trust = 80.0
+	var had: int = m.stock[0][0]
+	ok("high command grants stores, for some of its confidence", Command.ask(m, "stores") and m.stock[0][0] > had and m.trust < 80.0)
+	ok("and not twice in a row", not Command.ask(m, "stores"))
+	ok("it goes into the save and comes back", r.restore(m.snapshot()) and r.cmd == m.cmd and r.armies.size() == 10 and r.armies[k].arrows.size() == a.arrows.size() and r.armies[k].back == a.back and r.trust == m.trust)
+	# A ring: one division with the enemy all round it
+	m.new_game(0, 0, 1, 2)
+	var i: int = m.units.find(m.units.filter(func(u): return u.team == 1)[0])
+	var at: Vector2 = m.units[i].p
+	for c in m.land.size():
+		if m.land[c] == 1 and m.mid(c).distance_to(at) > 22.0 and m.mid(c).distance_to(at) < 120.0:
+			m.land[c] = 0
+	m._fresh()
+	for _h in 30:
+		m.step()
+	ok("who is surrounded is known to be", m.units[i].men <= 0 or m.units[i].cut > 0 or m.supplied(m.units[i], m.network(1)))
+	m.new_game(0, 0, 1, -1)
+	ok("the whole front can be led too", range(5).all(func(j): return m.armies[j].led) and range(5, 10).all(func(j): return not m.armies[j].led))

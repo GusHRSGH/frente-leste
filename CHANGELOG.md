@@ -2,6 +2,19 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## The grand campaign, front lines (1 Jan 2027)
+
+Second part of the rebuild: you now lead an army, not a heap of counters.
+
+- **Five armies a side.** Choose yours, or the whole front. The others, friend and enemy, hold, attack and retreat by themselves.
+- **Orders drawn on the map:** the front to hold, offensives as broad arrows, and a line to fall back to that is dug in advance.
+- **Preparation.** Spearheads gather behind the arrow and the blow grows with the hours. Launch it when you judge it ready.
+- **Rings.** Cut a formation off and it starves, weakens and surrenders. Prisoners are counted. Trapped divisions can try to break out.
+- **High command** sets tasks, and its confidence buys a division, stores, bombers or an attack by your neighbours.
+- Divisions can still be moved one by one, and given back to the plan with a click.
+- More divisions in reserve on both sides, and the balance worked out anew.
+- Older campaign saves still open: their formations are sorted into armies, and you lead the whole front.
+
 ## The grand campaign, a new map (31 Dec 2026)
 
 First part of a full rebuild of the campaign. The rules are the ones you know; what you see and touch is new.

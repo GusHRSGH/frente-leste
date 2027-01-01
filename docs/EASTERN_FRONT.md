@@ -1,6 +1,6 @@
 # Eastern Front | Playtest
 
-Choose **Play / Grand Campaign**, pick an operation and a side, then start. Continue restores the single Atlas save.
+Choose **Play / Grand Campaign**, pick an operation, a side and your command (one of five armies, or the whole front), then start. Continue restores the single Atlas save.
 
 ## The map
 
@@ -18,7 +18,31 @@ The front of 22 June 1941 and the one of June 1944 follow the historical lines. 
 
 ## Time
 
-Both sides move at once, hour by hour, for sixty days. SPACE stops and starts the clock, 1 to 3 set its pace, and orders can be given at any time. Choose what should stop the clock by itself: battles, contact, news, cities, arrivals.
+Both sides move at once, hour by hour, for sixty days. SPACE stops and starts the clock, 1 to 3 set its pace, and orders can be given at any time. Choose what should stop the clock by itself: battles, contact, news, cities, arrivals, pockets, orders.
+
+## Your army
+
+Ten armies hold the front, five on each side. You lead the one you chose; the others fight on by themselves, and so does the enemy. Your divisions carry an orange edge, your neighbours' counters are grey. (With "The whole front" you lead all five; pick the army in its sheet.)
+
+Left alone, an army spreads its divisions along its stretch of the front, rests the tired ones and fills gaps. Everything else is drawn on the map:
+
+| Key | Order | What to draw |
+|---|---|---|
+| L | **Front line** | Drag along the front the army should hold. Its neighbours take over the rest |
+| O | **Offensive** | Drag an arrow from your front to where the attack should go, up to three. Spearheads gather behind each. Two arrows that meet make a ring |
+| B | **Fallback line** | Drag a line through your own country. It is dug while the front still holds |
+| G | **Launch**, or break off | The longer the army prepared, the harder the first days hit (up to +24 %) |
+| Delete | **Wipe the plan** | |
+
+- On the first day the attacker's offensive is already prepared. Later ones take about two days, longer in mud.
+- *Careful*, *Steady* and *Bold* say at what odds the army attacks.
+- *Fall back* takes the army to its prepared line in good order.
+- You can still move any of your divisions by hand. It then stays out of the plan until you click *Back to the army's plan*.
+- **Rings.** A division with no road home is cut off: it gets no supplies, fights worse every hour and in the end surrenders. A red dashed ring marks one of yours, a yellow one the enemy's. *Break out* sends a trapped division for the nearest way home.
+
+**High command** sets your army tasks: take this city, hold that one, by such a day. Done in time, its confidence grows; failed, it falls. Confidence pays for what you ask: a fresh division (20), stores (10), bombers over your battles (10), an attack by your neighbours (15).
+
+The rules of the armies are in `scripts/core/front_command.gd`.
 
 ## Marching
 

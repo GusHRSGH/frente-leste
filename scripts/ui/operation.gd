@@ -8,6 +8,7 @@ signal leave
 signal battle(config)
 
 const Model := preload("res://scripts/core/front_model.gd")
+const Command := preload("res://scripts/core/front_command.gd")
 const COUNTRY := ["Germany", "Soviet Union"]
 const STORES := ["Steel", "Oil", "Food", "Men", "Industry"]
 const WHAT_FOR := ["Supplies come here by train and go out to the troops", "Trains run faster through here", "Lorries reach half as far again from here", "Steel and industry; armoured divisions", "Recruits; rifle divisions and drafts",
@@ -19,7 +20,9 @@ const Country := preload("res://scripts/campaign/campaign_country.gd")
 const SPEEDS := [0.0, 1.4, 4.0, 10.0]  # hours of the campaign in a second
 const HOW := ["Goes at whoever stands in the way.", "Stops at the enemy and digs in. A dug-in formation is far stronger.", "Half as fast again, day and night. Costs fuel and nerves, and it is weak if caught.", "Gets away from the enemy, even out of a battle."]
 const TOP := 58  # how high the bar at the top is
-const STOPS := [["fight", "Battles"], ["contact", "Contact"], ["event", "News"], ["city", "Cities"], ["arrived", "Arrivals"]]
+const DRAWS := {"line": "Drag along the front your army should hold.", "arrow": "Drag from your front to where the attack should go. Two arrows that meet make a ring.", "back": "Drag the line behind the front your army could fall back to."}
+const ASKED := [["reserves", "A division"], ["stores", "Stores"], ["air", "Bombers"], ["help", "Neighbours attack"]]
+const STOPS := [["fight", "Battles"], ["contact", "Contact"], ["event", "News"], ["city", "Cities"], ["arrived", "Arrivals"], ["pocket", "Pockets"], ["command", "Orders"]]
 
 var diorama: MenuDiorama  # set before it enters the tree
 var board: CampaignTheatre
@@ -34,6 +37,8 @@ var map_layer := "front"  # "front", "supply", "weather"
 var save_available := false
 var preview_s := 0
 var preview_side := 0
+var preview_cmd := 2  # which of the five armies the player leads, -1 for all of them
+var sel := -1  # the army whose sheet lies here
 var preview_turn_based := false
 var turn_based := false
 var turn_step := 24  # hours executed per turn (6, 12, or 24) in turn-based mode
@@ -46,7 +51,7 @@ var old_game
 var overwrite := false
 var locked := false
 var speed := 0
-var stops := {"fight": true, "contact": true, "event": true, "city": false, "arrived": false}
+var stops := {"fight": false, "contact": false, "event": true, "city": false, "arrived": false, "pocket": true, "command": true}
 
 var _k := 1.0  # screen height against 900
 var _t0 := 0.0  # how much of the current hour has gone by
@@ -93,7 +98,7 @@ func _ready() -> void:
 	if cf.load(SLOT) == OK:
 		old_game = cf.get_value("atlas", "state", {})
 		save_available = m.restore(old_game)
-		stops.merge(cf.get_value("atlas", "stops", {}), true)
+		stops.merge(cf.get_value("atlas", "stops_2", {}), true)
 		_saved_turn_based = bool(cf.get_value("atlas", "turn_based", false))
 		_saved_turn_step = int(cf.get_value("atlas", "turn_step", 24))
 		if _saved_turn_step not in [6, 12, 24]:
@@ -118,7 +123,7 @@ func _ready() -> void:
 					screen = "battle"
 			persist()
 	if screen == "setup":
-		m.new_game(0, 0)
+		m.new_game(0, 0, 1, preview_cmd)
 	add_child(board)  # only now: it lays its railways as the rules know them
 	if screen == "setup":
 		_show_front()
@@ -186,6 +191,9 @@ func refresh() -> void:
 	board.ink.chosen = chosen if screen != "setup" else []
 	board.ink.focus = focus_city if screen in ["map", "city"] else -1
 	board.ink.mode = mode
+	if sel < 0 or sel >= m.armies.size() or not m.armies[sel].led:
+		sel = m.armies.find(m.armies.filter(func(a): return a.led)[0]) if m.armies.any(func(a): return a.led) else -1
+	board.ink.army = sel
 	board.ink.map_layer = map_layer
 	board.ink.turn_based = turn_based
 	board.ink.turn_step = turn_step
@@ -307,7 +315,7 @@ func persist() -> void:
 	save_available = true
 	var cf := ConfigFile.new()
 	cf.set_value("atlas", "state", old_game)
-	cf.set_value("atlas", "stops", stops)
+	cf.set_value("atlas", "stops_2", stops)
 	cf.set_value("atlas", "turn_based", turn_based)
 	cf.set_value("atlas", "turn_step", turn_step)
 	if cf.save(SLOT) != OK:
@@ -321,10 +329,11 @@ func begin(resume := false) -> void:
 		turn_based = _saved_turn_based
 		turn_step = _saved_turn_step
 	else:
-		m.new_game(preview_s, preview_side, randi() % 100000 + 1)
+		m.new_game(preview_s, preview_side, randi() % 100000 + 1, preview_cmd)
 		turn_based = preview_turn_based
 	screen = "map"
 	mode = ""
+	sel = -1
 	fight = null
 	chosen = []
 	focus_city = -1
@@ -338,11 +347,12 @@ func begin(resume := false) -> void:
 	board.clear()
 	_show_front()
 	board.recolour(true)
+	refresh()
 	if m.hour == 0:
 		if turn_based:
 			m.note = "Turn-based mode: plan your orders across the front, then press END TURN (or SPACE) to execute the turn."
 		else:
-			m.note = "The clock is stopped. Choose your formations, right-click where they should go, then let the time run."
+			m.note = ("You lead the %s. It holds its front by itself. Draw an offensive (O), let it prepare, and launch it (G)." % m.armies[sel].name if m.cmd >= 0 else "You lead every army on your side. Each holds its front by itself: draw offensives (O) and launch them (G).")
 	persist()
 	refresh()
 
@@ -359,7 +369,7 @@ func _front_middle() -> Vector2:
 	var sum := Vector2.ZERO
 	var n := 0
 	for u in m.units:
-		if u.team == m.side and u.men > 0:
+		if m.leads(m.units.find(u)) and u.men > 0:
 			sum += u.p
 			n += 1
 	return sum / maxi(1, n) + Vector2(70.0 if m.side == 0 else -70.0, 0.0)
@@ -390,7 +400,8 @@ func back() -> void:
 		preview_s = m.scenario
 		preview_side = m.side
 		preview_turn_based = turn_based
-		m.new_game(preview_s, preview_side)
+		preview_cmd = m.cmd
+		m.new_game(preview_s, preview_side, 1, preview_cmd)
 		board.clear()
 		board.recolour(true)
 	else:
@@ -419,7 +430,7 @@ func idle_units() -> Array:
 	var out: Array = []
 	for i in m.units.size():
 		var u = m.units[i]
-		if u.team == m.side and u.men > 0 and u.route.is_empty() and not m.engaged(i) and u.rout <= m.hour and not u.get("hold", false):
+		if m.leads(i) and u.hand and u.men > 0 and u.route.is_empty() and not m.engaged(i) and u.rout <= m.hour and not u.get("hold", false):
 			out.append(i)
 	return out
 
@@ -471,12 +482,14 @@ func action(id: String) -> void:
 				else:
 					chosen = [e]
 				board.go_to(m.units[e.d if what == "battle" else e].p, board.dist > 700.0)
-		"s", "f":
-			if id[0] == "s":
+		"s", "f", "cmd":
+			if id.begins_with("s"):
 				preview_s = arg
+			elif id.begins_with("c"):
+				preview_cmd = arg
 			else:
 				preview_side = arg
-			m.new_game(preview_s, preview_side)
+			m.new_game(preview_s, preview_side, 1, preview_cmd)
 			board.clear()
 			board.recolour(true)
 			overwrite = false
@@ -539,6 +552,41 @@ func action(id: String) -> void:
 				m.note = ""
 				focus_city = -1
 				board.go_to(m.units[chosen[0]].p)
+		"army":
+			sel = arg
+			chosen = []
+			mode = ""
+			board.go_to(Command.along(m.armies[sel].line, Command.length(m.armies[sel].line) * 0.5)[0])
+		"draw":
+			var what: String = id.get_slice(":", 1)
+			mode = "" if mode == what else what
+			m.note = DRAWS[what] if mode != "" else ""
+			chosen = []
+			screen = "map"
+			fight = null
+		"wipe":
+			Command.wipe(m, sel)
+			m.note = "The plan is wiped off the map. The army holds its front."
+		"launch":
+			if m.armies[sel].plan == "attack":
+				Command.stop(m, sel, "The %s has broken off its offensive.")
+			elif not Command.launch(m, sel):
+				m.note = "Draw an offensive first (O)."
+		"fallback":
+			if not Command.fall_back(m, sel):
+				m.note = "Draw a line to fall back to first (B)."
+		"bold":
+			m.armies[sel].bold = arg
+		"ask":
+			Command.ask(m, id.get_slice(":", 1))
+		"rejoin":
+			Command.rejoin(m, chosen if not chosen.is_empty() else Command.who(m, sel))
+			m.note = "Back under the orders of the army."
+		"breakout":
+			for i in chosen:
+				Command.break_out(m, i)
+				m.units[i].hand = true
+			m.note = "They try to fight their way out."
 		"pose":
 			m.set_pose(chosen, arg)
 		"halt":
@@ -652,7 +700,15 @@ func _gui_input(event: InputEvent) -> void:
 		if _button != 0 and event.position.distance_to(_pressed_at) > 7.0:
 			_drag = true
 		if _drag:
-			if _button == MOUSE_BUTTON_MIDDLE or (_button == MOUSE_BUTTON_RIGHT and chosen.is_empty()):
+			if mode in DRAWS and _button in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+				var p := board.under(event.position)
+				if _trail.is_empty():
+					_trail.append(board.under(_pressed_at))
+				if _trail[-1].distance_to(p) > 6.0 and Rect2(-15, -15, 1200, 1200).has_point(p):
+					_trail.append(p)
+					board.ink.trail = Command.trace(m, _trail[0], p) if mode == "line" else Command.tidy(_trail)
+					board.redraw()
+			elif _button == MOUSE_BUTTON_MIDDLE or (_button == MOUSE_BUTTON_RIGHT and chosen.is_empty()):
 				board.drag(event.position - event.relative, event.position)
 			elif _hold >= 0 or _button == MOUSE_BUTTON_RIGHT:  # a way drawn by hand
 				if _hold >= 0 and _hold not in chosen:
@@ -690,9 +746,9 @@ func _gui_input(event: InputEvent) -> void:
 		_drag = false
 		_trail = PackedVector2Array()
 		var i := board.unit_at(event.position) if open and _button == MOUSE_BUTTON_LEFT and mode == "" else -1
-		_hold = i if i >= 0 and m.units[i].team == m.side else -1
+		_hold = i if i >= 0 and m.leads(i) else -1
 		if event.double_click and _hold >= 0:  # its whole army
-			chosen = range(m.units.size()).filter(func(k): return m.units[k].team == m.side and m.units[k].men > 0 and m.units[k].army == m.units[_hold].army)
+			chosen = range(m.units.size()).filter(func(k): return m.leads(k) and m.units[k].men > 0 and m.units[k].army == m.units[_hold].army)
 			refresh()
 			_button = 0
 		return
@@ -708,7 +764,7 @@ func _gui_input(event: InputEvent) -> void:
 		queue_redraw()
 		var got: Array = []
 		for i in m.units.size():
-			if m.units[i].team == m.side and m.units[i].men > 0 and _box.has_point(board.tokens.spot(i)):
+			if m.leads(i) and m.units[i].men > 0 and _box.has_point(board.tokens.spot(i)):
 				got.append(i)
 		if Input.is_key_pressed(KEY_SHIFT):
 			for i in chosen:
@@ -722,6 +778,11 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if not open:
 		return
+	if _drag and mode in DRAWS:
+		_trail.append(board.under(event.position))
+		_drawn(_trail)
+		_trail = PackedVector2Array()
+		return
 	if _drag:
 		if (pulled >= 0 or event.button_index == MOUSE_BUTTON_RIGHT) and not chosen.is_empty():
 			var p := board.under(event.position)
@@ -733,11 +794,36 @@ func _gui_input(event: InputEvent) -> void:
 	_click(event.button_index, event.position)
 
 
+## A line has been drawn on the map for the army.
+func _drawn(line: PackedVector2Array) -> void:
+	var what := mode
+	var good := false
+	match what:
+		"line": good = Command.set_line(m, sel, line)
+		"arrow": good = Command.add_arrow(m, sel, line)
+		"back": good = Command.set_back(m, sel, line)
+	if good:
+		m.note = {"line": "The army takes over this stretch of the front.", "arrow": "The spearheads gather behind the arrow. The longer they prepare, the harder they hit.", "back": "The line is being dug. Say when to fall back to it."}[what]
+		if what != "arrow" or m.armies[sel].arrows.size() >= Command.MOST:
+			mode = ""
+	else:
+		m.note = {"line": "That is too short, or there is no front there.", "arrow": "Draw it longer. An army can follow three arrows at most.", "back": "Most of it must run through our own country."}[what]
+	refresh()
+
+
 func _click(button: int, at: Vector2) -> void:
 	var p := board.under(at)
 	var i := board.unit_at(at)
-	var ours: bool = i >= 0 and m.units[i].team == m.side
-	if mode == "merge" and not chosen.is_empty() and button == MOUSE_BUTTON_LEFT:
+	var ours: bool = i >= 0 and m.leads(i)
+	if mode in DRAWS:
+		if button == MOUSE_BUTTON_RIGHT:
+			mode = ""
+			m.note = ""
+		else:
+			m.note = DRAWS[mode]
+	elif i >= 0 and m.units[i].team == m.side and not ours and button == MOUSE_BUTTON_LEFT and not m.engaged(i):
+		m.note = "%s belongs to the %s. High command gives it its orders." % [m.title(i), m.armies[m.units[i].army].name]
+	elif mode == "merge" and not chosen.is_empty() and button == MOUSE_BUTTON_LEFT:
 		mode = ""
 		m.note = "Choose one of our formations beside it."
 		if ours and m.can_merge(chosen[0], i):
@@ -762,6 +848,7 @@ func _click(button: int, at: Vector2) -> void:
 				chosen.append(i)
 		else:
 			chosen = [i]
+		sel = m.units[i].army
 		focus_city = -1
 	elif i >= 0 and m.engaged(i) and board.shown(i):
 		fight = m.fight_of(i)
@@ -821,6 +908,8 @@ func _point(at: Vector2) -> void:
 		else:
 			box.add_child(_t(m.title(i), 17, col))
 			box.add_child(_t("%d men%s" % [u.men, ", %d tanks" % u.tanks if u.tanks > 0 else ""], 14))
+			if u.team == m.side:
+				box.add_child(_t(m.armies[u.army].name, 13, CampaignKit.AMBER if m.leads(i) else UiKit.C_DIM))
 			box.add_child(_t("%s, %s" % [m.grade(i), m.where(u.p)] + (", dug in" if u.dig > 45.0 else ""), 13, UiKit.C_DIM))
 			box.add_child(_t(m.lie(u.p), 13, UiKit.C_DIM))
 			if u.team == m.side and not u.route.is_empty():
@@ -881,6 +970,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			action("fit" if board.dist < 900.0 else "front")
 		KEY_H:
 			action("halt")
+		KEY_L, KEY_O, KEY_B:
+			action("draw:" + {KEY_L: "line", KEY_O: "arrow", KEY_B: "back"}[event.keycode])
+		KEY_G:
+			action("launch")
+		KEY_DELETE, KEY_BACKSPACE:
+			action("wipe")
 		KEY_Z, KEY_X, KEY_C, KEY_V:
 			action("pose:%d" % [KEY_Z, KEY_X, KEY_C, KEY_V].find(event.keycode))
 		_:
@@ -943,7 +1038,7 @@ func _fill() -> Control:
 
 
 func _btn(id: String, text: String, strong := false, enabled := true, sz := 16) -> Button:
-	var holds: bool = id.get_slice(":", 0) in ["speed", "layer", "pose", "tab", "tstep", "scout", "merge", "stop", "s", "f", "mode"]
+	var holds: bool = id.get_slice(":", 0) in ["speed", "layer", "pose", "tab", "tstep", "scout", "merge", "stop", "s", "f", "mode", "cmd", "army", "draw", "bold"]
 	var b := CampaignKit.button(text, _px(sz), ("on" if holds else "strong") if strong else "button")
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.disabled = not enabled
@@ -1016,6 +1111,12 @@ func _key() -> String:
 	var parts: Array = [screen, chosen, focus_city, tab, mode, m.result, overwrite, preview_s, preview_side, preview_turn_based, turn_based, turn_step, _last_turn_summary, m.stock[m.side] if screen == "city" else 0, m.forming.size(), m.fights.size() if screen == "map" else 0]
 	for i in chosen:
 		parts.append([m.units[i].pose, m.engaged(i), m.units[i].rout > m.hour, m.depot(i), m.units[i].tanks > 0, m.supplied(m.units[i], m.network(m.side))])
+	if sel >= 0 and screen == "map" and chosen.is_empty():
+		var a: Dictionary = m.armies[sel]
+		parts.append([sel, a.plan, a.arrows.size(), a.back.size(), a.bold, m.task, m.trust, Command.ASKS.keys().map(func(w): return Command.refusal(m, w) == ""), Command.who(m, sel).any(func(i): return m.units[i].hand)])
+	for i in chosen:
+		parts.append(m.units[i].hand)
+	parts.append(preview_cmd)
 	if fight != null:
 		parts.append([m.can_lead(fight), fight.a, fight.d, m.fights.has(fight)])
 	for n in m.objectives:
@@ -1045,7 +1146,7 @@ func _write() -> void:
 			else:
 				_front_sheet()
 	var w := _px(388)
-	var tall: bool = screen != "map" or chosen.size() == 1 or m.result != ""
+	var tall: bool = screen != "map" or chosen.size() <= 1 or m.result != ""
 	var top := TOP + 10 if screen != "setup" else 10
 	_sheet.position = Vector2(size.x - w - _px(10), _px(top))
 	_sheet.custom_minimum_size = Vector2(w, size.y - _px(top + 10) if tall else 0.0)
@@ -1056,7 +1157,7 @@ func _write() -> void:
 	_write_wire()
 	_hint.visible = screen != "setup"
 	var sp_txt := "SPACE  end turn" if turn_based else "SPACE  clock"
-	_hint.text = "RIGHT-CLICK  march or attack     RIGHT-DRAG  draw the way     SHIFT  add" if not chosen.is_empty() else "CLICK or DRAG  choose     MIDDLE or WASD  move     WHEEL  zoom     Q E  turn     TAB  next idle     %s" % sp_txt
+	_hint.text = "RIGHT-CLICK  march or attack     RIGHT-DRAG  draw the way     SHIFT  add" if not chosen.is_empty() else ("DRAG  draw     RIGHT-CLICK or ESC  done" if mode in DRAWS else "CLICK or DRAG  choose     MIDDLE or WASD  move     WHEEL  zoom     Q E  turn     %s" % sp_txt)
 	_hint.reset_size()
 	_hint.position = Vector2(_px(10), size.y - _hint.size.y - _px(8))
 	_tip.visible = false
@@ -1147,9 +1248,11 @@ func _write_date() -> void:
 func _worries() -> Dictionary:
 	var out := {"battle": [], "cut": [], "low": [], "idle": idle_units()}
 	for f in m.fights:
-		if m.units[f.d].team == m.side or m.units[f.a[0]].team == m.side:
+		if m.leads(f.d) or f.a.any(func(i): return m.leads(i)):
 			out.battle.append(f)
 	for e in board.tokens.list:
+		if not e.led:
+			continue
 		if e.cut:
 			out.cut.append(e.i)
 		elif e.low:
@@ -1322,6 +1425,16 @@ func _setup_sheet() -> void:
 	for k in 2:
 		_body.add_child(_choice("f:%d" % k, COUNTRY[k], preview_side == k))
 	_body.add_child(_gap(3))
+	_body.add_child(_cap("YOUR COMMAND"))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", _px(6))
+	grid.add_theme_constant_override("v_separation", _px(5))
+	for k in [0, 1, 2, 3, 4, -1]:
+		grid.add_child(_btn("cmd:%d" % k, Command.TITLES[preview_s][preview_side][k] if k >= 0 else "The whole front", preview_cmd == k, true, 13))
+	_body.add_child(grid)
+	_body.add_child(_t("From north to south. The other armies fight on under high command." if preview_cmd >= 0 else "Every army on your side waits for your orders.", 13, UiKit.C_DIM, true))
+	_body.add_child(_gap(3))
 	_body.add_child(_cap("COMMAND MODE"))
 	_body.add_child(_choice("mode:0", "Real-time (continuous)", not preview_turn_based))
 	_body.add_child(_choice("mode:1", "Turn-based (plan & execute)", preview_turn_based))
@@ -1351,6 +1464,7 @@ func _end_sheet() -> void:
 		_body.add_child(_t(COUNTRY[t], 17, UiKit.C_BLUE if t == 0 else UiKit.C_RED))
 		_body.add_child(_pair("Formations left", str(left)))
 		_body.add_child(_pair("Men lost in battle", str(fell)))
+		_body.add_child(_pair("Taken prisoner", str(m.taken[t])))
 	_body.add_child(_fill())
 	_body.add_child(_btn("back", "Back to the operations", true))
 
@@ -1416,45 +1530,106 @@ func _finish_turn_summary(halt_why: String) -> void:
 	_turn_snap = {}
 
 
-## Nobody is chosen: the front as a whole.
+## Nobody is chosen: the army, its plan, and what high command says.
 func _front_sheet() -> void:
-	if turn_based and _last_turn_summary != "":
-		_body.add_child(_cap("LAST TURN REPORT"))
-		_body.add_child(_t(_last_turn_summary, 14, UiKit.C_TEXT, true))
-		_body.add_child(_rule())
+	if sel < 0:
+		return
+	var a: Dictionary = m.armies[sel]
+	if m.cmd < 0:
+		var chips := GridContainer.new()
+		chips.columns = 3
+		for k in range(m.side * Command.COUNT, m.side * Command.COUNT + Command.COUNT):
+			chips.add_child(_btn("army:%d" % k, m.armies[k].name, k == sel, true, 11))
+		_body.add_child(chips)
+	_body.add_child(_head(a.name, 27))
+	_body.add_child(_lv(func():
+		var men := 0
+		var tanks := 0
+		var n := 0
+		for i in Command.who(m, sel):
+			men += m.units[i].men
+			tanks += m.units[i].tanks
+			n += 1
+		return "%d divisions, %d men, %d tanks" % [n, men, tanks], 15, UiKit.C_DIM))
+	_body.add_child(_lv(func(): return _standing(a), 15, UiKit.C_TEXT, true))
+	if m.cmd >= 0:
+		_body.add_child(_cap("HIGH COMMAND"))
+		_body.add_child(_lv(func(): return "No orders at the moment." if m.task.is_empty() else "%s %s. %s left." % ["Take" if m.task.kind == "take" else "Hold", m.NAMES[m.task.city], _span(m.task.due - m.hour)], 16, CampaignKit.AMBER, true))
+		_body.add_child(_dial("Confidence", func(): return m.trust))
+	_body.add_child(_cap("THE PLAN"))
+	_body.add_child(_row([_btn("draw:line", "L  Front", mode == "line", true, 13), _btn("draw:arrow", "O  Offensive", mode == "arrow", a.plan != "back", 13), _btn("draw:back", "B  Fallback", mode == "back", a.plan != "back", 13)], 5))
+	if not a.arrows.is_empty():
+		_body.add_child(_dial("Preparation", func(): return a.prep))
+	if a.back.size() > 1 and a.plan != "back":
+		_body.add_child(_dial("Trenches", func(): return a.works * 100.0 / 70.0))
+	var row: Array = []
+	for k in 3:
+		var b := _btn("bold:%d" % k, Command.MANNER[k], a.bold == k, true, 12)
+		b.tooltip_text = ["Attacks only with clear superiority", "Attacks when the odds are even or better", "Attacks even against the odds. Costs men"][k]
+		row.append(b)
+	_body.add_child(_row(row, 5))
+	var go := _btn("launch", "G  Break off the offensive" if a.plan == "attack" else "G  Launch the offensive", a.plan != "attack", not a.arrows.is_empty(), 17)
+	_body.add_child(go)
+	_body.add_child(_row([_btn("fallback", "Fall back", false, a.back.size() > 1 and a.plan != "back", 13), _btn("wipe", "Wipe the plan", false, not a.arrows.is_empty() or a.back.size() > 1, 13)], 5))
+	if Command.who(m, sel).any(func(i): return m.units[i].hand):
+		_body.add_child(_btn("rejoin", "All back to the plan", false, true, 13))
+	if m.cmd >= 0:
+		_body.add_child(_cap("ASK HIGH COMMAND FOR"))
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", _px(5))
+		grid.add_theme_constant_override("v_separation", _px(5))
+		for e in ASKED:
+			var no: String = Command.refusal(m, e[0])
+			var b := _btn("ask:" + e[0], "%s  -%d" % [e[1], Command.ASKS[e[0]][0]], false, no == "", 12)
+			b.tooltip_text = no if no != "" else {"reserves": "A fresh division arrives by train in two days", "stores": "Goods, and full depots behind your front", "air": "Bombers over your battles for two days", "help": "The armies beside yours attack in the same direction"}[e[0]] + ". Costs %d confidence." % Command.ASKS[e[0]][0]
+			grid.add_child(b)
+		_body.add_child(grid)
 	var list: Array = []
 	for k in m.fights.size():
 		var f = m.fights[k]
-		if m.units[f.d].team == m.side or m.units[f.a[0]].team == m.side:
+		if m.units[f.d].army == sel or f.a.any(func(i): return m.units[i].army == sel):
 			list.append([k, f])
-	_body.add_child(_head("The front", 25))
 	_body.add_child(_cap("BATTLES"))
 	if list.is_empty():
-		_body.add_child(_t("No fighting at the moment.", 15))
-	for e in list.slice(0, 6):
+		_body.add_child(_t("No fighting at the moment.", 14, UiKit.C_DIM))
+	for e in list.slice(0, 3):
 		var f = e[1]
-		var b := _btn("fight:%d" % e[0], _fight_line(f), false, true, 14)
+		var b := _btn("fight:%d" % e[0], _fight_line(f), false, true, 13)
 		_live.append([b, func(): return _fight_line(f).to_upper()])
 		_body.add_child(b)
-	if list.size() > 6:
-		_body.add_child(_t("and %d more on the map" % (list.size() - 6), 14, UiKit.C_DIM))
-	if focus_city >= 0:
-		_body.add_child(_rule())
-		_body.add_child(_t(m.NAMES[focus_city], 18))
-		_body.add_child(_t("In enemy hands", 14, UiKit.C_DIM))
+	if list.size() > 3:
+		_body.add_child(_t("and %d more on the map" % (list.size() - 3), 13, UiKit.C_DIM))
 	for f in m.forming:
-		if f.team == m.side:
-			_body.add_child(_lv(func(): return "%s in %s: %s" % [m.NEW[f.kind].name, m.NAMES[f.city], _span(f.due - m.hour)], 14, UiKit.C_DIM, true))
+		if f.team == m.side and (m.cmd < 0 or f.get("army", -1) == sel):
+			_body.add_child(_lv(func(): return "%s in %s: %s" % [m.NEW[f.kind].name, m.NAMES[f.city], _span(f.due - m.hour)], 13, UiKit.C_DIM, true))
 	if m.hour < m.halted[m.side]:
 		_body.add_child(_t("No trains: the track is broken.", 14, UiKit.C_BAD))
+	_body.add_child(_fill())
 	_body.add_child(_cap("STOP THE CLOCK FOR"))
-	var grid := GridContainer.new()
-	grid.columns = 3
+	var stop_grid := GridContainer.new()
+	stop_grid.columns = 4
 	for k in STOPS.size():
-		var b := _btn("stop:%d" % k, STOPS[k][1], stops[STOPS[k][0]], true, 11)
-		grid.add_child(b)
-	_body.add_child(grid)
-	_body.add_child(_row([_btn("scout", "Air recon", mode == "scout", m.flying(m.side), 14), _btn("next", "Next idle", false, not idle_units().is_empty(), 14)]))
+		stop_grid.add_child(_btn("stop:%d" % k, STOPS[k][1], stops[STOPS[k][0]], true, 10))
+	stop_grid.add_child(_btn("scout", "Air recon", mode == "scout", m.flying(m.side), 10))
+	_body.add_child(stop_grid)
+
+
+## What an army is doing, in a sentence.
+func _standing(a: Dictionary) -> String:
+	match a.plan:
+		"attack":
+			var far := 0.0
+			var got := 0.0
+			for r in a.arrows:
+				far += Command.length(r.line)
+				got += r.got
+			return "On the offensive: %d of %d km." % [roundi(got * m.KM / a.arrows.size()), roundi(far * m.KM / a.arrows.size())]
+		"back":
+			return "Falling back to its new line."
+	if not a.arrows.is_empty():
+		return "Preparing to attack." if a.prep < 99.0 else "Ready to attack."
+	return "Holding %d km of %s." % [roundi(Command.length(a.line) * m.KM), "a prepared line" if a.fixed else "the front"]
 
 
 func _fight_line(f) -> String:
@@ -1500,6 +1675,12 @@ func _unit_sheet() -> void:
 	_body.add_child(_rule())
 	if m.engaged(i):
 		_body.add_child(_btn("fight:%d" % m.fights.find(m.fight_of(i)), "Look at the battle", true, true, 16))
+	if u.hand:
+		_body.add_child(_row([_btn("rejoin", "Back to the army's plan", true, true, 13)] + ([_btn("breakout", "Break out", true, not m.engaged(i), 13)] if u.cut > 0 else [])))
+	else:
+		_body.add_child(_lv(func(): return "%s, %s." % [m.armies[u.army].name, "in the spearhead" if u.spear >= 0 else "holding the line"], 13, CampaignKit.AMBER))
+		if u.cut > 0:
+			_body.add_child(_btn("breakout", "Break out", true, not m.engaged(i), 14))
 	if u.rout > m.hour:
 		_body.add_child(_t("It is falling back and cannot be reached yet.", 15, UiKit.C_BAD, true))
 	else:
@@ -1578,6 +1759,8 @@ func _group_sheet() -> void:
 	if chosen.size() > 9:
 		_body.add_child(_t("and %d more" % (chosen.size() - 9), 14, UiKit.C_DIM))
 	_body.add_child(_rule())
+	if chosen.any(func(i): return m.units[i].hand):
+		_body.add_child(_btn("rejoin", "Back to the army's plan", true, true, 14))
 	_poses()
 	_body.add_child(_t("They keep their places in the group on the march. Sent against one enemy, they all attack him: from two sides is best.", 14, UiKit.C_DIM, true))
 	_body.add_child(_fill())

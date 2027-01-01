@@ -3,6 +3,7 @@ extends Control
 ## What stands over the map of the grand campaign: the counters of the formations, the names of the towns, and,
 ## when the camera comes down, the men and tanks themselves. The counters keep clear of one another on the screen.
 
+const Command := preload("res://scripts/core/front_command.gd")
 const Country := preload("res://scripts/campaign/campaign_country.gd")
 const TankModel := preload("res://scripts/vehicles/tank_model.gd")
 const SoldierModel := preload("res://scripts/units/soldier_model.gd")
@@ -93,8 +94,8 @@ func refresh() -> void:
 			continue
 		var mine: bool = u.team == m.side
 		var low: float = minf(minf(u.fuel, u.ammo), u.food)
-		list.append({"i": i, "seen": seen, "mine": mine, "cut": mine and not m.supplied(u, _net), "low": mine and low < 25.0, "low_v": low, "on": i in theatre.ink.chosen, "fights": seen and m.engaged(i),
-			"idle": mine and theatre.ink.turn_based and u.route.is_empty() and not m.engaged(i) and not u.get("hold", false)})
+		list.append({"i": i, "seen": seen, "mine": mine, "led": m.leads(i), "cut": mine and not m.supplied(u, _net), "low": mine and low < 25.0, "low_v": low, "on": i in theatre.ink.chosen, "fights": seen and m.engaged(i),
+			"idle": m.leads(i) and u.hand and theatre.ink.turn_based and u.route.is_empty() and not m.engaged(i) and not u.get("hold", false)})
 		keep[i] = true
 	for i in _off.keys():
 		if not keep.has(i):
@@ -193,6 +194,7 @@ func _draw() -> void:
 	if theatre == null or theatre.m == null:
 		return
 	_write_towns()
+	_write_armies()
 	for e in list:
 		if e.get("vis", false) and e.has("box"):
 			_stalk(e)
@@ -208,6 +210,34 @@ func _draw() -> void:
 		var p: Vector2 = theatre.on_screen(g[1])
 		var b := Rect2(p - Vector2(37, 24) * size.y / 900.0 * 0.8, Vector2(74, 47) * size.y / 900.0 * 0.8)
 		draw_texture_rect(_tex["token_%d" % theatre.m.side], b, false, Color(1, 1, 1, 0.5))
+
+
+## The names of our armies over their stretch of the front, and who is surrounded, and for how long.
+func _write_armies() -> void:
+	var m = theatre.m
+	var k := size.y / 900.0
+	var f := face()
+	if theatre._dist > 330.0 and theatre.ink.map_layer != "supply":
+		for a in m.armies:
+			if a.team != m.side or a.line.size() < 2:
+				continue
+			var q := Command.along(a.line, Command.length(a.line) * 0.5)
+			var p: Vector2 = theatre.on_screen(q[0] + Vector2(-92.0 if m.side == 0 else 92.0, 0.0))
+			var text: String = a.name.to_upper()
+			var fs := roundi((15.0 if a.led else 12.0) * k)
+			var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			p.x -= w if m.side == 0 else 0.0
+			draw_string_outline(f, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, roundi(5 * k), Color(0.02, 0.02, 0.02, 0.8))
+			draw_string(f, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.76, 0.36) if a.led else Color(0.86, 0.86, 0.82, 0.85))
+	for p in m.pockets:
+		var there: Array = p.who.filter(func(i): return theatre.shown(i) and m.units[i].men > 0)
+		if there.size() < 2:
+			continue
+		var text := "SURROUNDED, %s" % ("%d HOURS" % (m.hour - p.since) if m.hour - p.since < 48 else "%d DAYS" % ((m.hour - p.since) / 24))
+		var fs := roundi(13.0 * k)
+		var at: Vector2 = theatre.on_screen(p.p) + Vector2(-f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.5, 42.0 * k)
+		draw_string_outline(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, roundi(5 * k), Color(0.02, 0.02, 0.02, 0.85))
+		draw_string(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.36, 0.24) if p.team == m.side else Color(1.0, 0.82, 0.36))
 
 
 ## The depots: a crate, and as much on its gauge as lies in it.
@@ -248,7 +278,10 @@ func _token(e: Dictionary) -> void:
 	elif e.fights:
 		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006 + e.i)
 		draw_rect(b.grow(2.0 * k), Color(1.0, 0.36, 0.14, 0.30 + 0.55 * beat), false, 2.0 * k)
-	draw_texture_rect(_tex["token_%d" % u.team], b, false, Color(1, 1, 1, a))
+	var far: bool = e.mine and not e.led  # one of ours, but under another command
+	draw_texture_rect(_tex["token_%d" % u.team], b, false, Color(0.62, 0.64, 0.66, a) if far else Color(1, 1, 1, a))
+	if e.led and theatre.m.cmd >= 0:
+		draw_rect(Rect2(b.position + Vector2(1.5, 2.0) * k, Vector2(3.2, 43.0) * k), Color(0.98, 0.68, 0.26, a))
 	var ink := Color(0.95, 0.91, 0.80, a)
 	var sy := Rect2(b.position + Vector2(7, 7) * k, Vector2(30, 20) * k)  # the staff's sign for it
 	draw_rect(sy, Color(0, 0, 0, 0.30 * a))

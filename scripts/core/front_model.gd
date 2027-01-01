@@ -4,6 +4,7 @@ extends RefCounted
 ## bends round wherever they go. order() gives a march of any length, step() lets one hour go by for both
 ## sides at once: marches, fights that take most of a day, trains, weather and what happened in history.
 ## The map is a real one of 1944 (tools/campaign_map.py); its distances are in units of KM kilometres.
+const Command=preload("res://scripts/core/front_command.gd")
 const NAMES=[
 	"Memel","Liepaja","Riga","Tartu","Narva","Leningrad","Tikhvin","Vologda",
 	"Königsberg","Tilsit","Kaunas","Daugavpils","Pskov","Novgorod","Valdai","Rybinsk",
@@ -15,7 +16,7 @@ const NAMES=[
 	"Cluj","Chernivtsi","Iași","Chișinău","Odesa","Mykolaiv","Dnipro","Donetsk"]
 ## How the two sides stood along the front on the first day: how many formations each, which cities
 ## the armour of the Germans and of the Soviets stood before.
-const LINE_UP=[{"each":13,"armour":[[9,17,26,33],[10,25,42]]},{"each":15,"armour":[[34,50,58],[21,28,36,34]]}]
+const LINE_UP=[{"each":22,"armour":[[9,17,26,26,33,41],[10,25,42,43,17]]},{"each":22,"armour":[[34,50,58,28],[21,21,28,36,34,50]]}]
 ## Where the cities were on the drawn map of older versions: only for their saves.
 const OLD_COORD=[
 	[132,240],[208,174],[365,148],[503,103],[651,74],[800,63],[932,95],[1096,126],
@@ -65,8 +66,9 @@ const QUIET:=135.0  # no nearer to the enemy than this
 const BIG:=[2,5,8,19,23,24,27,29,31,39,40,42,45,55,60,62]  # cities that swallow a division
 
 ## What made each offensive possible: surprise in 1941, numbers in 1944.
-## men: the attacker's strength, second: his formations behind the line, morale, stores and xp: the defender's.
-static var EDGE=[{"men":1.07,"second":2,"morale":75,"stores":77,"xp":[58,28]},{"men":1.10,"second":2,"morale":84,"stores":85,"xp":[45,55]}]
+## men: the attacker's strength, second: the formations behind the line, his and the defender's, rest: hours between
+## his offensives, morale, stores and xp: the defender's.
+static var EDGE=[{"men":0.86,"second":[13,13],"rest":180,"morale":75,"stores":77,"xp":[58,28]},{"men":0.9,"second":[13,13],"rest":190,"morale":84,"stores":85,"xp":[45,55]}]
 static var TEMPO:=44.0  # how fast a fight leans over to the stronger side
 static var BLOOD:=0.0042  # the share of its men an hour of even fighting costs a formation
 
@@ -142,6 +144,19 @@ var sky=0
 var wet=0.0  # how deep the mud is, 0 to 100
 var result=""
 var note=""
+var armies=[]  # five on each side, from north to south: see front_command.gd
+var cmd=-1  # the army the player leads on his side, -1 for the whole front
+var pockets=[]  # {team, who, p, men, since}: formations that are cut off together
+var taken=[0,0]  # the men of each side who were taken prisoner
+var trust=55  # what high command thinks of the player
+var task={}  # what it wants of him: {kind: take, hold, city, due}
+var task_at=6  # when it will want something again
+var asked={}  # what he has asked of it, and when
+var hq=[0,0,0,0,0]  # the stores of the staff, when the player has his own
+var clerk=false  # whether the staff is paying
+var rim:=PackedInt32Array()
+var rim_at=-1
+var front:=PackedVector2Array()
 var past=0  # how many of HISTORY's entries have happened
 var grounded=[0,0]  # until when a side's aircraft stay down
 var halted=[0,0]  # and its trains
@@ -150,12 +165,12 @@ var stands=[false,false]
 var rng:=RandomNumberGenerator.new()
 var _nets=[null,null]  # the supply networks, until the line moves again
 var _seen=[null,null]
+var _foe=[[],[]]
 var _calm=[null,null]
 var _in={}  # formation: the fights it is in
 var _rail=[null,null]
 var _tracks=[null,null]  # the squares where a side's trains run
 var _held:=PackedByteArray()
-var _aims={}  # what the staff of a side has in mind for each formation
 
 func _init():
 	if ground.is_empty(): _survey()
@@ -218,7 +233,7 @@ static func _digits(s:String)->PackedByteArray:
 	for k in out.size(): out[k]-=48
 	return out
 
-func new_game(s,f,dice=1):
+func new_game(s,f,dice=1,army=-1):
 	scenario=s
 	side=f
 	hour=0
@@ -251,12 +266,15 @@ func new_game(s,f,dice=1):
 	_garrison()
 	var edge=EDGE[s]
 	var front:PackedVector2Array=lines[s]
-	for k in edge.second:  # the attacker's reserves
-		var p:Vector2=_along(front,(k+1.0)/(edge.second+1.0))[0]
-		var n=-1
-		for c in 64:
-			if land[cell(points[c])]==s and points[c].distance_to(p)>85.0 and at(points[c],45.0)<0 and (n<0 or points[c].distance_to(p)<points[n].distance_to(p)): n=c
-		if n>=0: _muster(s,points[n],8400,{},2+k)
+	for team in 2:  # the divisions behind the line, more of them where the attack comes from
+		var n:int=edge.second[0 if team==s else 1]
+		for k in n:
+			var q:=_along(front,(k+0.5)/n)
+			for step_ in range(0,12):
+				var p:Vector2=q[0]+q[1]*(1 if team==0 else -1)*(88.0+step_*9.0)
+				if p.x<-8.0 or p.y<-8.0 or p.x>1178.0 or p.y>1178.0 or ground[cell(p)]==115 or land[cell(p)]!=team or not _free(-1,p,[],team) or not supplied({"p":p},network(team)): continue
+				_muster(team,p,8400,{},1)
+				break
 	for u in units:
 		u.xp=clampf(edge.xp[u.team]+rng.randf_range(-10.0,10.0),5.0,95.0)
 		if u.team==s:
@@ -268,6 +286,14 @@ func new_game(s,f,dice=1):
 			u.morale=float(edge.morale)
 			for key in ["fuel","ammo","food"]: u[key]=float(edge.stores)
 	_fresh()
+	pockets=[]
+	taken=[0,0]
+	trust=55
+	task={}
+	task_at=6
+	asked={}
+	hq=[24,26,24,22,20]
+	Command.raise(self,army)
 	note=""
 
 ## A point of a line at a share of its length, and which way is west of it.
@@ -340,6 +366,9 @@ func _outfit(u):
 	for k in {"pose":0,"aim":0,"rout":0,"wait":0,"rest":0,"won":0,"lost":0,"fell":0}:
 		if not u.has(k): u[k]=-1 if k=="aim" else 0
 	if not u.has("gear"): u["gear"]="rifle"
+	if not u.has("hand"): u["hand"]=false
+	if not u.has("spear"): u["spear"]=-1
+	if not u.has("cut"): u["cut"]=0
 	for k in ["route","trail"]: u[k]=u.get(k,PackedVector2Array())
 	u["was"]=u.get("was",u.p)
 	_count(u)
@@ -368,7 +397,8 @@ func _fresh():
 	_calm=[null,null]
 	_rail=[null,null]
 	_tracks=[null,null]
-	_aims={}
+	rim_at=-1
+	front=PackedVector2Array()
 	_index()
 	_held.resize(64)
 	for n in 64: _held[n]=held(n)
@@ -461,6 +491,9 @@ func seen(team)->PackedByteArray:
 			if s.team==team and p.distance_to(s.p)<170.0: out[j]=1
 		if out[j]: u["mem"]=[p,hour,u.men]
 	_seen[team]=out
+	_foe[team]=[]
+	for j in units.size():
+		if units[j].team!=team and out[j]==1: _foe[team].append(j)
 	return out
 
 ## Whether a side knows where formation j stands.
@@ -470,10 +503,18 @@ func known(j,team):
 ## The enemies of a side: all of them, or only those it knows about.
 func foes(team,all=false):
 	var out=[]
-	var eyes=seen(team)
+	if not all:  # asked for again and again within an hour
+		seen(team)
+		for j in _foe[team]:
+			if units[j].men>0: out.append(j)
+		return out
 	for j in units.size():
-		if units[j].team!=team and units[j].men>0 and (all or (j<eyes.size() and eyes[j]==1)): out.append(j)
+		if units[j].team!=team and units[j].men>0: out.append(j)
 	return out
+
+## Whether the player gives formation i its orders.
+func leads(i)->bool:
+	return units[i].team==side and (armies.is_empty() or armies[units[i].army].led)
 
 ## The squares each side's supplies reach by land: its own ground, joined to its home edge.
 ## Works with whole stretches of a row at a time, so it can be asked often.
@@ -759,6 +800,7 @@ func eta(i,way:PackedVector2Array)->float:
 	var rail:=0.0
 	var last:Vector2=u.p
 	var left:=0
+	var foe:Array=foes(u.team) if not way.is_empty() else []
 	for k in way.size():
 		if left==0:
 			left=ride(u,way,k)
@@ -766,7 +808,10 @@ func eta(i,way:PackedVector2Array)->float:
 		if left>0:
 			left-=1
 			rail+=last.distance_to(way[k])/TRAIN
-		else: sum+=last.distance_to(way[k])*_toughness(u,cell(way[k]))
+		else:
+			var slow:=_toughness(u,cell(way[k]))
+			if slow<1.9 and foe.any(func(j):return units[j].p.distance_to(last)<ZONE): slow=1.9  # close to the enemy they go with care
+			sum+=last.distance_to(way[k])*slow
 		last=way[k]
 	var v:=pace(i)
 	if night() and u.pose!=FORCED: v/=0.72
@@ -837,6 +882,7 @@ func order(who:Array,want:Vector2,line:=PackedVector2Array(),more:=false)->int:
 		else: old.append_array(route(i,to,from))
 		u.route=old
 		u.aim=aim
+		u["hand"]=true  # out of the army's plan until it is told to rejoin
 		if aim>=0 and u.pose!=ATTACK: u.pose=ATTACK
 		elif u.pose==DEFEND and u.route.size()>0 and not auto[team]: u.pose=ATTACK if aim>=0 else DEFEND
 	return aim
@@ -846,12 +892,14 @@ func halt(who:Array):
 		if units[i].rout<=hour:
 			units[i].route=PackedVector2Array()
 			units[i].aim=-1
+			units[i]["hand"]=true
 
 func set_pose(who:Array,pose:int):
 	for i in who:
 		var u=units[i]
 		if u.men<=0 or u.rout>hour: continue
 		u.pose=pose
+		u["hand"]=true
 		if pose==RETREAT and engaged(i): break_off(i)
 		elif pose==DEFEND and not engaged(i) and u.aim>=0:
 			u.aim=-1
@@ -924,7 +972,7 @@ func _march(i):
 		if not _free(i,u.p):
 			var spot:=room(i,u.p)
 			if spot.distance_to(u.p)>4.0 and foes(u.team,true).all(func(e):return units[e].p.distance_to(spot)>CONTACT): u.route=PackedVector2Array([spot])
-		if u.route.is_empty() and u.team==side and not auto[side]: tell("arrived","%s has reached its place %s."%[title(i),where(u.p)],0,u.p)
+		if u.route.is_empty() and u.team==side and not auto[side] and u.get("hand",false): tell("arrived","%s has reached its place %s."%[title(i),where(u.p)],0,u.p)
 
 ## An hour on the railway: no fuel burnt, nobody tired.
 func _travel(u):
@@ -996,7 +1044,7 @@ func _meet(i,j):
 	if new and u.team==side: tell("contact","%s has run into %s %s."%[title(i),title(j),where(units[j].p)],-1,u.p)
 	if u.rout>hour or units[j].rout>hour or hour<u.wait: return
 	if u.aim==j or u.pose==ATTACK:
-		if auto[u.team] and u.aim!=j and _promise([i],j)<0.95:
+		if Command.staffed(self,u.army) and u.aim!=j and _promise([i],j)<0.95:
 			u.route=PackedVector2Array()
 			return
 		if can_attack(i,j):
@@ -1004,7 +1052,7 @@ func _meet(i,j):
 			return
 	elif u.route.size()>0:
 		u.route=PackedVector2Array()
-		if u.team==side and not auto[side] and not new: tell("contact","%s has halted in front of %s."%[title(i),title(j)],0,u.p)
+		if u.team==side and not auto[side] and not new and u.get("hand",false): tell("contact","%s has halted in front of %s."%[title(i),title(j)],0,u.p)
 
 # ---------------------------------------------------------------- fighting
 
@@ -1037,7 +1085,7 @@ func attack(i,j):
 	fights.append({"d":j,"a":[i],"tilt":0.0,"since":hour,"led":-99,"dead":[0,0],"lost":[0,0]})
 	units[i].aim=j
 	_index()
-	if side in [units[i].team,units[j].team]:
+	if leads(i) or leads(j):
 		tell("fight",("%s attacks %s %s." if units[i].team==side else "%s is attacking %s %s.")%[title(i),title(j),where(units[j].p)],0 if units[i].team==side else -1,units[j].p)
 
 func _worth(u)->float:
@@ -1081,8 +1129,10 @@ func factors(who:Array,against:Array,defends:bool)->Array:
 			if 5 in sites[n] and _held[n]==u.team and points[n].distance_to(spot)<200.0:
 				out.append(["Aircraft",7.0])
 				break
+	if armies[u.army].air>hour and flying(u.team): out.append(["Bombers of high command",13.0])
 	var sum:=0.0
 	for e in out: sum+=e[1]
+	if not defends and armies[u.army].plan=="attack" and u.get("spear",-1)>=0 and armies[u.army].prep>4.0: out.append(["Prepared offensive",sum*0.24*armies[u.army].prep/100.0])
 	out.append(["Experience",sum*(u.xp-40.0)*0.004])
 	var tired:float=(0.3+u.morale*0.007)*(0.5+u.ammo*0.005)
 	if tired<0.985: out.append(["Morale and ammunition",sum*(tired-1.0)])
@@ -1095,7 +1145,7 @@ func factors(who:Array,against:Array,defends:bool)->Array:
 		elif SHELTER.has(ch): out.append(["In the "+SHELTER[ch],sum*0.15])
 		elif _river(units[against[0]].p,u.p): out.append(["Behind a river",sum*0.15])
 	elif wet>60.0: out.append(["Mud",-sum*0.12])
-	if not supplied(u,network(u.team)): out.append(["Cut off",-sum*0.22])
+	if not supplied(u,network(u.team)): out.append(["Cut off",-sum*(0.22+0.28*minf(1.0,u.get("cut",0)/144.0))])
 	return out
 
 func _river(a:Vector2,b:Vector2)->bool:
@@ -1238,6 +1288,7 @@ func _report(f,end):
 	var good=ours!=(end=="held")
 	var how={"held":["The attack on %s has failed","%s has beaten the attack off"],"taken":["%s is falling back","%s is driven back"],"besieged":["The garrison %s holds on","The garrison %s holds on"],"surrounded":["%s is surrounded and giving up men","%s is surrounded and losing men"],"destroyed":["%s has ceased to exist","%s has ceased to exist"]}[end][0 if ours else 1]
 	if end=="besieged": good=not ours
+	if end!="destroyed" and not leads(f.d) and not f.a.any(func(i):return leads(i)): return
 	tell("won" if good else "lost","%s. We lost %d men, the enemy %d."%[how%(title(f.d) if end!="besieged" else place(d.p)),f.dead[side],f.dead[1-side]],1 if good else -1,d.p)
 
 ## The share of a formation that a battle fought in 3D costs it. fallen: the share of its men there
@@ -1524,8 +1575,11 @@ func _dispatch(team):
 			running+=1
 			due[t.path[-1]]=due.get(t.path[-1],0.0)+t.load
 	if running>=9: return
+	clerk=true  # the trains are the staff's business
+	var from=purse(team)
+	clerk=false
 	for k in 3:
-		if stock[team][k]<2: return
+		if from[k]<2: return
 	var best:=-1
 	var want:=0.0
 	var map:=rails(team)
@@ -1539,7 +1593,7 @@ func _dispatch(team):
 			want=gap
 			best=n
 	if best<0: return
-	for k in 3: stock[team][k]-=2
+	for k in 3: from[k]-=2
 	trains.append({"id":hour*2+team,"team":team,"path":line_to(team,best),"k":0,"at":0.0,"load":LOAD})
 
 ## Where a train is.
@@ -1586,6 +1640,7 @@ func _feed(i):  # every three hours
 	u.food=maxf(0.0,u.food-2.4)
 	var still:bool=u.route.is_empty() and not engaged(i)
 	if supplied(u,network(u.team)):
+		u["cut"]=0
 		var from=depot_of(u)
 		var rate:=0.6
 		if not from.is_empty(): rate=lerpf(8.0,1.4,clampf(from[1]/CARTS,0.0,1.0))
@@ -1601,9 +1656,29 @@ func _feed(i):  # every three hours
 		u.morale=maxf(0.0,u.morale-(1.0 if stands[u.team] else 1.9))
 		u.fuel=maxf(0.0,u.fuel-1.0)
 		u.ammo=maxf(0.0,u.ammo-1.2)
-		if hour%24<3 and u.team==side: tell("supply","%s is cut off."%title(i),-1,u.p)
+		u["cut"]=int(u.get("cut",0))+3
+		if u.cut%24==3 and leads(i): tell("supply","%s is cut off."%title(i),-1,u.p)
+		if u.cut>=72 and u.morale<(16.0 if stands[u.team] else 30.0) and rng.randf()<0.14 and foes(u.team,true).any(func(e):return units[e].p.distance_to(u.p)<150.0):
+			_surrender(i)
+			return
 	if u.food<=0.0: u.morale=maxf(0.0,u.morale-2.4)
 	if still: u.dig=minf(100.0 if u.pose==DEFEND else 40.0,u.dig+(6.0 if u.pose==DEFEND else 3.0))
+
+## Cut off for days, without hope and without bread: they lay down their arms.
+func _surrender(i):
+	var u=units[i]
+	tell("pocket","%s has laid down its arms %s: %d prisoners."%[title(i),where(u.p),u.men],-1 if u.team==side else 1,u.p)
+	taken[u.team]+=u.men
+	for f in _in.get(i,[]).duplicate():
+		if f.d==i: _drop(f)
+		else:
+			f.a.erase(i)
+			if f.a.is_empty(): _drop(f)
+	u.men=0
+	u.kinds={}
+	u.route=PackedVector2Array()
+	_count(u)
+	_index()
 
 func _income(team):
 	var net:=network(team)
@@ -1617,14 +1692,21 @@ func _income(team):
 		if 0 in sites[n] and (base(n,team) or 3 in sites[n]):
 			income[1]+=0.8
 			income[2]+=0.8
-	for k in 5: stock[team][k]=mini(99,stock[team][k]+roundi(income[k]))
+	var own:float=0.5 if team==side and cmd>=0 and not auto[team] else 1.0  # an army gets its share, the staff keeps the rest
+	for k in 5: stock[team][k]=mini(99,stock[team][k]+roundi(income[k]*own))
+	if own<1.0:
+		for k in 5: hq[k]=mini(99,hq[k]+roundi(income[k]*0.8))
+
+## The stores somebody pays from: those of the side, or the staff's when the player has his own.
+func purse(team):
+	return hq if clerk and team==side and cmd>=0 and not auto[team] else stock[team]
 
 func pay(price,team=side):
 	for k in 5:
-		if stock[team][k]<price[k]:
-			note="Insufficient resources."
+		if purse(team)[k]<price[k]:
+			if team==side and not clerk: note="Insufficient resources."
 			return false
-	for k in 5: stock[team][k]-=price[k]
+	for k in 5: purse(team)[k]-=price[k]
 	return true
 
 func build(n,k,team=side):
@@ -1634,7 +1716,7 @@ func build(n,k,team=side):
 		_rail=[null,null]
 		_tracks=[null,null]
 		_calm=[null,null]
-		if team==side: note=PROJECTS[k]+" completed in "+NAMES[n]
+		if team==side and not clerk: note=PROJECTS[k]+" completed in "+NAMES[n]
 
 func can_raise(n,k,team=side)->bool:
 	return result=="" and held(n)==team and (3 if NEW[k].has("park") else 4) in sites[n] and network(team)[cell(points[n])]==1
@@ -1643,10 +1725,11 @@ func can_raise(n,k,team=side)->bool:
 func raise(n,k,team=side):
 	if not can_raise(n,k,team) or not pay(NEW[k].cost,team): return false
 	forming.append({"team":team,"city":n,"kind":k,"due":hour+NEW[k].days*24})
-	if team==side: note="%s is being raised in %s."%[NEW[k].name,NAMES[n]]
+	if team==side and not clerk and cmd>=0: forming[-1]["army"]=side*Command.COUNT+cmd
+	if team==side and not clerk: note="%s is being raised in %s."%[NEW[k].name,NAMES[n]]
 	return true
 
-func _arrive(team,n,k):
+func _arrive(team,n,k,army=-1):
 	if held(n)!=team or network(team)[cell(points[n])]==0:  # the city is gone: the nearest one that is not
 		var best=-1
 		for c in 64:
@@ -1657,6 +1740,7 @@ func _arrive(team,n,k):
 	var i=_muster(team,points[n],new.men,new.park[scenario][team] if new.has("park") else {},1+n/16,new.gear,18.0)
 	units[i].p=room(i,points[n])
 	units[i].was=units[i].p
+	if not armies.is_empty(): units[i].army=army if army>=0 else Command.nearest(self,team,units[i].p)
 	_seen=[null,null]
 	_calm=[null,null]
 	if team==side: tell("raised","%s stands ready %s."%[title(i),where(units[i].p)],1,units[i].p)
@@ -1686,7 +1770,7 @@ func reinforce(i):
 		_count(u)
 	u.xp=lerpf(12.0,u.xp,men/float(maxi(1,u.men)))  # the new men have seen nothing yet
 	u.rest=hour+12
-	if u.team==side: note="Reinforcements delivered to "+title(i)
+	if u.team==side and not clerk: note="Reinforcements delivered to "+title(i)
 	return true
 
 ## Aircraft over a place for the next ten hours.
@@ -1802,16 +1886,18 @@ func step():
 	for e in forming.duplicate():
 		if hour>=e.due:
 			forming.erase(e)
-			_arrive(e.team,e.city,e.kind)
+			_arrive(e.team,e.city,e.kind,e.get("army",-1))
 	if hour%3==0:
 		_dispatch(0)
 		_dispatch(1)
 	if hour%24==0:
 		_income(0)
 		_income(1)
+	if hour%3==0: Command.pockets(self)
 	for team in 2:
-		if auto[team] and result=="": think(team)
+		if result=="": Command.think(self,team)
 	check()
+	Command.command(self)
 
 ## The front follows the troops.
 func _line():
@@ -1894,61 +1980,9 @@ func check():
 
 # ---------------------------------------------------------------- the staff of a side
 
-## Every twelve hours the staff looks at the whole front and shares out the tasks; in between each
-## formation is looked after in its turn.
-func think(team):
-	if hour%12==(1 if team==0 else 7): _strategy(team)
-	for i in units.size():
-		var u=units[i]
-		if u.team==team and u.men>0 and i%6==hour%6 and u.rout<=hour: _decide(i,team)
-
 func _fit(i)->bool:
 	var u=units[i]
 	return u.men>0 and u.rout<=hour and u.ammo>34.0 and u.morale>36.0 and u.fuel>14.0 and u.men>u.full*0.33
-
-## Whom to attack, with whom and from where. The attacker goes for what stands between him and his
-## objectives, the defender for spearheads that have come too far; both look for flanks.
-func _strategy(team):
-	var push:bool=team==scenario
-	var spare={}
-	for i in units.size():
-		if units[i].team!=team or units[i].men<=0: continue
-		if not engaged(i): _aims.erase(i)
-		if _fit(i) and not engaged(i) and not units[i].get("hold",false): spare[i]=true
-	var list=[]
-	var net:=network(1-team)
-	for j in foes(team):
-		var e=units[j]
-		var v:=0.0
-		var friends:=0
-		for k in units.size():
-			if k!=j and units[k].team==e.team and units[k].men>0 and units[k].p.distance_to(e.p)<SUPPORT: friends+=1
-		v-=friends*0.18  # an open flank
-		if not supplied(e,net): v+=0.5
-		if e.rout>hour: v-=1.0
-		for n in objectives:
-			var d:float=points[n].distance_to(e.p)
-			if push and held(n)!=team: v=maxf(v,v+0.55-d/900.0)
-			elif not push: v+=clampf(0.5-d/700.0,0.0,0.5)*(1.3 if held(n)!=team else 1.0)
-		list.append([v,j])
-	list.sort_custom(func(a,b):return a[0]>b[0])
-	for t in list:
-		var j:int=t[1]
-		var e=units[j]
-		var near=spare.keys().filter(func(i):return units[i].p.distance_to(e.p)<(230.0 if units[i].arm else 135.0))
-		near.sort_custom(func(a,b):return units[a].p.distance_to(e.p)-(60.0 if units[a].arm else 0.0)<units[b].p.distance_to(e.p)-(60.0 if units[b].arm else 0.0))
-		var who=[]
-		for f in fights:
-			if f.d==j: who=f.a.duplicate()
-		var had=who.size()
-		var need:float=(1.08 if push else 1.22)
-		while not near.is_empty() and who.size()<4 and (who.is_empty() or _promise(who,j)<need): who.append(near.pop_front())
-		if who.is_empty() or (had==0 and _promise(who,j)<need*0.96): continue
-		for k in range(had,who.size()):
-			spare.erase(who[k])
-			_aims[who[k]]=j
-			_send(who[k],j,k)
-	_economy(team)
 
 ## Sends formation i against j. The second and third go round to his side.
 func _send(i,j,rank_):
@@ -1963,98 +1997,6 @@ func _send(i,j,rank_):
 		if ground[cell(p)]!=115 and not foes(u.team).any(func(k):return k!=j and units[k].p.distance_to(p)<CONTACT+6.0): way=route(i,p)
 	way.append_array(route(i,e.p,way[-1] if not way.is_empty() else null))
 	u.route=way
-
-func _decide(i,team):
-	var u=units[i]
-	if engaged(i):
-		var f=fight_of(i)  # a lost cause is broken off in time
-		if f.d==i and f.tilt>55.0 and not u.get("hold",false) and u.men<u.full*0.45: break_off(i)
-		return
-	if u.aim>=0 and units[u.aim].men>0 and _fit(i) and not u.route.is_empty():
-		if _aims.get(i,-1)==u.aim: return
-	if u.get("hold",false): return
-	if not supplied(u,network(team)):  # back to our own lines
-		var best:=Vector2.INF
-		for n in 64:
-			if _held[n]==team and network(team)[cell(points[n])]==1 and points[n].distance_to(u.p)<best.distance_to(u.p): best=points[n]
-		if best!=Vector2.INF and u.route.is_empty():
-			u.pose=ATTACK
-			u.route=route(i,best)
-		return
-	if depot(i)>=0 and (u.men<u.full*0.8 or u.tanks<u.full_tanks*0.7) and hour>=u.rest: reinforce(i)
-	if not _fit(i):
-		u.pose=DEFEND
-		if u.men<u.full*0.33 or u.fuel<15.0 or u.ammo<20.0:  # off to the nearest depot, if the enemy lets it
-			var d=depot_of(u)
-			if not d.is_empty() and d[1]>40.0 and u.route.is_empty(): u.route=route(i,room(i,points[d[0]]))
-		elif u.aim>=0: halt([i])
-		return
-	if team!=scenario:  # is it about to be run over?
-		var threat:=0.0
-		for j in foes(team):
-			if units[j].p.distance_to(u.p)<125.0: threat+=_worth(units[j])
-		var help:=_worth(u)
-		for k in units.size():
-			if k!=i and units[k].team==team and units[k].men>0 and units[k].p.distance_to(u.p)<100.0: help+=_worth(units[k])*0.7
-		if threat>help*2.7:
-			var from:=Vector2.ZERO
-			for j in foes(team):
-				if units[j].p.distance_to(u.p)<125.0: from=units[j].p
-			var back:=_retreat(i,from)
-			if back.size()>1:
-				u.pose=DEFEND
-				u.aim=-1
-				u.route=back.slice(1)
-				return
-	var goal=_goal(i,team)
-	if goal==Vector2.INF or goal.distance_to(u.p)<22.0: return
-	if u.route.is_empty() or dest(i).distance_to(goal)>45.0:
-		u.aim=-1
-		u.pose=DEFEND  # carefully: it stops where it meets somebody
-		u.route=route(i,room(i,goal))
-
-func _goal(i,team):
-	var u=units[i]
-	var best=Vector2.INF
-	var score=INF
-	var pick=-1
-	var busy={}
-	for k in _aims:
-		if k!=i and units[k].team==team and units[k].men>0: busy[_aims[k]]=busy.get(_aims[k],0)+1
-	if team==scenario:
-		for n in objectives:
-			if held(n)==team: continue
-			var v=u.p.distance_to(points[n])+75.0*busy.get(1000+n,0)
-			if v<score:
-				score=v
-				pick=1000+n
-				best=points[n]
-		if best==Vector2.INF: return best
-		if not u.arm:  # the infantry keeps the line closed behind the armour
-			var to:Vector2=(best-u.p)
-			best=u.p+to.limit_length(120.0)
-	else:
-		for j in foes(team):
-			var e=units[j]
-			var n=-1
-			for t in objectives:
-				if held(t)==team and (n<0 or e.p.distance_to(points[t])<e.p.distance_to(points[n])): n=t
-			if n<0: continue
-			var v=e.p.distance_to(points[n])*0.7+u.p.distance_to(e.p)+140.0*busy.get(2000+j,0)
-			if v<score:
-				score=v
-				pick=2000+j
-				best=e.p+(points[n]-e.p).limit_length(76.0)
-		for n in objectives:  # one that was lost is won back
-			if held(n)==team: continue
-			var v=u.p.distance_to(points[n])+80.0*busy.get(1000+n,0)
-			if v<score:
-				score=v
-				pick=1000+n
-				best=points[n]
-		if pick>=2000 and score>420.0: return Vector2.INF  # nobody near: stay and dig
-	_aims[i]=pick
-	return best
 
 ## What the staff does with its goods: depots behind the troops, aircraft, new divisions.
 func _economy(team):
@@ -2074,12 +2016,12 @@ func _economy(team):
 	var men=0
 	for u in units:
 		if u.team==team and u.men>0: men+=1
-	if men+forming.filter(func(f):return f.team==team).size()<20:
+	if men+forming.filter(func(f):return f.team==team).size()<LINE_UP[scenario].each+12:
 		var order_=[4,0,2] if (hour/24)%2==0 else [0,3,1]
 		for k in order_:
 			for n in 64:
-				if _held[n]==team and can_raise(n,k,team) and stock[team][3]>=NEW[k].cost[3]+3 and raise(n,k,team): return
-		if stock[team][3]>=9 and not range(64).any(func(n):return _held[n]==team and 4 in sites[n]):
+				if _held[n]==team and can_raise(n,k,team) and purse(team)[3]>=NEW[k].cost[3]+3 and raise(n,k,team): return
+		if purse(team)[3]>=9 and not range(64).any(func(n):return _held[n]==team and 4 in sites[n]):
 			for n in 64:
 				if _held[n]==team and 0 in sites[n] and network(team)[cell(points[n])]==1:
 					build(n,4,team)
@@ -2087,24 +2029,26 @@ func _economy(team):
 
 # ---------------------------------------------------------------- the save
 
-const KEPT:=["hour","scenario","side","units","stock","sites","store","land","fights","trains","forming","scouts","news","auto","sky","wet","result","past","grounded","halted","blocked","stands"]
+const KEPT:=["hour","scenario","side","units","stock","sites","store","land","fights","trains","forming","scouts","news","auto","sky","wet","result","past","grounded","halted","blocked","stands","armies","cmd","taken","trust","task","task_at","asked","hq","pockets"]
+
+const NEWER:=["armies","cmd","taken","trust","task","task_at","asked","hq","pockets"]  # not in saves before the armies
 
 func snapshot():
-	var d={"version":5,"dice":[rng.seed,rng.state]}
+	var d={"version":6,"dice":[rng.seed,rng.state]}
 	for k in KEPT: d[k]=get(k)
 	return d
 
 func restore(d):
-	if not d is Dictionary or d.get("version") not in [2,3,5]: return false
+	if not d is Dictionary or d.get("version") not in [2,3,5,6]: return false
 	for key in ["units","sites","stock"]:
 		if not d.get(key) is Array: return false
 	if d.sites.size()!=64 or d.stock.size()!=2 or d.units.size()<2: return false
 	if d.get("side") not in [0,1] or d.get("scenario") not in [0,1]: return false
 	if d.version>=3 and (not d.get("land") is PackedByteArray or d.land.size()!=N*N): return false
 	if d.version==2 and (not d.get("owner") is Array or d.owner.size()!=64): return false
-	if d.version==5:
+	if d.version>=5:
 		for k in KEPT:
-			if not d.has(k): return false
+			if not d.has(k) and (d.version==6 or k not in NEWER): return false
 	for u in d.units:
 		if not u is Dictionary or not u.get("team") in [0,1]: return false
 		for k in ["men","tanks","rank","id","army","fuel","ammo","food","morale","arm","cmd"]:
@@ -2113,8 +2057,9 @@ func restore(d):
 		if d.version==2 and not u.get("n") in range(64): return false
 	new_game(d.scenario,d.side)
 	d=d.duplicate(true)
-	if d.version==5:
-		for k in KEPT: set(k,d[k])
+	if d.version>=5:
+		for k in KEPT:
+			if d.has(k): set(k,d[k])
 		rng.seed=d.dice[0]
 		rng.state=d.dice[1]
 	else:  # a campaign from the days of turns
@@ -2149,5 +2094,6 @@ func restore(d):
 			for k in ["ap","mp"]: u.erase(k)
 	for u in units: _outfit(u)
 	_fresh()
+	if d.version<6: Command.raise(self,-1)
 	note=""
 	return true

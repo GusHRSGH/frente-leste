@@ -2,7 +2,16 @@
 
 Pedido do usuário (31/dez/2026): "repaginada TOTAL no modo grand campaign", inspirada em Hearts of Iron IV e Steel Division 2, "só o ouro e com cara de triplo A". Das inspirações só entram mecânica e sensação; arte, textos, mapas e nomes são nossos.
 
-Estado: **etapa 1 (tabuleiro novo) feita em 31/dez/2026, falta ele avaliar.** As regras ainda são as antigas (`docs/EASTERN_FRONT.md`); as províncias já existem no mapa, mas só dão nome aos lugares. Próxima: etapa 2, linhas de frente.
+Estado: **etapas 1 (tabuleiro) e 2 (linhas de frente) feitas, falta ele avaliar.** Próxima: etapa 3, logística e ar. As províncias ainda só dão nome aos lugares.
+
+## Etapa 2: como funciona
+
+- Regras em `scripts/core/front_command.gd` (funções estáticas que recebem o modelo `m`); `front_model.gd` guarda o estado (`armies`, `cmd`, `pockets`, `trust`, `task`) e dá o passo da hora. Índice do exército = `time * COUNT + k`, e `u.army` é esse número.
+- `cmd` = exército do jogador (0 a 4, ou -1 para o front inteiro). Use `m.leads(i)` para saber se o jogador manda na divisão; comparar só o time está errado.
+- `u.hand` = movida na mão, fora do plano até `rejoin`. `u.spear` = em qual seta está. `u.cut` = horas cercada.
+- O estado-maior paga de `hq`, nunca do estoque do jogador (`clerk`); mensagem para o jogador só quando não é o `clerk`.
+- Desenho: `_draw_plans` em `campaign_theatre.gd` (linha cheia = tipo 5 da fita, tracejada = tipo 6), nomes e cercos em `_write_armies` (`campaign_tokens.gd`), folha do exército em `_front_sheet` (`operation.gd`).
+- Equilíbrio: `EDGE` (`men` = força do atacante, `second` = reservas do atacante e do defensor, `rest` = horas entre ofensivas da IA atacante, a alavanca que mais pesa; `men` sozinho quase não muda nada até virar de repente). Medido: Barbarossa 7 de 8 para o atacante, Bagration 4 de 6. Simular 6+ sementes por operação.
 
 ## O que ele escolheu
 
@@ -44,6 +53,5 @@ Estado: **etapa 1 (tabuleiro novo) feita em 31/dez/2026, falta ele avaliar.** As
 
 - Kursk e Bagration pedem tanques de 1943 e 1944 que não existem no jogo. Moscou pede fardas e campo de inverno.
 - Cidades grandes ainda são quarteirões de madeira e barro: não há prédio de pedra.
-- O equilíbrio atual é muito sensível (`EDGE`) e não serve para as regras novas: refazer com simulações, 6 ou mais sementes por lado.
+- O equilíbrio (`EDGE`) é sensível e só foi medido IA contra IA.
 - PC médio: modelos 3D no mapa só perto da câmera, com limite de quantidade.
-- Salvos antigos não abrem no modo novo.

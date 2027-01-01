@@ -91,6 +91,10 @@ Pausing preserves the selected speed. New contact after a lull or the appearance
 | Raid | Send one or two men to the pole of each of three depots to set the charges, then leave within ten seconds. The first explosion alerts the enemy. |
 | Armour Clash | Spend up to 2,600 points on a force of up to seven tanks per side. |
 
+### Grand campaign: your army
+
+Choose one of five armies when you start. It holds its front by itself. Press **O** and drag an arrow to plan an offensive, let it prepare, then press **G**. **B** draws a line to fall back to, **L** the stretch of front to hold. Two arrows that meet surround the enemy between them. More in [Eastern Front](EASTERN_FRONT.md#your-army).
+
 ### Grand campaign: your company
 
 Select a formation on the campaign map to see its roster.
