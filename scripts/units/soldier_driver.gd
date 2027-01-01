@@ -3,6 +3,7 @@ extends Node
 ## Direct control of any friendly infantry soldier (T, Gates of Hell / Men of War style):
 ##  - WASD: move (Shift: sprint), Z/X/C: Stand / Crouch / Prone
 ##  - Mouse: aim freely; LMB: fire weapon (hold for SMG/MG), RMB: precision aim / Sniper Scope
+##  - V: out of his own eyes or over his shoulder, SPACE: over a low wall
 ##  - R: reload, G: throw grenade at crosshair, Tab: next squadmate, T / ESC: exit direct control
 
 const MASK := 1 | 2 | 4
@@ -14,6 +15,8 @@ var aim_hit = null
 var recoil := 0.0  # visual & angular recoil kick (decays smoothly)
 var scripted := false
 var _fire_held := false
+## Soldier mode: he is this man and nobody else, so no key lets go of him and being hit does not either.
+var bound := false
 var _pending := 0.0  # a click while his weapon was not up yet: he shoots as soon as it is
 
 
@@ -47,6 +50,8 @@ func take(s) -> void:
 	recoil = 0.0
 	_fire_held = false
 	_capture_mouse(true)
+	if bound:
+		return
 	battle._select([s], false)
 	battle.hud.flash(L.tf("Direct control: %s", [s.display_name]))
 	battle.log_event("You take direct control of %s" % s.display_name)
@@ -86,17 +91,17 @@ func _cycle_squadmate(dir: int) -> void:
 func _process(delta: float) -> void:
 	if soldier == null:
 		return
+	if bound and is_instance_valid(soldier) and not soldier.is_active():
+		_fire_held = false
+		_keep_mouse()
+		return
 	if not is_instance_valid(soldier) or not soldier.is_active():
 		var nm: String = soldier.display_name if is_instance_valid(soldier) else ""
 		release()
 		if nm != "":
 			battle.hud.flash(L.tf("%s is down", [nm]))
 		return
-	var want_capture: bool = not battle.hud.menu_open()
-	if DisplayServer.get_name() != "headless" and not scripted:
-		var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-		if captured != want_capture:
-			_capture_mouse(want_capture)
+	var want_capture := _keep_mouse()
 	recoil = maxf(0.0, recoil - delta * 6.5)
 	_update_aim()
 	if scripted or get_tree().paused:
@@ -129,6 +134,14 @@ func _process(delta: float) -> void:
 		_try_fire(true)
 
 
+## The pointer belongs to the view, except while a menu is open.
+func _keep_mouse() -> bool:
+	var want: bool = not battle.hud.menu_open() and not (bound and battle.soldier_mode.pointer())
+	if DisplayServer.get_name() != "headless" and not scripted and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) != want:
+		_capture_mouse(want)
+	return want
+
+
 func _try_fire(held: bool) -> bool:
 	if not active() or get_tree().paused:
 		return false
@@ -137,6 +150,8 @@ func _try_fire(held: bool) -> bool:
 	if held and not is_auto:
 		return false
 	var ads: bool = battle.camera_rig.sight
+	if soldier.is_mortar():
+		return not held and battle.soldier_mode != null and battle.soldier_mode.drop_round()
 	var fired: bool = soldier.manual_fire_at(aim_point, ads)
 	if fired:
 		var kick := 0.24 if wtype == "smg" else (0.34 if wtype == "mg" else 0.62)
@@ -154,7 +169,9 @@ func _update_aim() -> void:
 	var from := cam.project_ray_origin(c)
 	var dir := cam.project_ray_normal(c)
 	var ex: Array[RID] = [soldier.get_rid()]
-	var q := PhysicsRayQueryParameters3D.create(from + dir * 0.4, from + dir * 700.0, MASK, ex)
+	# Past himself: what stands between the camera and his shoulder is not what he looks at.
+	var skip := maxf(0.4, (soldier.head_position() - from).dot(dir) + 0.25)
+	var q := PhysicsRayQueryParameters3D.create(from + dir * skip, from + dir * 700.0, MASK, ex)
 	var hit: Dictionary = soldier.get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		aim_point = from + dir * 700.0
@@ -193,10 +210,16 @@ func handle_input(event: InputEvent) -> bool:
 					rig.drive_zoom(-1)
 		return true
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE or event.is_action_pressed("drive_tank"):
+		if not bound and (event.keycode == KEY_ESCAPE or event.is_action_pressed("drive_tank")):
 			release()
 			return true
 		match event.keycode:
+			KEY_V:
+				rig.first = not rig.first
+				return true
+			KEY_SPACE:
+				soldier.manual_vault()
+				return true
 			KEY_Z:
 				soldier.forced_posture = 0
 				soldier.posture = 0
@@ -218,7 +241,7 @@ func handle_input(event: InputEvent) -> bool:
 				else:
 					battle.hud.flash("No grenades ready")
 				return true
-			KEY_TAB:
+			KEY_TAB when not bound:
 				_cycle_squadmate(1)
 				return true
 		for a in ["cam_forward", "cam_back", "cam_left", "cam_right", "cam_rot_left", "cam_rot_right", "follow"]:

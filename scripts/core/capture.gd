@@ -248,7 +248,7 @@ func _update_flags(dt: float) -> void:
 				f.present[t.team] += 2
 	for team in battle.commander_teams():
 		_man_ropes(team)
-	if not battle.autobattle and not battle.spectator:
+	if not battle.autobattle and not battle.spectator and not battle.as_soldier:
 		_hint()
 	for f in flags:
 		_paint(f)
@@ -588,12 +588,12 @@ func _in_contact(u) -> bool:
 
 
 func _arrive(team: int, item: Dictionary) -> void:
-	var ours: bool = team == battle.player_team and battle.spawning == 0 and not battle.spectator
+	var ours: bool = team == battle.player_team and battle.spawning == 0 and not battle.spectator and not battle.as_soldier
 	var rally := arrival_point(team)
 	var back := Vector3(-1.0 if team == 0 else 1.0, 0.0, 0.0)
 	var at := entry_point(rally, back) if battle.MAP_HALF >= 300.0 else rally
 	var edge := at != rally
-	var lead: bool = team == battle.player_team and battle.spawning == 0 and not battle.autobattle  # nobody else gives them orders
+	var lead: bool = team == battle.player_team and battle.spawning == 0 and not battle.autobattle and not battle.as_soldier  # nobody else gives them orders
 	var label := _label(team, item)
 	if item.has("transport"):
 		var t = battle.spawn_tank(team, str(item["transport"]), at.z, edge)
@@ -1021,6 +1021,9 @@ func _build_flag(f: Flag) -> void:
 	f.label.no_depth_test = true
 	f.label.fixed_size = false
 	f.label.position = Vector3(0, 9.6, 0)
+	if battle.as_soldier:  # one man sees the flag, not the signs of the staff's map
+		f.ring.visible = false
+		f.label.visible = false
 	n.add_child(f.label)
 
 

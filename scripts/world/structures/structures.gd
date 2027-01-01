@@ -592,7 +592,9 @@ func _process(delta: float) -> void:
 	for b in buildings:
 		if b.shell != null:
 			var open := false
-			if rig.distance < 170.0 and Vector2(b.position.x - look.x, b.position.z - look.z).length() < reach * 1.5:
+			if battle.as_soldier:
+				b.look_out(b.contains(battle.camera_rig.cam.global_position))  # no roof comes off: he is in there himself
+			elif rig.distance < 170.0 and Vector2(b.position.x - look.x, b.position.z - look.z).length() < reach * 1.5:
 				for s in battle.soldiers:
 					if is_instance_valid(s) and (s.team == battle.player_team or s.seen) and b.contains(s.global_position):
 						open = true

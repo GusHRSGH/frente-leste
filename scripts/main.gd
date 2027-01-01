@@ -159,6 +159,9 @@ var ui_test := ""
 ## Platoon against platoon with armies bought with points (Platoon); null in the other modes.
 var platoon: Platoon = null
 var _roster = null
+## The player is one man of his side and the computer leads everybody (SoldierBattle); null in the other battles.
+var soldier_mode = null
+var as_soldier := false
 
 
 func _ready() -> void:
@@ -192,6 +195,7 @@ func _ready() -> void:
 		if spectator or background:
 			autobattle = true
 			difficulty = 1
+		as_soldier = b.has("soldier") and not autobattle
 	# Behind the menu the command line is the menu's, not this battle's.
 	var args: PackedStringArray = PackedStringArray() if Settings.background else OS.get_cmdline_user_args()
 	for a in args:
@@ -280,6 +284,8 @@ func _ready() -> void:
 			autobattle = true
 	if mode == "armour":
 		no_tanks = false
+	if OS.get_cmdline_user_args().has("--as-soldier"):
+		as_soldier = true
 	team_squads = [squad_count, squad_count]
 	if difficulty == 2:
 		team_squads[1 - player_team] = squad_count + 1
@@ -583,7 +589,7 @@ func _ready() -> void:
 			_set_pace(enemy_ai)
 			commanders.append(enemy_ai)
 		for sq in range(team_squads[player_team]):
-			if autobattle or squad_cmdr[player_team].get(sq, 0) != 0:
+			if autobattle or as_soldier or squad_cmdr[player_team].get(sq, 0) != 0:
 				var own_ai = Commander.new(self, player_team, sq)
 				_set_pace(own_ai)
 				commanders.append(own_ai)
@@ -619,7 +625,7 @@ func _ready() -> void:
 	if spectator or background:
 		log_event("%s (%d squads, %d tanks) against %s (%d squads, %d tanks)." % [team_name(0), team_squads[0], active_tanks(0).size(),
 			team_name(1), team_squads[1], active_tanks(1).size()])
-	else:
+	elif not as_soldier:
 		_intro_message()
 	ready_done = true
 	Loading.done()
@@ -628,6 +634,14 @@ func _ready() -> void:
 	_apply_settings()
 	if _want_dev and is_sandbox:
 		open_dev_mode()
+		return
+	if as_soldier:
+		soldier_mode = SoldierBattle.new()
+		soldier_mode.battle = self
+		add_child(soldier_mode)
+		if platoon != null:
+			platoon.begin()
+		soldier_mode.start(get_tree().get_meta("front_battle", {}).get("soldier", {}))
 		return
 	if headless_test:
 		_self_test()
@@ -768,7 +782,7 @@ func spawn_squad(team: int, slots: Array, at: Vector3, label: String, look := Ve
 	if label != "":
 		squad_labels[team][sq] = label
 	_place_squad(team, sq, slots, at, look, form)
-	if commander_teams().has(team) and (spawning != 0 or team != player_team or autobattle or sandbox_ai_vs_ai):
+	if commander_teams().has(team) and (spawning != 0 or team != player_team or autobattle or as_soldier or sandbox_ai_vs_ai):
 		var c = Commander.new(self, team, sq)
 		_set_pace(c)
 		commanders.append(c)
@@ -919,17 +933,17 @@ func spawn_sandbox_tank(team: int, kind: String, at: Vector3, yaw := 0.0):
 
 ## Which teams the AI commands: always the enemy, and the player's side when nobody plays it (or Sandbox AI vs AI).
 func commander_teams() -> Array:
-	return [0, 1] if (autobattle or sandbox_ai_vs_ai or seats[player_team].size() > 1) else [1 - player_team]
+	return [0, 1] if (autobattle or as_soldier or sandbox_ai_vs_ai or seats[player_team].size() > 1) else [1 - player_team]
 
 
 ## Is it the player's own to select and order? An ally's troops are not.
 func mine(u) -> bool:
-	return u.team == player_team and u.cmdr == 0
+	return not as_soldier and u.team == player_team and u.cmdr == 0
 
 
 ## Does the computer lead this man, tank or gun?
 func ai_led(u) -> bool:
-	return autobattle or sandbox_ai_vs_ai or u.team != player_team or u.cmdr != 0
+	return autobattle or as_soldier or sandbox_ai_vs_ai or u.team != player_team or u.cmdr != 0
 
 
 ## The player's squads in the order they came, the fallen ones too: 1, 2, 3 on the keys.
@@ -1840,10 +1854,10 @@ func refresh_seen() -> void:
 	var all: bool = autobattle if dev == null else dev.eyes < 0
 	for e in soldiers:
 		if e.team != player_team or dev != null:
-			e.set_seen(all or e.team == eyes or e.is_dead() or visible_to[eyes].has(e))
+			e.set_seen(all or e.team == eyes or e.is_dead() or visible_to[eyes].has(e) or (soldier_mode != null and soldier_mode.sees(e)))
 	for t in tanks:
 		if t.team != player_team or dev != null:
-			t.set_seen(all or t.team == eyes or not t.is_active() or visible_tanks[eyes].has(t))
+			t.set_seen(all or t.team == eyes or not t.is_active() or visible_tanks[eyes].has(t) or (soldier_mode != null and soldier_mode.sees(t)))
 
 
 ## Someone shot near a soldier of listener_team: they now roughly know where the shooter is.
@@ -2114,7 +2128,7 @@ func set_game_paused(p: bool, text := "PAUSED - orders still work") -> void:
 
 ## Optional pause on important events (Options > Game).
 func _autopause(setting: String, text: String) -> void:
-	if autobattle or game_over or _user_paused or dev != null or not bool(Settings.game.get(setting, false)):
+	if autobattle or as_soldier or game_over or _user_paused or dev != null or not bool(Settings.game.get(setting, false)):
 		return
 	set_game_paused(true, "%s - %s to continue" % [text, Settings.key_name("pause").to_upper()])
 
@@ -2217,6 +2231,9 @@ func _on_game_over() -> void:
 	if background:
 		# Behind the menu: let it play out a moment, then the menu starts a new one.
 		get_tree().create_timer(6.0).timeout.connect(func(): battle_finished.emit())
+		return
+	if soldier_mode != null:
+		soldier_mode.battle_over()
 		return
 	get_tree().create_timer(2.5, true).timeout.connect(func(): hud.show_report(build_report()))
 
@@ -2484,7 +2501,7 @@ var _leaf_look := 0.0
 
 ## Who the leaves open for: the chosen men first, then ours, then the enemies we see; one for every few metres.
 func _look_through_leaves(dt: float) -> void:
-	if camera_rig == null or world_root == null:
+	if camera_rig == null or world_root == null or as_soldier:
 		return
 	_leaf_look -= dt
 	if _leaf_look <= 0.0:
@@ -2671,6 +2688,10 @@ func _finish_autobattle() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not ready_done or background:
+		return
+	if soldier_mode != null:
+		if soldier_mode.handle_input(event):
+			get_viewport().set_input_as_handled()
 		return
 	if driver != null and driver.handle_input(event):
 		get_viewport().set_input_as_handled()

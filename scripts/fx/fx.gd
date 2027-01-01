@@ -205,7 +205,8 @@ func blood_pool(p: Vector3, ground_normal: Vector3 = Vector3.UP) -> void:
 	mat.albedo_texture = _blood_pool_tex
 	# Deep realistic burgundy (#5C0D0C) — never neon pink, never pure purple/black
 	mat.albedo_color = Color(0.92, 0.88, 0.88, 0.92) if _blood_pool_tex != null else Color(0.36, 0.05, 0.048, 0.88)
-	mat.roughness = 0.32
+	mat.roughness = 0.45
+	mat.metallic_specular = 0.12  # seen from eye level against a low sun it was a white blot
 	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.material_override = mat

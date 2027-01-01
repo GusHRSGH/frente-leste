@@ -380,6 +380,7 @@ func _build_modal_container() -> void:
 
 
 var _operation: Control
+var _as_soldier := false  # the campaign as one man of it
 var _shown := ""
 var _veil_page := 0.0
 
@@ -493,11 +494,19 @@ func _open_page(name: String) -> void:
 			cover.create_tween().tween_property(cover, "modulate:a", 0.0, 0.2).finished.connect(cover.queue_free)
 			return
 		cover.create_tween().tween_callback(cover.queue_free).set_delay(0.1)
-		_operation = preload("res://scripts/ui/operation.gd").new()
+		if get_tree().has_meta("front_return"):
+			_as_soldier = get_tree().get_meta("front_return").has("soldier")
+		_operation = (load("res://scripts/ui/soldier_page.gd") if _as_soldier else load("res://scripts/ui/operation.gd")).new()
 		_operation.diorama = _diorama
 		_root.add_child(_operation)
 		_operation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_operation.connect("leave", func(): _open_page("home"))
+		_operation.connect("leave", func():
+			var staff: bool = _as_soldier and _operation.screen == "setup"  # he was only looking: back to the staff's sheet
+			_as_soldier = false
+			_open_page("campaign" if staff else "home"))
+		_operation.connect("soldier", func():
+			_as_soldier = true
+			_open_page("campaign"))
 		_operation.connect("battle", func(config):
 			_leaving = true
 			_sound.fade_out(0.5)

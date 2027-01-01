@@ -6,6 +6,7 @@ extends Control
 
 signal leave
 signal battle(config)
+signal soldier  # he would rather be one man of it (soldier_page.gd)
 
 const Model := preload("res://scripts/core/front_model.gd")
 const Command := preload("res://scripts/core/front_command.gd")
@@ -454,6 +455,9 @@ func action(id: String) -> void:
 	match id.get_slice(":", 0):
 		"back":
 			back()
+			return
+		"soldier":
+			soldier.emit()
 			return
 		"resume":
 			begin(true)
@@ -1447,6 +1451,7 @@ func _setup_sheet() -> void:
 		var saved_mode := "Turn-based" if _saved_turn_based else "Real-time"
 		_body.add_child(_btn("resume", "Continue saved (%s)" % saved_mode, true))
 	_body.add_child(_btn("start", "Replace the saved campaign?" if overwrite else "Start new campaign", not save_available or overwrite))
+	_body.add_child(_btn("soldier", "Fight it as one soldier"))
 	_body.add_child(_btn("back", "Back"))
 
 

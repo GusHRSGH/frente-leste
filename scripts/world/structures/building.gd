@@ -48,6 +48,18 @@ var wreck: HouseWreck = null  # there once a shell has hit it
 var _open := false
 
 
+## Somebody looks at the room from within: the house keeps its roof, and the panes let him see out.
+func look_out(on: bool) -> void:
+	if shell == null or cut_mat == null or wreck != null or _open or _within == on:
+		return
+	_within = on
+	cut_mat.set_shader_parameter("cut_y", 100000.0 if on else floor_y + 1.0)
+	shell.material_override = cut_mat if on else null
+
+
+var _within := false
+
+
 ## Take the roof off while there is somebody to see.
 func set_open(on: bool) -> void:
 	if shell == null or _open == on:

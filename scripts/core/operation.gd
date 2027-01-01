@@ -340,7 +340,7 @@ func _arrive(team: int, item: Dictionary) -> void:
 	var fwd: Vector3 = _look[team]
 	var rally := _ground(arrival_point(team) + fwd.cross(Vector3.UP) * randf_range(-45.0, 45.0))
 	var at := entry_point(rally, -fwd.normalized())
-	var lead: bool = team == battle.player_team and not battle.autobattle
+	var lead: bool = team == battle.player_team and not battle.autobattle and not battle.as_soldier
 	var who := str(item["name"])
 	if item.has("tank"):
 		var t = _tank_at(team, str(item["tank"]), at)
@@ -352,7 +352,7 @@ func _arrive(team: int, item: Dictionary) -> void:
 		who = battle.squad_name(team, sq)
 		send_in(battle.squad_members(team, sq), rally, -fwd.normalized(), lead)
 	battle.log_event("%s: %s arrived" % [battle.team_name(team), who])
-	if team == battle.player_team and not battle.spectator:
+	if team == battle.player_team and not battle.spectator and not battle.as_soldier:
 		battle.hud.flash(L.tf("%s arrived", [who]))
 
 
@@ -396,7 +396,10 @@ func _rules(dt: float) -> void:
 		"hold", "last_stand":
 			_waves(dt, me, foe)
 		"breakthrough", "defence":
-			cp[1 - attacker] += 0.6 * dt
+			cp[1 - attacker] += (1.3 if battle.as_soldier else 0.6) * dt
+			if battle.as_soldier:
+				cp[attacker] += 1.3 * dt  # fresh men keep coming: an attack of a quarter of an hour
+				cp[battle.player_team] += 0.3 * dt  # nobody leads his side by hand
 			if beaten(attacker):
 				_end(1 - attacker, "The attack is broken.")
 			elif clock <= 0.0 and flags[line].present[attacker] == 0:
@@ -415,11 +418,14 @@ func _rules(dt: float) -> void:
 				_end(_ahead(held), "Time is up.")
 			_check_beaten()
 		"meeting":
+			if battle.as_soldier:
+				for team in range(2):
+					cp[team] += 0.4 * dt
 			var a := owned(0)
 			var b := owned(1)
 			if a != b:
 				var under := 0 if a < b else 1
-				vp[under] = maxf(0.0, vp[under] - 0.22 * absi(a - b) * dt)
+				vp[under] = maxf(0.0, vp[under] - (0.13 if battle.as_soldier else 0.22) * absi(a - b) * dt)
 			for team in range(2):
 				if vp[team] <= 0.0 and not battle.game_over:
 					_end(1 - team, "%s lost the ground that mattered." % battle.team_name(team))

@@ -93,6 +93,7 @@ uniform sampler2D road_sdf_map : filter_linear, repeat_disable;
 uniform bool has_road_sdf = false;
 uniform float map_half = 150.0;
 uniform float wet = 0.0;
+uniform float low_eye = 0.0; // 1 = seen from a man's height, where a low sun makes a mirror of every wet spot
 uniform float is_winter_biome = 0.0;
 
 // Intelligent Relief & Triplanar Rock parameters (driven by TerrainReliefConfig)
@@ -730,9 +731,10 @@ void fragment() {
 		ROUGHNESS = mix(mix(mix(base_rough, 0.50, mud_rim * 0.92), crater_rough, crater_mask), 0.10, puddle);
 		METALLIC = 0.0; // any metal here gives the grazing sun its full strength back
 		// Keep it near 0.1: the grazing shine of a low sun grows with its square, and at 0.2 wet earth against the light burns white like snow.
-		SPECULAR = mix(mix(mix(0.07, 0.10, max(wet * 0.50, mud_rim)), mix(0.07, 0.10, sc.g), crater_mask), 0.14, puddle);
+		SPECULAR = mix(mix(mix(0.07, 0.10, max(wet * 0.50, mud_rim)), mix(0.07, 0.10, sc.g), crater_mask), 0.14, puddle) * (1.0 - 0.85 * low_eye);
+		ROUGHNESS = mix(ROUGHNESS, max(ROUGHNESS, 0.45), low_eye);
 		// Only open water keeps a thin glint; the wet shore round it stays dull.
-		CLEARCOAT = smoothstep(0.75, 1.0, puddle) * 0.05;
+		CLEARCOAT = smoothstep(0.75, 1.0, puddle) * 0.05 * (1.0 - low_eye);
 		CLEARCOAT_ROUGHNESS = 0.12;
 	}
 }

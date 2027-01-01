@@ -559,9 +559,9 @@ func assign_crewman(s) -> bool:
 		cmdr = s.cmdr
 	if was_unmanned and s.team != team:
 		team = s.team
-		if battle.hud != null and team == battle.player_team:
+		if battle.hud != null and team == battle.player_team and not battle.as_soldier:
 			battle.hud.flash("CAPTURED %s!" % display_name.to_upper())
-	elif was_unmanned and battle.hud != null and team == battle.player_team:
+	elif was_unmanned and battle.hud != null and team == battle.player_team and not battle.as_soldier:
 		battle.hud.flash("RE-CREWED %s" % display_name.to_upper())
 	s.stop()
 	s.waypoints.clear()

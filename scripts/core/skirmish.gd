@@ -14,7 +14,8 @@ const LEVEL_SAYS := ["Green troops, slow decisions and a fifth less income", "Pl
 	"Never lets go: the best troops, the fastest decisions and a quarter more income"]
 const LEVEL_PAY := [0.8, 1.0, 1.0, 1.25]
 const STYLES := ["Balanced", "Infantry", "Armour", "Guns"]
-const NAMES := [["Hptm. Brandt", "Oblt. Kessler", "Maj. Vogt"], ["Kpt. Orlov", "Lt. Sokolov", "Maj. Grishin"]]
+const NAMES := [["Hptm. Brandt", "Oblt. Kessler", "Maj. Vogt", "Hptm. Lindner", "Oblt. Ahrens", "Maj. Steinbach", "Hptm. Riedel", "Oblt. Gerlach", "Maj. Falkner"],
+	["Kpt. Orlov", "Lt. Sokolov", "Maj. Grishin", "Kpt. Kovalenko", "Lt. Tarasov", "Maj. Belov", "Kpt. Zaitsev", "Lt. Litvinov", "Maj. Gromov"]]
 const SQUADS := 2  # rifle squads each starts with
 const MEN := [64, 40, 28]  # most men a commander leads, by how many the bigger side has
 const TANKS := [6, 4, 3]
@@ -31,13 +32,14 @@ var _started := [0, 0]
 static func seats_from(b: Dictionary, player_team: int, watching: bool) -> Array:
 	var want: Array = b.get("seats", [[{}], [{}]])
 	var out := [[], []]
+	var draw := randi() % 3  # which three of the names are here today
 	for team in 2:
 		var list: Array = want[team] if want.size() > team else [{}]
 		for c in clampi(list.size(), 1, 3):
 			var human: bool = team == player_team and c == 0 and not watching
 			var d: Dictionary = list[c]
 			out[team].append({"human": human, "level": 1 if human else clampi(int(d.get("level", 1)), 0, 3),
-				"style": clampi(int(d.get("style", 0)), 0, 3), "name": NAMES[team][c], "cp": 0.0, "wish": null, "wait": 14.0 + 7.0 * c})
+				"style": clampi(int(d.get("style", 0)), 0, 3), "name": NAMES[team][c + 3 * draw], "cp": 0.0, "wish": null, "wait": 14.0 + 7.0 * c})
 	return out
 
 

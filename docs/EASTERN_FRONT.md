@@ -44,6 +44,10 @@ Left alone, an army spreads its divisions along its stretch of the front, rests 
 
 The rules of the armies are in `scripts/core/front_command.gd`.
 
+## One soldier
+
+The same campaign can be lived by one man while the staffs lead both sides (`scripts/core/soldier_career.gd`, page in `scripts/ui/soldier_page.gd`, battle in `scripts/core/soldier_battle.gd`). A battle of his moves the fight of his division by less than half of what a commander's battle does. It has a save of its own. Test: `godot --headless --path . -s res://scripts/qa/career_smoke.gd`.
+
 ## Marching
 
 - Choose formations with a click, SHIFT or a frame. Right-click where they should go; drag with the right button to draw the way by hand; SHIFT adds another leg. Several formations keep their places in the group.

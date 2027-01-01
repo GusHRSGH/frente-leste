@@ -2,6 +2,21 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## A soldier's war (1 Jan 2027)
+
+The grand campaign can now be fought by one man of it. Open it under **Grand campaign**, "Fight it as one soldier".
+
+- **Pick a man,** with a name, a trade and a story, out of a division that really stands on the map. Rifleman, machine-gunner, medic, anti-tank rifleman, mortarman, gunner of an anti-tank gun, or a tank.
+- **The staffs lead both armies.** You see the front move from his side of it, read his diary, and go in when his battalion does. Or jump straight to the next fight.
+- **On foot, at eye level.** Over his shoulder or through his eyes (V), with sights, vaulting, houses to walk into, and a sky worth looking at.
+- **A sergeant** who points, shouts and sets a discreet marker. A battle has its march, its contact, its attack or defence.
+- **Your squad stays your squad.** The same names from battle to battle. Drag them out, bandage them; they do the same for you. The dead are remembered and a new man takes the place.
+- **You choose the rules:** what happens when you die, and what happens when you disobey.
+- **From private to sergeant.** At the top you lead the squad with four simple orders. Between battles you can ask for a transfer.
+- **A quarter of an hour.** Attacks, defences and meeting engagements last about 14 to 19 minutes, with fresh men coming up on both sides.
+- **Lying down counts.** A man steered by hand is now as low a target as he looks, in every mode.
+- **Names:** 32,000 combinations for the Germans and 41,000 for the Soviets, where there were 225.
+
 ## A main menu you click by looking (1 Jan 2027)
 
 The map table with its papers is no longer the menu. What you see is.

@@ -277,6 +277,7 @@ void vertex() {
 void fragment() {
 	vec4 t = texture(grass_tex, UV);
 	ALPHA = t.a;
+	ALPHA *= smoothstep(0.25, 0.7, length(VERTEX));  // no leaf on the lens
 	ALPHA_SCISSOR_THRESHOLD = 0.40;
 	float ao = mix(0.64, 1.12, clamp(1.0 - UV.y, 0.0, 1.0));
 	ALBEDO = t.rgb * v_col * ao;
@@ -371,6 +372,9 @@ func _verges(root: Node3D, terrain) -> void:
 		m.albedo_texture = load("res://assets/textures/foliage/card_weeds_%s.png" % ["white", "mixed"][k])
 		m.vertex_color_use_as_albedo = true
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER  # no leaf on the lens
+		m.distance_fade_min_distance = 0.25
+		m.distance_fade_max_distance = 0.75
 		m.alpha_scissor_threshold = 0.35
 		m.roughness = 0.95
 		m.metallic_specular = 0.1
@@ -422,6 +426,9 @@ func _gardens(root: Node3D, terrain) -> void:
 		m.albedo_texture = load("res://assets/textures/foliage/card_%s.png" % kind)
 		m.vertex_color_use_as_albedo = true
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER  # no leaf on the lens
+		m.distance_fade_min_distance = 0.25
+		m.distance_fade_max_distance = 0.75
 		m.alpha_scissor_threshold = 0.35
 		m.roughness = 0.95
 		m.metallic_specular = 0.1
@@ -520,6 +527,7 @@ void vertex() {
 void fragment() {
 	vec4 t = texture(sedge_tex, UV);
 	ALPHA = t.a;
+	ALPHA *= smoothstep(0.25, 0.7, length(VERTEX));  // no leaf on the lens
 	ALPHA_SCISSOR_THRESHOLD = 0.38;
 	ALBEDO = clamp(t.rgb * mix(vec3(1.0), v_col * 1.15, 0.22), vec3(0.24), vec3(0.82));
 	ROUGHNESS = 0.88;

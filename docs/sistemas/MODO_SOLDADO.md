@@ -2,7 +2,21 @@
 
 Pedido do usuário (01/jan/2027): "um novo modo de jogo onde você é um soldado específico no Grande campanha, a IA comanda todo o resto, te dá ordens e quando sua divisão e o seu batalhão participa de um conflito, você joga com ele em terceira pessoa. Você pode ser de um veículo, metralhadora, a unidade que quiser."
 
-Estado: **só o plano, nada construído.** Falta o ok dele para começar.
+Estado: **primeira versão feita (01/jan/2027), falta ele avaliar.** Ok dele: "Pode começar, aproveita e adiciona uma maior quantidade na variação de nomes".
+
+## Onde está cada coisa
+
+- `scripts/core/soldier_battle.gd`: a batalha de um homem só (quem ele é, ordens, sargento, companheiros, mãos, morte). É `battle.soldier_mode`; `battle.as_soldier` diz ao resto do jogo que a IA comanda os dois lados.
+- `scripts/core/soldier_career.gd`: a carreira (homens, confiança, patente, diário, memorial, próximo combate, montagem da batalha). Salvo em `user://ostfront_soldier.cfg`.
+- `scripts/ui/soldier_page.gd`: a página, herda de `operation.gd` (mesmo mapa). `scripts/ui/soldier_hud.gd`: a tela da batalha.
+- Câmera: `_man_cam` em `camera_rig.gd`. O corpo é desenhado entre dois passos da física (`glide` em `soldier.gd`), senão treme. Em 1ª pessoa é a **arma que vai até o olho** (`_before_his_eyes` em `weapon_hold.gd`, `view_point` em `soldier_model.gd`), e as mãos vão atrás; o contrário enterrava a câmera na arma.
+- Brilho branco no chão contra o sol: o Godot 4.3 **ignora** `light_specular` no sol. Corte no material (`low_eye` no shader de `terrain.gd`, `metallic_specular` em `fx.gd`).
+- Duração (pedido: 15 a 25 min; medido em 3 batalhas: ataque 14,5, defesa 14, encontro 19): reforços em `_rules` (`operation.gd`), `BREAK_LONG` e os 840 s sem debandada em `collapse.gd`, só com `as_soldier`.
+- Canhão: não anda com o ataque; é rebocado (`_gun_place`, `_tow`; tecla E).
+- Movimento à mão: raio contra o mundo (`_way_is_clear`), não a grade; por isso ele entra em casas.
+- Céu de nuvens e luz de interior: `_open_sky`. A casa não abre o teto; só os vidros somem com a câmera dentro (`look_out`).
+- Nomes: `tools/soldier_names.py` (edite o script, não o json).
+- Testes: `--as-soldier [--soldier-role=ID --soldier-rank=N --soldier-death=ID]` numa batalha solta; `scripts/qa/career_smoke.gd` vive quatro carreiras sem jogar.
 
 ## O que ele escolheu
 

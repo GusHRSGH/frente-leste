@@ -115,6 +115,32 @@ Select a formation on the campaign map to see its roster.
 
 Detach half shares the attachments out between the two halves. Combine brings them together.
 
+### Grand campaign: one soldier
+
+"Fight it as one soldier" on the campaign's first sheet. Choose the operation and side, a man, and two rules: what happens if you fall (another man takes over, wounded and back, one life) and if you disobey (nothing, trust and promotion, arrest and penal company).
+
+On the map the clock runs for both armies and you only watch. "On to the next fight" jumps to the day his battalion goes in. The sheet keeps the squad, the diary, the dead, and transfers to another job.
+
+| Key in battle | What it does |
+|---|---|
+| Mouse, left button | Look and aim, fire |
+| Right button | Sights. With a mortar: see where the rounds fall |
+| W A S D, Shift | Move, sprint |
+| Z X C | Stand, crouch, lie down |
+| Space | Over a fence or wall |
+| V | Third or first person |
+| R, G | Reload, grenade |
+| F | Bandage a comrade, raise a flag, man a gun, take ammunition |
+| E | Drag a wounded man, and let go. At the anti-tank gun: have it towed forward |
+| B, H | Bandage yourself, dig in |
+| Wheel | Range of the mortar |
+| Tab | The squad |
+| 1 2 3 4 | As a sergeant: follow, hold, attack there, on their own |
+| K | Give up, when you lie wounded |
+| Esc | Pause |
+
+A yellow diamond on the compass and in the field shows where the sergeant wants you. Chevrons are your comrades; a red cross is one who bleeds.
+
 ## Objectives
 
 Germany starts with the flags nearest its map edge, the Soviet side with those nearest its own. The middle is neutral. Standing in the circle takes nothing. Select one or two soldiers and right-click the flagpole, or press K for the nearest one: they go to the rope and haul. An enemy flag has to come down before yours goes up.

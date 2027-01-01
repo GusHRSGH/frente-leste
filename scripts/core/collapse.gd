@@ -7,6 +7,7 @@ const EARLY := 90.0        # nobody breaks before this
 const TANK := 5.0          # a tank with a crew counts for this many men
 const BREAK_AI := 0.36     # share left at which a side gives up ...
 const BREAK_PLAYER := 0.2  # ... later for the player, who may have a plan
+const BREAK_LONG := 0.17   # one man's battle is meant to last: both sides hold out longer
 const ODDS := 1.5          # and only against a clearly stronger enemy
 const QUIET := 75.0        # no loss for so long, and both worn down: it is over
 const RUN := 32.0          # seconds the beaten side has to get away before the curtain
@@ -58,7 +59,7 @@ func update(delta: float) -> void:
 	if gone != _losses:
 		_losses = gone
 		_last_loss = battle.sim_time
-	if battle.sim_time < EARLY or gone == 0:
+	if battle.sim_time < (840.0 if battle.as_soldier else EARLY) or gone == 0:
 		return
 	var st := [a, b]
 	for team in 2:
@@ -66,10 +67,10 @@ func update(delta: float) -> void:
 			continue
 		var mine: float = st[team][0]
 		var share: float = mine / st[team][1]
-		var mine_player: bool = team == battle.player_team and not battle.spectator
+		var mine_player: bool = team == battle.player_team and not battle.spectator and not battle.as_soldier
 		if st[1 - team][0] < mine * ODDS:
 			continue
-		if share <= (BREAK_PLAYER if mine_player else BREAK_AI):
+		if share <= (BREAK_PLAYER if mine_player else (BREAK_LONG if battle.as_soldier else BREAK_AI)):
 			_break(team, "%s broke and fled the field." % battle.team_name(team))
 			return
 		if mine_player and share <= BREAK_AI and not _warned:
@@ -116,7 +117,8 @@ func _break(team: int, why: String) -> void:
 		if near and s.role != "officer" and randf() < 0.65 and s.riding_vehicle == null and s.manned_gun == null and not s.manual:
 			s.give_up()
 		else:
-			s.withdraw()
+			if not s.manual:
+				s.withdraw()
 	for t in battle.active_tanks(team):
 		t.order_move(battle.clamp_to_map(Vector3(signf(t.home_x) * (battle.MAP_HALF - 8.0) if "home_x" in t else (-1.0 if team == 0 else 1.0) * (battle.MAP_HALF - 8.0), 0.0, t.global_position.z)), false, false)
 	var ours: bool = team == battle.player_team

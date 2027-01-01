@@ -84,8 +84,8 @@ const NEW:=[
 	{"name":"Anti-tank division","gear":"atr","men":7000,"cost":[7,2,4,8,6],"days":4},
 	{"name":"Light armoured division","gear":"rifle","men":5200,"cost":[10,6,4,6,9],"days":5,"park":[[{"pz38t":70,"pz2":26},{"t26":60,"bt7":36}],[{"stug3":80},{"su76":30,"t34":36}]]},
 	{"name":"Heavy armoured division","gear":"rifle","men":6200,"cost":[16,9,4,7,14],"days":7,"park":[[{"pz3":60,"pz4":36},{"t34":66,"kv1":30}],[{"pz4_h":70,"panther":26},{"t34_85":80,"is2":16}]]}]
-const NAMESAKES:=[["Weber","Hartmann","Keller","Brandt","Bauer","Hoffmann","Kraus","Vogel","Braun","Klein","Roth","Beck","Lindner","Otto","Ritter","Ziegler"],
-	["Orlov","Sokolov","Volkov","Lebedev","Popov","Pavlov","Ivanov","Morozov","Smirnov","Kozlov","Fedorov","Antonov","Zhukovsky","Mironov","Danilov","Kuzmin"]]
+const NAMESAKES:=[["Weber","Hartmann","Keller","Brandt","Bauer","Hoffmann","Kraus","Vogel","Braun","Klein","Roth","Beck","Lindner","Otto","Ritter","Ziegler","Reinhardt","Falkner","Steinbach","Seidel","Lorenz","Arnold","Winkler","Haas","Graf","Pohl","Engel","Horn","Busch","Bergmann","Thiele","Sauer","Kuhn","Jahn","Franke","Albrecht","Schuster","Voigt","Kessel","Ahrens","Dietrich","Wendt","Heller","Petersen","Gerlach","Riedel","Stark","Moritz","Nagel","Baumgart","Strasser","Kolbe","Hansen","Ebert","Krieger","Dorn","Wolff","Lange","Scholz","Harms"],
+	["Orlov","Sokolov","Volkov","Lebedev","Popov","Pavlov","Ivanov","Morozov","Smirnov","Kozlov","Fedorov","Antonov","Zhukovsky","Mironov","Danilov","Kuzmin","Belov","Karpov","Gusev","Tarasov","Kiselev","Makarov","Andreev","Kovalenko","Shevchenko","Bondarenko","Tkachenko","Kravchuk","Melnik","Zaitsev","Solovyov","Vasiliev","Stepanov","Nikitin","Zakharov","Borisov","Yakovlev","Grigoriev","Romanov","Vorobyov","Sergeev","Frolov","Alexandrov","Dmitriev","Korolev","Gusarov","Polyakov","Sorokin","Maksimov","Golubev","Abramov","Martynov","Yefimov","Denisov","Gromov","Sidorov","Petrenko","Savchenko","Rudenko","Litvinov"]]
 
 const SKIES:=["Clear","Overcast","Rain","Storm"]
 const LOAD:=260.0  # what a train brings, in the same points as a formation's stores
@@ -349,7 +349,7 @@ func _line_up(s):
 
 ## Puts a formation on the map.
 func _muster(team,p,men,park,army,gear="rifle",xp=30.0):
-	var u={"team":team,"p":p,"id":units.size()+1,"men":men,"tanks":0,"arm":not park.is_empty(),"kinds":park.duplicate(),"rank":1,"army":army,"cmd":NAMESAKES[team][units.size()/2%16],"gear":gear}
+	var u={"team":team,"p":p,"id":units.size()+1,"men":men,"tanks":0,"arm":not park.is_empty(),"kinds":park.duplicate(),"rank":1,"army":army,"cmd":NAMESAKES[team][(units.size()/2*17+units.size()/120)%60],"gear":gear}
 	units.append(u)
 	_outfit(u)
 	u.xp=xp

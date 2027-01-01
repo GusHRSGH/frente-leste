@@ -387,6 +387,22 @@ func cry(ev: String, who) -> void:
 	_line()
 
 
+## A line written for this moment: the sergeant's orders and what comrades say in soldier mode.
+func speak(who, text: String, weight := 3) -> void:
+	if battle == null or battle.background or not is_instance_valid(who):
+		return
+	if not _pair.is_empty() and _kind == "combat" and weight <= _weight and _t < _len * 0.7:
+		return
+	_pair = [who, who]
+	_lines = [[0, text]]
+	_kind = "combat"
+	_weight = weight
+	_at = 0
+	_line()
+	_len += 0.9
+	_hold = 4.0
+
+
 ## The tank or man he would mean.
 func _foe_of(who):
 	if who.target != null and is_instance_valid(who.target):

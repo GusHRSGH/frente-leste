@@ -719,6 +719,48 @@ func head_world() -> Vector3:
 	return global_position + Vector3(0, 1.6, 0)
 
 
+## His right eye as he holds his head now, for looking out of it.
+func eye_world() -> Vector3:
+	if _glob.size() > HEAD and _glob[HEAD] != null:
+		return global_transform * ((_glob[HEAD] as Transform3D) * WeaponHold.EYE)
+	return global_position + Vector3(0, 1.1, 0)
+
+
+var _bead := Vector3.INF
+var _bead_of: Mesh
+
+
+var view_look := Vector3.INF  # where the player looks through this man's own eyes
+var view_ads := 0.0           # 1 = behind the sights
+
+
+## In the weapon's own space: where the eye is when it looks over the sights.
+func view_point() -> Vector3:
+	var bead := _find_bead()
+	var at: Vector3 = hold.d.get("eye", Vector3(0.0, 0.05, 0.32))
+	var heavy: bool = hold.type in ["mg", "atr"]
+	# Lying down the arms reach less far; the big feed cover of a machine gun wants the eye a little higher.
+	return Vector3(0.0, bead.y + (0.014 if heavy else -0.005), at.z + (0.10 if _last_pose in ["prone", "crawl"] and not heavy else 0.15))
+
+
+## The tip of the front sight: the highest point of the weapon near its muzzle.
+func _find_bead() -> Vector3:
+	if _bead_of != gun_mi.mesh:
+		_bead_of = gun_mi.mesh
+		_bead = Vector3.INF
+		var z := -float(gun_def.get("muzzle", 0.75))
+		for k in gun_mi.mesh.get_surface_count():
+			for v: Vector3 in gun_mi.mesh.surface_get_arrays(k)[Mesh.ARRAY_VERTEX]:
+				if v.z > z - 0.02 and v.z < z + 0.12 and absf(v.x) < 0.012 and (_bead == Vector3.INF or v.y > _bead.y):
+					_bead = v
+	return Vector3(0.0, 0.05, -0.7) if _bead == Vector3.INF else _bead
+
+
+## Nobody sees his own head, nor what sits on it.
+func hide_head(on: bool) -> void:
+	skel.set_bone_pose_scale(HEAD, Vector3.ONE * 0.001 if on else HEAD_SIZE)
+
+
 ## The weapon leaves his hands and falls by itself. A wounded man picks it up again when he rises.
 func _drop_gun(vel := Vector3.ZERO) -> void:
 	gun_mi.visible = false

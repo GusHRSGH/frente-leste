@@ -153,6 +153,8 @@ func _draw() -> void:
 	# Compact control bar strip above card
 	var keys := ("A/D TRAVERSE CARRIAGE · MOUSE AIM · LMB FIRE · RMB SIGHT · WHEEL ZOOM · 1-%d AMMO · %s/ESC EXIT" if t.has_method("is_field_gun") else "WASD DRIVE · MOUSE AIM · LMB CANNON · SPACE COAX MG · RMB SIGHT · WHEEL ZOOM · 1-%d AMMO · %s/ESC EXIT") % [
 		maxi(1, battle.driver.rounds().size()), Settings.key_name("drive_tank")]
+	if battle.as_soldier:
+		keys = keys.left(keys.rfind(" · "))
 	var ksz := _font_mono.get_string_size(keys, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 	var strip := Rect2(o + Vector2(0, -20), Vector2(maxf(W, ksz.x + 16.0), 17.0))
 	draw_rect(strip, Color(0.04, 0.045, 0.055, 0.78))

@@ -52,7 +52,10 @@ func _draw() -> void:
 	var scoped: bool = sight and drv.has_scope()
 
 	# 1. Center Optics (WWII German ZF39 / Soviet PU 3.5x Sniper Scope) OR Dynamic Tactical Crosshair
-	_draw_reticle(drv, s, vs, sight, scoped)
+	if s.is_active() and not s.is_mortar():
+		_draw_reticle(drv, s, vs, sight, scoped)
+	if battle.as_soldier:
+		return  # SoldierHud tells him the rest
 
 	# 2. Bottom-left Frosted Dark-Glass Soldier Telemetry Card (unified with TankPanel)
 	var bw := 364.0
@@ -171,6 +174,8 @@ func _draw_reticle(drv, s, vs: Vector2, sight: bool, scoped: bool) -> void:
 		var sname := "ZF 39 · 4x" if is_german else "PU · 3.5x"
 		var nsz := _mono.get_string_size(sname, HORIZONTAL_ALIGNMENT_CENTER, -1, 11)
 		_txt(c + Vector2(-nsz.x * 0.5, rad * 0.80), "%s   ·   %d M" % [sname, int(dist)], 11, Color(0.88, 0.85, 0.74, 0.82))
+	elif battle.as_soldier and sight and battle.camera_rig.first:
+		return  # he has the sights of his weapon before his eye
 	else:
 		# Dynamic tactical spread crosshair (tightens on crouch/prone/ADS, expands on recoil/movement)
 		var base_gap := 6.0 if sight else 11.0
@@ -188,11 +193,13 @@ func _draw_reticle(drv, s, vs: Vector2, sight: bool, scoped: bool) -> void:
 			draw_line(c + dir_v * g, c + dir_v * (g + ln), Color(0, 0, 0, 0.65), 3.0)
 			draw_line(c + dir_v * g, c + dir_v * (g + ln), col, 1.4)
 		draw_circle(c, 1.6, col)
+		if battle.as_soldier:
+			return
 		_txt(c + Vector2(g + ln + 6.0, 14.0), "%d M" % int(dist), 10, Color(col.r, col.g, col.b, 0.80))
 
 	# Target callout above reticle when hovering enemy soldier/tank
 	var ho = drv.aim_hit
-	if ho != null and is_instance_valid(ho) and ho.team != s.team:
+	if ho != null and is_instance_valid(ho) and ho.team != s.team and not battle.as_soldier:
 		var lbl := "%s · %d M" % [str(ho.display_name).to_upper(), int(dist)]
 		var lsz := _mono.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
 		var pr := Rect2(c + Vector2(-lsz.x * 0.5 - 7.0, -40.0), Vector2(lsz.x + 14.0, 18.0))

@@ -111,6 +111,7 @@ void vertex() {
 void fragment() {
 	vec4 t = kind > 0.5 ? texture(card2, UV, -1.2) : texture(card, UV, -1.2);
 	ALPHA = t.a;
+	ALPHA *= smoothstep(0.25, 0.7, length(VERTEX));  // no leaf on the lens
 	ALPHA_SCISSOR_THRESHOLD = 0.35;
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
 	ALBEDO = t.rgb * tint * mix(wheat ? 0.4 : 0.8, 1.2, up);

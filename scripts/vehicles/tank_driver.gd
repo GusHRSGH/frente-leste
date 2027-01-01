@@ -17,6 +17,8 @@ var aim_normal := Vector3.UP
 var aim_hit = null  # what the crosshair is on (a tank, a soldier or null)
 ## --test-drive: the test sets throttle, steering and the view itself.
 var scripted := false
+## Soldier mode: this is his place, no key gets him out of it.
+var bound := false
 
 
 func active() -> bool:
@@ -35,6 +37,8 @@ func take(t) -> void:
 	rig.drive_pitch = -6.0
 	rig.sight = false
 	_capture_mouse(true)
+	if bound:
+		return
 	battle._select([t], false)
 	battle.hud.flash(L.tf("You command %s", [t.display_name]))
 	battle.log_event("You take command of %s" % t.display_name)
@@ -77,11 +81,11 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(tank) or not tank.is_active():
 		var nm: String = tank.display_name if is_instance_valid(tank) else ""
 		release()
-		if nm != "":
+		if nm != "" and not bound:
 			battle.hud.flash(L.tf("%s is out of action", [nm]))
 		return
 	# The pause menu needs the pointer.
-	var want_capture: bool = not battle.hud.menu_open()
+	var want_capture: bool = not battle.hud.menu_open() and not (bound and battle.soldier_mode.pointer())
 	if DisplayServer.get_name() != "headless" and not scripted:
 		var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		if captured != want_capture:
@@ -164,7 +168,7 @@ func handle_input(event: InputEvent) -> bool:
 		if event.keycode == KEY_SPACE:
 			# Space fires coaxial MG manually while driving (do not toggle game pause).
 			return true
-		if event.keycode == KEY_ESCAPE or event.is_action_pressed("drive_tank"):
+		if not bound and (event.keycode == KEY_ESCAPE or event.is_action_pressed("drive_tank")):
 			release()
 			return true
 		if event.keycode >= KEY_1 and event.keycode <= KEY_4:

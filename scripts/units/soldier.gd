@@ -729,6 +729,8 @@ func exposed_h() -> float:
 
 ## How tall he makes himself: kneeling behind low cover he keeps his head under the edge.
 func _wanted_height() -> float:
+	if manual:
+		return POSTURE_HEIGHT[posture]  # the player says how low he is, not the wall before him
 	if peeking() and peek_stand:
 		return _peek_h
 	if look_t > 0.0 and not _high_cover():
@@ -1659,7 +1661,7 @@ func withdraw() -> void:
 
 
 func can_rescue() -> bool:
-	return is_active() and rescuing == null and state != State.PANIC and state != State.RETREATING \
+	return is_active() and not manual and rescuing == null and state != State.PANIC and state != State.RETREATING \
 		and not is_pinned() and suppression < 45.0 and throw_windup <= 0.0 and dazed_timer <= 0.0 \
 		and not diving and morale > 35.0 and not hold_position and scavenge_from == null
 
@@ -1798,6 +1800,8 @@ func _update_rescue(delta: float) -> void:
 				battle.log_event("%s bandaged %s" % [display_name, rescuing.display_name])
 			else:
 				rescuing.recover()
+				if battle.soldier_mode != null:
+					battle.soldier_mode.on_recovered(rescuing, self)
 				battle.log_event("%s patched up %s" % [display_name, rescuing.display_name])
 			_end_rescue()
 
@@ -1841,6 +1845,8 @@ func set_manual(on: bool) -> void:
 	_manual_twist = 0.0
 	_manual_back = false
 	_manual_way = facing
+	_hop = []
+	_glide = Vector3.ZERO
 	if on:
 		stop_digging()
 		if flag_job != null:
@@ -1915,6 +1921,8 @@ func manual_fire_at(aim: Vector3, ads: bool) -> bool:
 	spread *= (1.0 - float(vet_level()) * 0.10)
 	if manual_move_dir.length_squared() > 0.01:
 		spread *= 1.85
+	if _needs_support() and not _supported():
+		spread *= 4.5  # from the hip it makes noise and little else
 	var origin := eye_position()
 	var wtype := str(weapon.get("type", "rifle"))
 	if wtype == "atr" and has_method("_fire_atr"):
@@ -1931,8 +1939,156 @@ func manual_fire_at(aim: Vector3, ads: bool) -> bool:
 	return true
 
 
+## The camera that goes with him draws him where he is between two steps of the physics, or he would tremble.
+func glide(at: Vector3) -> void:
+	_glide = (at - global_position).limit_length(0.5)
+	pivot.position = _pivot_at + _glide
+
+
+## Nothing solid between him and a place a step away. The bodies of walls, fences and trunks say so and not the
+## squares of the grid, which are as wide as a door; so he goes in and out of houses like through any other gap.
+func _way_is_clear(to: Vector3) -> bool:
+	var way := (to - global_position) * Vector3(1.0, 0.0, 1.0)
+	if battle.river != null and battle.river.water_over(battle.terrain, to.x, to.z) > 0.75 and battle.river.water_over(battle.terrain, to.x, to.z) > battle.river.water_over(battle.terrain, global_position.x, global_position.z):
+		return false
+	if way.length_squared() < 0.000001:
+		return true
+	way = way.normalized()
+	var side := way.cross(Vector3.UP) * 0.17
+	for h: float in ([0.42, 0.85] if posture != Posture.PRONE else [0.25]):
+		for off: Vector3 in [Vector3.ZERO, side, -side]:
+			if _wall_at(global_position + off, way, h, 0.3) != null:
+				return false
+	return true
+
+
+## What stands in his way at that height: the hit, or null. A slope is no wall.
+func _wall_at(from: Vector3, way: Vector3, h: float, reach: float):
+	var a := Vector3(from.x, global_position.y + h, from.z)
+	var q := PhysicsRayQueryParameters3D.create(a, a + way * reach, battle.MASK_WORLD | battle.MASK_TRUNKS, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return null if hit.is_empty() or (hit["normal"] as Vector3).y > 0.6 else hit
+
+
+var _pivot_at := Vector3.ZERO
+var _glide := Vector3.ZERO  # from where the physics has him to where the camera shows him between two steps
+var _slow_ground := 0.0  # wading, or through standing wheat
+var _hop: Array = []  # from, to, how far through, how high: over a wall or a sill under direct control
+
+
+## Over a low wall, a fence or the sill of a window, if there is one in front of him and ground behind it.
+func manual_vault() -> bool:
+	if not _hop.is_empty() or posture == Posture.PRONE or throw_windup > 0.0 or not is_active():
+		return false
+	var way := manual_move_dir if manual_move_dir.length_squared() > 0.01 else manual_facing
+	way = (way * Vector3(1.0, 0.0, 1.0)).normalized()
+	var hit = null
+	for h: float in [0.3, 0.6]:
+		hit = _wall_at(global_position, way, h, 1.0)
+		if hit != null:
+			break
+	if hit == null:
+		return false
+	var top := 0.0
+	for h: float in [0.5, 0.7, 0.9]:
+		if _wall_at(global_position, way, h, 1.6) != null:
+			top = h
+	if top >= 0.9:
+		return false  # too high for him
+	var near := Vector2(hit["position"].x - global_position.x, hit["position"].z - global_position.z).length()
+	for beyond: float in [0.7, 1.0, 1.4]:
+		var to: Vector3 = battle.clamp_to_map(global_position + way * (near + beyond))
+		to = battle.terrain.on_ground(to)
+		var q := PhysicsPointQueryParameters3D.new()
+		q.position = to + Vector3(0.0, 0.5, 0.0)
+		q.collision_mask = battle.MASK_WORLD | battle.MASK_TRUNKS
+		if absf(to.y - global_position.y) < 1.0 and get_world_3d().direct_space_state.intersect_point(q, 1).is_empty():
+			_hop = [global_position, to, 0.0, top + 0.1]
+			battle.sound.foley("cloth", global_position, -2.0)
+			return true
+	return false
+
+
+## Under direct control he kneels by a wounded comrade. Moving off ends it.
+## Whoever is still on his way to the wounded man leaves him to the player.
+func _take_over(w) -> void:
+	if w != null and is_instance_valid(w) and w.rescuer != null and w.rescuer != self and is_instance_valid(w.rescuer) and not w.rescuer.manual and w.rescuer.rescue_phase != "treat":
+		w.rescuer._end_rescue()
+
+
+func manual_treat(w) -> bool:
+	_take_over(w)
+	if not is_active() or w == null or not is_instance_valid(w) or w.rescuer != null and w.rescuer != self:
+		return false
+	rescuing = w
+	w.rescuer = self
+	rescue_kind = "down" if w.is_down() else "patch"
+	_begin_treatment()
+	return true
+
+
+func manual_drag(w) -> bool:
+	_take_over(w)
+	if not is_active() or w == null or not is_instance_valid(w) or not w.is_down() or w.rescuer != null and w.rescuer != self:
+		return false
+	rescuing = w
+	w.rescuer = self
+	rescue_kind = "down"
+	rescue_phase = "drag"
+	carrying = false
+	_drag_prev = global_position
+	_drag_dir = Vector3.ZERO
+	return true
+
+
+## The player's own fire with a mortar: "" when the round is on its way, else what is missing.
+func manual_mortar(at: Vector3) -> String:
+	if mortar_setup < float(weapon.get("setup", 6.0)):
+		return "The tube is not set up yet"
+	if total_ammo() <= 0:
+		return "No rounds left"
+	if fire_cooldown > 0.0:
+		return ""
+	facing = ((at - global_position) * Vector3(1.0, 0.0, 1.0)).normalized()
+	if mortar_mission == null or (mortar_mission as Vector3).distance_to(at) > 12.0:
+		_mortar_adjust = 0  # a new place: the first round only shows where it falls
+	mortar_mission = at
+	if not _fire_mortar(at):
+		return "Out of range"
+	if ammo_mag > 0:
+		ammo_mag -= 1
+	else:
+		ammo_reserve -= 1
+	last_fired_time = battle.sim_time
+	fire_cooldown = float(weapon["interval"])
+	do_act("tube_load")
+	act_t = act_secs * 0.38
+	return ""
+
+
+func manual_let_go() -> void:
+	_end_rescue()
+
+
 func _manual_update(delta: float, _now: float) -> void:
 	fire_cooldown = maxf(0.0, fire_cooldown - delta)
+	if not _hop.is_empty():
+		_hop[2] = minf(1.0, float(_hop[2]) + delta / 0.85)
+		var at: Vector3 = (_hop[0] as Vector3).lerp(_hop[1], smoothstep(0.0, 1.0, _hop[2]))
+		global_position = Vector3(at.x, global_position.y, at.z)
+		if float(_hop[2]) >= 1.0:
+			_hop = []
+		_cur_vel_speed = 0.0
+		return
+	if rescuing != null:
+		if not is_instance_valid(rescuing) or not rescuing.is_alive() or (rescue_kind == "down") != rescuing.is_down() \
+				or rescue_phase == "treat" and manual_move_dir.length_squared() > 0.01 and treat_left < _treat_len - 0.4:
+			_end_rescue()
+		else:
+			_update_rescue(delta)
+			if rescue_phase == "treat":
+				_cur_vel_speed = 0.0
+				return
 	if reload_timer > 0.0:
 		reload_timer -= delta
 		if reload_timer <= 0.0:
@@ -1974,12 +2130,16 @@ func _manual_update(delta: float, _now: float) -> void:
 			top = SoldierMoveConfig.SPEED_PRONE * 1.25
 		elif posture == Posture.CROUCH:
 			top = SoldierMoveConfig.SPEED_CROUCH * 1.2
-		elif ready:
+		elif ready and (manual_sight or not battle.camera_rig.first):
 			top = SoldierMoveConfig.SPEED_SLOW_TACTICAL * 1.15
 		else:
 			top = SoldierMoveConfig.SPEED_SPRINT * 1.2 if manual_sprint and stamina > 0.05 else SoldierMoveConfig.SPEED_JOG * 1.15
 		if wounded and _wound_region.begins_with("leg"):
 			top = minf(top, SoldierMoveConfig.SPEED_LIMP)
+		if rescuing != null:
+			top = minf(top, 0.75)  # he has a man by the collar
+		if _slow_ground > 0.0:
+			top *= 1.0 - _slow_ground
 		top *= clampf(1.6 - off * 1.5, 0.0, 1.0)  # still turning: no step yet
 		if off > 1.0:
 			_cur_vel_speed = minf(_cur_vel_speed, 0.6)  # a sharp turn costs him his run
@@ -1993,7 +2153,7 @@ func _manual_update(delta: float, _now: float) -> void:
 		var way := _manual_way  # letting go of the keys he runs out along the line he was on
 		for part: Vector3 in [way * step, Vector3(way.x * step, 0.0, 0.0), Vector3(0.0, 0.0, way.z * step)]:
 			var next_p: Vector3 = battle.clamp_to_map(global_position + part)
-			if part.length() > step * 0.2 and (battle.grid == null or battle.grid.is_walkable_world(next_p) or not battle.grid.is_walkable_world(global_position)):
+			if part.length() > step * 0.2 and _way_is_clear(next_p):
 				global_position.x = next_p.x
 				global_position.z = next_p.z
 				break
@@ -2010,6 +2170,8 @@ func _manual_update(delta: float, _now: float) -> void:
 func manual_ready() -> bool:
 	if reload_timer > 0.0 or throw_windup > 0.0:
 		return false
+	if battle.camera_rig.first and not manual_sprint and is_active() and not is_mortar():
+		return true  # through his own eyes he wants to see what he holds
 	return manual_sight or battle.sim_time - last_fired_time < 1.6 or battle.sim_time - _raise_asked < 0.25
 
 
@@ -2129,7 +2291,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if manual:
 		_manual_update(delta, now)
-		_round_hulls(delta)
+		if _hop.is_empty():
+			_round_hulls(delta)
+		_body_h = move_toward(_body_h, _wanted_height(), 1.6 * delta)  # he is as low a target as he looks
 		_snap_to_ground()
 		_apply_shape()
 		_update_visuals()
@@ -4728,7 +4892,10 @@ func _update_visuals() -> void:
 			out *= 0.15 / up
 			up = battle.terrain.h(global_position + out) - global_position.y
 		lift += clampf(up, -0.3, 0.3)
-	pivot.position = out + Vector3(0.0, lift, 0.0)
+	if manual:
+		lift = 0.0 if _hop.is_empty() else sin(PI * float(_hop[2])) * float(_hop[3])
+	_pivot_at = out + Vector3(0.0, lift, 0.0)
+	pivot.position = _pivot_at + _glide
 	if state == State.DOWN and rescuer != null and is_instance_valid(rescuer) and rescuer.carrying and rescuer.rescue_phase == "drag":
 		pivot.position.y += 0.93 * WorldMetrics.SOLDIER_SCALE / 0.7
 	var dt := _step_dt if _step_dt > 0.0 else get_physics_process_delta_time()
@@ -4822,7 +4989,7 @@ func _model_pose() -> Dictionary:
 		"suppression": suppression, "morale": morale, "officer": role == "officer",
 		"panic": state == State.PANIC and moving,
 		"rout": 0.0 if not moving else (1.0 if state == State.PANIC else (0.7 if _runs_for_it() else 0.0)),
-		"vault": moving and battle.grid.is_vault(battle.grid.world_to_cell(global_position))}
+		"vault": not _hop.is_empty() or moving and not manual and battle.grid.is_vault(battle.grid.world_to_cell(global_position))}
 	if not _gait.is_empty():
 		p["gait"] = _gait
 	if wounded:

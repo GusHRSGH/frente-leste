@@ -1,0 +1,1213 @@
+class_name SoldierBattle
+extends Node
+## Soldier mode, in the field: the player is one man of his side and the computer leads everybody, his own squad too.
+## This node picks the man out of the ranks and gives him and his comrades their names, turns what the squad's
+## commander (squad_commander.gd) decides into orders a sergeant gives him, watches whether he keeps to them, and
+## settles what happens when he is hit. SoldierCareer decides who he is; what came of the battle goes back to it in
+## front_battle["soldier_outcome"]. Loose test: --as-soldier [--soldier-role=ID --soldier-rank=N --soldier-death=ID].
+
+const ROLES := ["rifle", "mg", "medic", "atr", "mortar", "gun", "tank"]
+const SAY := {
+	"move": ["On your feet! To %s!", "Forward to %s, and keep your distance!", "We go for %s. Stay with me!"],
+	"hold": ["This is ours now. Hold %s!", "Spread out and watch your front. We hold %s.", "Nobody gives up a metre here. %s stays ours!"],
+	"engage": ["Contact! Into cover and shoot!", "There they are! Fire!", "Down! Pick your man and fire!"],
+	"retreat": ["Back! Back to me!", "Out of here! Fall back!", "We cannot stay! Get back!"],
+	"ambush": ["Quiet. Nobody fires before I do.", "Heads down. Let them come."],
+}
+const SHORT := {"move": "Move up to %s", "hold": "Hold %s", "engage": "Fight from cover, near the squad", "retreat": "Fall back with the squad", "ambush": "Stay hidden, hold your fire"}
+const SCOLD := ["%s! Where are you going? Back here!", "%s! Get back to the squad!", "%s, damn it, stay with us!"]
+const MISSED := ["They got %s.", "%s is dead. Oh God.", "%s... He had letters in his pocket.", "Not %s. Not him."]
+const THANKS := ["Thank you, %s. I thought that was it.", "You came back for me, %s.", "I owe you one, %s."]
+const BACK_UP := ["Up you get, %s. It is only flesh.", "You will live, %s. Come on!", "There, %s. Can you walk?"]
+const FAR_OFF := 42.0  # metres from the squad, and outside the place he was sent to: that is not where he belongs
+const PATIENCE := 22.0
+
+var battle
+var cfg := {}
+var team := 0
+var role := "rifle"
+var man = null
+var ride = null  # the tank or gun he serves, null on foot
+var who := ""  # his name as it hangs over his head
+var mates: Array = []  # {"s": node, "name":, "role":}
+var squad := -1
+var order := {"kind": "", "pos": Vector3.ZERO, "r": 20.0, "name": ""}
+var prompts: Array = []  # [key, what it does], for the screen
+var down := false
+var ended := ""  # why he takes no further part: "dead", "hospital"; "" while he fights
+var tally := {"kills": 0, "obeyed": 0, "ignored": 0, "warned": 0, "rescued": 0, "downed": 0, "captured": 0, "secs": 0.0, "fallen": []}
+var squad_order := "own"  # a sergeant's word to his men: own, follow, hold, attack
+var show_squad := 0.0
+var contact := false
+var mortar_range := 120.0
+var notice := ""
+var notice_t := 0.0
+
+var _t := 0.0
+var _away := 0.0
+var _in := 0.0
+var _out := 0.0
+var _busy := ""  # what he does without the player's hands: flag, dig, bandage
+var _busy_t := 0.0
+var _wait := 0.0
+var _lost_ride := 0.0
+var _tow_t := 0  # frames until he looks for a better place again
+var _tow_to = null
+var _kills0 := 0
+var _ride_kills0 := 0
+var _helper_t := 0.0
+var _was_dead := {}
+var _was_down := {}
+var _next: Node = null
+var _panel: Control = null
+var _hud: SoldierHud
+var _sky: ShaderMaterial
+var _lamp: OmniLight3D
+var _rng := RandomNumberGenerator.new()
+
+
+func start(c: Dictionary) -> void:
+	_rng.randomize()
+	cfg = c.duplicate(true)
+	for a in OS.get_cmdline_user_args():
+		for k in ["role", "death", "obey"]:
+			if a.begins_with("--soldier-%s=" % k):
+				cfg[k] = a.get_slice("=", 1)
+		if a.begins_with("--soldier-rank="):
+			cfg["rank"] = int(a.get_slice("=", 1))
+	team = battle.player_team
+	role = str(cfg.get("role", "rifle"))
+	_strip_screen()
+	_open_sky()
+	battle.soldier_driver.bound = true
+	battle.driver.bound = true
+	battle.camera_rig.distance = 12.0
+	battle.camera_rig._target_distance = 12.0
+	_enlist()
+	if man == null and ride == null:
+		battle.hud.flash("There is nobody left to be")
+		return
+	_say_notice("%s, %s" % [who, battle.squad_name(team, squad) if squad >= 0 and ride == null else (ride.display_name if ride != null else "")], 6.0)
+
+
+## The staff's screen goes; what one man sees stays.
+func _strip_screen() -> void:
+	var hud = battle.hud
+	for n in [battle.minimap, battle.order_cursor, battle.follow_view, hud.bar, hud.diorama_hud, hud.capture_ui, hud.support_panel, battle.overlay, battle.head_tags, battle.ghosts, hud.log_label, hud.help_label, hud._alert_box]:
+		if n != null and is_instance_valid(n):
+			n.visible = false
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+	for n in battle.world_root.get_children():
+		if n is FowOverlay or n is MarchTrail:
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+			for v in [n] + n.find_children("*", "Node3D", true, false):
+				if v is Node3D:
+					v.visible = false
+	_hud = SoldierHud.new()
+	_hud.sb = self
+	_hud.battle = battle
+	hud.add_child(_hud)
+	hud.move_child(_hud, 0)
+
+
+## From down here one sees the sky, and out of a dark room the eye makes more of the little light there is.
+func _open_sky() -> void:
+	var env: Environment = battle.weather.env
+	if env == null or env.sky == null:
+		return
+	_sky = ShaderMaterial.new()
+	_sky.shader = load("res://assets/shaders/menu_sky.gdshader")
+	_tint_sky()
+	env.sky.radiance_size = Sky.RADIANCE_SIZE_128
+	env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	env.sky.sky_material = _sky
+	if battle.terrain.material is ShaderMaterial:
+		battle.terrain.material.set_shader_parameter("low_eye", 1.0)
+	_lamp = OmniLight3D.new()
+	_lamp.light_color = Color(0.80, 0.84, 0.92)
+	_lamp.light_energy = 0.0
+	_lamp.omni_range = 7.0
+	_lamp.omni_attenuation = 0.6
+	_lamp.light_specular = 0.0
+	_lamp.shadow_enabled = false
+	add_child(_lamp)
+
+
+func _tint_sky() -> void:
+	var was: ProceduralSkyMaterial = battle.weather.sky_mat
+	var sun: Color = battle.weather.sun.light_color * clampf(battle.weather.sun.light_energy, 0.1, 1.0)
+	_sky.set_shader_parameter("top", was.sky_top_color)
+	_sky.set_shader_parameter("horizon", was.sky_horizon_color)
+	_sky.set_shader_parameter("glow", was.sky_horizon_color.lerp(sun, 0.55) * 0.8)
+	_sky.set_shader_parameter("cloud_dark", was.sky_top_color.lerp(was.sky_horizon_color, 0.5) * 0.55)
+	_sky.set_shader_parameter("cover", 0.85 if battle.weather.raining else 0.58)
+	_sky.set_shader_parameter("stars", 0.0)
+
+
+# ---------------------------------------------------------------- who he is
+
+func leads() -> bool:
+	return int(cfg.get("rank", 0)) >= 4 and ride == null
+
+
+func _enlist() -> void:
+	var name_: String = str(cfg.get("name", ""))
+	if role == "tank":
+		var tanks: Array = battle.active_tanks(team).filter(func(t): return not t.is_unarmed())
+		var kind := str(cfg.get("kind", ""))
+		tanks.sort_custom(func(a, b): return int(str(a.kind).begins_with(kind)) > int(str(b.kind).begins_with(kind)))
+		if not tanks.is_empty():
+			_board(tanks[0], name_)
+			return
+		role = "rifle"
+	if role == "gun":
+		var guns: Array = battle.field_guns.filter(func(g): return is_instance_valid(g) and g.team == team and not g.is_mg() and not g.is_spaa() and g.crew_alive() > 0)
+		if not guns.is_empty():
+			var g = guns[0]
+			var s = g.crew.filter(func(x): return is_instance_valid(x) and x.is_active())[0]
+			_become(s, name_, true)
+			_serve(g)
+			var near = _gun_place()
+			if near != null:
+				_tow(near)
+			return
+		role = "rifle"
+	var men: Array = battle.active_soldiers(team).filter(func(s): return s.role != "crew" and s.riding_vehicle == null and s.manned_gun == null)
+	var led := {}
+	for s in men:
+		if s.role == "officer":
+			led[s.squad_id] = true
+	var want: String = "officer" if int(cfg.get("rank", 0)) >= 4 and role == "rifle" else str({"rifle": "rifleman"}.get(role, role))
+	var fit: Array = men.filter(func(s): return s.role == want)
+	if want in ["rifleman", "officer", "mg", "medic"]:  # in a whole squad rather than in some small team
+		var whole: Array = fit.filter(func(s): return led.has(s.squad_id) and battle.squad_members(team, s.squad_id).size() >= 7)
+		if not whole.is_empty():
+			fit = whole
+	if fit.is_empty():
+		fit = men
+	if not fit.is_empty():
+		_become(fit[fit.size() / 2] if want == "rifleman" else fit[0], name_, true)
+
+
+## He is this man from now on. fresh: at the start of the battle, when his comrades get their names too.
+func _become(s, name_: String, fresh := false) -> void:
+	man = s
+	squad = s.squad_id
+	if name_ != "":
+		s.display_name = name_
+	who = s.display_name
+	_kills0 = s.kills
+	if fresh:
+		_name_mates()
+	_take(s)
+
+
+func _take(s) -> void:
+	ride = null
+	battle.driver.tank = null
+	battle.soldier_driver.take(s)
+	var f = _next_flag()
+	if f != null:  # he looks where the battalion is going
+		var way: Vector3 = f.pos - s.global_position
+		battle.camera_rig.drive_yaw = rad_to_deg(atan2(-way.x, -way.z))
+	if s.is_mortar():
+		mortar_range = clampf(120.0, float(s.weapon.get("min_range", 50.0)) + 5.0, float(s.weapon["range"]))
+
+
+## His comrades out of the career; whoever is missing there keeps the name he came with.
+func _name_mates() -> void:
+	mates = []
+	var left: Array = cfg.get("mates", []).duplicate(true)
+	for s in battle.soldiers:
+		if s.team != team or s.squad_id != squad or s == man:
+			continue
+		var pick := -1
+		for i in left.size():
+			if str(left[i]["role"]) == str(s.role):
+				pick = i
+				break
+		if pick >= 0:
+			s.display_name = str(left[pick]["name"])
+			s.experience = clampf(0.3 + 0.08 * float(left[pick].get("battles", 0)), 0.2, 0.95)
+			left.remove_at(pick)
+		mates.append({"s": s, "name": str(s.display_name), "role": str(s.role)})
+
+
+func _board(t, name_: String) -> void:
+	ride = t
+	squad = -1
+	_ride_kills0 = int(t.kills)
+	var seat = null
+	for want in ["gunner", "commander", "loader", "driver"]:
+		for c in t.crew:
+			if seat == null and c["alive"] and str(c["home"]) == want:
+				seat = c
+	if seat == null:
+		seat = t.crew[0]
+	if name_ != "":
+		seat["name"] = name_
+	who = str(seat["name"])
+	var left: Array = cfg.get("mates", []).duplicate(true)
+	mates = []
+	for c in t.crew:
+		if c == seat:
+			continue
+		if not left.is_empty():
+			c["name"] = str(left.pop_front()["name"])
+		mates.append({"s": null, "crew": c, "name": str(c["name"]), "role": str(c["title"])})
+	battle.driver.take(t)
+
+
+func _serve(g) -> void:
+	ride = g
+	battle.soldier_driver.release()
+	battle.driver.take(g)
+	battle.camera_rig.drive_pitch = -4.0
+
+
+## A gun does not walk with the attack: it is towed from one place with a view to the next.
+func _gun_place():
+	if ride == null or not is_instance_valid(ride) or not ride.has_method("is_field_gun"):
+		return null
+	var f = _next_flag()
+	if f == null or f.owner == team:
+		return null
+	var goal: Vector3 = f.pos
+	var from: Vector3 = (ride.global_position - goal) * Vector3(1.0, 0.0, 1.0)
+	var far := from.length()
+	if far < 175.0 and battle.has_los_solid(ride.global_position + Vector3.UP * 0.8, goal + Vector3.UP * 1.3, [ride.get_rid()]):
+		return null
+	for r: float in [130.0, 150.0, 115.0, 170.0]:
+		if r > far:
+			continue
+		for a: float in [0.0, 0.2, -0.2, 0.4, -0.4, 0.62, -0.62, 0.85, -0.85]:
+			var p: Vector3 = battle.terrain.on_ground(battle.clamp_to_map(goal + from.normalized().rotated(Vector3.UP, a) * r))
+			if not battle.grid.is_walkable_world(p) or battle.grid.rooms.any(func(q): return q.contains(p)):
+				continue
+			var eye: Vector3 = p + Vector3.UP * 0.8
+			var way: Vector3 = (goal - p).normalized()
+			if [-0.25, 0.0, 0.25].all(func(t): return battle.has_los_solid(eye, eye + way.rotated(Vector3.UP, t) * 22.0)) and battle.has_los_solid(eye, goal + Vector3.UP * 1.3) \
+					and battle.active_soldiers(1 - team).all(func(s): return s.global_position.distance_to(p) > 75.0):
+				return p
+	return null
+
+
+func _tow(p: Vector3) -> void:
+	var g = ride
+	g.stop()
+	g.global_position = p
+	var way: Vector3 = (order["pos"] if order["kind"] != "" else _next_flag().pos) - p
+	g.heading = atan2(-way.x, -way.z)
+	g.gun_yaw = 0.0
+	g._align_to_terrain()
+	battle.camera_rig.drive_yaw = rad_to_deg(g.heading)
+	_say_notice("The gun has been towed forward.", 4.0)
+
+
+func _seat() -> Dictionary:
+	if ride == null or not ride.has_method("is_tank"):
+		return {}
+	for c in ride.crew:
+		if str(c["name"]) == who:
+			return c
+	return {}
+
+
+func surname(n: String) -> String:
+	return n.get_slice(" ", n.get_slice_count(" ") - 1)
+
+
+## Who gives him his orders: the sergeant, or whoever has taken the squad over.
+func leader():
+	var best = null
+	for s in battle.squad_members(team, squad):
+		if s == man or not s.is_active():
+			continue
+		if s.role == "officer":
+			return s
+		if best == null or s.experience > best.experience:
+			best = s
+	return best
+
+
+# ---------------------------------------------------------------- what goes on
+
+var _steel_t := 0.0
+var _steel := {}  # material: how it was
+
+
+## At arm's length against a low sun the steel of the weapons is a mirror; the sun knows no specular setting of its own.
+## `dark`: the MG 34 has its shine painted into the picture as well.
+func _dull(gun: MeshInstance3D, dark: float) -> void:
+	if gun == null or gun.mesh == null:
+		return
+	for k in gun.mesh.get_surface_count():
+		var mat = gun.mesh.surface_get_material(k)
+		if mat is StandardMaterial3D and not _steel.has(mat):
+			_steel[mat] = [mat.metallic, mat.metallic_specular, mat.albedo_color]
+			mat.metallic *= 0.25
+			mat.metallic_specular *= 0.35
+			mat.albedo_color = mat.albedo_color * Color(dark, dark, dark)
+
+
+func _exit_tree() -> void:
+	for mat in _steel:
+		mat.metallic = _steel[mat][0]
+		mat.metallic_specular = _steel[mat][1]
+		mat.albedo_color = _steel[mat][2]
+
+
+func _process(delta: float) -> void:
+	if battle == null or battle.game_over or get_tree().paused:
+		return
+	tally["secs"] += delta
+	_steel_t -= delta
+	if _steel_t <= 0.0:
+		_steel_t = 6.0
+		for s in battle.soldiers:
+			if is_instance_valid(s) and s.model != null:
+				_dull(s.model.gun_mi, 0.42 if str(s.weapon.get("name", "")).begins_with("MG") else 1.0)
+	if _lamp != null:
+		var eye: Vector3 = battle.camera_rig.cam.global_position
+		var inside: bool = battle.grid.rooms.any(func(r): return r.contains(eye))
+		_lamp.global_position = eye + Vector3(0.0, 0.5, 0.0)
+		_lamp.light_energy = move_toward(_lamp.light_energy, 0.55 if inside else 0.0, delta * 0.6)
+	notice_t -= delta
+	show_squad = maxf(0.0, show_squad - delta)
+	if ended != "":
+		_wait -= delta
+		return
+	if _next != null:
+		_hand_over(delta)
+		return
+	if ride != null:
+		_riding(delta)
+	elif man != null:
+		_walking(delta)
+	_t -= delta
+	if _t <= 0.0:
+		_t = 0.5
+		if _sky != null:
+			_tint_sky()
+		contact = contact or not battle.visible_enemies(team).is_empty()
+		_hear_orders()
+		_watch_mates()
+		_sergeant()
+	_keeping(delta)
+	_offer()
+
+
+func _walking(delta: float) -> void:
+	if not is_instance_valid(man):
+		_fallen("killed")
+		return
+	if man.is_dead():
+		_fallen("fell in action")
+		return
+	if man.is_down():
+		if not down:
+			down = true
+			tally["downed"] += 1
+			_busy = ""
+			_say_notice("You are hit. Hold on, they will come for you.", 6.0)
+		_helper_t -= delta
+		if _helper_t <= 0.0:
+			_helper_t = 1.5
+			_call_help()
+		return
+	if down:
+		down = false
+		man.set_manual(true)
+		_say_notice("You can stand. You are weaker than before.", 5.0)
+		var by = leader()
+		if by != null:
+			speak(by, BACK_UP.pick_random() % surname(who), 3)
+	# He shoots as badly as anybody under fire, but his legs do what the player says.
+	man.morale = maxf(man.morale, 42.0)
+	if man.state in [man.State.PANIC, man.State.RETREATING]:
+		man.state = man.State.IDLE
+	tally["kills"] = int(tally.get("kills_before", 0)) + man.kills - _kills0
+	if man.is_mortar():
+		man.mortar_setup = 0.0 if man.is_moving() or man.manual_move_dir.length_squared() > 0.01 else man.mortar_setup + delta
+	_wade(delta)
+	if _busy != "":
+		_at_work(delta)
+
+
+func _wade(_delta: float) -> void:
+	var w := 0.0
+	if battle.river != null:
+		w = clampf(battle.river.water_over(battle.terrain, man.global_position.x, man.global_position.z) * 0.9, 0.0, 0.6)
+	man._slow_ground = w
+
+
+func _riding(delta: float) -> void:
+	var tank: bool = is_instance_valid(ride) and ride.has_method("is_tank")
+	if tank:
+		var c := _seat()
+		if ride.is_active():
+			tally["kills"] = int(tally.get("kills_before", 0)) + int(ride.kills) - _ride_kills0
+			if not c.is_empty() and not c["alive"]:
+				_fallen("was killed in his tank")
+			return
+		_lost_ride += delta
+		for s in battle.soldiers:
+			if is_instance_valid(s) and s.display_name == who and s.team == team:
+				battle.driver.tank = null
+				battle.camera_rig.drive = s
+				if s.is_dead():
+					man = s
+					_take_loss_of_ride()
+					_fallen("fell beside his tank")
+				elif _lost_ride > 3.2 or s.is_down():
+					_take_loss_of_ride()
+					man = s
+					squad = s.squad_id
+					s.own_tank = null
+					_kills0 = s.kills
+					_take(s)
+					_say_notice("The tank is lost. Get away from it!", 5.0)
+				return
+		if _lost_ride > 2.0:
+			_take_loss_of_ride()
+			_fallen("burned with his tank")
+		return
+	# A gun: he is a man beside it, and can be hit like one.
+	if man != null and is_instance_valid(man) and (man.is_down() or man.is_dead()) or not is_instance_valid(ride) or not ride.is_active():
+		_take_loss_of_ride()
+		if is_instance_valid(man):
+			_take(man)
+		return
+	tally["kills"] = int(tally.get("kills_before", 0)) + man.kills - _kills0 + int(ride.get("kills") if "kills" in ride else 0) - _ride_kills0
+
+
+func _take_loss_of_ride() -> void:
+	tally["kills_before"] = int(tally["kills"])
+	if battle.driver.active():
+		battle.driver.release()
+	battle.driver.tank = null
+	ride = null
+	_lost_ride = 0.0
+	battle.camera_rig.distance = 12.0
+
+
+## The nearest man with his hands free runs to him.
+func _call_help() -> void:
+	if man.rescuer != null:
+		return
+	var best = null
+	var near := 70.0
+	for s in battle.active_soldiers(team):
+		if s != man and s.can_rescue() and s.riding_vehicle == null and s.manned_gun == null:
+			var d: float = s.global_position.distance_to(man.global_position) - (25.0 if s.role == "medic" else 0.0)
+			if d < near:
+				near = d
+				best = s
+	if best != null:
+		best.start_rescue(man)
+
+
+# ---------------------------------------------------------------- orders
+
+func _commander():
+	for c in battle.commanders:
+		if c.team == team and c.squad == squad:
+			return c
+	return null
+
+
+func _place_name(letter: String) -> String:
+	if letter == "":
+		return "this ground"
+	if letter.length() > 1:
+		return letter
+	return ("line %s" if battle.mode in ["breakthrough", "defence"] else "flag %s") % letter
+
+
+func _centre() -> Vector3:
+	var c := Vector3.ZERO
+	var n := 0
+	for s in battle.squad_members(team, squad):
+		if s != man:
+			c += s.global_position
+			n += 1
+	return c / n if n > 0 else (man.global_position if man != null else Vector3.ZERO)
+
+
+func _hear_orders() -> void:
+	var kind := ""
+	var pos := Vector3.ZERO
+	var r := 24.0
+	var what := ""
+	if ride != null and ride.has_method("is_tank"):
+		var goal = _next_flag()
+		if goal != null:
+			kind = "hold" if goal.owner == team else "move"
+			pos = goal.pos
+			r = goal.radius + 20.0
+			what = _place_name(goal.letter)
+	else:
+		var c = _commander()
+		if c != null:
+			match c.mode:
+				"engage", "retreat", "ambush":
+					kind = c.mode
+					pos = _centre()
+					r = 30.0
+				_:
+					if c.flag_goal != null:
+						pos = c.flag_goal
+						r = c.flag_radius + 8.0
+						what = _place_name(c.flag_letter)
+						var f = battle.capture.flag_at(pos) if battle.capture != null else null
+						kind = "hold" if f != null and f.owner == team or _centre().distance_to(pos) < r else "move"
+		else:
+			var f2 = _next_flag()
+			if f2 != null:
+				kind = "hold" if f2.owner == team else "move"
+				pos = f2.pos
+				r = f2.radius + 20.0
+				what = _place_name(f2.letter)
+	if kind == "":
+		return
+	if kind == order["kind"] and what == order["name"]:
+		order["pos"] = pos
+		return
+	_settle()
+	order = {"kind": kind, "pos": pos, "r": r, "name": what}
+	battle.sound.play_ui("click", -14.0)
+	var by = leader()
+	if by != null and ride == null and not leads():
+		var line: String = SAY[kind].pick_random()
+		speak(by, line % what if "%s" in line else line, 5)
+		battle.signal_group(battle.squad_members(team, squad).filter(func(s): return s != man), {"move": "signal_advance", "engage": "signal_point", "retreat": "signal_rally"}.get(kind, ""))
+
+
+func _next_flag():
+	if battle.capture == null or battle.capture.flags.is_empty():
+		return null
+	for f in battle.capture.flags:
+		if not f.locked and f.owner != team:
+			return f
+	for f in battle.capture.flags:
+		if not f.locked:
+			return f
+	return null
+
+
+func order_text() -> String:
+	if order["kind"] == "":
+		return ""
+	var t: String = SHORT[order["kind"]]
+	return t % order["name"] if "%s" in t else t
+
+
+## The last order is over: did he keep to it?
+func _settle() -> void:
+	if _in + _out > 12.0:
+		tally["obeyed" if _in >= _out else "ignored"] += 1
+	_in = 0.0
+	_out = 0.0
+
+
+func here() -> Vector3:
+	if ride != null and is_instance_valid(ride):
+		return ride.global_position
+	return man.global_position if man != null and is_instance_valid(man) else battle.camera_rig.position
+
+
+func _keeping(delta: float) -> void:
+	if order["kind"] == "" or down or ended != "" or ride != null or leads() or man == null or not is_instance_valid(man):
+		return
+	var at := here()
+	var with_them: bool = at.distance_to(_centre()) < FAR_OFF or battle.squad_members(team, squad).size() < 2
+	var in_place: bool = at.distance_to(order["pos"]) < float(order["r"]) + 6.0
+	# Ahead of the others on the way there is no disobedience either.
+	var ahead: bool = order["kind"] == "move" and at.distance_to(order["pos"]) < _centre().distance_to(order["pos"]) + 10.0
+	if with_them or in_place or ahead or man.rescuing != null:
+		_in += delta
+		_away = maxf(0.0, _away - delta * 2.0)
+		return
+	_out += delta
+	_away += delta
+	if _away > PATIENCE:
+		_away = 0.0
+		tally["warned"] += 1
+		if str(cfg.get("obey", "consequence")) == "free":
+			return
+		var by = leader()
+		if by != null:
+			speak(by, SCOLD.pick_random() % surname(who), 5)
+		_say_notice("You have left your squad. This will be remembered." if cfg.get("obey", "") != "war" else "You have left your squad. Men are shot for this.", 5.0)
+
+
+# ---------------------------------------------------------------- comrades
+
+func speak(s, text: String, weight := 3) -> void:
+	if battle.soldier_chat != null and s != null and is_instance_valid(s):
+		battle.soldier_chat.speak(s, text, weight)
+
+
+func _watch_mates() -> void:
+	for m in mates:
+		var s = m.get("s")
+		if s == null or not is_instance_valid(s):
+			continue
+		if s.is_dead() and not _was_dead.has(m["name"]):
+			_was_dead[m["name"]] = true
+			if man != null and is_instance_valid(man) and man.is_active() and s.global_position.distance_to(man.global_position) < 60.0:
+				var near: Array = battle.squad_members(team, squad).filter(func(o): return o != man and o.global_position.distance_to(s.global_position) < 30.0)
+				if not near.is_empty():
+					speak(near.pick_random(), MISSED.pick_random() % surname(m["name"]), 4)
+
+
+func mate_alive(m: Dictionary) -> bool:
+	if m.has("crew"):
+		return bool(m["crew"]["alive"])
+	return m["s"] != null and is_instance_valid(m["s"]) and not m["s"].is_dead()
+
+
+## A sergeant's own squad. He says where, they see to it themselves how.
+func _sergeant() -> void:
+	if not leads() or squad_order == "own":
+		return
+	var c = _commander()
+	if c != null:
+		c.held = true
+	if squad_order != "follow" or man == null or not man.is_active():
+		return
+	var back: Vector3 = -man.facing
+	var side: Vector3 = man.facing.cross(Vector3.UP)
+	var i := 0
+	for s in battle.squad_members(team, squad):
+		if s == man or not s.can_haul() or s.is_pinned():
+			continue
+		i += 1
+		var spot: Vector3 = man.global_position + back * (2.5 + 1.6 * (i / 2)) + side * (1.8 + 1.4 * (i / 2)) * (1.0 if i % 2 == 0 else -1.0)
+		if s.global_position.distance_to(spot) > 5.0:
+			s.order_move(battle.clamp_to_map(spot), false, false)
+
+
+func give(what: String) -> void:
+	squad_order = what
+	var men: Array = battle.squad_members(team, squad).filter(func(s): return s != man)
+	var c = _commander()
+	if c != null:
+		c.held = what != "own"
+	match what:
+		"follow":
+			speak(man, "Follow me!", 5)
+			man.do_act("signal_rally")
+		"hold":
+			speak(man, "Stay here! Into cover!", 5)
+			man.do_act("signal_spread")
+			for s in men:
+				var cp = battle.cover.find_cover(s, s.global_position, 9.0, battle.threat_positions(team), s.global_position + man.facing * 30.0, battle)
+				if cp != null:
+					s.move_to_cover(cp, false)
+				else:
+					s.stop()
+		"attack":
+			speak(man, "Over there! Go!", 5)
+			man.do_act("signal_point")
+			var at: Vector3 = battle.clamp_to_map(battle.soldier_driver.aim_point)
+			for s in men:
+				var cp = battle.cover.find_cover(s, at, 14.0, battle.threat_positions(team), at + man.facing * 30.0, battle)
+				if cp != null:
+					s.move_to_cover(cp, false)
+				else:
+					s.order_move(battle.clamp_to_map(at + Vector3(_rng.randf_range(-6, 6), 0, _rng.randf_range(-6, 6))), true, false)
+		"own":
+			speak(man, "You know what to do!", 4)
+
+
+# ---------------------------------------------------------------- what his hands can do
+
+func _near_mate():
+	var best = null
+	var d := 2.3
+	for s in battle.soldiers:
+		if s == man or s.team != team or not is_instance_valid(s) or s.rescuer != null and (s.rescuer == man or s.rescuer.manual or s.rescuer.rescue_phase == "treat"):
+			continue
+		if s.is_down() or (role == "medic" and s.is_active() and s.health < 70.0 and not s.is_moving()):
+			var k: float = s.global_position.distance_to(man.global_position) - (1.0 if s.is_down() else 0.0)
+			if k < d:
+				d = k
+				best = s
+	return best
+
+
+func _near_body():
+	for o in battle.soldiers:
+		if is_instance_valid(o) and o.is_dead() and not o.scavenged and o.global_position.distance_to(man.global_position) < 1.9:
+			return o
+	return null
+
+
+func _near_gun():
+	for g in battle.field_guns:
+		if is_instance_valid(g) and g.is_active() and g.global_position.distance_to(man.global_position) < 4.2 and (g.is_unmanned() or g.team == team and g.crew_alive() < int(g.def.get("crew", 3))):
+			return g
+	return null
+
+
+func _near_flag():
+	if battle.capture == null:
+		return null
+	for f in battle.capture.flags:
+		if f.pos.distance_to(man.global_position) < 5.0 and battle.capture.open_for(f, team):
+			return f
+	return null
+
+
+## What F and E would do here, for the line at the bottom of the screen.
+func _offer() -> void:
+	prompts = []
+	if ended != "" or _next != null or battle.game_over:
+		return
+	if down:
+		prompts.append(["K", "give up"])
+		return
+	if ride != null:
+		if not ride.has_method("is_tank"):
+			prompts.append(["F", "leave the gun"])
+			_tow_t -= 1
+			if _tow_t <= 0:
+				_tow_t = 90
+				_tow_to = _gun_place() if battle.visible_enemies(team).all(func(e): return e.global_position.distance_to(ride.global_position) > 90.0) else null
+			if _tow_to != null:
+				prompts.append(["E", "have it towed forward"])
+		return
+	if man == null or not man.is_active():
+		return
+	if _busy != "":
+		prompts.append(["WASD", "break off"])
+		return
+	if man.rescuing != null:
+		prompts.append(["E" if man.rescue_phase == "drag" else "WASD", "let go" if man.rescue_phase == "drag" else "break off"])
+		if man.rescue_phase == "drag":
+			prompts.append(["F", "bandage him here"])
+		return
+	var w = _near_mate()
+	if w != null:
+		prompts.append(["F", "bandage %s" % surname(w.display_name)])
+		if w.is_down():
+			prompts.append(["E", "drag him away"])
+	elif _near_flag() != null:
+		prompts.append(["F", "raise the flag"])
+	elif _near_gun() != null:
+		prompts.append(["F", "man the gun"])
+	elif _near_body() != null:
+		prompts.append(["F", "take ammunition"])
+	elif man._needs_support() and not man._supported() and contact and not man.is_moving():
+		prompts.append(["C", "lie down behind the weapon"])
+	if not man.open_wounds.is_empty() and man.inv.count("bandage") > 0:
+		prompts.append(["B", "bandage yourself"])
+
+
+func _act() -> void:
+	if ride != null:
+		if not ride.has_method("is_tank"):
+			var g = ride
+			_take_loss_of_ride()
+			g.release_crewman(man)
+			_take(man)
+		return
+	if man == null or not man.is_active():
+		return
+	if man.rescuing != null and man.rescue_phase == "drag":
+		var w0 = man.rescuing
+		man.manual_let_go()
+		_treat(w0)
+		return
+	var w = _near_mate()
+	if w != null:
+		_treat(w)
+		return
+	var f = _near_flag()
+	if f != null:
+		_lend("flag")
+		if not man.take_flag(f, 0, true):
+			_hands_back()
+		return
+	var gun = _near_gun()
+	if gun != null and gun.assign_crewman(man):
+		_kills0 = man.kills
+		_ride_kills0 = int(gun.get("kills") if "kills" in gun else 0)
+		tally["kills_before"] = int(tally["kills"])
+		_serve(gun)
+		return
+	var b = _near_body()
+	if b != null:
+		man._loot_body_full(b)
+
+
+func _treat(w) -> void:
+	if man.manual_treat(w):
+		_was_down[w] = true
+
+
+## He does something by himself for a moment; a step or a shot takes him back.
+func _lend(what: String) -> void:
+	_busy = what
+	_busy_t = 0.0
+	man.set_manual(false)
+
+
+func _hands_back() -> void:
+	if _busy == "":
+		return
+	_busy = ""
+	man.stop_digging()
+	man.leave_flag()
+	man.set_manual(true)
+
+
+func _at_work(delta: float) -> void:
+	_busy_t += delta
+	var wants: bool = ["cam_forward", "cam_back", "cam_left", "cam_right"].any(func(a): return Input.is_action_pressed(a)) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var done := false
+	match _busy:
+		"flag":
+			done = man.flag_job == null
+			if done and _busy_t > 3.0:
+				tally["captured"] += 1
+		"dig":
+			done = not man.digging
+		"bandage":
+			if not str(man.act).begins_with("tie_") and _busy_t > 0.3:
+				done = man.open_wounds.is_empty() or not man._tend_wound([], battle.sim_time) and _busy_t > 2.0
+	if done or wants and _busy_t > 0.4:
+		_hands_back()
+
+
+## Called by the driver: the round goes down the tube.
+func drop_round() -> bool:
+	if man == null or not man.is_mortar():
+		return false
+	var why: String = man.manual_mortar(mortar_point())
+	if why != "":
+		_say_notice(why, 1.5)
+	return why == ""
+
+
+func mortar_point() -> Vector3:
+	var y := deg_to_rad(battle.camera_rig.drive_yaw)
+	var p: Vector3 = man.global_position + Vector3(-sin(y), 0.0, -cos(y)) * mortar_range
+	return battle.terrain.on_ground(battle.clamp_to_map(p))
+
+
+# ---------------------------------------------------------------- keys
+
+## The pointer is free while a sheet lies on the screen.
+func pointer() -> bool:
+	return _panel != null and is_instance_valid(_panel)
+
+
+func handle_input(event: InputEvent) -> bool:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if not battle.game_over:
+			battle.hud.toggle_pause_menu()
+			return true
+	if battle.hud.menu_open() or pointer() or battle.game_over:
+		return false
+	if event is InputEventKey and event.pressed and not event.echo:
+		if down:
+			if event.keycode == KEY_K and man != null and man.is_down():
+				man._die(null)
+			return true
+		if ended != "" or _next != null:
+			return true
+		match event.keycode:
+			KEY_F:
+				_act()
+				return true
+			KEY_E:
+				if ride != null and _tow_to != null and not ride.has_method("is_tank"):
+					_tow(_tow_to)
+					_tow_to = null
+				elif man != null and ride == null and man.is_active():
+					if man.rescuing != null:
+						man.manual_let_go()
+					else:
+						var w = _near_mate()
+						if w != null and w.is_down() and man.manual_drag(w):
+							_was_down[w] = true
+				return true
+			KEY_B:
+				if man != null and ride == null and _busy == "" and man.is_active() and not man.open_wounds.is_empty():
+					if man.posture == man.Posture.PRONE:
+						man.posture = man.Posture.CROUCH
+					_lend("bandage")
+				return true
+			KEY_H:
+				if man != null and ride == null and _busy == "" and man.is_active():
+					_lend("dig")
+					var why: String = man.order_dig(true)
+					if why != "":
+						_say_notice(why, 2.0)
+						_hands_back()
+				return true
+			KEY_TAB:
+				show_squad = 6.0 if show_squad <= 0.0 else 0.0
+				return true
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				if leads():
+					give(["follow", "hold", "attack", "own"][event.keycode - KEY_1])
+					return true
+		if event.is_action_pressed("drive_tank"):
+			return true
+	if ended != "" or _next != null:
+		if event is InputEventMouseMotion:
+			battle.camera_rig.drive_look(event.relative)
+		return true
+	if event is InputEventMouseButton and event.pressed and man != null and ride == null and man.is_mortar() and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		mortar_range = clampf(mortar_range + (6.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -6.0), float(man.weapon.get("min_range", 50.0)) + 2.0, float(man.weapon["range"]) - 2.0)
+		return true
+	if ride != null:
+		return battle.driver.handle_input(event)
+	if _busy != "" and not event is InputEventMouseMotion:
+		return true
+	return battle.soldier_driver.handle_input(event)
+
+
+# ---------------------------------------------------------------- hit for good
+
+func _fallen(how: String) -> void:
+	if ended != "" or _next != null or battle.game_over:
+		return
+	_settle()
+	down = false
+	_busy = ""
+	tally["kills_before"] = int(tally["kills"])
+	battle.camera_rig.first = false
+	match str(cfg.get("death", "another")):
+		"another":
+			tally["fallen"].append({"name": who, "how": how, "kills": int(tally["kills"])})
+			var heir = _heir()
+			if heir != null:
+				_next = heir
+				_wait = 4.5
+				_say_notice("%s %s." % [who, how], 4.5)
+				return
+			_out_of_it("dead", how)
+		"one":
+			tally["fallen"].append({"name": who, "how": how, "kills": int(tally["kills"])})
+			_out_of_it("dead", how)
+		_:
+			_out_of_it("hospital", how)
+
+
+## Who goes on in his place: a comrade of the squad, else anybody near.
+func _heir():
+	if ride != null and is_instance_valid(ride) and ride.has_method("is_tank") and ride.is_active():
+		for c in ride.crew:
+			if c["alive"] and not c["out"]:
+				return ride
+	var best = null
+	var top := INF
+	for s in battle.active_soldiers(team):
+		if s == man or s.riding_vehicle != null or s.manned_gun != null:
+			continue
+		var d: float = s.global_position.distance_to(here()) + (0.0 if s.squad_id == squad else 120.0)
+		if d < top:
+			top = d
+			best = s
+	return best
+
+
+func _hand_over(delta: float) -> void:
+	_wait -= delta
+	if _wait > 0.0:
+		return
+	var n = _next
+	_next = null
+	if not is_instance_valid(n) or not n.is_active():
+		n = _heir()
+		if n == null:
+			_out_of_it("dead", "")
+			return
+	if n.has_method("is_tank"):
+		for c in n.crew:
+			if c["alive"] and not c["out"]:
+				who = str(c["name"])
+				break
+		mates = mates.filter(func(m): return m["name"] != who)
+	else:
+		if ride != null:
+			_take_loss_of_ride()
+		var same: bool = n.squad_id == squad
+		role = {"rifleman": "rifle", "officer": "rifle", "assistant": "rifle", "sniper": "rifle"}.get(str(n.role), str(n.role))
+		_become(n, "")
+		if same:
+			mates = mates.filter(func(m): return m.get("s") != n)
+		else:
+			cfg["mates"] = []
+			_name_mates()
+	cfg["name"] = who
+	tally["heir"] = {"name": who, "role": "tank" if ride != null else role}
+	order["kind"] = ""
+	_say_notice("You are %s now." % who, 5.0)
+
+
+func _out_of_it(how: String, why: String) -> void:
+	ended = how
+	tally["how"] = why
+	_wait = 3.0
+	get_tree().create_timer(3.0).timeout.connect(_ask_to_leave)
+
+
+func _ask_to_leave() -> void:
+	if battle.game_over or pointer():
+		return
+	var v := _sheet("The battle goes on without you", "%s %s." % [who, tally["how"]] if ended == "dead" else "%s is carried to the rear. The wound will keep him out of the line for a while." % who)
+	v.add_child(_button("Leave the field", true, func():
+		_close_sheet()
+		battle.end_battle(standing(), "The battle was fought to its end")))
+	v.add_child(_button("Watch the rest", false, func():
+		_close_sheet()
+		battle.soldier_driver.bound = false
+		battle.soldier_driver.release()
+		battle.driver.tank = null
+		var on = _heir()
+		if on != null:
+			battle.camera_rig.start_follow([on], "tank" if on.has_method("is_tank") else "man")
+		battle.set_speed(2.0)))
+
+
+## Who is winning, for a battle that is not watched to its end: 0, 1, or -1 when it could go either way.
+func standing() -> int:
+	var now := [0.0, 0.0]
+	for s in battle.soldiers:
+		if s.is_active():
+			now[s.team] += 1.0
+	for t in battle.tanks:
+		if is_instance_valid(t) and t.is_active():
+			now[t.team] += 7.0
+	var op = battle.capture
+	if op is Operation and op.kind in ["breakthrough", "defence"]:
+		now[1 - op.attacker] *= [1.5, 1.05, 0.75][clampi(op.line, 0, 2)]
+	if now[0] > now[1] * 1.2:
+		return 0
+	return 1 if now[1] > now[0] * 1.2 else -1
+
+
+# ---------------------------------------------------------------- the end
+
+func battle_over() -> void:
+	_settle()
+	var out := {"status": "fit", "kills": int(tally["kills"]), "obeyed": tally["obeyed"], "ignored": tally["ignored"], "warned": tally["warned"], "rescued": tally["rescued"],
+		"downed": tally["downed"], "captured": tally["captured"], "secs": int(tally["secs"]), "fallen": tally["fallen"], "winner": battle.winner, "how": str(tally.get("how", "")), "heir": tally.get("heir", {}), "mates": []}
+	if ended != "":
+		out["status"] = ended
+	elif down:
+		out["status"] = "hospital"
+	elif tally["downed"] > 0:
+		out["status"] = "hurt"
+	for m in mates:
+		out["mates"].append({"name": m["name"], "role": m["role"], "alive": mate_alive(m), "kills": int(m["s"].kills) if m.get("s") != null and is_instance_valid(m["s"]) else 0})
+	if get_tree().has_meta("front_battle"):
+		get_tree().get_meta("front_battle")["soldier_outcome"] = out
+	if battle.headless_test:
+		return
+	get_tree().create_timer(3.0).timeout.connect(_after_action.bind(out))
+
+
+func _after_action(o: Dictionary) -> void:
+	_close_sheet()
+	var won: int = -1 if battle.winner < 0 else int(battle.winner == team)
+	var v := _sheet(["The field is lost", "The field is ours", "Nobody won today"][won], battle.end_reason)
+	var dead: Array = o["mates"].filter(func(m): return not m["alive"])
+	for p in [["Enemies put out of action", str(o["kills"])], ["Orders carried out", "%d of %d" % [o["obeyed"], o["obeyed"] + o["ignored"]]], ["Comrades you saved", str(o["rescued"])], ["Flags raised", str(o["captured"])]]:
+		if p[1] == "0 of 0":
+			continue
+		var h := HBoxContainer.new()
+		var a := UiKit.label(p[0], 17, UiKit.C_DIM)
+		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(a)
+		h.add_child(UiKit.label(p[1], 17))
+		v.add_child(h)
+	for f in o["fallen"]:
+		v.add_child(UiKit.label("%s %s." % [f["name"], f["how"]], 16, UiKit.C_BAD))
+	if not dead.is_empty():
+		var l := UiKit.label("Missing from the squad: " + ", ".join(dead.map(func(m): return surname(m["name"]))), 16, UiKit.C_BAD)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 440
+		v.add_child(l)
+	v.add_child(_button("Carry on", true, func(): battle.go_to_menu()))
+
+
+func _sheet(head: String, text: String) -> VBoxContainer:
+	_close_sheet()
+	_panel = UiKit.panel(0.92)
+	var v := UiKit.vbox(12)
+	_panel.add_child(v)
+	v.add_child(UiKit.title(head, 28))
+	var l := UiKit.label(text, 17, UiKit.C_DIM)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 440
+	v.add_child(l)
+	battle.hud.add_child(_panel)
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	return v
+
+
+func _button(text: String, strong: bool, what: Callable) -> Button:
+	var b: Button = UiKit.accent_button(text, 17, 300.0) if strong else UiKit.button(text, 17, 300.0)
+	b.pressed.connect(what)
+	return b
+
+
+func _close_sheet() -> void:
+	if pointer():
+		_panel.queue_free()
+	_panel = null
+
+
+# ---------------------------------------------------------------- for the others
+
+func _say_notice(text: String, secs: float) -> void:
+	notice = text
+	notice_t = secs
+
+
+## Somebody is on his feet again. If it was the player's doing he is thanked for it.
+func on_recovered(s, by) -> void:
+	if by == man and s != man:
+		tally["rescued"] += 1
+		speak(s, THANKS.pick_random() % surname(who), 4)
+
+
+## An enemy the player can see with his own eyes is drawn, whether or not the side has reported him yet.
+func sees(e) -> bool:
+	var cam: Camera3D = battle.camera_rig.cam
+	if cam == null or not cam.is_inside_tree():
+		return false
+	var at: Vector3 = e.global_position + Vector3(0.0, 0.7, 0.0)
+	var from := cam.global_position
+	var far := from.distance_to(at)
+	if far > 260.0 or (at - from).dot(-cam.global_transform.basis.z) < far * 0.55:
+		return false
+	return battle.has_los(from, at)
+
+
+func phase() -> String:
+	var op = battle.capture
+	if battle.game_over:
+		return "It is over"
+	if not contact:
+		return "The march up"
+	if op is Operation:
+		match op.kind:
+			"breakthrough", "defence":
+				return ("Attack on line %s" if op.attacker == team else "Defence of line %s") % "ABC"[clampi(op.line, 0, 2)]
+			"meeting":
+				return "Meeting engagement"
+	return "In contact"
+
+
+func clock() -> float:
+	return float(battle.capture.clock) if battle.capture is Operation else -1.0

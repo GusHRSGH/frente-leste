@@ -25,6 +25,8 @@ var flank_interval := 10.0
 var flag_goal = null
 var flag_radius := 18.0
 var flag_letter := ""
+## A sergeant played by the player has his own orders for them (SoldierBattle).
+var held := false
 
 ## Another squad has them pinned: this one goes round to here and strikes from the side.
 var round_goal = null
@@ -63,7 +65,7 @@ func _init(b, t: int, sq := 0) -> void:
 func update(delta: float) -> void:
 	timer -= delta
 	flank_timer -= delta
-	if timer > 0.0:
+	if timer > 0.0 or held:
 		return
 	timer = think_interval
 	var men: Array = battle.squad_members(team, squad)
@@ -131,7 +133,7 @@ func update(delta: float) -> void:
 
 
 func _controllable(s) -> bool:
-	return s.state != s.State.PANIC and s.state != s.State.RETREATING and not s.is_pinned() and not s.hold_position and s.rescuing == null and s.throw_windup <= 0.0 and s.role != "sniper" and not s.digging and s.flag_job == null
+	return not s.manual and s.state != s.State.PANIC and s.state != s.State.RETREATING and not s.is_pinned() and not s.hold_position and s.rescuing == null and s.throw_windup <= 0.0 and s.role != "sniper" and not s.digging and s.flag_job == null
 
 
 ## The machine gun is down and has something to shoot at: it stays and covers the others.
@@ -168,7 +170,7 @@ func _march(men: Array) -> bool:
 	_leg = c + dir * minf(MARCH_LEG, left)
 	var movers: Array = []
 	for s in men:
-		if s.state == s.State.PANIC or s.state == s.State.RETREATING or s.is_pinned() or s.hold_position or s.rescuing != null or s.digging or s.flag_job != null:
+		if s.manual or s.state == s.State.PANIC or s.state == s.State.RETREATING or s.is_pinned() or s.hold_position or s.rescuing != null or s.digging or s.flag_job != null:
 			continue
 		movers.append(s)
 	# Spread in a genuine open-field tactical Wedge / Staggered Skirmish instead of a narrow single file!

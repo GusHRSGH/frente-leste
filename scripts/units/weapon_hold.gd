@@ -430,13 +430,13 @@ func place(dt: float, p: Dictionary, first: bool) -> void:
 		follow = 1.0
 	# The head goes to the sight, and the weapon comes a little to the head.
 	var looking: bool = mode in ["aim", "rest_aim", "prone_aim"] and type != "pistol" and d.has("eye")
-	var press := 1.0 if looking else 0.0
+	var press := 1.0 if looking and m.view_look == Vector3.INF else 0.0
 	if looking and m._bolt > -0.1 and bool(d.get("bolt_action", false)):
 		press = 0.0  # he lifts his head off the stock to work the bolt
 	if looking and p.has("cheek") and not bool(p["cheek"]):
 		press = 0.0
 	_cheek = move_toward(_cheek, press, dt * 3.6) if not first else press
-	if looking and vis:
+	if looking and vis and m.view_look == Vector3.INF:
 		var miss := _sight(tgt, 1.0, false)
 		var rest: bool = mode != "aim"
 		var give := miss.limit_length(0.09)
@@ -458,7 +458,11 @@ func place(dt: float, p: Dictionary, first: bool) -> void:
 		m._gun_xf = (m._gun_xf as Transform3D).interpolate_with(tgt, follow)
 	else:
 		m._gun_xf = tgt
-	if vis and not looking and not far:
+	var through: bool = vis and m.view_look != Vector3.INF and m.is_inside_tree() and mode in ["aim", "ready", "rest_aim", "prone_aim", "assault", "belly", "low", "lowready"]
+	_view = move_toward(_view, 1.0 if through else 0.0, dt * 4.0)
+	if _view > 0.0 and vis and m.view_look != Vector3.INF:
+		m._gun_xf = (m._gun_xf as Transform3D).interpolate_with(_before_his_eyes(), smoothstep(0.0, 1.0, _view))
+	elif vis and not looking and not far:
 		_keep_clear()
 	if looking and vis and _cheek > 0.01:
 		_sight(m._gun_xf, _cheek, true)
@@ -568,6 +572,22 @@ func _keep_clear() -> void:
 			low = minf(low, (w.y - float(m.height_fn.call(w.x, w.z))) / size)
 	if low < 0.0:
 		m._gun_xf.origin.y += minf(-low, 0.35)
+
+
+var _view := 0.0  # how far the weapon is where he sees it himself
+
+
+## Seen through his own eyes the weapon is laid along his look: low and to the right, or behind its sights.
+func _before_his_eyes() -> Transform3D:
+	var own: Transform3D = m.global_transform
+	var look: Basis = own.basis.orthonormalized().transposed() * Basis.looking_at(m.view_look, Vector3.UP)
+	var eye: Vector3 = (m._glob[m.HEAD] as Transform3D) * EYE
+	var heavy: bool = mode in ["assault", "belly", "low", "lowready"]
+	var aside := Vector3(0.11, -0.17, -0.04) if heavy else Vector3(0.065, -0.075, -0.03)
+	aside *= 1.0 - smoothstep(0.0, 1.0, m.view_ads) * (0.0 if heavy else 1.0)
+	var kick := exp(-shot * 11.0) * (1.0 if shot < 1.0 else 0.0)
+	var b := look * Basis(Vector3.RIGHT, 0.045 * kick)
+	return Transform3D(b, eye + look * (aside + Vector3(0.0, 0.0, 0.035 * kick)) - b * m.view_point())
 
 
 ## Brings the right eye to the sight line by bending neck and head. Returns how far it stays off.
