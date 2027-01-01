@@ -84,14 +84,14 @@ var _saved := 0
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_STOP
-	UiKit.set_paper(false)
+	UiKit.steel = false
 	board = CampaignTheatre.new()
 	board.m = m
 	diorama.rest(true)
 	tree_exiting.connect(func():
 		if screen != "setup" and not locked and m.result == "":
 			persist()
-		UiKit.set_paper(true)
+		UiKit.steel = true
 		if is_instance_valid(diorama):
 			diorama.rest(false))
 	var cf := ConfigFile.new()

@@ -1,14 +1,13 @@
-"""Draws the paper things on the main menu's table: the sector as a period field map, blank paper and
-two photographs taken in the game.
+"""Draws the sector map that lies on the officers' table in the main menu, as a period field map.
 
-    python tools/menu_paper.py SECTOR.json [PHOTO.png name crop ...]
+    python tools/menu_paper.py SECTOR.json
 
 SECTOR.json comes from tools/dump_map.gd: rivers, roads, fields, houses and flags are the game's own.
 Needs numpy, scipy and Pillow (the Python that comes with ComfyUI has them).
 """
 import json, math, os, sys
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter, zoom
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "ui", "menu")
@@ -230,33 +229,6 @@ def sector(path):
     Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "map_sector.jpg"), quality=90)
 
 
-def photo(src, name, box):
-    """A print from a field camera: grey, a little soft, faded, with its white border."""
-    im = Image.open(src).convert("RGB").crop(box)
-    im = im.resize((680, 460), Image.LANCZOS).filter(ImageFilter.GaussianBlur(.8))
-    a = np.array(im).astype(float) / 255
-    y = a @ np.array([.45, .42, .13])
-    lo, hi = np.percentile(y, [1, 99.3])
-    y = np.clip((y - lo) / (hi - lo), 0, 1) ** .72
-    y = gaussian_filter(y, .6) * .85 + gaussian_filter(y, 12) * .15
-    yy, xx = np.mgrid[0:460, 0:680]
-    y *= 1 - .38 * (np.hypot((xx - 340) / 420, (yy - 230) / 300) ** 2.4)
-    y = .10 + .80 * np.clip(y, 0, 1) + gaussian_filter(rng.normal(size=y.shape), .8) * .055
-    for _ in range(5):  # scratches
-        x, s = rng.uniform(0, 680), rng.uniform(-.1, .1)
-        d = np.abs(xx - x - yy * s)
-        y += .16 * np.exp(-(d / .8) ** 2) * (np.sin(yy / 40 + x) > .2)
-    rgb = np.stack([y * 1.03, y * .965, y * .84], -1)
-    full = paper(760, 540, (232, 224, 204), 1, (), .5)
-    full[40:500, 40:720] = np.clip(rgb, 0, 1)
-    Image.fromarray((np.clip(full, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, name + ".jpg"), quality=90)
-
-
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     sector(sys.argv[1])
-    for name, base, folds in [("sheet", (226, 214, 182), [(True, .5)]), ("card", (205, 180, 134), []), ("telegram", (222, 204, 150), [(False, .5)])]:
-        Image.fromarray((paper(768, 1024, base, 2, folds) * 255).astype(np.uint8)).save(os.path.join(OUT, name + ".jpg"), quality=88)
-    a = sys.argv[2:]
-    for i in range(0, len(a), 3):
-        photo(a[i], a[i + 1], tuple(int(v) for v in a[i + 2].split(",")))

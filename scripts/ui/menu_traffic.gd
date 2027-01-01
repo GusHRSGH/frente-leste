@@ -22,6 +22,18 @@ var _run: Array = []  # {"m", "hold", "x", "dust", "eng"}
 var _pace := 0.0
 var _loop := 0.0
 var _halted: Node3D
+## The tank at rest answers too: its turret comes round a little when the mouse is on it, and when it is
+## taken the engine starts and the gun swings out over the track guard.
+var heed := false
+var _awake := false
+var _rest_yaw := 0.0
+var _yaw := 0.0
+var _yaw_v := 0.0
+var _side := 1.0  # the side the viewer is on
+var _motor: AudioStreamPlayer3D
+var _fumes: CPUParticles3D
+var _hum := 0.0
+const MOTOR := {"pz3": "pz3", "pz4": "pz4", "pz38t": "pz38", "t34": "t34", "kv1": "kv", "bt7": "bt"}
 
 
 ## what: a key of COLUMNS, or "" for an empty road. halt: x, z and heading of the tank at rest.
@@ -43,9 +55,21 @@ func setup(german: bool, heights: Callable, road: Callable, what: String, halt: 
 		var m: Node3D = hold.get_child(0)
 		_halted = m
 		m.set_hatch_open(true)
-		m.set_aim(randf_range(-0.35, 0.35), 0.02)
+		_rest_yaw = randf_range(-0.12, 0.12)
+		_yaw = _rest_yaw
+		m.set_aim(_yaw, 0.02)
 		hold.rotation.y = halt.z
 		_settle(hold, Vector3(halt.x, 0.0, halt.y), 0.0, 1.9)
+		_motor = AudioStreamPlayer3D.new()
+		var run: AudioStreamOggVorbis = load("res://assets/audio/field/run_%s_idle_01.ogg" % MOTOR.get(kind, "pz3")).duplicate()
+		run.loop = true
+		_motor.stream = run
+		_motor.bus = "Ambient"
+		_motor.unit_size = 7.0
+		_motor.volume_db = -40.0
+		hold.add_child(_motor)
+		_fumes = _dust(hold, float(defs[kind]["length"]), Color(0.34, 0.33, 0.32))
+		_fumes.emitting = false
 	if what == "":
 		return
 	var c: Array = COLUMNS[what]
@@ -67,6 +91,29 @@ func setup(german: bool, heights: Callable, road: Callable, what: String, halt: 
 		_step(e, 0.0)
 
 
+## Taken, or left again.
+func wake(on: bool) -> void:
+	if _halted == null or on == _awake:
+		return
+	_awake = on
+	if on:
+		_motor.play(randf() * _motor.stream.get_length())
+
+
+func _stir(delta: float) -> void:
+	var to := _rest_yaw + _side * (0.62 if _awake else (0.24 if heed else 0.0))
+	_yaw_v = move_toward(_yaw_v, clampf((to - _yaw) * 2.2, -0.42, 0.42), delta * 0.9)
+	_yaw += _yaw_v * delta
+	_hum = move_toward(_hum, 1.0 if _awake else 0.0, delta * (1.1 if _awake else 0.5))
+	_halted.set_aim(_yaw, 0.02 - 0.05 * _hum)
+	_fumes.emitting = _hum > 0.05 and _hum < 0.98
+	_motor.volume_db = lerpf(-40.0, -7.0, sqrt(_hum))
+	_motor.pitch_scale = lerpf(0.72, 1.0, _hum)
+	if _hum == 0.0 and _motor.playing:
+		_motor.stop()
+	_halted.position.y = sin(Time.get_ticks_msec() * 0.055) * 0.0022 * _hum  # she trembles
+
+
 ## Where a man can sit on the side of the halted tank with his legs over the edge: [place, outwards], or [].
 func seat(towards: Vector3) -> Array:
 	if _halted == null:
@@ -78,6 +125,7 @@ func seat(towards: Vector3) -> Array:
 	var out := xf.basis.x.normalized()
 	if out.dot(towards - xf.origin) < 0.0:
 		out = -out
+	_side = -1.0 if out.dot(xf.basis.x) > 0.0 else 1.0
 	var ahead := -xf.basis.z.normalized()
 	var faces := hull.mesh.get_faces()
 	var best := []
@@ -134,6 +182,7 @@ func _settle(hold: Node3D, at: Vector3, yaw_from_road: float, half: float) -> vo
 
 func _physics_process(delta: float) -> void:
 	if _halted != null:
+		_stir(delta)
 		_halted.tick(delta, 0.0)
 	for e in _run:
 		_step(e, delta)

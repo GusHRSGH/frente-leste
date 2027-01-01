@@ -1,16 +1,15 @@
 class_name MenuTouch
 extends Node
-## What it feels like to pass the hand over the menu: buttons lean towards it and are underlined in
-## pencil, without a sound. Only a press is heard, a finger on paper (tools/compose_menu_audio.py, tap).
+## What it feels like to pass the hand over the menu: buttons lean towards it and a strip of light comes
+## on under them, without a sound. Only a press is heard, a latch going home (recorded, docs/FIELD_AUDIO.md).
 
-var _finger: AudioStreamPlayer
+var _latch: AudioStreamPlayer
 
 
 func _ready() -> void:
-	_finger = AudioStreamPlayer.new()
-	_finger.bus = "UI"
-	_finger.stream = load("res://assets/audio/ui/tap_01.ogg")
-	add_child(_finger)
+	_latch = AudioStreamPlayer.new()
+	_latch.bus = "UI"
+	add_child(_latch)
 	get_tree().node_added.connect(_on_node)
 
 
@@ -19,11 +18,12 @@ func _on_node(n: Node) -> void:
 		_wire(n)
 
 
-## Something is taken: the finger lands.
+## Something is taken.
 func take() -> void:
-	_finger.pitch_scale = randf_range(0.92, 1.02)
-	_finger.volume_db = -11.0
-	_finger.play()
+	_latch.stream = load("res://assets/audio/foley/mag_0%d.ogg" % randi_range(1, 3))
+	_latch.pitch_scale = randf_range(0.84, 0.94)
+	_latch.volume_db = -7.0
+	_latch.play()
 
 
 # ---------------------------------------------------------------- buttons
@@ -32,7 +32,7 @@ func _wire(b: BaseButton) -> void:
 	if b.has_meta("touch"):
 		return
 	b.set_meta("touch", true)
-	var u := Underline.new()
+	var u := Strip.new()
 	b.add_child(u)
 	b.mouse_entered.connect(func():
 		if not b.disabled:
@@ -53,52 +53,38 @@ func _tween(b: BaseButton) -> Tween:
 	return tw
 
 
-## Small things grow a little more than wide ones, or a long row would leave its sheet.
-func _lean(b: BaseButton, u: Underline, on: bool) -> void:
+## Small things grow a little more than wide ones, or a long row would leave its plate.
+func _lean(b: BaseButton, u: Strip, on: bool) -> void:
 	b.pivot_offset = b.size * 0.5
-	var grow := 1.0 + clampf(5.0 / maxf(b.size.x, 1.0), 0.0, 0.05)
+	var grow := 1.0 + clampf(4.0 / maxf(b.size.x, 1.0), 0.0, 0.04)
 	var tw := _tween(b).set_parallel()
-	if on:
-		tw.tween_property(b, "scale", Vector2.ONE * grow, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_property(u, "drawn", 1.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	else:
-		tw.tween_property(b, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(u, "drawn", 0.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(b, "scale", Vector2.ONE * (grow if on else 1.0), 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(u, "lit", 1.0 if on else 0.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _press(b: BaseButton) -> void:
 	if not b.is_inside_tree():
 		return
 	b.pivot_offset = b.size * 0.5
-	var grow := 1.0 + clampf(5.0 / maxf(b.size.x, 1.0), 0.0, 0.05) if b.is_hovered() else 1.0
+	var grow := 1.0 + clampf(4.0 / maxf(b.size.x, 1.0), 0.0, 0.04) if b.is_hovered() else 1.0
 	var tw := _tween(b)
-	tw.tween_property(b, "scale", Vector2.ONE * 0.975, 0.05)
-	tw.tween_property(b, "scale", Vector2.ONE * grow, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(b, "scale", Vector2.ONE * 0.97, 0.05)
+	tw.tween_property(b, "scale", Vector2.ONE * grow, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## A stroke of red pencil, drawn from left to right by a hand that is not a ruler.
-class Underline extends Control:
-	var drawn := 0.0:
+## Amber light along the lower edge, from the middle outwards.
+class Strip extends Control:
+	var lit := 0.0:
 		set(v):
-			drawn = v
+			lit = v
 			queue_redraw()
-	var _seed := randf() * 50.0
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		set_anchors_preset(Control.PRESET_FULL_RECT)
 
 	func _draw() -> void:
-		if drawn <= 0.01:
+		if lit <= 0.01:
 			return
-		var a := 9.0
-		var w := (size.x - 2.0 * a) * drawn
-		if w < 4.0:
-			return
-		var pts := PackedVector2Array()
-		var n := maxi(6, int(w / 14.0))
-		for i in range(n + 1):
-			var x := a + w * i / n
-			pts.append(Vector2(x, size.y - 4.0 + sin(x * 0.045 + _seed) * 0.9 + sin(x * 0.13 + _seed * 2.0) * 0.4))
-		var c := UiKit.C_ACCENT
-		draw_polyline(pts, Color(c.r, c.g, c.b, 0.75 * drawn), 1.8, true)
+		var w := (size.x - 12.0) * lit
+		draw_rect(Rect2((size.x - w) * 0.5, size.y - 3.0, w, 2.0), Color(CampaignKit.AMBER, 0.9 * lit))

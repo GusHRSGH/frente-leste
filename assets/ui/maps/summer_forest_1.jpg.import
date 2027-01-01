@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://p0pl2mvyl8pg"
-path="res://.godot/imported/photo_kneel.jpg-3ddf671a8ef9ca288cb4c77ffef8309a.ctex"
+uid="uid://sn4gy5t6305s"
+path="res://.godot/imported/summer_forest_1.jpg-e0025d8db96d97e0e55c396f46161b94.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/menu/photo_kneel.jpg"
-dest_files=["res://.godot/imported/photo_kneel.jpg-3ddf671a8ef9ca288cb4c77ffef8309a.ctex"]
+source_file="res://assets/ui/maps/summer_forest_1.jpg"
+dest_files=["res://.godot/imported/summer_forest_1.jpg-e0025d8db96d97e0e55c396f46161b94.ctex"]
 
 [params]
 

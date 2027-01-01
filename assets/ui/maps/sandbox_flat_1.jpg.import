@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cbal1fjflhv41"
-path="res://.godot/imported/sheet.jpg-239f7b2c992997d000e4e99c7559e251.ctex"
+uid="uid://g34xxqneb46x"
+path="res://.godot/imported/sandbox_flat_1.jpg-5fb46155fcd1b90653c34afa8d82dc50.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/menu/sheet.jpg"
-dest_files=["res://.godot/imported/sheet.jpg-239f7b2c992997d000e4e99c7559e251.ctex"]
+source_file="res://assets/ui/maps/sandbox_flat_1.jpg"
+dest_files=["res://.godot/imported/sandbox_flat_1.jpg-5fb46155fcd1b90653c34afa8d82dc50.ctex"]
 
 [params]
 

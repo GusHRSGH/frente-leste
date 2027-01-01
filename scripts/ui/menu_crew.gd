@@ -7,27 +7,33 @@ extends Node3D
 
 const SoldierModel := preload("res://scripts/units/soldier_model.gd")
 const WALK := 1.15  # m/s
+const RADIO_MAN := Vector2(-2.55, 1.55)  # on a crate, his set on another before him
+const RADIO_SET := Vector3(-1.93, 0.42, 1.74)  # height over the ground
 
 ## Who, where (x, z), which way he looks (degrees, 0 = away from the camera), what he does in turn:
 ## [act, seconds] with 0 = once through the captured movement, "" = just standing. The men at the
 ## table follow TALK, the two on the crate share a cigarette (_smoke), one man has fallen out of the
-## march and his sergeant stands by him (_verge); the crew of the halted tank comes with man_tank().
+## march and his sergeant stands by him (_verge); the signaller works his set (_signal); the crew of the halted tank comes with man_tank().
 const MEN := [
-	{"role": "officer", "rank": "officer", "gun": "none", "at": Vector2(-0.02, -0.20), "yaw": 182.0, "seed": 4, "name": "officer", "lag": 0.0},
-	{"role": "rifleman", "rank": "nco", "gun": "none", "at": Vector2(1.16, -0.24), "yaw": 168.0, "seed": 12, "name": "nco", "lag": 0.28},
-	{"role": "crew", "rank": "nco", "gun": "none", "at": Vector2(-0.92, 0.34), "yaw": 258.0, "seed": 61, "name": "tanker", "lag": 0.55},
-	{"role": "rifleman", "rank": "private", "gun": "rifle", "at": Vector2(6.3, -3.6), "yaw": -70.0, "seed": 21, "front": true,
+	{"role": "officer", "rank": "officer", "gun": "none", "at": Vector2(-0.02, -0.20), "yaw": 182.0, "seed": 4, "name": "officer", "spot": "campaign", "lag": 0.0},
+	{"role": "rifleman", "rank": "nco", "gun": "none", "at": Vector2(1.16, -0.24), "yaw": 168.0, "seed": 12, "name": "nco", "spot": "campaign", "lag": 0.28},
+	{"role": "crew", "rank": "nco", "gun": "none", "at": Vector2(-0.92, 0.34), "yaw": 258.0, "seed": 61, "name": "tanker", "spot": "campaign", "lag": 0.55},
+	{"role": "rifleman", "rank": "private", "gun": "rifle", "at": Vector2(6.3, -3.6), "yaw": -70.0, "seed": 21, "front": true, "name": "lookout",
+		"spot": "watch", "answer": "signal_point",
 		"do": [["binoculars", 14.0], ["", 3.0], ["drink", 0.0], ["", 2.0]]},
 	{"role": "medic", "rank": "private", "gun": "none", "at": Vector2(-0.98, -1.02), "yaw": 205.0, "seed": 33,
 		"do": [["sit_cover", 60.0]]},
-	{"role": "rifleman", "rank": "private", "gun": "rifle", "at": Vector2(2.42, -1.30), "yaw": 160.0, "seed": 45,
+	{"role": "rifleman", "rank": "private", "gun": "rifle", "at": Vector2(2.42, -1.30), "yaw": 160.0, "seed": 45, "spot": "sandbox", "keeps": true,
 		"do": [["clean_rifle", 40.0], ["sit_cover", 12.0]]},
-	{"role": "rifleman", "rank": "private", "gun": "none", "at": Vector2(3.40, -1.12), "yaw": 176.0, "seed": 57, "name": "smoker_a", "smoke": 0},
-	{"role": "rifleman", "rank": "corporal", "gun": "none", "at": Vector2(4.06, -1.12), "yaw": 187.0, "seed": 73, "name": "smoker_b", "smoke": 1},
+	{"role": "rifleman", "rank": "private", "gun": "none", "at": Vector2(3.40, -1.12), "yaw": 176.0, "seed": 57, "name": "smoker_a", "spot": "sandbox", "smoke": 0},
+	{"role": "rifleman", "rank": "corporal", "gun": "none", "at": Vector2(4.06, -1.12), "yaw": 187.0, "seed": 73, "name": "smoker_b", "spot": "sandbox", "smoke": 1},
 	{"role": "rifleman", "rank": "corporal", "gun": "rifle", "at": Vector2(-4.6, -6.0), "yaw": 180.0, "seed": 52,
 		"walk": [Vector2(-4.6, -6.0), Vector2(-1.75, -0.55)], "gait": "run", "speed": 2.7, "halt": 9.0},
 	{"role": "rifleman", "rank": "private", "gun": "none", "at": Vector2(1.55, -5.75), "yaw": 196.0, "seed": 89, "name": "worn_out", "verge": "sits"},
 	{"role": "rifleman", "rank": "nco", "gun": "none", "at": Vector2(0.86, -5.72), "yaw": 262.0, "seed": 97, "name": "sergeant", "verge": "stands"},
+	{"role": "rifleman", "rank": "corporal", "gun": "rifle", "carry": "slung", "at": Vector2(-2.45, -4.45), "yaw": 140.0, "seed": 118, "name": "guide", "spot": "new", "answer": "signal_point",
+		"do": [["talk_b", 9.0], ["", 4.0], ["signal_point", 0.0], ["", 6.0]]},
+	{"role": "rifleman", "rank": "corporal", "gun": "none", "at": RADIO_MAN, "yaw": -112.0, "seed": 131, "name": "signaller", "spot": "options", "radio": true},
 ]
 ## They argue over the map: one clock for all three, and everyone turns to whoever has the word, each
 ## after his own moment ("lag" in MEN). secs, then for each man:
@@ -71,6 +77,13 @@ const TALK := [
 const SMOKE_HALF := 11.0  # seconds one man keeps the cigarette
 const SEAT := 0.37  # the crate two men sit on
 
+## Men with a "spot" belong to an option of the menu (MenuSpots). While the mouse is on it they look up,
+## each after his own moment, at whoever is watching; when it is taken they answer with "answer".
+var heed := ""
+var watcher := Vector3(0.0, 1.0, 9.0)  # where the camera is
+var _taken := ""
+var _taken_t := 0.0
+
 var height_fn: Callable
 var _men: Array = []
 var _by_name := {}
@@ -113,7 +126,7 @@ func _enlist(d: Dictionary) -> Dictionary:
 	m.build(_fac, "rifle", d["role"], extra)
 	m.go_on_stage()
 	var e := {"m": m, "d": d, "at": d["at"], "yaw": deg_to_rad(d["yaw"]) * (-1.0 if d.has("front") and not _german else 1.0), "i": 0, "t": randf() * 2.0, "phase": 0.0, "leg": 1,
-		"bend": 0.0, "eyes": Vector3.ZERO, "rest": [_hand(), _hand()]}
+		"bend": 0.0, "eyes": Vector3.ZERO, "heed": 0.0, "slow": 0.12 + 0.07 * (_men.size() % 5), "rest": [_hand(), _hand()]}
 	if d.has("name"):
 		_by_name[d["name"]] = m
 	_men.append(e)
@@ -138,13 +151,27 @@ func _physics_process(delta: float) -> void:
 
 func _all(delta: float) -> void:
 	_clock += delta
+	_taken_t += delta
 	for e in _men:
 		_step(e, delta)
 
 
+func head(who: String) -> Vector3:
+	return (_by_name[who] as SoldierModel).head_world()
+
+
+## The option was taken ("" = back to what they were doing).
+func answer(id: String) -> void:
+	_taken = id
+	_taken_t = 0.0
+
+
 func _step(e: Dictionary, delta: float) -> void:
 	var d: Dictionary = e["d"]
-	var p := {"pose": "stand", "gun": "none" if d["gun"] == "none" else ("slung" if d["gun"] == "pistol" else "low"), "moving": false, "speed": 0.0, "reload_t": -1.0, "edge": 0.5}
+	var called: bool = d.has("spot") and (d["spot"] == heed or d["spot"] == _taken)
+	e["called"] = float(e.get("called", 0.0)) + delta if called else 0.0
+	e["heed"] = move_toward(e["heed"], 1.0 if called and e["called"] > e["slow"] else 0.0, delta * (2.8 if called else 1.1))
+	var p := {"pose": "stand", "gun": "none" if d["gun"] == "none" else str(d.get("carry", "low")), "moving": false, "speed": 0.0, "reload_t": -1.0, "edge": 0.5}
 	e["t"] += delta
 	if d.has("walk"):
 		_walk(e, delta, p)
@@ -156,6 +183,14 @@ func _step(e: Dictionary, delta: float) -> void:
 		_verge(e, delta, p)
 	elif d.has("tank"):
 		_crewman(e, delta, p)
+	elif d.has("radio"):
+		_signal(e, delta, p)
+	elif d.has("spot") and _taken == d["spot"] and d.has("answer") and _taken_t < ClipLibrary.secs(d["answer"]):
+		p["act"] = d["answer"]
+		p["act_t"] = _taken_t / ClipLibrary.secs(d["answer"])
+	elif d.has("spot") and e["heed"] > 0.0 and not d.has("keeps"):  # he lets it be and looks round
+		_look(e, delta, p, watcher, 5.0)
+		e["t"] = 0.0
 	else:
 		var todo: Array = d["do"][e["i"]]
 		var act: String = todo[0]
@@ -167,6 +202,10 @@ func _step(e: Dictionary, delta: float) -> void:
 		elif act != "":
 			p["act"] = act
 			p["act_t"] = e["t"] / secs if once else -1.0
+	if d.has("keeps") and e["heed"] > 0.0:
+		_look(e, delta, p, watcher, 5.0)
+	elif not p.has("eyes"):
+		e["eyes"] = Vector3.ZERO
 	e["m"].animate(delta, p)
 	if d.has("smoke") and p.has("hold") and p["hold"].size() == 2 and e["m"]._prop != null:
 		_stub = e["m"]._prop.global_position
@@ -194,7 +233,7 @@ func _desk(e: Dictionary, delta: float, p: Dictionary) -> void:
 	e["t"] = at
 	var b: Dictionary = TALK[i][who]
 	var u: float = at / float(TALK[i]["secs"])
-	e["bend"] = lerpf(e["bend"], float(b["bend"]) + sin(Time.get_ticks_msec() * 0.0011 + float(e["yaw"])) * 0.012, 1.0 - exp(-delta * 2.6))
+	e["bend"] = lerpf(e["bend"], float(b["bend"]) * (1.0 - 0.72 * float(e["heed"])) + sin(Time.get_ticks_msec() * 0.0011 + float(e["yaw"])) * 0.012, 1.0 - exp(-delta * 2.6))
 	p["bend"] = e["bend"]
 	p["gun"] = "none" if e["d"]["gun"] == "none" else "slung"
 	if b.has("act"):
@@ -224,7 +263,7 @@ func _desk(e: Dictionary, delta: float, p: Dictionary) -> void:
 		elif b.has(key):
 			to = on_table(b[key])
 			on = true
-		var want := 1.0 if on and e["bend"] > float(b["bend"]) * 0.55 else 0.0
+		var want := 1.0 if on and e["heed"] < 0.35 and e["bend"] > float(b["bend"]) * 0.55 else 0.0
 		if want > 0.0:
 			if h["w"] < 0.05:
 				h["at"] = to + Vector3(0.0, 0.10, 0.0)
@@ -282,6 +321,7 @@ static func _nod(t: float) -> float:
 
 
 func _look(e: Dictionary, delta: float, p: Dictionary, see: Vector3, quick := 4.0) -> void:
+	see = see.lerp(watcher, smoothstep(0.0, 1.0, float(e["heed"])))
 	if e["eyes"] == Vector3.ZERO:
 		e["eyes"] = see
 	e["eyes"] = (e["eyes"] as Vector3).lerp(see, 1.0 - exp(-delta * quick))
@@ -361,6 +401,24 @@ func _smoke(e: Dictionary, delta: float, p: Dictionary) -> void:
 	_look(e, delta, p, see, 3.2)
 
 
+## At the set: one hand turns the dial, the other lies on his knee; now and then he looks up the road.
+func _signal(e: Dictionary, delta: float, p: Dictionary) -> void:
+	var t := fposmod(_clock + 5.0, 16.0)
+	var busy := t < 11.0 and float(e["heed"]) < 0.4
+	p["afloat"] = true
+	p["sit"] = {"hip": SEAT + 0.08, "feet": 0.36, "wide": 0.16, "lean": 0.50 if busy else 0.34, "w": 1.0}
+	_on_knee(e, 0, SEAT, 0.33, delta)
+	var knob := Vector3(RADIO_SET.x, _ground(RADIO_SET.x, RADIO_SET.z) + RADIO_SET.y + 0.13, RADIO_SET.z)
+	var from: Vector3 = _by(e, Vector3(0.12, 0.0, 0.0))
+	var way := Vector3(knob.x - from.x, 0.0, knob.z - from.z).normalized()
+	if busy:
+		_guide(e, 1, knob - way * 0.20 + Vector3(0.0, 0.012 * sin(_clock * 1.9), 0.0), way, 0.62, delta, 0.3 * sin(_clock * 1.3), 5.0)
+	else:
+		_on_knee(e, 1, SEAT, 0.33, delta)
+	p["lay"] = e["rest"]
+	_look(e, delta, p, knob + Vector3(0.0, 0.05, 0.0) if t < 11.0 else Vector3(-6.0, 1.2, -6.0), 3.0)
+
+
 ## One man could go no further. The sergeant has a hand on his shoulder and lets him drink.
 func _verge(e: Dictionary, delta: float, p: Dictionary) -> void:
 	var t := fposmod(_clock, 19.0)
@@ -402,8 +460,8 @@ func man_tank(seat: Vector3, out: Vector3) -> void:
 	var yaw := rad_to_deg(atan2(-out.x, -out.z))
 	var side := out.cross(Vector3.UP)
 	var foot := seat + out * 0.62 + side * 0.80
-	_enlist({"role": "crew", "rank": "private", "gun": "none", "at": Vector2(seat.x, seat.z), "yaw": yaw, "seed": 9, "name": "on_deck", "tank": "deck", "y": seat.y - 0.42})
-	_enlist({"role": "crew", "rank": "corporal", "gun": "none", "at": Vector2(foot.x, foot.z), "yaw": yaw + 128.0, "seed": 26, "name": "below", "tank": "below",
+	_enlist({"role": "crew", "rank": "private", "gun": "none", "at": Vector2(seat.x, seat.z), "yaw": yaw, "seed": 9, "name": "on_deck", "spot": "skirmish", "tank": "deck", "y": seat.y - 0.42})
+	_enlist({"role": "crew", "rank": "corporal", "gun": "none", "at": Vector2(foot.x, foot.z), "yaw": yaw + 128.0, "seed": 26, "name": "below", "spot": "skirmish", "tank": "below",
 		"rail": seat + out * 0.02 + side * 0.60})
 
 

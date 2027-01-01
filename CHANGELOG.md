@@ -2,6 +2,18 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## A main menu you click by looking (1 Jan 2027)
+
+The map table with its papers is no longer the menu. What you see is.
+
+- **One living scene.** The officers are the grand campaign, the halted tank is the skirmish, the man at the signpost a custom battle, the smokers by the cart the sandbox, the lookout a battle to watch, the signaller the options. Click the thing or its steel tag, or use the arrow keys and Enter.
+- **They answer.** Point at them and the place lights up and the men look at you. Click, and the tank starts its engine and turns its gun on you, the guide points the way, and the camera goes over to them.
+- **Steel panels** in place of paper, in the look of the new grand campaign, with larger letters.
+- **One thing at a time.** A battle is set up in steps: the battlefield, the rules, the forces. What you have chosen stays in view beside them, and Esc goes back one step.
+- **Pictures of every battlefield,** taken on the ground itself.
+- **Quick battle** repeats the last one from the first screen.
+- Panels and buttons sound like recorded latches and hatches. Passing over a button stays silent.
+
 ## The grand campaign, front lines (1 Jan 2027)
 
 Second part of the rebuild: you now lead an army, not a heap of counters.

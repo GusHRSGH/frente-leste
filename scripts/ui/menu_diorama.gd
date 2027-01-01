@@ -2,8 +2,9 @@ class_name MenuDiorama
 extends Node3D
 ## The picture behind the main menu: a road along a crest, the company marching over it against the
 ## sky (MenuColumn), and beside the road a halt where the orders are given: MenuCrew are the men there,
-## MenuTable the map table with the papers that are the menu. The camera begins low in the grass and
-## comes up to the table (descend). Every start is drawn anew (_draw_opening): the hour and the weather,
+## MenuTable the map table. The camera begins low in the grass and rises until the whole halt is seen
+## (descend): what stands there is the menu (MenuSpots). An option under the mouse is lit and its men look
+## up (notice); taken, it answers (answer) and the camera goes to it (go_to). Every start is drawn anew (_draw_opening): the hour and the weather,
 ## what is on the road (MenuTraffic) and where the camera stands; nothing of the last start comes twice running.
 ## No trench, no ring of sandbags, no mast: that picture belongs to another game.
 
@@ -46,37 +47,38 @@ const SHELTER_AT := Vector2(3.15, -1.75)  # canvas between two poles and the car
 
 ## The camera: low beside the road, and at the table.
 ## Where a start may begin: eye, look, angle of view, how far the eye travels meanwhile, how high it
-## rises on the way to the table, and the tank at rest (x, z, heading).
+## rises on the way to the view of the whole halt.
+const HALT := Vector3(-7.2, -2.6, -2.1)  # the tank at rest: x, z, heading
 const SHOTS := [
-	[Vector3(-4.3, 0.12, 7.3), Vector3(-1.15, 1.42, -1.0), 36.0, Vector3(0.5, 0.05, -0.3), 0.35, Vector3(-1.5, -13.7, -1.45)],  # low in the grass
-	[Vector3(-8.6, 0.62, -3.9), Vector3(1.5, 1.15, -7.2), 40.0, Vector3(0.9, 0.0, 0.0), 1.3, Vector3(-1.5, -13.7, -1.45)],  # beside the road
-	[Vector3(-1.7, 0.42, 2.5), Vector3(0.45, 0.62, -1.6), 40.0, Vector3(0.5, 0.0, 0.1), 0.15, Vector3(-7.2, -2.6, -2.1)],  # among the men at the table
-	[Vector3(-11.6, 0.30, 5.4), Vector3(-5.0, 1.35, -3.0), 42.0, Vector3(0.7, 0.12, 0.2), 0.9, Vector3(-7.2, -2.6, -2.1)],  # before the halted tank
-	[Vector3(-2.2, 4.3, 9.6), Vector3(0.0, 0.6, -4.2), 38.0, Vector3(0.0, -0.7, -0.6), 0.0, Vector3(-7.2, -2.6, -2.1)],  # from above
-	[Vector3(9.4, 0.35, 5.0), Vector3(1.2, 1.35, -3.0), 38.0, Vector3(-0.8, 0.0, 0.0), 0.6, Vector3(-7.2, -2.6, -2.1)],  # from the other end
-	[Vector3(2.75, 0.42, 1.75), Vector3(3.10, 0.80, -1.1), 42.0, Vector3(0.22, 0.05, 0.0), 0.35, Vector3(-7.2, -2.6, -2.1)],  # the two with one cigarette
-	[Vector3(-7.9, 0.75, 2.7), Vector3(-7.45, 1.40, -1.6), 44.0, Vector3(0.4, 0.08, 0.0), 0.7, Vector3(-7.2, -2.6, -2.1)],  # the crew on their tank
-	[Vector3(-0.9, 0.55, -2.6), Vector3(0.55, 1.05, -6.6), 42.0, Vector3(0.35, 0.05, 0.0), 0.5, Vector3(-7.2, -2.6, -2.1)],  # the one who fell out of the march
+	[Vector3(-4.3, 0.12, 7.3), Vector3(-1.15, 1.42, -1.0), 36.0, Vector3(0.5, 0.05, -0.3), 0.35],  # low in the grass
+	[Vector3(-12.9, 0.62, -5.4), Vector3(-2.0, 1.15, -7.4), 40.0, Vector3(0.9, 0.0, 0.0), 1.3],  # beside the road
+	[Vector3(-1.7, 0.42, 2.5), Vector3(0.45, 0.62, -1.6), 40.0, Vector3(0.5, 0.0, 0.1), 0.15],  # among the men at the table
+	[Vector3(-11.6, 0.30, 5.4), Vector3(-5.0, 1.35, -3.0), 42.0, Vector3(0.7, 0.12, 0.2), 0.9],  # before the halted tank
+	[Vector3(-2.2, 4.3, 9.6), Vector3(0.0, 0.6, -4.2), 38.0, Vector3(0.0, -0.7, -0.6), 0.0],  # from above
+	[Vector3(9.4, 0.35, 5.0), Vector3(1.2, 1.35, -3.0), 38.0, Vector3(-0.8, 0.0, 0.0), 0.6],  # from the other end
+	[Vector3(2.75, 0.42, 1.75), Vector3(3.10, 0.80, -1.1), 42.0, Vector3(0.22, 0.05, 0.0), 0.35],  # the two with one cigarette
+	[Vector3(-7.9, 0.75, 2.7), Vector3(-7.45, 1.40, -1.6), 44.0, Vector3(0.4, 0.08, 0.0), 0.7],  # the crew on their tank
+	[Vector3(-0.9, 0.55, -2.6), Vector3(0.55, 1.05, -6.6), 42.0, Vector3(0.35, 0.05, 0.0), 0.5],  # the one who fell out of the march
 ]
 const TRAFFIC := ["", "tanks", "light", "lorries", "scouts"]
 const MEMORY := "user://menu_opening.cfg"
-const DESCENT := 4.2  # seconds
-const TRIP := 1.25  # seconds from one place at the table to the next
-## Every page of the menu is a place: where the eye is and what it looks at (from the table's middle),
-## angle of view. The sheet itself lies on the right, so the thing one looks at stands on the left.
+const DESCENT := 2.9  # seconds
+const TRIP := 1.55  # seconds from one place to the next
+## The whole halt, from a little hill: eye, look, angle of view.
+const OVER := [Vector3(-1.1, 1.75, 10.1), Vector3(-1.45, 0.80, -3.2), 44.0]
+## Every page of the menu is a place: where the eye is, what it looks at, angle of view, how far to the
+## left of the picture that stands (0 the middle, 1 the edge: the plates take the right side), metres in focus behind it.
 const PLACES := {
-	"play": [Vector3(-0.44, 0.74, 1.02), Vector3(-0.36, 0.0, 0.14), 47.0],
-	"new": [Vector3(0.12, 0.96, 1.00), Vector3(0.26, 0.0, -0.02), 48.0],
-	"skirmish": [Vector3(0.12, 0.96, 1.00), Vector3(0.26, 0.0, -0.02), 48.0],
-	"watch": [Vector3(0.62, 0.66, 1.00), Vector3(0.80, 0.0, 0.24), 47.0],
-	"options": [Vector3(0.36, 0.40, 0.34), Vector3(0.50, 0.13, -0.46), 44.0],
-	"wiki": [Vector3(-0.58, 0.58, 0.36), Vector3(-0.42, 0.0, -0.36), 48.0],
-	"dev": [Vector3(-0.48, 0.62, 0.52), Vector3(-0.32, 0.0, -0.20), 48.0],
-	"credits": [Vector3(-0.22, 0.66, 1.00), Vector3(0.12, 0.56, -0.9), 42.0],
-	"patch_notes": [Vector3(0.90, 0.58, 0.42), Vector3(1.04, 0.0, -0.32), 48.0],
-	"sandbox": [Vector3(0.02, 1.30, 0.80), Vector3(0.02, 0.0, 0.02), 50.0],
-	"choose_map": [Vector3(0.0, 1.20, 0.55), Vector3(0.0, 0.0, -0.04), 50.0],
-	"map_gen": [Vector3(0.0, 1.20, 0.55), Vector3(0.0, 0.0, -0.04), 50.0],
+	"campaign": [Vector3(0.36, 1.25, 1.15), Vector3(0.34, 0.0, 0.52), 40.0, 0.0, 1.0],
+	"skirmish": [Vector3(-3.5, 1.15, 4.6), Vector3(-6.5, 1.15, -2.2), 44.0, 0.70, 7.0],
+	"new": [Vector3(-0.75, 0.80, -1.75), Vector3(-2.75, 0.95, -4.7), 46.0, 0.66, 5.0],
+	"watch": [Vector3(8.9, 0.80, -2.9), Vector3(6.3, 0.85, -3.6), 44.0, 0.70, 6.0],
+	"sandbox": [Vector3(3.2, 0.35, 2.2), Vector3(3.55, 0.25, -1.1), 46.0, 0.66, 3.0],
+	"options": [Vector3(-1.05, 0.15, 3.7), Vector3(-2.3, -0.06, 1.62), 44.0, 0.52, 4.0],
+	"wiki": [Vector3(-1.4, 0.55, 2.7), Vector3(0.3, 0.55, -0.1), 46.0, 0.50, 3.0],
+	"dev": [Vector3(2.4, 0.75, 2.9), Vector3(1.0, 0.45, 0.0), 46.0, 0.50, 3.0],
+	"credits": [Vector3(-0.9, 0.65, -2.3), Vector3(0.9, 0.85, -5.7), 44.0, 0.50, 6.0],
+	"patch_notes": [Vector3(-3.6, 0.95, -0.4), Vector3(-3.2, 1.05, -5.2), 44.0, 0.50, 7.0],
 }
 const LANTERN_AT := Vector3(-0.045, 0.0, -0.47)  # from the table's middle
 
@@ -102,12 +104,17 @@ var _flash_life := 0.0
 var _place := ""  # the page the camera is at
 var _from: Array = []  # where the trip began: eye, look, fov
 var _trip := 1.0
-var _now: Array = [MenuTable.EYE, MenuTable.LOOK, MenuTable.FOV]
+var _now: Array = []
 var _flame: MeshInstance3D
 
-signal arrived  # the camera is at the table
+signal arrived  # the whole halt is in the picture
 
 var _lantern_prop: Node3D
+var _noticed := ""
+var _glow := {}  # how much each option is lit
+var _spot_light: SpotLight3D
+var _lean := Vector3.ZERO  # the eye goes a little towards what the mouse is on
+var _set_dial: OmniLight3D  # of the signaller's set
 
 
 ## The grand campaign has a world of its own: while it is open nothing of this one is drawn or moves.
@@ -119,21 +126,59 @@ func rest(on: bool) -> void:
 
 ## The camera goes to the place that belongs to this page ("home" = the whole table).
 func go_to(page: String, at_once := false) -> void:
-	if page == _place:
+	if page == _place or (not PLACES.has(page) and not PLACES.has(_place)):
 		return
 	_place = page
-	_from = _now.duplicate()
+	_from = _now.duplicate() if not _now.is_empty() else _goal()
 	_trip = 1.0 if at_once else 0.0
 
 
 func _goal() -> Array:
 	if not PLACES.has(_place):
-		return [MenuTable.EYE, MenuTable.LOOK, MenuTable.FOV]
-	var v: Array = PLACES[_place]
-	return [MenuTable.AT + (v[0] as Vector3), MenuTable.AT + (v[1] as Vector3), v[2]]
+		return [OVER[0] + _lean * 0.55, OVER[1] + _lean, OVER[2] - 2.0 * minf(_lean.length(), 1.0), 0.0, 30.0]
+	return PLACES[_place]
 
 
-## Down to the table, or back up. at_once: without the way there.
+## Where each option stands: the points its tag hangs on and that belong to it ([0] carries the tag).
+func spot(id: String) -> Array:
+	match id:
+		"campaign":
+			return [crew.head("officer"), crew.head("nco"), crew.head("tanker"), MenuTable.AT + Vector3(-0.9, -0.5, 0.6), MenuTable.AT + Vector3(0.9, -0.5, 0.6)]
+		"skirmish":
+			var t := Vector3(HALT.x, _ground_height(HALT.x, HALT.y), HALT.y)
+			return [t + Vector3(0.3, 2.5, 0.0), t + Vector3(-2.7, 0.2, 0.9), t + Vector3(2.5, 0.2, 0.9), t + Vector3(0.0, 2.2, 0.0)]
+		"new":
+			var post := Vector3(-3.3, 0.0, _road_z(-3.3) + ROAD_HALF + 0.75)
+			post.y = _ground_height(post.x, post.z)
+			return [post + Vector3(0.0, 2.3, 0.0), crew.head("guide"), crew.head("guide") - Vector3(0.0, 1.6, 0.0), post + Vector3(-1.0, 1.5, 0.0), post + Vector3(1.0, 1.9, 0.0)]
+		"watch":
+			return [crew.head("lookout"), crew.head("lookout") + Vector3(-0.35, -1.6, 0.0), crew.head("lookout") + Vector3(0.35, 0.1, 0.0)]
+		"sandbox":
+			var y := POST_Y
+			return [Vector3(3.3, y + 1.85, -0.75), Vector3(1.9, y + 0.1, -0.9), Vector3(4.9, y + 1.85, -0.8)]
+		"options":
+			return [crew.head("signaller"), crew.head("signaller") + Vector3(-0.35, -1.0, 0.0), crew.head("signaller") + Vector3(0.95, -0.9, 0.2)]
+	return []
+
+
+## The mouse is on this option ("" = on none).
+func notice(id: String) -> void:
+	_noticed = id
+	crew.heed = id
+	traffic.heed = id == "skirmish"
+
+
+## It was taken ("" = back at the whole halt).
+func answer(id: String) -> void:
+	crew.answer(id)
+	traffic.wake(id == "skirmish")
+
+
+func travelling() -> bool:
+	return _trip < 1.0
+
+
+## From the grass to the whole halt, or back. at_once: without the way there.
 func descend(to_table: bool, at_once := false) -> void:
 	_down_to = 1.0 if to_table else 0.0
 	if at_once:
@@ -168,8 +213,8 @@ func _ready() -> void:
 	var h: Dictionary = HOURS[hour]
 	var tone := (h["hor"] as Color).lerp(h["glow"], 0.25)
 	tone.a = 0.0 if hour == RAIN else 1.0
-	traffic.setup(_is_german_side(), _ground_height, _road_z, road, SHOTS[shot][5], tone)
-	var seat: Array = traffic.seat(SHOTS[shot][0])
+	traffic.setup(_is_german_side(), _ground_height, _road_z, road, HALT, tone)
+	var seat: Array = traffic.seat(OVER[0])
 	if not seat.is_empty():
 		crew.man_tank(seat[0], seat[1])
 	if hour == RAIN:
@@ -331,6 +376,18 @@ func _setup_env_and_lights() -> void:
 	cool_fill.shadow_enabled = false
 	cool_fill.position = Vector3(POST_AT.x - 1.8, 2.4, POST_AT.y + 0.8)
 	add_child(cool_fill)
+
+	# What the mouse is on comes out of the dusk a little.
+	_spot_light = SpotLight3D.new()
+	_spot_light.light_color = Color(1.0, 0.86, 0.68)
+	_spot_light.light_energy = 0.0
+	_spot_light.spot_range = 13.0
+	_spot_light.spot_angle = 24.0
+	_spot_light.spot_angle_attenuation = 0.7
+	_spot_light.spot_attenuation = 0.6
+	_spot_light.light_volumetric_fog_energy = 0.0
+	_spot_light.light_specular = 0.25
+	add_child(_spot_light)
 
 	# Distant subtle horizon artillery flash glow (pulses softly far away in bokeh background)
 	_horizon_flash = OmniLight3D.new()
@@ -637,7 +694,7 @@ func _build_command_post_interior() -> void:
 	gunmetal.metallic = 0.65
 	gunmetal.roughness = 0.48
 
-	# 1. The map table: what lies on it is the menu
+	# 1. The map table
 	table = MenuTable.new()
 	table.floor_y = POST_Y
 	table.wood = crate_mat
@@ -651,6 +708,21 @@ func _build_command_post_interior() -> void:
 		["crate_single", 1.55, -5.79, 0.28, 0.58], ["crate_single", -1.02, -1.22, 0.35, 0.60], ["jerrycans", 4.55, -1.75, 1.9, 0.9], ["crate_stack", 2.45, -2.35, 0.3, 0.62],
 	]:
 		_prop("ww2/%s" % it[0], it[1], it[2], it[3], it[4])
+
+	# 2. The signaller's place: a crate to sit on, his set on another
+	var man := MenuCrew.RADIO_MAN
+	var at_set := MenuCrew.RADIO_SET
+	_prop("ww2/crate_single", man.x, man.y, 0.25, 0.62)
+	_prop("ww2/crate_single", at_set.x, at_set.z, 0.35, 0.70)
+	var set_ := Node3D.new()
+	set_.position = Vector3(at_set.x, _ground_height(at_set.x, at_set.z) + at_set.y, at_set.z)
+	set_.rotation.y = -PI * 0.5 - 0.25
+	add_child(set_)
+	var box := MeshInstance3D.new()
+	box.mesh = MenuTable.post("field_radio")
+	set_.add_child(box)
+	_set_dial = MenuTable.light_radio(set_, gunmetal)
+	_set_dial.omni_range = 1.5
 
 
 ## A storm lantern: the tin and wire come from the prop, the glass and the flame are made here.
@@ -892,11 +964,12 @@ func _build_grass_and_trees() -> void:
 	]
 
 	var lens := Vector2(SHOTS[shot][0].x, SHOTS[shot][0].z)
-	var halt := Vector2(SHOTS[shot][5].x, SHOTS[shot][5].y)
+	var halt := Vector2(HALT.x, HALT.y)
+	var eyes: Array = PLACES.values().map(func(v): return Vector2(v[0].x, v[0].z))
 	for _i in range(30000):
 		var x := rng.randf_range(-24.0, 24.0)
 		var z := rng.randf_range(-15.0, 10.5)
-		if Vector2(x, z).distance_to(lens) < 1.3 or (halt - Vector2(x, z)).length() < 1.9:
+		if Vector2(x, z).distance_to(lens) < 1.3 or eyes.any(func(q): return q.distance_to(Vector2(x, z)) < 0.9) or Vector2(x, z).distance_to(MenuCrew.RADIO_MAN + Vector2(0.3, 0.1)) < 1.0 or (halt - Vector2(x, z)).length() < 1.9:
 			continue  # not in the lens
 		var mask := _vegetation_mask(x, z)
 		if mask <= 0.001:
@@ -1078,32 +1151,36 @@ func _setup_camera() -> void:
 
 
 func _place_camera() -> void:
-	# Where the eye is at the table: at rest, or on its way from one place to the next.
+	# Where the eye is: at rest, or on its way from one place to the next.
 	var goal := _goal()
 	if _trip < 1.0 and not _from.is_empty():
 		var k := _trip * _trip * _trip * (_trip * (_trip * 6.0 - 15.0) + 10.0)
-		var hop := sin(k * PI) * 0.12 * (_from[0] as Vector3).distance_to(goal[0])
-		_now = [(_from[0] as Vector3).lerp(goal[0], k) + Vector3(0.0, hop, 0.0), (_from[1] as Vector3).lerp(goal[1], k), lerpf(_from[2], goal[2], k)]
+		var hop := sin(k * PI) * 0.07 * (_from[0] as Vector3).distance_to(goal[0])
+		_now = [(_from[0] as Vector3).lerp(goal[0], k) + Vector3(0.0, hop, 0.0), (_from[1] as Vector3).lerp(goal[1], k), lerpf(_from[2], goal[2], k), lerpf(_from[3], goal[3], k), lerpf(_from[4], goal[4], k)]
 	else:
 		_now = goal
 	var eye: Vector3 = _now[0]
 	var look: Vector3 = _now[1]
 	var u := _down * _down * _down * (_down * (_down * 6.0 - 15.0) + 10.0)  # slow out, slow in
 	# A hand-held breath, and a lean with the mouse.
-	var sway := Vector3(sin(_t * 0.28) * 0.10 + sin(_t * 0.71) * 0.03, sin(_t * 0.41) * 0.05, cos(_t * 0.23) * 0.06) * lerpf(1.0, 0.09, u)
-	var par := Vector3(_parallax.x * 0.30, -_parallax.y * 0.12, 0.0) * lerpf(1.0, 0.22, u)
+	var sway := Vector3(sin(_t * 0.28) * 0.10 + sin(_t * 0.71) * 0.03, sin(_t * 0.41) * 0.05, cos(_t * 0.23) * 0.06) * lerpf(1.0, 0.30, u)
+	var par := Vector3(_parallax.x * 0.30, -_parallax.y * 0.12, 0.0) * lerpf(1.0, 0.45, u)
 	var s: Array = SHOTS[shot]
 	var pos := ((s[0] as Vector3) + (s[3] as Vector3) * (1.0 - exp(-_t / 14.0))).lerp(eye, u)
 	pos.y += sin(u * PI) * float(s[4])  # up out of the grass, over what stands between
 	var at := (s[1] as Vector3).lerp(look, u)
 	_cam.fov = lerpf(s[2], _now[2], u)
 	_cam.look_at_from_position(pos + sway + par, at + par * 0.35, Vector3.UP)
+	if u > 0.0 and _now[3] > 0.0:  # the subject to the left, the plates to the right
+		var vs := get_viewport().get_visible_rect().size
+		_cam.rotate_object_local(Vector3.UP, -atan(tan(deg_to_rad(_cam.fov) * 0.5) * vs.x / maxf(vs.y, 1.0) * float(_now[3])) * u)
+	crew.watcher = _cam.global_position
 	var focus := pos.distance_to(at)
-	_attr.dof_blur_far_distance = focus + lerpf(9.0, 0.85, u)
-	_attr.dof_blur_far_transition = lerpf(9.0, 3.5, u)
-	_attr.dof_blur_near_distance = maxf(0.12, focus - lerpf(3.2, 0.7, u))
-	_attr.dof_blur_near_transition = lerpf(2.5, 0.3, u)
-	_attr.dof_blur_amount = lerpf(0.09, 0.07, u)
+	_attr.dof_blur_far_distance = focus + lerpf(9.0, float(_now[4]) * 0.5, u)
+	_attr.dof_blur_far_transition = lerpf(9.0, float(_now[4]) * 1.5, u)
+	_attr.dof_blur_near_distance = maxf(0.12, focus - lerpf(3.2, maxf(1.0, focus * 0.55), u))
+	_attr.dof_blur_near_transition = lerpf(2.5, 0.8, u)
+	_attr.dof_blur_amount = lerpf(0.09, 0.05, u)
 
 
 func _process(delta: float) -> void:
@@ -1118,10 +1195,31 @@ func _process(delta: float) -> void:
 		if _down == 1.0:
 			arrived.emit()
 	_trip = minf(1.0, _trip + delta / TRIP)
+	_attend(delta)
 	_place_camera()
 	var flick := 1.0 + sin(_t * 7.3) * 0.04 + sin(_t * 13.1 + 1.0) * 0.025 + sin(_t * 2.1) * 0.03
-	_lantern.light_energy = float(HOURS[hour]["lantern"]) * flick
-	_lantern_b.light_energy = _lantern.light_energy * 0.75
+	var wick := float(HOURS[hour]["lantern"]) * flick
+	_lantern.light_energy = wick * (1.0 + 0.9 * float(_glow.get("campaign", 0.0)))
+	_lantern_b.light_energy = wick * (0.75 + 1.1 * float(_glow.get("sandbox", 0.0)))
+	_set_dial.light_energy = 0.35 + 0.8 * float(_glow.get("options", 0.0))
 	_flame.scale = Vector3(1.0, lerpf(0.9, 1.15, clampf(flick - 0.5, 0.0, 1.0)) * flick, 1.0)
 	_flash_life = maxf(0.0, _flash_life - delta)
 	_horizon_flash.light_energy = _flash_life / 0.3 * (9.0 if hour in [NIGHT, FIRES] else 4.0)
+
+
+## Light and eye follow the option the mouse is on.
+func _attend(delta: float) -> void:
+	var to := Vector3.ZERO
+	for id in MenuSpots.ORDER:
+		_glow[id] = move_toward(float(_glow.get(id, 0.0)), 1.0 if id in [_noticed, _place] else 0.0, delta * 2.6)
+	var id := _noticed if _noticed != "" else _place
+	var lit := 0.0
+	if id in MenuSpots.ORDER:
+		var at: Vector3 = spot(id)[0] - Vector3(0.0, 0.5, 0.0)
+		if _noticed != "" and _place in ["", "home"]:
+			to = (at - (OVER[1] as Vector3)) * Vector3(0.10, 0.05, 0.10)
+		lit = float(_glow[id])
+		var from := at + (Vector3(OVER[0].x, at.y, OVER[0].z) - at).normalized() * 4.5 + Vector3(-1.6, 2.2, 0.0)
+		_spot_light.look_at_from_position(from, at, Vector3.UP)
+	_spot_light.light_energy = lerpf(_spot_light.light_energy, lit * (0.9 if hour == NIGHT else 1.7), 1.0 - exp(-delta * 8.0))
+	_lean = _lean.lerp(to, 1.0 - exp(-delta * 3.0))

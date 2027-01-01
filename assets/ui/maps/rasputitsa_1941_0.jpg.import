@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://de4yogr2x81gp"
-path="res://.godot/imported/telegram.jpg-0686e6afe2f9eee7fee9da083f09d30a.ctex"
+uid="uid://cj5sg4xtxdb0y"
+path="res://.godot/imported/rasputitsa_1941_0.jpg-dd6b2ed2d3f750bede37d52d1f56f6c9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/menu/telegram.jpg"
-dest_files=["res://.godot/imported/telegram.jpg-0686e6afe2f9eee7fee9da083f09d30a.ctex"]
+source_file="res://assets/ui/maps/rasputitsa_1941_0.jpg"
+dest_files=["res://.godot/imported/rasputitsa_1941_0.jpg-dd6b2ed2d3f750bede37d52d1f56f6c9.ctex"]
 
 [params]
 

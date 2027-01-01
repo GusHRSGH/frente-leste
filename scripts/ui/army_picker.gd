@@ -6,8 +6,9 @@ extends VBoxContainer
 signal changed
 signal looked_at(item: Dictionary)  # the pointer is on this card, {} = it has left
 
-const COLS := 7
-const ON_PHOTO := Color(0.918, 0.910, 0.886)  # the foot of a card is dark in both looks
+const COLS := 5  # at least
+const CARD := Vector2(126, 136)
+const ON_PHOTO := Color(0.918, 0.910, 0.886)
 
 var team := 0
 var roster := {}  # {item id: how many}, the caller's own dictionary
@@ -39,11 +40,11 @@ func setup(p_team: int, p_roster: Dictionary, with_tanks: bool) -> void:
 	add_theme_constant_override("separation", 6)
 	var head := HBoxContainer.new()
 	add_child(head)
-	_sum = UiKit.label("", 14, UiKit.C_TEXT, true)
+	_sum = UiKit.label("", 19, UiKit.C_TEXT, true)
 	_sum.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_sum)
 	for b in [["AUTO", _auto], ["CLEAR", _clear]]:
-		var btn := UiKit.button(b[0], 11, 70.0)
+		var btn := UiKit.button(b[0], 14, 90.0)
 		btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.pressed.connect(b[1])
 		head.add_child(btn)
@@ -58,10 +59,11 @@ func setup(p_team: int, p_roster: Dictionary, with_tanks: bool) -> void:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	sc.custom_minimum_size = Vector2(656, 206)
+	sc.custom_minimum_size = Vector2(CARD.x * COLS + 6.0 * (COLS - 1) + 14.0, 206)
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(sc)
-	var grid := GridContainer.new()
-	grid.columns = COLS
+	var grid := HFlowContainer.new()
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	sc.add_child(grid)
@@ -69,14 +71,14 @@ func setup(p_team: int, p_roster: Dictionary, with_tanks: bool) -> void:
 		if (item.has("tank") and not tanks) or (tanks_only and not item.has("tank")):
 			continue
 		grid.add_child(_card(item))
-	_note = UiKit.label("", 11, UiKit.C_DIM, true)
+	_note = UiKit.label("", 16, UiKit.C_DIM, true)
 	add_child(_note)
 	_refresh()
 
 
 func _card(item: Dictionary) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(88, 98)
+	b.custom_minimum_size = CARD
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var st := StyleBoxFlat.new()
@@ -102,7 +104,7 @@ func _card(item: Dictionary) -> Button:
 		var bot_scrim := ColorRect.new()
 		bot_scrim.color = Color(0.03, 0.035, 0.042, 0.80)
 		bot_scrim.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		bot_scrim.offset_left = 1; bot_scrim.offset_right = -1; bot_scrim.offset_top = -30; bot_scrim.offset_bottom = -1
+		bot_scrim.offset_left = 1; bot_scrim.offset_right = -1; bot_scrim.offset_top = -44; bot_scrim.offset_bottom = -1
 		bot_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(bot_scrim)
 	elif item.has("tank"):
@@ -112,23 +114,27 @@ func _card(item: Dictionary) -> Button:
 		ic.accent = UiKit.C_ACCENT
 		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
 		ic.offset_top = 14
-		ic.offset_bottom = -30
+		ic.offset_bottom = -44
 		b.add_child(ic)
-	var nm := UiKit.label(L.w(str(item["name"])).to_upper(), 10, ON_PHOTO, false)
+	var nm := UiKit.label(L.w(str(item["name"])).to_upper(), 14, ON_PHOTO, false)
 	nm.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	nm.offset_top = -29
-	nm.offset_bottom = -15
+	nm.offset_left = 3
+	nm.offset_right = -3
+	nm.offset_top = -43
+	nm.offset_bottom = -23
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.clip_text = true
 	b.add_child(nm)
-	var cost := UiKit.label("%d PTS" % int(item["cost"]), 10, Color(ON_PHOTO, 0.75), true)
+	var cost := UiKit.label("%d PTS" % int(item["cost"]), 14, Color(ON_PHOTO, 0.75), true)
 	cost.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	cost.offset_top = -16
+	cost.offset_top = -23
 	cost.offset_bottom = -2
 	cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.add_child(cost)
-	var badge := UiKit.label("", 20, UiKit.C_ACCENT, false)
-	badge.position = Vector2(6, 0)
+	var badge := UiKit.label("", 30, CampaignKit.AMBER, false)
+	badge.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
+	badge.add_theme_constant_override("outline_size", 8)
+	badge.position = Vector2(8, 0)
 	b.add_child(badge)
 	_cards[item["id"]] = {"badge": badge, "card": b, "item": item}
 	b.mouse_entered.connect(func(): looked_at.emit(item))

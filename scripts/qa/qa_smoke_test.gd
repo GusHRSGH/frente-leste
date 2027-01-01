@@ -216,21 +216,33 @@ func _run() -> void:
 		await get_tree().process_frame
 	await _save_shot("qa_1_main_menu_trench.png")
 
-	# 2. CHOOSE A MAP with mouse hover on RIVER CROSSING
-	menu_node._open_page("choose_map")
-	for _i in range(8):
+	# 2. Every option can be pointed at in the picture, and its tag too
+	menu_node._diorama.descend(true, true)
+	menu_node._spots.active = true
+	for _i in range(60):
 		await get_tree().process_frame
-	if not menu_node._choose_entries.is_empty():
-		var btn: Button = menu_node._choose_entries[0]["btn"]
-		btn.mouse_entered.emit()
-	await _save_shot("qa_2_choose_map_hover.png")
+	for id in MenuSpots.ORDER:
+		var tag: Dictionary = menu_node._spots._tags[id]
+		assert((tag["plate"] as Rect2).has_area())
+		assert(menu_node._spots.at((tag["plate"] as Rect2).get_center()) == id)
+		assert(menu_node._spots.at(tag["foot"] + Vector2(0, 4)) == id)
+	await _save_shot("qa_2_menu_options.png")
 
-	# 3. MATCH RULES & DEPLOYMENT
-	menu_node._activate_choose_index(0)
-	for _frame in 28:
+	# 3. A battle step by step, and back again
+	for kind in SetupPage.TITLES:
+		menu_node._open_page(kind)
+		for step in menu_node._setup._steps().size():
+			menu_node._setup._to(step)
+			for _frame in 6:
+				await get_tree().process_frame
+		while menu_node._setup.back():
+			await get_tree().process_frame
+		menu_node._open_page("home")
+	menu_node._open_page("new")
+	for _frame in 60:
 		await get_tree().process_frame
 	assert(menu_node._page == "new")
-	await _save_shot("qa_3_match_rules.png")
+	await _save_shot("qa_3_setup.png")
 
 	menu_node.queue_free()
 	await get_tree().process_frame

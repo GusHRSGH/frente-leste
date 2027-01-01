@@ -1,7 +1,7 @@
 class_name MapCatalog
 extends RefCounted
 ## Single source of truth for all playable and upcoming maps in Under Orders: Ostfront.
-## Used by CHOOSE A MAP, MATCH RULES & DEPLOYMENT, MapGeneratorModal and battle setup.
+## Used by SetupPage, MapGeneratorModal and the battle itself.
 ## Eliminates all duplicated hardcoded map lists and language mismatches across menus.
 
 const STATUS_AVAILABLE := "AVAILABLE"
@@ -18,7 +18,6 @@ const ENTRIES: Array[Dictionary] = [
 		"preset_config": {"mode": "capture"},
 		"status": STATUS_AVAILABLE,
 		"show_in_choose_map": true,
-		"column": 0,
 		"is_generator": false,
 	},
 	{
@@ -27,7 +26,7 @@ const ENTRIES: Array[Dictionary] = [
 		"subtitle": "Summer woodland. Flank through the trees or risk the shorter road through the village.",
 		"size_m": 540, "biome": "SUMMER", "default_weather": 1,
 		"preset_config": {"mode": "capture"}, "status": STATUS_AVAILABLE,
-		"show_in_choose_map": true, "column": 0, "is_generator": false,
+		"show_in_choose_map": true, "is_generator": false,
 	},
 	{
 		"id": "map_gen",
@@ -39,7 +38,6 @@ const ENTRIES: Array[Dictionary] = [
 		"preset_config": {"mode": "capture"},
 		"status": STATUS_AVAILABLE,
 		"show_in_choose_map": true,
-		"column": 0,
 		"is_generator": true,
 	},
 	{
@@ -52,7 +50,6 @@ const ENTRIES: Array[Dictionary] = [
 		"preset_config": {"mode": "capture"},
 		"status": STATUS_AVAILABLE,
 		"show_in_choose_map": true,
-		"column": 1,
 		"is_generator": false,
 	},
 	{
@@ -65,21 +62,21 @@ const ENTRIES: Array[Dictionary] = [
 		"preset_config": {"mode": "capture"},
 		"status": STATUS_AVAILABLE,
 		"show_in_choose_map": true,
-		"column": 1,
+		"is_generator": false,
+	},
+	{
+		"id": "sandbox_flat",  # only the sandbox offers it
+		"display_name": "OPEN FIELD",
+		"subtitle": "Flat grass and one stream with a bridge. Nothing in the way of your experiment.",
+		"size_m": 600,
+		"biome": "SUMMER",
+		"default_weather": 1,
+		"preset_config": {},
+		"status": STATUS_AVAILABLE,
+		"show_in_choose_map": false,
 		"is_generator": false,
 	},
 ]
-
-
-static func get_choose_map_entries(column_idx: int = -1) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for e in ENTRIES:
-		if not bool(e.get("show_in_choose_map", true)):
-			continue
-		if column_idx >= 0 and int(e.get("column", 0)) != column_idx:
-			continue
-		out.append(e)
-	return out
 
 
 static func get_by_id(map_id: String) -> Dictionary:
@@ -96,7 +93,6 @@ static func get_by_id(map_id: String) -> Dictionary:
 		"preset_config": {},
 		"status": STATUS_AVAILABLE,
 		"show_in_choose_map": false,
-		"column": 0,
 		"is_generator": false,
 	}
 

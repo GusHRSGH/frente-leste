@@ -1,7 +1,7 @@
 class_name MapGeneratorModal
 extends Control
-## Floating frosted-glass "MAP GENERATOR" modal (Defilade-inspired):
-## 1. Header ("SKIRMISH RTS" / "MAP GENERATOR")
+## The steel panel of the map generator:
+## 1. Header
 ## 2. Live 2D Topographic Preview ("MAP") + Debug layer toggles (ALL/ELEV/MASK/ROADS/URBAN/OBJ)
 ## 3. Procedural city/map name + auto summary line
 ## 4. 2-column clickable cycling parameter grid + "NEW MAP" button
@@ -31,7 +31,7 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	# Dimming backdrop over the live 3D trench diorama (never reloads the 3D scene)
+	# Dimming backdrop over the living scene
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.color = Color(0.03, 0.035, 0.04, 0.62)
@@ -43,7 +43,7 @@ func _build_ui() -> void:
 
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", UiKit.panel_style(0.88))
-	panel.custom_minimum_size = Vector2(560, 0)
+	panel.custom_minimum_size = Vector2(760, 0)
 	center.add_child(panel)
 
 	var vb := VBoxContainer.new()
@@ -53,22 +53,21 @@ func _build_ui() -> void:
 	# --- 1. Header ---
 	var hdr := VBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 2)
-	hdr.add_child(UiKit.label("SKIRMISH RTS", 10, UiKit.C_ACCENT, true))
-	hdr.add_child(UiKit.label("MAP GENERATOR", 22, UiKit.C_TEXT, false))
+	hdr.add_child(UiKit.label("MAKE A MAP", 30, UiKit.C_TEXT, false))
 	vb.add_child(hdr)
 
 	# --- 2. 2D Topographic Preview ("MAP") + Debug Layer Bar ---
 	var map_bar := HBoxContainer.new()
 	map_bar.add_theme_constant_override("separation", 6)
-	var ml := UiKit.label("MAP", 10, UiKit.C_DIM, true)
+	var ml := UiKit.label("MAP", 14, UiKit.C_DIM, true)
 	ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_bar.add_child(ml)
 	for lyr in ["ALL", "ELEV", "MASK", "ROADS", "URBAN", "OBJ"]:
 		var lb := Button.new()
 		lb.text = lyr
-		lb.custom_minimum_size = Vector2(42, 20)
+		lb.custom_minimum_size = Vector2(58, 26)
 		lb.add_theme_font_override("font", UiKit.mono())
-		lb.add_theme_font_size_override("font_size", 9)
+		lb.add_theme_font_size_override("font_size", 13)
 		var captured: String = str(lyr)
 		lb.pressed.connect(func(): _set_debug_layer(captured))
 		map_bar.add_child(lb)
@@ -77,7 +76,7 @@ func _build_ui() -> void:
 
 	var prev_wrap := CenterContainer.new()
 	_preview = MapPreview2D.new()
-	_preview.custom_minimum_size = Vector2(238, 238)
+	_preview.custom_minimum_size = Vector2(260, 260)
 	prev_wrap.add_child(_preview)
 	vb.add_child(prev_wrap)
 	_refresh_layer_buttons("ALL")
@@ -85,9 +84,9 @@ func _build_ui() -> void:
 	# --- 3. Procedural Name & Dynamic Summary ---
 	var info_vb := VBoxContainer.new()
 	info_vb.add_theme_constant_override("separation", 2)
-	_name_lbl = UiKit.label("KOROSTEN", 17, UiKit.C_TEXT, true)
+	_name_lbl = UiKit.label("KOROSTEN", 22, UiKit.C_TEXT, true)
 	_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_summary_lbl = UiKit.label("Winter · 1.5 km · 1 city · 4 towns · 1 river.", 11, UiKit.C_DIM, false)
+	_summary_lbl = UiKit.label("Winter · 1.5 km · 1 city · 4 towns · 1 river.", 16, UiKit.C_DIM, false)
 	_summary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info_vb.add_child(_name_lbl)
 	info_vb.add_child(_summary_lbl)
@@ -100,13 +99,6 @@ func _build_ui() -> void:
 	vb.add_child(div1)
 
 	# --- 4. Parameter Grid (2 columns) ---
-	var top_map_row := HBoxContainer.new()
-	var t_lbl := UiKit.label("MAP", 11, UiKit.C_DIM, true)
-	t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_map_row.add_child(t_lbl)
-	top_map_row.add_child(UiKit.label("MAP GENERATOR", 11, UiKit.C_ACCENT, true))
-	vb.add_child(top_map_row)
-
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 24)
@@ -126,68 +118,58 @@ func _build_ui() -> void:
 	_add_param_cell(grid, "STARTS", "starts", func(): _cycle_list("starts", MapGenConfig.STARTS))
 
 	# "NEW MAP" button in bottom-right grid slot
-	var new_btn := UiKit.button("NEW MAP", 11, 110.0)
-	new_btn.custom_minimum_size = Vector2(0, 26)
+	var new_btn := UiKit.button("NEW MAP", 15, 110.0)
 	new_btn.pressed.connect(_on_new_map)
 	grid.add_child(new_btn)
 
 	# --- 5. Shareable Deterministic CODE ---
 	var code_row := HBoxContainer.new()
 	code_row.add_theme_constant_override("separation", 8)
-	code_row.add_child(UiKit.label("CODE", 11, UiKit.C_DIM, true))
+	code_row.add_child(UiKit.label("CODE", 16, UiKit.C_DIM, true))
 	_code_edit = LineEdit.new()
 	_code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_code_edit.add_theme_font_override("font", UiKit.mono())
-	_code_edit.add_theme_font_size_override("font_size", 12)
+	_code_edit.add_theme_font_size_override("font_size", 16)
 	_code_edit.add_theme_color_override("font_color", UiKit.C_TEXT)
-	_code_edit.add_theme_stylebox_override("normal", UiKit.glass_style(0.70, 6, 1))
 	_code_edit.text_submitted.connect(_on_code_submitted)
 	code_row.add_child(_code_edit)
 
-	var apply_b := UiKit.button("APPLY", 10, 58.0)
-	apply_b.custom_minimum_size = Vector2(58, 26)
+	var apply_b := UiKit.button("APPLY", 14, 70.0)
 	apply_b.pressed.connect(func(): _on_code_submitted(_code_edit.text))
 	code_row.add_child(apply_b)
 
-	var copy_b := UiKit.button("COPY", 10, 54.0)
-	copy_b.custom_minimum_size = Vector2(54, 26)
+	var copy_b := UiKit.button("COPY", 14, 70.0)
 	copy_b.pressed.connect(func():
 		DisplayServer.clipboard_set(_code_edit.text)
 		_code_status.text = "COPIED TO CLIPBOARD")
 	code_row.add_child(copy_b)
 	vb.add_child(code_row)
 
-	_code_status = UiKit.label("", 10, UiKit.C_GOOD, true)
+	_code_status = UiKit.label("", 14, UiKit.C_GOOD, true)
 	vb.add_child(_code_status)
 
 	# --- 6. Action Footer ---
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 10)
-	var next_b := UiKit.button("NEXT", 14, 104.0)
-	var nst := UiKit.glass_style(0.92, 8, 1)
-	nst.border_color = UiKit.C_ACCENT
-	nst.set_border_width_all(2)
-	next_b.add_theme_stylebox_override("normal", nst)
-	next_b.add_theme_color_override("font_color", UiKit.C_ACCENT)
+	var next_b := UiKit.accent_button("USE THIS MAP", 18, 220.0)
 	next_b.pressed.connect(func():
 		MapBlueprint.active_blueprint = blueprint
 		confirmed.emit(blueprint))
-	var back_b := UiKit.button("BACK", 13, 88.0)
-	back_b.custom_minimum_size = Vector2(88, 34)
+	var back_b := UiKit.button("BACK", 18, 120.0)
 	back_b.pressed.connect(func(): cancelled.emit())
-	var hint := UiKit.label("Then your side, the fog and the rules, as on any map.", 11, UiKit.C_DIM, false)
+	var hint := UiKit.label("Then your side, the fog and the rules, as on any map.", 16, UiKit.C_DIM, false)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD
-	foot.add_child(next_b)
 	foot.add_child(back_b)
 	foot.add_child(hint)
+	foot.add_child(next_b)
 	vb.add_child(foot)
 
 
 func _add_param_cell(parent: GridContainer, label_txt: String, key: String, on_click: Callable) -> void:
 	var row := HBoxContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var lb := UiKit.label(label_txt, 11, UiKit.C_DIM, true)
+	var lb := UiKit.label(label_txt, 16, UiKit.C_DIM, true)
 	lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(lb)
 
@@ -195,7 +177,7 @@ func _add_param_cell(parent: GridContainer, label_txt: String, key: String, on_c
 	vb.flat = true
 	vb.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	vb.add_theme_font_override("font", UiKit.mono())
-	vb.add_theme_font_size_override("font_size", 12)
+	vb.add_theme_font_size_override("font_size", 16)
 	vb.add_theme_color_override("font_color", UiKit.C_TEXT)
 	vb.add_theme_color_override("font_hover_color", UiKit.C_ACCENT)
 	vb.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
@@ -247,10 +229,8 @@ func _refresh_layer_buttons(active: String) -> void:
 	for k in _layer_btns.keys():
 		var b: Button = _layer_btns[k]
 		var on := str(k) == active
-		var st := UiKit.glass_style(0.90 if on else 0.55, 3, 1)
-		st.border_color = UiKit.C_ACCENT if on else UiKit.C_BORDER
-		b.add_theme_stylebox_override("normal", st)
-		b.add_theme_stylebox_override("hover", st)
+		for st in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(st, CampaignKit.plate("button_on" if on else ("button_hot" if st == "hover" else "button"), 5.0, 7.0))
 		b.add_theme_color_override("font_color", UiKit.C_ACCENT if on else UiKit.C_DIM)
 
 
@@ -263,7 +243,7 @@ func _regenerate(auto_validate: bool) -> void:
 	_code_edit.text = blueprint.code
 	if _code_status.text != "COPIED TO CLIPBOARD" and _code_status.text != "CODE DECODED":
 		_code_status.add_theme_color_override("font_color", UiKit.C_DIM)
-		_code_status.text = "VALIDATED (BFS OK)" if blueprint.valid else "FALLBACK LAYOUT"
+		_code_status.text = "" if blueprint.valid else "These settings did not fit together: a plainer map was made."
 
 	# Sync all clickable parameter labels
 	var meters := int(blueprint.size_m)

@@ -1,10 +1,10 @@
 class_name UnitHistory
 extends PanelContainer
-## The file on a card: what those men really wore in 1941 and in which document that stands. It lies on
-## the table beside the cards. Texts and sources are data/history.json; nothing goes in without a source.
+## The file on a card: what those men really wore in 1941 and in which document that stands. It stands
+## beside the cards. Texts and sources are data/history.json; nothing goes in without a source.
 
 const PICTURES := "res://assets/history/%s.jpg"
-const WAIT := 0.18  # the pointer may cross other cards on its way to the sheet
+const WAIT := 0.18  # the pointer may cross other cards on its way to the file
 
 static var _data := {}
 
@@ -50,12 +50,10 @@ static func _fold(text: String, width: int) -> String:
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UiKit.sheet_style("sheet", 30))
-	custom_minimum_size = Vector2(500, 0)
+	add_theme_stylebox_override("panel", CampaignKit.plate("well", 20.0, 7.0))
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override("separation", 10)
 	add_child(_body)
-	minimum_size_changed.connect(reset_size, CONNECT_DEFERRED)  # wrapped lines find their height late
 
 
 func _process(delta: float) -> void:
@@ -90,11 +88,11 @@ func _write(team: int, item: Dictionary) -> void:
 		_body.remove_child(c)
 		c.queue_free()
 	var f := of(team, item["id"])
-	_body.add_child(_line(L.w(str(item["name"])).to_upper(), 12, UiKit.C_ACCENT))
+	_body.add_child(_line(L.w(str(item["name"])).to_upper(), 15, UiKit.C_ACCENT))
 	if f.is_empty():
 		var year := int(float(item.get("era", 1941)))
 		_body.add_child(_line(L.tf("Reached the front in %d", [year]) if year > 1941 else L.t("File still open"), 20, UiKit.C_TEXT))
-		_body.add_child(_line(L.t("What these men wore has not been checked against a document yet."), 13, UiKit.C_DIM))
+		_body.add_child(_line(L.t("What these men wore has not been checked against a document yet."), 16, UiKit.C_DIM))
 		return
 	_body.add_child(_line(L.t(f["title"]), 24, UiKit.C_TEXT))
 	if f["colour"] != null:
@@ -109,7 +107,7 @@ func _write(team: int, item: Dictionary) -> void:
 		patch.custom_minimum_size = Vector2(44, 20)
 		patch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(patch)
-		row.add_child(_line("%s  ·  %s" % [f["arm"], L.t(f["colour_name"])], 13, UiKit.C_DIM))
+		row.add_child(_line("%s  ·  %s" % [f["arm"], L.t(f["colour_name"])], 16, UiKit.C_DIM))
 		_body.add_child(row)
 	var pic: String = PICTURES % f.get("picture", f["key"])
 	if ResourceLoader.exists(pic):
@@ -120,19 +118,19 @@ func _write(team: int, item: Dictionary) -> void:
 		tr.custom_minimum_size = Vector2(0, 280)
 		_body.add_child(tr)
 		if f.has("caption"):
-			var under := _line(L.t(f["caption"]), 11, UiKit.C_DIM)
+			var under := _line(L.t(f["caption"]), 14, UiKit.C_DIM)
 			under.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_body.add_child(under)
-	_body.add_child(_line(L.t("WORN IN 1941"), 12, UiKit.C_ACCENT))
+	_body.add_child(_line(L.t("WORN IN 1941"), 15, UiKit.C_ACCENT))
 	for s in f["wore"]:
-		_body.add_child(_line(L.t(s), 14, UiKit.C_TEXT))
-	_body.add_child(_line(L.t("SOURCES"), 12, UiKit.C_ACCENT))
+		_body.add_child(_line(L.t(s), 17, UiKit.C_TEXT))
+	_body.add_child(_line(L.t("SOURCES"), 15, UiKit.C_ACCENT))
 	for k in f["sources"]:
 		var src: Dictionary = _all()["sources"][k]
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
-		row.add_child(_line("%s\n%s" % [L.t(src["name"]), L.t(src["kind"])], 12, UiKit.C_DIM))
-		var open := UiKit.button("OPEN", 11, 64.0)
+		row.add_child(_line("%s\n%s" % [L.t(src["name"]), L.t(src["kind"])], 15, UiKit.C_DIM))
+		var open := UiKit.button("OPEN", 14, 70.0)
 		open.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		open.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		open.tooltip_text = L.t("Shows the document in your browser")

@@ -15,7 +15,7 @@ static func art(what: String) -> Texture2D:
 
 
 static func plate(what: String, pad: float, edge := 14.0) -> StyleBoxTexture:
-	var key := "%s %.0f" % [what, pad]
+	var key := "%s %.0f %.0f" % [what, pad, edge]
 	if not _boxes.has(key):
 		var s := StyleBoxTexture.new()
 		s.texture = art(what)

@@ -1,7 +1,7 @@
 class_name MenuSound
 extends Node
-## What the command post hears: wind, a field set between stations, the front kilometres away, paper
-## under the hand, and nine pieces of music that take turns: three laments of our own (compose_laments.py) and
+## What the command post hears: wind, a field set between stations, the front kilometres away, steel
+## plates going home, and nine pieces of music that take turns: three laments of our own (compose_laments.py) and
 ## six old marching songs of both armies as funeral marches, played by recorded instruments
 ## (compose_songs.py). Everything is recorded, the choir too.
 
@@ -18,7 +18,7 @@ var _music: AudioStreamPlayer
 var _choice := -1
 var _piece := 0  # the one playing
 var _bag: Array = []  # those still to come in this round
-var _paper: AudioStreamPlayer
+var _plate: AudioStreamPlayer
 var _far: Array = []
 var _next := 1.5
 var _fades := {}
@@ -32,7 +32,7 @@ func _ready() -> void:
 		_loop("ambience/" + weather, -15.0)
 	for i in range(4):
 		_far.append(_player("Ambient"))
-	_paper = _player("UI")
+	_plate = _player("UI")
 	_music = _player("Music")
 	_music.finished.connect(func(): if is_processing(): _start(_another(), 0.5))
 	set_piece(int(Settings.audio.get("menu_tune", ALL)))
@@ -99,25 +99,28 @@ func _start(i: int, fade: float) -> void:
 	_fade(_music, -8.0, fade)
 
 
-func paper() -> void:
-	_paper.stream = _stream("ui/paper_0%d" % randi_range(1, 4))
-	_paper.pitch_scale = randf_range(0.9, 1.12)
-	_paper.volume_db = -11.0
-	_paper.play()
+## A panel slides in and locks.
+func plate() -> void:
+	_strike("foley/hatch_06", randf_range(0.72, 0.80), -13.0)
 
 
-func stamp() -> void:
-	_paper.stream = _stream("ui/stamp_01")
-	_paper.pitch_scale = 1.0
-	_paper.volume_db = -5.0
-	_paper.play()
+## The order is given: a hatch falls shut.
+func shut() -> void:
+	_strike("foley/hatch_01", 0.80, -6.0)
+
+
+func _strike(what: String, pitch: float, db: float) -> void:
+	_plate.stream = _stream(what)
+	_plate.pitch_scale = pitch
+	_plate.volume_db = db
+	_plate.play()
 
 
 ## Everything dies away before the battle loads.
 func fade_out(secs: float) -> void:
 	set_process(false)
 	for p in get_children():
-		if p != _paper:
+		if p != _plate:
 			_fade(p, -60.0, secs)
 
 

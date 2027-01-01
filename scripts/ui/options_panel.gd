@@ -14,7 +14,7 @@ var _lang := ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	if not UiKit.paper:
+	if not UiKit.steel:
 		var sb := UiKit.glass_style(0.92, 20, 1)
 		sb.border_color = Color(1.0, 1.0, 1.0, 0.18)
 		sb.border_width_top = 2
@@ -31,7 +31,7 @@ func _build() -> void:
 		c.queue_free()
 	var root := UiKit.vbox(12)
 	add_child(root)
-	if not UiKit.paper:
+	if not UiKit.steel:
 		var bar := ColorRect.new()
 		bar.color = UiKit.C_ACCENT
 		bar.custom_minimum_size = Vector2(0, 2)
@@ -41,7 +41,7 @@ func _build() -> void:
 	root.add_child(UiKit.choice_row(tabs, _tab, func(i):
 		_tab = i
 		_fill(), 110.0))
-	if not UiKit.paper:
+	if not UiKit.steel:
 		var div := ColorRect.new()
 		div.color = Color(1.0, 1.0, 1.0, 0.10)
 		div.custom_minimum_size = Vector2(0, 1)
@@ -54,7 +54,8 @@ func _build() -> void:
 	_body = UiKit.vbox(12)
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_body)
-	var back := UiKit.accent_button(L.t("Back"), 15, 160.0) if not UiKit.paper else UiKit.button(L.t("Back"), 18, 160.0)
+	var back := UiKit.accent_button(L.t("Back"), 15, 160.0) if not UiKit.steel else UiKit.button(L.t("Back"), 18, 150.0)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	back.pressed.connect(func(): closed.emit())
 	root.add_child(back)
 	_fill()

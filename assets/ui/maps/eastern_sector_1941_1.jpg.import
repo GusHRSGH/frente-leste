@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dtwwdq4ai7byp"
-path="res://.godot/imported/card.jpg-34a8e095632b9eff165fe1c08df36366.ctex"
+uid="uid://cbn21rpakbg0y"
+path="res://.godot/imported/eastern_sector_1941_1.jpg-fb26765c12784bd6080b51575f7e2d00.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/menu/card.jpg"
-dest_files=["res://.godot/imported/card.jpg-34a8e095632b9eff165fe1c08df36366.ctex"]
+source_file="res://assets/ui/maps/eastern_sector_1941_1.jpg"
+dest_files=["res://.godot/imported/eastern_sector_1941_1.jpg-fb26765c12784bd6080b51575f7e2d00.ctex"]
 
 [params]
 

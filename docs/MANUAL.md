@@ -6,16 +6,20 @@
 
 Open `project.godot` in [Godot 4.3 Standard](https://godotengine.org/download/archive/4.3-stable/), wait for the first import and press **F5**. If you already have a Windows build, launch its executable directly.
 
-Press any key to approach the map table. Use the mouse or arrow keys and Enter to select a document. Esc takes you back.
+Press any key at the opening to see the whole halt. Everything in it that carries a steel tag is an option: click the tag or the men themselves, or use the arrow keys and Enter. Esc takes you back.
 
-| Menu | Purpose |
-| --- | --- |
-| Play | Start with the last configuration shown on the order sheet. |
-| Customize | Choose a side, map, mode, difficulty, weather, year and force composition. The year decides which weapons and vehicles exist. |
-| Sandbox | Set up both forces and experiment with generated terrain. |
-| Watch Battle | Observe two computer-controlled forces and adjust the simulation speed. |
-| News | Read the latest changes. |
-| Options | Adjust display, language, controls and camera behaviour. |
+| In the picture | Option | Purpose |
+| --- | --- | --- |
+| The officers at the map | Grand Campaign | The whole Eastern Front, with a battle wherever you lead one. |
+| The halted tank | Skirmish | Up to three commanders a side, each with points of his own. |
+| The man at the signpost | Custom Battle | Your map, rules, side and army. The year decides which weapons and vehicles exist. |
+| The smokers by the cart | Sandbox | Lay out both armies by hand. |
+| The lookout | Watch a Battle | The computer leads both sides. |
+| The signaller | Options | Display, sound, game and keys. |
+
+**Quick Battle** at the lower right repeats the last battle you set up. Field Manual, News, Credits, Dev Mode and Quit are on the bar at the lower left.
+
+A battle is set up one step at a time, and the plate on the left keeps what you have chosen. The numbered tabs jump between the steps. **Make a Map** opens the map generator. **Map Number** fixes the number a field grows from, so that you get the same one again.
 
 ### Deployment
 
@@ -252,7 +256,7 @@ Pass game options after `--`. Scenario tests such as `--test-grenade` also need 
 | Support | `--test-buy=atr,mortar`, `--test-support` |
 | Diagnostics | `--debug-tanks`, `--debug-shots`, `--debug-armor`, `--debug-clear` |
 | Screenshots | `--shots=10,20`, `--shot-dir=FOLDER` |
-| Menu tests with a window | `--menu`, `--menu-page=main\|new\|watch\|options`, `--menu-shot=SECONDS`, `--menu-auto=start` |
+| Menu pictures | `--menu --menu-shot=FOLDER`, `--menu-table` (past the opening), `--menu-page=new\|skirmish\|watch\|sandbox\|options`, `--menu-step=0..2`, `--menu-over=campaign\|skirmish\|new\|sandbox\|watch\|options`, `--menu-hour=0..4`, `--menu-place=0..8` |
 | Interface tests | `--ui-test=pause\|options\|report` |
 
 `tools/mode_check.gd` runs a mode with computer-controlled forces. `tools/run_tests.sh` checks multiple battles and a tank test for script errors.
