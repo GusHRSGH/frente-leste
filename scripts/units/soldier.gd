@@ -1847,6 +1847,8 @@ func set_manual(on: bool) -> void:
 	_manual_way = facing
 	_hop = []
 	_glide = Vector3.ZERO
+	_previous_step = global_position
+	pivot.position = _pivot_at
 	if on:
 		stop_digging()
 		if flag_job != null:
@@ -1940,6 +1942,16 @@ func manual_fire_at(aim: Vector3, ads: bool) -> bool:
 
 
 ## The camera that goes with him draws him where he is between two steps of the physics, or he would tremble.
+var _previous_step := Vector3.INF
+
+
+func render_position() -> Vector3:
+	var now := global_position
+	if not manual or _previous_step.distance_squared_to(now) > 0.25:
+		return now
+	return _previous_step.lerp(now, Engine.get_physics_interpolation_fraction())
+
+
 func glide(at: Vector3) -> void:
 	_glide = (at - global_position).limit_length(0.5)
 	pivot.position = _pivot_at + _glide
@@ -2194,6 +2206,8 @@ func on_kill() -> void:
 # ---------------------------------------------------------------- simulation
 
 func _physics_process(delta: float) -> void:
+	if manual:
+		_previous_step = global_position
 	if speech_label != null:
 		_update_speech(delta)
 	if state == State.DOWN:
@@ -3908,6 +3922,9 @@ func _gait_step(v: float, delta: float) -> float:
 	var step := amp * size * lerpf(ClipLibrary.way(a, u) - ClipLibrary.way(a, _gait_phase), ClipLibrary.way(b, u) - ClipLibrary.way(b, _gait_phase), w)
 	_gait_phase = fposmod(u, 1.0)
 	_gait = [g[0], g[1], w, _gait_phase, amp]
+	# Keep the stride and cadence, but don't transfer individual footfalls to the player's camera.
+	if manual:
+		return stride * hz * rate * amp * delta
 	return maxf(step, 0.0)
 
 

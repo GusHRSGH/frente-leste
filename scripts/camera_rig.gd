@@ -70,6 +70,8 @@ var sight_zoom := 0  # 0: low power, 1: high power
 ## A man under direct control: out of his own eyes instead of over his shoulder.
 var first := false
 var _man_at := Vector3.INF  # where he is, without the steps of the physics
+var _eye_local := Vector3.INF
+var _followed_id := 0
 var _man_eye := 1.1
 var _arm_len := 0.0  # how far behind him the camera is now
 var _shoulder := 1.0
@@ -215,11 +217,17 @@ var _sight_eye := Vector3.INF
 ## One man: over his shoulder, closer when he aims, out of his own eyes, or through his telescope.
 func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 	var still := get_tree().paused
-	var at: Vector3 = t.global_position
-	if _man_at == Vector3.INF or _man_at.distance_to(at) > 4.0:
+	var at: Vector3 = t.render_position()
+	var scope: bool = sight and (str(t.role) == "sniper" or str(t.weapon.get("name", "")).to_upper().contains("ZF"))
+	var own_eyes: bool = (first or scope) and t.is_active() and not t.is_down()
+	if _followed_id != t.get_instance_id() or _man_at.distance_to(at) > 0.5:
+		_followed_id = t.get_instance_id()
 		_man_at = at
+		_eye_local = Vector3.INF
+		_sight_eye = Vector3.INF
+		_ads = 0.0
 	elif not still:
-		_man_at = _man_at.lerp(at, 1.0 - exp(-delta * 18.0))
+		_man_at = at if own_eyes else _man_at.lerp(at, 1.0 - exp(-delta * 32.0))
 	if t.is_active():
 		t.glide(_man_at)
 	if sight and t.is_mortar() and t.is_active() and t.battle.soldier_mode != null:
@@ -231,12 +239,16 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 		cam.near = 0.1
 		cam.global_transform = Transform3D(Basis(), spot - flat_look * 30.0 + Vector3(0.0, 19.0, 0.0)).looking_at(spot, Vector3.UP)
 		return
-	var scope: bool = sight and (str(t.role) == "sniper" or str(t.weapon.get("name", "")).to_upper().contains("ZF"))
-	var own_eyes: bool = (first or scope) and t.is_active() and not t.is_down()
 	_mask_head(t if own_eyes else null)
 	if own_eyes:
 		# The head goes up and down with the run: most of it, not all. Behind the sights the eye is where the sights are.
-		var eye: Vector3 = t.model.eye_world() - _man_at
+		# Filter only the animated head offset. Mouse look and the interpolated root stay direct.
+		var offset: Vector3 = t.model.eye_world() - _man_at
+		if _eye_local == Vector3.INF:
+			_eye_local = offset
+		elif not still:
+			_eye_local = _eye_local.lerp(offset, 1.0 - exp(-delta * 10.0))
+		var eye := _eye_local
 		_ads = move_toward(_ads, 1.0 if sight and not scope else 0.0, delta * 5.0)
 		_man_eye = lerpf(_man_eye, eye.y, 1.0 - exp(-delta * 11.0))
 		var loose := Vector3(eye.x, _man_eye, eye.z) + (look * Vector3(1.0, 0.0, 1.0)).normalized() * 0.05
@@ -257,6 +269,7 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 		cam.global_transform = Transform3D(Basis(), from).looking_at(from + look * 40.0, Vector3.UP)
 		_apply_drive_shake(0.30)
 		return
+	_eye_local = Vector3.INF
 	# Lying down he stretches back from his elbows: the camera rises a little and goes behind his boots, or he is not in the picture.
 	var flat: bool = t.is_active() and not t.is_down() and t.body_height() < 0.6
 	var high: float = 0.3 if t.is_down() or not t.is_active() else (0.74 if flat else t.body_height() * 0.93)

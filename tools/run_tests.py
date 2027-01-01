@@ -73,6 +73,8 @@ def main():
                 image = Path(directory) / f"menu_{page}.png"
                 if not image.is_file() or not image.stat().st_size:
                     raise ValueError(f"missing {page} screenshot")
+        run("Soldier camera", "--fixed-fps", "90", "--script", "res://scripts/qa/walk_camera.gd",
+            "--", "--as-soldier", "--map=sandbox_flat", "--seed=1", marker="WALK PASS")
     for script, marker in [("front", "ALL PASS"), ("career", "CAREERS PASS")]:
         run(script, *display, "--script", f"res://scripts/qa/{script}_smoke.gd", marker=marker)
         print(marker)
