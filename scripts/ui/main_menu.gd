@@ -148,6 +148,9 @@ func _ready() -> void:
 		_curtain.add_child(first)
 		lift.tween_property(first, "modulate:a", 0.0, 0.7).set_delay(0.5)  # gone before the menu's own title shows
 	lift.tween_property(_curtain, "modulate:a", 0.0, 1.4)
+	if Array(OS.get_cmdline_user_args()).any(func(a): return a.begins_with("--menu-shot=")):
+		lift.kill()  # the picture is taken after 40 frames
+		_curtain.modulate.a = 0.0
 
 	if get_tree().has_meta("front_return"):
 		_page = "campaign"
