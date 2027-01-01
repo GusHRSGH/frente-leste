@@ -59,7 +59,7 @@ func _soft_mat(c: Color, glow: bool) -> StandardMaterial3D:
 	m.billboard_keep_scale = true  # without it every sprite is a metre wide
 	m.vertex_color_use_as_albedo = true
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.shadows_disabled = true
+	m.disable_receive_shadows = true
 	if glow:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD

@@ -112,6 +112,12 @@ def dress(exe, ico, ver):
 
 def main():
     godot, out = Path(sys.argv[1]), Path(sys.argv[2] if len(sys.argv) > 2 else ROOT / "build/Ostfront.exe").absolute()
+    # Refresh Godot's generated global class registry before compiling the release.
+    from run_tests import validate
+    imported = subprocess.run([str(godot), "--headless", "--path", str(ROOT), "--import"],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              encoding="utf-8", errors="replace", timeout=600)
+    validate(imported.returncode, imported.stdout)
     stock = Path(os.environ["APPDATA"]) / "Godot/export_templates/4.3.stable/windows_release_x86_64.exe"
     RELEASE.parent.mkdir(parents=True, exist_ok=True)
     (ROOT / "build/.gdignore").touch()
@@ -119,10 +125,13 @@ def main():
     gone = dress(RELEASE, ROOT / "assets/branding/ostfront.ico", version())
     print(f"template: {gone} old resources out, icon and version {version()} in")
     try:
-        code = subprocess.run([str(godot), "--headless", "--path", str(ROOT), "--export-release", "Windows Desktop", str(out)]).returncode
+        result = subprocess.run([str(godot), "--headless", "--path", str(ROOT), "--export-release", "Windows Desktop", str(out)],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                encoding="utf-8", errors="replace")
+        validate(result.returncode, result.stdout)
     finally:
         shutil.rmtree(RELEASE.parent)
-    sys.exit(code)
+    print(f"Exported {out} ({out.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":

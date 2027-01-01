@@ -285,6 +285,8 @@ Pass game options after `--`. Scenario tests such as `--test-grenade` also need 
 | Menu pictures | `--menu --menu-shot=FOLDER`, `--menu-table` (past the opening), `--menu-page=new\|skirmish\|watch\|sandbox\|options`, `--menu-step=0..2`, `--menu-over=campaign\|skirmish\|new\|sandbox\|watch\|options`, `--menu-hour=0..4`, `--menu-place=0..8` |
 | Interface tests | `--ui-test=pause\|options\|report` |
 
-`tools/mode_check.gd` runs a mode with computer-controlled forces. `tools/run_tests.sh` checks multiple battles and a tank test for script errors.
+`tools/mode_check.gd` runs a mode with computer-controlled forces. Set `GODOT` to the Godot 4.3 executable (the console executable on Windows). Run `python tools/run_tests.py 1 60 --gpu` to import assets, capture the home and skirmish menus, check the campaign and soldier career, then run a 60-second battle and the fixed anti-tank and menu-option scenarios. Omit `--gpu` for headless tests without screenshots. The Bash entry point `tools/run_tests.sh` accepts the same arguments and requires Python 3.
+
+After switching branches, run `godot --headless --path . --import` before launching scripts directly. This refreshes the global class registry. The regression runner and Windows exporter do this automatically. A zero exit code alone does not confirm a clean run. Check the log for engine errors and the expected completion line.
 
 [Credits and sources](CREDITS.md) · [Roadmap](ROADMAP.md)

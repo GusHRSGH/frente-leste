@@ -55,6 +55,13 @@ var _tip := -1
 var _tip_until := 0.0  # how far the bar goes before the next piece of advice
 
 
+func _exit_tree() -> void:
+	# Release both custom cursors while the rendering server is still alive.
+	if DisplayServer.get_name() != "headless":
+		for shape in [Input.CURSOR_ARROW, Input.CURSOR_POINTING_HAND]:
+			Input.set_custom_mouse_cursor(null, shape)
+
+
 func _ready() -> void:
 	layer = 120
 	process_mode = Node.PROCESS_MODE_ALWAYS
