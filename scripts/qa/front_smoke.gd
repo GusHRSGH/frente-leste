@@ -181,6 +181,15 @@ func _armies(m, r) -> void:
 	ok("high command grants stores, for some of its confidence", Command.ask(m, "stores") and m.stock[0][0] > had and m.trust < 80.0)
 	ok("and not twice in a row", not Command.ask(m, "stores"))
 	ok("it goes into the save and comes back", r.restore(m.snapshot()) and r.cmd == m.cmd and r.armies.size() == 10 and r.armies[k].arrows.size() == a.arrows.size() and r.armies[k].back == a.back and r.trust == m.trust)
+	m.new_game(0, 0, 8, 2)
+	r.new_game(0, 0, 2, 2)
+	r.step()
+	for c in r.land.size():
+		r.land[c] = 0 if c % r.N < r.N / 2 else 1
+	r._fresh()
+	r.network(0)
+	r.new_game(0, 0, 8, 2)
+	ok("a new war has nothing of the one before it", str(r.units) == str(m.units))
 	# A ring: one division with the enemy all round it
 	m.new_game(0, 0, 1, 2)
 	var i: int = m.units.find(m.units.filter(func(u): return u.team == 1)[0])

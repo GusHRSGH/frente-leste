@@ -264,6 +264,7 @@ func new_game(s,f,dice=1,army=-1):
 		store.append(FULL if base else 0.0)
 	_line_up(s)
 	_garrison()
+	_fresh()  # nothing looked up in an earlier war counts in this one
 	var edge=EDGE[s]
 	var front:PackedVector2Array=lines[s]
 	for team in 2:  # the divisions behind the line, more of them where the attack comes from
