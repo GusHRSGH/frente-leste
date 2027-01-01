@@ -226,11 +226,16 @@ func _name_mates() -> void:
 			if str(left[i]["role"]) == str(s.role):
 				pick = i
 				break
+		var service_id := 0
 		if pick >= 0:
+			var record: Dictionary = left[pick]
+			service_id = int(record.get("id", 0))
+			s.training = record.get("skill", "")
+			s.training_rate = 1.0 + SoldierCareer.training_bonus(record) / 100.0
 			s.display_name = str(left[pick]["name"])
 			s.experience = clampf(0.3 + 0.08 * float(left[pick].get("battles", 0)), 0.2, 0.95)
 			left.remove_at(pick)
-		mates.append({"s": s, "name": str(s.display_name), "role": str(s.role)})
+		mates.append({"s": s, "id": service_id, "name": str(s.display_name), "role": str(s.role)})
 
 
 func _board(t, name_: String) -> void:
@@ -252,9 +257,9 @@ func _board(t, name_: String) -> void:
 	for c in t.crew:
 		if c == seat:
 			continue
-		if not left.is_empty():
-			c["name"] = str(left.pop_front()["name"])
-		mates.append({"s": null, "crew": c, "name": str(c["name"]), "role": str(c["title"])})
+		var record: Dictionary = left.pop_front() if not left.is_empty() else {}
+		c["name"] = str(record.get("name", c["name"]))
+		mates.append({"s": null, "crew": c, "id": record.get("id", 0), "name": str(c["name"]), "role": str(c["title"])})
 	battle.driver.take(t)
 
 
@@ -653,8 +658,9 @@ func _watch_mates() -> void:
 		var s = m.get("s")
 		if s == null or not is_instance_valid(s):
 			continue
-		if s.is_dead() and not _was_dead.has(m["name"]):
-			_was_dead[m["name"]] = true
+		if s.is_dead() and not _was_dead.has(s.get_instance_id()):
+			_was_dead[s.get_instance_id()] = true
+			m["confirmed_dead"] = true
 			if man != null and is_instance_valid(man) and man.is_active() and s.global_position.distance_to(man.global_position) < 60.0:
 				var near: Array = battle.squad_members(team, squad).filter(func(o): return o != man and o.global_position.distance_to(s.global_position) < 30.0)
 				if not near.is_empty():
@@ -1027,12 +1033,16 @@ func _hand_over(delta: float) -> void:
 		if n == null:
 			_out_of_it("dead", "")
 			return
+	var heir_id := 0
 	if n.has_method("is_tank"):
 		for c in n.crew:
 			if c["alive"] and not c["out"]:
 				who = str(c["name"])
+				for mate in mates:
+					if mate.get("crew") == c:
+						heir_id = int(mate.get("id", 0))
 				break
-		mates = mates.filter(func(m): return m["name"] != who)
+		mates = mates.filter(func(m): return m.get("id") != heir_id if heir_id > 0 else m["name"] != who)
 	else:
 		if ride != null:
 			_take_loss_of_ride()
@@ -1040,12 +1050,15 @@ func _hand_over(delta: float) -> void:
 		role = {"rifleman": "rifle", "officer": "rifle", "assistant": "rifle", "sniper": "rifle"}.get(str(n.role), str(n.role))
 		_become(n, "")
 		if same:
+			for mate in mates:
+				if mate.get("s") == n:
+					heir_id = int(mate.get("id", 0))
 			mates = mates.filter(func(m): return m.get("s") != n)
 		else:
 			cfg["mates"] = []
 			_name_mates()
 	cfg["name"] = who
-	tally["heir"] = {"name": who, "role": "tank" if ride != null else role}
+	tally["heir"] = {"name": who, "role": "tank" if ride != null else role, "id": heir_id}
 	order["kind"] = ""
 	_say_notice("You are %s now." % who, 5.0)
 
@@ -1105,7 +1118,12 @@ func battle_over() -> void:
 	elif tally["downed"] > 0:
 		out["status"] = "hurt"
 	for m in mates:
-		out["mates"].append({"name": m["name"], "role": m["role"], "alive": mate_alive(m), "kills": int(m["s"].kills) if m.get("s") != null and is_instance_valid(m["s"]) else 0})
+		var present := is_instance_valid(m.get("s"))
+		if not present and not m.has("crew") and not m.get("confirmed_dead", false):
+			continue
+		out["mates"].append({"id": m.get("id", 0), "name": m["name"], "role": m["role"],
+			"alive": mate_alive(m), "kills": int(m["s"].kills) if present else 0,
+			"rescues": m.get("rescues", 0), "wounds": m.get("wounds", 0) + int(present and m["s"].is_down())})
 	if get_tree().has_meta("front_battle"):
 		get_tree().get_meta("front_battle")["soldier_outcome"] = out
 	if battle.headless_test:
@@ -1176,6 +1194,11 @@ func _say_notice(text: String, secs: float) -> void:
 
 ## Somebody is on his feet again. If it was the player's doing he is thanked for it.
 func on_recovered(s, by) -> void:
+	for mate in mates:
+		if mate.get("s") == by:
+			mate["rescues"] = int(mate.get("rescues", 0)) + 1
+		if mate.get("s") == s:
+			mate["wounds"] = int(mate.get("wounds", 0)) + 1
 	if by == man and s != man:
 		tally["rescued"] += 1
 		speak(s, THANKS.pick_random() % surname(who), 4)

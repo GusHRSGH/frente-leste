@@ -68,7 +68,8 @@ var kills := 0
 var wounds := 0
 var saved := 0
 var flags := 0
-var squad: Array = []  # [{name, role, battles}]
+var squad: Array = []  # Active service records. IDs are never reused within a career.
+var next_service_id := 1
 var memorial: Array = []  # [{name, h, text, you}]
 var diary: Array = []  # [{h, text, good}]
 var status := "fit"  # fit, hospital, arrest, over
@@ -78,6 +79,33 @@ var seen_fights := {}  # the ones he sat out: {their key: hour}
 var last := ""  # what came of the last battle, for the page
 var since := 0  # the hour of his last battle
 var _rng := RandomNumberGenerator.new()
+
+
+const TRAINING := {
+	"first_aid": ["Field medicine", "Finishes first aid sooner."],
+	"aim": ["Quick sighting", "Takes aim sooner before firing."],
+	"reload": ["Weapon drill", "Reloads his weapon faster."],
+	"steady": ["Under fire", "Recovers from suppression faster."],
+	"crew": ["Crewman", "Serves at his assigned station."],
+}
+
+
+func _register(s: Dictionary, legacy := false) -> void:
+	var id := next_service_id
+	next_service_id += 1
+	var job: String = s.get("role", "crew")
+	var skills := ["aim", "reload", "steady"]
+	var skill: String = {"officer": "steady", "medic": "first_aid", "assistant": "reload", "mg": "aim",
+		"rifleman": skills[id % skills.size()]}.get(job, "crew")
+	s.merge({"id": id, "skill": skill, "joined": -1 if legacy else m.hour, "unit_name": m.title(unit),
+		"missions": [], "kills": 0, "rescues": 0, "wounds": 0, "battles": 0, "role": job})
+
+
+static func training_bonus(s: Dictionary) -> int:
+	if s.get("skill", "crew") == "crew":
+		return 0
+	return mini(15, int(s["battles"]) * 3 + int(s.get("rescues", 0)) * 2)
+
 
 
 static func names(team: int) -> Array:
@@ -192,6 +220,7 @@ func _fill_squad() -> Array:
 	for r in want:
 		var n := _name(side)
 		squad.append({"name": n, "role": r, "battles": _rng.randi_range(1, 4) if battles == 0 and _rng.randf() < 0.5 or r in ["officer", "commander"] else 0})
+		_register(squad.back())
 		fresh.append(n)
 	return fresh
 
@@ -463,15 +492,29 @@ func after_battle(data: Dictionary) -> void:
 	last = words
 	# The men he lay beside.
 	var dead: Array = []
+	var pending := squad.duplicate()
 	for mate in o["mates"]:
-		for s in squad:
-			if s["name"] == mate["name"]:
-				s["battles"] += 1
-				if not mate["alive"]:
-					dead.append(s)
+		for s in pending:
+			# Old returns have names only. Never match reinforcements with an empty ID.
+			if mate.has("id"):
+				if s["id"] != mate["id"]:
+					continue
+			elif s["name"] != mate["name"]:
+				continue
+			s["battles"] += 1
+			for key in ["kills", "rescues", "wounds"]:
+				s[key] += int(mate.get(key, 0))
+			s["missions"].append({"h": m.hour, "place": place, "won": won,
+				"kills": int(mate.get("kills", 0)), "rescues": int(mate.get("rescues", 0)),
+				"wounds": int(mate.get("wounds", 0)), "fell": not mate["alive"]})
+			if not mate["alive"]:
+				dead.append(s)
+			pending.erase(s)
+			break
 	for s in dead:
 		squad.erase(s)
-		_bury(str(s["name"]), "fell in action", place, false, 0)
+		_bury(str(s["name"]), "fell in action", place, false, s["kills"])
+		memorial.back()["record"] = s.duplicate(true)
 	if not dead.is_empty():
 		write(_mourn(dead), -1)
 	if str(o["status"]) == "dead":
@@ -512,7 +555,7 @@ func _mourn(dead: Array) -> String:
 ## The player's man is dead and a comrade goes on. He starts with his own name and a clean sheet.
 func _step_into(h: Dictionary) -> void:
 	var name_ := _bare(str(h["name"]))
-	squad = squad.filter(func(s): return s["name"] != name_ and s["name"] != str(h["name"]))
+	squad = squad.filter(func(s): return s["id"] != h["id"] if h.has("id") else s["name"] != name_ and s["name"] != str(h["name"]))
 	who = {"name": name_, "age": _rng.randi_range(19, 33), "home": HOMES[side][_rng.randi() % HOMES[side].size()], "trade": TRADES[side][_rng.randi() % TRADES[side].size()], "story": STORIES[side][_rng.randi() % STORIES[side].size()]}
 	role = str(h["role"])
 	if role not in ROLE_NAME:
@@ -597,14 +640,14 @@ const KEPT := ["who", "side", "role", "kind", "unit", "rules", "rank", "trust", 
 
 
 func snapshot() -> Dictionary:
-	var d := {"v": 1, "front": m.snapshot()}
+	var d := {"v": 2, "front": m.snapshot(), "next_id": next_service_id}
 	for k in KEPT:
 		d[k] = get(k)
 	return d.duplicate(true)
 
 
 func restore(d) -> bool:
-	if not d is Dictionary or d.get("v") != 1:
+	if not d is Dictionary or d.get("v") not in [1, 2]:
 		return false
 	for k in KEPT:
 		if not d.has(k):
@@ -614,12 +657,24 @@ func restore(d) -> bool:
 		return false
 	m.auto = [true, true]
 	for k in KEPT:
-		set(k, d[k])
+		var value = d[k]
+		set(k, value.duplicate(true) if value is Array or value is Dictionary else value)
+	if unit < 0 or unit >= m.units.size():
+		return false
+	next_service_id = int(d.get("next_id", 1))
+	if d["v"] == 2 and not d.has("next_id"):
+		return false
+	if d["v"] == 1:
+		for s in squad:
+			_register(s, true)
 	_rng.randomize()
-	return int(unit) < m.units.size()
+	return true
 
 
 func save() -> bool:
+	if FileAccess.file_exists(SLOT) and not FileAccess.file_exists(SLOT + ".v1.bak") and saved_game().get("v") == 1:
+		if DirAccess.copy_absolute(ProjectSettings.globalize_path(SLOT), ProjectSettings.globalize_path(SLOT + ".v1.bak")) != OK:
+			return false
 	var cf := ConfigFile.new()
 	cf.set_value("soldier", "state", snapshot())
 	return cf.save(SLOT) == OK

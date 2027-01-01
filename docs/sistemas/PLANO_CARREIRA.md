@@ -1,6 +1,14 @@
-# Carreira de soldado — proposta para aprovação
+# Carreira de soldado — pelotão e próximos passos
 
-Escopo proposto para a próxima versão. A implementação depende da aprovação do jogador.
+## Primeira entrega jogável
+
+No mapa da carreira, pressione Tab ou abra Squad e escolha um nome. A ficha mostra a unidade, a função, a especialidade e o histórico de cada companheiro registrado. O memorial preserva a ficha dos mortos. Reposições recebem outra matrícula e começam sem bônus.
+
+Na infantaria, a especialidade melhora em 3 pontos percentuais por batalha e 2 por resgate, até 15%. O bônus acelera a mira, a recarga, a recuperação da supressão ou o atendimento, conforme a ficha. Tripulações têm histórico, mas ainda não recebem bônus de especialidade.
+
+O primeiro salvamento após a migração preserva o arquivo antigo em `user://ostfront_soldier.cfg.v1.bak`. As contagens antigas de batalhas são mantidas. O diário individual começa a registrar detalhes a partir da atualização.
+
+O restante deste documento descreve a proposta de evolução. Hospital de companheiros, reserva, justificativas e revisão das ordens continuam planejados.
 
 ## Como seria uma missão
 

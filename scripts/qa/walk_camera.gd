@@ -37,17 +37,21 @@ func _run() -> void:
 		var travel := 0.0
 		var peak := 0.0
 		var low := INF
+		var body_error := 0.0
 		for i in 150:
-			await process_frame
+			# Sample after both the rig and the model have written their transforms.
+			await RenderingServer.frame_post_draw
 			var pos: Vector3 = rig.cam.global_position
 			if i >= 60:
+				var expected: Vector3 = rig._man_at + man._pivot_at
+				body_error = maxf(body_error, man.model.global_position.distance_to(expected))
 				var step := (pos - prev).dot(direction)
 				travel += step
 				peak = maxf(peak, step)
 				low = minf(low, step)
 			prev = pos
-		print("WALK ", view, " travel=", travel, " min=", low, " max=", peak)
-		failed = failed or travel < 0.5 or low <= 0.0 or peak > travel / 90.0 * 1.6
+		print("WALK ", view, " travel=", travel, " min=", low, " max=", peak, " body_error_m=", body_error)
+		failed = failed or body_error > 0.001 or travel < 0.5 or low <= 0.0 or peak > travel / 90.0 * 1.6
 		var result := root.get_texture().get_image().save_png("res://qa_captures/stability/walk_%s.png" % view)
 		failed = failed or result != OK
 		paused = true

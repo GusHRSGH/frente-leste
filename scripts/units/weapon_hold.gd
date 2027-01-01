@@ -460,8 +460,10 @@ func place(dt: float, p: Dictionary, first: bool) -> void:
 		m._gun_xf = tgt
 	var through: bool = vis and m.view_look != Vector3.INF and m.is_inside_tree() and mode in ["aim", "ready", "rest_aim", "prone_aim", "assault", "belly", "low", "lowready"]
 	_view = move_toward(_view, 1.0 if through else 0.0, dt * 4.0)
+	if not through:
+		_view_eye = Vector3.INF
 	if _view > 0.0 and vis and m.view_look != Vector3.INF:
-		m._gun_xf = (m._gun_xf as Transform3D).interpolate_with(_before_his_eyes(), smoothstep(0.0, 1.0, _view))
+		m._gun_xf = (m._gun_xf as Transform3D).interpolate_with(_before_his_eyes(dt), smoothstep(0.0, 1.0, _view))
 	elif vis and not looking and not far:
 		_keep_clear()
 	if looking and vis and _cheek > 0.01:
@@ -577,11 +579,29 @@ func _keep_clear() -> void:
 var _view := 0.0  # how far the weapon is where he sees it himself
 
 
+var _view_eye := Vector3.INF
+var _last_view_eye := Vector3.INF
+
+
+func drawn_eye() -> Vector3:
+	if _view_eye == Vector3.INF or _last_view_eye == Vector3.INF:
+		return Vector3.INF
+	return _last_view_eye.lerp(_view_eye, Engine.get_physics_interpolation_fraction())
+
+
 ## Seen through his own eyes the weapon is laid along his look: low and to the right, or behind its sights.
-func _before_his_eyes() -> Transform3D:
+func _before_his_eyes(dt: float) -> Transform3D:
 	var own: Transform3D = m.global_transform
 	var look: Basis = own.basis.orthonormalized().transposed() * Basis.looking_at(m.view_look, Vector3.UP)
 	var eye: Vector3 = (m._glob[m.HEAD] as Transform3D) * EYE
+	# Match the camera's head sway before solving the arms. Keep recoil and mouse aim direct.
+	_last_view_eye = _view_eye
+	if _view_eye == Vector3.INF or _view_eye.distance_to(eye) > 0.25:
+		_view_eye = eye
+		_last_view_eye = eye
+	else:
+		_view_eye = _view_eye.lerp(eye, 1.0 - exp(-16.0 * dt))
+	eye = _view_eye.lerp(eye, m.view_ads)
 	var heavy: bool = mode in ["assault", "belly", "low", "lowready"]
 	var aside := Vector3(0.11, -0.17, -0.04) if heavy else Vector3(0.065, -0.075, -0.03)
 	aside *= 1.0 - smoothstep(0.0, 1.0, m.view_ads) * (0.0 if heavy else 1.0)

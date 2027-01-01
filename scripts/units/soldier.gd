@@ -37,6 +37,8 @@ var display_name := ""
 var role := "rifleman"
 var weapon: Dictionary = {}
 var experience := 0.5
+var training := ""
+var training_rate := 1.0
 var health := 100.0
 var wounded := false
 var morale := 80.0
@@ -1752,6 +1754,8 @@ func _begin_treatment() -> void:
 		treat_left = randf_range(4.0, 6.0)
 	if role == "medic":
 		treat_left *= 0.5  # trained, with a proper kit
+	if training == "first_aid":
+		treat_left /= training_rate
 	if inv.count("bandage") + rescuing.inv.count("bandage") <= 0:
 		treat_left *= 2.0  # with strips torn from a shirt
 	_treat_len = maxf(treat_left, 0.1)
@@ -1846,7 +1850,6 @@ func set_manual(on: bool) -> void:
 	_manual_back = false
 	_manual_way = facing
 	_hop = []
-	_glide = Vector3.ZERO
 	_previous_step = global_position
 	pivot.position = _pivot_at
 	if on:
@@ -1953,8 +1956,7 @@ func render_position() -> Vector3:
 
 
 func glide(at: Vector3) -> void:
-	_glide = (at - global_position).limit_length(0.5)
-	pivot.position = _pivot_at + _glide
+	pivot.position = _pivot_at + (at - global_position).limit_length(0.5)
 
 
 ## Nothing solid between him and a place a step away. The bodies of walls, fences and trunks say so and not the
@@ -1983,7 +1985,6 @@ func _wall_at(from: Vector3, way: Vector3, h: float, reach: float):
 
 
 var _pivot_at := Vector3.ZERO
-var _glide := Vector3.ZERO  # from where the physics has him to where the camera shows him between two steps
 var _slow_ground := 0.0  # wading, or through standing wheat
 var _hop: Array = []  # from, to, how far through, how high: over a wall or a sill under direct control
 
@@ -2288,7 +2289,7 @@ func _physics_process(delta: float) -> void:
 	_saved = 0.0
 	var now: float = battle.sim_time
 	if now - last_suppressed_time > 0.7:
-		suppression = maxf(0.0, suppression - 14.0 * delta)
+		suppression = maxf(0.0, suppression - 14.0 * delta * (training_rate if training == "steady" else 1.0))
 	_update_morale(delta, now)
 	_update_act(delta)
 	_update_grenade_state(delta)
@@ -4218,7 +4219,7 @@ func _combat(delta: float, now: float) -> void:
 		_mortar_combat(delta)
 		return
 	if reload_timer > 0.0:
-		reload_timer -= delta
+		reload_timer -= delta * (training_rate if training == "reload" else 1.0)
 		if reload_timer <= 0.0:
 			var take := mini(int(weapon["mag"]) - ammo_mag, ammo_reserve)
 			ammo_mag += take
@@ -4294,7 +4295,7 @@ func _combat(delta: float, now: float) -> void:
 		aim_timer = maxf(aim_timer, 0.45)  # getting it down on something first
 		return
 	if aim_timer > 0.0:
-		aim_timer -= delta
+		aim_timer -= delta * (training_rate if training == "aim" else 1.0)
 		return
 	if fire_cooldown > 0.0:
 		return
@@ -4912,7 +4913,9 @@ func _update_visuals() -> void:
 	if manual:
 		lift = 0.0 if _hop.is_empty() else sin(PI * float(_hop[2])) * float(_hop[3])
 	_pivot_at = out + Vector3(0.0, lift, 0.0)
-	pivot.position = _pivot_at + _glide
+	# Solve the pose in physics space. The camera applies the render offset in glide().
+	pivot.position = _pivot_at
+	model.follow_pivot = manual
 	if state == State.DOWN and rescuer != null and is_instance_valid(rescuer) and rescuer.carrying and rescuer.rescue_phase == "drag":
 		pivot.position.y += 0.93 * WorldMetrics.SOLDIER_SCALE / 0.7
 	var dt := _step_dt if _step_dt > 0.0 else get_physics_process_delta_time()

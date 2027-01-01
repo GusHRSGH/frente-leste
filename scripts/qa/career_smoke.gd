@@ -15,10 +15,41 @@ func check(ok: bool, what: String) -> void:
 
 func _init() -> void:
 	seed(7)
+	_service_records()
 	for run in 4:
 		_live(run % 2, int(run in [1, 2]), ["another", "wounded", "one", "another"][run], ["consequence", "war", "free", "war"][run], run)
 	print("CAREERS PASS" if bad == 0 else "%d FAILED" % bad)
 	quit(int(bad > 0))
+
+
+func _service_records() -> void:
+	var m = Model.new()
+	m.new_game(0, 0, 1, -1)
+	var c = Career.new()
+	var recruit: Dictionary = c.candidates(m, 0, 42)[0]
+	recruit.role = "rifle"
+	c.enlist(m, recruit, {"death": "another", "obey": "consequence"})
+	var old: Dictionary = c.snapshot()
+	old.v = 1
+	old.erase("next_id")
+	old.squad = old.squad.map(func(s): return {"role": s.role, "name": s.name, "battles": s.battles})
+	old.squad[1].name = old.squad[2].name
+	check(c.restore(old), "read legacy service records")
+	var a: Dictionary = c.squad[1]
+	var b: Dictionary = c.squad[2]
+	check(a.id != b.id and not old.squad[1].has("id"), "distinct IDs, legacy save preserved")
+	var outcome := {"status": "fit", "heir": {}, "fallen": [], "winner": 0, "kills": 0,
+		"rescued": 0, "captured": 0, "obeyed": 1, "ignored": 0, "mates": [
+			{"id": b.id, "name": b.name, "alive": true, "rescues": 1},
+			{"id": a.id, "name": a.name, "alive": false, "kills": 2}]}
+	c.after_battle({"fight": 999, "pair": [c.unit, c.unit], "soldier_outcome": outcome})
+	check(c.memorial.size() == 1 and c.memorial[0].record.id == a.id and c.memorial[0].kills == 2, "the right man is buried")
+	check(b.rescues == 1 and b.missions.size() == 1 and Career.training_bonus(b) >= 5, "a rescue stays on his record")
+	var replacement: Dictionary = c.squad.back()
+	check(replacement.id > 7 and replacement.missions.is_empty() and Career.training_bonus(replacement) == 0, "fresh replacement")
+	var resumed = Career.new()
+	check(resumed.restore(c.snapshot()) and resumed.squad == c.squad and resumed.memorial == c.memorial, "records survive save and load")
+	print("Service records checked")
 
 
 func _live(op: int, side: int, death: String, obey: String, run: int) -> void:

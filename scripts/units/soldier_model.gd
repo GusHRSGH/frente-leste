@@ -721,6 +721,10 @@ func head_world() -> Vector3:
 
 ## His right eye as he holds his head now, for looking out of it.
 func eye_world() -> Vector3:
+	if follow_pivot and _between:
+		# hide_head() shrinks the mesh, not the distance from the neck to the eye.
+		var head := skel.get_bone_global_pose(HEAD).orthonormalized()
+		return skel.global_transform * (head * WeaponHold.EYE)
 	if _glob.size() > HEAD and _glob[HEAD] != null:
 		return global_transform * ((_glob[HEAD] as Transform3D) * WeaponHold.EYE)
 	return global_position + Vector3(0, 1.1, 0)
@@ -817,6 +821,7 @@ func animate(delta: float, p: Dictionary) -> void:
 # of them, so that it moves at the full frame rate of the screen.
 const BETWEEN_DIST := 95.0
 var _between := false
+var follow_pivot := false
 var _headless := DisplayServer.get_name() == "headless"
 var _walks := false
 var _pic_q: Array = []      # the last two poses
@@ -871,7 +876,12 @@ func _process(_delta: float) -> void:
 	for i in range(NMAIN):
 		skel.set_bone_pose_rotation(i, (a[i] as Quaternion).slerp(b[i], f))
 	skel.set_bone_pose_position(PELVIS, (_pic_pel[0] as Vector3).lerp(_pic_pel[1], f))
-	global_transform = (_pic_xf[0] as Transform3D).interpolate_with(_pic_xf[1], f)
+	var drawn := (_pic_xf[0] as Transform3D).interpolate_with(_pic_xf[1], f)
+	# The player's pivot already follows the interpolated camera anchor. Blending its
+	# old world positions again makes the torso alternate between two depths.
+	if follow_pivot:
+		drawn.origin = get_parent_node_3d().to_global(_home.origin)
+	global_transform = drawn
 	if gun_mi != null and gun_mi.visible:
 		gun_mi.transform = (_pic_gun[0] as Transform3D).interpolate_with(_pic_gun[1], f)
 

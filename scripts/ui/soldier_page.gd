@@ -13,6 +13,7 @@ var pick := 0
 var step_ := 0  # of enlisting: 0 the side, 1 the man, 2 the rules
 var how := {"death": "another", "obey": "consequence"}
 var sheet := "man"  # man, squad, diary, course
+var dossier := {}
 var rushing := false  # the days fly by until his next fight
 var _rushed := 0
 var _dice := 1
@@ -162,7 +163,7 @@ func back() -> void:
 			_show_front()
 		refresh()
 	elif screen == "map" and sheet != "man":
-		sheet = "man"
+		sheet = "squad" if sheet == "record" else "man"
 		refresh()
 	else:
 		leave.emit()
@@ -229,6 +230,16 @@ func action(id: String) -> void:
 				return
 		"sheet":
 			sheet = arg if sheet != arg else "man"
+		"record":
+			dossier = {}
+			for s in career.squad:
+				if s.id == int(arg):
+					dossier = s
+			for d in career.memorial:
+				if d.has("record") and d.record.id == int(arg):
+					dossier = d.record
+			if not dossier.is_empty():
+				sheet = "record"
 		"next":
 			set_speed(0)
 			_rushed = 0
@@ -368,10 +379,12 @@ func _write() -> void:
 		c.queue_free()
 	if screen == "setup":
 		[_side_sheet, _men_sheet, _rules_sheet][step_].call()
-	elif career.status == "over" or m.result != "":
-		_over_sheet()
+	elif sheet == "record":
+		_record_sheet()
 	elif sheet == "squad":
 		_squad_sheet()
+	elif career.status == "over" or m.result != "":
+		_over_sheet()
 	elif sheet == "diary":
 		_diary_sheet()
 	elif sheet == "course":
@@ -572,19 +585,64 @@ func _scroll(kids: Array, sep := 8) -> ScrollContainer:
 
 func _squad_sheet() -> void:
 	_body.add_child(_head("The squad" if career.role not in ["tank", "gun"] else "The crew", 28))
+	_body.add_child(_cap("SERVICE RECORDS   /   %02d PRESENT" % career.squad.size()))
 	var kids: Array = []
 	for s in career.squad:
-		var what: String = {"officer": "leads the squad", "mg": "machine gun", "assistant": "carries the ammunition", "medic": "medic", "rifleman": "rifleman", "crew": "gun crew"}.get(s["role"], s["role"])
-		var n: int = s["battles"]
-		kids.append(_pair(s["name"], what, UiKit.C_TEXT, 15))
-		kids.append(_t("new, from the depot" if n == 0 else "%d battle%s beside you" % [n, "" if n == 1 else "s"], 12, UiKit.C_DIM))
+		kids.append(_btn("record:%d" % s.id, "%03d   %s" % [s.id, s.name], false, true, 15))
+		kids.append(_pair(_job(s.role), "New arrival" if s.battles == 0 else "%d battle%s" % [s.battles, "" if s.battles == 1 else "s"], UiKit.C_DIM, 14))
+		kids.append(_gap(4))
 	if not career.memorial.is_empty():
 		kids.append(_cap("THE DEAD"))
 		for d in career.memorial:
-			kids.append(_t(d["name"] + ("   (you)" if d["you"] else ""), 15, CampaignKit.AMBER if d["you"] else UiKit.C_TEXT))
+			if d.has("record"):
+				kids.append(_btn("record:%d" % d.record.id, "%03d   %s" % [d.record.id, d.name], false, true, 15))
+			else:
+				kids.append(_t(d["name"] + ("   (you)" if d["you"] else ""), 15, CampaignKit.AMBER if d["you"] else UiKit.C_TEXT))
 			kids.append(_t("%s. %s" % [d["text"], _date_line(int(d["h"]))], 12, UiKit.C_DIM, true))
 	_body.add_child(_scroll(kids, 3))
 	_body.add_child(_btn("sheet:man", "Back", true))
+
+
+func _job(job: String) -> String:
+	return {"mg": "Machine gunner", "assistant": "Ammunition bearer", "crew": "Gun crew"}.get(job, job.capitalize())
+
+
+func _record_sheet() -> void:
+	var s := dossier
+	var fallen: bool = s not in career.squad
+	var formation := _t(s.unit_name, 14, UiKit.C_TEXT, true)
+	formation.custom_minimum_size.x = _px(240)
+	var icon: String = s.role if s.role in ["mg", "medic"] else "rifle"
+	var skill: Array = Career.TRAINING[s.skill]
+	_body.add_child(_cap("SERVICE RECORD   /   %03d" % s.id))
+	_body.add_child(_head(s.name, 23))
+	_body.add_child(_row([_face(icon, career.side, 76), _stack([
+		_t(_job(s.role), 18, CampaignKit.AMBER),
+		formation,
+		_t("Killed in action" if fallen else "On strength", 14, UiKit.C_BAD if fallen else UiKit.C_GOOD)
+	])], 12))
+	var kids: Array = []
+	if s.joined >= 0:
+		kids.append(_pair("Joined", _date_line(s.joined), UiKit.C_DIM, 14))
+	kids.append(_rule())
+	kids.append(_pair(skill[0], "+%d%%" % Career.training_bonus(s) if s.skill != "crew" else "", CampaignKit.AMBER))
+	kids.append(_t(skill[1], 14, UiKit.C_TEXT, true))
+	if s.skill != "crew" and not fallen:
+		kids.append(_t("Training improves by 3% per battle and 2% per rescue, up to 15%.", 13, UiKit.C_DIM, true))
+	kids.append(_cap("SERVICE TOTALS"))
+	for pair in [["Battles", s.battles], ["Wounds", s.wounds], ["Comrades saved", s.rescues], ["Enemies put out of action", s.kills]]:
+		kids.append(_pair(pair[0], str(pair[1]), UiKit.C_TEXT, 15))
+	kids.append(_rule())
+	kids.append(_cap("FIELD LOG"))
+	if s.missions.is_empty():
+		kids.append(_t("No action recorded yet.", 14, UiKit.C_DIM))
+	for k in range(s.missions.size() - 1, -1, -1):
+		var entry: Dictionary = s.missions[k]
+		kids.append(_t(_date_line(entry.h) + "   /   " + ["Defeat", "Victory", "Draw"][entry.won], 14, CampaignKit.AMBER))
+		kids.append(_t(entry.place.left(1).to_upper() + entry.place.substr(1) + ("   ·   Killed in action" if entry.fell else ""), 15, UiKit.C_TEXT, true))
+		kids.append(_t("Kills  %d    /    Rescues  %d    /    Wounds  %d" % [entry.kills, entry.rescues, entry.wounds], 13, UiKit.C_DIM))
+	_body.add_child(_scroll(kids, 6))
+	_body.add_child(_btn("sheet:squad", "Back to the unit", true))
 
 
 func _diary_sheet() -> void:
@@ -610,6 +668,7 @@ func _course_sheet() -> void:
 func _over_sheet() -> void:
 	var c = career
 	_body.add_child(_head(c.who["name"], 28))
+	_body.add_child(_btn("sheet:squad", "Service records"))
 	_body.add_child(_t(c.last if c.status == "over" else "The operation is over after %d days. He is alive." % (m.hour / 24), 16, UiKit.C_TEXT, true))
 	_body.add_child(_rule())
 	for p in [["Rank", Career.RANKS[c.side][c.rank]], ["Battles", str(c.battles)], ["Enemies put out of action", str(c.kills)], ["Comrades saved", str(c.saved)], ["Wounds", str(c.wounds)]]:

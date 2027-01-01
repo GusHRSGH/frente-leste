@@ -247,10 +247,15 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 		if _eye_local == Vector3.INF:
 			_eye_local = offset
 		elif not still:
-			_eye_local = _eye_local.lerp(offset, 1.0 - exp(-delta * 10.0))
+			_eye_local = _eye_local.lerp(offset, 1.0 - exp(-delta * 16.0))
 		var eye := _eye_local
+		# While the rifle is up, use the same two samples as the arm solver.
+		var held: Vector3 = t.model.hold.drawn_eye()
+		if held != Vector3.INF:
+			var anchor: Vector3 = t.model.global_transform * held - _man_at
+			eye = eye.lerp(anchor, smoothstep(0.0, 1.0, t.model.hold._view))
 		_ads = move_toward(_ads, 1.0 if sight and not scope else 0.0, delta * 5.0)
-		_man_eye = lerpf(_man_eye, eye.y, 1.0 - exp(-delta * 11.0))
+		_man_eye = eye.y
 		var loose := Vector3(eye.x, _man_eye, eye.z) + (look * Vector3(1.0, 0.0, 1.0)).normalized() * 0.05
 		_man_fov = lerpf(_man_fov, (12.0 if sight_zoom == 0 else 7.5) if scope else (46.0 if sight else 70.0), 1.0 - exp(-delta * 14.0))
 		cam.fov = _man_fov
