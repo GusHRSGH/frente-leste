@@ -22,6 +22,7 @@ const SMOKE_SPAN := 1.3  # seconds of flight in one body of smoke; the next one 
 const FIGHTERS := ["bf109", "la5", "i16"]
 const AWAY := 640.0  # from the middle of the field: gone
 const MAX_WRECKS := 3
+const FALL_BUS := "Falling"
 const DIVE_FROM := 460.0  # the Ju 87 comes in far above the flak and needs the height for its dive
 ## Recordings: the engine heard all the time, and the rush as it goes by. Which machines they are of: docs/FIELD_AUDIO.md.
 const VOICE := {
@@ -322,6 +323,20 @@ func _voice(a: Craft, key: String, db: float, unit: float, from := -1.0) -> Audi
 	return p
 
 
+## A falling aircraft has a bus of its own, as loud as the effects are set: theirs holds every long roar down
+## to one level, and the roar in turn held down the crash at the end of it.
+func _fall_bus() -> String:
+	if AudioServer.get_bus_index(FALL_BUS) < 0:
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, FALL_BUS)
+		AudioServer.set_bus_send(i, "Master")
+		var top := AudioEffectHardLimiter.new()
+		top.ceiling_db = -3.0
+		AudioServer.add_bus_effect(i, top)
+	return FALL_BUS
+
+
 ## The engine labours and races with the speed; the siren on the undercarriage is driven by the wind of the dive.
 func _run_voices(a: Craft, delta: float) -> void:
 	if a.engine != null and a.engine.playing and not a.dead:
@@ -333,7 +348,9 @@ func _run_voices(a: Craft, delta: float) -> void:
 		a.siren.pitch_scale = lerpf(0.52, 1.0, smoothstep(0.0, 1.0, a.wail))
 		a.siren.volume_db = linear_to_db(maxf(0.001, smoothstep(0.0, 0.55, a.wail))) + 5.0
 	if a.scream != null:
-		a.scream.volume_db = minf(4.0, a.scream.volume_db + delta * 22.0)
+		a.scream.volume_db = minf(6.0, a.scream.volume_db + delta * (22.0 if a.scream.volume_db < -3.0 else 1.25))  # it swells all the way down
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(FALL_BUS), AudioServer.get_bus_volume_db(AudioServer.get_bus_index("SFX")))
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(FALL_BUS), AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")))
 		a.scream.pitch_scale = minf(1.34, a.scream.pitch_scale + delta * 0.055)
 
 
@@ -904,10 +921,12 @@ func _down(a: Craft, by: String) -> void:
 	if a.siren != null:
 		a.siren.stop()
 	if a.fate != "glide":
-		# One howl of half a minute that climbs all the way: begun early enough to last until she hits, never twice.
-		a.scream = _voice(a, "plane_fall", -14.0, 62.0, randf_range(3.0, 6.0) * clampf(1.4 - _over(a) / 200.0, 0.0, 1.0))
+		# One roar of half a minute that climbs all the way: begun early enough to last until she hits, never twice.
+		a.scream = _voice(a, "plane_fall", -24.0, 62.0, randf_range(3.0, 6.0) * clampf(1.4 - _over(a) / 200.0, 0.0, 1.0))
 		if a.scream != null:
 			a.scream.pitch_scale = randf_range(0.86, 0.95)
+			a.scream.bus = _fall_bus()
+			a.scream.max_db = 6.0
 		if a.engine != null:
 			a.engine.stop()
 	if a.fate != "burst" and _over(a) > 30.0 and randf() < (0.35 if a.fate == "dive" else 0.7):

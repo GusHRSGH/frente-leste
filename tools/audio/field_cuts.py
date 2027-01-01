@@ -3,13 +3,14 @@
     python tools/audio/field_cuts.py FOLDER_WITH_THE_RECORDINGS [name ...]
 
 The recordings are named by their Freesound number (505999.ogg, ...); which goes where is in field_cuts.json, whose
-sources are credited in docs/FIELD_AUDIO.md. Needs ffmpeg and numpy. Seven kinds of cut:
+sources are credited in docs/FIELD_AUDIO.md. Needs ffmpeg and numpy. Eight kinds of cut:
   call  the passages that stand out most from their surroundings (an animal, a gust, thunder)
   hit   single short events, each from its attack until it has died away (a step, a bolt, a case on the ground)
   foot  footfalls out of somebody running, whole, each beginning 25 ms before the boot lands
   crowd many men running, as a stereo loop
   pass  an aircraft going over, its loudest moment 2.2 s in
   bed   the steadiest stretch, its end faded into its beginning, for a loop
+  roar  an aircraft going down: engines at one level throughout, speeding up like a tape, thick in the low middle
   take  the exact passages listed as [recording, from, to] in seconds; a fourth number slows it like a tape (0.85: a deeper man)
 A new cut takes the loudness of the file it replaces, so the mix stays as it was.
 "tones": true clears the hiss of an old film from around a steady tone.
@@ -172,6 +173,28 @@ def bed(x, secs):
     return out
 
 
+def roar(x, secs, speed, drive, level):
+    """The passing by is taken out of the engines, and they race from speed[0] to speed[1]. What no speaker plays goes,
+    90 to 350 Hz comes forward, and it is driven as an overloaded microphone would be."""
+    n = int(1.2 * SR)
+    c = np.cumsum(np.r_[np.zeros(n // 2 + 1), x.astype(float) ** 2, np.zeros(n - n // 2 - 1)])
+    k = np.cumsum(np.r_[np.zeros(n // 2 + 1), np.ones(len(x)), np.zeros(n - n // 2 - 1)])
+    e = np.sqrt((c[n:] - c[:-n])[:len(x)] / np.maximum((k[n:] - k[:-n])[:len(x)], 1))
+    x = x / np.maximum(e, e.max() * .03)
+    at = np.cumsum(np.linspace(*speed, int(secs * SR)))
+    assert at[-1] < len(x), "the recording is too short for that speed"
+    f = np.maximum(np.fft.rfftfreq(len(at), 1 / SR), 1)
+    tone = (1 + 1.3 * np.exp(-(np.log2(f / 190) / .85) ** 2)) / (1 + (62 / f) ** 6) / (1 + (f / 3800) ** 2)
+    shape = lambda y: np.fft.irfft(np.fft.rfft(y) * tone, len(y))
+    y = shape(np.interp(at, np.arange(len(x)), x))
+    y = shape(np.tanh(y / np.sqrt(np.mean(y ** 2)) * drive * .45))
+    r = int(.4 * SR)
+    y[:r] *= np.linspace(0, 1, r)
+    y[-r:] *= np.linspace(1, 0, r)
+    y *= level / np.sqrt(np.mean(y ** 2))
+    return (y * min(1, .95 / np.abs(y).max())).astype(np.float32)
+
+
 def main():
     src, want = Path(sys.argv[1]), sys.argv[2:]
     jobs = json.loads((HERE / "field_cuts.json").read_text(encoding="utf-8"))
@@ -205,6 +228,9 @@ def main():
                 got.append([(1.0, fade(x[a:a + int(j["secs"] * SR)], 1.4, 2.6))])
             elif j["kind"] == "bed":
                 got.append([(1.0, bed(x, j["secs"]))])
+            elif j["kind"] == "roar":
+                got.append([(1.0, roar(x, j["secs"], j["speed"], j["drive"], j["level"]))])
+                ref = loud(got[-1][0][1])  # its level is its own
             elif j["kind"] == "crowd":
                 got.append([(1.0, crowd(x, j["secs"]))])
             elif j["kind"] == "foot":

@@ -57,7 +57,7 @@
  "field/plane_radial": {"kind": "bed", "src": [437726], "secs": 9, "hp": 45, "lp": 6000, "level": 0.15, "cut": {"437726": [22, 38]}},
  "field/pass_daimler": {"kind": "pass", "src": [143558], "at": [5.8], "secs": 6.8, "n": 1, "level": 0.22, "hp": 45},
  "field/pass_radial": {"kind": "pass", "src": [143560, 254511, 437726], "at": [7.6, 12, 40], "secs": 6.8, "n": 3, "level": 0.22, "hp": 45},
- "field/plane_fall": {"kind": "take", "hp": 60, "lp": 9000, "rise": 0.4, "n": 1, "level": 0.2, "takes": [[437748, 17.4, 47.0]]},
+ "field/plane_fall": {"kind": "roar", "src": [325563], "secs": 30, "hp": 35, "lp": 7000, "cut": {"325563": [3, 44]}, "speed": [0.8, 1.15], "drive": 1.8, "level": 0.26},
  "foley/bodyfall+": {"kind": "hit", "src": [504626, 392008, 250033, 364690], "secs": 1.1, "hp": 45, "n": 11},
  "foley/land": {"kind": "hit", "src": [819656, 364690, 504626], "secs": 0.9, "hp": 50, "n": 4, "level": 0.12},
  "foley/step_dirt+": {"kind": "hit", "src": [632363, 480423], "secs": 0.42, "hp": 70, "n": 12},
