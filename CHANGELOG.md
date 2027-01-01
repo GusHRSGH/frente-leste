@@ -2,6 +2,13 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## v0.9.0, a face of its own (31 Dec 2026)
+
+- **New icon:** the O and its compass needle as worn paint on a steel plate, drawn separately for small sizes. The Windows program now carries it, with its own name and version, where it used to show the engine's.
+- **Loading screen:** a column on the march, the side you play, where and how the battle will be fought, advice that changes on the way and a bar that follows the real work. It also covers restarts and the way back to the menu, and lifts only when the field has been drawn.
+- **Opening:** the title melts into the road instead of cutting to black.
+- **Mouse pointer** cut from the compass needle.
+
 ## Light that moves (31 Dec 2026)
 
 - **Fires, flares and big bursts throw shadows.** They sway with the flames, turn under a flare as it swings on its parachute, and a fire lights its own smoke from below.

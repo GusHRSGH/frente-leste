@@ -31,6 +31,7 @@ func build(space: PhysicsDirectSpaceState3D, nav_grid, terrain = null) -> void:
 	points.clear()
 	by_cell.clear()
 	for x in range(grid.SIZE.x):
+		Loading.beat()
 		for y in range(grid.SIZE.y):
 			var c := Vector2i(x, y)
 			if not grid.is_walkable(c):

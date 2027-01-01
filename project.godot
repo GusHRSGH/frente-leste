@@ -3,10 +3,11 @@ config_version=5
 
 [application]
 
+config/version="0.9.0"
 config/name="Under Orders: Ostfront"
 config/icon="res://assets/branding/ostfront.png"
 boot_splash/image="res://assets/branding/boot_splash.png"
-boot_splash/bg_color=Color(0.094118, 0.12549, 0.121569, 1)
+boot_splash/bg_color=Color(0.027, 0.027, 0.024, 1)
 boot_splash/fullsize=true
 boot_splash/minimum_display_time=1200
 config/windows_native_icon="res://assets/branding/ostfront.ico"
@@ -19,6 +20,7 @@ config/features=PackedStringArray("4.3", "Forward Plus")
 
 Settings="*res://scripts/core/settings.gd"
 L="*res://scripts/core/lang.gd"
+Loading="*res://scripts/ui/loading_screen.gd"
 
 [display]
 

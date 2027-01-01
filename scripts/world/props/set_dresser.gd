@@ -50,6 +50,7 @@ func build(field: PropField, ground, battle_scars, plan: Array, seed_v: int) -> 
 # ---------------------------------------------------------------- room to stand
 
 func _take(p: Vector2, rad: float) -> void:
+	Loading.beat()
 	var k := Vector2i(floori(p.x / 8.0), floori(p.y / 8.0))
 	if not _taken.has(k):
 		_taken[k] = []

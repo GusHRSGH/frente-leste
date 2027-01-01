@@ -264,6 +264,7 @@ func _add(kind: String, xf: Transform3D, ang: float, sc: float) -> void:
 ## Everything has been placed: draw it.
 func finish() -> void:
 	for key in _queue:
+		Loading.beat()
 		var k: Dictionary = KINDS[key[1]]
 		var list: Array = _queue[key]
 		var mm := MultiMesh.new()

@@ -11,14 +11,25 @@ The banner, header capsule and wallpaper use in-engine views of the command post
 ## Artwork
 
 - [Editable vector wordmark](../.github/branding/wordmark.svg)
-- [Transparent wordmark](../assets/branding/wordmark.png)
+- [Transparent wordmark](../assets/branding/wordmark.png) and [full logo](../assets/branding/logo.png)
 - [Vector icon](../assets/branding/ostfront.svg) and [Windows icon](../assets/branding/ostfront.ico)
+- [Painted icon, 512 × 512](../assets/branding/ostfront.png), [first picture](../assets/branding/boot_splash.png) and [mouse pointer](../assets/branding/pointer.png)
 - [Steam header capsule, 920 × 430](../.github/branding/steam-header.png)
 - [Desktop wallpaper, 3840 × 2160](../.github/branding/ostfront-4k.jpg)
 
+The painted icon, the `.ico`, the full logo, the first picture and the pointer come from `python tools/brand.py`. Edit the script, not the images, then import. Sizes up to 32 pixels are drawn flat, without wear.
+
+The loading screen uses six in-engine views of the march, without flag or tanks: `tools/loading_shots.gd` takes them and `tools/loading_grade.py` tones them down.
+
 ## Windows builds
 
-The export target is `build/Ostfront.exe`. Check the Windows resource editor configuration before exporting. The window icon and the executable icon are separate. When building with an embedded pack, test the exported file before distribution. See the [Godot Windows icon guide](https://docs.godotengine.org/en/4.3/tutorials/export/changing_application_icon_for_windows.html).
+The export target is `build/Ostfront.exe`. Export with:
+
+```powershell
+python tools/windows_exe.py "C:/path/to/Godot_v4.3-stable_win64_console.exe"
+```
+
+It copies the export template to `build/template/`, writes the icon, name and version into the copy, exports from it and removes it. A plain export from the editor stops with a missing template, so a build with the engine's icon cannot slip out. The window icon and the executable icon are separate. When building with an embedded pack, test the exported file before distribution. See the [Godot Windows icon guide](https://docs.godotengine.org/en/4.3/tutorials/export/changing_application_icon_for_windows.html).
 
 ## Repository description
 

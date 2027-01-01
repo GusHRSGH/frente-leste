@@ -1218,6 +1218,7 @@ func build(parent: Node3D) -> void:
 	_blend_uv.resize(N * N)
 	_blend_uv2.resize(N * N)
 	for iz in range(N):
+		Loading.beat()
 		for ix in range(N):
 			var idx_i := iz * N + ix
 			var wx := ix * STEP - HALF

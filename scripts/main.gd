@@ -314,6 +314,7 @@ func _ready() -> void:
 	MAP_HALF = float(map_def["half"])
 	SPAWN_X = float(map_def["spawn_x"])
 	LANES = map_def["lanes"]
+	Loading.step("Surveying the ground", 0.08)
 	terrain = Terrain.new()
 	terrain.configure(map_def)
 	_setup_environment()
@@ -321,8 +322,10 @@ func _ready() -> void:
 	river = RiverSystem.new()
 	river.setup_for_terrain(terrain, 1941 if not map_def.has("seed") else map_seed)
 	river.carve_into_terrain(terrain)
+	Loading.step("Laying the roads and the river", 0.15)
 	terrain.build(world_root)
 	river.build_visuals(world_root)
+	Loading.step("Sowing the fields", 0.23)
 	battle_scars = BattleScars.new()
 	world_root.add_child(battle_scars)
 	battle_scars.setup(terrain)
@@ -338,6 +341,7 @@ func _ready() -> void:
 	grid = NavGrid.new(MAP_HALF, nav_cell)
 	if river != null:
 		river.apply_nav_blocking(grid, null)
+	Loading.step("Raising the villages", 0.25)
 	Village.new().build(world_root, grid, terrain)
 	structures = Structures.new()
 	world_root.add_child(structures)
@@ -381,11 +385,13 @@ func _ready() -> void:
 				ModularBuildingKit.block_ground(grid, me)
 				HouseRoom.open_up(structures, grid, terrain, me)
 			HouseWreck.warm()
+		Loading.step("Setting up the yards", 0.28)
 		if map_def.has("parcels"):
 			var field := PropField.new()
 			world_root.add_child(field)
 			field.setup(structures, terrain, grid)
 			SetDresser.new().build(field, terrain, battle_scars, modular_plan, map_seed)
+			Loading.step("Clearing the wrecks off the road", 0.46)
 			fallen = Fallen.new()
 			fallen.battle = self
 			world_root.add_child(fallen)
@@ -418,11 +424,13 @@ func _ready() -> void:
 				str(val.get("ok", false)), int(val.get("attempt", 1)),
 				(val.get("fixes", []) as Array).size(), str(val.get("stats", {}))
 			])
+	Loading.step("Issuing uniforms", 0.55)
 	const Sleeves := preload("res://scripts/units/bare_arms.gd")
 	Sleeves.warm("de")
 	Sleeves.warm("su")
 	# Both navigation grids use the same cell centres. Reuse the first slope
 	# sample during loading only, so crater updates always read live heights.
+	Loading.step("Reading the map", 0.59)
 	var slopes := PackedFloat64Array()
 	slopes.resize(grid.SIZE.x * grid.SIZE.y)
 	slopes.fill(-1.0)
@@ -436,7 +444,9 @@ func _ready() -> void:
 	fx.name = "Fx"
 	fx.battle = self
 	world_root.add_child(fx)
+	Loading.step("Planting the woods", 0.65)
 	Scenery.new().build(world_root, terrain, weather.preset, fx, structures)
+	Loading.step("Laying the field telephone", 0.67)
 	sound = Sound.new()
 	sound.name = "Sound"
 	world_root.add_child(sound)
@@ -520,6 +530,7 @@ func _ready() -> void:
 		lr.seed = map_seed ^ 0x10057
 		for it in map_def["war"].get("lost", []):
 			fallen.loose(it[0][lr.randi() % (it[0] as Array).size()], it[1], lr)
+	Loading.step("Finding cover", 0.8)
 	cover = CoverMap.new()
 	cover.live_vehicles = func() -> Array: return (active_tanks(0) + active_tanks(1)).map(func(t): return t.get_rid())
 	cover.build(_space, grid, terrain)
@@ -527,6 +538,7 @@ func _ready() -> void:
 	engineering = FieldEngineering.new()
 	world_root.add_child(engineering)
 	engineering.setup(self)
+	Loading.step("Bringing up the troops", 0.92)
 	if test_armor:
 		ready_done = true
 		_armor_test()
@@ -610,6 +622,7 @@ func _ready() -> void:
 	else:
 		_intro_message()
 	ready_done = true
+	Loading.done()
 	if cam_override == "" and not background and not is_sandbox:
 		_look_at_own_men()
 	_apply_settings()
@@ -1145,6 +1158,7 @@ func _build_vehicle_grid(slopes: PackedFloat64Array):
 	var vg = NavGrid.new(MAP_HALF, grid.CELL)
 	var r := 1 if grid.CELL >= 2.0 else 2
 	for x in range(vg.SIZE.x):
+		Loading.beat()
 		for y in range(vg.SIZE.y):
 			var c := Vector2i(x, y)
 			if not grid.hard_for_tanks(c):
@@ -2139,7 +2153,7 @@ func restart() -> void:
 		get_tree().get_meta("front_battle").erase("outcome")
 	_normal_time()
 	get_tree().paused = false
-	get_tree().reload_current_scene()
+	Loading.travel("res://scenes/main.tscn", Loading.last)
 
 
 func go_to_menu() -> void:
@@ -2149,7 +2163,7 @@ func go_to_menu() -> void:
 		get_tree().set_meta("front_return", handoff)
 	_normal_time()
 	get_tree().paused = false
-	get_tree().change_scene_to_file("res://scenes/menu.tscn")
+	Loading.travel("res://scenes/menu.tscn")
 
 
 func _on_game_over() -> void:

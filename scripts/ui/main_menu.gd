@@ -5,7 +5,7 @@ extends Node
 
 const BATTLE_SCENE := "res://scenes/main.tscn"
 const STUDIO_SCENE := "res://scenes/anim_studio.tscn"
-const VERSION := "v0.8.0"
+const VERSION := "v0.9.0"
 const PALE := Color(0.93, 0.90, 0.82)  # writing on the picture itself, not on paper
 const PALE_DIM := Color(0.76, 0.73, 0.66)
 const AMBER := Color(0.90, 0.60, 0.26)
@@ -129,11 +129,25 @@ func _ready() -> void:
 	_lay_papers()
 
 	_curtain = ColorRect.new()
-	_curtain.color = Color(0.02, 0.018, 0.015)
+	_curtain.color = Color(0.027, 0.027, 0.024)
 	_curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_curtain)
-	create_tween().tween_property(_curtain, "modulate:a", 0.0, 1.2)
+	var lift := create_tween()
+	if Loading.active:  # back from a battle: its cover opens by itself
+		_curtain.modulate.a = 0.0
+		Loading.done()
+	elif not _been_here:
+		# The program's first picture stays a moment and melts into the road.
+		var first := TextureRect.new()
+		first.texture = load("res://assets/branding/boot_splash.png")
+		first.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		first.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		first.set_anchors_preset(Control.PRESET_FULL_RECT)
+		first.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_curtain.add_child(first)
+		lift.tween_property(first, "modulate:a", 0.0, 0.7).set_delay(0.5)  # gone before the menu's own title shows
+	lift.tween_property(_curtain, "modulate:a", 0.0, 1.4)
 
 	if get_tree().has_meta("front_return"):
 		_page = "campaign"
@@ -339,7 +353,7 @@ func _lay_papers() -> void:
 		"wiki": _written([["FIELD MANUAL", 35]], 8, true),
 		"credits": _written([["CREDITS", 35]], 8, true),
 		"dev": _written([["DEV MODE", 35]], 8, true),
-		"news": _written([["TELEGRAM    29 DEC", 19, dim], ["-"], ["NEWS " + VERSION, 42, red, true], ["GUNS WITH CREWS STOP MEN RIDE STOP WINTER HAS COME STOP", 29]], 26),
+		"news": _written([["TELEGRAM    31 DEC", 19, dim], ["-"], ["NEWS " + VERSION, 42, red, true], ["REAL ARMOUR STOP AIRCRAFT FALL STOP NIGHT FIRES CAST SHADOWS STOP", 29]], 26),
 	})
 
 
@@ -371,7 +385,7 @@ func _go(battle: Dictionary) -> void:
 	if not battle.has("sandbox"):  # what PLAY repeats next time
 		Settings.save()
 	_sound.fade_out(0.9)
-	_curtain_then(0.9, func(): get_tree().change_scene_to_file(BATTLE_SCENE))
+	Loading.travel(BATTLE_SCENE, Loading.battle_info(Settings.battle))
 
 
 func _curtain_then(secs: float, what: Callable) -> void:
@@ -757,7 +771,7 @@ func _open_page(name: String) -> void:
 			_leaving = true
 			_sound.fade_out(0.5)
 			get_tree().set_meta("front_battle", config)
-			_curtain_then(0.5, func(): get_tree().change_scene_to_file(BATTLE_SCENE)))
+			Loading.travel(BATTLE_SCENE, Loading.battle_info(config)))
 		return
 	if name in ["new", "skirmish"]:
 		_setup_page = name
@@ -1020,12 +1034,17 @@ func _launch_lab() -> void:
 	Settings.battle = {"sandbox": true, "dev": true, "spectator": false, "side": 0, "map": DEV_MAPS[_dev_map][1],
 		"weather": 1, "mode": "sandbox", "tanks": true, "squads": 1}
 	Settings.background = false
-	get_tree().change_scene_to_file(BATTLE_SCENE)
+	Loading.travel(BATTLE_SCENE, Loading.battle_info(Settings.battle))
 
 
 func _page_patch_notes() -> void:
-	_modal_body.add_child(UiKit.label("PATCH NOTES %s (30 DEC)" % VERSION, 20, UiKit.C_ACCENT))
+	_modal_body.add_child(UiKit.label("PATCH NOTES %s (31 DEC)" % VERSION, 20, UiKit.C_ACCENT))
 	var notes := "\n".join([
+		"- A face of its own: new icon, opening, loading screen and mouse pointer.",
+		"- Light that moves: fires and flares cast shadows, the sun travels, clouds pass, lightning strikes.",
+		"- Aircraft catch fire, lose a wing and fall. The Stuka dives from height with its real siren.",
+		"- Tanks, guns and explosions heard from real recordings. Every tank has its own voice.",
+		"- Skirmish up to three against three, with a difficulty for every commander.",
 		"- A dirtier war: mud, soot and blood on the men, flooded shell holes, wrecks, the fallen, graves, abandoned carts, drizzle and ash.",
 		"- Doors, tailboards and hatches open. Men jump off slow vehicles, throw themselves out of burning ones and climb back into tanks left behind.",
 		"- Men on the march stop and fight whoever they meet, then carry on. Bayonets, pistols and fright at arm's length.",

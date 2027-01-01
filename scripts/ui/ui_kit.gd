@@ -63,6 +63,15 @@ static var _type: SystemFont
 
 
 ## The staff's typewriter.
+## The game's own mouse pointer, the needle of the emblem.
+static func arrow() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var tex: Texture2D = load("res://assets/branding/pointer.png")  # not preload: the first import has not made it yet
+	for shape in [Input.CURSOR_ARROW, Input.CURSOR_POINTING_HAND]:
+		Input.set_custom_mouse_cursor(tex, shape, Vector2(1, 1))
+
+
 static func typed() -> SystemFont:
 	if _type == null:
 		_type = SystemFont.new()

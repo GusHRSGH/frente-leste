@@ -38,7 +38,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	Input.set_custom_mouse_cursor(null)
+	UiKit.arrow()
 
 
 ## What a click there means now: {kind, target, note}. kind "" is the plain pointer.
@@ -151,7 +151,7 @@ func _set_pointer() -> void:
 		return
 	_shape = want
 	if want == "" or DisplayServer.get_name() == "headless":
-		Input.set_custom_mouse_cursor(null)
+		UiKit.arrow()
 		return
 	Input.set_custom_mouse_cursor(pointer(want), Input.CURSOR_ARROW, Vector2(20, 20))
 

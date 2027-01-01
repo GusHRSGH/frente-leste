@@ -148,6 +148,7 @@ func load_all(prefixes: Array) -> void:
 	for k in _index:
 		if prefixes.any(func(x): return str(k).begins_with(x)):
 			for path in _index[k]:
+				Loading.beat()
 				if not _cache.has(path) and ResourceLoader.exists(path):
 					_cache[path] = load(path)
 
