@@ -111,13 +111,13 @@ func _build_table() -> void:
 ## The loose things: where they stand (x right, z towards the camera), turned how far, and where they
 ## stand while the grand campaign lies on the table (none = put away).
 const THINGS := {
-	"field_radio": [Vector3(0.24, 0.0, -0.48), 0.10, Vector3(0.99, 0.0, -0.47)],
-	"headphones": [Vector3(0.205, 0.236, -0.47), 0.35, Vector3(0.96, 0.236, -0.47)],
-	"telephone": [Vector3(0.52, 0.0, -0.545), -0.18, null],
-	"mug": [Vector3(0.93, 0.0, -0.10), 0.7, Vector3(-0.93, 0.0, 0.05)],
-	"ash_tin": [Vector3(-0.92, 0.0, 0.03), 0.0, null],
-	"field_glasses": [Vector3(0.30, 0.0, 0.02), 0.65, Vector3(-0.92, 0.0, 0.34)],
-	"map_case": [Vector3(-0.50, 0.0, -0.02), 0.45, null],
+	"field_radio": [Vector3(0.24, 0.0, -0.48), 0.10],
+	"headphones": [Vector3(0.205, 0.236, -0.47), 0.35],
+	"telephone": [Vector3(0.52, 0.0, -0.545), -0.18],
+	"mug": [Vector3(0.93, 0.0, -0.10), 0.7],
+	"ash_tin": [Vector3(-0.92, 0.0, 0.03), 0.0],
+	"field_glasses": [Vector3(0.30, 0.0, 0.02), 0.65],
+	"map_case": [Vector3(-0.50, 0.0, -0.02), 0.45],
 }
 const DIAL := Vector3(-0.052, 0.118, 0.119)  # the lit scale, in the set's own axes
 
@@ -145,18 +145,6 @@ func _thing(id: String) -> void:
 	_into = Node3D.new()
 	add_child(_into)
 	_things[id] = _into
-
-
-## Clears the table for the grand campaign: the papers go, the loose things move to its edges.
-func set_campaign(on: bool) -> void:
-	_sector.visible = not on
-	for id in _items:
-		_items[id]["mi"].visible = not on
-	for id in _things:
-		var where = THINGS[id][2] if THINGS.has(id) and on else (THINGS[id][0] if THINGS.has(id) else null)
-		_things[id].visible = where != null or not on
-		if where != null:
-			_things[id].position = where
 
 
 func _build_things() -> void:
@@ -260,7 +248,7 @@ func lay(content: Dictionary) -> void:
 func _print(mi: MeshInstance3D, what: Control, kind: String, size: Vector2) -> void:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(size * PX)
-	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS  # until its picture is taken, below
 	vp.disable_3d = true
 	vp.transparent_bg = false
 	add_child(vp)

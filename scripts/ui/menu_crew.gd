@@ -74,7 +74,6 @@ const SEAT := 0.37  # the crate two men sit on
 var height_fn: Callable
 var _men: Array = []
 var _by_name := {}
-var table_free := false  # the campaign map lies there: hands off
 var _finger := Vector3.ZERO  # where the man with the word points
 var _clock := 0.0
 var _german := true
@@ -195,8 +194,6 @@ func _desk(e: Dictionary, delta: float, p: Dictionary) -> void:
 	e["t"] = at
 	var b: Dictionary = TALK[i][who]
 	var u: float = at / float(TALK[i]["secs"])
-	if table_free:
-		b = {"bend": 0.24, "eyes": "officer" if (int(_clock / 5.5) + int(e["d"]["seed"])) % 3 == 0 and who != "officer" else "map"}
 	e["bend"] = lerpf(e["bend"], float(b["bend"]) + sin(Time.get_ticks_msec() * 0.0011 + float(e["yaw"])) * 0.012, 1.0 - exp(-delta * 2.6))
 	p["bend"] = e["bend"]
 	p["gun"] = "none" if e["d"]["gun"] == "none" else "slung"

@@ -4,9 +4,15 @@ Choose **Play / Grand Campaign**, pick an operation and a side, then start. Cont
 
 ## The map
 
-The table shows a real map of the time: four sheets of the British War Office's *Europe 1:2,000,000* (GSGS 4464, printed 1944), joined into one and brought to the same projection. Railways are the black lines, roads the red ones. The green over it is forest, from a reconstruction of land use in 1960, the oldest one with that detail that can be used freely. Both are credited in [Credits](CREDITS.md).
+The front lies before you in relief: real heights (seventeen times too steep, or nobody would see a hill), rivers, woods, towns, roads and railways. The wheel goes from the whole front to single houses, the middle button or WASD moves, Q and E turn, F shows everything and comes back. From afar the formations are counters with military symbols; close by, their soldiers and tanks stand there. The light follows the hour and the sky follows the weather. At high speed the nights are kept light, or they would flicker.
 
-`tools/campaign_map.py` does all of it: it joins the scans, reads the roads, railways, rivers, marshes and hills off them, prints `assets/ui/menu/map_campaign.jpg` and writes `data/campaign_roads.json` and `data/campaign_ground.json`. The scans themselves (`raw/maps44/`) are not in the repository; the credits say where to get them. **Change the script, not the picture.** The rules see the country in squares of about 14 km, and one unit of the map is 1.38 km.
+The bar at the top holds stores, objectives, weather, date and clock. The buttons beside the weather are the chief of staff's alerts: battles, formations cut off, low on supply, without orders. Each click shows the next one. At the bottom right the map changes to supply, weather, or the printed sheets of 1944.
+
+`tools/campaign_relief.py` makes the relief, the woods, the country's squares of the sea and the provinces (`data/campaign_relief.bin`, `data/campaign_country.json`, `assets/campaign/`); `tools/campaign_ui.py` paints the panels. `scripts/campaign/` draws it all: `campaign_theatre.gd` (ground, light, weather, ways), `campaign_tokens.gd` (counters, names, men and tanks), `campaign_country.gd` (heights and provinces) and `campaign_kit.gd` (the panels' metal). Provinces only name places so far; the rules still see squares.
+
+**What the rules know of the country** comes from a real map of the time: four sheets of the British War Office's *Europe 1:2,000,000* (GSGS 4464, printed 1944), joined into one and brought to the same projection. Railways are the black lines, roads the red ones. The green over it is forest, from a reconstruction of land use in 1960, the oldest one with that detail that can be used freely. Both are credited in [Credits](CREDITS.md).
+
+`tools/campaign_map.py` does all of it: it joins the scans, reads the roads, railways, rivers, marshes and hills off them, prints `assets/ui/menu/map_campaign.jpg` and writes `data/campaign_roads.json` and `data/campaign_ground.json`. Run `tools/campaign_relief.py` after it: it marks the bays as water in the ground file. The scans themselves (`raw/maps44/`) are not in the repository; the credits say where to get them. **Change the script, not the picture.** The rules see the country in squares of about 14 km, and one unit of the map is 1.38 km.
 
 The front of 22 June 1941 and the one of June 1944 follow the historical lines. The formations are fictional, with the armour near the places it really stood.
 

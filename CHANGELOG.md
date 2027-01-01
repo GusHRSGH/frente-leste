@@ -2,6 +2,19 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## The grand campaign, a new map (31 Dec 2026)
+
+First part of a full rebuild of the campaign. The rules are the ones you know; what you see and touch is new.
+
+- **The Eastern Front in relief.** Real heights, rivers, woods, fields, towns, roads and railways, from the Carpathians to Moscow. The wheel goes from the whole front down to single houses, Q and E turn the map.
+- **Counters far off, men and tanks close by.** Military symbols with strength and supply from afar; near the ground the formation's own soldiers and tanks stand, march and fight.
+- **The hour and the weather are on the map:** dawn, night, drifting cloud, rain and mud.
+- **Broad arrows** for marches and attacks, and a front line in both colours that moves as ground is won. Supply trains run on their rails.
+- **New panels in dark metal:** stores, objectives, weather, date and clock in one bar, with the chief of staff's alerts for battles, formations cut off, low on supply or idle. Click one to be taken there.
+- **Four views:** the front, supply, weather, and the printed sheets of 1944 laid over the hills.
+- **You hear the front** when you come near it.
+- Bays of the Baltic and the Sea of Azov are water for the armies too: no more marches across them.
+
 ## v0.9.0, a face of its own (31 Dec 2026)
 
 - **New icon:** the O in worn paint on a steel plate, with a whole compass needle across it that points east, and the same mark in the title, drawn separately for small sizes. The Windows program now carries it, with its own name and version, where it used to show the engine's.

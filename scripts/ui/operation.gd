@@ -1,6 +1,6 @@
 extends Control
-## The grand campaign: the staff's paperwork round the map on the command post's table, and the clock.
-## The map and its blocks are CampaignBoard, the rules are front_model.gd. Time runs for both sides at
+## The grand campaign: the staff's panels round the map, and the clock.
+## The map is CampaignTheatre (scripts/campaign/), the rules are front_model.gd. Time runs for both sides at
 ## once and can be stopped at any moment; orders are given with or without it. The sheet on the right is
 ## written again when its subject changes (_key) and its figures are kept up to date in between (_live).
 
@@ -15,12 +15,14 @@ const WHAT_FOR := ["Supplies come here by train and go out to the troops", "Trai
 const MONTH := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 const PLAIN := {"ă": "a", "â": "a", "ș": "s", "ț": "t", "ś": "s", "ł": "l", "ó": "o", "ö": "o", "ž": "z", "ż": "z", "ć": "c", "ń": "n", "š": "s", "ū": "u", "ė": "e", "ü": "u"}
 const SLOT := "user://ostfront_atlas_v2.cfg"
+const Country := preload("res://scripts/campaign/campaign_country.gd")
 const SPEEDS := [0.0, 1.4, 4.0, 10.0]  # hours of the campaign in a second
 const HOW := ["Goes at whoever stands in the way.", "Stops at the enemy and digs in. A dug-in formation is far stronger.", "Half as fast again, day and night. Costs fuel and nerves, and it is weak if caught.", "Gets away from the enemy, even out of a battle."]
+const TOP := 58  # how high the bar at the top is
 const STOPS := [["fight", "Battles"], ["contact", "Contact"], ["event", "News"], ["city", "Cities"], ["arrived", "Arrivals"]]
 
 var diorama: MenuDiorama  # set before it enters the tree
-var board: CampaignBoard
+var board: CampaignTheatre
 var m = Model.new()
 var screen := "setup"  # setup, map, city, battle
 var chosen: Array = []  # the formations that would obey
@@ -53,7 +55,11 @@ var _read := 0  # news that have been seen to
 var _sheet: PanelContainer
 var _body: VBoxContainer
 var _date: PanelContainer
-var _clock: PanelContainer
+var _clock: HBoxContainer
+var _alerts: HBoxContainer
+var _layers: PanelContainer
+var _where: Label
+var _turns := {}  # of each alert: which formation it showed last
 var _wire: PanelContainer
 var _tip: PanelContainer
 var _paper_: PanelContainer  # a despatch that wants to be read
@@ -73,15 +79,16 @@ var _saved := 0
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_STOP
-	board = CampaignBoard.new()
+	UiKit.set_paper(false)
+	board = CampaignTheatre.new()
 	board.m = m
-	board.table = diorama.table
-	diorama.show_board(board)
+	diorama.rest(true)
 	tree_exiting.connect(func():
 		if screen != "setup" and not locked and m.result == "":
 			persist()
+		UiKit.set_paper(true)
 		if is_instance_valid(diorama):
-			diorama.show_board(null))
+			diorama.rest(false))
 	var cf := ConfigFile.new()
 	if cf.load(SLOT) == OK:
 		old_game = cf.get_value("atlas", "state", {})
@@ -112,42 +119,41 @@ func _ready() -> void:
 			persist()
 	if screen == "setup":
 		m.new_game(0, 0)
+	add_child(board)  # only now: it lays its railways as the rules know them
+	if screen == "setup":
+		_show_front()
+	board.modulate.a = 0.0
+	create_tween().tween_property(board, "modulate:a", 1.0, 0.7)
 	_measure()
 	resized.connect(_measure)
 
 
 func _measure() -> void:
 	_k = clampf(size.y / 900.0, 0.7, 3.0)
-	for old in [_sheet, _date, _clock, _wire, _tip, _hint, _paper_]:
+	for old in [_sheet, _date, _wire, _tip, _hint, _paper_, _layers]:
 		if old != null:
 			old.queue_free()
-	_hint = Label.new()
-	_hint.add_theme_font_override("font", UiKit.typed())
-	_hint.add_theme_font_size_override("font_size", _px(14))
-	_hint.add_theme_color_override("font_color", Color(0.93, 0.90, 0.82))
-	_hint.mouse_filter = MOUSE_FILTER_IGNORE
+	_hint = _t("", 13, Color(0.72, 0.73, 0.71))
 	var strip := StyleBoxFlat.new()
-	strip.bg_color = Color(0.064, 0.072, 0.084, 0.84)
-	strip.border_color = Color(0.878, 0.569, 0.220, 0.55)
-	strip.set_border_width_all(1)
-	strip.border_width_top = 2
-	strip.set_content_margin_all(_px(6))
-	strip.content_margin_left = _px(14)
-	strip.content_margin_right = _px(14)
+	strip.bg_color = Color(0.03, 0.034, 0.038, 0.66)
+	strip.set_content_margin_all(_px(5))
+	strip.content_margin_left = _px(12)
+	strip.content_margin_right = _px(12)
 	_hint.add_theme_stylebox_override("normal", strip)
 	add_child(_hint)
-	_date = _paper("card", 16)
-	_clock = _paper("card", 12)
-	_clock.mouse_filter = MOUSE_FILTER_STOP
-	_wire = _paper("telegram", 18)
-	_sheet = _paper("sheet", 26)
+	_wire = _plate("panel", 14)
+	_layers = _plate("bar", 7)
+	_layers.mouse_filter = MOUSE_FILTER_STOP
+	_sheet = _plate("panel", 20)
 	_sheet.mouse_filter = MOUSE_FILTER_STOP
 	_body = VBoxContainer.new()
-	_body.add_theme_constant_override("separation", _px(7))
+	_body.add_theme_constant_override("separation", _px(6))
 	_sheet.add_child(_body)
-	_tip = _paper("card", 14)
+	_date = _plate("bar", 6)
+	_date.mouse_filter = MOUSE_FILTER_STOP
+	_tip = _plate("panel", 13)
 	_tip.visible = false
-	_paper_ = _paper("telegram", 30)
+	_paper_ = _plate("panel", 28)
 	_paper_.mouse_filter = MOUSE_FILTER_STOP
 	_paper_.visible = false
 	_was = ""
@@ -159,9 +165,9 @@ func _px(v: float) -> int:
 	return maxi(1, roundi(v * _k))
 
 
-func _paper(kind: String, pad: int) -> PanelContainer:
+func _plate(kind: String, pad: int) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiKit.sheet_style(kind, _px(pad)))
+	p.add_theme_stylebox_override("panel", CampaignKit.plate(kind, _px(pad)))
 	p.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(p)
 	return p
@@ -176,8 +182,7 @@ func refresh() -> void:
 		fight = null
 		if screen == "battle":
 			screen = "map"
-	if board.is_node_ready():
-		board.refresh(chosen if screen != "setup" else [])
+	board.refresh(chosen if screen != "setup" else [])
 	board.ink.chosen = chosen if screen != "setup" else []
 	board.ink.focus = focus_city if screen in ["map", "city"] else -1
 	board.ink.mode = mode
@@ -200,21 +205,30 @@ func _tick() -> void:
 		for e in _live + _dates:
 			if is_instance_valid(e[0]):
 				var v = e[1].call()
-				if e[0] is ProgressBar:
+				if v is bool:
+					e[0].visible = v
+				elif e[0] is ProgressBar:
 					e[0].value = v
 				else:
 					e[0].text = v
 
 
 func _process(delta: float) -> void:
+	board.tempo = SPEEDS[speed]
+	var aside: float = (size.x - _sheet.position.x) / size.x if screen != "map" or _sheet.size.y > size.y * 0.6 else 0.0
+	board.margin = lerpf(board.margin, aside, 1.0 - exp(-delta * 5.0))
 	if screen == "setup" and not locked:
 		board.place(1.0)
 	if screen == "setup" or locked:
 		return
 	var go := Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+	go += Vector2(float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT)), float(Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_UP)))
+	var at := get_local_mouse_position()
+	if Settings.game.get("edge_pan", true) and DisplayServer.window_is_focused() and Rect2(Vector2.ZERO, size).has_point(at) and not _drag:
+		go += Vector2(float(at.x >= size.x - 2.0) - float(at.x <= 1.0), float(at.y >= size.y - 2.0) - float(at.y <= 1.0))
 	if go != Vector2.ZERO:
-		board.centre += go * delta * 620.0 * board.dist
-		board._hold()
+		board.pan(go.limit_length(1.0) * delta * 0.85)
+	board.yaw += (float(Input.is_physical_key_pressed(KEY_E)) - float(Input.is_physical_key_pressed(KEY_Q))) * delta * 1.3
 	if speed > 0 and m.result == "" and not _paper_.visible:
 		_t0 += delta * SPEEDS[speed]
 		var n := 0
@@ -260,7 +274,7 @@ func _hear() -> void:
 		var kind: String = e.kind
 		if stops.get(kind, false) and (kind != "fight" or true):
 			why = kind
-			if e.p != null and kind != "event" and board.dist < 1.7 and not _on_map(e.p):
+			if e.p != null and kind != "event" and board.dist < 700.0 and not _on_map(e.p):
 				board.go_to(e.p)
 	if why != "":
 		var was_turn := turn_based and _turn_left > 0
@@ -273,7 +287,7 @@ func _hear() -> void:
 
 func _on_map(p: Vector2) -> bool:
 	var at := board.on_screen(p)
-	return Rect2(40, 40, _sheet.position.x - 80, size.y - 80).has_point(at)
+	return Rect2(40, _px(TOP + 24), _sheet.position.x - 80, size.y - _px(TOP + 84)).has_point(at)
 
 
 func set_speed(s: int) -> void:
@@ -322,8 +336,7 @@ func begin(resume := false) -> void:
 	speed = 0
 	_read = m.news.size()
 	board.clear()
-	board.dist = 1.12
-	board.centre = _front_middle()
+	_show_front()
 	board.recolour(true)
 	if m.hour == 0:
 		if turn_based:
@@ -332,6 +345,13 @@ func begin(resume := false) -> void:
 			m.note = "The clock is stopped. Choose your formations, right-click where they should go, then let the time run."
 	persist()
 	refresh()
+
+
+func _show_front() -> void:
+	board.yaw = 0.0
+	board.go_to(_front_middle())
+	board.dist = 560.0 if screen != "setup" else 820.0
+	board._hold()
 
 
 ## The middle of our own formations: where the player wants to look first.
@@ -433,6 +453,24 @@ func action(id: String) -> void:
 			else:
 				begin()
 				return
+		"alert":
+			var what: String = id.get_slice(":", 1)
+			var list: Array = _worries()[what]
+			if not list.is_empty():
+				var k: int = int(_turns.get(what, -1)) + 1
+				_turns[what] = k
+				var e = list[k % list.size()]
+				screen = "map"
+				focus_city = -1
+				fight = null
+				mode = ""
+				if what == "battle":
+					fight = e
+					screen = "battle"
+					chosen = []
+				else:
+					chosen = [e]
+				board.go_to(m.units[e.d if what == "battle" else e].p, board.dist > 700.0)
 		"s", "f":
 			if id[0] == "s":
 				preview_s = arg
@@ -480,11 +518,11 @@ func action(id: String) -> void:
 			m.note = "Switched to Turn-based command (%dh turns). Plan orders and press END TURN." % turn_step if turn_based else "Switched to Real-time command. Use the clock or SPACE to run."
 			persist()
 		"layer":
-			var layers: Array[String] = ["front", "supply", "weather"]
-			map_layer = layers[clampi(arg, 0, 2)]
+			var layers: Array[String] = ["front", "supply", "weather", "paper"]
+			map_layer = layers[clampi(arg, 0, 3)]
 			board.ink.map_layer = map_layer
 			board.redraw()
-			_write_clock()
+			_write_layers()
 			return
 		"speed":
 			if not turn_based:
@@ -553,8 +591,7 @@ func action(id: String) -> void:
 		"fit":
 			board.show_all()
 		"front":
-			board.dist = 1.12
-			board.centre = _front_middle()
+			_show_front()
 	refresh()
 
 
@@ -671,7 +708,7 @@ func _gui_input(event: InputEvent) -> void:
 		queue_redraw()
 		var got: Array = []
 		for i in m.units.size():
-			if m.units[i].team == m.side and m.units[i].men > 0 and _box.has_point(board.on_screen(m.units[i].p + Vector2(0.0, -9.0))):
+			if m.units[i].team == m.side and m.units[i].men > 0 and _box.has_point(board.tokens.spot(i)):
 				got.append(i)
 		if Input.is_key_pressed(KEY_SHIFT):
 			for i in chosen:
@@ -748,8 +785,8 @@ func _city_here() -> void:
 
 func _draw() -> void:
 	if _boxing:
-		draw_rect(_box, Color(0.10, 0.08, 0.06, 0.16))
-		draw_rect(_box, Color(0.07, 0.05, 0.05, 0.9), false, 2.0 * _k)
+		draw_rect(_box, Color(0.95, 0.66, 0.28, 0.10))
+		draw_rect(_box, Color(0.95, 0.66, 0.28, 0.9), false, 1.5 * _k)
 
 
 ## The card beside the mouse: what is there and what a click would do.
@@ -762,6 +799,11 @@ func _point(at: Vector2) -> void:
 		board.redraw()
 	var p0 := board.under(at) if screen != "setup" else Vector2.INF
 	var land: bool = p0 != Vector2.INF and Rect2(-15, -15, 1200, 1200).has_point(p0) and _on_map(at)
+	board.pointed = Country.province(p0) if land else 0
+	if _where != null and is_instance_valid(_where):
+		_where.text = "%s:  %s" % [Country.provinces[board.pointed - 1].name, m.lie(p0)] if board.pointed > 0 else ""
+		_where.reset_size()
+		_where.position = Vector2(_layers.position.x + _layers.size.x - _where.size.x - _px(4), _layers.position.y - _where.size.y - _px(4))
 	_tip.visible = (i >= 0 or n >= 0 or land and not chosen.is_empty()) and not _drag
 	if not _tip.visible:
 		return
@@ -836,7 +878,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_TAB:
 			action("next")
 		KEY_F:
-			action("fit" if board.dist < 1.6 else "front")
+			action("fit" if board.dist < 900.0 else "front")
 		KEY_H:
 			action("halt")
 		KEY_Z, KEY_X, KEY_C, KEY_V:
@@ -873,9 +915,19 @@ func _head(text: String, sz := 27) -> Label:
 
 func _rule() -> Control:
 	var r := ColorRect.new()
-	r.color = Color(0.20, 0.15, 0.10, 0.45)
+	r.color = Color(1.0, 0.96, 0.86, 0.13)
 	r.custom_minimum_size = Vector2(0, maxi(1, _px(1)))
 	return r
+
+
+## The head of a part of the sheet: small amber letters and a line to the edge.
+func _cap(text: String) -> Control:
+	var l := ColorRect.new()
+	l.color = Color(0.94, 0.66, 0.30, 0.28)
+	l.custom_minimum_size = Vector2(0, maxi(1, _px(1)))
+	l.size_flags_horizontal = SIZE_EXPAND_FILL
+	l.size_flags_vertical = SIZE_SHRINK_CENTER
+	return _row([_t(text, 12, CampaignKit.AMBER), l])
 
 
 func _gap(h: float) -> Control:
@@ -891,7 +943,9 @@ func _fill() -> Control:
 
 
 func _btn(id: String, text: String, strong := false, enabled := true, sz := 16) -> Button:
-	var b: Button = UiKit.accent_button(text, _px(sz), 0.0) if strong else UiKit.button(text, _px(sz), 0.0)
+	var holds: bool = id.get_slice(":", 0) in ["speed", "layer", "pose", "tab", "tstep", "scout", "merge", "stop", "s", "f", "mode"]
+	var b := CampaignKit.button(text, _px(sz), ("on" if holds else "strong") if strong else "button")
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.disabled = not enabled
 	b.focus_mode = FOCUS_NONE
 	b.name = id.replace(":", "_")
@@ -916,10 +970,7 @@ func _pair(a: String, b: String, col := UiKit.C_TEXT, sz := 15) -> HBoxContainer
 
 
 func _choice(id: String, text: String, on: bool) -> Button:
-	var b := _btn(id, ("[x]  " if on else "[ ]  ") + text)
-	if on:
-		b.add_theme_color_override("font_color", UiKit.C_ACCENT)
-	return b
+	return _btn(id, text, on)
 
 
 func _gauge(what: String, v: int) -> Control:
@@ -932,11 +983,11 @@ func _gauge(what: String, v: int) -> Control:
 	bar.size_flags_horizontal = SIZE_EXPAND_FILL
 	bar.size_flags_vertical = SIZE_SHRINK_CENTER
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.20, 0.15, 0.10, 0.16)
-	box.border_color = Color(0.20, 0.15, 0.10, 0.6)
+	box.bg_color = Color(0.02, 0.022, 0.026, 0.9)
+	box.border_color = Color(1.0, 0.96, 0.86, 0.14)
 	box.set_border_width_all(1)
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = UiKit.C_BAD if v < 30 else Color(0.22, 0.19, 0.15)
+	fill.bg_color = Color(0.74, 0.24, 0.16) if v < 30 else (Color(0.82, 0.58, 0.24) if v < 55 else Color(0.46, 0.60, 0.32))
 	bar.add_theme_stylebox_override("background", box)
 	bar.add_theme_stylebox_override("fill", fill)
 	var n := _t(str(v), 14, UiKit.C_BAD if v < 30 else UiKit.C_TEXT)
@@ -994,58 +1045,149 @@ func _write() -> void:
 			else:
 				_front_sheet()
 	var w := _px(388)
-	_sheet.position = Vector2(size.x - w - _px(14), _px(14))
-	_sheet.custom_minimum_size = Vector2(w, size.y - _px(28))
+	var tall: bool = screen != "map" or chosen.size() == 1 or m.result != ""
+	var top := TOP + 10 if screen != "setup" else 10
+	_sheet.position = Vector2(size.x - w - _px(10), _px(top))
+	_sheet.custom_minimum_size = Vector2(w, size.y - _px(top + 10) if tall else 0.0)
 	_sheet.reset_size()
+	_write_layers()
 	_write_date()
 	_write_clock()
 	_write_wire()
 	_hint.visible = screen != "setup"
 	var sp_txt := "SPACE  end turn" if turn_based else "SPACE  clock"
-	_hint.text = ("RIGHT-CLICK  march or attack     RIGHT-DRAG  draw the way     SHIFT  add to it     %s     F  whole front" % sp_txt) if not chosen.is_empty() else ("CLICK or DRAG A FRAME  choose formations     MIDDLE  move the map     WHEEL  zoom     TAB  next idle     %s" % sp_txt)
+	_hint.text = "RIGHT-CLICK  march or attack     RIGHT-DRAG  draw the way     SHIFT  add" if not chosen.is_empty() else "CLICK or DRAG  choose     MIDDLE or WASD  move     WHEEL  zoom     Q E  turn     TAB  next idle     %s" % sp_txt
 	_hint.reset_size()
-	_hint.position = Vector2(_px(18), size.y - _hint.size.y - _px(10))
+	_hint.position = Vector2(_px(10), size.y - _hint.size.y - _px(8))
 	_tip.visible = false
 
 
+## The bar across the top: the country, its stores, what has to be taken, what the chief of staff worries about,
+## the weather, the date and the clock.
 func _write_date() -> void:
 	for c in _date.get_children():
 		_date.remove_child(c)
 		c.queue_free()
 	_dates = []
-	var v := UiKit.vbox(_px(1))
-	v.add_child(_t("Operation " + m.TITLES[m.scenario], 14, UiKit.C_DIM))
-	var day := func():
+	_date.visible = screen != "setup"
+	var row := _row([], 14)
+	_date.add_child(row)
+	var fac: String = ["GERMAN", "SOVIET"][m.side]
+	var flag := TextureRect.new()
+	flag.texture = FlagTextureProvider.get_texture(fac)
+	flag.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	flag.stretch_mode = TextureRect.STRETCH_SCALE
+	flag.custom_minimum_size = Vector2(_px(34) * FlagTextureProvider.ratio(fac), _px(34))
+	flag.size_flags_vertical = SIZE_SHRINK_CENTER
+	flag.modulate = Color(0.86, 0.84, 0.80)
+	row.add_child(_gap_w(2))
+	row.add_child(flag)
+	var v := UiKit.vbox(0)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(_head(m.TITLES[m.scenario], 19))
+	v.add_child(_dated(func(): return "Day %d of 60" % mini(60, m.hour / 24 + 1) + ("   Turn %d" % (1 + int(m.hour / maxi(1, turn_step))) if turn_based else ""), 12, CampaignKit.DIM))
+	row.add_child(v)
+	row.add_child(_bar())
+	for j in 5:
+		var q := _row([CampaignKit.sign_("i_" + ["steel", "oil", "food", "men", "industry"][j], _px(19), Color(0.78, 0.76, 0.69)), _dated(func(): return str(m.stock[m.side][j]), 17)], 5)
+		q.tooltip_text = STORES[j]
+		q.mouse_filter = MOUSE_FILTER_PASS
+		row.add_child(q)
+	var tr := _row([CampaignKit.sign_("i_train", _px(19), Color(0.78, 0.76, 0.69)), _dated(func(): return str(m.trains.filter(func(t): return t.team == m.side).size()) if m.hour >= m.halted[m.side] else "0", 17)], 5)
+	tr.tooltip_text = "Supply trains on the way"
+	tr.mouse_filter = MOUSE_FILTER_PASS
+	row.add_child(tr)
+	row.add_child(_bar())
+	for n in m.objectives:
+		var ours: bool = m.held(n) == m.side
+		var q := _row([CampaignKit.sign_("i_star", _px(15), UiKit.C_GOOD if ours else CampaignKit.AMBER), _t(m.NAMES[n], 14, UiKit.C_GOOD if ours else CampaignKit.TEXT)], 4)
+		q.tooltip_text = "Objective: " + ("ours" if ours else "in enemy hands")
+		q.mouse_filter = MOUSE_FILTER_PASS
+		row.add_child(q)
+	var push := Control.new()
+	push.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(push)
+	_alerts = _row([], 6)
+	_alerts.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(_alerts)
+	for e in [["battle", "i_battle", "Battles. Click to look at the next one"], ["cut", "i_cut", "Cut off from supply"], ["low", "i_oil", "Low on fuel, ammunition or food"], ["idle", "i_idle", "Formations without orders"]]:
+		var b := CampaignKit.button("0", _px(14), "strong" if e[0] == "cut" else "button", e[1])
+		b.tooltip_text = e[2]
+		b.pressed.connect(func(): action("alert:" + e[0]))
+		_alerts.add_child(b)
+		_dates.append([b, func(): return str(_worries()[e[0]].size())])
+		_dates.append([b, func(): return not _worries()[e[0]].is_empty()])
+		b.text = str(_worries()[e[0]].size())
+		b.visible = b.text != "0"
+	row.add_child(_bar())
+	var w := UiKit.vbox(0)
+	w.alignment = BoxContainer.ALIGNMENT_CENTER
+	w.add_child(_dated(func(): return str(m.SKIES[m.sky]) + (", night" if m.night() else ""), 14))
+	w.add_child(_dated(func(): return "Deep mud" if m.wet > 70.0 else ("Muddy roads" if m.wet > 40.0 else "Dry roads"), 12, CampaignKit.DIM))
+	row.add_child(_row([CampaignKit.sign_(["i_clear", "i_cloud", "i_rain", "i_storm"][clampi(m.sky, 0, 3)], _px(24), Color(0.82, 0.80, 0.72)), w], 7))
+	row.add_child(_bar())
+	v = UiKit.vbox(0)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.custom_minimum_size = Vector2(_px(126), 0)
+	v.add_child(_dated(func():
 		var d: Dictionary = m.stamp()
-		return "%d %s %d" % [d.day, MONTH[d.month - 1].to_upper(), d.year]
-	var big := _head(day.call(), 23)
-	v.add_child(big)
-	_dates.append([big, day])
-	var line := func():
-		var base := "%02d:00   day %d of 60" % [m.stamp().hour, mini(60, m.hour / 24 + 1)]
-		if turn_based:
-			var tno := 1 + int(m.hour / maxi(1, turn_step))
-			return "%s  |  TURN %d" % [base, tno]
-		return base
-	var small := _t(line.call(), 15)
-	v.add_child(small)
-	_dates.append([small, line])
-	var air := func():
-		var w: String = str(m.SKIES[m.sky]) + (", deep mud" if m.wet > 70.0 else (", muddy roads" if m.wet > 40.0 else "")) + (", night" if m.night() else "")
-		if turn_based:
-			return w + ("  |  RESOLVING (%dh)" % _turn_left if _turn_left > 0 else "  |  PLANNING")
-		return w
-	var sky := _t(air.call(), 14, UiKit.C_DIM)
-	v.add_child(sky)
-	_dates.append([sky, air])
-	_date.add_child(v)
-	_date.custom_minimum_size.x = _px(282 if turn_based else 262)
+		return "%d %s %d" % [d.day, MONTH[d.month - 1].left(3).to_upper(), d.year], 18, CampaignKit.AMBER))
+	v.add_child(_dated(func(): return "%02d:00" % m.stamp().hour + (("   moving, %d h left" % _turn_left if _turn_left > 0 else "   planning") if turn_based else ""), 13))
+	row.add_child(v)
+	_clock = _row([], 4)
+	_clock.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(_clock)
+	row.add_child(_gap_w(2))
+	_date.custom_minimum_size = Vector2(size.x, _px(TOP))
+	_date.position = Vector2.ZERO
 	_date.reset_size()
-	_date.position = Vector2(_px(18), _px(14))
+
+
+## What the chief of staff would tell the commander about.
+func _worries() -> Dictionary:
+	var out := {"battle": [], "cut": [], "low": [], "idle": idle_units()}
+	for f in m.fights:
+		if m.units[f.d].team == m.side or m.units[f.a[0]].team == m.side:
+			out.battle.append(f)
+	for e in board.tokens.list:
+		if e.cut:
+			out.cut.append(e.i)
+		elif e.low:
+			out.low.append(e.i)
+	return out
+
+
+func _dated(what: Callable, sz := 14, col := CampaignKit.TEXT) -> Label:
+	var l := _t(what.call(), sz, col)
+	_dates.append([l, what])
+	return l
+
+
+func _bar() -> Control:
+	var r := ColorRect.new()
+	r.color = Color(1.0, 0.96, 0.86, 0.12)
+	r.custom_minimum_size = Vector2(maxi(1, _px(1)), _px(34))
+	r.size_flags_vertical = SIZE_SHRINK_CENTER
+	return r
+
+
+func _gap_w(w: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(_px(w), 0)
+	return c
+
+
+func _key_cap(id: String, icon: String, tip: String, kind: String, text := "") -> Button:
+	var b := CampaignKit.button(text, _px(14), kind, icon)
+	b.custom_minimum_size = Vector2(_px(34), _px(32))
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if text == "" else HORIZONTAL_ALIGNMENT_LEFT
+	b.tooltip_text = tip
+	b.pressed.connect(func(): action(id))
+	return b
 
 
 func _write_clock() -> void:
-	if _clock == null:
+	if _clock == null or not is_instance_valid(_clock):
 		return
 	for c in _clock.get_children():
 		_clock.remove_child(c)
@@ -1053,55 +1195,39 @@ func _write_clock() -> void:
 	_clock.visible = screen != "setup" and m.result == ""
 	if not _clock.visible:
 		return
-	var row := _row([], 6)
 	if turn_based:
-		var steps: Array[int] = [6, 12, 24]
-		for s: int in steps:
-			var sb := _btn("tstep:%d" % s, "%dh" % s, turn_step == s, _turn_left <= 0, 15)
-			sb.alignment = HORIZONTAL_ALIGNMENT_CENTER
-			sb.custom_minimum_size = Vector2(_px(50), 0)
-			sb.tooltip_text = "Turn length: %d hours" % s
-			row.add_child(sb)
-		var go_id := "stop_turn" if _turn_left > 0 else "end_turn"
-		var go_txt := "STOP (%dh)" % _turn_left if _turn_left > 0 else "END TURN"
-		var gb := _btn(go_id, go_txt, true, true, 16)
-		gb.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		gb.custom_minimum_size = Vector2(_px(124), 0)
-		gb.tooltip_text = "Stop turn execution (SPACE)" if _turn_left > 0 else "Execute %d-hour turn (SPACE)" % turn_step
-		row.add_child(gb)
-		var sw := _btn("toggle_pace", "LIVE", false, true, 13)
-		sw.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sw.custom_minimum_size = Vector2(_px(60), 0)
-		sw.tooltip_text = "Switch to Real-time continuous clock"
-		row.add_child(sw)
+		for s: int in [6, 12, 24]:
+			var b := _key_cap("tstep:%d" % s, "", "Turn length: %d hours" % s, "on" if turn_step == s else "button", "%dh" % s)
+			b.disabled = _turn_left > 0
+			_clock.add_child(b)
+		var run := _turn_left > 0
+		_clock.add_child(_key_cap("stop_turn" if run else "end_turn", "t_0" if run else "t_1", "Stop the turn (SPACE)" if run else "Carry out %d hours (SPACE)" % turn_step, "strong", "Stop" if run else "End turn"))
+		_clock.add_child(_key_cap("toggle_pace", "", "Switch to real time", "button", "Live"))
 	else:
 		for k in 4:
-			var b := _btn("speed:%d" % k, ["II", ">", ">>", ">>>"][k], speed == k, true, 17)
-			b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-			b.custom_minimum_size = Vector2(_px(54), 0)
-			b.tooltip_text = ["Stop the clock (SPACE)", "Slow (1)", "Fast (2)", "Very fast (3)"][k]
-			row.add_child(b)
-		var sw := _btn("toggle_pace", "TURN", false, true, 13)
-		sw.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sw.custom_minimum_size = Vector2(_px(62), 0)
-		sw.tooltip_text = "Switch to Turn-based command mode"
-		row.add_child(sw)
-	var col_box := UiKit.vbox(_px(5))
-	col_box.add_child(row)
-	var lrow := _row([], 5)
-	var lnames: Array[String] = ["FRONT", "SUPPLY", "WEATHER"]
-	var lkeys: Array[String] = ["front", "supply", "weather"]
-	var ltips: Array[String] = ["Frontline, objectives & division routes", "Rail supply lines & depot lorry reach", "Rasputitsa mud & weather impact"]
-	for li: int in 3:
-		var lb := _btn("layer:%d" % li, lnames[li], map_layer == lkeys[li], true, 12)
-		lb.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lb.custom_minimum_size = Vector2(_px(78), 0)
-		lb.tooltip_text = ltips[li]
-		lrow.add_child(lb)
-	col_box.add_child(lrow)
-	_clock.add_child(col_box)
-	_clock.reset_size()
-	_clock.position = Vector2(_px(18) + maxf(_date.size.x, _px(282 if turn_based else 262)) + _px(10), _px(14))
+			_clock.add_child(_key_cap("speed:%d" % k, "t_%d" % k, ["Stop the clock (SPACE)", "Slow (1)", "Fast (2)", "Very fast (3)"][k], "on" if speed == k else "button"))
+		_clock.add_child(_key_cap("toggle_pace", "", "Switch to turns", "button", "Turn"))
+
+
+## Bottom right: what the map shows, and what lies under the mouse.
+func _write_layers() -> void:
+	for c in _layers.get_children():
+		_layers.remove_child(c)
+		c.queue_free()
+	_layers.visible = screen != "setup"
+	_where = _t("", 13, CampaignKit.TEXT)
+	_where.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_where.add_theme_constant_override("outline_size", _px(5))
+	_where.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.02, 0.85))
+	var row := _row([], 5)
+	for k in 4:
+		row.add_child(_key_cap("layer:%d" % k, "", ["The front, the objectives and the marches", "Railways in use, depots and how far their lorries reach", "Mud, and how hard the roads are", "The printed sheets of 1944"][k], "on" if map_layer == ["front", "supply", "weather", "paper"][k] else "button", ["Front", "Supply", "Weather", "1944 sheets"][k]))
+	row.add_child(_key_cap("fit" if board.dist < 900.0 else "front", "", "The whole front, and back (F)", "button", "Whole map"))
+	_layers.add_child(row)
+	_where.top_level = true
+	_layers.add_child(_where)
+	_layers.reset_size()
+	_layers.position = Vector2(size.x - _layers.size.x - _px(10) - (size.x - _sheet.position.x if _sheet.custom_minimum_size.y > 0.0 else 0.0), size.y - _layers.size.y - _px(8))
 
 
 ## The telegrams: what has come in lately. A click on one goes to the place.
@@ -1122,11 +1248,11 @@ func _write_wire() -> void:
 		b.focus_mode = FOCUS_NONE
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.custom_minimum_size = Vector2(_px(410), 0)
+		b.custom_minimum_size = Vector2(_px(380), 0)
 		b.text = "%d %s %02d:00  %s" % [d.day, MONTH[d.month - 1].left(3), d.hour, e.text]
-		b.add_theme_font_override("font", UiKit.typed())
+		b.add_theme_font_override("font", UiKit.sans())
 		b.add_theme_font_size_override("font_size", _px(13))
-		b.custom_minimum_size.y = UiKit.typed().get_multiline_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, _px(404), _px(13)).y + _px(3)  # a button does not grow with its lines
+		b.custom_minimum_size.y = UiKit.sans().get_multiline_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, _px(374), _px(13)).y + _px(3)  # a button does not grow with its lines
 		var col := UiKit.C_GOOD if e.good > 0 else (UiKit.C_BAD if e.good < 0 else UiKit.C_TEXT)
 		for q in ["font_color", "font_hover_color", "font_pressed_color"]:
 			b.add_theme_color_override(q, col)
@@ -1139,7 +1265,7 @@ func _write_wire() -> void:
 		if not list.is_empty():
 			v.add_child(_rule())
 		var l := _t(m.note, 15, UiKit.C_TEXT, true)
-		l.custom_minimum_size = Vector2(_px(410), 0)
+		l.custom_minimum_size = Vector2(_px(380), 0)
 		v.add_child(l)
 	_wire.reset_size()
 	_lay_wire.call_deferred()
@@ -1148,7 +1274,7 @@ func _write_wire() -> void:
 func _lay_wire() -> void:
 	if is_instance_valid(_wire):
 		_wire.reset_size()
-		_wire.position = Vector2(_px(18), size.y - _wire.size.y - _px(46))
+		_wire.position = Vector2(_px(10), size.y - _wire.size.y - _px(42))
 
 
 ## A despatch from the great world: it is laid on the table and wants to be read.
@@ -1188,20 +1314,20 @@ func _setup_sheet() -> void:
 	var blurb := "Sixty days on the Eastern Front, played in turns. Plan all marches and attacks while paused, then execute each turn simultaneously (6h, 12h or 24h). Lead the battles yourself or leave them to the staff." if preview_turn_based else "Sixty days on the Eastern Front, by the hour. Both sides move at once and you can stop the clock whenever you like. Lead the battles yourself or leave them to the staff."
 	_body.add_child(_t(blurb, 15, UiKit.C_DIM, true))
 	_body.add_child(_gap(3))
-	_body.add_child(_t("OPERATION", 14, UiKit.C_DIM))
+	_body.add_child(_cap("OPERATION"))
 	for k in 2:
 		_body.add_child(_choice("s:%d" % k, ["Barbarossa, June 1941", "Bagration, June 1944"][k], preview_s == k))
 	_body.add_child(_gap(3))
-	_body.add_child(_t("YOUR SIDE", 14, UiKit.C_DIM))
+	_body.add_child(_cap("YOUR SIDE"))
 	for k in 2:
 		_body.add_child(_choice("f:%d" % k, COUNTRY[k], preview_side == k))
 	_body.add_child(_gap(3))
-	_body.add_child(_t("COMMAND MODE", 14, UiKit.C_DIM))
+	_body.add_child(_cap("COMMAND MODE"))
 	_body.add_child(_choice("mode:0", "Real-time (continuous)", not preview_turn_based))
 	_body.add_child(_choice("mode:1", "Turn-based (plan & execute)", preview_turn_based))
 	_body.add_child(_gap(3))
 	_body.add_child(_rule())
-	_body.add_child(_t("ORDERS", 14, UiKit.C_DIM))
+	_body.add_child(_cap("ORDERS"))
 	_body.add_child(_t(("Take %s, %s and %s within 60 days." if preview_side == preview_s else "Keep the enemy from holding %s, %s and %s together for 60 days.") % m.objectives.map(func(n): return m.NAMES[n]), 17, UiKit.C_TEXT, true))
 	_body.add_child(_fill())
 	if save_available:
@@ -1227,25 +1353,6 @@ func _end_sheet() -> void:
 		_body.add_child(_pair("Men lost in battle", str(fell)))
 	_body.add_child(_fill())
 	_body.add_child(_btn("back", "Back to the operations", true))
-
-
-func _stores() -> void:
-	var r := HBoxContainer.new()
-	for j in 5:
-		var v := UiKit.vbox(0)
-		v.size_flags_horizontal = SIZE_EXPAND_FILL
-		v.add_child(_t(STORES[j], 12, UiKit.C_DIM))
-		v.add_child(_lv(func(): return str(m.stock[m.side][j]), 19))
-		r.add_child(v)
-	_body.add_child(r)
-
-
-func _goals() -> void:
-	_body.add_child(_t("TAKE ALL THREE" if m.side == m.scenario else "DO NOT LOSE ALL THREE", 14, UiKit.C_DIM))
-	for n in m.objectives:
-		var ours: bool = m.held(n) == m.side
-		_body.add_child(_pair(m.NAMES[n], "ours" if ours else "enemy", UiKit.C_GOOD if ours else UiKit.C_BAD, 16))
-	_body.add_child(_rule())
 
 
 ## Captures operational baseline at the start of a turn so end-of-turn summary is exact.
@@ -1311,9 +1418,8 @@ func _finish_turn_summary(halt_why: String) -> void:
 
 ## Nobody is chosen: the front as a whole.
 func _front_sheet() -> void:
-	_goals()
 	if turn_based and _last_turn_summary != "":
-		_body.add_child(_t("LAST TURN REPORT", 13, UiKit.C_ACCENT))
+		_body.add_child(_cap("LAST TURN REPORT"))
 		_body.add_child(_t(_last_turn_summary, 14, UiKit.C_TEXT, true))
 		_body.add_child(_rule())
 	var list: Array = []
@@ -1322,7 +1428,7 @@ func _front_sheet() -> void:
 		if m.units[f.d].team == m.side or m.units[f.a[0]].team == m.side:
 			list.append([k, f])
 	_body.add_child(_head("The front", 25))
-	_body.add_child(_t("BATTLES", 14, UiKit.C_DIM))
+	_body.add_child(_cap("BATTLES"))
 	if list.is_empty():
 		_body.add_child(_t("No fighting at the moment.", 15))
 	for e in list.slice(0, 6):
@@ -1339,15 +1445,13 @@ func _front_sheet() -> void:
 	for f in m.forming:
 		if f.team == m.side:
 			_body.add_child(_lv(func(): return "%s in %s: %s" % [m.NEW[f.kind].name, m.NAMES[f.city], _span(f.due - m.hour)], 14, UiKit.C_DIM, true))
-	_body.add_child(_fill())
-	_body.add_child(_lv(func(): return "%d supply trains are running." % m.trains.filter(func(t): return t.team == m.side).size() if m.hour >= m.halted[m.side] else "No trains: the track is broken.", 14, UiKit.C_DIM))
-	_stores()
-	_body.add_child(_rule())
-	_body.add_child(_t("STOP THE CLOCK FOR", 13, UiKit.C_DIM))
+	if m.hour < m.halted[m.side]:
+		_body.add_child(_t("No trains: the track is broken.", 14, UiKit.C_BAD))
+	_body.add_child(_cap("STOP THE CLOCK FOR"))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	for k in STOPS.size():
-		var b := _btn("stop:%d" % k, ("[x] " if stops[STOPS[k][0]] else "[ ] ") + STOPS[k][1], false, true, 11)
+		var b := _btn("stop:%d" % k, STOPS[k][1], stops[STOPS[k][0]], true, 11)
 		grid.add_child(b)
 	_body.add_child(grid)
 	_body.add_child(_row([_btn("scout", "Air recon", mode == "scout", m.flying(m.side), 14), _btn("next", "Next idle", false, not idle_units().is_empty(), 14)]))
@@ -1363,7 +1467,7 @@ func _poses() -> void:
 	var now := -1
 	for i in chosen:
 		now = m.units[i].pose if now == -1 or now == m.units[i].pose else -2
-	_body.add_child(_t("ORDERS", 13, UiKit.C_DIM))
+	_body.add_child(_cap("ORDERS"))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", _px(6))
@@ -1414,7 +1518,7 @@ func _unit_sheet() -> void:
 	var atts: Array = u.get("attachments", [])
 	if not vets.is_empty() or not atts.is_empty() or m.depot(i) >= 0:
 		_body.add_child(_rule())
-		_body.add_child(_t("COMPANY ROSTER & REFIT", 12, Color(0.55, 0.16, 0.12)))
+		_body.add_child(_cap("COMPANY ROSTER & REFIT"))
 		for v in vets.slice(0, 3):
 			if v is Dictionary:
 				var stars := "★".repeat(maxi(1, int(v.get("vet", 1))))
@@ -1482,12 +1586,11 @@ func _group_sheet() -> void:
 
 func _city_sheet() -> void:
 	_body.add_child(_head(m.NAMES[focus_city], 24))
-	_stores()
 	_body.add_child(_row([_btn("tab:0", "Build", tab == 0, true, 14), _btn("tab:1", "Raise a division", tab == 1, true, 14)]))
 	if tab == 0:
 		for j in 9:
 			if j in m.sites[focus_city]:
-				_body.add_child(_t("[x]  %s, built" % m.PROJECTS[j], 14, UiKit.C_GOOD))
+				_body.add_child(_t("%s, built" % m.PROJECTS[j], 14, UiKit.C_GOOD))
 				continue
 			_offer("build:%d" % j, m.PROJECTS[j], WHAT_FOR[j], m.COST[j], true)
 	else:
@@ -1526,7 +1629,7 @@ func _battle_sheet() -> void:
 	var f = fight
 	var we: bool = m.units[f.a[0]].team == m.side
 	var spot: String = m.place(m.units[f.d].p)
-	_body.add_child(_t("WE ATTACK" if we else "WE ARE ATTACKED", 14, UiKit.C_DIM))
+	_body.add_child(_cap("WE ATTACK" if we else "WE ARE ATTACKED"))
 	_body.add_child(_head(spot.left(1).to_upper() + spot.substr(1), 27))
 	_body.add_child(_t(m.lie(m.units[f.d].p) + ". The battle is fought in country like that.", 14, UiKit.C_DIM, true))
 	var lean := func():
@@ -1540,7 +1643,7 @@ func _battle_sheet() -> void:
 		var who: Array = f.a if j == 0 else [f.d]
 		var against: Array = [f.d] if j == 0 else f.a
 		var ours: bool = (j == 0) == we
-		_body.add_child(_t("OUR SIDE" if ours else "THE ENEMY", 13, UiKit.C_DIM))
+		_body.add_child(_cap("OUR SIDE" if ours else "THE ENEMY"))
 		for k in who:
 			_body.add_child(_t("%s, %s" % [m.title(k), m.grade(k).to_lower()], 16, UiKit.C_BLUE if m.units[k].team == 0 else UiKit.C_RED))
 		var list: Array = m.factors(who, against, j == 1)

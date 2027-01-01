@@ -12,6 +12,8 @@ Some movements were captured from videos made with Google Flow.
 
 ## The campaign's map
 
+- **Heights:** *Terrain Tiles*, accessed 31 December 2026 from https://registry.opendata.aws/terrain-tiles. Reprojected, resampled, exaggerated and shaded by us (`tools/campaign_relief.py`). The tiles for this country are made from: Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers; ETOPO1 global terrain, U.S. National Oceanic and Atmospheric Administration; GMTED2010 and SRTM terrain, courtesy of the U.S. Geological Survey.
+
 - *Europe 1:2,000,000*, GSGS 4464, War Office, London 1944, public domain. Scans: Institute of Geography and Spatial Organization, Polish Academy of Sciences (RCIN), by way of the Internet Archive: [Central Europe](https://archive.org/details/rcin.org.pl.WA51_166411_PANC218-5-r1944_Europe-1-2-000-000-_155273), [West Central Russia](https://archive.org/details/rcin.org.pl.WA51_166644_PANC218-6-r1944_Europe-1-2-000-000-_155278), [Scandinavia](https://archive.org/details/rcin.org.pl.WA51_166311_PANC218-2-r1944_Europe-1-2-000-000-_154849), [North West Russia](https://archive.org/details/rcin.org.pl.WA51_166356_PANC218-3-r1944_Europe-1-2-000-000-_155268). Joined, coloured and overprinted by us.
 - Forests and fields: Winkler, Karina; Fuchs, Richard; Rounsevell, Mark D A; Herold, Martin (2020): *HILDA+ Global Land Use Change between 1960 and 2019*. PANGAEA, <https://doi.org/10.1594/PANGAEA.921846>, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Year 1960, cut out and generalised by us.
 

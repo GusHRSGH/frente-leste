@@ -79,7 +79,6 @@ const PLACES := {
 	"map_gen": [Vector3(0.0, 1.20, 0.55), Vector3(0.0, 0.0, -0.04), 50.0],
 }
 const LANTERN_AT := Vector3(-0.045, 0.0, -0.47)  # from the table's middle
-const LANTERN_ASIDE := Vector3(-0.90, 0.0, -0.46)  # while the campaign map lies there
 
 var hour := EVENING
 var shot := 0
@@ -108,24 +107,14 @@ var _flame: MeshInstance3D
 
 signal arrived  # the camera is at the table
 
-var board: CampaignBoard  # the grand campaign, while it lies on the table
-var _board_u := 0.0  # 0 the camera sits at the table, 1 it leans over the campaign map
 var _lantern_prop: Node3D
-var _reading: SpotLight3D
 
 
-## Lays the grand campaign out on the table, or clears it away (null).
-func show_board(b: CampaignBoard) -> void:
-	if board != null:
-		board.queue_free()
-	board = b
-	table.set_campaign(b != null)
-	crew.table_free = b != null
-	_lantern_prop.position = MenuTable.AT + (LANTERN_ASIDE if b != null else LANTERN_AT)
-	_lantern.position = _lantern_prop.position + Vector3(0.0, 0.135, 0.0)
-	_reading.visible = b != null
-	if b != null:
-		table.add_child(b)
+## The grand campaign has a world of its own: while it is open nothing of this one is drawn or moves.
+func rest(on: bool) -> void:
+	visible = not on
+	process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	get_viewport().disable_3d = on
 
 
 ## The camera goes to the place that belongs to this page ("home" = the whole table).
@@ -332,17 +321,6 @@ func _setup_env_and_lights() -> void:
 	_lamp.look_at_from_position(_lamp.position, MenuTable.AT + Vector3(0.12, 0.0, 0.08), Vector3.UP)
 
 	# Over the campaign map: a hooded lamp, so that every block can be read at any hour.
-	_reading = SpotLight3D.new()
-	_reading.light_color = Color(1.0, 0.86, 0.66)
-	_reading.light_energy = 1.45
-	_reading.spot_range = 5.0
-	_reading.spot_angle = 40.0
-	_reading.spot_angle_attenuation = 0.7
-	_reading.spot_attenuation = 0.6
-	_reading.shadow_enabled = true
-	_reading.visible = false
-	add_child(_reading)
-	_reading.look_at_from_position(MenuTable.AT + Vector3(-0.55, 2.3, -0.55), MenuTable.AT + Vector3(0.10, 0.0, 0.05), Vector3.UP)
 
 	# The light of the sky from the side of the viewer, so that faces do not go black
 	var cool_fill := OmniLight3D.new()
@@ -1126,13 +1104,6 @@ func _place_camera() -> void:
 	_attr.dof_blur_near_distance = maxf(0.12, focus - lerpf(3.2, 0.7, u))
 	_attr.dof_blur_near_transition = lerpf(2.5, 0.3, u)
 	_attr.dof_blur_amount = lerpf(0.09, 0.07, u)
-	if _board_u > 0.0 and board != null and board.is_inside_tree():
-		var b := smoothstep(0.0, 1.0, _board_u)
-		var e := board.eye()
-		_cam.fov = lerpf(_cam.fov, CampaignBoard.FOV, b)
-		_cam.look_at_from_position((pos + sway + par).lerp(e[0], b), (at + par * 0.35).lerp(e[1], b), Vector3.UP)
-	_attr.dof_blur_far_enabled = _board_u <= 0.0
-	_attr.dof_blur_near_enabled = _board_u <= 0.0
 
 
 func _process(delta: float) -> void:
@@ -1146,7 +1117,6 @@ func _process(delta: float) -> void:
 		_down = move_toward(_down, _down_to, delta / DESCENT)
 		if _down == 1.0:
 			arrived.emit()
-	_board_u = move_toward(_board_u, 1.0 if board != null else 0.0, delta / 0.9)
 	_trip = minf(1.0, _trip + delta / TRIP)
 	_place_camera()
 	var flick := 1.0 + sin(_t * 7.3) * 0.04 + sin(_t * 13.1 + 1.0) * 0.025 + sin(_t * 2.1) * 0.03

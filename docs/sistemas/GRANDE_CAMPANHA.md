@@ -2,7 +2,7 @@
 
 Pedido do usuário (31/dez/2026): "repaginada TOTAL no modo grand campaign", inspirada em Hearts of Iron IV e Steel Division 2, "só o ouro e com cara de triplo A". Das inspirações só entram mecânica e sensação; arte, textos, mapas e nomes são nossos.
 
-Estado: **plano fechado com ele, nada construído ainda.** O modo atual está em `docs/EASTERN_FRONT.md` e continua jogável até o novo estar no lugar.
+Estado: **etapa 1 (tabuleiro novo) feita em 31/dez/2026, falta ele avaliar.** As regras ainda são as antigas (`docs/EASTERN_FRONT.md`); as províncias já existem no mapa, mas só dão nome aos lugares. Próxima: etapa 2, linhas de frente.
 
 ## O que ele escolheu
 
@@ -42,7 +42,6 @@ Estado: **plano fechado com ele, nada construído ainda.** O modo atual está em
 
 ## Riscos conhecidos
 
-- O terreno de hoje foi lido de folhas impressas, sem altitude. Relevo de verdade pede dados públicos de elevação: mostrar arquivo, origem, licença e tamanho e **pedir ok antes de baixar**.
 - Kursk e Bagration pedem tanques de 1943 e 1944 que não existem no jogo. Moscou pede fardas e campo de inverno.
 - Cidades grandes ainda são quarteirões de madeira e barro: não há prédio de pedra.
 - O equilíbrio atual é muito sensível (`EDGE`) e não serve para as regras novas: refazer com simulações, 6 ou mais sementes por lado.

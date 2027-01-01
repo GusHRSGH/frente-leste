@@ -703,6 +703,7 @@ func _come_in(what: Control, wait: float) -> void:
 
 func _open_page(name: String) -> void:
 	if is_instance_valid(_operation):
+		_root.remove_child(_operation)  # at once: its dark palette must be gone before this page is written
 		_operation.queue_free()
 		_operation = null
 	var was := _shown
@@ -765,6 +766,20 @@ func _open_page(name: String) -> void:
 		return
 
 	if name == "campaign":
+		var cover := ColorRect.new()  # the country takes a second or two to lay out
+		cover.color = Color(0.012, 0.014, 0.017)
+		cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var say := UiKit.title("Laying out the maps", 26)
+		say.add_theme_color_override("font_color", Color(0.60, 0.58, 0.52))
+		say.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		cover.add_child(say)
+		_root.add_child(cover)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if _page != "campaign":
+			cover.queue_free()
+			return
+		cover.create_tween().tween_callback(cover.queue_free).set_delay(0.1)
 		_operation = preload("res://scripts/ui/operation.gd").new()
 		_operation.diorama = _diorama
 		_root.add_child(_operation)
