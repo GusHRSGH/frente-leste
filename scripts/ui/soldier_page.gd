@@ -257,6 +257,9 @@ func action(id: String) -> void:
 			career.transfer(arg)
 			sheet = "man"
 			persist()
+		"event":
+			career.resolve_event(int(arg))
+			persist()
 		"anew":
 			screen = "setup"
 			step_ = 0
@@ -520,6 +523,19 @@ func _man_sheet() -> void:
 		_body.add_child(_pair("Comrades saved", str(c.saved)))
 	if c.wounds > 0:
 		_body.add_child(_pair("Wounds", str(c.wounds)))
+	_body.add_child(_cap("DECORATIONS"))
+	if c.medals.is_empty():
+		_body.add_child(_t("None awarded yet.", 13, UiKit.C_DIM))
+	else:
+		for mid in c.medals:
+			_body.add_child(_t("★  " + c.medal_name(str(mid)), 14, CampaignKit.AMBER))
+	if not c.pending_event.is_empty() and c.status == "fit" and not rushing:
+		_body.add_child(_rule())
+		_body.add_child(_cap("CAMP EVENT  ·  " + str(c.pending_event.get("title", ""))))
+		_body.add_child(_t(str(c.pending_event.get("text", "")), 14, UiKit.C_TEXT, true))
+		var chs: Array = c.pending_event.get("choices", [])
+		for ci in range(chs.size()):
+			_body.add_child(_btn("event:%d" % ci, str(chs[ci].get("label", "Continue")), ci == 0, true, 13))
 	_body.add_child(_cap("LAST IN THE DIARY"))
 	for e in c.diary.slice(-3):
 		_body.add_child(_entry(e))

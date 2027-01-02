@@ -73,7 +73,11 @@ var lean_target := 0.0  # -1 left, 0 center, +1 right
 var lean_val := 0.0
 var hold_breath := false
 var braced := false
+var free_look := false
+var free_look_yaw := 0.0
+var free_look_pitch := 0.0
 var _sway_t := 0.0
+var _vault_arc := 0.0
 ## A man under direct control: out of his own eyes instead of over his shoulder.
 var first := false
 var _man_at := Vector3.INF  # where he is, without the steps of the physics
@@ -174,9 +178,18 @@ func drive_look(rel: Vector2) -> void:
 	var is_man: bool = drive != null and is_instance_valid(drive) and not drive.has_method("is_tank") and not drive.has_method("is_field_gun")
 	var is_aa: bool = drive != null and is_instance_valid(drive) and drive.has_method("is_spaa") and drive.is_spaa()
 	var k: float = (0.13 * clampf(_man_fov / 62.0, 0.16, 1.0)) if is_man else (0.13 if not sight else 0.12 * float(SIGHT_FOV[sight_zoom]) / 45.0)
-	drive_yaw -= rel.x * k * float(Settings.game.get("camera_speed", 1.0))
-	var min_p := -40.0 if is_man else (-35.0 if not sight else -12.0)
-	var max_p := 74.0 if is_aa else (45.0 if is_man else 28.0)
+	var spd_k := float(Settings.game.get("camera_speed", 1.0))
+	if free_look:
+		if is_man:
+			free_look_yaw = clampf(free_look_yaw - rel.x * k * spd_k, -95.0, 95.0)
+			free_look_pitch = clampf(free_look_pitch - rel.y * k, -38.0, 38.0)
+		else:
+			free_look_yaw = wrapf(free_look_yaw - rel.x * k * spd_k, -180.0, 180.0)
+			free_look_pitch = clampf(free_look_pitch - rel.y * k, -30.0, 42.0)
+		return
+	drive_yaw -= rel.x * k * spd_k
+	var min_p := (-80.0 if first else -42.0) if is_man else (-35.0 if not sight else -12.0)
+	var max_p := 74.0 if is_aa else (52.0 if is_man else 28.0)
 	drive_pitch = clampf(drive_pitch - rel.y * k, min_p, max_p)
 
 
@@ -199,8 +212,13 @@ func _drive_cam(delta: float) -> void:
 	position = Vector3(t.global_position.x, position.y, t.global_position.z)
 	if terrain != null:
 		position.y = lerpf(position.y, terrain.height_at(position.x, position.z), minf(1.0, delta * 6.0))
-	var y := deg_to_rad(drive_yaw)
-	var p := deg_to_rad(drive_pitch)
+	if not free_look and not get_tree().paused:
+		free_look_yaw = lerpf(free_look_yaw, 0.0, 1.0 - exp(-delta * 11.0))
+		free_look_pitch = lerpf(free_look_pitch, 0.0, 1.0 - exp(-delta * 11.0))
+	var eff_yaw := drive_yaw + free_look_yaw
+	var eff_pitch := clampf(drive_pitch + free_look_pitch, -72.0, 74.0)
+	var y := deg_to_rad(eff_yaw)
+	var p := deg_to_rad(eff_pitch)
 	var look := Vector3(-sin(y) * cos(p), sin(p), -cos(y) * cos(p))
 	var is_man: bool = not t.has_method("is_tank") and not t.has_method("is_field_gun")
 	var is_fg: bool = t.has_method("is_field_gun")
@@ -282,25 +300,48 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 		cam.fov = _man_fov
 		cam.near = 0.035
 		var from := _man_at + loose.lerp(eye, smoothstep(0.0, 1.0, _ads))
-		# Organic 1P camera stride headbob when moving (strongly damped in ADS / braced / binoc)
+		# When looking steep down in 1P, keep eye slightly over chest so own webbing, legs & boots frame cleanly!
+		if not binoc and drive_pitch < -45.0:
+			var down_k := clampf((-drive_pitch - 45.0) / 32.0, 0.0, 1.0)
+			var flat_f := Vector3(-sin(deg_to_rad(drive_yaw)), 0.0, -cos(deg_to_rad(drive_yaw)))
+			from -= flat_f * (0.05 * down_k)
+		# Organic 1P camera stride headbob + wounded limp + fence vault arc
 		var cam_bob_roll := 0.0
+		var is_wounded: bool = float(t.health) < 55.0 or not t.open_wounds.is_empty()
+		var is_vaulting: bool = t.has_method("is_vaulting") and t.is_vaulting()
+		if not still:
+			_vault_arc = lerpf(_vault_arc, 1.0 if is_vaulting else 0.0, 1.0 - exp(-delta * 12.0))
 		if not binoc and not still:
 			var m_spd: float = float(t.model._speed_s)
 			var m_ph: float = float(t.model._phase)
 			var bob_k: float = clampf(m_spd / 1.5, 0.0, 1.4) * (0.15 if sight else 1.0) * (0.45 if braced else 1.0)
-			from.y += absf(sin(m_ph)) * 0.022 * bob_k
+			var limp_bias: float = (0.65 * maxf(0.0, sin(m_ph))) if is_wounded else 0.0
+			from.y += (absf(sin(m_ph)) * 0.022 + 0.018 * limp_bias) * bob_k + _vault_arc * 0.14
 			from += right_v * (cos(m_ph) * 0.012 * bob_k)
-			cam_bob_roll = cos(m_ph) * 0.55 * bob_k
+			cam_bob_roll = cos(m_ph) * (0.55 + (1.35 if is_wounded else 0.0)) * bob_k + _vault_arc * 6.5
 		if absf(lean_val) > 0.01:
 			var lean_dir := right_v * signf(lean_val)
 			var lean_dist := _free(from, lean_dir, absf(lean_val) * 0.38)
 			from += lean_dir * lean_dist
-		t.model.view_look = look
-		t.model.view_ads = 0.0 if binoc else _ads
+		# Keep weapon/body aligned to drive_yaw while free_look turns only the head/camera!
+		var wy := deg_to_rad(drive_yaw)
+		var wp := deg_to_rad(drive_pitch)
+		var weap_look := Vector3(-sin(wy) * cos(wp), sin(wp), -cos(wy) * cos(wp))
+		t.model.view_look = weap_look
+		t.model.view_ads = 0.0 if (binoc or free_look) else _ads
 		t.model.view_lean = lean_val
 		t.model.view_braced = braced
 		t.model.view_breath = hold_breath
-		t.model.view_melee = float(t.battle.soldier_mode.melee_flash_t) if (t.battle != null and t.battle.soldier_mode != null) else 0.0
+		t.model.view_wounded = is_wounded
+		t.model.view_grenade = clampf(float(t.throw_windup), 0.0, 1.0)
+		if t.battle != null and t.battle.soldier_mode != null:
+			t.model.view_melee = float(t.battle.soldier_mode.melee_flash_t)
+			t.model.view_inspect = float(t.battle.soldier_mode.inspect_t)
+			t.model.view_bandage = 1.0 if (t.battle.soldier_mode._busy == "bandage" or str(t.act).begins_with("tie_")) else 0.0
+		else:
+			t.model.view_melee = 0.0
+			t.model.view_inspect = 0.0
+			t.model.view_bandage = 0.0
 		if not binoc and _ads > 0.0 and t.model.hold._view > 0.9 and t.model.hold.mode in ["aim", "rest_aim", "prone_aim", "ready"]:
 			# Along his look from the place behind the sights, nudged slightly forward/up so rear sights & hands read cleanly.
 			var gun: Transform3D = t.model.gun_mi.global_transform
@@ -400,6 +441,9 @@ func _apply_drive_shake(scale_k: float) -> void:
 
 ## Back to the commander's view after driving: same direction, above the tank.
 func end_drive() -> void:
+	free_look = false
+	free_look_yaw = 0.0
+	free_look_pitch = 0.0
 	_mask_binoc(null)
 	_mask_head(null)
 	_man_at = Vector3.INF

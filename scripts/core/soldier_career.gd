@@ -64,6 +64,8 @@ var rules := {"death": "another", "obey": "consequence"}
 var rank := 0
 var trust := 45
 var merit := 0
+var medals: Array = []  # earned historical medal IDs
+var pending_event: Dictionary = {}  # active camp/march narrative vignette
 var battles := 0
 var kills := 0
 var wounds := 0
@@ -89,6 +91,131 @@ const TRAINING := {
 	"steady": ["Under fire", "Recovers from suppression faster."],
 	"crew": ["Crewman", "Serves at his assigned station."],
 }
+
+const MEDAL_NAMES := {
+	"ek2": ["Iron Cross 2nd Class", "Medal for Courage"],
+	"assault": ["Infantry Assault Badge", "Medal for Battle Merit"],
+	"wound": ["Wound Badge (Black)", "Red Wound Stripe"],
+	"ek1": ["Iron Cross 1st Class", "Order of the Red Star"],
+	"clasp": ["Close Combat Clasp", "Guards Badge"],
+}
+
+const CAMP_EVENTS := [
+	{
+		"id": "rations",
+		"title": "REPLACEMENTS IN THE RAIN",
+		"text": "Two soaked replacements from the depot sit shivering by the ditch with empty breadbags before the night march.",
+		"choices": [
+			{"label": "Share your rations and dry tobacco", "merit": 15, "trust": 3, "saved": 0, "log": "Shared rations with the new boys in the rain. The sergeant nodded once."},
+			{"label": "Keep your kit dry for tomorrow's fight", "merit": 0, "trust": 0, "saved": 0, "log": "Kept his rations close. Out here every man looks after his own."},
+		],
+	},
+	{
+		"id": "night_watch",
+		"title": "FORWARD LISTENING POST",
+		"text": "The sergeant needs a volunteer to crawl fifty metres past the wire and listen for engines in the fog.",
+		"choices": [
+			{"label": "Volunteer for the forward post", "merit": 20, "trust": 4, "saved": 0, "log": "Took the forward listening post in the fog. Came back cold, with the sergeant's respect."},
+			{"label": "Stay on the regular trench watch", "merit": 0, "trust": 1, "saved": 0, "log": "Stood his regular turn on the parapet until dawn."},
+		],
+	},
+	{
+		"id": "straggler",
+		"title": "WOUNDED STRAGGLER BY THE ROAD",
+		"text": "On the march you pass a limping rifleman from another company sitting against a milestone with a soaked bandage.",
+		"choices": [
+			{"label": "Haul him to the battalion aid cart", "merit": 25, "trust": 5, "saved": 1, "log": "Carried a wounded straggler to the aid cart before rejoining the column."},
+			{"label": "Point him toward the rear dressing station", "merit": 0, "trust": -1, "saved": 0, "log": "Left the straggler by the milestone; the column could not wait."},
+		],
+	},
+	{
+		"id": "rifle_drill",
+		"title": "MUD IN THE BREECH",
+		"text": "Fine dust and rain have caked every bolt in the squad. You have half an hour before the whistles blow.",
+		"choices": [
+			{"label": "Help strip and oil the squad's weapons", "merit": 15, "trust": 3, "saved": 0, "log": "Cleaned and oiled bolts with the squad before the whistle."},
+			{"label": "Catch thirty minutes of sleep in the ditch", "merit": 0, "trust": 0, "saved": 0, "log": "Slept with his helmet over his eyes until the order to move."},
+		],
+	},
+	{
+		"id": "supply_wreck",
+		"title": "BURNT SUPPLY LORRY",
+		"text": "A shelled ammunition truck smokes beside the orchard. Two intact crates of clips and bandages sit in the tailgate.",
+		"choices": [
+			{"label": "Run out and salvage the crates", "merit": 25, "trust": 3, "saved": 0, "log": "Pulled intact ammunition and bandages from a burning lorry."},
+			{"label": "Leave it — the wreck could still cook off", "merit": 0, "trust": 1, "saved": 0, "log": "Kept clear of the burning supply lorry. Smart men live longer."},
+		],
+	},
+	{
+		"id": "scouting",
+		"title": "SMOKE ON THE HORIZON",
+		"text": "Dust plumes rise beyond the birch ridge. An officer asks who has sharp eyes to climb the ruined belfry.",
+		"choices": [
+			{"label": "Climb the belfry and sketch the column", "merit": 20, "trust": 4, "saved": 0, "log": "Climbed the ruined belfry and reported the enemy column's bearing."},
+			{"label": "Watch from the treeline below", "merit": 5, "trust": 1, "saved": 0, "log": "Kept watch from the treeline as the dust settled on the ridge."},
+		],
+	},
+	{
+		"id": "inspection",
+		"title": "THE LIEUTENANT'S INSPECTION",
+		"text": "During kit check the youngest recruit is missing his entrenching spade. The lieutenant's jaw tightens.",
+		"choices": [
+			{"label": "Lend him yours and take the reprimand", "merit": 15, "trust": 4, "saved": 0, "log": "Covered for a young recruit at kit inspection. The squad remembered."},
+			{"label": "Keep eyes front and say nothing", "merit": 0, "trust": -1, "saved": 0, "log": "Stood silent at inspection while the recruit caught extra fatigue."},
+		],
+	},
+]
+
+
+func medal_name(mid: String) -> String:
+	var pair: Array = MEDAL_NAMES.get(mid, [mid, mid])
+	return str(pair[clampi(side, 0, 1)])
+
+
+func _check_medals() -> void:
+	var checks := [
+		["ek2", merit >= 80 or kills >= 8 or flags >= 2],
+		["assault", battles >= 3 and kills >= 5],
+		["wound", wounds >= 1],
+		["ek1", merit >= 200 or kills >= 18 or saved >= 4],
+		["clasp", battles >= 6 and merit >= 260],
+	]
+	for pair in checks:
+		var mid: String = str(pair[0])
+		if bool(pair[1]) and mid not in medals:
+			medals.append(mid)
+			var mname := medal_name(mid)
+			write("Decorated with the %s." % mname, 1)
+			last += " Decorated: %s." % mname
+
+
+func roll_camp_event() -> void:
+	if status != "fit" or not pending_event.is_empty():
+		return
+	var ev: Dictionary = CAMP_EVENTS[_rng.randi() % CAMP_EVENTS.size()]
+	pending_event = ev.duplicate(true)
+
+
+func resolve_event(choice_idx: int) -> String:
+	if pending_event.is_empty():
+		return ""
+	var choices: Array = pending_event.get("choices", [])
+	if choice_idx < 0 or choice_idx >= choices.size():
+		return ""
+	var ch: Dictionary = choices[choice_idx]
+	var dm := int(ch.get("merit", 0))
+	var dt := int(ch.get("trust", 0))
+	var ds := int(ch.get("saved", 0))
+	merit += maxi(0, dm)
+	if rules.get("obey", "consequence") != "free" or dt > 0:
+		trust = clampi(trust + dt, 0, 100)
+	saved += maxi(0, ds)
+	var log_txt := str(ch.get("log", ""))
+	if log_txt != "":
+		write(log_txt, 1 if (dm > 0 or dt > 0) else (0 if dt == 0 else -1))
+	pending_event.clear()
+	_check_medals()
+	return log_txt
 
 
 func _register(s: Dictionary, legacy := false) -> void:
@@ -539,6 +666,9 @@ func after_battle(data: Dictionary) -> void:
 	var fresh := _fill_squad()
 	if not dead.is_empty() and not fresh.is_empty():
 		write("%s came from the depot to take %s. The boots are still clean." % [" and ".join(fresh.slice(0, 2)), "their places" if dead.size() > 1 else "his place"], 0)
+	_check_medals()
+	if status == "fit" and pending_event.is_empty():
+		roll_camp_event()
 
 
 func _bury(name_: String, how: String, place: String, you: bool, their: int) -> void:
@@ -647,7 +777,7 @@ const KEPT := ["who", "side", "role", "kind", "unit", "rules", "rank", "trust", 
 
 
 func snapshot() -> Dictionary:
-	var d := {"v": 2, "front": m.snapshot(), "next_id": next_service_id, "merit": merit}
+	var d := {"v": 2, "front": m.snapshot(), "next_id": next_service_id, "merit": merit, "medals": medals.duplicate(), "pending_event": pending_event.duplicate(true)}
 	for k in KEPT:
 		d[k] = get(k)
 	return d.duplicate(true)
@@ -675,6 +805,8 @@ func restore(d) -> bool:
 		for s in squad:
 			_register(s, true)
 	merit = int(d.get("merit", 0))
+	medals = (d.get("medals", []) as Array).duplicate()
+	pending_event = (d.get("pending_event", {}) as Dictionary).duplicate(true)
 	_rng.randomize()
 	return true
 

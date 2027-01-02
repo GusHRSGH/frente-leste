@@ -740,6 +740,10 @@ var view_lean := 0.0          # -1..1 manual Q/E lean
 var view_melee := 0.0         # >0 during bayonet/buttstroke lunge
 var view_braced := false
 var view_breath := false
+var view_wounded := false
+var view_inspect := 0.0
+var view_bandage := 0.0
+var view_grenade := 0.0
 
 
 ## In the weapon's own space: where the eye is when it looks over the sights.

@@ -84,6 +84,14 @@ var _build_ghost: Node3D = null
 var _build_ghost_mat: StandardMaterial3D = null
 var _build_ghost_kind: String = ""
 
+# Stage 4 / 1P Immersion: weapon inspect [I], directional fire arcs, shell-shock & live squad banter
+var inspect_t: float = 0.0
+var shell_shock: float = 0.0
+var threat_arcs: Array = []  # [{pos: Vector3, kind: String, t: float, max_t: float}]
+var _banter_cd: float = 0.0
+var _kill_streak: int = 0
+var _kill_streak_t: float = 0.0
+
 var _t := 0.0
 var _away := 0.0
 var _in := 0.0
@@ -487,6 +495,9 @@ func _walking(delta: float) -> void:
 		var dk: int = int(tally["kills"]) - _last_kills_awarded
 		_last_kills_awarded = int(tally["kills"])
 		_award_merit(15 * dk, dk, "ENEMY DOWN" if dk == 1 else "%d ENEMIES DOWN" % dk, Color(0.95, 0.72, 0.30))
+		_kill_streak += dk
+		_kill_streak_t = 14.0
+		_squad_banter("streak" if _kill_streak >= 3 else "kill")
 	if man.is_mortar():
 		man.mortar_setup = 0.0 if man.is_moving() or man.manual_move_dir.length_squared() > 0.01 else man.mortar_setup + delta
 	_wade(delta)
@@ -726,6 +737,19 @@ func _tick_stage2(delta: float) -> void:
 	_binoc_merit_cd = maxf(0.0, _binoc_merit_cd - delta)
 	_melee_cd = maxf(0.0, _melee_cd - delta)
 	melee_flash_t = maxf(0.0, melee_flash_t - delta)
+	inspect_t = maxf(0.0, inspect_t - delta)
+	shell_shock = maxf(0.0, shell_shock - delta * 0.38)
+	_banter_cd = maxf(0.0, _banter_cd - delta)
+	_kill_streak_t = maxf(0.0, _kill_streak_t - delta)
+	if _kill_streak_t <= 0.0:
+		_kill_streak = 0
+	if not threat_arcs.is_empty():
+		var keep_a: Array = []
+		for ta in threat_arcs:
+			ta["t"] = float(ta["t"]) - delta
+			if float(ta["t"]) > 0.0:
+				keep_a.append(ta)
+		threat_arcs = keep_a
 	if radial_open:
 		radial_anim = minf(1.0, radial_anim + delta * 9.5)
 	else:
@@ -1033,6 +1057,52 @@ func melee_strike() -> bool:
 		_say_notice("Bayonet strike!", 1.6)
 		return true
 	return false
+
+
+func start_inspect() -> void:
+	if ride != null or down or ended != "" or binoc_open or radial_open or map_open or man == null or not is_instance_valid(man):
+		return
+	inspect_t = 2.8
+	if battle.sound != null:
+		battle.sound.play_ui("click", -11.0)
+
+
+func on_threat(from_pos: Vector3, kind: String, power: float) -> void:
+	var is_hit := (kind == "hit")
+	var dur := 1.75 if is_hit else 1.15
+	threat_arcs.append({"pos": from_pos, "kind": kind, "t": dur, "max_t": dur})
+	if threat_arcs.size() > 6:
+		threat_arcs.pop_front()
+	if is_hit or power >= 22.0:
+		shell_shock = clampf(shell_shock + (0.65 if is_hit else 0.42), 0.0, 1.0)
+		if battle.camera_rig != null:
+			battle.camera_rig.add_trauma(0.45 if is_hit else 0.28, here())
+		if power >= 24.0:
+			_squad_banter("shell")
+
+
+func _squad_banter(kind: String) -> void:
+	if _banter_cd > 0.0 or battle == null or man == null or not is_instance_valid(man):
+		return
+	var mates_near: Array = battle.squad_members(team, squad).filter(func(s): return s != man and is_instance_valid(s) and s.is_active() and s.global_position.distance_to(man.global_position) < 42.0)
+	if mates_near.is_empty():
+		return
+	var speaker = mates_near.pick_random()
+	var sn := surname(who)
+	var line := ""
+	match kind:
+		"kill":
+			var lines := ["Nice shooting, %s!", "Got him! Good shot, %s!", "That's one down, %s!", "Keep it up, %s!"]
+			line = lines.pick_random() % sn
+		"streak":
+			var lines2 := ["%s is clearing the whole line!", "Look at %s go! Give 'em hell!", "Hell of a rifleman, %s!"]
+			line = lines2.pick_random() % sn
+		"shell":
+			var lines3 := ["Get down! Incoming!", "Stay in the dirt!", "Heads down — heavy fire!"]
+			line = lines3.pick_random()
+	if line != "":
+		_banter_cd = 9.0
+		speak(speaker, line, 4)
 
 
 func cycle_build_mode() -> void:
@@ -1788,6 +1858,9 @@ func handle_input(event: InputEvent) -> bool:
 				return true
 			KEY_L:
 				swap_body_weapon()
+				return true
+			KEY_I:
+				start_inspect()
 				return true
 			KEY_M:
 				map_open = not map_open

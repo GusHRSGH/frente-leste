@@ -111,6 +111,8 @@ func _process(_delta: float) -> void:
 		tank.manual_steer = steer
 	if "manual_fire_held" in tank:
 		tank.manual_fire_held = want_capture and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if battle.camera_rig != null:
+		battle.camera_rig.free_look = want_capture and Input.is_key_pressed(KEY_ALT) and not battle.camera_rig.sight
 	_update_aim()
 
 
@@ -134,6 +136,8 @@ func _update_aim() -> void:
 		aim_normal = hit["normal"]
 		var col = hit["collider"]
 		aim_hit = col if col != null and (col.has_method("is_tank") or col.has_method("take_hit")) else null
+	if battle.camera_rig != null and battle.camera_rig.free_look:
+		return
 	tank.manual_aim = aim_point
 
 

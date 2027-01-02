@@ -88,13 +88,24 @@ uniform float hurt = 0.0;
 uniform float fear = 0.0;
 uniform float black = 0.0;
 uniform float focus = 0.0;
+uniform float shock = 0.0;
+uniform float t_sec = 0.0;
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
 void fragment() {
-	float d = length((UV - 0.5) * vec2(1.22, 1.05));
+	vec2 q = (UV - 0.5) * vec2(1.22, 1.05);
+	float d = length(q);
 	float e = smoothstep(0.32, 0.80, d);
 	float f_e = smoothstep(0.38, 0.82, d) * focus * 0.42;
-	float a = max(max(e * max(hurt * 0.85, fear * 0.78), f_e), black);
-	vec3 col = vec3(0.16, 0.014, 0.010) * hurt * (1.0 - black);
-	COLOR = vec4(col, clamp(a, 0.0, 1.0));
+	float pulse = 0.85 + 0.15 * sin(t_sec * 4.5);
+	float speck = step(0.965, hash21(floor(UV * 120.0))) * e * max(hurt * 0.75, shock * 0.55);
+	float a = max(max(e * max(hurt * 0.85 * pulse, max(fear * 0.76, shock * 0.62)), f_e), black);
+	a = clamp(a + speck * 0.45, 0.0, 1.0);
+	vec3 base_c = mix(vec3(0.06, 0.05, 0.035) * shock, vec3(0.18, 0.014, 0.010), clamp(hurt * 1.15, 0.0, 1.0));
+	COLOR = vec4(base_c * (1.0 - black), a);
 }
 """
 	_vignette.material = ShaderMaterial.new()
@@ -149,6 +160,8 @@ func _process(delta: float) -> void:
 	_vignette.material.set_shader_parameter("fear", fear)
 	_vignette.material.set_shader_parameter("black", black)
 	_vignette.material.set_shader_parameter("focus", focus)
+	_vignette.material.set_shader_parameter("shock", clampf(sb.shell_shock + fear * 0.45, 0.0, 1.0))
+	_vignette.material.set_shader_parameter("t_sec", _pulse)
 	if _binoc_mask != null:
 		var show_b: bool = sb != null and sb.binoc_open and not sb.map_open and sb.ended == "" and sb._next == null and not battle.game_over
 		_binoc_mask.visible = show_b
@@ -267,6 +280,11 @@ func _draw() -> void:
 		_comrades()
 		if not sb.radial_open and not sb.binoc_open:
 			_reticle_and_zoom()
+		_threat_arcs()
+	if battle.camera_rig != null and battle.camera_rig.free_look and not sb.map_open:
+		var flr := Rect2(Vector2(mid - 58.0 * _k, size.y - 42.0 * _k), Vector2(116.0 * _k, 20.0 * _k))
+		_panel(flr, BG_SOFT, BORDER_BRIGHT)
+		_say(Vector2(mid, flr.end.y - 6.0 * _k), "FREE LOOK [ALT]", 9.6, AMBER, 0, true)
 	if not sb.radial_open:
 		_hands()
 	_weapon()
@@ -601,6 +619,30 @@ func _comrades() -> void:
 			var bw := 28.0 * _k
 			draw_rect(Rect2(at.x - bw * 0.5, at.y + rad + 2.5 * _k, bw, 2.5 * _k), Color(0, 0, 0, 0.65 * fade))
 			draw_rect(Rect2(at.x - bw * 0.5, at.y + rad + 2.5 * _k, bw * hp, 2.5 * _k), Color(ALLY if hp > 0.45 else RED, 0.9 * fade))
+
+
+# ---------------------------------------------------------------- directional hit & suppression arcs
+
+func _threat_arcs() -> void:
+	if sb.threat_arcs.is_empty():
+		return
+	var c := size * 0.5
+	var rad := 124.0 * _k
+	var my_pos := sb.here()
+	var view_yaw := fposmod(-(float(battle.camera_rig.drive_yaw) + float(battle.camera_rig.free_look_yaw)), 360.0)
+	for ta in sb.threat_arcs:
+		var p: Vector3 = ta["pos"]
+		var to: Vector3 = p - my_pos
+		if to.length_squared() < 0.25:
+			continue
+		var rel_deg := wrapf(rad_to_deg(atan2(to.x, -to.z)) - view_yaw, -180.0, 180.0)
+		var ang := deg_to_rad(rel_deg) - PI * 0.5
+		var life := clampf(float(ta["t"]) / maxf(0.1, float(ta["max_t"])), 0.0, 1.0)
+		var is_hit := str(ta["kind"]) == "hit"
+		var col := Color(RED, 0.88 * life) if is_hit else Color(AMBER, 0.58 * life)
+		var span := 0.26 if is_hit else 0.19
+		var w := (5.5 if is_hit else 3.2) * _k
+		draw_arc(c, rad, ang - span, ang + span, 14, col, w, true)
 
 
 # ---------------------------------------------------------------- reticle & zoom

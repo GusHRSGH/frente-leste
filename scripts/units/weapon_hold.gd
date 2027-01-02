@@ -668,9 +668,10 @@ func _before_his_eyes(dt: float) -> Transform3D:
 	# Organic breathing + synchronized figure-8 stride bob (moves rifle AND both IK arms together!)
 	var t_now: float = float(m._t)
 	var ph: float = float(m._phase)
-	var breath_scale: float = (0.22 if m.view_breath else 1.0) * (0.45 if m.view_braced else 1.0)
-	var breath_x: float = sin(t_now * 1.55) * 0.0038 * breath_scale * (0.35 + 0.65 * hip_k)
-	var breath_y: float = cos(t_now * 0.85) * 0.0046 * breath_scale * (0.35 + 0.65 * hip_k)
+	var breath_scale: float = (0.22 if m.view_breath else 1.0) * (0.45 if m.view_braced else 1.0) * (1.55 if m.view_wounded else 1.0)
+	var b_freq: float = 2.35 if m.view_wounded else 1.55
+	var breath_x: float = sin(t_now * b_freq) * 0.0038 * breath_scale * (0.35 + 0.65 * hip_k)
+	var breath_y: float = cos(t_now * (b_freq * 0.58)) * 0.0046 * breath_scale * (0.35 + 0.65 * hip_k)
 	var bob_amp: float = move_k * (0.14 + 0.86 * hip_k) * (1.0 + 0.65 * _fp_sprint)
 	var bob_x: float = cos(ph) * 0.022 * bob_amp
 	var bob_y: float = -absf(sin(ph)) * 0.024 * bob_amp + sin(ph * 2.0) * 0.006 * bob_amp
@@ -682,21 +683,31 @@ func _before_his_eyes(dt: float) -> Transform3D:
 	var aside := Vector3(0.082, -0.072, -0.038) if heavy else Vector3(0.065, -0.062, -0.030)
 	aside *= 1.0 - ads_k * (0.0 if mode == "assault" else 1.0)
 	aside += Vector3(breath_x + bob_x - _fp_sway.x * 0.55 * hip_k, breath_y + bob_y + _fp_dip - _fp_sway.y * 0.45 * hip_k, 0.0)
-	# Bayonet / melee forward lunge snaps out of sprint straight into center frame
+	# Weapon Inspect [I], Grenade pin-pull, Bandage wrap & Bayonet lunge
+	var insp_u: float = clampf(1.0 - float(m.view_inspect) / 2.8, 0.0, 1.0) if float(m.view_inspect) > 0.0 else 0.0
+	var insp_k: float = sin(insp_u * PI) if float(m.view_inspect) > 0.0 else 0.0
+	var insp_flip: float = sin(clampf((insp_u - 0.25) / 0.5, 0.0, 1.0) * PI) if float(m.view_inspect) > 0.0 else 0.0
+	var gren_k: float = clampf(float(m.view_grenade), 0.0, 1.0)
+	var band_k: float = clampf(float(m.view_bandage), 0.0, 1.0)
 	var melee_k: float = sin(clampf(float(m.view_melee) / 0.42, 0.0, 1.0) * PI)
-	var sp_eff: float = _fp_sprint * (1.0 - melee_k)
+	var sp_eff: float = _fp_sprint * (1.0 - maxf(melee_k, maxf(insp_k, maxf(gren_k, band_k))))
 	# Tactical sprint holds weapon diagonally across lower-center viewport with energetic pump
 	aside += Vector3(-0.042, 0.018, -0.032) * sp_eff
 	# Reload dips slightly & cants left so bolt/magazine action is clearly visible
 	aside += Vector3(-0.028, -0.018, 0.012) * _fp_reload
+	# Inspect lifts rifle cleanly across center chest so player inspects wood stock, receiver & bolt
+	aside += Vector3(-0.055, 0.028, -0.055) * insp_k
+	# Grenade & Bandage tuck rifle down-left while utility action plays
+	aside += Vector3(-0.09, -0.14, 0.04) * gren_k
+	aside += Vector3(-0.06, -0.12 + sin(t_now * 6.5) * 0.018, 0.03) * band_k
 	aside += Vector3(-0.025, 0.055, -0.26) * melee_k
 
-	# Combined angular dynamics: recoil kick + bolt twist + walk roll + sprint cant + reload cant + lean + sway lag + bayonet
+	# Combined angular dynamics: recoil kick + bolt twist + walk roll + sprint + reload + inspect + lean + bayonet
 	var kick := exp(-shot * 11.0) * (1.0 if shot < 1.0 else 0.0)
 	var bolt_roll: float = sin(clampf(_bolt_hand, 0.0, 1.0) * PI) * 0.16
-	var rot_pitch: float = 0.052 * kick + bob_pitch - 0.07 * sp_eff + 0.08 * _fp_reload - _fp_sway.y * (0.55 + 0.45 * hip_k) + 0.10 * melee_k
-	var rot_yaw: float = 0.46 * sp_eff + 0.22 * _fp_reload - _fp_sway.x * (0.65 + 0.35 * hip_k) - 0.08 * melee_k
-	var rot_roll: float = bob_roll - 0.18 * sp_eff + 0.34 * _fp_reload - float(m.view_lean) * 0.14 - float(m._bank_lean) * 0.22 + bolt_roll - 0.24 * melee_k
+	var rot_pitch: float = 0.052 * kick + bob_pitch - 0.07 * sp_eff + 0.08 * _fp_reload + 0.14 * insp_k - 0.25 * gren_k - 0.20 * band_k - _fp_sway.y * (0.55 + 0.45 * hip_k) + 0.10 * melee_k
+	var rot_yaw: float = 0.46 * sp_eff + 0.22 * _fp_reload + 0.72 * insp_k + 0.35 * band_k - _fp_sway.x * (0.65 + 0.35 * hip_k) - 0.08 * melee_k
+	var rot_roll: float = bob_roll - 0.18 * sp_eff + 0.34 * _fp_reload + (0.28 + 0.55 * insp_flip) * insp_k + sin(t_now * 6.5) * 0.12 * band_k - float(m.view_lean) * 0.14 - float(m._bank_lean) * 0.22 + bolt_roll - 0.24 * melee_k
 	var dyn := Basis(Vector3.UP, rot_yaw) * Basis(Vector3.RIGHT, rot_pitch) * Basis(Vector3.FORWARD, rot_roll)
 	var b := look * dyn
 	return Transform3D(b, eye + look * (aside + Vector3(0.0, 0.0, 0.042 * kick)) - b * m.view_point())

@@ -1405,6 +1405,9 @@ func take_hit(dmg: float, head: bool, shooter, region := "", dir := Vector3.ZERO
 		_hit_dir = global_position - shooter.global_position
 	health -= dmg
 	last_hit_time = battle.sim_time
+	if battle.soldier_mode != null and battle.soldier_mode.man == self and battle.soldier_mode.has_method("on_threat"):
+		var src_p: Vector3 = shooter.global_position if (shooter != null and is_instance_valid(shooter)) else (global_position - _hit_dir)
+		battle.soldier_mode.on_threat(src_p, "hit", dmg)
 	if dmg > 0.0:
 		_open_wound(_hit_region)
 	if state == State.DOWN or state == State.SURRENDERED:
@@ -1435,6 +1438,8 @@ func add_suppression(amount: float, from_pos: Vector3) -> void:
 	var prot: float = battle.cover.protection(current_cover(), [from_pos]) if not peeking() else 0.0
 	amount *= (1.0 - 0.5 * prot) * (1.25 - experience * 0.5)
 	suppression = minf(100.0, suppression + amount)
+	if amount >= 3.0 and battle.soldier_mode != null and battle.soldier_mode.man == self and battle.soldier_mode.has_method("on_threat"):
+		battle.soldier_mode.on_threat(from_pos, "supp", amount)
 	if amount >= 4.0:
 		_flinch_t = maxf(_flinch_t, 0.44)
 		# Visceral near-miss dust/splinter puff right on the cover edge under incoming fire
@@ -1477,6 +1482,8 @@ func take_blast(dmg: float, frac: float, from_pos: Vector3, thrower) -> void:
 		dmg *= 1.1
 	health -= dmg
 	last_hit_time = battle.sim_time
+	if battle.soldier_mode != null and battle.soldier_mode.man == self and battle.soldier_mode.has_method("on_threat"):
+		battle.soldier_mode.on_threat(from_pos, "hit", maxf(dmg, 28.0))
 	_hit_region = "torso"
 	_hit_dir = global_position - from_pos
 	_hit_blast = clampf(1.0 - frac, 0.1, 1.0)

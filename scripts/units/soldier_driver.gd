@@ -152,6 +152,7 @@ func _process(delta: float) -> void:
 	braced = not moving and (soldier.posture == soldier.Posture.PRONE or soldier.current_cover() != null or soldier._cover_top > 0.35)
 	rig.braced = braced
 	rig.hold_breath = hold_breath
+	rig.free_look = want_capture and Input.is_key_pressed(KEY_ALT) and not rig.sight and not rig.binoc
 	# Manual lean Q / E (E yields to drag/tow in SoldierBattle when near downed mate/gun)
 	var want_lean := 0.0
 	if not rig.binoc and (not bound or (not battle.soldier_mode.radial_open and not battle.soldier_mode.map_open)):
