@@ -62,3 +62,44 @@ O ambiente de preparação não tinha a CLI autenticada nem a cópia completa do
 - [Flags, configuração e permissões da CLI](https://antigravity.google/docs/cli/reference/)
 - [Planos, cotas e créditos](https://antigravity.google/docs/plans/)
 - [Autenticação](https://antigravity.google/docs/install/?tab=cli)
+
+## Versão 2.0 — Claude Code + Gemini
+
+A CLI mantém Gemini como padrão (compatibilidade com a v1). Se quiser utilizar os dois provedores, instale a [CLI Claude Code](https://code.claude.com/docs/en/quickstart), faça login oficial por assinatura e confirme o estado:
+
+```powershell
+claude auth login
+claude auth status
+agy login --status
+agy models
+agy usage
+```
+
+Desative Usage credits em [Claude Settings > Usage](https://claude.ai/settings/usage), além de Use AI Credits no Antigravity. O parâmetro de confirmação é uma declaração explícita do usuário, não uma leitura do saldo do Claude. O roteador não conhece seu saldo em tempo real, não compra créditos e não tenta mudar de conta ou de provedor ao detectar esgotamento de cota. O login Claude precisa reportar `authMethod: claude.ai`; não funciona com chaves, gateways ou credenciais de terceiros. O acesso efetivo aos modelos é validado pela CLI: os aliases Haiku, Sonnet e Opus dependem do plano. Fable foi omitido por causa de possíveis créditos adicionais.
+
+```powershell
+# Simular a rota (não faz chamadas aos provedores)
+py tools/model_router/router.py "Otimizar IA dos soldados" --provider auto
+
+# Executar apenas análise/plano com Claude
+py tools/model_router/router.py "Otimizar IA dos soldados" --provider claude --confirm-claude-no-extra --execute
+
+# Executar edição híbrida e testes, usando até duas tentativas
+py tools/model_router/router.py "Corrigir scripts/world/nav_grid.gd" --provider auto --confirm-claude-no-extra --execute --apply --godot "C:\Godot\Godot_v4.3-stable_win64_console.exe"
+```
+
+Em modo auto, ambos os provedores devem passar pelo pré-check; se só possui uma assinatura, escolha `--provider gemini` ou `--provider claude`. A ordem heurística favorece Gemini para tarefas simples/normais e Claude para tarefas complexas/críticas. Exemplo: pathfinding começa em Sonnet High; uma regressão headless confirmada encaminha o diff atual e o erro para Orchestrator do Gemini. Sem Orchestrator, usa o primeiro modelo Gemini compatível do catálogo. Na rota exclusiva Claude, uma regressão pode levar Sonnet a Opus. Não há troca de provedor por quota ou por falha de credenciais. O padrão continua sendo até duas sessões por tarefa e Claude limita cada sessão a 30 turnos; esses limites não representam saldo nem teto absoluto de tokens.
+
+### Advisor
+
+O [Advisor nativo](https://code.claude.com/docs/en/advisor) foi descontinuado pela Anthropic para assinaturas a partir de 05/01/2027 UTC. Até essa data, `--advisor` permite pedir Opus como consultor opcional quando o modelo principal for Sonnet e o plano/CLI suportarem. Não depende do recurso legado para funcionar após a data. O modo híbrido usa escalonamento explícito após regressões, em sessões separadas; não é Advisor nativo nem garante que uma consulta interna ocorra.
+
+Para desativar Advisor legado persistente, use `/advisor off` no Claude antes de executar. A opção de sessão do roteador desativa Fast Mode e não habilita créditos de uso. Consulte [cotas Claude](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans) e [referência CLI](https://code.claude.com/docs/en/cli-reference).
+
+### Testes v2
+
+```powershell
+py -m unittest discover -s tools/model_router -v
+```
+
+34 testes passam no ambiente de desenvolvimento, com respostas simuladas das CLIs e testes Godot simulados: classificação, ordem híbrida, estado de login, bloqueio de chaves, corte do Advisor, limite de turnos, permissões, regressões e parada por quota. Não foi feita execução real autenticada; instale as CLIs, confira as assinaturas e execute primeiro em modo plano, depois em branch limpa usando seu Godot 4.3 e assets locais. A validação headless não substitui QA visual nem exportação.

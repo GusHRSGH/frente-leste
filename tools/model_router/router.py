@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Ostfront: local, subscription-backed Antigravity routing. Python 3.9+."""
+"""Ostfront Model Router 2.0: Antigravity + Claude Code. Python 3.9+."""
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 import re
@@ -27,7 +28,7 @@ FAMILIES = {
     "orchestrator": ("gemini-pro-orchestrator",),
 }
 ERROR = re.compile(r"SCRIPT ERROR|Parse Error|Shader compilation failed|Shader Error|Invalid (?:call|access|get|set)", re.I)
-QUOTA = re.compile(r"\b(?:429|RESOURCE_EXHAUSTED|rate.limit|quota.exceeded|quota exhausted|usage limit|out of (?:AI )?credits)\b", re.I)
+QUOTA = re.compile(r"\b(?:429|RESOURCE_EXHAUSTED|rate.limit|quota.exceeded|quota exhausted|usage limit|hit your limit|limit reached|out of (?:AI )?credits|credit balance)\b", re.I)
 BLOCKED = re.compile(r"authenticat(?:ion required|e first)|not signed in|permission denied|soft.denied|requires approval|not allowed|tool .* denied|unknown model|invalid model", re.I)
 
 
@@ -129,10 +130,112 @@ def command_for(agy, model, effort, prompt, apply):
     return args
 
 
+CLAUDE_CHAINS = {
+    "simple": [("haiku", None), ("sonnet", "medium"), ("opus", "high")],
+    "standard": [("sonnet", "medium"), ("opus", "high")],
+    "complex": [("sonnet", "high"), ("opus", "high")],
+    "critical": [("opus", "high")],
+}
+
+
+def combined_routes(tier, gemini, claude):
+    """Prefer inexpensive Gemini for simple work; Claude for complex code.
+    Cross-provider escalation is only after a verified regression, never quota.
+    """
+    g = [("gemini", model, effort) for model, effort in gemini]
+    c = [("claude", model, effort) for model, effort in claude]
+    if tier in ("simple", "standard"):
+        return g[:1] + c[:1] + g[1:] + c[1:]
+    return c[:1] + g[:1] + c[1:] + g[1:]
+
+
+def claude_command_for(claude, model, effort, prompt, apply, advisor=False):
+    args = [claude, "-p", prompt, "--model", model, "--output-format", "json",
+            "--permission-mode", "acceptEdits" if apply else "plan",
+            "--max-turns", "30",
+            "--settings", '{"advisorModel":"off","fastMode":false}']
+    if effort:
+        args += ["--effort", effort]
+    if advisor and model == "sonnet":
+        args += ["--advisor", "opus"]
+    return args
+
+
+def claude_result(result):
+    if QUOTA.search(result.stderr or ""):
+        return "quota", {}
+    try:
+        body = json.loads(result.stdout)
+    except (ValueError, TypeError):
+        return ("quota" if QUOTA.search(result.stdout or "") else "blocked"), {}
+    if not isinstance(body, dict):
+        return "blocked", {}
+    failure = (result.stderr or "") + "\n" + str(body.get("errors", ""))
+    if body.get("is_error") or result.returncode or body.get("subtype") != "success":
+        failure += "\n" + str(body.get("result", ""))
+    if QUOTA.search(failure) or re.match(r"^(?:you(?: have|'ve)? hit your limit|usage limit reached|rate limit exceeded)", str(body.get("result", "")).strip(), re.I):
+        return "quota", body
+    if (BLOCKED.search(failure) or result.returncode or body.get("type") != "result"
+            or body.get("subtype") != "success" or body.get("is_error") is not False
+            or body.get("permission_denials")):
+        return "blocked", body
+    return "ok", body
+
+
+def prepare_gemini():
+    agy = shutil.which("agy")
+    if not agy:
+        raise RuntimeError("Instale agy.")
+    if invoke([agy, "login", "--status"]).returncode:
+        raise RuntimeError("Faça login com sua conta Google em agy login.")
+    settings = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
+    if not settings.exists():
+        raise RuntimeError("Crie a configuração oficial da CLI com useG1Credits: false.")
+    cfg = json.loads(settings.read_text(encoding="utf-8-sig"))
+    if cfg.get("modelProvider") or cfg.get("useG1Credits") is not False:
+        raise RuntimeError("Confira settings.json: useG1Credits deve ser false e não configure modelProvider de API.")
+    if any(os.environ.get(k) for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI", "GOOGLE_GENAI_USE_ENTERPRISE")):
+        raise RuntimeError("Remova as variáveis de autenticação por API/Cloud deste terminal; use o login Google.")
+    discovered = invoke([agy, "models"])
+    if discovered.returncode:
+        raise RuntimeError("agy models falhou. Confira autenticação e versão.")
+    return agy, discovered.stdout
+
+
+def prepare_claude(confirmed):
+    if not confirmed:
+        raise RuntimeError("Desative Extra usage/Usage credits no Claude e confirme com --confirm-claude-no-extra.")
+    claude = shutil.which("claude")
+    if not claude:
+        raise RuntimeError("Instale Claude Code CLI.")
+    if any(os.environ.get(k) for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+            "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX",
+            "CLAUDE_CODE_USE_FOUNDRY")):
+        raise RuntimeError("Remova as variáveis de API/gateway/Cloud; use login de assinatura Claude.")
+    auth = invoke([claude, "auth", "status"])
+    try:
+        body = json.loads(auth.stdout)
+    except ValueError:
+        raise RuntimeError("Claude auth status não devolveu JSON válido.")
+    if auth.returncode or not isinstance(body, dict) or body.get("loggedIn") is not True or body.get("authMethod") != "claude.ai":
+        raise RuntimeError("Entre em uma conta Claude com assinatura via claude auth login. API e terceiros não são aceitos.")
+    return claude
+
+
+def legacy_advisor_available(now=None):
+    now = now or datetime.now(timezone.utc)
+    return now < datetime(2027, 1, 5, tzinfo=timezone.utc)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task")
     parser.add_argument("--tier", choices=TIERS)
+    parser.add_argument("--provider", choices=("gemini", "claude", "auto"), default="gemini",
+                        help="auto combina as duas CLIs autorizadas; Gemini é o padrão compatível com v1.")
+    parser.add_argument("--confirm-claude-no-extra", action="store_true",
+                        help="Confirma que uso extra/créditos pagos foram desativados no Claude antes de executar.")
+    parser.add_argument("--advisor", action="store_true", help="Advisor nativo legado para Sonnet (até 05/01/2027 UTC).")
     parser.add_argument("--execute", action="store_true", help="Executa o agente; por padrão apenas mostra a rota.")
     parser.add_argument("--apply", action="store_true", help="Autoriza edição local; exige --execute e Git limpo.")
     parser.add_argument("--godot", default=os.environ.get("GODOT", "godot"))
@@ -143,29 +246,31 @@ def main():
         parser.error("--apply exige --execute")
     tier = a.tier or classify(a.task)
     print("Complexidade:", tier, flush=True)
-    print("Preferências:", CHAINS[tier], flush=True)
+    if a.provider in ("gemini", "auto"):
+        print("Preferências Gemini:", CHAINS[tier], flush=True)
+    if a.provider in ("claude", "auto"):
+        print("Preferências Claude:", CLAUDE_CHAINS[tier], flush=True)
+    if a.advisor and a.provider == "gemini":
+        parser.error("--advisor exige --provider claude ou auto")
+    if a.advisor and not legacy_advisor_available():
+        parser.error("Advisor nativo foi descontinuado em 05/01/2027 UTC. O escalonamento do roteador continua disponível.")
+    if a.provider == "auto":
+        print("Preferência inicial:", "Gemini" if tier in ("simple", "standard") else "Claude", flush=True)
     if not a.execute:
         print("Simulação sem consumir cota. Use --execute para plano ou --execute --apply para editar.")
         return 0
-    agy = shutil.which("agy")
-    if not agy or not (ROOT / "project.godot").is_file():
-        raise RuntimeError("Instale agy e execute a cópia no repositório Ostfront.")
-    if invoke([agy, "login", "--status"]).returncode:
-        raise RuntimeError("Faça login com sua conta Google em agy login.")
-    # Local settings may explicitly select a paid API or overages; fail closed.
-    settings = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
-    if settings.exists():
-        cfg = json.loads(settings.read_text(encoding="utf-8-sig"))
-        if cfg.get("modelProvider") or cfg.get("useG1Credits") is not False:
-            raise RuntimeError("Confira settings.json: useG1Credits deve ser false e não configure modelProvider de API.")
-    else:
-        raise RuntimeError("Crie a configuração oficial da CLI com useG1Credits: false antes de executar.")
-    if any(os.environ.get(k) for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI", "GOOGLE_GENAI_USE_ENTERPRISE")):
-        raise RuntimeError("Remova as variáveis de autenticação por API/Cloud deste terminal; use o login Google.")
-    discovered = invoke([agy, "models"])
-    if discovered.returncode:
-        raise RuntimeError("agy models falhou. Confira autenticação e versão.")
-    choices = routes(tier, discovered.stdout)
+    if not (ROOT / "project.godot").is_file():
+        raise RuntimeError("Execute a cópia no repositório Ostfront.")
+    binaries = {}
+    gemini, claude_models = [], []
+    # No fallback on service errors: selected providers must pass preflight.
+    if a.provider in ("gemini", "auto"):
+        binaries["gemini"], catalog = prepare_gemini()
+        gemini = routes(tier, catalog)
+    if a.provider in ("claude", "auto"):
+        binaries["claude"] = prepare_claude(a.confirm_claude_no_extra)
+        claude_models = CLAUDE_CHAINS[tier]
+    choices = combined_routes(tier, gemini, claude_models)
     if a.apply:
         head = invoke(["git", "rev-parse", "HEAD"]).stdout.strip()
         if git_state():
@@ -178,8 +283,8 @@ def main():
         if git_state():
             raise RuntimeError("A importação baseline alterou arquivos não ignorados; revise antes de continuar.")
     feedback = ""
-    for n, (model, effort) in enumerate(choices[:a.attempts], 1):
-        print(f"Tentativa {n}: {model} {effort or ''}", flush=True)
+    for n, (provider, model, effort) in enumerate(choices[:a.attempts], 1):
+        print(f"Tentativa {n}: {provider}/{model} {effort or ''}", flush=True)
         prompt = (
             "Trabalhe no Ostfront Godot 4.3. Leia AGENTS.md e respeite a arquitetura. "
             "Esta etapa é intermediária: não faça commit, push, deploy, export nem altere configurações de autenticação. "
@@ -190,16 +295,19 @@ def main():
         )
         start = time.monotonic()
         try:
-            r = invoke(command_for(agy, model, effort, prompt, a.apply), timeout=900)
+            command = (command_for(binaries[provider], model, effort, prompt, a.apply)
+                       if provider == "gemini" else
+                       claude_command_for(binaries[provider], model, effort, prompt, a.apply, a.advisor))
+            r = invoke(command, timeout=900)
         except subprocess.TimeoutExpired:
             raise RuntimeError("Timeout do agente. Pare e revise o estado local; não repita automaticamente.")
-        status, body = agent_result(r)
-        print(json.dumps({"model": model, "effort": effort, "status": status,
+        status, body = agent_result(r) if provider == "gemini" else claude_result(r)
+        print(json.dumps({"provider": provider, "model": model, "effort": effort, "status": status,
                           "seconds": round(time.monotonic()-start, 1), "usage": body.get("usage", {})}, ensure_ascii=False))
         if status != "ok":
             raise RuntimeError("Limite atingido; aguarde a renovação." if status == "quota" else
                                "Agente bloqueado ou retorno inválido. Confira permissões/CLI; sem nova tentativa.")
-        print(body.get("response", ""))
+        print(body.get("response", body.get("result", "")))
         if not a.apply:
             return 0
         if invoke(["git", "rev-parse", "HEAD"]).stdout.strip() != head:
