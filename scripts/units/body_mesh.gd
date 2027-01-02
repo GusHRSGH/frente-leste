@@ -493,6 +493,13 @@ void fragment() {
 	vec3 nt = texture(nrm_tex, UV).rgb;
 	vec3 aux = texture(aux_tex, UV).rgb;
 	float skin = m.r;
+	// A narrow strip of the chin was labelled as the green collar in the scan.
+	if (at.y > 1.48 && at.y < 1.55 && at.z < -0.068) {
+		float jawline = smoothstep(1.481,1.497,at.y) * (1.0-smoothstep(1.521,1.549,at.y));
+		jawline *= (1.0-smoothstep(0.048,0.074,abs(at.x))) * smoothstep(0.068,0.091,-at.z);
+		c = mix(c,vec3(0.098,0.049,0.031),jawline*(1.0-skin));
+		skin = max(skin,jawline);
+	}
 	float wet_eye = 0.0;
 	float lash = 0.0;
 	if (eyes.w > 0.5 && at.y > 1.44 && skin > 0.02) {
@@ -1207,10 +1214,18 @@ static func _merge_skinned(root: Node) -> ArrayMesh:
 				var per := bo.size() / at.size()
 				for k in range(at.size()):
 					var arm := 0.0  # and whether it is an arm, which hangs right beside the tunic
+					# Collar weights transferred to the underside of the chin
+					# pull it away from the jaw when the head turns. Keep their
+					# total weight and leave the neck blend intact on both LODs.
+					if at[k].y > 1.485 and at[k].y < 1.56 and at[k].z < -0.074 and absf(at[k].x) < 0.070:
+						for j in range(k * per, (k + 1) * per):
+							if bo[j] == CHEST:
+								bo[j] = HEAD
 					for j in range(k * per, (k + 1) * per):
 						if (bo[j] >= UA_L and bo[j] <= HA_R) or bo[j] >= FINGER_BASE[0]:
 							arm += bw[j]
 					pc[k] = place(at[k], arm)
+				arr[Mesh.ARRAY_BONES] = bo
 				arr[Mesh.ARRAY_COLOR] = pc
 				var pic := PackedVector2Array()
 				pic.resize(at.size())

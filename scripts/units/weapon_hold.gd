@@ -506,9 +506,9 @@ func _smg_sling(hang: Transform3D) -> Mesh:
 		var fore := Vector3(0,0,-0.65*float(d.get("muzzle",0.45)))
 		var rear := Vector3(0,0,0.52*float(d.get("butt",0.30)))
 		_sew_sling(key, hang, [hang*fore, Vector3(0.136,0.072,-0.162),
-			Vector3(0.120,0.195,-0.090), Vector3(0.115,0.232,-0.018),
-			Vector3(0.089,0.223,0.075), Vector3(0,0.219,0.089),
-			Vector3(-0.097,0.225,0.070), Vector3(-0.125,0.231,-0.016),
+			Vector3(0.120,0.195,-0.090), Vector3(0.115,0.225,-0.018),
+			Vector3(0.089,0.211,0.075), Vector3(0,0.213,0.089),
+			Vector3(-0.097,0.211,0.070), Vector3(-0.125,0.224,-0.016),
 			Vector3(-0.130,0.191,-0.101), hang*rear])
 	return _slings[key]
 
