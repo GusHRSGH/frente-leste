@@ -6,7 +6,7 @@ extends Control
 ## Click or drag LMB to pan camera; RMB sends selected units directly.
 
 const SIZE := 164.0
-const RES := 224  # crisp topographic resolution per side
+const RES := 384  # crisp topographic resolution per side (used by minimap & foldable 1941 paper map)
 
 var battle
 var _tex: ImageTexture

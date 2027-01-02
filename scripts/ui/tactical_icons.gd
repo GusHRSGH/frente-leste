@@ -63,6 +63,22 @@ const ACCENT := {
 	"reload": Color(0.95, 0.72, 0.30),
 	"pinned": Color(0.95, 0.68, 0.26),
 	"no": Color(0.70, 0.72, 0.74),
+	"role_leader": Color(0.95, 0.72, 0.30),
+	"role_mg": Color(0.90, 0.76, 0.42),
+	"role_medic": Color(0.92, 0.36, 0.30),
+	"role_sniper": Color(0.62, 0.84, 0.94),
+	"role_engineer": Color(0.88, 0.68, 0.38),
+	"role_at": Color(0.94, 0.56, 0.28),
+	"role_mortar": Color(0.86, 0.74, 0.50),
+	"role_rifle": Color(0.66, 0.84, 0.66),
+	"bandage": Color(0.92, 0.88, 0.80),
+	"cover_full": Color(0.46, 0.82, 0.56),
+	"cover_half": Color(0.94, 0.70, 0.28),
+	"cover_open": Color(0.62, 0.64, 0.66),
+	"ping_tank": Color(0.96, 0.40, 0.26),
+	"ping_inf": Color(0.94, 0.34, 0.28),
+	"ping_gun": Color(0.96, 0.54, 0.24),
+	"zoom_eye": Color(0.94, 0.72, 0.34),
 }
 
 ## Optional non-square viewBox sizes for wide horizontal silhouettes (default 48x48).
@@ -145,6 +161,26 @@ const GLYPHS := {
 	"reload": "<path fill='none' stroke='#fff' stroke-width='3.8' stroke-linecap='round' d='M35 16A13 13 0 0 0 12.2 19M13 32a13 13 0 0 0 22.8-3'/><path fill='#fff' d='M37.5 9.5l1 9.5-9.2-1.8zM10.5 38.5l-1-9.5 9.2 1.8z'/>",
 	"pinned": "<path fill='none' stroke='#fff' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round' d='M11 11l13 10.5L37 11M11 22.5L24 33l13-10.5'/><rect x='10' y='37' width='28' height='3.6' rx='1.6' fill='#fff'/>",
 	"no": "<circle cx='24' cy='24' r='14' fill='none' stroke='#fff' stroke-width='3.8'/><path stroke='#fff' stroke-width='3.8' stroke-linecap='round' d='M14 14l20 20'/>",
+
+	# --- SQUAD ROLE BADGES (Soldier Mode 3D world icons & squad panel) ---
+	"role_leader": "<path fill='#fff' d='M24 6l4.6 9.8 10.8 1.4-7.9 7.5 2 10.7L24 30.2l-9.5 5.2 2-10.7-7.9-7.5 10.8-1.4L24 6z'/><path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round' d='M11 39l13-5.5L37 39'/>",
+	"role_mg": "<rect x='6' y='20' width='28' height='5.6' rx='1.6' fill='#fff'/><rect x='33' y='21.5' width='10' height='2.6' rx='1' fill='#fff'/><rect x='13' y='25.2' width='5.2' height='9.2' rx='1' fill='#fff' opacity='0.88'/><path fill='none' stroke='#fff' stroke-width='3.0' stroke-linecap='round' d='M26 25.5L20 39M26 25.5L33 39M18 39h17'/><path fill='#fff' d='M7 16h12v4H7z' opacity='0.78'/>",
+	"role_medic": "<path fill='none' stroke='#fff' stroke-width='3.4' d='M24 6l15 5.2v11.3c0 9.6-6.2 15.8-15 19.5-8.8-3.7-15-9.9-15-19.5V11.2L24 6z'/><rect x='20.5' y='14' width='7' height='20' rx='1.5' fill='#fff'/><rect x='14' y='20.5' width='20' height='7' rx='1.5' fill='#fff'/>",
+	"role_sniper": "<circle cx='24' cy='24' r='13' fill='none' stroke='#fff' stroke-width='3.0'/><circle cx='24' cy='24' r='5' fill='none' stroke='#fff' stroke-width='2.0' opacity='0.85'/><circle cx='24' cy='24' r='1.8' fill='#fff'/><path stroke='#fff' stroke-width='3.0' stroke-linecap='round' d='M24 4v9M24 35v9M4 24h9M35 24h9'/>",
+	"role_engineer": "<path fill='none' stroke='#fff' stroke-width='3.6' stroke-linecap='round' d='M36 12L17 31'/><path fill='#fff' d='M16.5 24.5l7 7-7.8 8.8c-2.4 2.4-6.8 1.6-8.4-.2-1.5-1.8-2.2-6.2.2-8.6l9-7z'/><path fill='#fff' d='M33 8a7 7 0 0 0-8.2 8.8l3.5-3.5 4.4 4.4-3.5 3.5A7 7 0 0 0 38 13l-3.6 3.6-2.2-2.2L35.8 10.8 33 8z'/>",
+	"role_at": "<path fill='none' stroke='#fff' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round' d='M10 38L34 14'/><path fill='#fff' d='M39 9l-14 3.6 10.4 10.4L39 9z'/><path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' d='M10 26l12 12' opacity='0.8'/>",
+	"role_mortar": "<rect x='9' y='35' width='18' height='5.5' rx='1.5' fill='#fff'/><path fill='none' stroke='#fff' stroke-width='6.5' stroke-linecap='round' d='M16 34L34 12'/><path fill='none' stroke='#fff' stroke-width='3.0' stroke-linecap='round' d='M26 22l12 14'/><circle cx='39' cy='8' r='2.6' fill='#fff' opacity='0.85'/>",
+	"role_rifle": "<path fill='none' stroke='#fff' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round' d='M11 30l13-13 13 13'/><path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round' d='M14 38l10-10 10 10' opacity='0.78'/>",
+
+	# --- SOLDIER HUD: BANDAGE, COVER SHIELDS, CONTACT PINGS, OPTIC ---
+	"bandage": "<rect x='8' y='13' width='32' height='22' rx='4' fill='none' stroke='#fff' stroke-width='3.4'/><path fill='#fff' d='M10 15h9v18h-9z' opacity='0.28'/><path fill='#fff' d='M29 15h9v18h-9z' opacity='0.28'/><rect x='21.5' y='17.5' width='5' height='13' rx='1' fill='#fff'/><rect x='17.5' y='21.5' width='13' height='5' rx='1' fill='#fff'/>",
+	"cover_full": "<path fill='#fff' d='M24 6l15 5.2v11.3c0 9.6-6.2 15.8-15 19.5-8.8-3.7-15-9.9-15-19.5V11.2L24 6z'/>",
+	"cover_half": "<path fill='none' stroke='#fff' stroke-width='3.4' d='M24 6l15 5.2v11.3c0 9.6-6.2 15.8-15 19.5-8.8-3.7-15-9.9-15-19.5V11.2L24 6z'/><path fill='#fff' d='M10.5 24h27c-.5 7.4-5.5 13-13.5 16.5C16 37 11 31.4 10.5 24z'/>",
+	"cover_open": "<path fill='none' stroke='#fff' stroke-width='3.0' stroke-dasharray='5 4' d='M24 6l15 5.2v11.3c0 9.6-6.2 15.8-15 19.5-8.8-3.7-15-9.9-15-19.5V11.2L24 6z'/>",
+	"ping_tank": "<rect x='7' y='24' width='34' height='9' rx='4.2' fill='#fff'/><path fill='#fff' d='M13 24l3.5-8h13l3.5 8H13z'/><rect x='29' y='17.5' width='15' height='3.4' rx='1.2' fill='#fff'/><circle cx='13' cy='28.5' r='1.8' fill='#111' opacity='0.5'/><circle cx='20' cy='28.5' r='1.8' fill='#111' opacity='0.5'/><circle cx='27' cy='28.5' r='1.8' fill='#111' opacity='0.5'/><circle cx='34' cy='28.5' r='1.8' fill='#111' opacity='0.5'/>",
+	"ping_inf": "<path fill='#fff' d='M24 7L8 37h32L24 7z' opacity='0.26'/><path fill='none' stroke='#fff' stroke-width='3.4' stroke-linejoin='round' d='M24 8L8.5 37h31L24 8z'/><rect x='21.8' y='17' width='4.4' height='11' rx='1.5' fill='#fff'/><circle cx='24' cy='32.5' r='2.4' fill='#fff'/>",
+	"ping_gun": "<circle cx='16' cy='29' r='7.5' fill='none' stroke='#fff' stroke-width='3.4'/><circle cx='16' cy='29' r='2.2' fill='#fff'/><path fill='#fff' d='M14 23l25-11 1.6 3.6-25 11L14 23z'/><path fill='none' stroke='#fff' stroke-width='3.4' stroke-linecap='round' d='M9 35l-4 4'/><path fill='none' stroke='#fff' stroke-width='2.6' stroke-linecap='round' d='M23 22l4 13'/>",
+	"zoom_eye": "<circle cx='21' cy='21' r='11' fill='none' stroke='#fff' stroke-width='3.4'/><circle cx='21' cy='21' r='2.4' fill='#fff'/><path fill='none' stroke='#fff' stroke-width='2.4' stroke-linecap='round' d='M21 12.5v3.2M21 26.3v3.2M12.5 21h3.2M26.3 21h3.2'/><path fill='none' stroke='#fff' stroke-width='4.2' stroke-linecap='round' d='M29.5 29.5L40 40'/>",
 }
 
 static var _tex_cache: Dictionary = {}

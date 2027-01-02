@@ -357,6 +357,9 @@ func cry(ev: String, who) -> void:
 	var foe = _foe_of(who)
 	if ev in ["contact", "tank", "flank"] and foe == null:
 		return
+	if ev in ["contact", "tank", "flank"] and foe != null and battle.soldier_mode != null and is_instance_valid(battle.soldier_mode):
+		var pkind := "tank" if foe.has_method("is_tank") else ("gun" if foe.has_method("is_field_gun") else "inf")
+		battle.soldier_mode.add_enemy_ping(foe.global_position, pkind, _surname(who), 15.0)
 	var mate = null
 	var near := 14.0 * 14.0
 	for o in battle.squad_members(who.team, who.squad_id):

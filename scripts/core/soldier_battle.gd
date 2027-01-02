@@ -42,6 +42,9 @@ var contact := false
 var mortar_range := 120.0
 var notice := ""
 var notice_t := 0.0
+var map_open := false
+var enemy_pings: Array = []  # [{pos: Vector3, kind: String, by: String, ttl: float, max_ttl: float}]
+var _ping_scan_t := 0.0
 
 var _t := 0.0
 var _away := 0.0
@@ -93,6 +96,8 @@ func start(c: Dictionary) -> void:
 ## The staff's screen goes; what one man sees stays.
 func _strip_screen() -> void:
 	var hud = battle.hud
+	if battle.minimap != null and is_instance_valid(battle.minimap) and battle.minimap._tex == null and battle.minimap.has_method("_bake"):
+		battle.minimap._bake()
 	for n in [battle.minimap, battle.order_cursor, battle.follow_view, hud.bar, hud.diorama_hud, hud.capture_ui, hud.support_panel, battle.overlay, battle.head_tags, battle.ghosts, hud.log_label, hud.help_label, hud._alert_box]:
 		if n != null and is_instance_valid(n):
 			n.visible = false
@@ -379,6 +384,7 @@ func _process(delta: float) -> void:
 		_lamp.light_energy = move_toward(_lamp.light_energy, 0.55 if inside else 0.0, delta * 0.6)
 	notice_t -= delta
 	show_squad = maxf(0.0, show_squad - delta)
+	_tick_pings(delta)
 	if ended != "":
 		_wait -= delta
 		return
@@ -619,6 +625,69 @@ func here() -> Vector3:
 	if ride != null and is_instance_valid(ride):
 		return ride.global_position
 	return man.global_position if man != null and is_instance_valid(man) else battle.camera_rig.position
+
+
+## Cached topographic texture for the foldable 1941 paper tactical map (M).
+func map_texture() -> Texture2D:
+	if battle != null and battle.minimap != null and is_instance_valid(battle.minimap):
+		if battle.minimap._tex == null and battle.minimap.has_method("_bake"):
+			battle.minimap._bake()
+		return battle.minimap._tex
+	return null
+
+
+## Register a temporary enemy contact ping seen/called out by the squad.
+func add_enemy_ping(world_pos: Vector3, kind: String, by := "", ttl := 14.0) -> void:
+	var pkind := kind if kind in ["tank", "gun", "inf"] else "inf"
+	for pg in enemy_pings:
+		if str(pg["kind"]) == pkind and (pg["pos"] as Vector3).distance_to(world_pos) < 12.0:
+			pg["pos"] = world_pos
+			pg["ttl"] = maxf(float(pg["ttl"]), ttl)
+			pg["max_ttl"] = maxf(float(pg["max_ttl"]), ttl)
+			if by != "":
+				pg["by"] = by
+			return
+	enemy_pings.append({"pos": world_pos, "kind": pkind, "by": by, "ttl": ttl, "max_ttl": ttl})
+	if enemy_pings.size() > 10:
+		enemy_pings.pop_front()
+
+
+func _tick_pings(delta: float) -> void:
+	if not enemy_pings.is_empty():
+		var keep: Array = []
+		for pg in enemy_pings:
+			pg["ttl"] = float(pg["ttl"]) - delta
+			if float(pg["ttl"]) > 0.0:
+				keep.append(pg)
+		enemy_pings = keep
+	_ping_scan_t -= delta
+	if _ping_scan_t > 0.0 or battle == null or man == null or not is_instance_valid(man):
+		return
+	_ping_scan_t = 2.0
+	var my_pos: Vector3 = here()
+	for s in battle.squad_members(team, squad):
+		if s == man or not is_instance_valid(s) or not s.is_active():
+			continue
+		if s.global_position.distance_to(my_pos) > 65.0:
+			continue
+		var tgt = s.target
+		if tgt == null or not is_instance_valid(tgt) or not tgt.is_active():
+			continue
+		if not battle.is_visible_to(team, tgt):
+			continue
+		var pkind := "tank" if tgt.has_method("is_tank") else ("gun" if tgt.has_method("is_field_gun") else "inf")
+		add_enemy_ping(tgt.global_position, pkind, surname(s.display_name), 11.0)
+
+
+## Current cover quality behind the controlled soldier for the HUD shield badge.
+func cover_state() -> String:
+	if man == null or not is_instance_valid(man) or ride != null:
+		return ""
+	if man._high_cover() or man.hidden_by_cover():
+		return "full"
+	if man.current_cover() != null or man._cover_top > 0.35 or man.posture == man.Posture.PRONE:
+		return "half"
+	return "open"
 
 
 func _keeping(delta: float) -> void:
@@ -912,6 +981,10 @@ func pointer() -> bool:
 
 func handle_input(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if map_open:
+			map_open = false
+			battle.sound.play_ui("click", -12.0)
+			return true
 		if not battle.game_over:
 			battle.hud.toggle_pause_menu()
 			return true
@@ -925,6 +998,10 @@ func handle_input(event: InputEvent) -> bool:
 		if ended != "" or _next != null:
 			return true
 		match event.keycode:
+			KEY_M:
+				map_open = not map_open
+				battle.sound.play_ui("click", -10.0)
+				return true
 			KEY_F:
 				_act()
 				return true
@@ -969,6 +1046,8 @@ func handle_input(event: InputEvent) -> bool:
 		return true
 	if event is InputEventMouseButton and event.pressed and man != null and ride == null and man.is_mortar() and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		mortar_range = clampf(mortar_range + (6.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -6.0), float(man.weapon.get("min_range", 50.0)) + 2.0, float(man.weapon["range"]) - 2.0)
+		return true
+	if map_open and event is InputEventMouseButton:
 		return true
 	if ride != null:
 		return battle.driver.handle_input(event)
