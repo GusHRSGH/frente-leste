@@ -652,10 +652,10 @@ func _settle() -> void:
 	if _in + _out > 12.0:
 		if _in >= _out:
 			tally["obeyed"] += 1
-			_award_merit(20, 3, "ORDEM OBEDECIDA", Color(0.54, 0.82, 0.58))
+			_award_merit(20, 3, "ORDER CARRIED OUT", Color(0.54, 0.82, 0.58))
 		else:
 			tally["ignored"] += 1
-			_award_merit(0, -3, "FORA DE POSIÇÃO", Color(0.92, 0.36, 0.28))
+			_award_merit(0, -3, "OUT OF POSITION", Color(0.92, 0.36, 0.28))
 	_in = 0.0
 	_out = 0.0
 
@@ -667,13 +667,13 @@ func commander_info() -> Dictionary:
 	if not ResourceLoader.exists(portrait):
 		portrait = "res://assets/ui/unit_portraits/de_assault.png" if team == 0 else "res://assets/ui/unit_portraits/su_assault.png"
 	if leads():
-		return {"name": "QG DO BATALHÃO", "rank": "COMANDO", "portrait": portrait}
+		return {"name": "BATTALION HQ", "rank": "COMMAND", "portrait": portrait}
 	var ldr = leader()
 	if ldr != null and is_instance_valid(ldr):
 		var nm := str(ldr.display_name)
 		var rnk := "OFC" if str(ldr.role) == "officer" else "SL"
 		return {"name": nm.to_upper(), "rank": rnk, "portrait": portrait}
-	return {"name": "COMANDO DE SETOR", "rank": "HQ", "portrait": portrait}
+	return {"name": "SECTOR COMMAND", "rank": "HQ", "portrait": portrait}
 
 
 func _award_merit(pts: int, trust_d: int, reason: String, col := Color(0.94, 0.68, 0.30)) -> void:
@@ -751,7 +751,7 @@ func _tick_mission(delta: float) -> void:
 			var d := my_pos.distance_to(tgt)
 			var denom := maxf(10.0, _mission_start_dist - 14.0)
 			mission["progress"] = clampf((_mission_start_dist - d) / denom, 0.0, 1.0)
-			mission["sub"] = "Restam %d m" % maxi(0, roundi(d / WorldMetrics.VEHICLE_SCALE))
+			mission["sub"] = "%d m to go" % maxi(0, roundi(d / WorldMetrics.VEHICLE_SCALE))
 			if d <= 16.0:
 				done = true
 		"hold_position":
@@ -761,7 +761,7 @@ func _tick_mission(delta: float) -> void:
 				var mult := 1.35 if cover_state() in ["full", "half"] else 1.0
 				_mission_hold_t += delta * mult
 			mission["progress"] = clampf(_mission_hold_t / 12.0, 0.0, 1.0)
-			mission["sub"] = "Na posição · %d%%" % roundi(float(mission["progress"]) * 100.0) if in_zone else "Retorne ao setor"
+			mission["sub"] = "In position · %d%%" % roundi(float(mission["progress"]) * 100.0) if in_zone else "Get back to the sector"
 			if _mission_hold_t >= 12.0:
 				done = true
 		"spot_threat":
@@ -773,7 +773,7 @@ func _tick_mission(delta: float) -> void:
 		"suppress_enemy":
 			var dk := int(tally["kills"]) - _mission_kills0
 			mission["progress"] = 1.0 if dk > 0 else clampf(float(_mission_shots) / 5.0, 0.0, 1.0)
-			mission["sub"] = "Disparos %d/5 ou 1 abate" % mini(_mission_shots, 5)
+			mission["sub"] = "Shots %d/5 or 1 kill" % mini(_mission_shots, 5)
 			if dk > 0 or _mission_shots >= 5:
 				done = true
 		"dig_in":
@@ -781,7 +781,7 @@ func _tick_mission(delta: float) -> void:
 			if cs in ["full", "half"] or man.digging:
 				_mission_hold_t += delta
 			mission["progress"] = clampf(_mission_hold_t / 4.0, 0.0, 1.0)
-			mission["sub"] = "Protegido %.1fs / 4.0s" % minf(_mission_hold_t, 4.0)
+			mission["sub"] = "In cover %.1fs / 4.0s" % minf(_mission_hold_t, 4.0)
 			if _mission_hold_t >= 4.0:
 				done = true
 	if done:
@@ -802,24 +802,24 @@ func _roll_mission() -> void:
 	for m in mates:
 		var s = m.get("s")
 		if s != null and is_instance_valid(s) and s.is_down() and s.global_position.distance_to(my_pos) <= 55.0:
-			mission = {"id": "rescue_mate", "title": "RESGATAR %s" % surname(str(m["name"])).to_upper(), "sub": "Aproxime-se e use [F]", "icon": "wounded", "progress": 0.0, "pos": s.global_position, "time_left": 55.0, "max_time": 55.0, "merit_reward": 40, "trust_reward": 6, "state": "active", "state_t": 0.0}
+			mission = {"id": "rescue_mate", "title": "RESCUE %s" % surname(str(m["name"])).to_upper(), "sub": "Get close and press [F]", "icon": "wounded", "progress": 0.0, "pos": s.global_position, "time_left": 55.0, "max_time": 55.0, "merit_reward": 40, "trust_reward": 6, "state": "active", "state_t": 0.0}
 			return
 	var cycle := _mission_seq % 4
 	var okind := str(order.get("kind", ""))
 	if cycle == 0 and okind == "move" and my_pos.distance_to(order["pos"]) > 18.0:
 		var tp: Vector3 = order["pos"]
 		_mission_start_dist = maxf(20.0, my_pos.distance_to(tp))
-		mission = {"id": "advance_point", "title": "AVANÇAR ATÉ %s" % str(order["name"]).to_upper(), "sub": "Siga a linha do comandante", "icon": "move", "progress": 0.0, "pos": tp, "time_left": 75.0, "max_time": 75.0, "merit_reward": 35, "trust_reward": 5, "state": "active", "state_t": 0.0}
+		mission = {"id": "advance_point", "title": "ADVANCE TO %s" % str(order["name"]).to_upper(), "sub": "Follow the sergeant's line", "icon": "move", "progress": 0.0, "pos": tp, "time_left": 75.0, "max_time": 75.0, "merit_reward": 35, "trust_reward": 5, "state": "active", "state_t": 0.0}
 	elif cycle == 1 or (not contact and okind == "hold"):
 		var hp: Vector3 = order["pos"] if okind != "" else my_pos
-		mission = {"id": "dig_in", "title": "PROCURAR COBERTURA", "sub": "Abrigue-se ou cave [H]", "icon": "cover_full", "progress": 0.0, "pos": hp, "time_left": 45.0, "max_time": 45.0, "merit_reward": 25, "trust_reward": 4, "state": "active", "state_t": 0.0}
+		mission = {"id": "dig_in", "title": "TAKE COVER", "sub": "Get behind cover or dig in [H]", "icon": "cover_full", "progress": 0.0, "pos": hp, "time_left": 45.0, "max_time": 45.0, "merit_reward": 25, "trust_reward": 4, "state": "active", "state_t": 0.0}
 	elif cycle == 2:
-		mission = {"id": "spot_threat", "title": "RECONHECER INIMIGO", "sub": "Segure [T] e marque alvo", "icon": "radial_spot", "progress": 0.0, "pos": order["pos"] if okind != "" else my_pos, "time_left": 60.0, "max_time": 60.0, "merit_reward": 30, "trust_reward": 4, "state": "active", "state_t": 0.0}
+		mission = {"id": "spot_threat", "title": "SPOT THE ENEMY", "sub": "Hold [T] and mark a target", "icon": "radial_spot", "progress": 0.0, "pos": order["pos"] if okind != "" else my_pos, "time_left": 60.0, "max_time": 60.0, "merit_reward": 30, "trust_reward": 4, "state": "active", "state_t": 0.0}
 	elif contact:
-		mission = {"id": "suppress_enemy", "title": "SUPRIMIR POSIÇÃO INIMIGA", "sub": "Disparos 0/5 ou 1 abate", "icon": "radial_cover", "progress": 0.0, "pos": order["pos"] if okind != "" else my_pos, "time_left": 65.0, "max_time": 65.0, "merit_reward": 35, "trust_reward": 5, "state": "active", "state_t": 0.0}
+		mission = {"id": "suppress_enemy", "title": "SUPPRESS ENEMY POSITION", "sub": "Shots 0/5 or 1 kill", "icon": "radial_cover", "progress": 0.0, "pos": order["pos"] if okind != "" else my_pos, "time_left": 65.0, "max_time": 65.0, "merit_reward": 35, "trust_reward": 5, "state": "active", "state_t": 0.0}
 	else:
 		var fp: Vector3 = order["pos"] if okind != "" else my_pos
-		mission = {"id": "hold_position", "title": "MANTER O SETOR", "sub": "Mantenha posição · 0%", "icon": "defend", "progress": 0.0, "pos": fp, "time_left": 65.0, "max_time": 65.0, "merit_reward": 30, "trust_reward": 4, "state": "active", "state_t": 0.0}
+		mission = {"id": "hold_position", "title": "HOLD THE SECTOR", "sub": "Hold position · 0%", "icon": "defend", "progress": 0.0, "pos": fp, "time_left": 65.0, "max_time": 65.0, "merit_reward": 30, "trust_reward": 4, "state": "active", "state_t": 0.0}
 
 
 func _complete_mission() -> void:
@@ -830,14 +830,14 @@ func _complete_mission() -> void:
 	mission["state_t"] = 4.0
 	var mr := int(mission["merit_reward"])
 	var tr := int(mission["trust_reward"])
-	mission["sub"] = "CONCLUÍDA · +%d MÉRITO · +%d CONF." % [mr, tr]
+	mission["sub"] = "COMPLETE · +%d MERIT · +%d TRUST" % [mr, tr]
 	tally["missions_done"] = int(tally["missions_done"]) + 1
-	_award_merit(mr, tr, "MISSÃO: " + str(mission["title"]), Color(0.54, 0.82, 0.58))
+	_award_merit(mr, tr, "TASK: " + str(mission["title"]), Color(0.54, 0.82, 0.58))
 	if battle != null and battle.sound != null:
 		battle.sound.play_ui("click", -8.0)
 	var by = leader()
 	if by != null and is_instance_valid(by):
-		speak(by, "Bom trabalho, %s! Continue assim!" % surname(who), 4)
+		speak(by, "Good work, %s! Keep it up!" % surname(who), 4)
 
 
 func _fail_mission() -> void:
@@ -845,9 +845,9 @@ func _fail_mission() -> void:
 		return
 	mission["state"] = "failed"
 	mission["state_t"] = 3.5
-	mission["sub"] = "TEMPO ESGOTADO"
+	mission["sub"] = "OUT OF TIME"
 	tally["missions_failed"] = int(tally["missions_failed"]) + 1
-	_award_merit(0, -2, "MISSÃO FALHOU", Color(0.92, 0.36, 0.28))
+	_award_merit(0, -2, "TASK FAILED", Color(0.92, 0.36, 0.28))
 
 
 func wants_cursor() -> bool:
@@ -856,12 +856,12 @@ func wants_cursor() -> bool:
 
 func radial_slices() -> Array:
 	return [
-		{"id": "spot", "label": "MARCAR INIMIGO", "sub": "Ping no mapa", "icon": "radial_spot", "accent": Color(0.96, 0.42, 0.28)},
-		{"id": "cover_fire", "label": "FOGO COBERTURA", "sub": "Suprimir alvo", "icon": "radial_cover", "accent": Color(0.94, 0.70, 0.28)},
-		{"id": "smoke", "label": "PEDIR FUMAÇA", "sub": "Cortina tática", "icon": "radial_smoke", "accent": Color(0.76, 0.82, 0.88)},
-		{"id": "medic", "label": "PEDIR MÉDICO", "sub": "Socorro rápido", "icon": "radial_medic", "accent": Color(0.92, 0.36, 0.30)},
-		{"id": "ammo", "label": "PEDIR MUNIÇÃO", "sub": "Compartilhar", "icon": "radial_ammo", "accent": Color(0.86, 0.74, 0.44)},
-		{"id": "affirm", "label": "SEGUIR-ME" if leads() else "ENTENDIDO", "sub": "Confirmar ordem", "icon": "radial_affirm", "accent": Color(0.46, 0.82, 0.56)},
+		{"id": "spot", "label": "SPOT ENEMY", "sub": "Mark on map", "icon": "radial_spot", "accent": Color(0.96, 0.42, 0.28)},
+		{"id": "cover_fire", "label": "COVERING FIRE", "sub": "Suppress target", "icon": "radial_cover", "accent": Color(0.94, 0.70, 0.28)},
+		{"id": "smoke", "label": "SMOKE", "sub": "Screen the advance", "icon": "radial_smoke", "accent": Color(0.76, 0.82, 0.88)},
+		{"id": "medic", "label": "MEDIC", "sub": "Call for help", "icon": "radial_medic", "accent": Color(0.92, 0.36, 0.30)},
+		{"id": "ammo", "label": "AMMO", "sub": "Ask a comrade", "icon": "radial_ammo", "accent": Color(0.86, 0.74, 0.44)},
+		{"id": "affirm", "label": "FOLLOW ME" if leads() else "UNDERSTOOD", "sub": "Acknowledge orders", "icon": "radial_affirm", "accent": Color(0.46, 0.82, 0.56)},
 	]
 
 
@@ -942,15 +942,15 @@ func execute_radial(idx: int) -> void:
 			add_enemy_ping(ppos, pkind, surname(who), 18.0)
 			_spot_total += 1
 			man.do_act("signal_point")
-			speak(man, "Inimigo à vista! Marcado no mapa!" if real_enemy else "Atenção àquele setor!", 4)
+			speak(man, "Enemy spotted! Marked on the map!" if real_enemy else "Watch that sector!", 4)
 			if real_enemy and _spot_merit_cd <= 0.0:
 				_spot_merit_cd = 10.0
-				_award_merit(5, 1, "CONTATO MARCADO", Color(0.96, 0.48, 0.28))
+				_award_merit(5, 1, "CONTACT SPOTTED", Color(0.96, 0.48, 0.28))
 			if battle.sound != null:
 				battle.sound.play_ui("click", -9.0)
 		"cover_fire":
 			man.do_act("signal_advance")
-			speak(man, "Fogo de cobertura naquele setor!", 4)
+			speak(man, "Covering fire on that sector!", 4)
 			var fire_at: Vector3 = aim_pt
 			var n_sup := 0
 			for s in mates_live:
@@ -961,10 +961,10 @@ func execute_radial(idx: int) -> void:
 						s.facing = to_dir.normalized()
 					n_sup += 1
 			if ldr != null and is_instance_valid(ldr):
-				speak(ldr, "Cobrimos você! Avance!" if n_sup > 0 else "Mantenha a cabeça baixa!", 3)
-			_say_notice("Fogo de cobertura solicitado." if n_sup > 0 else "Nenhum companheiro próximo para cobrir.", 2.6)
+				speak(ldr, "We've got you covered! Move!" if n_sup > 0 else "Keep your head down!", 3)
+			_say_notice("Covering fire requested." if n_sup > 0 else "Nobody close enough to cover you.", 2.6)
 		"smoke":
-			speak(man, "Cortina de fumaça!", 4)
+			speak(man, "Smoke it!", 4)
 			var thrown := false
 			var to_aim: Vector3 = aim_pt - man.global_position
 			to_aim.y = 0.0
@@ -980,13 +980,13 @@ func execute_radial(idx: int) -> void:
 						var sp2: Vector3 = s.global_position + (d2.normalized() * minf(d2.length(), 22.0) if d2.length() > 1.0 else s.facing * 12.0)
 						sp2 = battle.terrain.on_ground(battle.clamp_to_map(sp2))
 						if s.start_smoke_throw(sp2):
-							speak(s, "Fumaça saindo!", 4)
+							speak(s, "Smoke out!", 4)
 							thrown = true
 							break
 			if not thrown:
-				_say_notice("Sem fumaça disponível — use a cobertura!", 2.8)
+				_say_notice("No smoke left — use the cover!", 2.8)
 		"medic":
-			speak(man, "Médico! Precisamos de socorro!", 5)
+			speak(man, "Medic! We need help here!", 5)
 			var hurt_mate = null
 			var best_d := 60.0
 			for s in battle.soldiers:
@@ -1002,16 +1002,16 @@ func execute_radial(idx: int) -> void:
 					md = d
 					med = s
 			if med != null:
-				speak(med, "A caminho! Aguenta firme!", 4)
+				speak(med, "Coming! Hold on!", 4)
 				if target_p != null and med.can_rescue() and target_p.is_down():
 					med.start_rescue(target_p)
 				else:
 					med.order_move(battle.clamp_to_map(man.global_position), true, false)
 			else:
-				_say_notice("Nenhum médico próximo.", 2.4)
+				_say_notice("No medic nearby.", 2.4)
 		"ammo":
 			if _ammo_share_cd > 0.0:
-				_say_notice("Munição recém-compartilhada (%ds)." % ceili(_ammo_share_cd), 2.2)
+				_say_notice("Ammo was just shared (%ds)." % ceili(_ammo_share_cd), 2.2)
 				return
 			var helper = null
 			var bd := 20.0
@@ -1024,24 +1024,24 @@ func execute_radial(idx: int) -> void:
 				var add_n := maxi(10, int(man.weapon.get("mag", 5)) * 2)
 				man.ammo_reserve += add_n
 				_ammo_share_cd = 45.0
-				speak(man, "Preciso de munição!", 4)
-				speak(helper, "Pegue estes cartuchos!", 4)
-				_say_notice("+%d munição recebida de %s." % [add_n, surname(helper.display_name)], 3.0)
+				speak(man, "I need ammo!", 4)
+				speak(helper, "Take these clips!", 4)
+				_say_notice("+%d rounds from %s." % [add_n, surname(helper.display_name)], 3.0)
 			else:
-				_say_notice("Aproxime-se do esquadrão (<20m) para pedir munição.", 2.8)
+				_say_notice("Get within 20 m of the squad to ask for ammo.", 2.8)
 		"affirm":
 			if leads():
 				give("follow")
 			else:
 				man.do_act("signal_rally")
-				speak(man, "Entendido! A caminho!", 4)
+				speak(man, "Understood! On my way!", 4)
 				if _affirm_cd <= 0.0:
 					_affirm_cd = 30.0
 					for s in mates_live:
 						if s.global_position.distance_to(man.global_position) <= 25.0:
 							s.morale = minf(100.0, s.morale + 8.0)
 				if ldr != null and is_instance_valid(ldr):
-					speak(ldr, "Muito bem! Mantenham o ritmo!", 3)
+					speak(ldr, "Well done! Keep the pace!", 3)
 
 
 func here() -> Vector3:
