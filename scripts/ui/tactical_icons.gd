@@ -79,6 +79,14 @@ const ACCENT := {
 	"ping_inf": Color(0.94, 0.34, 0.28),
 	"ping_gun": Color(0.96, 0.54, 0.24),
 	"zoom_eye": Color(0.94, 0.72, 0.34),
+	"radial_spot": Color(0.96, 0.42, 0.28),
+	"radial_medic": Color(0.92, 0.36, 0.30),
+	"radial_cover": Color(0.94, 0.70, 0.28),
+	"radial_ammo": Color(0.86, 0.74, 0.44),
+	"radial_smoke": Color(0.76, 0.82, 0.88),
+	"radial_affirm": Color(0.46, 0.82, 0.56),
+	"mission_star": Color(0.96, 0.74, 0.28),
+	"merit_medal": Color(0.95, 0.78, 0.36),
 }
 
 ## Optional non-square viewBox sizes for wide horizontal silhouettes (default 48x48).
@@ -181,6 +189,16 @@ const GLYPHS := {
 	"ping_inf": "<path fill='#fff' d='M24 7L8 37h32L24 7z' opacity='0.26'/><path fill='none' stroke='#fff' stroke-width='3.4' stroke-linejoin='round' d='M24 8L8.5 37h31L24 8z'/><rect x='21.8' y='17' width='4.4' height='11' rx='1.5' fill='#fff'/><circle cx='24' cy='32.5' r='2.4' fill='#fff'/>",
 	"ping_gun": "<circle cx='16' cy='29' r='7.5' fill='none' stroke='#fff' stroke-width='3.4'/><circle cx='16' cy='29' r='2.2' fill='#fff'/><path fill='#fff' d='M14 23l25-11 1.6 3.6-25 11L14 23z'/><path fill='none' stroke='#fff' stroke-width='3.4' stroke-linecap='round' d='M9 35l-4 4'/><path fill='none' stroke='#fff' stroke-width='2.6' stroke-linecap='round' d='M23 22l4 13'/>",
 	"zoom_eye": "<circle cx='21' cy='21' r='11' fill='none' stroke='#fff' stroke-width='3.4'/><circle cx='21' cy='21' r='2.4' fill='#fff'/><path fill='none' stroke='#fff' stroke-width='2.4' stroke-linecap='round' d='M21 12.5v3.2M21 26.3v3.2M12.5 21h3.2M26.3 21h3.2'/><path fill='none' stroke='#fff' stroke-width='4.2' stroke-linecap='round' d='M29.5 29.5L40 40'/>",
+
+	# --- STAGE 2: RADIAL WHEEL, MICRO-MISSIONS & MERIT ---
+	"radial_spot": "<circle cx='14' cy='26' r='8' fill='none' stroke='#fff' stroke-width='3.2'/><circle cx='34' cy='26' r='8' fill='none' stroke='#fff' stroke-width='3.2'/><path fill='#fff' d='M18 16h12v4H18zM10 18l5-6h6l-1 6H10zm28 0l-5-6h-6l1 6h10z'/><circle cx='14' cy='26' r='2.2' fill='#fff'/><circle cx='34' cy='26' r='2.2' fill='#fff'/><path fill='none' stroke='#fff' stroke-width='2.6' stroke-linecap='round' d='M24 7v5M17 9l2.5 3.5M31 9l-2.5 3.5'/>",
+	"radial_medic": "<rect x='20' y='12' width='8' height='24' rx='2' fill='#fff'/><rect x='12' y='20' width='24' height='8' rx='2' fill='#fff'/><path fill='none' stroke='#fff' stroke-width='2.6' stroke-linecap='round' d='M9 13A19 19 0 0 1 17 7M39 13A19 19 0 0 0 31 7M9 35a19 19 0 0 0 8 6M39 35a19 19 0 0 1-8 6'/>",
+	"radial_cover": "<path fill='none' stroke='#fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round' d='M8 22l9-9 9 9M8 33l9-9 9 9'/><path fill='#fff' d='M28 24l13-6-3.5 6 3.5 6-13-6z'/><circle cx='28' cy='24' r='2.2' fill='#fff'/>",
+	"radial_ammo": "<rect x='8' y='16' width='32' height='22' rx='2.5' fill='none' stroke='#fff' stroke-width='3.2'/><path stroke='#fff' stroke-width='2.8' d='M8 23h32M17 16v-4h14v4'/><rect x='15' y='27' width='4' height='8' rx='1' fill='#fff'/><rect x='22' y='27' width='4' height='8' rx='1' fill='#fff'/><rect x='29' y='27' width='4' height='8' rx='1' fill='#fff'/>",
+	"radial_smoke": "<rect x='18' y='22' width='12' height='19' rx='2.5' fill='#fff'/><rect x='20.5' y='17' width='7' height='5' rx='1' fill='#fff'/><path fill='#fff' opacity='0.88' d='M13 15a5 5 0 0 1 1.5-9.8A7 7 0 0 1 28 7.5 4.8 4.8 0 0 1 32 15H13z'/>",
+	"radial_affirm": "<path fill='none' stroke='#fff' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round' d='M11 26l9 9 18-20'/><path fill='none' stroke='#fff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round' d='M12 13l12-6 12 6' opacity='0.78'/>",
+	"mission_star": "<path fill='none' stroke='#fff' stroke-width='2.8' d='M24 5l19 19-19 19L5 24 24 5z' opacity='0.88'/><path fill='#fff' d='M24 12l3.4 7.4 8.1 1-5.9 5.6 1.5 8L24 30l-7.1 4 1.5-8-5.9-5.6 8.1-1L24 12z'/>",
+	"merit_medal": "<path fill='#fff' opacity='0.82' d='M15 6h7l2 10h-6L15 6zm18 0h-7l-2 10h6l3-10z'/><circle cx='24' cy='29' r='11.5' fill='none' stroke='#fff' stroke-width='3.2'/><path fill='#fff' d='M24 20.5l2.4 5.2 5.7.7-4.2 3.9 1.1 5.7-5-2.8-5 2.8 1.1-5.7-4.2-3.9 5.7-.7L24 20.5z'/>",
 }
 
 static var _tex_cache: Dictionary = {}

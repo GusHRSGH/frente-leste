@@ -35,7 +35,7 @@ var order := {"kind": "", "pos": Vector3.ZERO, "r": 20.0, "name": ""}
 var prompts: Array = []  # [key, what it does], for the screen
 var down := false
 var ended := ""  # why he takes no further part: "dead", "hospital"; "" while he fights
-var tally := {"kills": 0, "obeyed": 0, "ignored": 0, "warned": 0, "rescued": 0, "downed": 0, "captured": 0, "secs": 0.0, "fallen": []}
+var tally := {"kills": 0, "obeyed": 0, "ignored": 0, "warned": 0, "rescued": 0, "downed": 0, "captured": 0, "secs": 0.0, "fallen": [], "merit": 0, "missions_done": 0, "missions_failed": 0, "trust_delta": 0}
 var squad_order := "own"  # a sergeant's word to his men: own, follow, hold, attack
 var show_squad := 0.0
 var contact := false
@@ -45,6 +45,30 @@ var notice_t := 0.0
 var map_open := false
 var enemy_pings: Array = []  # [{pos: Vector3, kind: String, by: String, ttl: float, max_ttl: float}]
 var _ping_scan_t := 0.0
+
+# Stage 2: live merit/trust, dynamic micro-missions & tactical radial wheel (T)
+var trust_live: float = 45.0
+var merit: int = 0
+var merit_feed: Array = []  # [{text, delta_merit, delta_trust, col, t, max_t}]
+var mission: Dictionary = {}
+var _mission_cd: float = 4.0
+var _mission_seq: int = 0
+var _mission_kills0: int = 0
+var _mission_pings0: int = 0
+var _mission_rescues0: int = 0
+var _mission_shots: int = 0
+var _mission_hold_t: float = 0.0
+var _mission_start_dist: float = 40.0
+var _last_kills_awarded: int = 0
+var _spot_total: int = 0
+var radial_open: bool = false
+var radial_hover: int = -1
+var radial_anim: float = 0.0
+var _radial_center: Vector2 = Vector2.ZERO
+var _radial_cd: float = 0.0
+var _ammo_share_cd: float = 0.0
+var _spot_merit_cd: float = 0.0
+var _affirm_cd: float = 0.0
 
 var _t := 0.0
 var _away := 0.0
@@ -80,6 +104,11 @@ func start(c: Dictionary) -> void:
 			cfg["rank"] = int(a.get_slice("=", 1))
 	team = battle.player_team
 	role = str(cfg.get("role", "rifle"))
+	trust_live = clampf(float(cfg.get("trust", 45.0)), 0.0, 100.0)
+	merit = 0
+	merit_feed.clear()
+	mission.clear()
+	_mission_cd = 4.0
 	_strip_screen()
 	_open_sky()
 	battle.soldier_driver.bound = true
@@ -385,6 +414,7 @@ func _process(delta: float) -> void:
 	notice_t -= delta
 	show_squad = maxf(0.0, show_squad - delta)
 	_tick_pings(delta)
+	_tick_stage2(delta)
 	if ended != "":
 		_wait -= delta
 		return
@@ -438,6 +468,10 @@ func _walking(delta: float) -> void:
 	if man.state in [man.State.PANIC, man.State.RETREATING]:
 		man.state = man.State.IDLE
 	tally["kills"] = int(tally.get("kills_before", 0)) + man.kills - _kills0
+	if int(tally["kills"]) > _last_kills_awarded:
+		var dk: int = int(tally["kills"]) - _last_kills_awarded
+		_last_kills_awarded = int(tally["kills"])
+		_award_merit(15 * dk, dk, "INIMIGO ABATIDO" if dk == 1 else "%d ABATIDOS" % dk, Color(0.95, 0.72, 0.30))
 	if man.is_mortar():
 		man.mortar_setup = 0.0 if man.is_moving() or man.manual_move_dir.length_squared() > 0.01 else man.mortar_setup + delta
 	_wade(delta)
@@ -616,9 +650,398 @@ func order_text() -> String:
 ## The last order is over: did he keep to it?
 func _settle() -> void:
 	if _in + _out > 12.0:
-		tally["obeyed" if _in >= _out else "ignored"] += 1
+		if _in >= _out:
+			tally["obeyed"] += 1
+			_award_merit(20, 3, "ORDEM OBEDECIDA", Color(0.54, 0.82, 0.58))
+		else:
+			tally["ignored"] += 1
+			_award_merit(0, -3, "FORA DE POSIÇÃO", Color(0.92, 0.36, 0.28))
 	_in = 0.0
 	_out = 0.0
+
+
+# ---------------------------------------------------------------- Stage 2: commander, merit, missions & radial wheel
+
+func commander_info() -> Dictionary:
+	var portrait := "res://assets/ui/unit_portraits/de_observer.jpg" if team == 0 else "res://assets/ui/unit_portraits/su_observer.jpg"
+	if not ResourceLoader.exists(portrait):
+		portrait = "res://assets/ui/unit_portraits/de_assault.png" if team == 0 else "res://assets/ui/unit_portraits/su_assault.png"
+	if leads():
+		return {"name": "QG DO BATALHÃO", "rank": "COMANDO", "portrait": portrait}
+	var ldr = leader()
+	if ldr != null and is_instance_valid(ldr):
+		var nm := str(ldr.display_name)
+		var rnk := "OFC" if str(ldr.role) == "officer" else "SL"
+		return {"name": nm.to_upper(), "rank": rnk, "portrait": portrait}
+	return {"name": "COMANDO DE SETOR", "rank": "HQ", "portrait": portrait}
+
+
+func _award_merit(pts: int, trust_d: int, reason: String, col := Color(0.94, 0.68, 0.30)) -> void:
+	var td := trust_d
+	if td < 0 and str(cfg.get("obey", "")) == "free":
+		td = 0
+	merit += maxi(0, pts)
+	tally["merit"] = merit
+	if td != 0:
+		trust_live = clampf(trust_live + float(td), 0.0, 100.0)
+		tally["trust_delta"] = int(tally["trust_delta"]) + td
+	if pts > 0 or td != 0:
+		merit_feed.append({
+			"text": reason,
+			"delta_merit": pts,
+			"delta_trust": td,
+			"col": col,
+			"t": 3.8,
+			"max_t": 3.8,
+		})
+		if merit_feed.size() > 3:
+			merit_feed.pop_front()
+
+
+func on_player_shot() -> void:
+	if contact:
+		_mission_shots += 1
+
+
+func _tick_stage2(delta: float) -> void:
+	_radial_cd = maxf(0.0, _radial_cd - delta)
+	_ammo_share_cd = maxf(0.0, _ammo_share_cd - delta)
+	_spot_merit_cd = maxf(0.0, _spot_merit_cd - delta)
+	_affirm_cd = maxf(0.0, _affirm_cd - delta)
+	if radial_open:
+		radial_anim = minf(1.0, radial_anim + delta * 9.5)
+	else:
+		radial_anim = 0.0
+	if not merit_feed.is_empty():
+		var keep: Array = []
+		for tf in merit_feed:
+			tf["t"] = float(tf["t"]) - delta
+			if float(tf["t"]) > 0.0:
+				keep.append(tf)
+		merit_feed = keep
+	if ended == "" and _next == null and ride == null and man != null and is_instance_valid(man):
+		_tick_mission(delta)
+
+
+func _tick_mission(delta: float) -> void:
+	if mission.is_empty():
+		_mission_cd -= delta
+		if _mission_cd <= 0.0 and (order["kind"] != "" or contact):
+			_roll_mission()
+		return
+	var st := str(mission.get("state", "active"))
+	if st != "active":
+		mission["state_t"] = float(mission.get("state_t", 0.0)) - delta
+		if float(mission["state_t"]) <= 0.0:
+			mission.clear()
+			_mission_cd = 6.0
+		return
+	mission["time_left"] = float(mission["time_left"]) - delta
+	var mid := str(mission["id"])
+	var done := false
+	var my_pos := here()
+	match mid:
+		"rescue_mate":
+			var rescued_now := int(tally["rescued"]) - _mission_rescues0
+			mission["progress"] = clampf(float(rescued_now), 0.0, 1.0)
+			if rescued_now > 0:
+				done = true
+		"advance_point":
+			var tgt: Vector3 = mission["pos"]
+			var d := my_pos.distance_to(tgt)
+			var denom := maxf(10.0, _mission_start_dist - 14.0)
+			mission["progress"] = clampf((_mission_start_dist - d) / denom, 0.0, 1.0)
+			mission["sub"] = "Restam %d m" % maxi(0, roundi(d / WorldMetrics.VEHICLE_SCALE))
+			if d <= 16.0:
+				done = true
+		"hold_position":
+			var tgt_h: Vector3 = mission["pos"]
+			var in_zone := my_pos.distance_to(tgt_h) <= float(order.get("r", 26.0)) + 10.0
+			if in_zone:
+				var mult := 1.35 if cover_state() in ["full", "half"] else 1.0
+				_mission_hold_t += delta * mult
+			mission["progress"] = clampf(_mission_hold_t / 12.0, 0.0, 1.0)
+			mission["sub"] = "Na posição · %d%%" % roundi(float(mission["progress"]) * 100.0) if in_zone else "Retorne ao setor"
+			if _mission_hold_t >= 12.0:
+				done = true
+		"spot_threat":
+			var spotted := _spot_total - _mission_pings0
+			var killed := int(tally["kills"]) - _mission_kills0
+			mission["progress"] = 1.0 if (spotted > 0 or killed > 0) else 0.15
+			if spotted > 0 or killed > 0:
+				done = true
+		"suppress_enemy":
+			var dk := int(tally["kills"]) - _mission_kills0
+			mission["progress"] = 1.0 if dk > 0 else clampf(float(_mission_shots) / 5.0, 0.0, 1.0)
+			mission["sub"] = "Disparos %d/5 ou 1 abate" % mini(_mission_shots, 5)
+			if dk > 0 or _mission_shots >= 5:
+				done = true
+		"dig_in":
+			var cs := cover_state()
+			if cs in ["full", "half"] or man.digging:
+				_mission_hold_t += delta
+			mission["progress"] = clampf(_mission_hold_t / 4.0, 0.0, 1.0)
+			mission["sub"] = "Protegido %.1fs / 4.0s" % minf(_mission_hold_t, 4.0)
+			if _mission_hold_t >= 4.0:
+				done = true
+	if done:
+		_complete_mission()
+	elif float(mission["time_left"]) <= 0.0:
+		_fail_mission()
+
+
+func _roll_mission() -> void:
+	_mission_seq += 1
+	_mission_kills0 = int(tally["kills"])
+	_mission_pings0 = _spot_total
+	_mission_rescues0 = int(tally["rescued"])
+	_mission_shots = 0
+	_mission_hold_t = 0.0
+	var my_pos := here()
+	# Priority 1: downed mate nearby
+	for m in mates:
+		var s = m.get("s")
+		if s != null and is_instance_valid(s) and s.is_down() and s.global_position.distance_to(my_pos) <= 55.0:
+			mission = {"id": "rescue_mate", "title": "RESGATAR %s" % surname(str(m["name"])).to_upper(), "sub": "Aproxime-se e use [F]", "icon": "wounded", "progress": 0.0, "pos": s.global_position, "time_left": 55.0, "max_time": 55.0, "merit_reward": 40, "trust_reward": 6, "state": "active", "state_t": 0.0}
+			return
+	var cycle := _mission_seq % 4
+	var okind := str(order.get("kind", ""))
+	if cycle == 0 and okind == "move" and my_pos.distance_to(order["pos"]) > 18.0:
+		var tp: Vector3 = order["pos"]
+		_mission_start_dist = maxf(20.0, my_pos.distance_to(tp))
+		mission = {"id": "advance_point", "title": "AVANÇAR ATÉ %s" % str(order["name"]).to_upper(), "sub": "Siga a linha do comandante", "icon": "move", "progress": 0.0, "pos": tp, "time_left": 75.0, "max_time": 75.0, "merit_reward": 35, "trust_reward": 5, "state": "active", "state_t": 0.0}
+	elif cycle == 1 or (not contact and okind == "hold"):
+		var hp: Vector3 = order["pos"] if okind != "" else my_pos
+		mission = {"id": "dig_in", "title": "PROCURAR COBERTURA", "sub": "Abrigue-se ou cave [H]", "icon": "cover_full", "progress": 0.0, "pos": hp, "time_left": 45.0, "max_time": 45.0, "merit_reward": 25, "trust_reward": 4, "state": "active", "state_t": 0.0}
+	elif cycle == 2:
+		mission = {"id": "spot_threat", "title": "RECONHECER INIMIGO", "sub": "Segure [T] e marque alvo", "icon": "radial_spot", "progress": 0.0, "pos": order["pos"] if okind != "" else my_pos, "time_left": 60.0, "max_time": 60.0, "merit_reward": 30, "trust_reward": 4, "state": "active", "state_t": 0.0}
+	elif contact:
+		mission = {"id": "suppress_enemy", "title": "SUPRIMIR POSIÇÃO INIMIGA", "sub": "Disparos 0/5 ou 1 abate", "icon": "radial_cover", "progress": 0.0, "pos": order["pos"] if okind != "" else my_pos, "time_left": 65.0, "max_time": 65.0, "merit_reward": 35, "trust_reward": 5, "state": "active", "state_t": 0.0}
+	else:
+		var fp: Vector3 = order["pos"] if okind != "" else my_pos
+		mission = {"id": "hold_position", "title": "MANTER O SETOR", "sub": "Mantenha posição · 0%", "icon": "defend", "progress": 0.0, "pos": fp, "time_left": 65.0, "max_time": 65.0, "merit_reward": 30, "trust_reward": 4, "state": "active", "state_t": 0.0}
+
+
+func _complete_mission() -> void:
+	if mission.is_empty():
+		return
+	mission["progress"] = 1.0
+	mission["state"] = "done"
+	mission["state_t"] = 4.0
+	var mr := int(mission["merit_reward"])
+	var tr := int(mission["trust_reward"])
+	mission["sub"] = "CONCLUÍDA · +%d MÉRITO · +%d CONF." % [mr, tr]
+	tally["missions_done"] = int(tally["missions_done"]) + 1
+	_award_merit(mr, tr, "MISSÃO: " + str(mission["title"]), Color(0.54, 0.82, 0.58))
+	if battle != null and battle.sound != null:
+		battle.sound.play_ui("click", -8.0)
+	var by = leader()
+	if by != null and is_instance_valid(by):
+		speak(by, "Bom trabalho, %s! Continue assim!" % surname(who), 4)
+
+
+func _fail_mission() -> void:
+	if mission.is_empty():
+		return
+	mission["state"] = "failed"
+	mission["state_t"] = 3.5
+	mission["sub"] = "TEMPO ESGOTADO"
+	tally["missions_failed"] = int(tally["missions_failed"]) + 1
+	_award_merit(0, -2, "MISSÃO FALHOU", Color(0.92, 0.36, 0.28))
+
+
+func wants_cursor() -> bool:
+	return pointer() or radial_open
+
+
+func radial_slices() -> Array:
+	return [
+		{"id": "spot", "label": "MARCAR INIMIGO", "sub": "Ping no mapa", "icon": "radial_spot", "accent": Color(0.96, 0.42, 0.28)},
+		{"id": "cover_fire", "label": "FOGO COBERTURA", "sub": "Suprimir alvo", "icon": "radial_cover", "accent": Color(0.94, 0.70, 0.28)},
+		{"id": "smoke", "label": "PEDIR FUMAÇA", "sub": "Cortina tática", "icon": "radial_smoke", "accent": Color(0.76, 0.82, 0.88)},
+		{"id": "medic", "label": "PEDIR MÉDICO", "sub": "Socorro rápido", "icon": "radial_medic", "accent": Color(0.92, 0.36, 0.30)},
+		{"id": "ammo", "label": "PEDIR MUNIÇÃO", "sub": "Compartilhar", "icon": "radial_ammo", "accent": Color(0.86, 0.74, 0.44)},
+		{"id": "affirm", "label": "SEGUIR-ME" if leads() else "ENTENDIDO", "sub": "Confirmar ordem", "icon": "radial_affirm", "accent": Color(0.46, 0.82, 0.56)},
+	]
+
+
+func open_radial() -> void:
+	if radial_open or map_open or down or ended != "" or _next != null or ride != null:
+		return
+	radial_open = true
+	radial_hover = -1
+	radial_anim = 0.0
+	var vp: Vector2 = battle.get_viewport().get_visible_rect().size
+	_radial_center = vp * 0.5
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Input.warp_mouse(_radial_center)
+	if battle.sound != null:
+		battle.sound.play_ui("click", -12.0)
+
+
+func close_radial(confirm: bool) -> void:
+	if not radial_open:
+		return
+	var chosen := radial_hover
+	radial_open = false
+	radial_hover = -1
+	if DisplayServer.get_name() != "headless" and not battle.hud.menu_open() and not pointer():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if confirm and chosen >= 0:
+		execute_radial(chosen)
+
+
+func update_radial_hover(screen_pos: Vector2) -> void:
+	if not radial_open:
+		return
+	var vp: Vector2 = battle.get_viewport().get_visible_rect().size
+	_radial_center = vp * 0.5
+	var d := screen_pos - _radial_center
+	var k := clampf(vp.y / 900.0, 0.75, 2.5)
+	if d.length() < 34.0 * k:
+		radial_hover = -1
+		return
+	var n := 6
+	var ang := fposmod(atan2(d.y, d.x) + PI * 0.5 + PI / float(n), TAU)
+	var next_idx := clampi(int(floor(ang / (TAU / float(n)))), 0, n - 1)
+	if next_idx != radial_hover:
+		radial_hover = next_idx
+		if battle.sound != null:
+			battle.sound.play_ui("click", -14.0)
+
+
+func execute_radial(idx: int) -> void:
+	var slices := radial_slices()
+	if idx < 0 or idx >= slices.size() or man == null or not is_instance_valid(man):
+		return
+	var oid := str(slices[idx]["id"])
+	var aim_pt: Vector3 = battle.soldier_driver.aim_point if battle.soldier_driver != null else (man.global_position + man.facing * 35.0)
+	var ldr = leader()
+	var mates_live: Array = battle.squad_members(team, squad).filter(func(s): return s != man and is_instance_valid(s) and s.is_active())
+	match oid:
+		"spot":
+			var tgt = battle.soldier_driver.aim_hit if battle.soldier_driver != null else null
+			var real_enemy := false
+			var ppos: Vector3 = aim_pt
+			var pkind := "inf"
+			if tgt != null and is_instance_valid(tgt) and "team" in tgt and int(tgt.team) != team:
+				real_enemy = true
+				ppos = tgt.global_position
+				pkind = "tank" if tgt.has_method("is_tank") else ("gun" if tgt.has_method("is_field_gun") else "inf")
+			else:
+				var best_d := 28.0
+				for e in battle.visible_enemies(team):
+					if is_instance_valid(e):
+						var dd: float = e.global_position.distance_to(aim_pt)
+						if dd < best_d:
+							best_d = dd
+							real_enemy = true
+							ppos = e.global_position
+							pkind = "tank" if e.has_method("is_tank") else ("gun" if e.has_method("is_field_gun") else "inf")
+			add_enemy_ping(ppos, pkind, surname(who), 18.0)
+			_spot_total += 1
+			man.do_act("signal_point")
+			speak(man, "Inimigo à vista! Marcado no mapa!" if real_enemy else "Atenção àquele setor!", 4)
+			if real_enemy and _spot_merit_cd <= 0.0:
+				_spot_merit_cd = 10.0
+				_award_merit(5, 1, "CONTATO MARCADO", Color(0.96, 0.48, 0.28))
+			if battle.sound != null:
+				battle.sound.play_ui("click", -9.0)
+		"cover_fire":
+			man.do_act("signal_advance")
+			speak(man, "Fogo de cobertura naquele setor!", 4)
+			var fire_at: Vector3 = aim_pt
+			var n_sup := 0
+			for s in mates_live:
+				if s.global_position.distance_to(man.global_position) <= 45.0:
+					var to_dir: Vector3 = (fire_at - s.global_position)
+					to_dir.y = 0.0
+					if to_dir.length_squared() > 0.1:
+						s.facing = to_dir.normalized()
+					n_sup += 1
+			if ldr != null and is_instance_valid(ldr):
+				speak(ldr, "Cobrimos você! Avance!" if n_sup > 0 else "Mantenha a cabeça baixa!", 3)
+			_say_notice("Fogo de cobertura solicitado." if n_sup > 0 else "Nenhum companheiro próximo para cobrir.", 2.6)
+		"smoke":
+			speak(man, "Cortina de fumaça!", 4)
+			var thrown := false
+			var to_aim: Vector3 = aim_pt - man.global_position
+			to_aim.y = 0.0
+			var smoke_pt: Vector3 = man.global_position + (to_aim.normalized() * minf(to_aim.length(), 22.0) if to_aim.length() > 1.0 else man.facing * 14.0)
+			smoke_pt = battle.terrain.on_ground(battle.clamp_to_map(smoke_pt))
+			if man.can_throw_smoke():
+				thrown = man.start_smoke_throw(smoke_pt)
+			if not thrown:
+				for s in mates_live:
+					if s.global_position.distance_to(man.global_position) <= 40.0 and s.can_throw_smoke():
+						var d2: Vector3 = smoke_pt - s.global_position
+						d2.y = 0.0
+						var sp2: Vector3 = s.global_position + (d2.normalized() * minf(d2.length(), 22.0) if d2.length() > 1.0 else s.facing * 12.0)
+						sp2 = battle.terrain.on_ground(battle.clamp_to_map(sp2))
+						if s.start_smoke_throw(sp2):
+							speak(s, "Fumaça saindo!", 4)
+							thrown = true
+							break
+			if not thrown:
+				_say_notice("Sem fumaça disponível — use a cobertura!", 2.8)
+		"medic":
+			speak(man, "Médico! Precisamos de socorro!", 5)
+			var hurt_mate = null
+			var best_d := 60.0
+			for s in battle.soldiers:
+				if s.team == team and is_instance_valid(s) and s.is_down() and s.global_position.distance_to(man.global_position) < best_d:
+					best_d = s.global_position.distance_to(man.global_position)
+					hurt_mate = s
+			var target_p = hurt_mate if hurt_mate != null else (man if man.health < 90.0 else null)
+			var med = null
+			var md := 65.0
+			for s in mates_live:
+				var d: float = s.global_position.distance_to(man.global_position) - (22.0 if s.role == "medic" else 0.0)
+				if d < md:
+					md = d
+					med = s
+			if med != null:
+				speak(med, "A caminho! Aguenta firme!", 4)
+				if target_p != null and med.can_rescue() and target_p.is_down():
+					med.start_rescue(target_p)
+				else:
+					med.order_move(battle.clamp_to_map(man.global_position), true, false)
+			else:
+				_say_notice("Nenhum médico próximo.", 2.4)
+		"ammo":
+			if _ammo_share_cd > 0.0:
+				_say_notice("Munição recém-compartilhada (%ds)." % ceili(_ammo_share_cd), 2.2)
+				return
+			var helper = null
+			var bd := 20.0
+			for s in mates_live:
+				var dd: float = s.global_position.distance_to(man.global_position)
+				if dd < bd:
+					bd = dd
+					helper = s
+			if helper != null:
+				var add_n := maxi(10, int(man.weapon.get("mag", 5)) * 2)
+				man.ammo_reserve += add_n
+				_ammo_share_cd = 45.0
+				speak(man, "Preciso de munição!", 4)
+				speak(helper, "Pegue estes cartuchos!", 4)
+				_say_notice("+%d munição recebida de %s." % [add_n, surname(helper.display_name)], 3.0)
+			else:
+				_say_notice("Aproxime-se do esquadrão (<20m) para pedir munição.", 2.8)
+		"affirm":
+			if leads():
+				give("follow")
+			else:
+				man.do_act("signal_rally")
+				speak(man, "Entendido! A caminho!", 4)
+				if _affirm_cd <= 0.0:
+					_affirm_cd = 30.0
+					for s in mates_live:
+						if s.global_position.distance_to(man.global_position) <= 25.0:
+							s.morale = minf(100.0, s.morale + 8.0)
+				if ldr != null and is_instance_valid(ldr):
+					speak(ldr, "Muito bem! Mantenham o ritmo!", 3)
 
 
 func here() -> Vector3:
@@ -947,6 +1370,7 @@ func _at_work(delta: float) -> void:
 			done = man.flag_job == null
 			if done and _busy_t > 3.0:
 				tally["captured"] += 1
+				_award_merit(35, 5, "BANDEIRA CAPTURADA", Color(0.54, 0.82, 0.58))
 		"dig":
 			done = not man.digging
 		"bandage":
@@ -980,6 +1404,23 @@ func pointer() -> bool:
 
 
 func handle_input(event: InputEvent) -> bool:
+	if radial_open:
+		if event is InputEventKey and not event.pressed and event.keycode == KEY_T:
+			close_radial(true)
+			return true
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			close_radial(false)
+			return true
+		if event is InputEventMouseMotion:
+			update_radial_hover(event.position)
+			return true
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				close_radial(true)
+			elif event.button_index == MOUSE_BUTTON_RIGHT:
+				close_radial(false)
+			return true
+		return true
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if map_open:
 			map_open = false
@@ -998,6 +1439,9 @@ func handle_input(event: InputEvent) -> bool:
 		if ended != "" or _next != null:
 			return true
 		match event.keycode:
+			KEY_T:
+				open_radial()
+				return true
 			KEY_M:
 				map_open = not map_open
 				battle.sound.play_ui("click", -10.0)
@@ -1189,7 +1633,8 @@ func standing() -> int:
 func battle_over() -> void:
 	_settle()
 	var out := {"status": "fit", "kills": int(tally["kills"]), "obeyed": tally["obeyed"], "ignored": tally["ignored"], "warned": tally["warned"], "rescued": tally["rescued"],
-		"downed": tally["downed"], "captured": tally["captured"], "secs": int(tally["secs"]), "fallen": tally["fallen"], "winner": battle.winner, "how": str(tally.get("how", "")), "heir": tally.get("heir", {}), "mates": []}
+		"downed": tally["downed"], "captured": tally["captured"], "secs": int(tally["secs"]), "fallen": tally["fallen"], "winner": battle.winner, "how": str(tally.get("how", "")), "heir": tally.get("heir", {}), "mates": [],
+		"merit": merit, "missions_done": int(tally["missions_done"]), "missions_failed": int(tally["missions_failed"]), "trust_delta": int(tally["trust_delta"])}
 	if ended != "":
 		out["status"] = ended
 	elif down:
@@ -1215,7 +1660,7 @@ func _after_action(o: Dictionary) -> void:
 	var won: int = -1 if battle.winner < 0 else int(battle.winner == team)
 	var v := _sheet(["The field is lost", "The field is ours", "Nobody won today"][won], battle.end_reason)
 	var dead: Array = o["mates"].filter(func(m): return not m["alive"])
-	for p in [["Enemies put out of action", str(o["kills"])], ["Orders carried out", "%d of %d" % [o["obeyed"], o["obeyed"] + o["ignored"]]], ["Comrades you saved", str(o["rescued"])], ["Flags raised", str(o["captured"])]]:
+	for p in [["Enemies put out of action", str(o["kills"])], ["Orders carried out", "%d of %d" % [o["obeyed"], o["obeyed"] + o["ignored"]]], ["Field Merit earned", "+%d" % int(o.get("merit", 0))], ["Squad tasks completed", str(int(o.get("missions_done", 0)))], ["Comrades you saved", str(o["rescued"])], ["Flags raised", str(o["captured"])]]:
 		if p[1] == "0 of 0":
 			continue
 		var h := HBoxContainer.new()
@@ -1280,6 +1725,7 @@ func on_recovered(s, by) -> void:
 			mate["wounds"] = int(mate.get("wounds", 0)) + 1
 	if by == man and s != man:
 		tally["rescued"] += 1
+		_award_merit(30, 4, "COMPANHEIRO SALVO", Color(0.54, 0.82, 0.58))
 		speak(s, THANKS.pick_random() % surname(who), 4)
 
 

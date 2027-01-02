@@ -106,6 +106,11 @@ func _process(delta: float) -> void:
 	_update_aim()
 	if scripted or get_tree().paused:
 		return
+	if bound and battle.soldier_mode != null and battle.soldier_mode.radial_open:
+		_fire_held = false
+		_pending = 0.0
+		soldier.manual_move_dir = Vector3.ZERO
+		return
 	var mv := Vector2.ZERO
 	if Input.is_action_pressed("cam_forward"):
 		mv.y += 1.0
@@ -134,9 +139,9 @@ func _process(delta: float) -> void:
 		_try_fire(true)
 
 
-## The pointer belongs to the view, except while a menu is open.
+## The pointer belongs to the view, except while a menu or radial wheel is open.
 func _keep_mouse() -> bool:
-	var want: bool = not battle.hud.menu_open() and not (bound and battle.soldier_mode.pointer())
+	var want: bool = not battle.hud.menu_open() and not (bound and battle.soldier_mode.wants_cursor())
 	if DisplayServer.get_name() != "headless" and not scripted and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) != want:
 		_capture_mouse(want)
 	return want
@@ -160,6 +165,8 @@ func _try_fire(held: bool) -> bool:
 		recoil = clampf(recoil + kick, 0.0, 2.2)
 		battle.camera_rig.drive_pitch = clampf(battle.camera_rig.drive_pitch + kick * (0.42 if ads else 0.72), -40.0, 45.0)
 		battle.camera_rig.add_trauma(0.11 if is_auto else 0.17, soldier.global_position)
+		if bound and battle.soldier_mode != null and battle.soldier_mode.has_method("on_player_shot"):
+			battle.soldier_mode.on_player_shot()
 	return fired
 
 

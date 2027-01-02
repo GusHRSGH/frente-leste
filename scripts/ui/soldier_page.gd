@@ -514,6 +514,8 @@ func _man_sheet() -> void:
 		_body.add_child(g)
 	_body.add_child(_pair("Battles", str(c.battles)))
 	_body.add_child(_pair("Enemies put out of action", str(c.kills)))
+	if c.merit > 0:
+		_body.add_child(_pair("Field Merit", str(c.merit)))
 	if c.saved > 0:
 		_body.add_child(_pair("Comrades saved", str(c.saved)))
 	if c.wounds > 0:

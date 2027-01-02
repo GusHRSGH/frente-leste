@@ -63,6 +63,7 @@ var unit := 0  # which formation of the front
 var rules := {"death": "another", "obey": "consequence"}
 var rank := 0
 var trust := 45
+var merit := 0
 var battles := 0
 var kills := 0
 var wounds := 0
@@ -430,7 +431,7 @@ func battle_config(f) -> Dictionary:
 		"seed": 1941 + n * 7 + m.hour / 6, "weather": 4 if hr >= 22 or hr < 5 else (3 if m.sky >= 2 else (2 if hr < 9 or hr >= 20 else 1)),
 		"squads": 2, "difficulty": 1, "side": side, "spectator": false, "year": st.year + (st.month - 1) / 12.0 + st.day / 372.0, "tanks": b["armour"].max() > 0, "country": m.country(spot),
 		"pair": [i, j], "fight": m.fights.find(f), "snapshot": m.snapshot().duplicate(true),
-		"soldier": {"name": tag(), "role": role, "rank": rank, "kind": kind, "death": rules["death"], "obey": rules["obey"], "mates": squad.duplicate(true)}})
+		"soldier": {"name": tag(), "role": role, "rank": rank, "kind": kind, "death": rules["death"], "obey": rules["obey"], "trust": trust, "merit_total": merit, "mates": squad.duplicate(true)}})
 	return b
 
 
@@ -583,7 +584,13 @@ func _bare(n: String) -> String:
 ## What his sergeant thinks of him now.
 func _judge(o: Dictionary, won: int, place: String) -> void:
 	var ill: int = int(o["ignored"])
-	var gain: int = mini(int(o["kills"]), 8) + int(o["rescued"]) * 3 + int(o["captured"]) * 4 + (3 if won == 1 else 0) + mini(int(o["obeyed"]), 5)
+	var mdone: int = int(o.get("missions_done", 0))
+	var m_pts: int = int(o.get("merit", 0))
+	if m_pts > 0:
+		merit += m_pts
+	if mdone > 0:
+		write("Completed %d field task%s for his commander (+%d merit)." % [mdone, "" if mdone == 1 else "s", m_pts], 1)
+	var gain: int = mini(int(o["kills"]), 8) + int(o["rescued"]) * 3 + int(o["captured"]) * 4 + (3 if won == 1 else 0) + mini(int(o["obeyed"]), 5) + mini(mdone * 3, 9)
 	if rules["obey"] == "free":
 		ill = 0
 	var bold: bool = ill > 0 and (int(o["captured"]) > 0 or int(o["kills"]) >= 8) and won == 1
@@ -640,7 +647,7 @@ const KEPT := ["who", "side", "role", "kind", "unit", "rules", "rank", "trust", 
 
 
 func snapshot() -> Dictionary:
-	var d := {"v": 2, "front": m.snapshot(), "next_id": next_service_id}
+	var d := {"v": 2, "front": m.snapshot(), "next_id": next_service_id, "merit": merit}
 	for k in KEPT:
 		d[k] = get(k)
 	return d.duplicate(true)
@@ -667,6 +674,7 @@ func restore(d) -> bool:
 	if d["v"] == 1:
 		for s in squad:
 			_register(s, true)
+	merit = int(d.get("merit", 0))
 	_rng.randomize()
 	return true
 

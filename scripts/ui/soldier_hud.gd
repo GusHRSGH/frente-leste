@@ -59,6 +59,17 @@ var _k := 1.0
 var _order_t := 10.0
 var _shown_order := ""
 var _pulse := 0.0
+var _portrait_cache: Dictionary = {}
+
+
+func _portrait(path: String) -> Texture2D:
+	if path == "":
+		return null
+	if _portrait_cache.has(path):
+		return _portrait_cache[path]
+	var tex: Texture2D = load(path) if ResourceLoader.exists(path) else null
+	_portrait_cache[path] = tex
+	return tex
 
 
 func _ready() -> void:
@@ -205,8 +216,9 @@ func _draw() -> void:
 	var mid := size.x * 0.5
 	_compass(Vector2(mid, 28.0 * _k))
 	_phase_chip(Vector2(20.0 * _k, 14.0 * _k))
-	if not sb.map_open and _shown_order != "" and sb.ended == "" and sb._next == null:
-		_order_banner(Vector2(mid, 78.0 * _k))
+	_merit_chip()
+	if not sb.map_open and (not sb.mission.is_empty() or _shown_order != "") and sb.ended == "" and sb._next == null:
+		_order_banner(Vector2(mid, 102.0 * _k))
 	if not sb.map_open and sb.notice_t > 0.0:
 		var c := INK
 		c.a = clampf(sb.notice_t, 0.0, 1.0)
@@ -218,15 +230,21 @@ func _draw() -> void:
 		_place()
 		_pings()
 		_comrades()
-		_reticle_and_zoom()
-	_hands()
+		if not sb.radial_open:
+			_reticle_and_zoom()
+	if not sb.radial_open:
+		_hands()
 	_weapon()
+	if not sb.map_open:
+		_merit_toasts()
 	if sb.show_squad > 0.0 and not sb.map_open:
 		_list()
-	if sb.leads() and not sb.map_open:
+	if sb.leads() and not sb.map_open and not sb.radial_open:
 		_say(Vector2(mid, size.y - 18.0 * _k), "ESQUADRÃO:   [1] SEGUIR   [2] MANTER   [3] ATACAR   [4] LIVRE", 13, DIM, 0, true)
 	if sb.man != null and is_instance_valid(sb.man) and sb.ride == null and sb.man.is_mortar() and not sb.map_open:
 		_mortar()
+	if sb.radial_open and not sb.map_open:
+		_radial_wheel()
 	if sb.map_open:
 		_paper_map()
 
@@ -235,15 +253,57 @@ func _draw() -> void:
 
 func _phase_chip(at: Vector2) -> void:
 	var left := sb.clock()
-	var w := 178.0 * _k
+	var w := 206.0 * _k
 	var h := 58.0 * _k if left > 0.0 else 44.0 * _k
 	_panel(Rect2(at, Vector2(w, h)), BG_PANEL, BORDER, AMBER)
 	_say(at + Vector2(12.0 * _k, 19.0 * _k), sb.phase().to_upper(), 14, INK, 1, true)
 	if left > 0.0:
 		_say(at + Vector2(12.0 * _k, 36.0 * _k), "%02d:%02d RESTANTES" % [int(left) / 60, int(left) % 60], 11.5, AMBER, 1, true)
-		_say(at + Vector2(12.0 * _k, 51.0 * _k), "[M] MAPA  [TAB] ESQ", 10, DIM, 1, true)
+		_say(at + Vector2(12.0 * _k, 51.0 * _k), "[M] MAPA  [T] RÁDIO  [TAB] ESQ", 9.6, DIM, 1, true)
 	else:
-		_say(at + Vector2(12.0 * _k, 35.0 * _k), "[M] MAPA  [TAB] ESQ", 10, DIM, 1, true)
+		_say(at + Vector2(12.0 * _k, 35.0 * _k), "[M] MAPA  [T] RÁDIO  [TAB] ESQ", 9.6, DIM, 1, true)
+
+
+func _merit_chip() -> void:
+	var w := 196.0 * _k
+	var h := 50.0 * _k
+	var r := Rect2(Vector2(size.x - w - 20.0 * _k, 14.0 * _k), Vector2(w, h))
+	var tval := clampf(sb.trust_live, 0.0, 100.0)
+	var tcol := RED if tval < 30.0 else (ALLY if tval >= 70.0 else AMBER)
+	_panel(r, BG_PANEL, BORDER, tcol)
+	TacticalIcons.draw(self, "merit_medal", Vector2(r.position.x + 19.0 * _k, r.position.y + 16.0 * _k), 7.8 * _k, AMBER, true)
+	_say(Vector2(r.position.x + 33.0 * _k, r.position.y + 20.5 * _k), "MÉRITO %d" % sb.merit, 12.5, INK, 1, true)
+	_say(Vector2(r.end.x - 10.0 * _k, r.position.y + 20.5 * _k), "CONF. %d%%" % roundi(tval), 10.5, tcol, -1, true)
+	var bx := r.position.x + 12.0 * _k
+	var bw := w - 24.0 * _k
+	draw_rect(Rect2(bx, r.end.y - 12.0 * _k, bw, 5.0 * _k), Color(0, 0, 0, 0.62))
+	draw_rect(Rect2(bx, r.end.y - 12.0 * _k, bw * (tval / 100.0), 5.0 * _k), tcol)
+
+
+func _merit_toasts() -> void:
+	if sb.merit_feed.is_empty():
+		return
+	var tw := 236.0 * _k
+	var th := 24.0 * _k
+	var tx := size.x - tw - 20.0 * _k
+	if sb.show_squad > 0.0:
+		tx = size.x - 218.0 * _k - 20.0 * _k - 10.0 * _k - tw
+	var y := 76.0 * _k
+	for tf in sb.merit_feed:
+		var life := clampf(float(tf["t"]) / 0.65, 0.0, 1.0)
+		var col: Color = tf["col"]
+		var r := Rect2(Vector2(tx, y), Vector2(tw, th))
+		_panel(r, Color(BG_PANEL.r, BG_PANEL.g, BG_PANEL.b, 0.84 * life), Color(BORDER.r, BORDER.g, BORDER.b, BORDER.a * life), Color(col, life))
+		_say(Vector2(r.position.x + 10.0 * _k, r.end.y - 7.5 * _k), str(tf["text"]), 10.0, Color(INK, life), 1, true)
+		var dm := int(tf["delta_merit"])
+		var dt := int(tf["delta_trust"])
+		var parts: Array = []
+		if dm > 0:
+			parts.append("+%dM" % dm)
+		if dt != 0:
+			parts.append("%+dC" % dt)
+		_say(Vector2(r.end.x - 8.0 * _k, r.end.y - 7.5 * _k), " ".join(parts), 10.0, Color(col, life), -1, true)
+		y += th + 5.0 * _k
 
 
 func _compass(at: Vector2) -> void:
@@ -335,22 +395,67 @@ func _compass_icon(at: Vector2, half: float, yaw: float, world_pos: Vector3, ico
 
 
 func _order_banner(at: Vector2) -> void:
-	var fresh := _order_t < 6.0
-	var a := 1.0 if fresh else 0.72
-	var ok: String = str(sb.order["kind"])
-	var oicon: String = str(ORDER_ICON.get(ok, "move"))
-	var dist_m := roundi(sb.here().distance_to(sb.order["pos"]) / WorldMetrics.VEHICLE_SCALE)
-	var label := _shown_order.to_upper()
-	var meta := ("%d M" % dist_m) if ok in ["move", "hold"] and dist_m > 8 else ""
-	var tw := _mono.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(12.5 * _k)).x
-	var bw := maxf(210.0 * _k, tw + (98.0 if meta != "" else 56.0) * _k)
-	var bh := 28.0 * _k
+	var has_mission := not sb.mission.is_empty()
+	var fresh := _order_t < 6.0 or (has_mission and str(sb.mission.get("state", "active")) != "active")
+	var a := 1.0 if fresh else 0.88
+	var cinfo := sb.commander_info()
+	var accent := AMBER
+	var title_txt := _shown_order.to_upper()
+	var sub_txt := "MANTENHA FORMAÇÃO E COBERTURA"
+	var icon_id := str(ORDER_ICON.get(str(sb.order["kind"]), "move"))
+	var meta := ""
+	var prog := -1.0
+	var header_kind := "ORDEM"
+	if has_mission:
+		var mst := str(sb.mission.get("state", "active"))
+		title_txt = str(sb.mission["title"])
+		sub_txt = str(sb.mission["sub"])
+		icon_id = str(sb.mission["icon"])
+		prog = clampf(float(sb.mission["progress"]), 0.0, 1.0)
+		header_kind = "MISSÃO"
+		if mst == "done":
+			accent = ALLY
+			meta = "OK"
+		elif mst == "failed":
+			accent = RED
+			meta = "FALHA"
+		else:
+			var tl := maxi(0, ceili(float(sb.mission["time_left"])))
+			meta = "%02d:%02d" % [tl / 60, tl % 60]
+	else:
+		var ok: String = str(sb.order["kind"])
+		var dist_m := roundi(sb.here().distance_to(sb.order["pos"]) / WorldMetrics.VEHICLE_SCALE)
+		if ok in ["move", "hold"] and dist_m > 8:
+			meta = "%d M" % dist_m
+
+	var bw := 378.0 * _k
+	var bh := 58.0 * _k
 	var r := Rect2(at - Vector2(bw * 0.5, bh * 0.5), Vector2(bw, bh))
-	_panel(r, Color(BG_PANEL.r, BG_PANEL.g, BG_PANEL.b, BG_PANEL.a * a), Color(BORDER_BRIGHT if fresh else BORDER, a), Color(AMBER, a))
-	TacticalIcons.draw(self, oicon, Vector2(r.position.x + 19.0 * _k, r.get_center().y), 7.8 * _k, Color(AMBER, a), true)
-	_say(Vector2(r.position.x + 36.0 * _k, r.end.y - 9.0 * _k), label, 12.5, Color(INK, a), 1, true)
+	_panel(r, Color(BG_PANEL.r, BG_PANEL.g, BG_PANEL.b, 0.84 * a), Color(accent if fresh else BORDER, a), Color(accent, a))
+
+	# Commander 2D portrait inset
+	var pr_box := Rect2(r.position + Vector2(8.0 * _k, 5.0 * _k), Vector2(42.0 * _k, 48.0 * _k))
+	draw_rect(pr_box, Color(0.03, 0.035, 0.04, 0.92 * a), true)
+	var ptex := _portrait(str(cinfo["portrait"]))
+	if ptex != null:
+		draw_texture_rect(ptex, pr_box, false, Color(1, 1, 1, a))
+	draw_rect(pr_box, Color(accent.r, accent.g, accent.b, 0.65 * a), false, maxf(1.0, _k))
+
+	var tx := pr_box.end.x + 11.0 * _k
+	var rx := r.end.x - 10.0 * _k
+	# Top row: commander name + timer/distance
+	_say(Vector2(tx, r.position.y + 15.0 * _k), "%s · %s" % [str(cinfo["name"]), header_kind], 9.2, Color(accent, a), 1, true)
 	if meta != "":
-		_say(Vector2(r.end.x - 10.0 * _k, r.end.y - 9.0 * _k), meta, 11.5, Color(AMBER, a), -1, true)
+		_say(Vector2(rx, r.position.y + 15.0 * _k), meta, 10.0, Color(accent, a), -1, true)
+	# Middle row: icon + title
+	TacticalIcons.draw(self, icon_id, Vector2(tx + 7.5 * _k, r.position.y + 31.0 * _k), 7.0 * _k, Color(accent, a), true)
+	_say(Vector2(tx + 20.0 * _k, r.position.y + 35.5 * _k), title_txt, 13.0, Color(INK, a), 1, true)
+	# Bottom row: progress bar + subtitle
+	var bar_w := rx - tx
+	if prog >= 0.0:
+		draw_rect(Rect2(tx, r.end.y - 17.5 * _k, bar_w, 3.5 * _k), Color(0, 0, 0, 0.62 * a))
+		draw_rect(Rect2(tx, r.end.y - 17.5 * _k, bar_w * prog, 3.5 * _k), Color(accent, 0.94 * a))
+	_say(Vector2(tx, r.end.y - 5.0 * _k), sub_txt, 9.2, Color(DIM, a), 1, true)
 
 
 # ---------------------------------------------------------------- 3D world icons
@@ -584,7 +689,7 @@ func _weapon() -> void:
 	var bandages: int = s.inv.count("bandage")
 	if bandages > 0:
 		items.append(["bandage", bandages, TacticalIcons.accent_for("bandage", INK)])
-	var smokes: int = s.inv.count("smoke") if s.inv.has_method("count") else 0
+	var smokes: int = maxi(int(s.smoke_grenades), s.inv.count("smoke")) if s.inv.has_method("count") else int(s.smoke_grenades)
 	if smokes > 0:
 		items.append(["smoke", smokes, TacticalIcons.accent_for("smoke", DIM)])
 	if s.grenades > 0:
@@ -656,6 +761,53 @@ func _mortar() -> void:
 	if ready < 1.0:
 		_say(c + Vector2(0, 22.0 * _k), "armando o morteiro", 13, DIM, 0, true)
 		_bar(c + Vector2(0, 30.0 * _k), 160.0 * _k, ready, AMBER)
+
+
+# ---------------------------------------------------------------- tactical radial wheel (T)
+
+func _radial_wheel() -> void:
+	var c := size * 0.5
+	var ease_k := 1.0 - pow(1.0 - clampf(sb.radial_anim, 0.0, 1.0), 3.0)
+	var r_in := 48.0 * _k * ease_k
+	var r_out := 148.0 * _k * ease_k
+	var slices := sb.radial_slices()
+	var n := slices.size()
+	var step := TAU / float(n)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.025, 0.032, 0.36 * ease_k), true)
+	for i in range(n):
+		var a0 := -PI * 0.5 - step * 0.5 + float(i) * step
+		var a1 := a0 + step
+		var hov := (i == sb.radial_hover)
+		var sl: Dictionary = slices[i]
+		var accent: Color = sl["accent"]
+		var bg := Color(0.055, 0.066, 0.078, 0.84)
+		if hov:
+			bg = Color(0.11, 0.13, 0.15, 0.96).lerp(accent, 0.24)
+		var ro := r_out + (7.0 * _k if hov else 0.0)
+		var pts := PackedVector2Array()
+		var segs := 14
+		for k in range(segs + 1):
+			var ang := lerpf(a0 + 0.024, a1 - 0.024, float(k) / float(segs))
+			pts.append(c + Vector2(cos(ang), sin(ang)) * ro)
+		for k in range(segs, -1, -1):
+			var ang := lerpf(a0 + 0.024, a1 - 0.024, float(k) / float(segs))
+			pts.append(c + Vector2(cos(ang), sin(ang)) * (r_in + 3.0 * _k))
+		draw_colored_polygon(pts, bg)
+		draw_polyline(pts, accent if hov else Color(1.0, 1.0, 1.0, 0.18), (2.2 if hov else 1.1) * _k, true)
+		var amid := (a0 + a1) * 0.5
+		var p_mid := c + Vector2(cos(amid), sin(amid)) * ((r_in + ro) * 0.5)
+		TacticalIcons.draw(self, str(sl["icon"]), p_mid + Vector2(0.0, -14.0 * _k), (11.5 if hov else 10.0) * _k, accent.lightened(0.18) if hov else INK, true)
+		_say(p_mid + Vector2(0.0, 9.0 * _k), str(sl["label"]), 9.2, INK if hov else DIM, 0, true)
+		_say(p_mid + Vector2(0.0, 21.0 * _k), str(sl["sub"]), 7.8, accent if hov else Color(0.60, 0.62, 0.66, 0.88), 0, true)
+	var hub_col: Color = slices[sb.radial_hover]["accent"] if sb.radial_hover >= 0 else Color(1.0, 1.0, 1.0, 0.28)
+	draw_circle(c, r_in, Color(0.04, 0.05, 0.06, 0.78 * ease_k))
+	draw_arc(c, r_in, 0.0, TAU, 36, hub_col, 1.6 * _k, true)
+	if sb.radial_hover >= 0:
+		_say(c + Vector2(0.0, -2.0 * _k), str(slices[sb.radial_hover]["label"]), 9.0, hub_col.lightened(0.2), 0, true)
+		_say(c + Vector2(0.0, 12.0 * _k), "SOLTAR [T]", 8.0, DIM, 0, true)
+	else:
+		_say(c + Vector2(0.0, -2.0 * _k), "RÁDIO TÁTICO", 9.0, INK, 0, true)
+		_say(c + Vector2(0.0, 12.0 * _k), "SOLTAR · CANCELAR", 7.4, DIM, 0, true)
 
 
 # ---------------------------------------------------------------- foldable 1941 paper tactical map (M)
