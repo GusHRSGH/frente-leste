@@ -721,7 +721,7 @@ func head_world() -> Vector3:
 
 ## His right eye as he holds his head now, for looking out of it.
 func eye_world() -> Vector3:
-	if follow_pivot and _between:
+	if follow_pivot and _between and not top_level:
 		# hide_head() shrinks the mesh, not the distance from the neck to the eye.
 		var head := skel.get_bone_global_pose(HEAD).orthonormalized()
 		return skel.global_transform * (head * WeaponHold.EYE)
@@ -879,7 +879,8 @@ func _process(_delta: float) -> void:
 	var drawn := (_pic_xf[0] as Transform3D).interpolate_with(_pic_xf[1], f)
 	# The player's pivot already follows the interpolated camera anchor. Blending its
 	# old world positions again makes the torso alternate between two depths.
-	if follow_pivot:
+	# A falling man has left his pivot (top_level) and has no parent in space to follow: asking for one closes the exported game.
+	if follow_pivot and not top_level:
 		drawn.origin = get_parent_node_3d().to_global(_home.origin)
 	global_transform = drawn
 	if gun_mi != null and gun_mi.visible:

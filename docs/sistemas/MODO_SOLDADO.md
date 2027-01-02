@@ -16,6 +16,7 @@ Estado: **primeira versão feita (01/jan/2027), falta ele avaliar.** Ok dele: "P
 - Movimento à mão: raio contra o mundo (`_way_is_clear`), não a grade; por isso ele entra em casas.
 - Céu de nuvens e luz de interior: `_open_sky`. A casa não abre o teto; só os vidros somem com a câmera dentro (`look_out`).
 - Nomes: `tools/soldier_names.py` (edite o script, não o json).
+- **Nó nulo fecha o .exe** (no Godot aberto é só um SCRIPT ERROR): `get_parent_node_3d()` devolve nulo com `top_level`, que é o caso do corpo caindo. Mexeu em câmera, corpo ou morte? Rode `scripts/qa/fall_smoke.gd` **com janela** ("FALL PASS"); sem janela o erro não aparece. Queda do jogo: retrato em `%LOCALAPPDATA%/CrashDumps`, registro em `logs/godot.log`.
 - Testes: `--as-soldier [--soldier-role=ID --soldier-rank=N --soldier-death=ID]` numa batalha solta; `scripts/qa/career_smoke.gd` vive quatro carreiras sem jogar.
 
 ## O que ele escolheu

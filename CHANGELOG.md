@@ -2,6 +2,12 @@
 
 [Project overview](README.md) · [Roadmap](docs/ROADMAP.md)
 
+## The game no longer closes when your soldier falls (2 Jan 2027)
+
+- In soldier mode the game shut down the moment your own man was hit and fell. Fixed, with a test that falls in both views.
+- A reload cut short by a wound or a throw no longer trips the animation.
+- The log file is written as things happen, so a crash leaves a trace.
+
 ## A soldier's war (1 Jan 2027)
 
 The grand campaign can now be fought by one man of it. Open it under **Grand campaign**, "Fight it as one soldier".

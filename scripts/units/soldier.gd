@@ -5354,7 +5354,7 @@ func _act_pose(p: Dictionary, moving: bool) -> void:
 		p["act"] = "carry_sack" if carrying else "drag_backward"
 	elif state == State.PANIC or throw_windup > 0.0:
 		return
-	elif reload_timer > 0.0 and not is_mortar() and String(weapon.get("type", "")) != "mg":
+	elif p.has("reload_t") and reload_timer > 0.0 and not is_mortar() and String(weapon.get("type", "")) != "mg":
 		var bolt: bool = String(weapon.get("type", "")) in ["rifle", "atr"]
 		if posture == Posture.PRONE:
 			p["act"] = "reload_prone"
