@@ -431,6 +431,21 @@ func _line(kind: String, a: Vector2, b: Vector2, miss := 0.0) -> void:
 		var m := (p0 + p1) * 0.5
 		if _r.randf() < miss or _in_house(m, 0.0) or _in_house(p0, -0.1) or _in_house(p1, -0.1):
 			continue
+		# Never spawn yard fences across house doorways or window openings!
+		var blocked_opening := false
+		var tk := Vector2i(floori(m.x / 8.0), floori(m.y / 8.0))
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				for t in _taken.get(tk + Vector2i(dx, dz), []):
+					if m.distance_to(t[0]) < 0.35 + float(t[1]):
+						blocked_opening = true
+						break
+				if blocked_opening:
+					break
+			if blocked_opening:
+				break
+		if blocked_opening:
+			continue
 		if roads.distance_to_road(m) < 0.3 or (hydro != null and hydro.is_water(m, 0.8)):
 			continue
 		var tree := false

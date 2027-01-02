@@ -103,7 +103,8 @@ func _make_mi() -> MeshInstance3D:
 ## wall (counts towards the roof caving in), roof, burn (straw: catches fire), hp.
 func add_piece(c: Vector3, s: Vector3, piece_kind: String, opts := {}) -> int:
 	var hp := float(opts.get("hp", structures.hp_for(piece_kind)))
-	var p := {"c": c, "s": s, "kind": piece_kind, "hp": hp, "max": hp, "alive": true,
+	var yaw := float(opts.get("yaw", 0.0))
+	var p := {"c": c, "s": s, "yaw": yaw, "kind": piece_kind, "hp": hp, "max": hp, "alive": true,
 		"nav": str(opts.get("nav", "block")), "soft": bool(opts.get("soft", false)),
 		"tank_block": bool(opts.get("tank_block", false)), "wall": bool(opts.get("wall", false)),
 		"roof": bool(opts.get("roof", false)), "burn": bool(opts.get("burn", false)),
@@ -123,6 +124,8 @@ func add_piece(c: Vector3, s: Vector3, piece_kind: String, opts := {}) -> int:
 		body.add_child(shape)
 		add_child(body)
 		body.global_position = c
+		if absf(yaw) > 0.0001:
+			body.rotation.y = yaw
 		p["body"] = body
 	if p["wall"]:
 		walls_total += 1
@@ -204,7 +207,8 @@ func set_roof_hidden(h: bool) -> void:
 func contains(p: Vector3, grow := 0.0) -> bool:
 	if room_half != Vector2.ZERO:
 		var q := Vector2(p.x - position.x, p.z - position.z)
-		if q.length_squared() > 40.0:
+		var max_r := room_half.length() + grow + 0.5
+		if q.length_squared() > max_r * max_r:
 			return false
 		q = q.rotated(-room_th)
 		return absf(q.x) < room_half.x + grow and absf(q.y) < room_half.y + grow

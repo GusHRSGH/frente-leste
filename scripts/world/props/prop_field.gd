@@ -16,18 +16,18 @@ const SC := WorldMetrics.BUILDING_VISUAL_SCALE
 ## a man behind it counts as covered; fit: box size relative to the model (x, y, z);
 ## far: drawn up to this many metres; shade: casts a shadow; lay: leans with the ground.
 const KINDS := {
-	"ammo_su": {"f": WW2 + "ammo_crates_su.glb", "hp": "plank", "nav": "vault", "soft": true, "far": 110.0},
-	"ammo_de": {"f": WW2 + "ammo_crates_de.glb", "hp": "plank", "nav": "vault", "soft": true, "far": 110.0},
+	"ammo_su": {"f": WW2 + "ammo_crates_su.glb", "hp": "plank", "nav": "vault", "soft": true, "tall": 0.50, "far": 110.0},
+	"ammo_de": {"f": WW2 + "ammo_crates_de.glb", "hp": "plank", "nav": "vault", "soft": true, "tall": 0.50, "far": 110.0},
 	"ammo_open": {"f": WW2 + "ammo_open.glb", "hp": "", "far": 90.0, "lay": true},
-	"crate": {"f": WW2 + "crate_single.glb", "hp": "plank", "nav": "vault", "soft": true, "far": 120.0},
-	"crate_stack": {"f": WW2 + "crate_stack.glb", "hp": "plank", "nav": "block", "soft": true, "tall": 1.0, "far": 150.0},
-	"drums": {"f": WW2 + "drums.glb", "hp": "plank", "nav": "vault", "soft": true, "far": 120.0},
+	"crate": {"f": WW2 + "crate_single.glb", "hp": "plank", "nav": "vault", "soft": true, "tall": 0.50, "far": 120.0},
+	"crate_stack": {"f": WW2 + "crate_stack.glb", "hp": "plank", "nav": "block", "soft": true, "tall": 0.96, "far": 150.0},
+	"drums": {"f": WW2 + "drums.glb", "hp": "plank", "nav": "vault", "soft": true, "tall": 0.72, "far": 120.0},
 	"jerrycans": {"f": WW2 + "jerrycans.glb", "hp": "", "far": 80.0},
 	"hedgehog": {"f": WW2 + "hedgehog.glb", "s": 0.95, "hp": "hedgehog", "nav": "block", "tank": true, "fit": Vector3(0.6, 0.9, 0.6), "far": 190.0},
-	"revetment": {"f": WW2 + "revetment.glb", "hp": "log", "nav": "vault", "soft": true, "tall": 0.9, "far": 130.0},
+	"revetment": {"f": WW2 + "revetment.glb", "hp": "log", "nav": "vault", "soft": true, "tall": 0.80, "far": 130.0},
 	"duckboard": {"f": WW2 + "duckboard.glb", "hp": "", "far": 80.0, "lay": true, "shade": false},
 	"ladder": {"f": WW2 + "trench_ladder.glb", "hp": "", "far": 80.0},
-	"firewood": {"f": WW2 + "firewood.glb", "hp": "logpile", "nav": "vault", "soft": true, "tall": 0.9, "fit": Vector3(0.72, 1.0, 0.8), "far": 130.0},
+	"firewood": {"f": WW2 + "firewood.glb", "hp": "logpile", "nav": "vault", "soft": true, "tall": 0.78, "fit": Vector3(0.72, 1.0, 0.8), "far": 130.0},
 	"barrels": {"f": WW2 + "yard_barrels.glb", "hp": "plank", "nav": "none", "soft": true, "far": 90.0},
 	"barrel": {"f": WW2 + "barrel_one.glb", "hp": "plank", "nav": "none", "soft": true, "far": 90.0},
 	"shed": {"f": WW2 + "shed.glb", "s": 0.76, "hp": "log", "nav": "block", "fit": Vector3(0.8, 0.8, 0.78), "far": 330.0},
@@ -48,39 +48,39 @@ const KINDS := {
 	"crosses": {"f": WW2 + "crosses.glb", "hp": "", "far": 130.0},
 	"pole": {"f": WW2 + "telegraph_pole.glb", "hp": "trunk", "nav": "none", "soft": true, "fit": Vector3(0.2, 1.0, 0.8), "far": 320.0},
 	"pole_broken": {"f": WW2 + "telegraph_broken.glb", "hp": "", "far": 260.0},
-	"rubble": {"f": WW2 + "brick_rubble.glb", "hp": "rubble", "nav": "vault", "soft": true, "tall": 0.7, "fit": Vector3(0.6, 0.6, 0.6), "far": 150.0},
+	"rubble": {"f": WW2 + "brick_rubble.glb", "hp": "rubble", "nav": "vault", "soft": true, "tall": 0.62, "fit": Vector3(0.6, 0.6, 0.6), "far": 150.0},
 	"burnt_beams": {"f": WW2 + "burnt_beams.glb", "hp": "", "far": 150.0},
-	"fallen_log": {"f": WW2 + "fallen_log.glb", "hp": "deadwood", "nav": "vault", "soft": true, "tall": 0.7, "fit": Vector3(0.95, 0.7, 0.4), "far": 130.0, "lay": true},
-	"burnt_house": {"f": WW2 + "burnt_house.glb", "hp": "rubble", "nav": "block", "mesh_body": true, "far": 300.0},
+	"fallen_log": {"f": WW2 + "fallen_log.glb", "hp": "deadwood", "nav": "vault", "soft": true, "tall": 0.56, "fit": Vector3(0.95, 0.85, 0.4), "far": 130.0, "lay": true},
+	"burnt_house": {"f": WW2 + "burnt_house.glb", "hp": "rubble", "nav": "block", "mesh_body": true, "fit": Vector3(0.72, 1.0, 0.72), "far": 300.0},
 	"tent": {"f": WW2 + "tent.glb", "hp": "", "far": 130.0},
 	"stretcher": {"f": WW2 + "stretcher.glb", "s": 0.62, "hp": "", "far": 90.0, "lay": true},
 	"grave_de": {"f": WW2 + "grave_de.glb", "s": 0.62, "hp": "", "far": 130.0, "lay": true},
 	"grave_su": {"f": WW2 + "grave_su.glb", "s": 0.62, "hp": "", "far": 130.0, "lay": true},
-	"refugee_cart": {"f": WW2 + "refugee_cart.glb", "hp": "plank", "nav": "block", "soft": true, "tall": 0.9, "fit": Vector3(0.62, 0.8, 0.85), "far": 200.0, "lay": true},
+	"refugee_cart": {"f": WW2 + "refugee_cart.glb", "hp": "plank", "nav": "block", "soft": true, "tall": 0.86, "fit": Vector3(0.62, 0.85, 0.85), "far": 200.0, "lay": true},
 	"refugee_goods": {"f": WW2 + "refugee_goods.glb", "s": 0.62, "hp": "", "far": 110.0, "lay": true},
-	"torn_trunk": {"f": WW2 + "torn_trunk.glb", "hp": "deadwood", "nav": "vault", "soft": true, "tall": 0.8, "fit": Vector3(0.8, 0.4, 0.4), "far": 220.0},
-	"truck": {"f": WW2 + "truck_wreck.glb", "hp": "wreck", "nav": "block", "tank": true, "fit": Vector3(0.6, 0.8, 0.95), "far": 240.0, "lay": true},
+	"torn_trunk": {"f": WW2 + "torn_trunk.glb", "hp": "deadwood", "nav": "vault", "soft": true, "tall": 0.72, "fit": Vector3(0.8, 0.55, 0.4), "far": 220.0},
+	"truck": {"f": WW2 + "truck_wreck.glb", "hp": "wreck", "nav": "block", "tank": true, "fit": Vector3(0.6, 0.85, 0.95), "far": 240.0, "lay": true},
 	"wreck_t26": {"f": WW2 + "wreck_t26.glb", "s": 0.66, "hp": "wreck", "nav": "block", "tank": true, "fit": Vector3(0.55, 0.85, 0.62), "far": 260.0, "lay": true},
-	"wreck_bt7": {"f": WW2 + "wreck_bt7.glb", "s": 0.66, "hp": "wreck", "nav": "block", "tank": true, "fit": Vector3(0.42, 0.7, 0.7), "far": 260.0, "lay": true},
-	"wreck_pz38t": {"f": WW2 + "wreck_pz38t.glb", "s": 0.66, "hp": "wreck", "nav": "block", "tank": true, "fit": Vector3(0.55, 0.6, 0.6), "far": 260.0, "lay": true},
-	"fence_plank": {"f": WW2 + "fence_plank_a.glb", "hp": "plank", "nav": "block", "soft": true, "far": 200.0, "run": 3.0},
-	"fence_plank_b": {"f": WW2 + "fence_plank_b.glb", "hp": "plank", "nav": "vault", "soft": true, "fit": Vector3(1.0, 1.0, 0.2), "far": 200.0, "run": 3.0},
-	"fence_wattle": {"f": WW2 + "fence_wattle.glb", "hp": "wattle", "nav": "vault", "soft": true, "tall": 0.9, "far": 190.0, "run": 3.0},
-	"fence_pole": {"f": WW2 + "fence_pole.glb", "hp": "wattle", "nav": "vault", "soft": true, "nobody": true, "far": 190.0, "run": 3.0},
-	"stone_wall": {"f": WW2 + "stone_wall.glb", "hp": "stone", "nav": "vault", "soft": true, "tall": 0.9, "far": 190.0, "run": 3.0},
-	"wire": {"f": WW2 + "wire.glb", "hp": "wire", "nav": "vault", "soft": true, "nobody": true, "far": 130.0, "run": 3.0},
-	"sandbags": {"f": AI + "sandbags_a.glb", "s": 0.88, "hp": "sandbag", "nav": "vault", "soft": true, "tall": 0.9, "fit": Vector3(0.95, 1.0, 0.65), "far": 170.0, "run": 3.2},
-	"sandbags_b": {"f": AI + "sandbags_b.glb", "s": 0.88, "hp": "sandbag", "nav": "vault", "soft": true, "tall": 0.9, "fit": Vector3(0.95, 1.0, 0.65), "far": 170.0, "run": 3.2},
-	"cart": {"f": AI + "cart_a.glb", "hp": "plank", "nav": "block", "soft": true, "tall": 0.9, "fit": Vector3(0.7, 0.8, 0.8), "far": 170.0, "lay": true},
-	"cart_b": {"f": AI + "cart_b.glb", "hp": "plank", "nav": "block", "soft": true, "tall": 0.9, "fit": Vector3(0.7, 0.8, 0.8), "far": 170.0, "lay": true},
+	"wreck_bt7": {"f": WW2 + "wreck_bt7.glb", "s": 0.66, "hp": "wreck", "nav": "block", "tank": true, "fit": Vector3(0.45, 0.82, 0.7), "far": 260.0, "lay": true},
+	"wreck_pz38t": {"f": WW2 + "wreck_pz38t.glb", "s": 0.66, "hp": "wreck", "nav": "block", "tank": true, "fit": Vector3(0.55, 0.72, 0.6), "far": 260.0, "lay": true},
+	"fence_plank": {"f": WW2 + "fence_plank_a.glb", "hp": "plank", "nav": "vault", "soft": true, "fit": Vector3(1.0, 1.0, 0.28), "far": 200.0, "run": 3.0},
+	"fence_plank_b": {"f": WW2 + "fence_plank_b.glb", "hp": "plank", "nav": "vault", "soft": true, "tall": 0.86, "fit": Vector3(1.0, 1.0, 0.22), "far": 200.0, "run": 3.0},
+	"fence_wattle": {"f": WW2 + "fence_wattle.glb", "hp": "wattle", "nav": "vault", "soft": true, "tall": 0.88, "fit": Vector3(1.0, 1.0, 0.28), "far": 190.0, "run": 3.0},
+	"fence_pole": {"f": WW2 + "fence_pole.glb", "hp": "wattle", "nav": "vault", "soft": true, "nobody": true, "tall": 0.84, "fit": Vector3(1.0, 1.0, 0.24), "far": 190.0, "run": 3.0},
+	"stone_wall": {"f": WW2 + "stone_wall.glb", "hp": "stone", "nav": "vault", "soft": true, "tall": 0.80, "fit": Vector3(1.0, 1.0, 0.78), "far": 190.0, "run": 3.0},
+	"wire": {"f": WW2 + "wire.glb", "hp": "wire", "nav": "vault", "soft": true, "nobody": true, "tall": 0.58, "far": 130.0, "run": 3.0},
+	"sandbags": {"f": AI + "sandbags_a.glb", "s": 0.76, "hp": "sandbag", "nav": "vault", "soft": true, "tall": 0.76, "fit": Vector3(0.95, 0.96, 0.65), "far": 170.0, "run": 3.2},
+	"sandbags_b": {"f": AI + "sandbags_b.glb", "s": 0.76, "hp": "sandbag", "nav": "vault", "soft": true, "tall": 0.76, "fit": Vector3(0.95, 0.96, 0.65), "far": 170.0, "run": 3.2},
+	"cart": {"f": AI + "cart_a.glb", "hp": "plank", "nav": "block", "soft": true, "tall": 0.86, "fit": Vector3(0.7, 0.85, 0.8), "far": 170.0, "lay": true},
+	"cart_b": {"f": AI + "cart_b.glb", "hp": "plank", "nav": "block", "soft": true, "tall": 0.86, "fit": Vector3(0.7, 0.85, 0.8), "far": 170.0, "lay": true},
 	"haystack": {"f": AI + "haystack_a.glb", "s": 0.72, "hp": "straw", "nav": "block", "soft": true, "burn": true, "tall": 1.6, "fit": Vector3(0.75, 0.9, 0.75), "far": 280.0},
 	"haystack_b": {"f": AI + "haystack_a.glb", "s": 0.85, "hp": "straw", "nav": "block", "soft": true, "burn": true, "tall": 1.6, "fit": Vector3(0.75, 0.9, 0.75), "far": 280.0},
-	"logs": {"f": AI + "logs_a.glb", "hp": "logpile", "nav": "vault", "soft": true, "tall": 0.9, "far": 170.0, "lay": true},
+	"logs": {"f": AI + "logs_a.glb", "hp": "logpile", "nav": "vault", "soft": true, "tall": 0.78, "far": 170.0, "lay": true},
 	"bunker": {"f": AI + "bunker_a.glb", "s": 0.9, "hp": "earth", "nav": "block", "tank": true, "fit": Vector3(0.85, 0.85, 0.8), "far": 260.0},
-	"ruin_wall": {"f": AI + "ruin_wall.glb", "s": 0.85, "hp": "brick", "nav": "block", "mesh_body": true, "far": 260.0},
-	"ruin_a": {"f": AI + "brick_ruin_a.glb", "s": 0.85, "hp": "rubble", "nav": "block", "mesh_body": true, "far": 330.0},
-	"ruin_b": {"f": AI + "brick_ruin_b.glb", "s": 0.85, "hp": "rubble", "nav": "block", "mesh_body": true, "far": 330.0},
-	"factory_ruin": {"f": AI + "factory_ruin.glb", "s": 0.9, "hp": "rubble", "nav": "block", "mesh_body": true, "far": 400.0},
+	"ruin_wall": {"f": AI + "ruin_wall.glb", "s": 0.85, "hp": "brick", "nav": "block", "mesh_body": true, "fit": Vector3(0.85, 1.0, 0.55), "far": 260.0},
+	"ruin_a": {"f": AI + "brick_ruin_a.glb", "s": 0.85, "hp": "rubble", "nav": "block", "mesh_body": true, "fit": Vector3(0.72, 1.0, 0.72), "far": 330.0},
+	"ruin_b": {"f": AI + "brick_ruin_b.glb", "s": 0.85, "hp": "rubble", "nav": "block", "mesh_body": true, "fit": Vector3(0.72, 1.0, 0.72), "far": 330.0},
+	"factory_ruin": {"f": AI + "factory_ruin.glb", "s": 0.9, "hp": "rubble", "nav": "block", "mesh_body": true, "fit": Vector3(0.75, 1.0, 0.75), "far": 400.0},
 	"tractor": {"f": "res://assets/models/props/tractor.glb", "hp": "wreck", "nav": "block", "tank": true, "fit": Vector3(0.8, 0.8, 0.9), "far": 170.0},
 	"well": {"f": "res://assets/models/props/well.glb", "s": 0.62, "hp": "well", "nav": "block", "fit": Vector3(0.5, 0.35, 0.6), "far": 230.0},
 }
@@ -217,9 +217,12 @@ func _add(kind: String, xf: Transform3D, ang: float, sc: float) -> void:
 	prop["b"] = b
 	var bb := PropLib.mesh_from(k["f"]).get_aabb()
 	var fit: Vector3 = k.get("fit", Vector3.ONE)
-	var ex: float = bb.size.x * fit.x * xf.basis.x.length()
-	var ez: float = bb.size.z * fit.z * sc
-	var ey := maxf(bb.size.y * fit.y * sc, float(k.get("tall", 0.0)))
+	var ex: float = maxf(0.12, bb.size.x * fit.x * xf.basis.x.length())
+	var ez: float = maxf(0.12, bb.size.z * fit.z * sc)
+	# Use true above-ground visual top (bb.end.y) so buried posts (min.y < 0) never create invisible air walls!
+	var vis_top: float = bb.end.y if bb.end.y > 0.05 else bb.size.y
+	var vis_h: float = maxf(0.15, vis_top * fit.y * sc - 0.03)
+	var ey := maxf(vis_h, float(k.get("tall", 0.0)))
 	var solid: bool = not k.get("nobody", false) and str(k["nav"]) != "none"
 	if k.get("mesh_body", false):
 		solid = false
@@ -237,28 +240,19 @@ func _add(kind: String, xf: Transform3D, ang: float, sc: float) -> void:
 		body.add_child(cs)
 		add_child(body)
 		prop["body"] = body
-	# The pieces are boxes square to the map, so a slanted prop is cut into a few of them.
-	var along_x := ex >= ez
-	var long := maxf(ex, ez)
-	var short := minf(ex, ez)
-	var a2 := ang if along_x else ang + PI * 0.5
-	var u := Vector2(cos(a2), sin(a2))
-	var off := absf(sin(a2 * 2.0))
-	var n := 1 if off < 0.2 else clampi(roundi(long / maxf(short, 0.7)), 1, 4)
-	var seg := long / n
-	var sx := maxf(absf(u.x) * seg + absf(u.y) * short * 0.8, 0.12)
-	var sz := maxf(absf(u.y) * seg + absf(u.x) * short * 0.8, 0.12)
-	for i in range(n):
-		var c2 := Vector2(xf.origin.x, xf.origin.z) + u * ((i + 0.5) * seg - long * 0.5)
-		var c := Vector3(c2.x, terrain.height_at(c2.x, c2.y) + ey * 0.5, c2.y)
-		var idx := b.add_piece(c, Vector3(sx, ey, sz), hp, {
-			"nav": str(k["nav"]), "soft": bool(k.get("soft", false)), "tank_block": bool(k.get("tank", false)),
-			"burn": bool(k.get("burn", false)), "body": solid, "col": TINT.get(hp, Color(0.25, 0.2, 0.15)),
-			"hp": structures.hp_for(hp) / n,
-		})
-		b.pieces[idx]["prop"] = prop
-		b.pieces[idx]["owner"] = self
-		prop["pieces"].append(idx)
+	# Transform mesh AABB center offset into world space so asymmetric GLBs align 1:1 with their colliders!
+	var bb_c := bb.get_center()
+	var world_c := xf * Vector3(bb_c.x, 0.0, bb_c.z)
+	var c := Vector3(world_c.x, terrain.height_at(world_c.x, world_c.z) + ey * 0.5, world_c.z)
+	# Single accurately oriented PieceBody (zero AABB corner bloat, zero diagonal HP weakness!).
+	var idx := b.add_piece(c, Vector3(ex, ey, ez), hp, {
+		"nav": str(k["nav"]), "soft": bool(k.get("soft", false)), "tank_block": bool(k.get("tank", false)),
+		"burn": bool(k.get("burn", false)), "body": solid, "col": TINT.get(hp, Color(0.25, 0.2, 0.15)),
+		"hp": structures.hp_for(hp), "yaw": -ang,
+	})
+	b.pieces[idx]["prop"] = prop
+	b.pieces[idx]["owner"] = self
+	prop["pieces"].append(idx)
 
 
 ## Everything has been placed: draw it.

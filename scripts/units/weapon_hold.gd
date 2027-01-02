@@ -868,6 +868,39 @@ func _hands_on(dt: float, p: Dictionary) -> void:
 		m._ik_arms = [false, using[1]]
 	else:
 		m._ik_arms = [using[0], using[1]]
+	# Physical left hand-plant IK onto the exact top rail of the fence, wall or sandbag during vault!
+	_vault_hand_on = false
+	if p.has("vault_data"):
+		var vd: Dictionary = p["vault_data"]
+		if str(vd.get("kind", "vault")) != "step":
+			var vt := clampf(float(vd.get("t", 0.0)), 0.0, 1.0)
+			var w_plant := smoothstep(0.04, 0.14, vt) * (1.0 - smoothstep(0.58, 0.76, vt))
+			if w_plant > 0.05 and m.skel != null and m.skel.is_inside_tree():
+				var inv: Transform3D = m.skel.global_transform.affine_inverse()
+				var up := (inv.basis * Vector3.UP).normalized()
+				var vdir_w: Vector3 = (vd.get("dir", Vector3.FORWARD) as Vector3)
+				var left_rail_w: Vector3 = Vector3.UP.cross(vdir_w).normalized()
+				# Plant cupped left palm squarely onto the woven top rail directly beneath the cantilevered left shoulder!
+				var edge_w: Vector3 = (vd.get("edge", m.global_position) as Vector3) + left_rail_w * 0.08 - Vector3(0.0, 0.18, 0.0)
+				var fwd := (inv.basis * vdir_w).normalized()
+				if fwd.length_squared() < 0.01:
+					fwd = Vector3.FORWARD
+				var target_l: Vector3 = inv * edge_w
+				# Clamp smoothly inside left arm reach from left shoulder so IK extends straight and weight-bearing!
+				var sh_l: Vector3 = (m._glob[m.UA_L] as Transform3D).origin
+				var v_l := target_l - sh_l
+				if v_l.length() > REACH * 1.05:
+					target_l = sh_l + v_l.normalized() * (REACH * 1.05)
+				var y := -fwd
+				var x := (-up - y * (-up).dot(y)).normalized()
+				var b := Basis(x, y, x.cross(y))
+				hands[0] = Transform3D(b, target_l - b * Vector3(0.0, MID, 0.0))
+				curl[0] = Vector2(0.42, 0.52)
+				thumb[0] = Vector3(0.38, 0.0, 0.52)
+				using[0] = true
+				m._ik_arms = [true, using[1]]
+				_vault_hand_on = true
+				return
 	_left_hand(dt, p, wound)
 	if m.fresh:
 		_gesture(dt, p, wound)
@@ -1499,6 +1532,7 @@ const ARM_SECS := 0.28
 var _arm_q := [[], []]        # the arms as they were drawn last
 var _arm_t := [1.0, 1.0]
 var _arm_step := -1.0
+var _vault_hand_on := false
 
 
 func _ease_arms(dt: float) -> void:
@@ -1506,13 +1540,14 @@ func _ease_arms(dt: float) -> void:
 	_arm_step = m._t
 	for side in range(2):
 		var ua: int = m.UA_L if side == 0 else m.UA_R
-		if not fresh and _arm_t[side] >= 1.0:
+		var snap_vault := side == 0 and _vault_hand_on
+		if not fresh and _arm_t[side] >= 1.0 and not snap_vault:
 			var far_off := 0.0
 			for i in range(3):
 				far_off = maxf(far_off, (_arm_q[side][i] as Quaternion).angle_to((m._q[ua + i] as Quaternion).normalized()))
 			if far_off > 0.55 * maxf(1.0, dt * 30.0):
 				_arm_t[side] = 0.0
-		if fresh:
+		if fresh or snap_vault:
 			_arm_t[side] = 1.0
 		if _arm_t[side] < 1.0:
 			# Each step goes a part of the way that is left, so a goal that moves is never overrun.
@@ -1522,7 +1557,7 @@ func _ease_arms(dt: float) -> void:
 			for i in range(3):
 				m._q[ua + i] = (_arm_q[side][i] as Quaternion).slerp((m._q[ua + i] as Quaternion).normalized(), e)
 			m._fk(ua, ua + 3)
-		if not fresh:
+		if not fresh and not snap_vault:
 			# However the goal moved, an arm has only so much speed in it.
 			var held := false
 			for i in range(3):

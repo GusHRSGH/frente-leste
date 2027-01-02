@@ -124,6 +124,7 @@ func _physics_process(delta: float) -> void:
 	velocity.y -= GRAVITY * delta
 	var to := from + velocity * delta
 	var q := PhysicsRayQueryParameters3D.create(from, to, mask, _excl)
+	q.hit_from_inside = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if _mortar and velocity.y < 0.0 and not _whistled:
 		var ground: float = battle.terrain.height_at(to.x, to.z)

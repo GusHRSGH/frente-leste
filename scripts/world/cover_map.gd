@@ -6,9 +6,10 @@ extends RefCounted
 ## a hit at head height too means the cover is high (soldier must lean out to fire).
 
 const MASK_WORLD := 1
-const RAY_LEN := 1.6
-const LOW_Y := 0.5
-const HIGH_Y := 1.5
+const MASK_COVER := 1 | 4 | 8  # World + Vehicle wrecks + Tree trunks (OrganicTrees.TRUNK_LAYER)
+const RAY_LEN := 1.65
+const LOW_Y := 0.42
+const HIGH_Y := 1.08
 
 
 class CoverPoint:
@@ -39,7 +40,7 @@ func build(space: PhysicsDirectSpaceState3D, nav_grid, terrain = null) -> void:
 			var p: Vector3 = grid.cell_to_world(c)
 			if terrain != null:
 				p.y = terrain.h(p)
-			if not _near_obstacle(c) and not (terrain != null and _terrain_lip(terrain, p)):
+			if not _near_obstacle(c) and OrganicTrees.trunk_near(p, grid.CELL + 1.4) == Vector3.INF and not (terrain != null and _terrain_lip(terrain, p)):
 				continue
 			var cp := CoverPoint.new()
 			cp.pos = p
@@ -71,7 +72,7 @@ func rebuild_area(space: PhysicsDirectSpaceState3D, nav_grid, terrain, center: V
 	grid = nav_grid
 	_skip.assign(live_vehicles.call() if live_vehicles.is_valid() else [])
 	var cc: Vector2i = grid.world_to_cell(center)
-	var r := ceili(radius)
+	var r := ceili(radius / maxf(grid.CELL, 0.5))
 	for dx in range(-r, r + 1):
 		for dy in range(-r, r + 1):
 			var c := cc + Vector2i(dx, dy)
@@ -80,6 +81,17 @@ func rebuild_area(space: PhysicsDirectSpaceState3D, nav_grid, terrain, center: V
 			var p: Vector3 = grid.cell_to_world(c)
 			if p.distance_to(Vector3(center.x, 0.0, center.z)) > radius:
 				continue  # before anything is erased: it would not come back
+			if indoors.has(c):
+				var keep_in: Array = []
+				for icp in indoors[c]:
+					if icp.room != null and is_instance_valid(icp.room) and not icp.room.roof_gone:
+						keep_in.append(icp)
+					else:
+						points.erase(icp)
+				if keep_in.is_empty():
+					indoors.erase(c)
+				else:
+					indoors[c] = keep_in
 			if by_cell.has(c):
 				var old = by_cell[c]
 				points.erase(old)
@@ -97,8 +109,7 @@ func rebuild_area(space: PhysicsDirectSpaceState3D, nav_grid, terrain, center: V
 
 
 func _look_round(space: PhysicsDirectSpaceState3D, terrain, cp: CoverPoint) -> void:
-	if grid.CELL > 1.0:
-		_snug(space, terrain, cp)
+	_snug(space, terrain, cp)
 	for i in range(8):
 		var d := Vector3.RIGHT.rotated(Vector3.UP, -i * TAU / 8.0)
 		if not _ray(space, cp.pos + Vector3(0.0, LOW_Y, 0.0), d):
@@ -107,22 +118,25 @@ func _look_round(space: PhysicsDirectSpaceState3D, terrain, cp: CoverPoint) -> v
 		cp.high.append(_ray(space, cp.pos + Vector3(0.0, HIGH_Y, 0.0), d))
 
 
-## Wide cells: their middle can be two metres from the wall. Move up to the nearest thing in reach.
+## Move up to the nearest wall, sandbag, fence or tree trunk within reach so soldiers hug real cover.
 func _snug(space: PhysicsDirectSpaceState3D, terrain, cp: CoverPoint) -> void:
 	var from := cp.pos + Vector3(0.0, LOW_Y, 0.0)
 	var best := INF
 	var dir := Vector3.ZERO
+	var reach := maxf(1.5, grid.CELL + 0.6)
 	for i in range(8):
 		var d := Vector3.RIGHT.rotated(Vector3.UP, -i * TAU / 8.0)
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + d * (grid.CELL + 0.6), MASK_WORLD | 4, _skip))
+		var q := PhysicsRayQueryParameters3D.create(from, from + d * reach, MASK_COVER, _skip)
+		q.hit_from_inside = true
+		var hit := space.intersect_ray(q)
 		if not hit.is_empty() and from.distance_to(hit["position"]) < best:
 			best = from.distance_to(hit["position"])
 			dir = d
-	if best == INF or best < 0.6:
+	if best == INF or best < 0.55:
 		return
 	var mid: Vector3 = grid.cell_to_world(cp.cell)
-	var lim: float = grid.CELL * 0.5 - 0.1
-	var p := cp.pos + dir * (best - 0.6)
+	var lim: float = maxf(0.25, grid.CELL * 0.5 - 0.08)
+	var p := cp.pos + dir * (best - 0.55)
 	p.x = clampf(p.x, mid.x - lim, mid.x + lim)
 	p.z = clampf(p.z, mid.z - lim, mid.z + lim)
 	if terrain != null:
@@ -153,18 +167,32 @@ var _skip: Array[RID] = []
 
 
 func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * RAY_LEN, MASK_WORLD | 4, _skip)
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * RAY_LEN, MASK_COVER, _skip)
+	q.hit_from_inside = true
 	return not space.intersect_ray(q).is_empty()
 
 
 func point_near(pos: Vector3):
-	var c: Vector2i = grid.world_to_cell(pos)
-	for cp in indoors.get(c, []):
-		if cp.pos.distance_to(pos) < 0.5:
-			return cp
-	if by_cell.has(c) and by_cell[c].pos.distance_to(pos) < 0.8:
-		return by_cell[c]
-	return null
+	if grid == null:
+		return null
+	var cc: Vector2i = grid.world_to_cell(pos)
+	var best = null
+	var best_d := 0.85
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var c := cc + Vector2i(dx, dy)
+			for cp in indoors.get(c, []):
+				var d: float = cp.pos.distance_to(pos)
+				if d < minf(0.55, best_d):
+					best_d = d
+					best = cp
+			if by_cell.has(c):
+				var cp = by_cell[c]
+				var d: float = cp.pos.distance_to(pos)
+				if d < best_d:
+					best_d = d
+					best = cp
+	return best
 
 
 ## 0..1: share of the threats this point protects against.
@@ -216,7 +244,7 @@ func find_cover(soldier, center: Vector3, radius: float, threats: Array, fallbac
 	var cands: Array = []
 	var mine = grid.room_at(soldier.global_position)
 	var cc: Vector2i = grid.world_to_cell(center)
-	var r := ceili(radius)
+	var r := ceili(radius / maxf(grid.CELL, 0.5))
 	for dx in range(-r, r + 1):
 		for dy in range(-r, r + 1):
 			var c := cc + Vector2i(dx, dy)
@@ -414,6 +442,10 @@ func find_cover_slots_for_group(men: Array, center: Vector3, axis: Vector3, face
 					continue
 
 				var score: float = eff_prot * 10.0 + (0.9 if is_high else 0.0) - dist_metric * (1.85 if has_drag else 0.65)
+				if not near_threats.is_empty():
+					var t_near: Vector3 = _nearest(near_threats, cp.pos)
+					if battle.has_los_solid(t_near + Vector3(0.0, 1.12, 0.0), cp.pos + Vector3(0.0, 0.48, 0.0)):
+						score -= 5.0  # penalize exposed cover edges when real enemy LOS hits crouch height
 				cands.append([score, cp, face_dot, is_high])
 
 	if cands.is_empty():
@@ -469,9 +501,11 @@ func has_view(cp, threat: Vector3, battle) -> bool:
 		return true
 	var side: Vector3 = threat - cp.pos
 	side.y = 0.0
-	side = side.normalized().cross(Vector3.UP) * 0.9
+	if side.length_squared() < 0.001:
+		return false
+	side = side.normalized().cross(Vector3.UP) * 0.34
 	for off in [side, -side]:
-		if grid.is_walkable_world(cp.pos + off) and battle.has_los_solid(cp.pos + off + Vector3(0.0, 0.6, 0.0), at):
+		if grid.is_walkable_world(cp.pos + off) and battle.has_los_solid(cp.pos + off + Vector3(0.0, 0.82, 0.0), at):
 			return true
 	return false
 

@@ -1361,6 +1361,18 @@ func _build_blueprint_features(parent: Node3D) -> void:
 			mi.position = Vector3(p.x, 0.35, p.y)
 			mi.rotation.y = -atan2(d.y, d.x)
 			root.add_child(mi)
+			var bbody := StaticBody3D.new()
+			bbody.collision_layer = 1
+			bbody.collision_mask = 0
+			bbody.position = mi.position
+			bbody.rotation.y = mi.rotation.y
+			var bcs := CollisionShape3D.new()
+			var bsh := BoxShape3D.new()
+			bsh.size = Vector3(24.0, 0.65, w)
+			bcs.shape = bsh
+			bbody.add_child(bcs)
+			root.add_child(bbody)
+			add_deck(p, d.normalized(), 12.0, w * 0.5, 0.68)
 
 	# 3. Real 3D buildings in blueprint positions (rural Eastern Front villages)
 	if not blueprint.buildings.is_empty():

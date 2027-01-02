@@ -42,7 +42,7 @@ const SILL := 0.78
 const HEAD := 1.4
 const TOP := 1.9
 const THICK := 0.2
-const GAP := 0.85   # width of a window for bullets and eyes
+const GAP := 0.58   # width of a window for bullets and eyes (matches actual model panes, zero side shoot-through!)
 const CUT := 1.0    # where the model is cut off while men are inside
 
 const PLANKS := "res://assets/textures/architecture/wood_planks_hq_albedo.jpg"
@@ -105,8 +105,12 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 	b.add_child(inner)
 	b.inner = inner
 	var log_house := str(plan.get("of", "clay")) == "log"
-	var top: float = plan.get("top", TOP)
-	var head: float = plan.get("head", HEAD)
+	b.roof = "plank" if log_house else "thatch"
+	var h_scale := clampf(float(entry.get("mul", 1.0)) / 0.92, 0.62, 1.0) if str(entry.get("t", "")) == "modular_shed" else 1.0
+	var top: float = float(plan.get("top", TOP)) * h_scale
+	var head: float = float(plan.get("head", HEAD)) * h_scale
+	var sill: float = SILL * h_scale
+	var win_gap: float = GAP * clampf(k / 0.72, 0.72, 1.28)
 	var wall_mat := _inside(str(plan.get("of", "clay")), half)
 
 	for side in ["f", "b", "r", "l"]:
@@ -120,7 +124,7 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 				gaps.append([d[1] * k - d[2] * k * 0.5, d[1] * k + d[2] * k * 0.5, 0.0])
 		for w in plan["windows"]:
 			if w[0] == side:
-				gaps.append([w[1] * k - GAP * 0.5, w[1] * k + GAP * 0.5, SILL])
+				gaps.append([w[1] * k - win_gap * 0.5, w[1] * k + win_gap * 0.5, sill])
 		gaps.sort_custom(func(p, q): return p[0] < q[0])
 		var from := -ln
 		for g in gaps + [[ln, ln, -1.0]]:
@@ -131,10 +135,10 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 			if g[2] >= 0.0:
 				_wall(body, null, wall_mat, o, along, at, g[0], g[1], head, top)
 			from = g[1]
-	# The ceiling and the loft under the roof.
-	var loft := 1.2 if not plan.has("ridge") else float(plan["ridge"]) * k - top - 0.4
+	# The ceiling and the loft under the roof (tight to wall perimeter: zero invisible overhang).
+	var loft := maxf(0.45, (1.2 if not plan.has("ridge") else float(plan["ridge"]) * k - top - 0.4))
 	var along_x := half.x > half.y or not plan.has("ridge")
-	_box(body, null, null, Vector3(half.x * 2.1 + 0.2, 0.3, half.y * 2.1 + 0.2) if plan.has("ridge") else Vector3(half.x * 2.3, 0.3, half.y * 2.3), Vector3(0, top + 0.15, 0))
+	_box(body, null, null, Vector3(half.x * 2.06, 0.3, half.y * 2.06), Vector3(0, top + 0.15, 0))
 	_box(body, null, null, Vector3(half.x * (1.7 if along_x else 1.0), loft, half.y * (1.1 if along_x else 1.7)), Vector3(0, top + 0.3 + loft * 0.5, 0))
 	for sp in plan.get("spires", []):
 		var tall: float = (sp[3] - sp[2]) * k
@@ -142,7 +146,6 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 	if plan.has("annex"):
 		var an: Array = plan["annex"]
 		_box(body, null, null, Vector3(an[1].x * 2.0 * k, an[2] * k + 1.0, an[1].y * 2.0 * k), Vector3(an[0].x * k, an[2] * k * 0.5 - 0.5, an[0].y * k))
-		body.get_child(-1).set_meta("stove", true)
 	# The stove every one of these houses is built round.
 	var filled: Array[Rect2] = []  # where nobody can stand
 	if plan.has("stove"):
@@ -164,7 +167,8 @@ static func open_up(structures, grid, terrain, entry: Dictionary) -> void:
 	for d in plan["doors"]:
 		var o := _out(d[0])
 		var p: Vector2 = o * half + Vector2(absf(o.y), absf(o.x)) * float(d[1]) * k
-		b.doors.append([w2.call(p + o * 1.1), w2.call(p - o * 0.45)])
+		var in_depth := clampf(minf(half.x, half.y) * 0.45, 0.55, 0.82)
+		b.doors.append([w2.call(p + o * 1.1), w2.call(p - o * in_depth)])
 		b.openings.append([c + (p + o * 1.0).rotated(th), 0.9])
 	for w in plan["windows"]:
 		var o := _out(w[0])

@@ -271,6 +271,13 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 			from = from.lerp(_man_at + _sight_eye, smoothstep(0.3, 1.0, _ads))
 		else:
 			_sight_eye = Vector3.INF
+		# Prevent 1st-person camera from clipping through nearby walls, sandbags or tree trunks
+		var anchor_body := _man_at + Vector3(0.0, clampf(from.y - _man_at.y, 0.22, 1.08), 0.0)
+		var delta_cam := from - anchor_body
+		var cam_dist := delta_cam.length()
+		if cam_dist > 0.02:
+			var clamped_d := _free(anchor_body, delta_cam / cam_dist, cam_dist)
+			from = anchor_body + (delta_cam / cam_dist) * clamped_d
 		cam.global_transform = Transform3D(Basis(), from).looking_at(from + look * 40.0, Vector3.UP)
 		_apply_drive_shake(0.30)
 		return
@@ -296,9 +303,10 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 	_apply_drive_shake(0.55)
 
 
-## How far one gets that way before a wall, up to `most`.
+## How far one gets that way before a wall, vehicle or trunk, up to `most`.
 func _free(from: Vector3, way: Vector3, most: float) -> float:
-	var q := PhysicsRayQueryParameters3D.create(from, from + way * (most + 0.14), 1)
+	var q := PhysicsRayQueryParameters3D.create(from, from + way * (most + 0.14), 1 | 4 | 8)
+	q.hit_from_inside = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	return most if hit.is_empty() else maxf(0.0, from.distance_to(hit["position"]) - 0.14)
 

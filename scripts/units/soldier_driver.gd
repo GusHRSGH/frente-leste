@@ -6,7 +6,7 @@ extends Node
 ##  - V: out of his own eyes or over his shoulder, SPACE: over a low wall
 ##  - R: reload, G: throw grenade at crosshair, Tab: next squadmate, T / ESC: exit direct control
 
-const MASK := 1 | 2 | 4
+const MASK := 1 | 2 | 4 | 8
 
 var battle
 var soldier = null
@@ -145,6 +145,8 @@ func _keep_mouse() -> bool:
 func _try_fire(held: bool) -> bool:
 	if not active() or get_tree().paused:
 		return false
+	if soldier.has_method("is_vaulting") and soldier.is_vaulting():
+		return false
 	var wtype := str(soldier.weapon.get("type", "rifle"))
 	var is_auto := wtype in ["smg", "mg"]
 	if held and not is_auto:
@@ -169,9 +171,10 @@ func _update_aim() -> void:
 	var from := cam.project_ray_origin(c)
 	var dir := cam.project_ray_normal(c)
 	var ex: Array[RID] = [soldier.get_rid()]
-	# Past himself: what stands between the camera and his shoulder is not what he looks at.
-	var skip := maxf(0.4, (soldier.head_position() - from).dot(dir) + 0.25)
+	# Past himself: in 1st-person stay right in front of the eye so close walls/sandbags are NEVER skipped!
+	var skip := 0.08 if battle.camera_rig.first else maxf(0.12, (soldier.head_position() - from).dot(dir) + 0.10)
 	var q := PhysicsRayQueryParameters3D.create(from + dir * skip, from + dir * 700.0, MASK, ex)
+	q.hit_from_inside = true
 	var hit: Dictionary = soldier.get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		aim_point = from + dir * 700.0

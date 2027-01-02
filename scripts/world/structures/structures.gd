@@ -131,17 +131,22 @@ func register_piece(b: Building, idx: int) -> void:
 	var p: Dictionary = b.pieces[idx]
 	var c: Vector3 = p["c"]
 	var s: Vector3 = p["s"]
+	var yaw := float(p.get("yaw", 0.0))
 	match p["nav"]:
 		"block":
-			grid.block_box(c, s)
+			grid.block_box(c, s, yaw)
 		"vault":
-			grid.vault_box(c, s)
-	if p["soft"]:
-		grid.soft_box(c, s, 1)
+			grid.vault_box(c, s, yaw)
+	if p["soft"] and p["nav"] != "none":
+		grid.soft_box(c, s, 1, yaw)
 	if p["tank_block"]:
-		grid.tank_block_box(c, s, 1)
-	var k0 := Vector2i(floori((c.x - s.x * 0.5) / CELL), floori((c.z - s.z * 0.5) / CELL))
-	var k1 := Vector2i(floori((c.x + s.x * 0.5) / CELL), floori((c.z + s.z * 0.5) / CELL))
+		grid.tank_block_box(c, s, 1, yaw)
+	var cy := absf(cos(yaw))
+	var sy := absf(sin(yaw))
+	var hx := (s.x * cy + s.z * sy) * 0.5
+	var hz := (s.x * sy + s.z * cy) * 0.5
+	var k0 := Vector2i(floori((c.x - hx) / CELL), floori((c.z - hz) / CELL))
+	var k1 := Vector2i(floori((c.x + hx) / CELL), floori((c.z + hz) / CELL))
 	for kx in range(k0.x, k1.x + 1):
 		for kz in range(k0.y, k1.y + 1):
 			var k := Vector2i(kx, kz)
@@ -168,14 +173,19 @@ func pieces_near(p: Vector3, r: float) -> Array:
 				var pc: Dictionary = b.pieces[i]
 				if not pc["alive"]:
 					continue
-				var d := _box_dist(p, pc["c"], pc["s"])
+				var d := _box_dist(p, pc["c"], pc["s"], float(pc.get("yaw", 0.0)))
 				if d <= r:
 					out.append([b, i, d])
 	return out
 
 
-func _box_dist(p: Vector3, c: Vector3, s: Vector3) -> float:
-	var q := (p - c).abs() - s * 0.5
+func _box_dist(p: Vector3, c: Vector3, s: Vector3, yaw := 0.0) -> float:
+	var d := p - c
+	if absf(yaw) > 0.0001:
+		var cy := cos(yaw)
+		var sy := sin(yaw)
+		d = Vector3(d.x * cy - d.z * sy, d.y, d.x * sy + d.z * cy)
+	var q := d.abs() - s * 0.5
 	return Vector3(maxf(q.x, 0.0), maxf(q.y, 0.0), maxf(q.z, 0.0)).length()
 
 
@@ -269,15 +279,16 @@ func destroy_piece(b: Building, idx: int, from: Vector3, crushed := false) -> vo
 		body.collision_layer = 0
 		body.queue_free()
 		pc["body"] = null
+	var yaw := float(pc.get("yaw", 0.0))
 	match pc["nav"]:
 		"block":
-			grid.unblock_box(c, s)
+			grid.unblock_box(c, s, yaw)
 		"vault":
-			grid.unvault_box(c, s)
-	if pc["soft"]:
-		grid.soft_box(c, s, -1)
+			grid.unvault_box(c, s, yaw)
+	if pc["soft"] and pc["nav"] != "none":
+		grid.soft_box(c, s, -1, yaw)
 	if pc["tank_block"]:
-		grid.tank_block_box(c, s, -1)
+		grid.tank_block_box(c, s, -1, yaw)
 	# Rubble: a low heap that still gives cover (not for flattened fences).
 	var rubble_kind: String = str(pc["rubble"])
 	if rubble_kind == "auto":
@@ -594,11 +605,13 @@ func _process(delta: float) -> void:
 			var open := false
 			if battle.as_soldier:
 				b.look_out(b.contains(battle.camera_rig.cam.global_position))  # no roof comes off: he is in there himself
-			elif rig.distance < 170.0 and Vector2(b.position.x - look.x, b.position.z - look.z).length() < reach * 1.5:
-				for s in battle.soldiers:
-					if is_instance_valid(s) and (s.team == battle.player_team or s.seen) and b.contains(s.global_position):
-						open = true
-						break
+			else:
+				b.look_out(false)
+				if rig.distance < 170.0 and Vector2(b.position.x - look.x, b.position.z - look.z).length() < reach * 1.5:
+					for s in battle.soldiers:
+						if is_instance_valid(s) and (s.team == battle.player_team or s.seen) and b.contains(s.global_position):
+							open = true
+							break
 			b.set_open(open)
 			continue
 		if b.roof == "":

@@ -257,26 +257,35 @@ static func _place_model(root: Node3D, ps: PackedScene, key: String, btype: Stri
 	root.add_child(inst)
 	var bb := PropLib.mesh_from(TRELLIS_BUILDINGS[key]).get_aabb()
 	var size := bb.size * mul
-	# The outline of the model takes in the eaves and the ground at its feet.
-	var hx := size.x * 0.44
-	var hz := size.z * 0.42
-	if key in ["kolkhoz_barn", "church_01"]:
-		hx = HouseRoom.PLAN[key]["walls"].x * mul + 0.1
-		hz = HouseRoom.PLAN[key]["walls"].y * mul + 0.1
+	# Size walls & nav footprint from the true interior wall plan (NOT eaves, porches, or church spires!).
+	var plan: Dictionary = HouseRoom.PLAN.get(key, {})
+	var hx: float = (plan["walls"] as Vector2).x * mul + 0.08 if plan.has("walls") else size.x * 0.44
+	var hz: float = (plan["walls"] as Vector2).y * mul + 0.08 if plan.has("walls") else size.z * 0.42
 	entry["half"] = Vector2(hx, hz) * root.scale.x
-	if (HouseRoom.PLAN.get(key, {}) as Dictionary).has("annex"):
-		var an: Array = HouseRoom.PLAN[key]["annex"]
+	if plan.has("annex"):
+		var an: Array = plan["annex"]
 		entry["annex"] = Rect2((an[0] - an[1]) * mul * root.scale.x, an[1] * 2.0 * mul * root.scale.x)
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
-	for part in [[Vector3(hx * 2.0, size.y * 0.58, hz * 2.0), size.y * 0.29], [Vector3(hx * 2.0, size.y * 0.32, hz * 0.95), size.y * 0.74]]:
+	var inv_sc := 1.0 / maxf(0.1, root.scale.x)
+	var wall_h: float = float(plan.get("top", HouseRoom.TOP)) * inv_sc if plan.has("walls") else size.y * 0.58
+	var roof_h: float = clampf((float(plan["ridge"]) * mul - wall_h) if plan.has("ridge") else size.y * 0.30, 0.8, 3.6)
+	for part in [[Vector3(hx * 2.0, wall_h, hz * 2.0), wall_h * 0.5], [Vector3(hx * 1.9, roof_h, hz * 1.1), wall_h + roof_h * 0.5]]:
 		var cs := CollisionShape3D.new()
 		var sh := BoxShape3D.new()
 		sh.size = part[0]
 		cs.shape = sh
 		cs.position = Vector3(0.0, part[1], 0.0)
 		body.add_child(cs)
+	if plan.has("annex"):
+		var an: Array = plan["annex"]
+		var acs := CollisionShape3D.new()
+		var ash := BoxShape3D.new()
+		ash.size = Vector3(an[1].x * 2.0 * mul, an[2] * mul, an[1].y * 2.0 * mul)
+		acs.shape = ash
+		acs.position = Vector3(an[0].x * mul, an[2] * mul * 0.5, an[0].y * mul)
+		body.add_child(acs)
 	root.add_child(body)
 	entry["model_key"] = key
 	entry["mul"] = mul
@@ -286,7 +295,7 @@ static func _place_model(root: Node3D, ps: PackedScene, key: String, btype: Stri
 
 ## Shuts the ground under a house that stands at any angle.
 static func block_ground(grid, entry: Dictionary) -> void:
-	if not entry.has("half"):
+	if not entry.has("half") or bool(entry.get("ruin", false)):
 		return
 	var c: Vector2 = entry["c"]
 	var hs: Vector2 = entry["half"]
@@ -295,7 +304,7 @@ static func block_ground(grid, entry: Dictionary) -> void:
 	for cell in grid.box_cells(Vector3(c.x, 0.0, c.y), Vector3(rad * 2.0, 1.0, rad * 2.0)):
 		var w: Vector3 = grid.cell_to_world(cell)
 		var q := (Vector2(w.x, w.z) - c).rotated(-th)
-		if (absf(q.x) < hs.x + 0.35 and absf(q.y) < hs.y + 0.35) or (entry.has("annex") and (entry["annex"] as Rect2).grow(0.35).has_point(q)):
+		if (absf(q.x) < hs.x + 0.08 and absf(q.y) < hs.y + 0.08) or (entry.has("annex") and (entry["annex"] as Rect2).grow(0.08).has_point(q)):
 			grid.block_box(w, Vector3(0.1, 1.0, 0.1))
 
 
@@ -568,4 +577,15 @@ static func _build_stalingrad_ruin(root: Node3D, btype: String, entry: Dictionar
 		for ri in range(5):
 			_add_box(root, Vector3(rng.randf_range(1.4, 2.8), rng.randf_range(0.55, 1.35), rng.randf_range(1.4, 2.6)), Vector3(rng.randf_range(-w * 0.25, w * 0.45), 0.48, rng.randf_range(-d * 0.15, d * 0.48)), brick_mat if ri % 2 == 0 else conc_mat)
 
+	root.rotation.y = -float(entry["th"])
+	var rbody := StaticBody3D.new()
+	rbody.collision_layer = 1
+	rbody.collision_mask = 0
+	var rcs := CollisionShape3D.new()
+	var rsh := BoxShape3D.new()
+	rsh.size = Vector3(w, 5.5, d)
+	rcs.shape = rsh
+	rcs.position = Vector3(0.0, 2.75, 0.0)
+	rbody.add_child(rcs)
+	root.add_child(rbody)
 	entry["half"] = Vector2(w * 0.5, d * 0.5) * sc

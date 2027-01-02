@@ -187,6 +187,16 @@ func place_sandbox_crate(team: int, pos: Vector3) -> void:
 		mat.roughness = 0.84
 		mi.material_override = mat
 		root.add_child(mi)
+	var cbody := StaticBody3D.new()
+	cbody.collision_layer = 1
+	cbody.collision_mask = 0
+	var ccs := CollisionShape3D.new()
+	var cbox := BoxShape3D.new()
+	cbox.size = Vector3(0.95, 0.52, 0.62)
+	ccs.shape = cbox
+	ccs.position = Vector3(0.0, 0.26, 0.0)
+	cbody.add_child(ccs)
+	root.add_child(cbody)
 	var lbl := Label3D.new()
 	lbl.text = "AMMO CRATE (12)"
 	lbl.font = UiKit.mono()
@@ -211,9 +221,21 @@ func clear_all() -> void:
 	for c in crates:
 		if is_instance_valid(c["node"]): c["node"].queue_free()
 	crates.clear()
+	var rebuild_pts: Array = []
 	for sb in sandbags:
+		var sp: Vector3 = sb["pos"]
+		var ss: Vector3 = sb.get("size", Vector3(3.30, 0.86, 0.88))
+		var sy: float = float(sb.get("yaw", 0.0))
+		if battle != null and battle.grid != null:
+			battle.grid.unvault_box(sp, ss, sy)
+			battle.grid.soft_box(sp, ss, -1, sy)
+		if battle != null and battle.has_method("refresh_vehicle_grid"):
+			battle.refresh_vehicle_grid(sp, 4.5)
+		rebuild_pts.append(sp)
 		if is_instance_valid(sb["node"]): sb["node"].queue_free()
 	sandbags.clear()
+	for sp in rebuild_pts:
+		_rebuild_cover_deferred.call_deferred(sp, 4.5)
 	for sc in satchels:
 		if is_instance_valid(sc["node"]): sc["node"].queue_free()
 	satchels.clear()
@@ -334,18 +356,20 @@ func build_sandbags(engineer, pos: Vector3, face_dir: Vector3) -> bool:
 		f.y = 0.0
 	f = f.normalized() if f.length_squared() > 0.01 else Vector3.RIGHT
 
+	var sb_size := Vector3(2.55, 0.78, 0.68)
+	var sb_yaw := atan2(-f.x, -f.z)
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
 	body.position = p
-	body.rotation.y = atan2(-f.x, -f.z)
+	body.rotation.y = sb_yaw
 	add_child(body)
 
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(2.8, 0.92, 0.65)
+	box.size = sb_size
 	col.shape = box
-	col.position = Vector3(0.0, 0.46, 0.0)
+	col.position = Vector3(0.0, sb_size.y * 0.5, 0.0)
 	body.add_child(col)
 
 	# Use the real textured burlap sandbag wall GLB asset (falls back to rounded pillows only if absent)
@@ -355,7 +379,7 @@ func build_sandbags(engineer, pos: Vector3, face_dir: Vector3) -> bool:
 		if ps != null:
 			var inst := ps.instantiate() as Node3D
 			if inst != null:
-				inst.scale = Vector3.ONE * 1.05
+				inst.scale = Vector3.ONE * 0.76
 				body.add_child(inst)
 	else:
 		var mat := StandardMaterial3D.new()
@@ -374,9 +398,12 @@ func build_sandbags(engineer, pos: Vector3, face_dir: Vector3) -> bool:
 				mi.position = Vector3((float(i) - float(count - 1) * 0.5) * 0.64, 0.14 + float(row) * 0.24, randf_range(-0.03, 0.03))
 				body.add_child(mi)
 
-	sandbags.append({"pos": p, "node": body})
+	sandbags.append({"pos": p, "size": sb_size, "yaw": sb_yaw, "node": body})
 	if battle.grid != null:
-		battle.grid.block_box(p, Vector3(2.8, 1.0, 0.8))
+		battle.grid.vault_box(p + Vector3(0.0, sb_size.y * 0.5, 0.0), sb_size, sb_yaw)
+		battle.grid.soft_box(p + Vector3(0.0, sb_size.y * 0.5, 0.0), sb_size, 1, sb_yaw)
+	if battle.has_method("refresh_vehicle_grid"):
+		battle.refresh_vehicle_grid(p, 4.5)
 	if battle.cover != null and battle._space != null:
 		# Defer cover rebuild 1 physics frame so the new StaticBody3D enters physics space cleanly
 		_rebuild_cover_deferred.call_deferred(p, 4.5)
@@ -431,6 +458,16 @@ func drop_supply_crate(engineer, pos: Vector3) -> bool:
 		mi.material_override = mat
 		root.add_child(mi)
 
+	var cbody := StaticBody3D.new()
+	cbody.collision_layer = 1
+	cbody.collision_mask = 0
+	var ccs := CollisionShape3D.new()
+	var cbox := BoxShape3D.new()
+	cbox.size = Vector3(0.95, 0.52, 0.62)
+	ccs.shape = cbox
+	ccs.position = Vector3(0.0, 0.26, 0.0)
+	cbody.add_child(ccs)
+	root.add_child(cbody)
 	var lbl := Label3D.new()
 	lbl.text = "AMMO CRATE (12)"
 	lbl.font = UiKit.mono()

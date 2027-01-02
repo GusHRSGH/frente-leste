@@ -381,7 +381,9 @@ func _brink(p: Vector3) -> float:
 	if not fallen:
 		return TOP + 0.05 if logs else TOP - 0.2
 	var a := p.x + p.z * 1.7
-	return TOP + 0.05 - ragged * absf(sin(a * 1.3 * jag + _seed) * sin(a * 3.1 * jag + _seed * 2.0))
+	var jagged := TOP + 0.05 - ragged * absf(sin(a * 1.3 * jag + _seed) * sin(a * 3.1 * jag + _seed * 2.0))
+	# Match shader gone() cap (wall_top - 0.38) so ruined walls never leave an invisible upper rim!
+	return minf(jagged, TOP - 0.38)
 
 
 static func _rag(v: Vector3) -> float:
@@ -391,11 +393,12 @@ static func _rag(v: Vector3) -> float:
 func _stands(s: String, a: float, y: float) -> bool:
 	var m := HouseRoom._out(s) * _at(s) + _along(s) * a
 	var p := Vector3(m.x, y, m.y)
-	if y > _brink(p) + (STEP * 0.4 if not logs else 0.0):
+	if y > _brink(p) + (STEP * 0.25 if not logs else 0.0):
 		return false
-	var bite := 0.8 + 0.2 * _rag(p)
+	# Match shader to_hole() noise expansion so shell openings never have invisible solid rims!
+	var bite := 1.04 + 0.16 * _rag(p)
 	if logs:
-		bite = 0.94 - (_rag(Vector3(floorf(y / COURSE), floorf(_seed), 3.0)) - 0.5) * 0.62
+		bite = 1.02 - (_rag(Vector3(floorf(y / COURSE), floorf(_seed), 3.0)) - 0.5) * 0.58
 	for h in holes:
 		if p.distance_to(Vector3(h.x, h.y, h.z)) < h.w * bite:
 			return false
@@ -403,11 +406,12 @@ func _stands(s: String, a: float, y: float) -> bool:
 
 
 func _in_opening(s: String, a: float, y: float) -> bool:
+	var win_gap: float = HouseRoom.GAP * clampf(k / 0.72, 0.72, 1.28)
 	for d in plan["doors"]:
 		if d[0] == s and absf(a - d[1] * k) < d[2] * k * 0.5 and y < HEAD:
 			return true
 	for w in plan["windows"]:
-		if w[0] == s and absf(a - w[1] * k) < HouseRoom.GAP * 0.5 and y > HouseRoom.SILL and y < HEAD:
+		if w[0] == s and absf(a - w[1] * k) < win_gap * 0.5 and y > HouseRoom.SILL and y < HEAD:
 			return true
 	return false
 
@@ -751,6 +755,19 @@ func fall() -> void:
 			_todo.append(s)
 	for cp in house.stations + house.floor_spots:
 		_drop_cover(cp)
+	# Unblock collapsed house cells on NavGrid, update tank grid & rebuild CoverMap!
+	if structures != null and structures.grid != null:
+		var hc := Vector2(house.position.x, house.position.z)
+		var rad := half.length() + 1.2
+		for cell in structures.grid.box_cells(house.position, Vector3(rad * 2.0, 1.0, rad * 2.0)):
+			var w: Vector3 = structures.grid.cell_to_world(cell)
+			var q := (Vector2(w.x, w.z) - hc).rotated(-house.room_th)
+			if absf(q.x) < half.x + 0.35 and absf(q.y) < half.y + 0.35:
+				structures.grid.unblock_box(w, Vector3(0.1, 1.0, 0.1))
+		structures.grid.rooms.erase(house)
+		if structures.battle != null and structures.battle.has_method("refresh_vehicle_grid"):
+			structures.battle.refresh_vehicle_grid(house.position, rad + 2.0)
+		structures.queue_cover(house.position, rad + 3.0)
 	for i in (plan.get("spires", []) as Array).size():
 		_sink(i, m)
 	var lean := Vector3(randf_range(-0.10, 0.10), 0.0, randf_range(-0.10, 0.10))

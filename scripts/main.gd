@@ -355,8 +355,12 @@ func _ready() -> void:
 	foxholes = Foxholes.new()
 	world_root.add_child(foxholes)
 	foxholes.setup(self)
-	for building in map_def.get("blueprint_buildings", []):
+	var bp_bldgs: Array = map_def.get("blueprint_buildings", [])
+	for building in bp_bldgs:
 		ModularBuildingKit.block_ground(grid, building)
+		HouseRoom.open_up(structures, grid, terrain, building)
+	if not bp_bldgs.is_empty():
+		HouseWreck.warm()
 	if map_def.has("blueprint"):
 		var snow := str(map_def["blueprint"].params.get("biome", "")) == "WINTER"
 		var wf := PropField.new()
@@ -1419,6 +1423,7 @@ func has_los_solid(a: Vector3, b: Vector3, exclude: Array = []) -> bool:
 		var ex: Array[RID] = []
 		ex.assign(exclude)
 		q = PhysicsRayQueryParameters3D.create(a, b, MASK_WORLD | MASK_VEHICLE, ex)
+	q.hit_from_inside = true
 	return _space.intersect_ray(q).is_empty()
 
 
@@ -1889,6 +1894,7 @@ func fire_shot(shooter, origin: Vector3, aim: Vector3, spread_deg: float) -> voi
 		if t.team == shooter.team:
 			excl.append(t.get_rid())
 	var q := PhysicsRayQueryParameters3D.create(origin, end, MASK_WORLD | MASK_UNITS | MASK_VEHICLE | MASK_TRUNKS, excl)
+	q.hit_from_inside = true
 	var hit := _space.intersect_ray(q)
 	var impact := end
 	var victim = null

@@ -25,7 +25,7 @@ const IRON := Color(0.2, 0.2, 0.19)
 const TRIMS := [Color(0.3, 0.48, 0.66), Color(0.28, 0.46, 0.33), Color(0.62, 0.22, 0.18), Color(0.3, 0.38, 0.6)]
 
 const WIN_W := 1.1
-const WIN_BOT := 0.95
+const WIN_BOT := 0.80
 const WIN_TOP := 1.85
 const DOOR_W := 1.4
 const DOOR_TOP := 2.05

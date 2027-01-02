@@ -107,8 +107,8 @@ func _house(cx: float, cz: float, w: float, d: float, door_side: String,
 			openings.append([dc - 0.7, dc + 0.7, 0.0, minf(2.2, h)])
 		elif window_sides.has(side) and h > 2.0:
 			var span := s1 - s0
-			openings.append([mid - span * 0.25 - 0.6, mid - span * 0.25 + 0.6, 1.0, 2.0])
-			openings.append([mid + span * 0.25 - 0.6, mid + span * 0.25 + 0.6, 1.0, 2.0])
+			openings.append([mid - span * 0.25 - 0.6, mid - span * 0.25 + 0.6, 0.80, 1.85])
+			openings.append([mid + span * 0.25 - 0.6, mid + span * 0.25 + 0.6, 0.80, 1.85])
 		_wall_line(along_x, fixed, s0, s1, openings, h, color)
 
 	# Pitched terracotta / aged slate roof + brick chimney (gives every house real architectural silhouette)
@@ -129,6 +129,17 @@ func _house(cx: float, cz: float, w: float, d: float, door_side: String,
 			rmi.position = Vector3(cx, base_y + h + ridge_h * 0.5, cz + side_s * (half_d * 0.5))
 			rmi.rotation.x = side_s * slope_ang
 			root.add_child(rmi)
+		# Solid roof ceiling collider so bullets/shells cannot pass vertically through roofs
+		var roof_body := StaticBody3D.new()
+		roof_body.collision_layer = MASK_WORLD
+		roof_body.collision_mask = 0
+		roof_body.position = Vector3(cx, base_y + h + ridge_h * 0.35, cz)
+		var rcs := CollisionShape3D.new()
+		var rbx := BoxShape3D.new()
+		rbx.size = Vector3(w + 0.3, ridge_h * 0.7, d + 0.3)
+		rcs.shape = rbx
+		roof_body.add_child(rcs)
+		root.add_child(roof_body)
 		# Brick chimney protruding through roof slope
 		var ch := MeshInstance3D.new()
 		var cbm := BoxMesh.new()
@@ -193,20 +204,29 @@ func _at(x: float, z: float) -> void:
 func _outskirts() -> void:
 	# Two ruined farmsteads on the ridges: natural strongpoints for each side.
 	for f in terrain.layout["farms"]:
-		base_y = terrain.height_at(f.x, f.y)
 		var sx := 1.0 if f.x > 0.0 else -1.0
+		_at(f.x, f.y)
 		_house(f.x, f.y, 7, 7, "east" if sx < 0.0 else "west", ["north", "south"], 3.0, C_PLASTER)
+		_at(f.x - sx * 1.0, f.y + 9.0)
 		_house(f.x - sx * 1.0, f.y + 9.0, 9, 5, "north", [], 1.4, C_RUIN)
-		_wall_x(f.y - 6.5, f.x - 7.0, f.x + 7.0, 0.9, 0.4, C_STONE)
-		add_box(Vector3(f.x + sx * 6.5, 0.5, f.y + 2.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
+		_at(f.x, f.y - 6.5)
+		_wall_x(f.y - 6.5, f.x - 7.0, f.x + 7.0, 0.86, 0.4, C_STONE)
+		_at(f.x + sx * 6.5, f.y + 2.5)
+		add_box(Vector3(f.x + sx * 6.5, 0.45, f.y + 2.5), Vector3(1.0, 0.90, 1.0), C_CRATE, true)
 		if terrain.HALF > 200.0:
 			# On the big map the farms are capture points: give them more to fight from.
+			_at(f.x + sx * 11.0, f.y - 1.0)
 			_house(f.x + sx * 11.0, f.y - 1.0, 5, 6, "south", ["north"], 3.0, C_PLASTER)
-			_wall_z(f.x - sx * 9.5, f.y - 8.0, f.y + 4.0, 0.9, 0.4, C_STONE)
+			_at(f.x - sx * 9.5, f.y - 2.0)
+			_wall_z(f.x - sx * 9.5, f.y - 8.0, f.y + 4.0, 0.86, 0.4, C_STONE)
+			_at(f.x + sx * 4.0, f.y + 16.5)
 			_wall_x(f.y + 16.5, f.x + minf(sx * 10.0, -sx * 2.0), f.x + maxf(sx * 10.0, -sx * 2.0), 1.2, 0.8, C_HEDGE)
+			_at(f.x - sx * 8.0, f.y - 14.5)
 			_wall_x(f.y - 14.5, f.x + minf(-sx * 2.0, -sx * 14.0), f.x + maxf(-sx * 2.0, -sx * 14.0), 1.2, 0.8, C_HEDGE)
-			add_box(Vector3(f.x - sx * 3.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
-			add_box(Vector3(f.x - sx * 2.0, 0.5, f.y - 9.5), Vector3(1.0, 1.0, 1.0), C_CRATE)
+			_at(f.x - sx * 3.0, f.y - 9.5)
+			add_box(Vector3(f.x - sx * 3.0, 0.45, f.y - 9.5), Vector3(1.0, 0.90, 1.0), C_CRATE, true)
+			_at(f.x - sx * 2.0, f.y - 9.5)
+			add_box(Vector3(f.x - sx * 2.0, 0.45, f.y - 9.5), Vector3(1.0, 0.90, 1.0), C_CRATE, true)
 	_plant_trees()
 	# The wheat itself is drawn by GrassField.
 	for r in ([] if terrain.zone_map != null else terrain.FIELDS):

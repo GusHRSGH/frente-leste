@@ -1757,7 +1757,9 @@ func _finish(dt: float, p: Dictionary, first: bool) -> void:
 		_eyes_on(p["eyes"], dt, first)
 	var cam_d := 0.0 if near_always else (global_position.distance_to(_cam_pos) if _cam != null else 999.0)
 	if _rd_w < 0.05 and not _rd_dead:
-		if p.has("afloat") or p.has("fight"):  # his feet are on a vehicle, not on the ground
+		var vd_foot: Dictionary = p.get("vault_data", {})
+		var vault_airborne: bool = not vd_foot.is_empty() and float(vd_foot.get("t", 0.0)) > 0.12 and float(vd_foot.get("t", 1.0)) < 0.86
+		if p.has("afloat") or p.has("fight") or vault_airborne:  # feet clear obstacle/vehicle, disable terrain grounding IK!
 			_foot_state = [0, 0]
 			_bank = 0.0
 		elif lod < 2 and cam_d < FEET_DIST and not height_fn.is_null() and is_inside_tree() and String(p.get("pose", "stand")) in ["stand", "crouch", "kneel", "throw", "treat"] and (_act_whole.is_empty() and _seat_low < 0.05 or _pelvis_cur.y > 0.75):
@@ -1994,7 +1996,11 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 	if not _act_whole.is_empty() or seats:
 		_clip_shot = ""
 	_act_d += _speed_s * dt / _height_scale
-	if _clip_shot != "":
+	var vd: Dictionary = p.get("vault_data", {})
+	if not vd.is_empty():
+		_clip_shot = "vault"
+		_clip_shot_t = clampf(float(vd.get("t", 0.0)), 0.0, 1.0)
+	elif _clip_shot != "":
 		_clip_shot_t += dt / float(ClipLibrary.move(_clip_shot)["secs"])
 		# On his feet and already moving off: hand over to the steps.
 		if _clip_shot_t >= 1.0 or (going and _clip_shot_t > 0.7 and _clip_shot in ["prone_stand", "prone_kneel"]):
@@ -2090,7 +2096,10 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 		elif _clip_shot != "":
 			var m := ClipLibrary.move(_clip_shot)
 			_clip_write(m, _clip_shot_t * (int(m["frames"]) - 1), false, 1.0, smooth, false)
-			if (_clip_shot in CLIP_FLAT or _clip_shot.begins_with("vault")) and _clip_shot_t < 0.85 and _gun_mode in ["aim", "carry", "prone_aim", "prone_carry", "reload"]:
+			if not vd.is_empty():
+				# One-handed right-side rifle carry so left hand plants cleanly onto the fence/sandbag rail!
+				_gun_mode = "trail"
+			elif (_clip_shot in CLIP_FLAT or _clip_shot.begins_with("vault")) and _clip_shot_t < 0.85 and _gun_mode in ["aim", "carry", "prone_aim", "prone_carry", "reload"]:
 				_gun_mode = "low"  # the weapon stays in his hands until he is settled
 		elif hold != "":
 			var h := ClipLibrary.move(hold)
@@ -2143,6 +2152,9 @@ func _clip_layer(dt: float, p: Dictionary) -> void:
 	for i in range(NMAIN):
 		_clip_out[i] = _q[i]
 	_clip_out_pel = _pelvis_cur
+	if not vd.is_empty():
+		# Apply progress-locked 4-phase speed-vault pose AFTER clip fade so hip roll, tucked leg clearance & head look-ahead are 100% crisp!
+		_apply_vault_pose(vd)
 	_act_layer(dt, p, act if info.get("part", "all") != "all" else "")
 	if p.has("hold"):  # something he keeps in his hand whatever he does: [kind, side], and [.., from, how much] while he takes it
 		_hold_from = p["hold"].slice(2)
@@ -2808,6 +2820,71 @@ static func _prop_mesh(kind: String) -> Mesh:
 		st.commit(out)
 	_props[kind] = out
 	return out
+
+
+## Progress-locked 4-phase physical speed-vault articulation (synced 1:1 with committed obstacle traversal):
+## Takeoff knee-load -> cantilevered left hand-plant & sideways hip roll with scissored leg sweep -> swing-over -> landing absorb.
+func _apply_vault_pose(vd: Dictionary) -> void:
+	var t := clampf(float(vd.get("t", 0.0)), 0.0, 1.0)
+	var h := clampf(float(vd.get("h", 0.85)), 0.30, 1.20)
+	var is_step := str(vd.get("kind", "vault")) == "step"
+	var takeoff := smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.15, 0.28, t))
+	var plant := smoothstep(0.14, 0.28, t) * (1.0 - smoothstep(0.56, 0.78, t))
+	var swing := smoothstep(0.34, 0.58, t) * (1.0 - smoothstep(0.76, 0.92, t))
+	var land := smoothstep(0.76, 0.90, t) * (1.0 - smoothstep(0.92, 1.0, t))
+	var amp := clampf(h / 0.88, 0.65, 1.15) * (0.55 if is_step else 1.0)
+	var w_air := clampf(plant + swing * 0.85, 0.0, 0.96)
+	var w_all := clampf(takeoff + plant + swing + land, 0.0, 0.96)
+	# Pelvis: keep clean rail clearance and shift hips slightly right (+X) while upper torso cantilevers over planted left arm
+	_pelvis_cur.y = maxf(_pelvis_cur.y, 0.94) - (0.04 * takeoff + 0.06 * land) * amp
+	if not is_step:
+		_pelvis_cur.x += 0.16 * plant * amp
+	# Replace symmetrical frog-hop pelvis with true athletic side-vault roll (+Z lowers left shoulder onto rail, stacks right hip & legs HIGH!)
+	var pel_tgt := Quaternion.from_euler(Vector3(
+		-(0.22 * takeoff + 0.36 * plant + 0.18 * swing + 0.22 * land) * amp,
+		(0.50 * plant - 0.14 * swing) * (0.0 if is_step else amp),
+		(0.82 * plant + 0.26 * swing) * (0.0 if is_step else amp)
+	))
+	_q[PELVIS] = (_q[PELVIS] as Quaternion).slerp(pel_tgt, w_all)
+	var sp_tgt := Quaternion.from_euler(Vector3(
+		-(0.16 * takeoff + 0.22 * plant + 0.10 * swing + 0.16 * land) * amp,
+		(-0.22 * plant + 0.08 * swing) * (0.0 if is_step else amp),
+		(-0.18 * plant) * (0.0 if is_step else amp)
+	))
+	_q[SPINE] = (_q[SPINE] as Quaternion).slerp(sp_tgt, w_all)
+	var ch_tgt := Quaternion.from_euler(Vector3(
+		-(0.12 * takeoff + 0.18 * plant + 0.08 * swing + 0.12 * land) * amp,
+		(-0.26 * plant + 0.08 * swing) * (0.0 if is_step else amp),
+		(-0.16 * plant) * (0.0 if is_step else amp)
+	))
+	_q[CHEST] = (_q[CHEST] as Quaternion).slerp(ch_tgt, w_all)
+	# Counter-rotate neck & head upright so he looks straight ahead across the landing zone!
+	_q[NECK] = (_q[NECK] as Quaternion).slerp(Quaternion.from_euler(Vector3(0.28 * plant + 0.14 * swing, 0.0, -0.26 * plant)), w_all)
+	_q[HEAD] = (_q[HEAD] as Quaternion).slerp(Quaternion.from_euler(Vector3(0.30 * plant + 0.16 * swing, 0.0, -0.28 * plant)), w_all)
+	# Right arm carries rifle clear of swinging thigh with a natural athletic bent combat elbow (zero T-pose stiffness!)
+	if not is_step:
+		_q[UA_R] = (_q[UA_R] as Quaternion).slerp(Quaternion.from_euler(Vector3(0.38, 0.16, 0.68)), w_air * 0.94)
+		_q[FA_R] = (_q[FA_R] as Quaternion).slerp(Quaternion.from_euler(Vector3(0.85, -0.22, 0.0)), w_air * 0.94)
+	# Athletic scissored lateral sweep (NO frog-squat, BOTH boots well above protruding fence stakes!):
+	# Lead (right) leg sweeps forward-and-right clearing the rail; trail (left) leg tucks tightly UP & RIGHT behind it!
+	var r_thigh := Quaternion.from_euler(Vector3(
+		(0.32 * takeoff + 1.56 * plant + 0.78 * swing + 0.42 * land) * amp,
+		-0.20 * plant,
+		0.56 * plant
+	))
+	var r_shin := Quaternion(Vector3.RIGHT, -(0.52 * takeoff + 2.04 * plant + 0.62 * swing + 0.68 * land) * amp)
+	var l_thigh := Quaternion.from_euler(Vector3(
+		(0.24 * takeoff + 1.62 * plant + 1.18 * swing + 0.36 * land) * amp,
+		-0.26 * plant,
+		0.58 * plant
+	))
+	var l_shin := Quaternion(Vector3.RIGHT, -(0.45 * takeoff + 2.26 * plant + 1.50 * swing + 0.60 * land) * amp)
+	_q[TH_R] = (_q[TH_R] as Quaternion).slerp(r_thigh, w_all)
+	_q[SH_R] = (_q[SH_R] as Quaternion).slerp(r_shin, w_all)
+	_q[TH_L] = (_q[TH_L] as Quaternion).slerp(l_thigh, w_all)
+	_q[SH_L] = (_q[SH_L] as Quaternion).slerp(l_shin, w_all)
+	_q[FT_R] = (_q[FT_R] as Quaternion).slerp(Quaternion(Vector3.RIGHT, -0.35 * plant), w_air)
+	_q[FT_L] = (_q[FT_L] as Quaternion).slerp(Quaternion(Vector3.RIGHT, -0.55 * plant), w_air)
 
 
 ## Starts the movement between two levels (standing, kneeling, flat) or over an obstacle.

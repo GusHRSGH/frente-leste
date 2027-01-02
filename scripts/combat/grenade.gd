@@ -104,7 +104,8 @@ func _physics_process(delta: float) -> void:
 	velocity.y -= GRAVITY * delta
 	var from := global_position
 	var to := from + velocity * delta
-	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 4)
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 4 | 8)
+	q.hit_from_inside = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if kind == "molotov" and (not hit.is_empty() or to.y < battle.terrain.h(to) + RADIUS):
 		var hp: Vector3 = hit["position"] if not hit.is_empty() else to

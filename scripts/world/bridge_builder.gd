@@ -87,6 +87,25 @@ static func build(parent: Node3D, half_w: float, half_l: float, bed: float, seed
 		mi.mesh = pair[0].commit()
 		mi.material_override = _mat(pair[1])
 		parent.add_child(mi)
+	# Solid bridge deck + curb rail colliders so bullets/grenades hit the bridge instead of passing into the river!
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	if not broken:
+		var dcs := CollisionShape3D.new()
+		var dbx := BoxShape3D.new()
+		dbx.size = Vector3(half_w * 2.0, 0.24, half_l * 2.0 + 0.8)
+		dcs.shape = dbx
+		dcs.position = Vector3(0.0, 0.02, 0.0)
+		body.add_child(dcs)
+	for sx in [-1.0, 1.0]:
+		var rcs := CollisionShape3D.new()
+		var rbx := BoxShape3D.new()
+		rbx.size = Vector3(0.22, 0.95, half_l * 2.0)
+		rcs.shape = rbx
+		rcs.position = Vector3(sx * (half_w + 0.02), 0.55, 0.0)
+		body.add_child(rcs)
+	parent.add_child(body)
 
 
 static func _mat(kind: String) -> StandardMaterial3D:

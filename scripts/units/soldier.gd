@@ -577,8 +577,9 @@ func hidden_by_cover() -> bool:
 
 
 ## A wall he cannot look over: he stands with his back to it and looks round the edge.
+## Calibrated to standing muzzle height (1.01m) so zero 0.95-1.24m cover dead zone exists!
 func _high_cover() -> bool:
-	return _cover_top >= 1.25
+	return _cover_top >= 1.05
 
 
 ## Starts something he does with his body. secs: how long; 0 = it goes on; -1 = as captured.
@@ -742,6 +743,9 @@ func _wanted_height() -> float:
 	return POSTURE_HEIGHT[posture]
 
 
+var _cover_recheck_t := 0.0
+
+
 ## Measures the cover between him and the threat, from the ground up to the first gap.
 func _measure_cover(threats: Array) -> void:
 	var at = null
@@ -757,23 +761,34 @@ func _measure_cover(threats: Array) -> void:
 		return
 	var dir: Vector3 = at - global_position
 	dir.y = 0.0
+	if dir.length_squared() < 0.001:
+		return
 	dir = dir.normalized()
 	var key := [battle.grid.world_to_cell(global_position), roundi(atan2(dir.x, dir.z) * 8.0)]
-	if key == _top_key:
+	if key == _top_key and battle.sim_time < _cover_recheck_t:
 		return
 	_top_key = key
+	_cover_recheck_t = battle.sim_time + 0.65
 	_cover_top = 0.0
-	var here = current_cover()
-	var reach := 1.7 if here == null or here.room == null else 7.0  # indoors: the wall across the room
-	var h := 0.42
-	while h < 1.5 and not battle.has_los_solid(global_position + Vector3(0.0, h, 0.0), global_position + dir * reach + Vector3(0.0, h, 0.0)):
-		_cover_top = h
+	# Cap reach to 1.65m even indoors so window rays never hit exterior trees/walls across the street!
+	var reach := 1.65
+	var h := 0.36
+	var hit_any := false
+	while h < 1.50:
+		var blocked: bool = not battle.has_los_solid(global_position + Vector3(0.0, h, 0.0), global_position + dir * reach + Vector3(0.0, h, 0.0))
+		if blocked:
+			_cover_top = h
+			hit_any = true
+		elif hit_any:
+			break  # first open gap above real cover!
+		elif h > 0.62:
+			break  # nothing solid at knee/waist height in this direction
 		h += 0.07
 	_look_side = Vector3.ZERO
 	if _high_cover():
 		var perp := dir.cross(Vector3.UP)
-		var eye := global_position + Vector3(0.0, 1.05, 0.0)
-		for off in [perp * 0.6, -perp * 0.6, perp * 0.95, -perp * 0.95]:
+		var eye := global_position + Vector3(0.0, 1.02, 0.0)
+		for off in [perp * 0.24, -perp * 0.24, perp * 0.34, -perp * 0.34]:
 			if battle.grid.is_walkable_world(global_position + off) and battle.has_los_solid(eye + off, eye + off + dir * 2.5):
 				_look_side = off
 				break
@@ -783,15 +798,16 @@ func eye_position() -> Vector3:
 	return global_position + lean + Vector3(0.0, maxf(body_height() - 0.15, 0.35), 0.0)
 
 
-## Where the soldier looks from when observing (they pop up to look around).
+## Where the soldier looks from when observing (aligned with true scaled soldier height!).
 func observer_eye() -> Vector3:
 	if hidden_by_cover():
 		if look_t <= 0.0 and not peeking():
 			return global_position + Vector3(0.0, minf(_body_h, _cover_top) - 0.12, 0.0)
 		if _high_cover():
-			return global_position + (_look_side if look_t > 0.0 else _lean_choice) + Vector3(0.0, 1.1, 0.0)
+			var side_off := (_look_side if look_t > 0.0 else _lean_choice).limit_length(0.34)
+			return global_position + side_off + Vector3(0.0, 1.05, 0.0)
 		return global_position + lean + Vector3(0.0, maxf(_cover_top + 0.12, _body_h - 0.12), 0.0)
-	var h := 0.35 if posture == Posture.PRONE else 1.6
+	var h := 0.35 if posture == Posture.PRONE else (0.76 if posture == Posture.CROUCH else 1.12)
 	return global_position + Vector3(0.0, h, 0.0)
 
 
@@ -1849,7 +1865,8 @@ func set_manual(on: bool) -> void:
 	_manual_twist = 0.0
 	_manual_back = false
 	_manual_way = facing
-	_hop = []
+	_vault = {}
+	_vault_cd = 0.0
 	_previous_step = global_position
 	pivot.position = _pivot_at
 	if on:
@@ -1903,8 +1920,12 @@ func _on_mark(aim: Vector3) -> bool:
 	if now - _raise_asked > 0.25:
 		_raise_t = now
 	_raise_asked = now
+	if manual and battle.camera_rig != null and battle.camera_rig.first and manual_sight:
+		return barrel_off(aim) < 0.32 or now - _raise_t > 0.45
+	var close_parallax := manual and global_position.distance_to(aim) < 4.0
 	var heavy: bool = String(weapon.get("type", "")) in ["mg", "atr"]
-	return barrel_off(aim) < (0.12 if heavy else 0.07) or (now - _raise_t > 1.5 and barrel_off(aim) < 0.3)
+	var lim := 0.28 if close_parallax else (0.12 if heavy else 0.09)
+	return barrel_off(aim) < lim or (now - _raise_t > 1.2 and barrel_off(aim) < 0.35)
 
 
 func manual_fire_at(aim: Vector3, ads: bool) -> bool:
@@ -1929,6 +1950,11 @@ func manual_fire_at(aim: Vector3, ads: bool) -> bool:
 	if _needs_support() and not _supported():
 		spread *= 4.5  # from the hip it makes noise and little else
 	var origin := eye_position()
+	# In 1st-person mode, align bullet origin vertically with the actual player eye/sights height (no 22cm mismatch over cover!).
+	if battle.camera_rig != null and battle.camera_rig.first and battle.camera_rig.drive == self and battle.camera_rig.cam != null:
+		var cam_p: Vector3 = battle.camera_rig.cam.global_position
+		var cam_y := clampf(cam_p.y - 0.03, global_position.y + 0.26, global_position.y + 1.15)
+		origin = Vector3(origin.x, cam_y, origin.z)
 	var wtype := str(weapon.get("type", "rifle"))
 	if wtype == "atr" and has_method("_fire_atr"):
 		_fire_atr(origin, aim, spread)
@@ -1986,38 +2012,145 @@ func _wall_at(from: Vector3, way: Vector3, h: float, reach: float):
 
 var _pivot_at := Vector3.ZERO
 var _slow_ground := 0.0  # wading, or through standing wheat
-var _hop: Array = []  # from, to, how far through, how high: over a wall or a sill under direct control
+var _vault: Dictionary = {}  # active committed vault state (both AI and player): {from, to, edge, normal, h, t, dur, kind}
+var _vault_cd := 0.0
 
 
-## Over a low wall, a fence or the sill of a window, if there is one in front of him and ground behind it.
+func is_vaulting() -> bool:
+	return not _vault.is_empty()
+
+
+func _start_vault(start_p: Vector3, end_p: Vector3, edge_world: Vector3, normal: Vector3, height: float, kind: String) -> void:
+	var n := Vector3(normal.x, 0.0, normal.z)
+	if n.length_squared() < 0.001:
+		n = (end_p - start_p) * Vector3(1.0, 0.0, 1.0)
+	n = n.normalized() if n.length_squared() > 0.001 else facing
+	var span := Vector2(end_p.x - start_p.x, end_p.z - start_p.z).length()
+	var dur := clampf(0.50 + height * 0.26 + span * 0.14, 0.56, 0.94)
+	_vault = {
+		"from": start_p,
+		"to": end_p,
+		"edge": edge_world,
+		"normal": n,
+		"h": clampf(height, 0.25, 1.25),
+		"t": 0.0,
+		"dur": dur,
+		"kind": kind,
+	}
+	_cur_vel_speed = maxf(_cur_vel_speed, 1.4)
+	if battle != null and battle.sound != null:
+		battle.sound.foley("cloth", global_position, -3.0)
+
+
+func _vault_xz_u(t: float) -> float:
+	if t < 0.16:
+		return lerpf(0.0, 0.14, smoothstep(0.0, 0.16, t))
+	if t < 0.78:
+		return lerpf(0.14, 0.90, smoothstep(0.16, 0.78, t))
+	return lerpf(0.90, 1.0, smoothstep(0.78, 1.0, t))
+
+
+func _vault_root_lift() -> float:
+	if _vault.is_empty():
+		return 0.0
+	var t: float = float(_vault["t"])
+	var edge: Vector3 = _vault["edge"]
+	# Goldilocks apex: pelvis clears rail by ~22-26cm so tucked boots clear top stakes cleanly
+	# while the extended left arm bears weight directly on the top rail (zero floating, zero clipping!).
+	var clear_h := clampf(edge.y - global_position.y - 0.24, 0.24, 0.62)
+	if str(_vault["kind"]) == "step":
+		clear_h = clampf(clear_h * 0.62, 0.14, 0.34)
+	if t < 0.16:
+		return -0.04 * sin((t / 0.16) * PI)
+	if t < 0.82:
+		var u := clampf((t - 0.14) / 0.68, 0.0, 1.0)
+		return clear_h * pow(sin(u * PI), 0.78)
+	return -0.05 * sin(((t - 0.82) / 0.18) * PI)
+
+
+func _step_vault(delta: float) -> void:
+	if _vault.is_empty():
+		return
+	var t := minf(1.0, float(_vault["t"]) + delta / maxf(0.2, float(_vault["dur"])))
+	_vault["t"] = t
+	var u := _vault_xz_u(t)
+	var from_p: Vector3 = _vault["from"]
+	var to_p: Vector3 = _vault["to"]
+	var at := from_p.lerp(to_p, u)
+	global_position.x = at.x
+	global_position.z = at.z
+	var n: Vector3 = _vault["normal"]
+	if n.length_squared() > 0.01:
+		_turn_to(n, 11.0, delta)
+	var span := Vector2(to_p.x - from_p.x, to_p.z - from_p.z).length()
+	_cur_vel_speed = span / maxf(0.25, float(_vault["dur"]))
+	velocity = n * _cur_vel_speed
+	if t >= 1.0:
+		_vault = {}
+		_vault_cd = 0.45
+		if battle != null and battle.sound != null:
+			battle.sound.foley("cloth", global_position, -7.0)
+		if not manual and not path.is_empty():
+			# Skip waypoints left behind the obstacle so AI resumes running cleanly on the far side!
+			while path_index < path.size() - 1:
+				var wp: Vector3 = path[path_index]
+				var d_wp := (wp - global_position) * Vector3(1.0, 0.0, 1.0)
+				if d_wp.length() < 0.75 or d_wp.dot(n) < -0.15:
+					path_index += 1
+				else:
+					break
+
+
+## Over a low wall, sandbag, fence or window sill, if there is one in front of him and ground behind it.
 func manual_vault() -> bool:
-	if not _hop.is_empty() or posture == Posture.PRONE or throw_windup > 0.0 or not is_active():
+	if not _vault.is_empty() or posture == Posture.PRONE or throw_windup > 0.0 or not is_active():
 		return false
 	var way := manual_move_dir if manual_move_dir.length_squared() > 0.01 else manual_facing
 	way = (way * Vector3(1.0, 0.0, 1.0)).normalized()
+	if way.length_squared() < 0.001:
+		way = facing
 	var hit = null
-	for h: float in [0.3, 0.6]:
-		hit = _wall_at(global_position, way, h, 1.0)
+	for h: float in [0.30, 0.55, 0.80]:
+		hit = _wall_at(global_position, way, h, 1.15)
 		if hit != null:
 			break
-	if hit == null:
+	if hit != null:
+		var top := 0.30
+		var blocked_high := false
+		for h: float in [0.42, 0.58, 0.74, 0.90, 1.04, 1.18]:
+			if _wall_at(global_position, way, h, 1.55) != null:
+				top = h
+			else:
+				break
+		if _wall_at(global_position, way, 1.24, 1.45) != null and top >= 1.15:
+			blocked_high = true
+		if blocked_high:
+			return false  # solid full wall: too high to vault
+		var hn: Vector3 = -(hit["normal"] as Vector3)
+		hn.y = 0.0
+		var cross_dir := hn.normalized() if hn.length_squared() > 0.04 and hn.normalized().dot(way) > 0.3 else way
+		var hit_pos: Vector3 = hit["position"]
+		var near := Vector2(hit_pos.x - global_position.x, hit_pos.z - global_position.z).length()
+		for beyond: float in [0.75, 1.05, 1.38, 1.65]:
+			var to: Vector3 = battle.clamp_to_map(global_position + cross_dir * (near + beyond))
+			to = battle.terrain.on_ground(to)
+			var q := PhysicsPointQueryParameters3D.new()
+			q.position = to + Vector3(0.0, 0.55, 0.0)
+			q.collision_mask = battle.MASK_WORLD | battle.MASK_TRUNKS
+			if absf(to.y - global_position.y) < 1.1 and get_world_3d().direct_space_state.intersect_point(q, 1).is_empty():
+				var edge_world := Vector3(hit_pos.x, global_position.y + maxf(0.32, top - 0.05), hit_pos.z) + cross_dir * 0.12
+				_start_vault(global_position, to, edge_world, cross_dir, top, "step" if top < 0.48 else "vault")
+				return true
 		return false
-	var top := 0.0
-	for h: float in [0.5, 0.7, 0.9]:
-		if _wall_at(global_position, way, h, 1.6) != null:
-			top = h
-	if top >= 0.9:
-		return false  # too high for him
-	var near := Vector2(hit["position"].x - global_position.x, hit["position"].z - global_position.z).length()
-	for beyond: float in [0.7, 1.0, 1.4]:
-		var to: Vector3 = battle.clamp_to_map(global_position + way * (near + beyond))
-		to = battle.terrain.on_ground(to)
-		var q := PhysicsPointQueryParameters3D.new()
-		q.position = to + Vector3(0.0, 0.5, 0.0)
-		q.collision_mask = battle.MASK_WORLD | battle.MASK_TRUNKS
-		if absf(to.y - global_position.y) < 1.0 and get_world_3d().direct_space_state.intersect_point(q, 1).is_empty():
-			_hop = [global_position, to, 0.0, top + 0.1]
-			battle.sound.foley("cloth", global_position, -2.0)
+	# Fallback for non-solid fences (picket / pole / wire) registered on NavGrid
+	var vinfo: Dictionary = battle.grid.vault_info(global_position + way * 0.55, way)
+	if not vinfo.is_empty():
+		var cross_dir: Vector3 = vinfo["normal"]
+		var edge_world: Vector3 = vinfo["edge_world"]
+		var span_to := float(vinfo["half_thick"]) + 0.65
+		var to: Vector3 = battle.terrain.on_ground(battle.clamp_to_map(Vector3(edge_world.x, 0.0, edge_world.z) + cross_dir * span_to))
+		if absf(to.y - global_position.y) < 1.1:
+			_start_vault(global_position, to, edge_world, cross_dir, float(vinfo["height"]), str(vinfo["kind"]))
 			return true
 	return false
 
@@ -2085,13 +2218,9 @@ func manual_let_go() -> void:
 
 func _manual_update(delta: float, _now: float) -> void:
 	fire_cooldown = maxf(0.0, fire_cooldown - delta)
-	if not _hop.is_empty():
-		_hop[2] = minf(1.0, float(_hop[2]) + delta / 0.85)
-		var at: Vector3 = (_hop[0] as Vector3).lerp(_hop[1], smoothstep(0.0, 1.0, _hop[2]))
-		global_position = Vector3(at.x, global_position.y, at.z)
-		if float(_hop[2]) >= 1.0:
-			_hop = []
-		_cur_vel_speed = 0.0
+	_vault_cd = maxf(0.0, _vault_cd - delta)
+	if not _vault.is_empty():
+		_step_vault(delta)
 		return
 	if rescuing != null:
 		if not is_instance_valid(rescuing) or not rescuing.is_alive() or (rescue_kind == "down") != rescuing.is_down() \
@@ -2164,9 +2293,22 @@ func _manual_update(delta: float, _now: float) -> void:
 		_manual_way = goes
 	if step > 0.0 and off < 1.05:
 		var way := _manual_way  # letting go of the keys he runs out along the line he was on
-		for part: Vector3 in [way * step, Vector3(way.x * step, 0.0, 0.0), Vector3(0.0, 0.0, way.z * step)]:
+		var candidates: Array[Vector3] = [way * step]
+		# Smooth normal-based sliding along angled walls, fences and sandbags (never snags on diagonal geometry!)
+		var wh = _wall_at(global_position, way, 0.55 if posture != Posture.PRONE else 0.25, 0.55)
+		if wh != null:
+			var wn: Vector3 = wh["normal"]
+			wn.y = 0.0
+			if wn.length_squared() > 0.01:
+				wn = wn.normalized()
+				var slid := way - wn * way.dot(wn)
+				if slid.length_squared() > 0.04:
+					candidates.append(slid.normalized() * step * slid.length())
+		candidates.append(Vector3(way.x * step, 0.0, 0.0))
+		candidates.append(Vector3(0.0, 0.0, way.z * step))
+		for part: Vector3 in candidates:
 			var next_p: Vector3 = battle.clamp_to_map(global_position + part)
-			if part.length() > step * 0.2 and _way_is_clear(next_p):
+			if part.length() > step * 0.18 and _way_is_clear(next_p):
 				global_position.x = next_p.x
 				global_position.z = next_p.z
 				break
@@ -2306,13 +2448,14 @@ func _physics_process(delta: float) -> void:
 		return
 	if manual:
 		_manual_update(delta, now)
-		if _hop.is_empty():
+		if _vault.is_empty():
 			_round_hulls(delta)
 		_body_h = move_toward(_body_h, _wanted_height(), 1.6 * delta)  # he is as low a target as he looks
 		_snap_to_ground()
 		_apply_shape()
 		_update_visuals()
 		return
+	_vault_cd = maxf(0.0, _vault_cd - delta)
 	auto_cover_cooldown -= delta
 	think_timer -= delta
 	if think_timer <= 0.0:
@@ -2324,7 +2467,8 @@ func _physics_process(delta: float) -> void:
 		_wall_pull = _muzzle_blocked()
 	_grapple()
 	_move(delta)
-	_round_hulls(delta)
+	if _vault.is_empty():
+		_round_hulls(delta)
 	_snap_to_ground()
 	_update_rescue(delta)
 	_update_dig(delta)
@@ -3357,7 +3501,7 @@ func _can_hit(e) -> bool:
 	var dir: Vector3 = e.global_position - global_position
 	dir.y = 0.0
 	var perp := dir.normalized().cross(Vector3.UP)
-	for off in [perp * 0.6, -perp * 0.6, perp * 0.95, -perp * 0.95]:
+	for off in [perp * 0.24, -perp * 0.24, perp * 0.34, -perp * 0.34]:
 		if battle.grid.is_walkable_world(global_position + off) and _sees_part(eye + off, e):
 			_lean_choice = off
 			return true
@@ -3388,7 +3532,7 @@ func _heavy_spot(at: Vector3, clear: Callable) -> bool:
 	var dir := at - global_position
 	dir.y = 0.0
 	var perp := dir.normalized().cross(Vector3.UP)
-	for off in [perp * 0.6, -perp * 0.6, perp * 0.95, -perp * 0.95]:
+	for off in [perp * 0.24, -perp * 0.24, perp * 0.34, -perp * 0.34]:
 		if battle.grid.is_walkable_world(global_position + off) and clear.call(from + off):
 			_lean_choice = off
 			return true
@@ -3438,7 +3582,7 @@ func _can_suppress(p: Vector3) -> bool:
 		return true
 	var dir := at - global_position
 	dir.y = 0.0
-	var perp := dir.normalized().cross(Vector3.UP) * 0.6
+	var perp := dir.normalized().cross(Vector3.UP) * 0.32
 	for off in [perp, -perp]:
 		if battle.grid.is_walkable_world(global_position + off) and _own_cover_clear(rest + off, at):
 			_lean_choice = off
@@ -3602,6 +3746,9 @@ func _slam(cp) -> void:
 
 func _move(delta: float) -> void:
 	_gait = []
+	if not _vault.is_empty():
+		_step_vault(delta)
+		return
 	if not is_moving() or dazed_timer > 0.0:
 		_run_out(delta)
 		return
@@ -3609,6 +3756,34 @@ func _move(delta: float) -> void:
 		_reaction_delay -= delta
 		return
 	var climbing: bool = battle.grid.is_vault(battle.grid.world_to_cell(global_position))
+	# Trigger committed physical fence/sandbag vault as the soldier reaches the obstacle rail!
+	if _vault_cd <= 0.0 and posture != Posture.PRONE and state != State.DOWN and ride_p.is_empty() and path_index < path.size():
+		var peek_to: Vector3 = (path[path_index] - global_position) * Vector3(1.0, 0.0, 1.0)
+		if peek_to.length_squared() > 0.04:
+			var move_d := peek_to.normalized()
+			var vinfo: Dictionary = battle.grid.vault_info(global_position + move_d * 0.35, move_d)
+			if vinfo.is_empty() and climbing:
+				vinfo = battle.grid.vault_info(global_position, move_d)
+			if not vinfo.is_empty():
+				var vn: Vector3 = vinfo["normal"]
+				var dist_e: float = float(vinfo["dist_edge"])
+				if dist_e <= 0.44 and move_d.dot(vn) > 0.35:
+					var edge_w: Vector3 = vinfo["edge_world"]
+					var land_dist := float(vinfo["half_thick"]) + 0.58
+					var land_p: Vector3 = battle.terrain.on_ground(battle.clamp_to_map(Vector3(edge_w.x, 0.0, edge_w.z) + vn * land_dist))
+					if battle.grid.in_bounds(battle.grid.world_to_cell(land_p)) and absf(land_p.y - global_position.y) < 1.2:
+						if not _boosted and suppression < 15.0 and state != State.PANIC:
+							_boosted = true
+							for f in battle.squad_members(team, squad_id):
+								if f != self and not f.busy() and f.target == null and f.rescue_phase == "" and f.dazed_timer <= 0.0 and f.posture != Posture.PRONE \
+										and f.global_position.distance_to(global_position) < 1.8 and not battle.grid.is_vault(battle.grid.world_to_cell(f.global_position)):
+									f.do_act("boost")
+									f.act_t = f.act_secs * 0.25
+									f.facing = (global_position - f.global_position).normalized() * Vector3(1, 0, 1)
+									break
+						_start_vault(global_position, land_p, edge_w, vn, float(vinfo["height"]), str(vinfo["kind"]))
+						_step_vault(delta)
+						return
 	if climbing and not _boosted:
 		_boosted = true
 		# A comrade close by gives him a leg up.
@@ -4218,6 +4393,8 @@ func _combat(delta: float, now: float) -> void:
 	if is_mortar():
 		_mortar_combat(delta)
 		return
+	if not _vault.is_empty():
+		return
 	if reload_timer > 0.0:
 		reload_timer -= delta * (training_rate if training == "reload" else 1.0)
 		if reload_timer <= 0.0:
@@ -4308,11 +4485,17 @@ func _combat(delta: float, now: float) -> void:
 		fire_cooldown = 0.6  # too scared to return fire most of the time
 		return
 	var origin := eye_position() - Vector3(0.0, 0.1, 0.0)
-	if current_cover() != null and not _own_cover_clear(origin, aim_at):
-		# The target moved and his own cover is in the way now: look again from somewhere else.
+	# Strict real-time LOS gate before every single shot: NEVER fire into or through walls during SIGHT_MEMORY!
+	var shot_clear: bool = _own_cover_clear(origin, aim_at)
+	if shot_clear and not suppressing:
+		var los_ex: Array = [target.get_rid()] if (target != null and is_instance_valid(target) and target.has_method("is_tank")) else []
+		shot_clear = bool(battle.has_los(origin, aim_at, los_ex))
+	if not shot_clear:
 		if peeking():
 			_end_peek()
-		fire_cooldown = 0.3
+		if not suppressing:
+			target = null
+		fire_cooldown = 0.25
 		return
 	var spread := _spread()
 	if suppressing:
@@ -4366,9 +4549,12 @@ func _blind_shot(now: float) -> void:
 		return
 	if fire_cooldown > 0.0:
 		return
-	var from := global_position + facing * 0.3 + Vector3(0.0, _cover_top + 0.12, 0.0)
+	var from := global_position + facing * 0.08 + Vector3(0.0, _cover_top + 0.14, 0.0)
 	if _high_cover():
-		from = global_position + _lean_choice + Vector3(0.0, 0.7, 0.0)
+		from = global_position + _lean_choice.limit_length(0.34) + Vector3(0.0, 0.82, 0.0)
+	if not _own_cover_clear(from, _blind_at):
+		_blind_left = 0
+		return
 	battle.fire_shot(self, from, _blind_at, maxf(_spread(), 1.0) * 4.0)
 	model.on_fire()
 	ammo_mag -= 1
@@ -4701,7 +4887,8 @@ func _muzzle_blocked() -> float:
 		return 0.0
 	var from := global_position + Vector3(0.0, maxf(_body_h * 0.72, 0.4), 0.0)
 	var out := 0.0
-	var q := PhysicsRayQueryParameters3D.create(from, from + facing * 0.85, 1)
+	var q := PhysicsRayQueryParameters3D.create(from, from + facing * 0.85, 1 | 4 | 8)
+	q.hit_from_inside = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty():
 		out = clampf((0.85 - from.distance_to(hit["position"])) / 0.35, 0.0, 1.0)
@@ -4898,7 +5085,7 @@ func _update_visuals() -> void:
 		ring.visible = false
 		status_label.visible = false
 		return
-	var lift: float = battle.grid.vault_lift(global_position) if ride_p.is_empty() else 0.0
+	var lift: float = _vault_root_lift() if not _vault.is_empty() else (battle.grid.vault_lift(global_position) if ride_p.is_empty() and not manual else 0.0)
 	# Tight physical step-out (<= 0.22m) combined with torso/shoulder lean in soldier_model.gd (zero cover sliding).
 	var clear := 0.0
 	if lean != Vector3.ZERO and posture != Posture.PRONE:
@@ -4910,8 +5097,6 @@ func _update_visuals() -> void:
 			out *= 0.15 / up
 			up = battle.terrain.h(global_position + out) - global_position.y
 		lift += clampf(up, -0.3, 0.3)
-	if manual:
-		lift = 0.0 if _hop.is_empty() else sin(PI * float(_hop[2])) * float(_hop[3])
 	_pivot_at = out + Vector3(0.0, lift, 0.0)
 	# Solve the pose in physics space. The camera applies the render offset in glide().
 	pivot.position = _pivot_at
@@ -5009,7 +5194,15 @@ func _model_pose() -> Dictionary:
 		"suppression": suppression, "morale": morale, "officer": role == "officer",
 		"panic": state == State.PANIC and moving,
 		"rout": 0.0 if not moving else (1.0 if state == State.PANIC else (0.7 if _runs_for_it() else 0.0)),
-		"vault": not _hop.is_empty() or moving and not manual and battle.grid.is_vault(battle.grid.world_to_cell(global_position))}
+		"vault": not _vault.is_empty()}
+	if not _vault.is_empty():
+		p["vault_data"] = {
+			"t": float(_vault["t"]),
+			"h": float(_vault["h"]),
+			"edge": _vault["edge"],
+			"dir": _vault["normal"],
+			"kind": str(_vault["kind"]),
+		}
 	if not _gait.is_empty():
 		p["gait"] = _gait
 	if wounded:
@@ -5069,7 +5262,10 @@ func _model_pose() -> Dictionary:
 		p["hip"] = _from_hip()
 	if _wall_pull > 0.0:
 		p["wall"] = _wall_pull
-	if reload_timer > 0.0:
+	if not _vault.is_empty():
+		p["gun"] = "carry"
+		p["pose"] = "stand"
+	elif reload_timer > 0.0:
 		p["reload_t"] = clampf(1.0 - reload_timer / maxf(float(weapon["reload"]), 0.1), 0.0, 1.0)
 	if String(weapon.get("type", "")) in ["mg", "atr"] and posture == Posture.PRONE and not moving:
 		p["mg_deployed"] = true

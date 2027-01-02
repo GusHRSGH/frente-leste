@@ -196,7 +196,7 @@ static func trunk_near(p: Vector3, r: float) -> Vector3:
 ## One body per cell of the grid, one cylinder per trunk thick enough to matter.
 static func _stand(holder: Node3D, cell: Vector2i, rec: Dictionary) -> void:
 	var xf: Transform3D = rec["xf"]
-	var r: float = GIRTH.get(str(rec["sp"]).trim_suffix("0").trim_suffix("1"), 0.17) * xf.basis.y.length()
+	var r: float = GIRTH.get(str(rec["sp"]).trim_suffix("0").trim_suffix("1"), 0.17) * xf.basis.x.length()
 	if r < 0.07:
 		return
 	var key := "Trunks_%d_%d" % [cell.x, cell.y]
@@ -304,6 +304,11 @@ static func knock_down_trees(world_pos: Vector3, radius: float, push_dir := Vect
 				rec["alive"] = false
 				if rec.has("wall") and is_instance_valid(rec["wall"]):
 					(rec["wall"] as StaticBody3D).shape_owner_set_disabled(int(rec["own"]), true)
+				if battle != null:
+					if battle.grid != null:
+						battle.grid.unblock_box(tp, Vector3(0.4, 1.0, 0.4))
+					if battle.structures != null:
+						battle.structures.queue_cover(tp, 4.5)
 				knocked += 1
 				var zero_xf := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), tp)
 				var t_mm: MultiMesh = rec["t_mm"]

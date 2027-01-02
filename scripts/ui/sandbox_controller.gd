@@ -621,18 +621,18 @@ func _make_solid(holder: Node3D, boxes: Array, low: bool) -> void:
 		body.add_child(cs)
 		reach = maxf(reach, Vector2(c.x, c.z).length() + maxf(size.x, size.z) * 0.5)
 		var wc: Vector3 = holder.global_transform * c
-		var cy := absf(cos(holder.rotation.y))
-		var sy := absf(sin(holder.rotation.y))
-		var ws := Vector3(size.x * cy + size.z * sy, size.y, size.x * sy + size.z * cy)
+		var yaw: float = holder.rotation.y
 		if low:
-			battle.grid.vault_box(wc, ws)
-			battle.grid.soft_box(wc, ws, 1)
+			battle.grid.vault_box(wc, size, yaw)
+			battle.grid.soft_box(wc, size, 1, yaw)
 		else:
-			battle.grid.block_box(wc, ws)
-		cells.append([wc, ws])
+			battle.grid.block_box(wc, size, yaw)
+		cells.append([wc, size, yaw])
 	holder.set_meta("cells", cells)
 	holder.set_meta("low", low)
 	holder.set_meta("reach", reach)
+	if battle.has_method("refresh_vehicle_grid"):
+		battle.refresh_vehicle_grid(holder.global_position, reach + 2.5)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	if is_instance_valid(holder):
@@ -649,12 +649,16 @@ func remove_props(holders: Array, areas: Array = []) -> void:
 	for h in holders:
 		if h.has_meta("cells"):
 			for c in h.get_meta("cells"):
+				var yaw: float = float(c[2]) if c.size() >= 3 else 0.0
 				if h.get_meta("low"):
-					battle.grid.unvault_box(c[0], c[1])
-					battle.grid.soft_box(c[0], c[1], -1)
+					battle.grid.unvault_box(c[0], c[1], yaw)
+					battle.grid.soft_box(c[0], c[1], -1, yaw)
 				else:
-					battle.grid.unblock_box(c[0], c[1])
-			areas.append([h.global_position, float(h.get_meta("reach")) + 2.0])
+					battle.grid.unblock_box(c[0], c[1], yaw)
+			var r_val := float(h.get_meta("reach")) + 2.0
+			if battle.has_method("refresh_vehicle_grid"):
+				battle.refresh_vehicle_grid(h.global_position, r_val + 0.5)
+			areas.append([h.global_position, r_val])
 		h.queue_free()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -674,10 +678,7 @@ static func prop_shape(prop_id: String) -> Dictionary:
 	if WALLS.has(prop_id):
 		return WALLS[prop_id]
 	if prop_id == "sandbags":
-		var bags: Array = []
-		for k in range(5):
-			bags.append([Vector3((float(k) - 2.0) * 0.92 + 0.12, 0.36, 0.0), Vector3(1.0, 0.72, 0.5)])
-		return {"low": true, "boxes": bags}
+		return {"low": true, "boxes": [[Vector3(0.0, 0.39, 0.0), Vector3(2.55, 0.78, 0.68)]]}
 	if prop_id == "crates":
 		return {"low": false, "boxes": [[Vector3(-0.6, 0.45, 0.0), Vector3(1.1, 0.85, 0.75)],
 			[Vector3(0.6, 0.45, 0.2), Vector3(1.1, 0.85, 0.75)], [Vector3(0.0, 1.25, 0.1), Vector3(1.1, 0.85, 0.75)]]}
@@ -693,7 +694,7 @@ static func prop_model(prop_id: String) -> Node3D:
 			if ps != null:
 				var inst := ps.instantiate() as Node3D
 				if inst != null:
-					inst.scale = Vector3.ONE * 1.12
+					inst.scale = Vector3.ONE * 0.76
 					holder.add_child(inst)
 					return holder
 		var sb_mat := MaterialLibrary.get_triplanar_material("sandbag", Color(0.76, 0.64, 0.44), 2.1)

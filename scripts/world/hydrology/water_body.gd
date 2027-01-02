@@ -297,6 +297,25 @@ func _build_crossings(hydro: Hydrology, terrain) -> void:
 			deck.mesh = dbm
 			deck.material_override = deck_mat
 			holder.add_child(deck)
+			# Solid bridge deck + parapet colliders + terrain height deck so units walk ON TOP and bullets collide!
+			var bbody := StaticBody3D.new()
+			bbody.collision_layer = 1
+			bbody.collision_mask = 0
+			var dcs := CollisionShape3D.new()
+			var dsh := BoxShape3D.new()
+			dsh.size = Vector3(w, 0.28, l + 0.4)
+			dcs.shape = dsh
+			bbody.add_child(dcs)
+			for sx in [-w * 0.5 + 0.16, w * 0.5 - 0.16]:
+				var pcs := CollisionShape3D.new()
+				var psh := BoxShape3D.new()
+				psh.size = Vector3(0.24, 0.92, l + 0.4)
+				pcs.shape = psh
+				pcs.position = Vector3(sx, 0.50, 0.0)
+				bbody.add_child(pcs)
+			holder.add_child(bbody)
+			if terrain != null and terrain.has_method("add_deck"):
+				terrain.add_deck(cp, cdir.normalized(), l * 0.5 + 1.8, w * 0.5, deck_y + 0.14)
 
 			# 2. Raised longitudinal timber wheel-runner planks (distinct tactical bridge tracks)
 			for rx in [-w * 0.24, w * 0.24]:
