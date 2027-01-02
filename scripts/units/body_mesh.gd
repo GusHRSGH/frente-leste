@@ -138,6 +138,10 @@ uniform sampler2D mask_tex : filter_linear_mipmap;
 uniform sampler2D nrm_tex : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D aux_tex : hint_default_white, filter_linear_mipmap;
 uniform sampler2D twill_tex : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D portrait : source_color, filter_linear_mipmap_anisotropic;
+uniform float portrait_center = 0.0;
+uniform vec4 fasteners;  // button row heights in the scanned jacket
+uniform vec4 pocket;     // half spacing, top, button height, bottom
 uniform bool field_grey = false;
 uniform bool tanker = false;
 uniform vec3 fill = vec3(0.0);  // see set_fill_light()
@@ -177,6 +181,32 @@ void vertex() {
 	pic = UV2;
 	at = vec3(UV2.x, UV2.y, COLOR.b + COLOR.r / 255.0 - 0.5);
 	arm = COLOR.a;
+	// Fit the jaw, cheekbones, brow and nose in the scan's rest coordinates.
+	// The eyes and the hat line must stay fixed for the look and equipment rigs.
+	if (at.y > 1.46 && eye_at.z > 0.0 && at.z < -0.03) {
+		vec2 q = vec2(abs(at.x), at.y - eye_at.z);
+		float face = smoothstep(-0.05, -0.13, at.z) * smoothstep(-0.159, -0.118, q.y);
+		float wide = own.w * 2.0 - 1.0;
+		float jaw = smoothstep(-0.03,-0.075,q.y) * smoothstep(0.012,0.055,q.x);
+		float cheek = smoothstep(0.04,0.0,abs(q.y+0.032)) * smoothstep(0.018,0.048,q.x);
+		float nose = smoothstep(0.024,0.006,q.x) * smoothstep(0.042,0.0,abs(q.y+0.033));
+		float brow = smoothstep(0.018,0.0,abs(q.y-0.018)) * smoothstep(0.07,0.05,q.x);
+		VERTEX += NORMAL * face * (wide * (0.005*jaw + 0.003*cheek) + (0.003 - 0.003*wide)*nose + 0.002*brow);
+	}
+	if (at.y > 0.74 && at.y < 1.47 && arm < 0.45) {
+		// The jacket draws in under the belt, with more volume above it and at the hem.
+		float waist = smoothstep(0.105, 0.008, abs(at.y-1.015));
+		float skirt = smoothstep(0.75,0.82,at.y)*smoothstep(1.0,0.84,at.y);
+		float chest = smoothstep(1.09,1.20,at.y)*smoothstep(1.43,1.33,at.y);
+		float bellows = 0.0;
+		if (pocket.x > 0.0 && suit.x < 1.5 && at.z < -0.045) {
+			float u = abs(abs(at.x) - pocket.x);
+			float panel = (1.0-smoothstep(0.040,0.064,u)) * smoothstep(pocket.w-0.008,pocket.w+0.015,at.y);
+			float flap = 1.0 - smoothstep(0.013,0.029,abs(at.y-pocket.z));
+			bellows = panel * (1.0-smoothstep(pocket.y-0.01,pocket.y+0.01,at.y)) * (0.004+0.004*flap);
+		}
+		VERTEX += NORMAL * (0.006*skirt - 0.003*waist + 0.002*chest + bellows);
+	}
 	if (suit.y > 1.5) {  // ankle boots and puttees (or gaiters) instead of the wide shaft of a jackboot
 		VERTEX -= NORMAL * 0.011 * smoothstep(0.12, 0.17, at.y) * smoothstep(0.45, 0.40, at.y);
 	}
@@ -398,6 +428,55 @@ vec4 badge(int code, float left_x) {
 	return o;
 }
 
+// Relief in metres, in rest coordinates. Fade the thread before it is subpixel.
+float welt(float dist, float along, float pixel) {
+	float hem = 1.0 - smoothstep(0.0006,0.0027 + pixel,abs(dist));
+	float stitch = (1.0 - smoothstep(0.00035,0.0011 + pixel,abs(dist-0.005))) *
+			(0.65 + 0.35*cos(along*1180.0)*(1.0-smoothstep(0.001,0.003,pixel)));
+	return (0.29*stitch - 0.42*hem + 0.18*max(0.0,1.0-abs(dist-0.0027)/0.0018));
+}
+
+vec3 tailor(vec3 base, float pixel, out float stud) {
+	stud = 0.0;
+	float x = abs(at.x);
+	float y = at.y;
+	float detail = 1.0-smoothstep(0.0018,0.006,pixel);
+	if (detail <= 0.0 || y > 1.445 || y < 0.33) { return base; }
+	float seam = 0.0;
+	if (arm > 0.55) {
+		seam = welt(y-1.024,at.x+at.z,pixel) * 0.85;
+	} else if (y < 0.78 && x > 0.125) {
+		seam = welt(at.z-0.006,y,pixel);
+	} else if (at.z > 0.064 && y > 0.87) {
+		seam = welt(min(x,abs(y-1.339-0.23*x)),x+y,pixel) * 0.75;
+	} else if (at.z < -0.052 && y > 1.06 && pocket.x > 0.0 && suit.x < 2.5) {
+		float u = abs(x-pocket.x);
+		float lip = pocket.z - 0.019 + 0.011*smoothstep(0.003,0.047,u);
+		float edge = min(0.055-u,min(pocket.y-y,y-pocket.w));
+		float flap = min(0.057-u,min(pocket.y-y,y-lip));
+		seam = welt(min(edge,abs(y-lip)),x+y,pixel);
+		if (edge > 0.0 && y < lip) {
+			seam += (field_grey ? 0.72 : 0.4) * welt(0.014-u,y,pixel);
+			seam -= 0.36*(1.0-smoothstep(0.0,0.012,lip-y));
+		}
+		base *= 1.0 + 0.12*smoothstep(-0.002,0.002,flap);
+		float placket = field_grey ? 0.031-at.x : 0.022-x;
+		if (field_grey || y > 1.193) { seam += 0.8*welt(placket,y,pixel); }
+		vec4 rows = abs(vec4(y)-fasteners);
+		float dy = min(min(rows.x,rows.y),min(rows.z,rows.w));
+		vec2 pin = u < x ? vec2(u,y-pocket.z) : vec2(x,dy);
+		float radius = field_grey ? 0.0118 : 0.0086;
+		float r = length(pin)/radius;
+		stud = (1.0-smoothstep(0.88,1.0+pixel/radius,r))*detail;
+		base *= 0.55 + 0.45*smoothstep(0.88,1.40,r);
+		vec3 oxide = field_grey ? vec3(0.055,0.065,0.056) : vec3(0.098,0.066,0.032);
+		float light = 1.0 - smoothstep(0.0,1.0,r);
+		vec3 disk = oxide*(0.44+1.25*light + 1.25*max(0.0,1.0-abs(r-0.76)*8.0));
+		base = mix(base,disk,stud);
+	}
+	return base * (1.0 + detail*clamp(seam,-0.65,0.5));
+}
+
 void fragment() {
 	float shade = 0.0;
 	if (tuck.x > 0.0 && at.y > 1.5) {
@@ -417,12 +496,18 @@ void fragment() {
 	float wet_eye = 0.0;
 	float lash = 0.0;
 	if (eyes.w > 0.5 && at.y > 1.44 && skin > 0.02) {
-		// Painted, not photographed: broad tones instead of pores.
-		float head = smoothstep(1.50, 1.53, at.y) * skin * smoothstep(0.03, -0.02, at.z);
-		head *= 1.0 - 0.75 * smoothstep(0.050, 0.030, length((pic - vec2(0.0, eye_at.z - 0.072)) * vec2(1.0, 1.5)));  // the mouth keeps its line
-		vec3 broad = textureLod(col_tex, UV, 2.4).rgb;
-		c = mix(c, broad + (broad - textureLod(col_tex, UV, 4.6).rgb) * 0.35, 0.80 * head);
-		nt = mix(nt, textureLod(nrm_tex, UV, 3.0).rgb, 0.7 * head);
+		// The same registered portrait used by body_paint, sampled at native face resolution.
+		if (portrait_center > 0.0) {
+			vec2 uv_face = vec2(0.5) - vec2(pic.x, pic.y - portrait_center) / 0.30;
+			float face = smoothstep(0.085,0.054,abs(pic.x)) * smoothstep(-0.077,-0.126,at.z);
+			face *= smoothstep(-0.132,-0.096,pic.y-eye_at.z) * smoothstep(0.069,0.045,pic.y-eye_at.z);
+			vec3 colour = texture(portrait, uv_face).rgb;
+			vec3 diffuse = textureLod(portrait, uv_face, 3.2).rgb;
+			vec3 albedo = max((colour + 0.42*(colour-diffuse))*vec3(0.56,0.53,0.49),vec3(0.005));
+			float tone_ratio = dot(c,vec3(0.30,0.59,0.11))/max(dot(diffuse,vec3(0.17,0.31,0.054)),0.01);
+			c = mix(c, albedo * clamp(tone_ratio,0.70,1.12), face * skin * 0.79);
+			nt.xy += vec2(n3(at*830.0)-0.5,n3(at*1150.0)-0.5) * 0.06 * face;
+		}
 		vec2 d = (pic - vec2(pic.x < 0.0 ? eye_at.x : eye_at.y, eye_at.z)) / vec2(0.0140, 0.0140);
 		float away = length(d * vec2(0.86, d.y > 0.0 ? 1.9 : 1.5));
 		if (eye_at.z > 0.5 && at.z < 0.0 && away < 1.6) {
@@ -439,7 +524,7 @@ void fragment() {
 			float inside = smoothstep(-px_e, px_e, d.y - low) * smoothstep(-px_e, px_e, top - d.y) * step(abs(d.x), 1.0);
 			vec2 ball = d - vec2(eyes.x * 0.30, eyes.y * 0.12 + 0.06);
 			float r = length(ball);
-			vec3 eye = vec3(0.150, 0.124, 0.106) * (1.0 - 0.50 * d.x * d.x);
+			vec3 eye = vec3(0.29, 0.258, 0.224) * (1.0 - 0.50 * d.x * d.x);
 			vec3 ring = iris * (0.75 + 0.7 * smoothstep(0.30, -0.30, ball.y));
 			eye = mix(eye, ring * 0.35, smoothstep(0.40 + px_e, 0.37, r));
 			eye = mix(eye, ring, smoothstep(0.34 + px_e, 0.31, r));
@@ -568,6 +653,12 @@ void fragment() {
 	dyed = mix(dyed, dyed * 1.22 + vec3(0.033, 0.026, 0.016), wear);
 	dyed = mix(dyed, vec3(0.095, 0.070, 0.043), cuff * (0.22 + 0.40 * fine));
 	c = mix(c, dyed, fabric);
+	float stud = 0.0;
+	float pixel = max(length(dFdx(at)),length(dFdy(at)));
+	vec3 wool = field_grey ? vec3(0.58,0.68,0.64) : vec3(0.88,0.78,0.68);
+	c *= mix(vec3(1.0),wool,fabric * (tanker ? 0.38 : 0.9) * (1.0 - trouser*0.35));
+	vec3 tailored = tailor(c,pixel,stud);
+	c = mix(c,tailored,max(fabric,stud)*(1.0-skin));
 	float even = clamp(dot(dyed, vec3(0.2126, 0.7152, 0.0722)) / max(0.004, dot(mix(vec3(tone.x), coat_dye.rgb, coat_dye.a), vec3(0.2126, 0.7152, 0.0722))), 0.55, 1.35);
 	if (leaf_r.y > 0.5 && leaf_r.w < 0.1 && at.z < 0.0 && arm < 0.5 && pic.y > 1.364) {  // under the Panzer jacket: grey shirt, black tie
 		float up = pic.y - 1.364;
@@ -658,6 +749,7 @@ void fragment() {
 		c *= 1.0 - 0.26 * step(tuck.w, -0.001) * smoothstep(-0.030, 0.012, fp.y) * step(at.z, 0.02);
 	}
 	float rough = clamp(aux.g + (fine - 0.5) * 0.12, 0.05, 1.0);
+	rough = mix(rough,0.41,stud);
 	float spec = mix(mix(0.2, 0.42, aux.b), 0.4, skin);
 	rough = mix(rough, clamp(0.92 + thread * 0.32 - wear * 0.09, 0.74, 1.0), fabric);
 	spec = mix(spec, 0.16, fabric);
@@ -745,7 +837,7 @@ void fragment() {
 	c *= (1.0 - marks.x) * (1.0 - shade * 0.5);
 	rough = mix(rough, 0.45, wet_eye);
 	spec *= 1.0 - 0.75 * wet_eye;
-	c *= 1.0 - 0.45 * wet_eye;
+	c *= 1.0 - 0.18 * wet_eye;
 	ALBEDO = c;
 	NORMAL_MAP = nt;
 	NORMAL_MAP_DEPTH = 1.35;
@@ -946,6 +1038,27 @@ const COLLARS := {
 
 
 ## Puts the uniform shader on a body; the plain material stays if its pictures are missing.
+# Front fasteners and pocket panels measured in metres on the unposed bodies.
+# Crew wrap jackets have their own diagonal cut and keep the original fasteners.
+const JACKET := {
+	"de_medic": [Vector4(1.426,1.350,1.254,1.162), Vector4(0.114,1.332,1.307,1.180)],
+	"de_medic_b": [Vector4(1.437,1.341,1.264,1.187), Vector4(0.111,1.342,1.310,1.180)],
+	"de_officer": [Vector4(1.412,1.336,1.245,1.166), Vector4(0.111,1.343,1.311,1.188)],
+	"de_officer_b": [Vector4(1.403,1.312,1.210,1.117), Vector4(0.120,1.311,1.276,1.160)],
+	"de_rifleman": [Vector4(1.416,1.344,1.240,1.161), Vector4(0.113,1.326,1.293,1.145)],
+	"de_rifleman_b": [Vector4(1.433,1.347,1.253,1.186), Vector4(0.107,1.335,1.311,1.174)],
+	"su_crew": [Vector4(1.437,1.347,1.255,1.148), Vector4(0.125,1.318,1.277,1.145)],
+	"su_crew_b": [Vector4(1.329,1.234,1.146,0), Vector4(0.124,1.335,1.301,1.150)],
+	"su_medic": [Vector4(1.438,1.389,1.291,1.199), Vector4(0.116,1.338,1.304,1.178)],
+	"su_medic_b": [Vector4(1.449,1.385,1.293,1.201), Vector4(0.111,1.324,1.288,1.167)],
+	"su_officer": [Vector4(1.440,1.353,1.259,1.197), Vector4(0.112,1.337,1.301,1.179)],
+	"su_officer_b": [Vector4(1.445,1.395,1.300,1.202), Vector4(0.117,1.338,1.304,1.173)],
+	"su_rifleman": [Vector4(1.456,1.405,1.306,0), Vector4(0.115,1.349,1.320,1.208)],
+	"su_rifleman_b": [Vector4(1.449,1.391,1.304,0), Vector4(0.114,1.340,1.315,1.175)],
+	"su_rifleman_pilotka": [Vector4(1.446,1.393,1.306,0), Vector4(0.116,1.349,1.315,1.185)],
+	"su_rifleman_pilotka_b": [Vector4(1.447,1.392,1.295,0), Vector4(0.116,1.350,1.316,1.184)],
+}
+
 static func _dress(mesh: ArrayMesh, id: String, pics: String) -> void:
 	if mesh == null:
 		return
@@ -960,6 +1073,9 @@ static func _dress(mesh: ArrayMesh, id: String, pics: String) -> void:
 	sm.set_shader_parameter("twill_tex", load(UNIFORM_DIR + "field_twill.webp"))
 	sm.set_shader_parameter("field_grey", id.begins_with("de_"))
 	sm.set_shader_parameter("tanker", "_crew" in id)
+	if JACKET.has(pics):
+		sm.set_shader_parameter("fasteners", JACKET[pics][0])
+		sm.set_shader_parameter("pocket", JACKET[pics][1])
 	sm.set_shader_parameter("camo_tex", load(UNIFORM_DIR + "camo.png"))
 	if _tones.is_empty():
 		_tones = JSON.parse_string(FileAccess.get_file_as_string("res://data/bare_arms.json"))
@@ -973,6 +1089,8 @@ static func _dress(mesh: ArrayMesh, id: String, pics: String) -> void:
 	if EYES.has(id) and id == pics:
 		var e: Array = EYES[id]
 		var top := mesh.get_aabb().end.y - 0.125  # the middle of the pictures the faces were painted from
+		sm.set_shader_parameter("portrait", load(UNIFORM_DIR + "faces/" + id + ".webp"))
+		sm.set_shader_parameter("portrait_center", top)
 		sm.set_shader_parameter("eye_at", Vector3((0.5 - e[1] * 0.001) * 0.30, (0.5 - e[0] * 0.001) * 0.30, top + (0.5 - e[2] * 0.001) * 0.30))
 	var who := id.trim_suffix("_lod1")
 	if COLLARS.has(who):

@@ -21,9 +21,15 @@ instance uniform float dark = 0.0;
 instance uniform float smear = 0.0;  // mud rubbed on the helmet against the shine
 varying float up;
 varying vec3 at;
+varying flat int kit;
 void vertex() {
+	kit = int(COLOR.a*255.0+0.5);
 	up = clamp(COLOR.r, 0.0, 1.0);
 	at = vec3(COLOR.g, COLOR.r * 1.8, COLOR.b);
+	if (kit < 10) {
+		at = (COLOR.rgb - 0.5) * 0.4;
+		up = 0.92 + at.y*0.45;
+	}
 }
 float h3(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.11369, 0.13787));
@@ -42,6 +48,48 @@ void fragment() {
 	// Alpha: how much it shines, from cloth to steel.
 	float metal = t.a;
 	vec3 c = t.rgb * mix(mix(vec3(1.0), cloth_tint.rgb, 0.45), vec3(1.0), smoothstep(0.3, 0.6, metal));
+	float pixel = max(length(dFdx(at)),length(dFdy(at)));
+	float close_up = 1.0 - smoothstep(0.001,0.005,pixel);
+	vec3 grain = texture(nrm_tex, UV).rgb;
+	if (kit <= 5) {
+		// A continuous coat of paint across the shell's UV islands. Keep the medic disc.
+		bool german = kit == 1 || kit == 4;
+		float front = smoothstep(0.005,0.118,-at.z);
+		float brim = german ? 0.054*front : 0.030*front;
+		float height = at.y - brim;
+		float fleck = n3(at*184.0);
+		float mottled = n3(at*36.0)*0.7 + fleck*0.3;
+		vec3 enamel = german ? vec3(0.044,0.056,0.052) : vec3(0.074,0.078,0.034);
+		float mask = kit >= 4 ? max(smoothstep(0.12,0.22,c.g),smoothstep(0.012,0.045,c.r-c.g)) : 0.0;
+		vec3 steel = enamel * (0.54 + 0.84*mottled + 0.22*n3(at*76.0));
+		float rim = 1.0 - smoothstep(0.001,0.004+pixel,abs(height-0.002));
+		float pitting = n3(at*vec3(260.0,410.0,230.0));
+		float chip = smoothstep(0.83,0.98,pitting + 0.20*(fleck-0.5)+rim*0.34)*close_up;
+		steel *= 0.77 + 0.23*smoothstep(0.003,0.024,height);
+		steel = mix(steel, vec3(0.148,0.142,0.121),chip*0.55+0.07*rim);
+		if (german && abs(at.x) > 0.075) {
+			float vent = length(at.yz-vec2(0.103,-0.027));
+			steel *= 0.14+0.86*smoothstep(0.0015,0.0038,vent);
+			steel += vec3(0.033)*close_up*(1.0-smoothstep(0.0002,0.0016,abs(vent-0.0045)));
+		}
+		c = mix(mix(steel,c,0.14),c,mask);
+		metal = mix(0.62+chip*0.33,metal,mask);
+		grain.xy = mix(vec2(0.5),grain.xy,0.32)+vec2(pitting-fleck,fleck-0.5)*close_up*0.09;
+	} else if (kit < 10) {
+		// Crown and band are wool, the curved officer's visor is lacquered.
+		float peak = kit <= 7 ? 1.0-smoothstep(0.003,0.009,at.y) : 0.0;
+		float wool = (1.0-peak)*(1.0-smoothstep(0.13,0.35,max(c.r,c.g)));
+		float stitch = 1.0-smoothstep(0.0004,0.0015+pixel,abs(at.y-(kit <= 7 ? 0.036 : 0.014)));
+		float nap = n3(at*vec3(620.0,360.0,620.0))-0.5;
+		c *= mix(vec3(1.0),vec3(0.66,0.72,0.69),wool);
+		c *= 1.0 + wool*close_up*(0.56*nap + stitch*0.45);
+		metal = mix(metal,0.95,peak);
+	} else if (kit == 10 && close_up > 0.0) {
+		// Scuffed vegetable-tanned leather on the belt, holsters and magazine cases.
+		float scuff = n3(at*vec3(310.0,750.0,320.0))-0.5;
+		c *= 1.0+scuff*0.58*close_up;
+		c *= mix(vec3(0.78,0.67,0.59),vec3(1.0),smoothstep(0.34,0.82,metal));
+	}
 	float mud = 1.0 - smoothstep(weather.x * 0.62 - 0.12, weather.x * 0.62 + 0.12, up * 1.8);
 	c = mix(c, vec3(0.105, 0.078, 0.05), mud * 0.7 * step(0.01, weather.x));
 	float worn = 0.0;
@@ -55,7 +103,7 @@ void fragment() {
 	c *= mix(1.0, 0.62, weather.y);
 	c = mix(c, vec3(0.018, 0.016, 0.014), max(weather.w * 0.8, dark * 0.5));
 	ALBEDO = c;
-	NORMAL_MAP = texture(nrm_tex, UV).rgb;
+	NORMAL_MAP = grain;
 	ROUGHNESS = mix(mix(0.93, 0.5, metal), 0.4, weather.y * 0.8);
 	SPECULAR = mix(0.2, 0.45, metal);
 	EMISSION = c * fill * (1.0 - weather.w * 0.7);
@@ -69,6 +117,38 @@ static var _made := {}
 static var _mat: ShaderMaterial
 static var _guns := {}
 static var _loaded := false
+
+# 255 is reserved for ordinary gear and straps. The first nine use hat-local
+# coordinates, independent of the fit or the animation of the head bone.
+const FINISH := {
+	"de_helmet": 1, "su_helmet": 2, "su_helmet36": 3, "de_medhelmet": 4, "su_medhelmet": 5,
+	"de_cap": 6, "su_cap": 7, "su_capgreen": 7, "de_fieldcap": 8, "de_blackcap": 8,
+	"su_pilotka": 8, "su_tanker": 9, "de_belt": 10, "su_belt": 10, "de_pouch": 10,
+	"su_pouch": 10, "de_holster": 10, "su_holster": 10, "su_drumpouch": 10,
+}
+
+
+static func _shape_hat(p: Vector3, kind: int) -> Vector3:
+	if kind <= 5:
+		var german := kind == 1 or kind == 4
+		var front := smoothstep(0.050, 0.133, -p.z)
+		var skirt := 1.0 - smoothstep(0.008, 0.088, p.y)
+		p.x *= 1.0 + skirt * (0.048 if german else 0.018)
+		p.z *= 1.0 + skirt * (0.048 if german else 0.027)
+		p.y += skirt * (0.012 * front - (0.006 if german else 0.002))
+		p.y += smoothstep(0.080, 0.175, p.y) * (0.006 if german else 0.009)
+	elif kind <= 7:
+		var crown := smoothstep(0.042, 0.092, p.y)
+		p.y += crown * (0.004 - 0.090*p.z - 0.095*absf(p.x))
+		p.z -= 0.010 * crown
+		p.x *= 1.0 + 0.042 * crown
+		if p.z < -0.120 and p.y < 0.010:
+			p.z -= 0.009 * smoothstep(0.120, 0.165, -p.z)
+	elif kind == 8:
+		var fold := smoothstep(0.032, 0.100, p.y)
+		p.x -= 0.014 * fold
+		p.y += (0.006 - 0.075*p.z) * fold
+	return p
 
 
 static func _load() -> void:
@@ -113,6 +193,8 @@ static func mesh(body: String, pieces: PackedStringArray, far: bool) -> ArrayMes
 	var we := PackedFloat32Array()
 	var ix := PackedInt32Array()
 	var all := Array(pieces)
+	if body.ends_with("_b") and "de_helmet" in pieces and not ("de_helmband" in pieces or "de_leaf" in pieces):
+		all.append("de_helmband")
 	for p in pieces:  # a helmet has its chin strap
 		all.append_array(_fit.get(body, {}).get(p, {}).get("also", []))
 	for p: String in all:
@@ -199,6 +281,8 @@ static func _place(body: String, piece: String, far: bool) -> Array:
 			var b := [int(f["b"][0]), int(f["b"][2]) if f["b"].size() > 2 else 0, 0, 0]
 			var w := [float(f["b"][1]), float(f["b"][3]) if f["b"].size() > 2 else 0.0, 0.0, 0.0]
 			var vv: PackedVector3Array = xf * sv
+			var kind: int = FINISH.get(f["m"], 255)
+			var band: bool = f["m"] in ["de_helmband", "de_leaf"]
 			for i in range(sv.size()):
 				nn[i] = (nb * sn[i]).normalized()
 				var t := Vector3.RIGHT
@@ -208,7 +292,15 @@ static func _place(body: String, piece: String, far: bool) -> Array:
 				tg[i * 4] = t.x
 				tg[i * 4 + 1] = t.y
 				tg[i * 4 + 2] = t.z
-				cl[i] = Color(vv[i].y / 1.8, vv[i].x + 0.5, vv[i].z + 0.5)
+				if kind < 10:
+					vv[i] = xf * _shape_hat(sv[i], kind)
+					var local := sv[i] * 2.5 + Vector3.ONE * 0.5
+					cl[i] = Color(local.x, local.y, local.z, kind / 255.0)
+				else:
+					if band:
+						var shrink := 1.0 - 0.045 * smoothstep(0.087,0.116,sv[i].y)
+						vv[i] = xf * _shape_hat(sv[i] * Vector3(shrink,1.0,shrink), 1)
+					cl[i] = Color(vv[i].y / 1.8, vv[i].x + 0.5, vv[i].z + 0.5, kind / 255.0)
 				bo.append_array(b)
 				we.append_array(w)
 			out = [vv, nn, tg, src[Mesh.ARRAY_TEX_UV], cl, bo, we, src[Mesh.ARRAY_INDEX]]
@@ -257,6 +349,8 @@ static func _strap(f: Dictionary, far: bool) -> Array:
 				var side := d.cross(out).normalized() * float(f["w"]) * 0.5
 				out = side.cross(d).normalized()
 				var at := Vector3(q[0], q[1], q[2])
+				if at.z < -0.055:
+					at += out * (0.008 * smoothstep(1.08, 1.20, at.y) * (1.0 - smoothstep(1.33, 1.43, at.y)))
 				var th := out * float(f.get("t", 0.003))
 				# Four rows across: under the edge, edge, edge, under the edge.
 				for k in range(4):

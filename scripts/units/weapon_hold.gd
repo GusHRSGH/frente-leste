@@ -304,7 +304,11 @@ func target(p: Dictionary) -> Transform3D:
 			var b8 := Basis.looking_at(Vector3(lean_r, 1.0, 0.09).normalized(), Vector3(0.0, 0.0, 1.0))
 			return Transform3D(b8, Vector3(0.05, 0.05, -0.40) - b8 * Vector3(0.0, butt_y, butt))
 		"slung", "sling":
-			if type in ["smg", "pistol"]:
+			if type == "smg":
+				# The magazine hangs down the coat. Follow the chest in both
+				# rotation and translation so it clears the pockets when turning.
+				return ch * _smg_hang()
+			if type == "pistol":
 				return Transform3D(Basis.looking_at(Vector3(0.7, -0.7, 0.0).normalized(), Vector3(0, 0, -1)), ch * Vector3(-0.08, 0.02, -0.15))
 			# Muzzle up behind the right shoulder
 			return Transform3D(ch.basis * Basis.looking_at(Vector3(0.12, 1.0, 0.10).normalized(), Vector3(0.35, 0.0, 1.0)), ch * Vector3(0.18, -0.045, 0.135))
@@ -487,6 +491,26 @@ func place(dt: float, p: Dictionary, first: bool) -> void:
 
 static var _slings := {}
 var _strap: MeshInstance3D
+var _strap_z := 0.0
+
+
+func _smg_hang() -> Transform3D:
+	var across := Basis.looking_at(Vector3(0.78, -0.62, 0.0).normalized(), Vector3.UP)
+	var reach := 0.256 if "de_binoc" in m.pieces or "su_binoc" in m.pieces else 0.206
+	return Transform3D(across, Vector3(-0.08, -0.015, -reach))
+
+
+func _smg_sling(hang: Transform3D) -> Mesh:
+	var key := "smg/%s/%s" % [d.get("id", ""), hang.origin.z]
+	if not _slings.has(key):
+		var fore := Vector3(0,0,-0.65*float(d.get("muzzle",0.45)))
+		var rear := Vector3(0,0,0.52*float(d.get("butt",0.30)))
+		_sew_sling(key, hang, [hang*fore, Vector3(0.136,0.072,-0.162),
+			Vector3(0.120,0.195,-0.090), Vector3(0.115,0.232,-0.018),
+			Vector3(0.089,0.223,0.075), Vector3(0,0.219,0.089),
+			Vector3(-0.097,0.225,0.070), Vector3(-0.125,0.231,-0.016),
+			Vector3(-0.130,0.191,-0.101), hang*rear])
+	return _slings[key]
 
 
 ## The sling as it lies when the rifle hangs from it: from the band over the shoulder, down before
@@ -502,10 +526,15 @@ func _worn_sling(part: Array) -> Mesh:
 		fore = v if v.z < fore.z else fore
 		rear = v if v.z > rear.z else rear
 	var hang := Transform3D(Basis.looking_at(Vector3(0.12, 1.0, 0.10).normalized(), Vector3(0.35, 0.0, 1.0)), Vector3(0.18, -0.045, 0.135))
-	var c := Curve3D.new()
-	c.bake_interval = 0.02
 	var pts: Array = [hang * (fore + (part[1] as Vector3)), Vector3(0.140, 0.228, 0.050), Vector3(0.136, 0.232, -0.010), Vector3(0.136, 0.190, -0.085),
 		Vector3(0.136, 0.120, -0.128), Vector3(0.136, 0.050, -0.142), Vector3(0.146, -0.025, -0.130), Vector3(0.176, -0.085, -0.060), Vector3(0.196, -0.110, 0.030), hang * (rear + (part[1] as Vector3))]
+	_sew_sling(id, hang, pts)
+	return _slings[id]
+
+
+func _sew_sling(id: String, hang: Transform3D, pts: Array) -> void:
+	var c := Curve3D.new()
+	c.bake_interval = 0.02
 	for i in range(pts.size()):
 		var t: Vector3 = ((pts[mini(i + 1, pts.size() - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)) / 6.0
 		c.add_point(pts[i], -t, t)
@@ -533,7 +562,6 @@ func _worn_sling(part: Array) -> Mesh:
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	st.set_material(mat)
 	_slings[id] = st.commit()
-	return _slings[id]
 
 
 ## On the march the weapon has a weight of its own: it comes a moment after the body at every step,
@@ -1445,6 +1473,19 @@ func _parts(dt: float, _p: Dictionary, vis: bool) -> void:
 	if m.gun_mi.cast_shadow != cast:
 		m.gun_mi.cast_shadow = cast
 	var parts: Dictionary = d.get("parts", {})
+	if type == "smg":
+		var worn: bool = vis and m.lod == 0 and mode in ["sling","slung"] and _since > 0.25
+		if worn and _strap == null:
+			_strap = MeshInstance3D.new()
+			m.gun_mi.add_child(_strap)
+			_mis["worn"] = _strap
+		if worn:
+			var hang := _smg_hang()
+			if _strap.mesh == null or _strap_z != hang.origin.z:
+				_strap.mesh = _smg_sling(hang)
+				_strap_z = hang.origin.z
+		if _strap != null:
+			_strap.visible = worn
 	if parts.is_empty():
 		return
 	# Close up the parts are separate; from afar the weapon is one mesh.
@@ -1457,7 +1498,9 @@ func _parts(dt: float, _p: Dictionary, vis: bool) -> void:
 			_mis[k].visible = false
 	if not split:
 		return
-	if _mis.has("sling"):
+	if _mis.has("sling") and type == "smg":
+		_mis["sling"].visible = not (mode in ["sling","slung"])
+	elif _mis.has("sling"):
 		var on_him: bool = mode in ["sling", "slung"] and type == "rifle"
 		if on_him and _strap == null:
 			_strap = MeshInstance3D.new()
