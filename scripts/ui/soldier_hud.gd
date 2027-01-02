@@ -54,6 +54,7 @@ var battle
 var _sans: Font
 var _mono: Font
 var _vignette: ColorRect
+var _binoc_mask: ColorRect
 var _hurt := 0.0
 var _k := 1.0
 var _order_t := 10.0
@@ -99,6 +100,29 @@ void fragment() {
 	_vignette.material = ShaderMaterial.new()
 	_vignette.material.shader = sh
 	add_child(_vignette)
+	_binoc_mask = ColorRect.new()
+	_binoc_mask.mouse_filter = MOUSE_FILTER_IGNORE
+	_binoc_mask.show_behind_parent = true
+	_binoc_mask.visible = false
+	var bsh := Shader.new()
+	bsh.code = """
+shader_type canvas_item;
+uniform vec2 vp_size = vec2(1920.0, 1080.0);
+void fragment() {
+	vec2 p = (UV - 0.5) * vp_size;
+	float r = min(vp_size.y * 0.42, vp_size.x * 0.27);
+	float sep = r * 0.56;
+	float d = min(length(p - vec2(-sep, 0.0)), length(p - vec2(sep, 0.0)));
+	float housing = smoothstep(r - 6.0, r + 2.0, d);
+	float optical_vig = smoothstep(r - 58.0, r - 4.0, d) * 0.36;
+	float a = clamp(max(housing, optical_vig), 0.0, 1.0);
+	vec3 col = mix(vec3(0.015, 0.022, 0.018), vec3(0.008, 0.010, 0.012), housing);
+	COLOR = vec4(col, a);
+}
+"""
+	_binoc_mask.material = ShaderMaterial.new()
+	_binoc_mask.material.shader = bsh
+	add_child(_binoc_mask)
 
 
 func _process(delta: float) -> void:
@@ -125,6 +149,12 @@ func _process(delta: float) -> void:
 	_vignette.material.set_shader_parameter("fear", fear)
 	_vignette.material.set_shader_parameter("black", black)
 	_vignette.material.set_shader_parameter("focus", focus)
+	if _binoc_mask != null:
+		var show_b: bool = sb != null and sb.binoc_open and not sb.map_open and sb.ended == "" and sb._next == null and not battle.game_over
+		_binoc_mask.visible = show_b
+		if show_b:
+			_binoc_mask.size = size
+			_binoc_mask.material.set_shader_parameter("vp_size", size)
 	if sb.order_text() != _shown_order:
 		_shown_order = sb.order_text()
 		_order_t = 0.0
@@ -840,28 +870,11 @@ func _radial_wheel() -> void:
 
 func _binoc_overlay() -> void:
 	var c := size * 0.5
-	var r_lens := minf(size.y * 0.42, size.x * 0.28)
-	var sep := r_lens * 0.62
-	var lc := c - Vector2(sep, 0.0)
-	var rc := c + Vector2(sep, 0.0)
-	var mask_col := Color(0.012, 0.014, 0.016, 1.0)
-	# Outer dark vignette bands framing the twin oculars
-	var top_h := maxf(0.0, c.y - r_lens)
-	draw_rect(Rect2(0.0, 0.0, size.x, top_h), mask_col, true)
-	draw_rect(Rect2(0.0, c.y + r_lens, size.x, size.y - (c.y + r_lens)), mask_col, true)
-	var left_w := maxf(0.0, lc.x - r_lens)
-	draw_rect(Rect2(0.0, top_h, left_w, r_lens * 2.0), mask_col, true)
-	draw_rect(Rect2(rc.x + r_lens, top_h, size.x - (rc.x + r_lens), r_lens * 2.0), mask_col, true)
-	# Thick ocular rings covering all corners cleanly
-	var ring_w := r_lens * 0.56
-	draw_arc(lc, r_lens + ring_w * 0.48, 0.0, TAU, 56, mask_col, ring_w, true)
-	draw_arc(rc, r_lens + ring_w * 0.48, 0.0, TAU, 56, mask_col, ring_w, true)
-	draw_arc(lc, r_lens, 0.0, TAU, 56, Color(0.14, 0.15, 0.16, 0.92), 3.0 * _k, true)
-	draw_arc(rc, r_lens, 0.0, TAU, 56, Color(0.14, 0.15, 0.16, 0.92), 3.0 * _k, true)
-	# WWII mil-dot stadiametric crosshair
-	var ret_col := Color(0.08, 0.09, 0.08, 0.88)
-	var ret_hi := Color(0.92, 0.86, 0.72, 0.72)
-	var span := r_lens * 0.78
+	var r_lens := minf(size.y * 0.42, size.x * 0.27)
+	# Crisp WWII mil-dot stadiametric crosshair (seamless dual-circle SDF housing is rendered by _binoc_mask)
+	var ret_col := Color(0.06, 0.07, 0.06, 0.88)
+	var ret_hi := Color(0.92, 0.86, 0.72, 0.76)
+	var span := r_lens * 0.82
 	draw_line(c - Vector2(span, 0.0), c + Vector2(span, 0.0), ret_col, 2.2 * _k)
 	draw_line(c - Vector2(span, 0.0), c + Vector2(span, 0.0), ret_hi, 1.0 * _k)
 	draw_line(c - Vector2(0.0, span * 0.65), c + Vector2(0.0, span * 0.65), ret_col, 2.2 * _k)

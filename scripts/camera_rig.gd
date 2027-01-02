@@ -85,6 +85,7 @@ var _shoulder := 1.0
 var _ads := 0.0
 var _man_fov := 62.0
 var _head_off = null  # whose head is hidden
+var _binoc_off = null  # whose whole model/rifle is hidden while looking through binoculars
 const SHOULDER := Vector3(0.31, 0.05, 1.3)  # right of, over and behind his head
 const SIGHT_FOV := [14.0, 8.0]  # 2.5x and ~4.5x against the normal view
 
@@ -257,7 +258,8 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 		cam.near = 0.1
 		cam.global_transform = Transform3D(Basis(), spot - flat_look * 30.0 + Vector3(0.0, 19.0, 0.0)).looking_at(spot, Vector3.UP)
 		return
-	_mask_head(t if own_eyes else null)
+	_mask_binoc(t if binoc and t.is_active() and not t.is_down() else null)
+	_mask_head(t if own_eyes and not binoc else null)
 	if own_eyes:
 		# The head goes up and down with the run: most of it, not all. Behind the sights the eye is where the sights are.
 		# Filter only the animated head offset. Mouse look and the interpolated root stay direct.
@@ -269,10 +271,10 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 		var eye := _eye_local
 		# While the rifle is up, use the same two samples as the arm solver.
 		var held: Vector3 = t.model.hold.drawn_eye()
-		if held != Vector3.INF:
+		if held != Vector3.INF and not binoc:
 			var anchor: Vector3 = t.model.global_transform * held - _man_at
 			eye = eye.lerp(anchor, smoothstep(0.0, 1.0, t.model.hold._view))
-		_ads = move_toward(_ads, 1.0 if sight and not scope else 0.0, delta * 5.0)
+		_ads = move_toward(_ads, 1.0 if sight and not scope and not binoc else 0.0, delta * 5.0)
 		_man_eye = eye.y
 		var loose := Vector3(eye.x, _man_eye, eye.z) + (look * Vector3(1.0, 0.0, 1.0)).normalized() * 0.05
 		var target_fov: float = 11.5 if binoc else ((6.2 if focus_zoom else 11.0) if scope else ((24.0 if focus_zoom else 36.0) if sight else 68.0))
@@ -280,12 +282,25 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 		cam.fov = _man_fov
 		cam.near = 0.035
 		var from := _man_at + loose.lerp(eye, smoothstep(0.0, 1.0, _ads))
+		# Organic 1P camera stride headbob when moving (strongly damped in ADS / braced / binoc)
+		var cam_bob_roll := 0.0
+		if not binoc and not still:
+			var m_spd: float = float(t.model._speed_s)
+			var m_ph: float = float(t.model._phase)
+			var bob_k: float = clampf(m_spd / 1.5, 0.0, 1.4) * (0.15 if sight else 1.0) * (0.45 if braced else 1.0)
+			from.y += absf(sin(m_ph)) * 0.022 * bob_k
+			from += right_v * (cos(m_ph) * 0.012 * bob_k)
+			cam_bob_roll = cos(m_ph) * 0.55 * bob_k
 		if absf(lean_val) > 0.01:
 			var lean_dir := right_v * signf(lean_val)
 			var lean_dist := _free(from, lean_dir, absf(lean_val) * 0.38)
 			from += lean_dir * lean_dist
 		t.model.view_look = look
 		t.model.view_ads = 0.0 if binoc else _ads
+		t.model.view_lean = lean_val
+		t.model.view_braced = braced
+		t.model.view_breath = hold_breath
+		t.model.view_melee = float(t.battle.soldier_mode.melee_flash_t) if (t.battle != null and t.battle.soldier_mode != null) else 0.0
 		if not binoc and _ads > 0.0 and t.model.hold._view > 0.9 and t.model.hold.mode in ["aim", "rest_aim", "prone_aim", "ready"]:
 			# Along his look from the place behind the sights, nudged slightly forward/up so rear sights & hands read cleanly.
 			var gun: Transform3D = t.model.gun_mi.global_transform
@@ -311,8 +326,9 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 			var sway_amp := 0.0042 * (0.25 if hold_breath else 1.0) * (0.45 if braced else 1.0)
 			sway_look = (look + right_v * (sin(_sway_t * 1.45) * sway_amp) + Vector3.UP * (cos(_sway_t * 1.05) * sway_amp * 0.85)).normalized()
 		cam.global_transform = Transform3D(Basis(), from).looking_at(from + sway_look * 40.0, Vector3.UP)
-		if absf(lean_val) > 0.01:
-			cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(-lean_val * 8.5))
+		var total_roll := (-lean_val * 8.5) + cam_bob_roll
+		if absf(total_roll) > 0.02:
+			cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(total_roll))
 		_apply_drive_shake(0.30)
 		return
 	_eye_local = Vector3.INF
@@ -350,6 +366,16 @@ func _free(from: Vector3, way: Vector3, most: float) -> float:
 	return most if hit.is_empty() else maxf(0.0, from.distance_to(hit["position"]) - 0.14)
 
 
+func _mask_binoc(t) -> void:
+	if t == _binoc_off:
+		return
+	if _binoc_off != null and is_instance_valid(_binoc_off) and _binoc_off.model != null:
+		_binoc_off.model.visible = true
+	_binoc_off = t
+	if t != null and t.model != null:
+		t.model.visible = false
+
+
 func _mask_head(t) -> void:
 	if t == _head_off:
 		return
@@ -374,6 +400,7 @@ func _apply_drive_shake(scale_k: float) -> void:
 
 ## Back to the commander's view after driving: same direction, above the tank.
 func end_drive() -> void:
+	_mask_binoc(null)
 	_mask_head(null)
 	_man_at = Vector3.INF
 	if drive != null and is_instance_valid(drive):

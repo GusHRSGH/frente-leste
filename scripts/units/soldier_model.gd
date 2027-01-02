@@ -736,6 +736,10 @@ var _bead_of: Mesh
 
 var view_look := Vector3.INF  # where the player looks through this man's own eyes
 var view_ads := 0.0           # 1 = behind the sights
+var view_lean := 0.0          # -1..1 manual Q/E lean
+var view_melee := 0.0         # >0 during bayonet/buttstroke lunge
+var view_braced := false
+var view_breath := false
 
 
 ## In the weapon's own space: where the eye is when it looks over the sights.

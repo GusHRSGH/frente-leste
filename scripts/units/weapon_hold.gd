@@ -462,7 +462,7 @@ func place(dt: float, p: Dictionary, first: bool) -> void:
 		m._gun_xf = (m._gun_xf as Transform3D).interpolate_with(tgt, follow)
 	else:
 		m._gun_xf = tgt
-	var through: bool = vis and m.view_look != Vector3.INF and m.is_inside_tree() and mode in ["aim", "ready", "rest_aim", "prone_aim", "assault", "belly", "low", "lowready"]
+	var through: bool = vis and m.view_look != Vector3.INF and m.is_inside_tree() and mode in ["aim", "ready", "rest_aim", "prone_aim", "assault", "belly", "low", "lowready", "port", "trail", "reload"]
 	_view = move_toward(_view, 1.0 if through else 0.0, dt * 4.0)
 	if not through:
 		_view_eye = Vector3.INF
@@ -609,6 +609,12 @@ var _view := 0.0  # how far the weapon is where he sees it himself
 
 var _view_eye := Vector3.INF
 var _last_view_eye := Vector3.INF
+var _fp_prev_look := Vector3.INF
+var _fp_sway := Vector2.ZERO
+var _fp_sprint := 0.0
+var _fp_reload := 0.0
+var _fp_dip := 0.0
+var _fp_last_pose := "stand"
 
 
 func drawn_eye() -> Vector3:
@@ -617,7 +623,9 @@ func drawn_eye() -> Vector3:
 	return _last_view_eye.lerp(_view_eye, Engine.get_physics_interpolation_fraction())
 
 
-## Seen through his own eyes the weapon is laid along his look: low and to the right, or behind its sights.
+## Seen through his own eyes: dynamic rifle & arms moving together as one weighted physical assembly
+## (figure-8 walk bob, cross-chest tactical sprint, mouse-look inertia lag, strafe/lean bank,
+## stance spring dip, reload cant, bayonet thrust, and recoil/bolt kick).
 func _before_his_eyes(dt: float) -> Transform3D:
 	var own: Transform3D = m.global_transform
 	var look: Basis = own.basis.orthonormalized().transposed() * Basis.looking_at(m.view_look, Vector3.UP)
@@ -630,12 +638,68 @@ func _before_his_eyes(dt: float) -> Transform3D:
 	else:
 		_view_eye = _view_eye.lerp(eye, 1.0 - exp(-16.0 * dt))
 	eye = _view_eye.lerp(eye, m.view_ads)
-	var heavy: bool = mode in ["assault", "belly", "low", "lowready"]
-	var aside := Vector3(0.11, -0.17, -0.04) if heavy else Vector3(0.065, -0.075, -0.03)
-	aside *= 1.0 - smoothstep(0.0, 1.0, m.view_ads) * (0.0 if heavy else 1.0)
+
+	var ads_k: float = smoothstep(0.0, 1.0, m.view_ads)
+	var hip_k: float = 1.0 - ads_k
+	var spd: float = float(m._speed_s)
+	var move_k: float = clampf(spd / 1.45, 0.0, 1.0)
+	var is_sprint: bool = (spd > 2.05 or mode == "trail") and ads_k < 0.2
+	_fp_sprint = lerpf(_fp_sprint, 1.0 if is_sprint else 0.0, 1.0 - exp(-8.5 * dt))
+	_fp_reload = lerpf(_fp_reload, 1.0 if mode == "reload" else 0.0, 1.0 - exp(-9.0 * dt))
+
+	# Stance transition dip (crouch / prone / vault landing)
+	var cur_pose: String = str(m._last_pose)
+	if cur_pose != _fp_last_pose:
+		_fp_dip = -0.055 if cur_pose in ["crouch", "prone"] else 0.032
+		_fp_last_pose = cur_pose
+	_fp_dip = lerpf(_fp_dip, 0.0, 1.0 - exp(-7.5 * dt))
+
+	# Mouse-look inertia lag (weapon trails behind rapid turns with spring recovery)
+	if _fp_prev_look != Vector3.INF and dt > 0.0001:
+		var delta_v: Vector3 = m.view_look - _fp_prev_look
+		var right_w: Vector3 = Vector3.UP.cross(m.view_look).normalized()
+		var yaw_vel: float = clampf(delta_v.dot(right_w) / dt, -6.0, 6.0)
+		var pitch_vel: float = clampf(delta_v.y / dt, -6.0, 6.0)
+		_fp_sway = _fp_sway.lerp(Vector2(yaw_vel * 0.014, pitch_vel * 0.012), 1.0 - exp(-10.0 * dt))
+	else:
+		_fp_sway = Vector2.ZERO
+	_fp_prev_look = m.view_look
+
+	# Organic breathing + synchronized figure-8 stride bob (moves rifle AND both IK arms together!)
+	var t_now: float = float(m._t)
+	var ph: float = float(m._phase)
+	var breath_scale: float = (0.22 if m.view_breath else 1.0) * (0.45 if m.view_braced else 1.0)
+	var breath_x: float = sin(t_now * 1.55) * 0.0038 * breath_scale * (0.35 + 0.65 * hip_k)
+	var breath_y: float = cos(t_now * 0.85) * 0.0046 * breath_scale * (0.35 + 0.65 * hip_k)
+	var bob_amp: float = move_k * (0.14 + 0.86 * hip_k) * (1.0 + 0.65 * _fp_sprint)
+	var bob_x: float = cos(ph) * 0.022 * bob_amp
+	var bob_y: float = -absf(sin(ph)) * 0.024 * bob_amp + sin(ph * 2.0) * 0.006 * bob_amp
+	var bob_roll: float = cos(ph) * 0.055 * bob_amp
+	var bob_pitch: float = sin(ph * 2.0) * 0.026 * bob_amp
+
+	# Base carry offset (keep rifle & both hands cleanly framed in 1P during walk, sprint, reload & bayonet!)
+	var heavy: bool = mode in ["assault", "belly", "low", "lowready", "port", "trail"]
+	var aside := Vector3(0.082, -0.072, -0.038) if heavy else Vector3(0.065, -0.062, -0.030)
+	aside *= 1.0 - ads_k * (0.0 if mode == "assault" else 1.0)
+	aside += Vector3(breath_x + bob_x - _fp_sway.x * 0.55 * hip_k, breath_y + bob_y + _fp_dip - _fp_sway.y * 0.45 * hip_k, 0.0)
+	# Bayonet / melee forward lunge snaps out of sprint straight into center frame
+	var melee_k: float = sin(clampf(float(m.view_melee) / 0.42, 0.0, 1.0) * PI)
+	var sp_eff: float = _fp_sprint * (1.0 - melee_k)
+	# Tactical sprint holds weapon diagonally across lower-center viewport with energetic pump
+	aside += Vector3(-0.042, 0.018, -0.032) * sp_eff
+	# Reload dips slightly & cants left so bolt/magazine action is clearly visible
+	aside += Vector3(-0.028, -0.018, 0.012) * _fp_reload
+	aside += Vector3(-0.025, 0.055, -0.26) * melee_k
+
+	# Combined angular dynamics: recoil kick + bolt twist + walk roll + sprint cant + reload cant + lean + sway lag + bayonet
 	var kick := exp(-shot * 11.0) * (1.0 if shot < 1.0 else 0.0)
-	var b := look * Basis(Vector3.RIGHT, 0.045 * kick)
-	return Transform3D(b, eye + look * (aside + Vector3(0.0, 0.0, 0.035 * kick)) - b * m.view_point())
+	var bolt_roll: float = sin(clampf(_bolt_hand, 0.0, 1.0) * PI) * 0.16
+	var rot_pitch: float = 0.052 * kick + bob_pitch - 0.07 * sp_eff + 0.08 * _fp_reload - _fp_sway.y * (0.55 + 0.45 * hip_k) + 0.10 * melee_k
+	var rot_yaw: float = 0.46 * sp_eff + 0.22 * _fp_reload - _fp_sway.x * (0.65 + 0.35 * hip_k) - 0.08 * melee_k
+	var rot_roll: float = bob_roll - 0.18 * sp_eff + 0.34 * _fp_reload - float(m.view_lean) * 0.14 - float(m._bank_lean) * 0.22 + bolt_roll - 0.24 * melee_k
+	var dyn := Basis(Vector3.UP, rot_yaw) * Basis(Vector3.RIGHT, rot_pitch) * Basis(Vector3.FORWARD, rot_roll)
+	var b := look * dyn
+	return Transform3D(b, eye + look * (aside + Vector3(0.0, 0.0, 0.042 * kick)) - b * m.view_point())
 
 
 ## Brings the right eye to the sight line by bending neck and head. Returns how far it stays off.

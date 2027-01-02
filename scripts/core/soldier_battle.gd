@@ -80,7 +80,8 @@ var build_mode: String = ""  # "", "sandbags", "mine_at", "mine_ap"
 var build_charges: Dictionary = {"sandbags": 3, "mine_at": 2, "mine_ap": 3}
 var build_pos: Vector3 = Vector3.ZERO
 var build_valid: bool = false
-var _build_ghost: MeshInstance3D = null
+var _build_ghost: Node3D = null
+var _build_ghost_mat: StandardMaterial3D = null
 var _build_ghost_kind: String = ""
 
 var _t := 0.0
@@ -1006,7 +1007,7 @@ func melee_strike() -> bool:
 	if build_mode != "":
 		cancel_build()
 	_melee_cd = 0.85
-	melee_flash_t = 0.28
+	melee_flash_t = 0.42
 	man.stamina = maxf(0.0, man.stamina - 0.14)
 	if battle.camera_rig != null:
 		battle.camera_rig.add_trauma(0.22, man.global_position)
@@ -1068,7 +1069,16 @@ func _clear_build_ghost() -> void:
 	if _build_ghost != null and is_instance_valid(_build_ghost):
 		_build_ghost.queue_free()
 	_build_ghost = null
+	_build_ghost_mat = null
 	_build_ghost_kind = ""
+
+
+func _apply_ghost_mat(n: Node, mat: StandardMaterial3D) -> void:
+	if n is MeshInstance3D:
+		(n as MeshInstance3D).material_override = mat
+		(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for ch in n.get_children():
+		_apply_ghost_mat(ch, mat)
 
 
 func _update_build_ghost() -> void:
@@ -1085,30 +1095,54 @@ func _update_build_ghost() -> void:
 	build_valid = battle.grid.is_walkable_world(build_pos) and not in_room and clear_way and int(build_charges.get(build_mode, 0)) > 0
 	if _build_ghost == null or not is_instance_valid(_build_ghost) or _build_ghost_kind != build_mode:
 		_clear_build_ghost()
-		_build_ghost = MeshInstance3D.new()
+		_build_ghost = Node3D.new()
 		_build_ghost_kind = build_mode
+		_build_ghost_mat = StandardMaterial3D.new()
+		_build_ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_build_ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		_build_ghost_mat.emission_enabled = true
+		_build_ghost_mat.emission_energy_multiplier = 0.55
+		_build_ghost_mat.roughness = 0.7
 		if build_mode == "sandbags":
-			var bm := BoxMesh.new()
-			bm.size = Vector3(2.55, 0.78, 0.68)
-			_build_ghost.mesh = bm
+			var sb_path := "res://assets/models/props/world/sandbags_a.glb"
+			var loaded := false
+			if ResourceLoader.exists(sb_path):
+				var ps := load(sb_path) as PackedScene
+				if ps != null:
+					var inst := ps.instantiate() as Node3D
+					if inst != null:
+						inst.scale = Vector3.ONE * 0.76
+						_build_ghost.add_child(inst)
+						loaded = true
+			if not loaded:
+				for row in range(3):
+					var cnt := 4 if row % 2 == 0 else 3
+					for i in range(cnt):
+						var mi := MeshInstance3D.new()
+						var cm := CapsuleMesh.new()
+						cm.radius = 0.14
+						cm.height = 0.64
+						mi.mesh = cm
+						mi.rotation.z = PI * 0.5
+						mi.position = Vector3((float(i) - float(cnt - 1) * 0.5) * 0.64, 0.14 + float(row) * 0.24, 0.0)
+						_build_ghost.add_child(mi)
 		else:
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.28 if build_mode == "mine_at" else 0.16
-			cm.bottom_radius = cm.top_radius
-			cm.height = 0.14
-			_build_ghost.mesh = cm
-		var mat := StandardMaterial3D.new()
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_build_ghost.material_override = mat
-		_build_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var mi2 := MeshInstance3D.new()
+			var cm2 := CylinderMesh.new()
+			cm2.top_radius = 0.24 if build_mode == "mine_at" else 0.10
+			cm2.bottom_radius = cm2.top_radius
+			cm2.height = 0.10 if build_mode == "mine_at" else 0.18
+			mi2.mesh = cm2
+			mi2.position = Vector3(0.0, cm2.height * 0.5, 0.0)
+			_build_ghost.add_child(mi2)
+		_apply_ghost_mat(_build_ghost, _build_ghost_mat)
 		battle.world_root.add_child(_build_ghost)
-	var y_off := 0.36 if build_mode == "sandbags" else 0.08
-	_build_ghost.global_position = build_pos + Vector3(0.0, y_off, 0.0)
+	_build_ghost.global_position = build_pos
 	_build_ghost.rotation = Vector3(0.0, atan2(-fwd.x, -fwd.z), 0.0)
-	var gmat := _build_ghost.material_override as StandardMaterial3D
-	if gmat != null:
-		gmat.albedo_color = Color(0.32, 0.88, 0.48, 0.48) if build_valid else Color(0.92, 0.28, 0.24, 0.48)
+	if _build_ghost_mat != null:
+		var col := Color(0.28, 0.90, 0.46, 0.54) if build_valid else Color(0.94, 0.26, 0.22, 0.54)
+		_build_ghost_mat.albedo_color = col
+		_build_ghost_mat.emission = Color(col.r, col.g, col.b)
 
 
 func place_build() -> bool:
