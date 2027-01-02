@@ -471,7 +471,7 @@ func _walking(delta: float) -> void:
 	if int(tally["kills"]) > _last_kills_awarded:
 		var dk: int = int(tally["kills"]) - _last_kills_awarded
 		_last_kills_awarded = int(tally["kills"])
-		_award_merit(15 * dk, dk, "INIMIGO ABATIDO" if dk == 1 else "%d ABATIDOS" % dk, Color(0.95, 0.72, 0.30))
+		_award_merit(15 * dk, dk, "ENEMY DOWN" if dk == 1 else "%d ENEMIES DOWN" % dk, Color(0.95, 0.72, 0.30))
 	if man.is_mortar():
 		man.mortar_setup = 0.0 if man.is_moving() or man.manual_move_dir.length_squared() > 0.01 else man.mortar_setup + delta
 	_wade(delta)
@@ -1370,7 +1370,7 @@ func _at_work(delta: float) -> void:
 			done = man.flag_job == null
 			if done and _busy_t > 3.0:
 				tally["captured"] += 1
-				_award_merit(35, 5, "BANDEIRA CAPTURADA", Color(0.54, 0.82, 0.58))
+				_award_merit(35, 5, "FLAG CAPTURED", Color(0.54, 0.82, 0.58))
 		"dig":
 			done = not man.digging
 		"bandage":
@@ -1725,7 +1725,7 @@ func on_recovered(s, by) -> void:
 			mate["wounds"] = int(mate.get("wounds", 0)) + 1
 	if by == man and s != man:
 		tally["rescued"] += 1
-		_award_merit(30, 4, "COMPANHEIRO SALVO", Color(0.54, 0.82, 0.58))
+		_award_merit(30, 4, "COMRADE SAVED", Color(0.54, 0.82, 0.58))
 		speak(s, THANKS.pick_random() % surname(who), 4)
 
 

@@ -301,7 +301,7 @@ func _merit_toasts() -> void:
 		if dm > 0:
 			parts.append("+%dM" % dm)
 		if dt != 0:
-			parts.append("%+dC" % dt)
+			parts.append("%+dT" % dt)
 		_say(Vector2(r.end.x - 8.0 * _k, r.end.y - 7.5 * _k), " ".join(parts), 10.0, Color(col, life), -1, true)
 		y += th + 5.0 * _k
 
