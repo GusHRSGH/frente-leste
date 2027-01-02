@@ -29,7 +29,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if battle != null and battle.soldier_mode != null and (battle.soldier_mode.map_open or battle.soldier_mode.radial_open):
+	if battle != null and battle.soldier_mode != null and (battle.soldier_mode.map_open or battle.soldier_mode.radial_open or battle.soldier_mode.binoc_open):
 		visible = false
 		return
 	visible = battle != null and battle.soldier_driver != null and battle.soldier_driver.active()

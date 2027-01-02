@@ -1947,6 +1947,11 @@ func manual_fire_at(aim: Vector3, ads: bool) -> bool:
 	spread *= (1.0 - float(vet_level()) * 0.10)
 	if manual_move_dir.length_squared() > 0.01:
 		spread *= 1.85
+	if battle.camera_rig != null and battle.camera_rig.drive == self:
+		if battle.camera_rig.braced:
+			spread *= 0.58
+		if battle.camera_rig.hold_breath:
+			spread *= 0.70
 	if _needs_support() and not _supported():
 		spread *= 4.5  # from the hip it makes noise and little else
 	var origin := eye_position()

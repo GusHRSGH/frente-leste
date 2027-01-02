@@ -214,6 +214,11 @@ func _draw() -> void:
 	if battle == null or battle.game_over or sb.pointer() or size.x < 100.0 or size.y < 100.0:
 		return
 	var mid := size.x * 0.5
+	if sb.binoc_open and not sb.map_open and sb.ended == "" and sb._next == null:
+		_pings()
+		_binoc_overlay()
+		_compass(Vector2(mid, 28.0 * _k))
+		return
 	_compass(Vector2(mid, 28.0 * _k))
 	_phase_chip(Vector2(20.0 * _k, 14.0 * _k))
 	_merit_chip()
@@ -230,7 +235,7 @@ func _draw() -> void:
 		_place()
 		_pings()
 		_comrades()
-		if not sb.radial_open:
+		if not sb.radial_open and not sb.binoc_open:
 			_reticle_and_zoom()
 	if not sb.radial_open:
 		_hands()
@@ -245,6 +250,10 @@ func _draw() -> void:
 		_mortar()
 	if sb.radial_open and not sb.map_open:
 		_radial_wheel()
+	if sb.binoc_open and not sb.map_open:
+		_binoc_overlay()
+	if sb.build_mode != "" and not sb.map_open and not sb.radial_open:
+		_build_banner()
 	if sb.map_open:
 		_paper_map()
 
@@ -253,15 +262,15 @@ func _draw() -> void:
 
 func _phase_chip(at: Vector2) -> void:
 	var left := sb.clock()
-	var w := 206.0 * _k
+	var w := 248.0 * _k
 	var h := 58.0 * _k if left > 0.0 else 44.0 * _k
 	_panel(Rect2(at, Vector2(w, h)), BG_PANEL, BORDER, AMBER)
 	_say(at + Vector2(12.0 * _k, 19.0 * _k), sb.phase().to_upper(), 14, INK, 1, true)
 	if left > 0.0:
 		_say(at + Vector2(12.0 * _k, 36.0 * _k), "%02d:%02d REMAINING" % [int(left) / 60, int(left) % 60], 11.5, AMBER, 1, true)
-		_say(at + Vector2(12.0 * _k, 51.0 * _k), "[M] MAP  [T] RADIO  [TAB] SQUAD", 9.6, DIM, 1, true)
+		_say(at + Vector2(12.0 * _k, 51.0 * _k), "[M] MAP  [T] RADIO  [Y] BINOC  [J] BUILD", 8.8, DIM, 1, true)
 	else:
-		_say(at + Vector2(12.0 * _k, 35.0 * _k), "[M] MAP  [T] RADIO  [TAB] SQUAD", 9.6, DIM, 1, true)
+		_say(at + Vector2(12.0 * _k, 35.0 * _k), "[M] MAP  [T] RADIO  [Y] BINOC  [J] BUILD", 8.8, DIM, 1, true)
 
 
 func _merit_chip() -> void:
@@ -420,8 +429,8 @@ func _order_banner(at: Vector2) -> void:
 			accent = RED
 			meta = "FAILED"
 		else:
-			var tl := maxi(0, ceili(float(sb.mission["time_left"])))
-			meta = "%02d:%02d" % [tl / 60, tl % 60]
+			var mdist := roundi(sb.here().distance_to(sb.mission.get("pos", sb.here())) / WorldMetrics.VEHICLE_SCALE)
+			meta = ("%d M" % mdist) if mdist > 10 else ("%d%%" % roundi(prog * 100.0))
 	else:
 		var ok: String = str(sb.order["kind"])
 		var dist_m := roundi(sb.here().distance_to(sb.order["pos"]) / WorldMetrics.VEHICLE_SCALE)
@@ -591,7 +600,8 @@ func _reticle_and_zoom() -> void:
 			draw_circle(c, 1.6 * _k, Color(col, 0.95))
 	# Sleek minimal zoom pill whenever ADS is active (both 1P & 3P!)
 	if ads and zf > 1.05:
-		var label := "FOCUS %.1fx" % zf if rig.focus_zoom else "AIM %.1fx · [SHIFT] FOCUS" % zf
+		var hold_b: bool = rig.hold_breath
+		var label := "HOLD BREATH %.1fx" % zf if hold_b else ("FOCUS %.1fx" % zf if rig.focus_zoom else "AIM %.1fx · [SHIFT] BREATH" % zf)
 		var pw := _mono.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(11.0 * _k)).x + 36.0 * _k
 		var pr := Rect2(Vector2(size.x * 0.5 - pw * 0.5, size.y - 68.0 * _k), Vector2(pw, 22.0 * _k))
 		_panel(pr, BG_SOFT, BORDER_BRIGHT if rig.focus_zoom else BORDER)
@@ -630,17 +640,18 @@ func _weapon() -> void:
 	var s = sb.man
 	if sb.ride != null or s == null or not is_instance_valid(s) or not s.is_active():
 		return
-	var pw := 304.0 * _k
-	var ph := 102.0 * _k
+	var pw := 312.0 * _k
+	var ph := 116.0 * _k
 	var pr := Rect2(Vector2(size.x - pw - 20.0 * _k, size.y - ph - 20.0 * _k), Vector2(pw, ph))
 	_panel(pr, BG_PANEL, BORDER)
 
-	# Left section: Vector posture silhouette + live cover shield badge + HP/Suppression bars
+	# Left section: Vector posture silhouette + live cover/braced/lean badges + HP/Supp/Stamina bars
 	var hp := clampf(float(s.health) / 100.0, 0.0, 1.0)
 	var supp := clampf(float(s.suppression) / 100.0, 0.0, 1.0)
+	var stam := clampf(float(s.stamina), 0.0, 1.0)
 	var pose_icon: String = ["stand", "crouch", "prone"][clampi(int(s.posture), 0, 2)]
 	var pose_col := INK.lerp(RED, clampf((85.0 - float(s.health)) / 70.0, 0.0, 1.0))
-	TacticalIcons.draw(self, pose_icon, Vector2(pr.position.x + 36.0 * _k, pr.position.y + 38.0 * _k), 18.0 * _k, pose_col, true)
+	TacticalIcons.draw(self, pose_icon, Vector2(pr.position.x + 34.0 * _k, pr.position.y + 34.0 * _k), 16.5 * _k, pose_col, true)
 
 	var cstate := sb.cover_state()
 	var c_icon := "cover_open"
@@ -654,19 +665,34 @@ func _weapon() -> void:
 		c_icon = "cover_half"
 		c_label = "LOW COVER"
 		c_col = TacticalIcons.accent_for("cover_half", AMBER)
-	TacticalIcons.draw(self, c_icon, Vector2(pr.position.x + 86.0 * _k, pr.position.y + 28.0 * _k), 9.0 * _k, c_col, true)
-	_say(Vector2(pr.position.x + 86.0 * _k, pr.position.y + 50.0 * _k), c_label, 8.8, c_col, 0, true)
+	var is_braced: bool = battle.camera_rig != null and battle.camera_rig.braced
+	if is_braced:
+		TacticalIcons.draw(self, "braced", Vector2(pr.position.x + 88.0 * _k, pr.position.y + 24.0 * _k), 9.0 * _k, ALLY, true)
+		_say(Vector2(pr.position.x + 88.0 * _k, pr.position.y + 44.0 * _k), "BRACED", 8.8, ALLY, 0, true)
+	else:
+		TacticalIcons.draw(self, c_icon, Vector2(pr.position.x + 88.0 * _k, pr.position.y + 24.0 * _k), 8.8 * _k, c_col, true)
+		_say(Vector2(pr.position.x + 88.0 * _k, pr.position.y + 44.0 * _k), c_label, 8.6, c_col, 0, true)
 
-	# Thin HP & Suppression bars
+	var lean_v: float = battle.camera_rig.lean_val if battle.camera_rig != null else 0.0
+	if absf(lean_v) > 0.18:
+		var ltxt := "LEAN L" if lean_v < 0.0 else "LEAN R"
+		var lr := Rect2(Vector2(pr.position.x, pr.position.y - 22.0 * _k), Vector2(68.0 * _k, 18.0 * _k))
+		_panel(lr, BG_SOFT, BORDER_BRIGHT)
+		_say(Vector2(lr.get_center().x, lr.end.y - 5.0 * _k), ltxt, 9.2, AMBER, 0, true)
+
+	# Thin HP, Suppression & Stamina bars
 	var bx := pr.position.x + 14.0 * _k
-	var bw := 104.0 * _k
-	_bar(Vector2(bx + bw * 0.5, pr.position.y + 72.0 * _k), bw, hp, ALLY if hp > 0.45 else RED, 4.5)
-	_say(Vector2(bx, pr.position.y + 68.0 * _k), "HP %d" % roundi(float(s.health)), 9.5, DIM, 1, true)
-	_bar(Vector2(bx + bw * 0.5, pr.position.y + 88.0 * _k), bw, supp, AMBER, 3.5)
-	_say(Vector2(bx, pr.position.y + 85.0 * _k), "SUPP", 8.5, DIM, 1, true)
+	var bw := 106.0 * _k
+	_bar(Vector2(bx + bw * 0.5, pr.position.y + 66.0 * _k), bw, hp, ALLY if hp > 0.45 else RED, 4.2)
+	_say(Vector2(bx, pr.position.y + 62.5 * _k), "HP %d" % roundi(float(s.health)), 9.0, DIM, 1, true)
+	_bar(Vector2(bx + bw * 0.5, pr.position.y + 84.0 * _k), bw, supp, AMBER, 3.2)
+	_say(Vector2(bx, pr.position.y + 81.0 * _k), "SUPP", 8.2, DIM, 1, true)
+	var stam_col := Color(0.56, 0.82, 0.94) if stam > 0.25 else RED
+	_bar(Vector2(bx + bw * 0.5, pr.position.y + 102.0 * _k), bw, stam, stam_col, 3.4)
+	_say(Vector2(bx, pr.position.y + 99.0 * _k), "STAM", 8.2, stam_col if stam <= 0.25 else DIM, 1, true)
 
 	# Hairline vertical divider
-	var div_x := pr.position.x + 130.0 * _k
+	var div_x := pr.position.x + 132.0 * _k
 	draw_line(Vector2(div_x, pr.position.y + 10.0 * _k), Vector2(div_x, pr.end.y - 10.0 * _k), BORDER, maxf(1.0, _k))
 
 	# Right section: Weapon name, ammo counter, reload bar, and SVG item chips
@@ -808,6 +834,66 @@ func _radial_wheel() -> void:
 	else:
 		_say(c + Vector2(0.0, -2.0 * _k), "TACTICAL RADIO", 9.0, INK, 0, true)
 		_say(c + Vector2(0.0, 12.0 * _k), "RELEASE · CANCEL", 7.4, DIM, 0, true)
+
+
+# ---------------------------------------------------------------- WWII 6x30 binoculars overlay (Y) & 1P build bar (J)
+
+func _binoc_overlay() -> void:
+	var c := size * 0.5
+	var r_lens := minf(size.y * 0.42, size.x * 0.28)
+	var sep := r_lens * 0.62
+	var lc := c - Vector2(sep, 0.0)
+	var rc := c + Vector2(sep, 0.0)
+	var mask_col := Color(0.012, 0.014, 0.016, 1.0)
+	# Outer dark vignette bands framing the twin oculars
+	var top_h := maxf(0.0, c.y - r_lens)
+	draw_rect(Rect2(0.0, 0.0, size.x, top_h), mask_col, true)
+	draw_rect(Rect2(0.0, c.y + r_lens, size.x, size.y - (c.y + r_lens)), mask_col, true)
+	var left_w := maxf(0.0, lc.x - r_lens)
+	draw_rect(Rect2(0.0, top_h, left_w, r_lens * 2.0), mask_col, true)
+	draw_rect(Rect2(rc.x + r_lens, top_h, size.x - (rc.x + r_lens), r_lens * 2.0), mask_col, true)
+	# Thick ocular rings covering all corners cleanly
+	var ring_w := r_lens * 0.56
+	draw_arc(lc, r_lens + ring_w * 0.48, 0.0, TAU, 56, mask_col, ring_w, true)
+	draw_arc(rc, r_lens + ring_w * 0.48, 0.0, TAU, 56, mask_col, ring_w, true)
+	draw_arc(lc, r_lens, 0.0, TAU, 56, Color(0.14, 0.15, 0.16, 0.92), 3.0 * _k, true)
+	draw_arc(rc, r_lens, 0.0, TAU, 56, Color(0.14, 0.15, 0.16, 0.92), 3.0 * _k, true)
+	# WWII mil-dot stadiametric crosshair
+	var ret_col := Color(0.08, 0.09, 0.08, 0.88)
+	var ret_hi := Color(0.92, 0.86, 0.72, 0.72)
+	var span := r_lens * 0.78
+	draw_line(c - Vector2(span, 0.0), c + Vector2(span, 0.0), ret_col, 2.2 * _k)
+	draw_line(c - Vector2(span, 0.0), c + Vector2(span, 0.0), ret_hi, 1.0 * _k)
+	draw_line(c - Vector2(0.0, span * 0.65), c + Vector2(0.0, span * 0.65), ret_col, 2.2 * _k)
+	draw_line(c - Vector2(0.0, span * 0.65), c + Vector2(0.0, span * 0.65), ret_hi, 1.0 * _k)
+	for i in range(-5, 6):
+		if i == 0:
+			continue
+		var tx := c.x + float(i) * (span / 6.0)
+		var th := (11.0 if i % 2 == 0 else 6.0) * _k
+		draw_line(Vector2(tx, c.y - th), Vector2(tx, c.y + th), ret_hi, 1.2 * _k)
+	# Rangefinder & hint pill
+	var rng_txt := "6x30 BINOCULARS  ·  RANGE %d M" % sb.binoc_range_m
+	var rw := _mono.get_string_size(rng_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(11.5 * _k)).x + 36.0 * _k
+	var rbox := Rect2(Vector2(c.x - rw * 0.5, c.y + r_lens - 46.0 * _k), Vector2(rw, 24.0 * _k))
+	_panel(rbox, BG_PANEL, BORDER_BRIGHT)
+	TacticalIcons.draw(self, "binoc", Vector2(rbox.position.x + 15.0 * _k, rbox.get_center().y), 6.5 * _k, AMBER, true)
+	_say(Vector2(rbox.position.x + 28.0 * _k, rbox.end.y - 7.0 * _k), rng_txt, 11.0, AMBER, 1, true)
+	_say(Vector2(c.x, size.y - 26.0 * _k), "[LMB] SPOT TARGET   ·   [SHIFT] HOLD BREATH   ·   [Y / RMB] LOWER", 11.0, INK, 0, true)
+
+
+func _build_banner() -> void:
+	var names := {"sandbags": "SANDBAG WALL", "mine_at": "ANTI-TANK MINE", "mine_ap": "ANTI-PERSONNEL MINE"}
+	var label := "%s (%d LEFT)" % [str(names.get(sb.build_mode, sb.build_mode)).to_upper(), int(sb.build_charges.get(sb.build_mode, 0))]
+	var sub := "[LMB] PLACE   ·   [J] CYCLE   ·   [RMB / ESC] CANCEL" if sb.build_valid else "BLOCKED — MOVE TO CLEAR GROUND"
+	var bw := 320.0 * _k
+	var bh := 44.0 * _k
+	var r := Rect2(Vector2(size.x * 0.5 - bw * 0.5, size.y - 84.0 * _k), Vector2(bw, bh))
+	var acc := ALLY if sb.build_valid else RED
+	_panel(r, BG_PANEL, Color(acc, 0.72), acc)
+	TacticalIcons.draw(self, sb.build_mode, Vector2(r.position.x + 22.0 * _k, r.get_center().y), 9.0 * _k, acc, true)
+	_say(Vector2(r.position.x + 42.0 * _k, r.position.y + 19.0 * _k), label, 12.0, INK, 1, true)
+	_say(Vector2(r.position.x + 42.0 * _k, r.end.y - 8.0 * _k), sub, 9.2, acc if not sb.build_valid else DIM, 1, true)
 
 
 # ---------------------------------------------------------------- foldable 1941 paper tactical map (M)

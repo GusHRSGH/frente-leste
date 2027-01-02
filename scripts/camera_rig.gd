@@ -68,6 +68,12 @@ var drive_dist := 13.0
 var sight := false
 var sight_zoom := 0  # 0: low power, 1: high power
 var focus_zoom := false  # true when holding Shift or scrolled to focus zoom while aiming (1P & 3P)
+var binoc := false  # true when looking through 6x30 field binoculars
+var lean_target := 0.0  # -1 left, 0 center, +1 right
+var lean_val := 0.0
+var hold_breath := false
+var braced := false
+var _sway_t := 0.0
 ## A man under direct control: out of his own eyes instead of over his shoulder.
 var first := false
 var _man_at := Vector3.INF  # where he is, without the steps of the physics
@@ -174,9 +180,9 @@ func drive_look(rel: Vector2) -> void:
 
 
 func man_zoom_factor() -> float:
-	if drive == null or not sight:
+	if drive == null or (not sight and not binoc):
 		return 1.0
-	var base := 68.0 if first else 58.0
+	var base := 68.0 if (first or binoc) else 58.0
 	return clampf(base / maxf(_man_fov, 5.0), 1.0, 12.0)
 
 
@@ -225,10 +231,13 @@ var _sight_eye := Vector3.INF
 ## One man: over his shoulder, closer when he aims, out of his own eyes, or through his telescope.
 func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 	var still := get_tree().paused
-	focus_zoom = sight and (sight_zoom > 0 or (not still and Input.is_key_pressed(KEY_SHIFT)))
+	focus_zoom = sight and (sight_zoom > 0 or hold_breath)
+	if not still:
+		lean_val = lerpf(lean_val, clampf(lean_target, -1.0, 1.0), 1.0 - exp(-delta * 11.0))
+		_sway_t += delta
 	var at: Vector3 = t.render_position()
 	var scope: bool = sight and (str(t.role) == "sniper" or str(t.weapon.get("name", "")).to_upper().contains("ZF"))
-	var own_eyes: bool = (first or scope) and t.is_active() and not t.is_down()
+	var own_eyes: bool = (first or scope or binoc) and t.is_active() and not t.is_down()
 	if _followed_id != t.get_instance_id() or _man_at.distance_to(at) > 0.5:
 		_followed_id = t.get_instance_id()
 		_man_at = at
@@ -266,20 +275,27 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 		_ads = move_toward(_ads, 1.0 if sight and not scope else 0.0, delta * 5.0)
 		_man_eye = eye.y
 		var loose := Vector3(eye.x, _man_eye, eye.z) + (look * Vector3(1.0, 0.0, 1.0)).normalized() * 0.05
-		var target_fov: float = (6.2 if focus_zoom else 11.0) if scope else ((24.0 if focus_zoom else 36.0) if sight else 68.0)
+		var target_fov: float = 11.5 if binoc else ((6.2 if focus_zoom else 11.0) if scope else ((24.0 if focus_zoom else 36.0) if sight else 68.0))
 		_man_fov = lerpf(_man_fov, target_fov, 1.0 - exp(-delta * 13.0))
 		cam.fov = _man_fov
 		cam.near = 0.035
 		var from := _man_at + loose.lerp(eye, smoothstep(0.0, 1.0, _ads))
+		if absf(lean_val) > 0.01:
+			var lean_dir := right_v * signf(lean_val)
+			var lean_dist := _free(from, lean_dir, absf(lean_val) * 0.38)
+			from += lean_dir * lean_dist
 		t.model.view_look = look
-		t.model.view_ads = _ads
-		if _ads > 0.0 and t.model.hold._view > 0.9 and t.model.hold.mode in ["aim", "rest_aim", "prone_aim", "ready"]:
+		t.model.view_ads = 0.0 if binoc else _ads
+		if not binoc and _ads > 0.0 and t.model.hold._view > 0.9 and t.model.hold.mode in ["aim", "rest_aim", "prone_aim", "ready"]:
 			# Along his look from the place behind the sights, nudged slightly forward/up so rear sights & hands read cleanly.
 			var gun: Transform3D = t.model.gun_mi.global_transform
 			var look_b := Basis.looking_at(look, Vector3.UP)
 			var behind: Vector3 = gun.origin + look_b * (t.model.view_point() * gun.basis.get_scale()) + look_b * Vector3(0.0, 0.012, -0.025) - _man_at
 			_sight_eye = behind if _sight_eye == Vector3.INF or _sight_eye.distance_to(behind) > 0.3 else _sight_eye.lerp(behind, 1.0 - exp(-delta * 22.0))
 			from = from.lerp(_man_at + _sight_eye, smoothstep(0.3, 1.0, _ads))
+			if absf(lean_val) > 0.01:
+				var ld2 := right_v * signf(lean_val)
+				from += ld2 * _free(from, ld2, absf(lean_val) * 0.36)
 		else:
 			_sight_eye = Vector3.INF
 		# Prevent 1st-person camera from clipping through nearby walls, sandbags or tree trunks
@@ -289,7 +305,14 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 		if cam_dist > 0.02:
 			var clamped_d := _free(anchor_body, delta_cam / cam_dist, cam_dist)
 			from = anchor_body + (delta_cam / cam_dist) * clamped_d
-		cam.global_transform = Transform3D(Basis(), from).looking_at(from + look * 40.0, Vector3.UP)
+		# Subtle breathing sway in ADS/binoc (strongly damped by hold_breath and braced cover rest)
+		var sway_look := look
+		if (sight or binoc) and not still:
+			var sway_amp := 0.0042 * (0.25 if hold_breath else 1.0) * (0.45 if braced else 1.0)
+			sway_look = (look + right_v * (sin(_sway_t * 1.45) * sway_amp) + Vector3.UP * (cos(_sway_t * 1.05) * sway_amp * 0.85)).normalized()
+		cam.global_transform = Transform3D(Basis(), from).looking_at(from + sway_look * 40.0, Vector3.UP)
+		if absf(lean_val) > 0.01:
+			cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(-lean_val * 8.5))
 		_apply_drive_shake(0.30)
 		return
 	_eye_local = Vector3.INF
@@ -303,8 +326,10 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 	cam.near = 0.06
 	var head := _man_at + Vector3(0.0, _man_eye, 0.0)
 	# Out to the shoulder, then back: keep player shoulder, helmet & rifle framed on the left during 2.5x OTS ADS zoom.
-	var want_side := SHOULDER.x * (1.28 if sight else 1.0)
-	_shoulder = lerpf(_shoulder, _free(head, right_v, want_side), 1.0 - exp(-delta * 14.0))
+	var want_side := SHOULDER.x * (1.28 if sight else 1.0) + lean_val * 0.48
+	var side_dir := right_v * (1.0 if want_side >= 0.0 else -1.0)
+	var free_side := _free(head, side_dir, absf(want_side)) * (1.0 if want_side >= 0.0 else -1.0)
+	_shoulder = lerpf(_shoulder, free_side, 1.0 - exp(-delta * 14.0))
 	var pivot_m := head + right_v * _shoulder + Vector3(0.0, -0.05 if sight else SHOULDER.y, 0.0)
 	var room := _free(pivot_m, -look, (1.65 if flat else (1.58 if focus_zoom else 1.48)) if sight else (2.2 if flat else SHOULDER.z))
 	_arm_len = room if room < _arm_len else lerpf(_arm_len, room, 1.0 - exp(-delta * 5.0))
@@ -312,6 +337,8 @@ func _man_cam(delta: float, t, look: Vector3, right_v: Vector3) -> void:
 	if terrain != null:
 		eye_ots.y = maxf(eye_ots.y, terrain.height_at(eye_ots.x, eye_ots.z) + 0.16)
 	cam.global_transform = Transform3D(Basis(), eye_ots).looking_at(pivot_m + look * 40.0, Vector3.UP)
+	if absf(lean_val) > 0.01:
+		cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(-lean_val * 4.5))
 	_apply_drive_shake(0.55)
 
 

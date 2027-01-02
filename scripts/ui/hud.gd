@@ -154,6 +154,9 @@ func show_end(text: String) -> void:
 
 ## Short message in the middle of the screen (speed changes and the like).
 func flash(text: String) -> void:
+	if battle != null and "soldier_mode" in battle and battle.soldier_mode != null:
+		battle.soldier_mode._say_notice(L.sentence(text), 2.4)
+		return
 	flash_label.text = L.sentence(text)
 	flash_label.visible = true
 	flash_label.move_to_front()

@@ -70,6 +70,19 @@ var _ammo_share_cd: float = 0.0
 var _spot_merit_cd: float = 0.0
 var _affirm_cd: float = 0.0
 
+# Stage 3: binoculars, quick weapon swap, bayonet melee & 1P field construction
+var binoc_open: bool = false
+var binoc_range_m: int = 0
+var _binoc_merit_cd: float = 0.0
+var _melee_cd: float = 0.0
+var melee_flash_t: float = 0.0
+var build_mode: String = ""  # "", "sandbags", "mine_at", "mine_ap"
+var build_charges: Dictionary = {"sandbags": 3, "mine_at": 2, "mine_ap": 3}
+var build_pos: Vector3 = Vector3.ZERO
+var build_valid: bool = false
+var _build_ghost: MeshInstance3D = null
+var _build_ghost_kind: String = ""
+
 var _t := 0.0
 var _away := 0.0
 var _in := 0.0
@@ -390,6 +403,7 @@ func _dull(gun: MeshInstance3D, dark: float) -> void:
 
 
 func _exit_tree() -> void:
+	_clear_build_ghost()
 	for mat in _steel:
 		mat.metallic = _steel[mat][0]
 		mat.metallic_specular = _steel[mat][1]
@@ -708,10 +722,17 @@ func _tick_stage2(delta: float) -> void:
 	_ammo_share_cd = maxf(0.0, _ammo_share_cd - delta)
 	_spot_merit_cd = maxf(0.0, _spot_merit_cd - delta)
 	_affirm_cd = maxf(0.0, _affirm_cd - delta)
+	_binoc_merit_cd = maxf(0.0, _binoc_merit_cd - delta)
+	_melee_cd = maxf(0.0, _melee_cd - delta)
+	melee_flash_t = maxf(0.0, melee_flash_t - delta)
 	if radial_open:
 		radial_anim = minf(1.0, radial_anim + delta * 9.5)
 	else:
 		radial_anim = 0.0
+	if binoc_open:
+		_tick_binoc()
+	if build_mode != "":
+		_update_build_ghost()
 	if not merit_feed.is_empty():
 		var keep: Array = []
 		for tf in merit_feed:
@@ -736,7 +757,6 @@ func _tick_mission(delta: float) -> void:
 			mission.clear()
 			_mission_cd = 6.0
 		return
-	mission["time_left"] = float(mission["time_left"]) - delta
 	var mid := str(mission["id"])
 	var done := false
 	var my_pos := here()
@@ -746,6 +766,18 @@ func _tick_mission(delta: float) -> void:
 			mission["progress"] = clampf(float(rescued_now), 0.0, 1.0)
 			if rescued_now > 0:
 				done = true
+			else:
+				var still_down := false
+				for m in mates:
+					var s = m.get("s")
+					if s != null and is_instance_valid(s) and s.is_down():
+						still_down = true
+						mission["pos"] = s.global_position
+						break
+				if not still_down:
+					mission.clear()
+					_mission_cd = 4.0
+					return
 		"advance_point":
 			var tgt: Vector3 = mission["pos"]
 			var d := my_pos.distance_to(tgt)
@@ -786,8 +818,6 @@ func _tick_mission(delta: float) -> void:
 				done = true
 	if done:
 		_complete_mission()
-	elif float(mission["time_left"]) <= 0.0:
-		_fail_mission()
 
 
 func _roll_mission() -> void:
@@ -814,7 +844,7 @@ func _roll_mission() -> void:
 		var hp: Vector3 = order["pos"] if okind != "" else my_pos
 		mission = {"id": "dig_in", "title": "TAKE COVER", "sub": "Get behind cover or dig in [H]", "icon": "cover_full", "progress": 0.0, "pos": hp, "time_left": 45.0, "max_time": 45.0, "merit_reward": 25, "trust_reward": 4, "state": "active", "state_t": 0.0}
 	elif cycle == 2:
-		mission = {"id": "spot_threat", "title": "SPOT THE ENEMY", "sub": "Hold [T] and mark a target", "icon": "radial_spot", "progress": 0.0, "pos": order["pos"] if okind != "" else my_pos, "time_left": 60.0, "max_time": 60.0, "merit_reward": 30, "trust_reward": 4, "state": "active", "state_t": 0.0}
+		mission = {"id": "spot_threat", "title": "SPOT THE ENEMY", "sub": "Use [Y] Binoculars or [T] Radio to spot", "icon": "radial_spot", "progress": 0.0, "pos": order["pos"] if okind != "" else my_pos, "merit_reward": 30, "trust_reward": 4, "state": "active", "state_t": 0.0}
 	elif contact:
 		mission = {"id": "suppress_enemy", "title": "SUPPRESS ENEMY POSITION", "sub": "Shots 0/5 or 1 kill", "icon": "radial_cover", "progress": 0.0, "pos": order["pos"] if okind != "" else my_pos, "time_left": 65.0, "max_time": 65.0, "merit_reward": 35, "trust_reward": 5, "state": "active", "state_t": 0.0}
 	else:
@@ -848,6 +878,267 @@ func _fail_mission() -> void:
 	mission["sub"] = "OUT OF TIME"
 	tally["missions_failed"] = int(tally["missions_failed"]) + 1
 	_award_merit(0, -2, "TASK FAILED", Color(0.92, 0.36, 0.28))
+
+
+# ---------------------------------------------------------------- Stage 3: binoculars, weapon swap, bayonet melee & 1P build
+
+func e_has_action() -> bool:
+	if ride != null and _tow_to != null and not ride.has_method("is_tank"):
+		return true
+	if man != null and ride == null and man.is_active():
+		if man.rescuing != null:
+			return true
+		var w = _near_mate()
+		if w != null and w.is_down():
+			return true
+	return false
+
+
+func toggle_binoc(force := -1) -> void:
+	if ride != null or down or ended != "" or _next != null or man == null or not is_instance_valid(man):
+		return
+	var next_v: bool = (not binoc_open) if force < 0 else (force > 0)
+	if next_v == binoc_open:
+		return
+	binoc_open = next_v
+	if battle.camera_rig != null:
+		battle.camera_rig.binoc = binoc_open
+		if binoc_open:
+			battle.camera_rig.sight = false
+	if binoc_open:
+		cancel_build()
+		if battle.sound != null:
+			battle.sound.play_ui("optic", -7.0)
+	elif battle.sound != null:
+		battle.sound.play_ui("click", -10.0)
+
+
+func _tick_binoc() -> void:
+	if not binoc_open or battle == null or battle.camera_rig == null or battle.camera_rig.cam == null:
+		return
+	if down or ended != "" or ride != null or map_open:
+		toggle_binoc(0)
+		return
+	var cam: Camera3D = battle.camera_rig.cam
+	if not cam.is_inside_tree():
+		return
+	var c: Vector2 = cam.get_viewport().get_visible_rect().size * 0.5
+	var from: Vector3 = cam.project_ray_origin(c)
+	var dir: Vector3 = cam.project_ray_normal(c)
+	var q := PhysicsRayQueryParameters3D.create(from + dir * 0.4, from + dir * 420.0, 1 | 2 | 4 | 8, [man.get_rid()])
+	var hit: Dictionary = man.get_world_3d().direct_space_state.intersect_ray(q)
+	var dist_u: float = from.distance_to(hit["position"]) if not hit.is_empty() else 350.0
+	binoc_range_m = roundi(dist_u / WorldMetrics.VEHICLE_SCALE)
+
+
+func binoc_spot() -> void:
+	if not binoc_open or man == null or not is_instance_valid(man):
+		return
+	var cam: Camera3D = battle.camera_rig.cam
+	var c: Vector2 = cam.get_viewport().get_visible_rect().size * 0.5
+	var from: Vector3 = cam.project_ray_origin(c)
+	var dir: Vector3 = cam.project_ray_normal(c)
+	var q := PhysicsRayQueryParameters3D.create(from + dir * 0.4, from + dir * 360.0, 1 | 2 | 4 | 8, [man.get_rid()])
+	var hit: Dictionary = man.get_world_3d().direct_space_state.intersect_ray(q)
+	var spot_pos: Vector3 = hit["position"] if not hit.is_empty() else (from + dir * 180.0)
+	var pkind := "inf"
+	var real_enemy := false
+	var col = hit.get("collider", null)
+	if col != null and is_instance_valid(col) and "team" in col and int(col.team) != team:
+		real_enemy = true
+		spot_pos = col.global_position
+		pkind = "tank" if col.has_method("is_tank") else ("gun" if col.has_method("is_field_gun") else "inf")
+	else:
+		var best_d := 24.0
+		for e in battle.active_soldiers(1 - team) + battle.active_tanks(1 - team):
+			if is_instance_valid(e):
+				var dd: float = e.global_position.distance_to(spot_pos)
+				if dd < best_d:
+					best_d = dd
+					real_enemy = true
+					spot_pos = e.global_position
+					pkind = "tank" if e.has_method("is_tank") else ("gun" if e.has_method("is_field_gun") else "inf")
+	add_enemy_ping(spot_pos, pkind, surname(who), 24.0)
+	_spot_total += 1
+	var rng_m := roundi(man.global_position.distance_to(spot_pos) / WorldMetrics.VEHICLE_SCALE)
+	speak(man, "Target spotted at %d m!" % rng_m if real_enemy else "Marked sector at %d m!" % rng_m, 4)
+	if real_enemy and _binoc_merit_cd <= 0.0:
+		_binoc_merit_cd = 12.0
+		_award_merit(8, 1, "BINOCULAR SPOT", Color(0.94, 0.72, 0.34))
+	if battle.sound != null:
+		battle.sound.play_ui("optic", -8.0)
+
+
+func _near_body_weapon():
+	var b = _near_body()
+	if b == null or man == null or not is_instance_valid(man):
+		return null
+	var primary = b.inv.worn.get("primary")
+	if primary == null:
+		return null
+	var my_p = man.inv.worn.get("primary")
+	if my_p != null and str(my_p.id) == str(primary.id):
+		return null
+	return [b, primary]
+
+
+func swap_body_weapon() -> bool:
+	var pair = _near_body_weapon()
+	if pair == null:
+		return false
+	var b = pair[0]
+	var item = pair[1]
+	var wname := str(ItemDb.T.get(item.id, {}).get("name", item.id))
+	b.inv.lift(item)
+	man.swap_gun(item)
+	man._loot_body_full(b)
+	_say_notice("Picked up %s." % wname, 3.0)
+	if battle.sound != null:
+		battle.sound.play_ui("click", -8.0)
+	return true
+
+
+func melee_strike() -> bool:
+	if _melee_cd > 0.0 or ride != null or down or ended != "" or man == null or not is_instance_valid(man) or not man.is_active():
+		return false
+	if binoc_open:
+		toggle_binoc(0)
+	if build_mode != "":
+		cancel_build()
+	_melee_cd = 0.85
+	melee_flash_t = 0.28
+	man.stamina = maxf(0.0, man.stamina - 0.14)
+	if battle.camera_rig != null:
+		battle.camera_rig.add_trauma(0.22, man.global_position)
+	if battle.sound != null:
+		battle.sound.play_ui("click", -6.0)
+	var fwd := Vector3(-sin(deg_to_rad(battle.camera_rig.drive_yaw)), 0.0, -cos(deg_to_rad(battle.camera_rig.drive_yaw))).normalized()
+	var best = null
+	var best_d := 2.65
+	for e in battle.active_soldiers(1 - team):
+		if not is_instance_valid(e):
+			continue
+		var diff: Vector3 = e.global_position - man.global_position
+		diff.y = 0.0
+		var dd: float = diff.length()
+		if dd < best_d and (dd < 0.8 or diff.normalized().dot(fwd) > 0.30):
+			best_d = dd
+			best = e
+	if best != null:
+		var was_alive: bool = best.is_active()
+		best.take_hit(95.0, man.global_position, man)
+		if was_alive and not best.is_active():
+			_award_merit(20, 2, "BAYONET KILL", Color(0.94, 0.42, 0.30))
+		_say_notice("Bayonet strike!", 1.6)
+		return true
+	return false
+
+
+func cycle_build_mode() -> void:
+	if ride != null or down or ended != "" or _next != null or man == null or not is_instance_valid(man):
+		return
+	if binoc_open:
+		toggle_binoc(0)
+	if battle.camera_rig != null:
+		battle.camera_rig.sight = false
+	var order_b := ["sandbags", "mine_at", "mine_ap", ""]
+	var idx := order_b.find(build_mode)
+	var next_m := ""
+	for step in range(1, order_b.size() + 1):
+		var cand: String = order_b[(idx + step) % order_b.size()]
+		if cand == "" or int(build_charges.get(cand, 0)) > 0:
+			next_m = cand
+			break
+	build_mode = next_m
+	if build_mode == "":
+		_clear_build_ghost()
+	else:
+		_update_build_ghost()
+	if battle.sound != null:
+		battle.sound.play_ui("click", -10.0)
+
+
+func cancel_build() -> void:
+	build_mode = ""
+	build_valid = false
+	_clear_build_ghost()
+
+
+func _clear_build_ghost() -> void:
+	if _build_ghost != null and is_instance_valid(_build_ghost):
+		_build_ghost.queue_free()
+	_build_ghost = null
+	_build_ghost_kind = ""
+
+
+func _update_build_ghost() -> void:
+	if build_mode == "" or man == null or not is_instance_valid(man) or ride != null or down or map_open:
+		_clear_build_ghost()
+		return
+	var y_rad := deg_to_rad(battle.camera_rig.drive_yaw)
+	var fwd := Vector3(-sin(y_rad), 0.0, -cos(y_rad)).normalized()
+	var dist_f := 3.0 if build_mode == "sandbags" else 1.85
+	var raw_p: Vector3 = battle.clamp_to_map(man.global_position + fwd * dist_f)
+	build_pos = battle.terrain.on_ground(raw_p)
+	var in_room: bool = battle.grid.rooms.any(func(r): return r.contains(build_pos))
+	var clear_way: bool = battle.has_los_solid(man.global_position + Vector3.UP * 0.9, build_pos + Vector3.UP * 0.5, [man.get_rid()])
+	build_valid = battle.grid.is_walkable_world(build_pos) and not in_room and clear_way and int(build_charges.get(build_mode, 0)) > 0
+	if _build_ghost == null or not is_instance_valid(_build_ghost) or _build_ghost_kind != build_mode:
+		_clear_build_ghost()
+		_build_ghost = MeshInstance3D.new()
+		_build_ghost_kind = build_mode
+		if build_mode == "sandbags":
+			var bm := BoxMesh.new()
+			bm.size = Vector3(2.55, 0.78, 0.68)
+			_build_ghost.mesh = bm
+		else:
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.28 if build_mode == "mine_at" else 0.16
+			cm.bottom_radius = cm.top_radius
+			cm.height = 0.14
+			_build_ghost.mesh = cm
+		var mat := StandardMaterial3D.new()
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_build_ghost.material_override = mat
+		_build_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		battle.world_root.add_child(_build_ghost)
+	var y_off := 0.36 if build_mode == "sandbags" else 0.08
+	_build_ghost.global_position = build_pos + Vector3(0.0, y_off, 0.0)
+	_build_ghost.rotation = Vector3(0.0, atan2(-fwd.x, -fwd.z), 0.0)
+	var gmat := _build_ghost.material_override as StandardMaterial3D
+	if gmat != null:
+		gmat.albedo_color = Color(0.32, 0.88, 0.48, 0.48) if build_valid else Color(0.92, 0.28, 0.24, 0.48)
+
+
+func place_build() -> bool:
+	if build_mode == "" or not build_valid or man == null or not is_instance_valid(man) or battle.engineering == null:
+		return false
+	var y_rad := deg_to_rad(battle.camera_rig.drive_yaw)
+	var fwd := Vector3(-sin(y_rad), 0.0, -cos(y_rad)).normalized()
+	var ok := false
+	match build_mode:
+		"sandbags":
+			battle.engineering.build_sandbags(man, build_pos, fwd)
+			ok = true
+			_award_merit(10, 1, "SANDBAGS BUILT", Color(0.88, 0.74, 0.44))
+		"mine_at":
+			if not battle.engineering.plant_mine(man, "at", build_pos):
+				battle.engineering.place_sandbox_mine(team, "at", build_pos)
+			ok = true
+			_award_merit(10, 1, "AT MINE PLANTED", Color(0.94, 0.56, 0.24))
+		"mine_ap":
+			if not battle.engineering.plant_mine(man, "ap", build_pos):
+				battle.engineering.place_sandbox_mine(team, "ap", build_pos)
+			ok = true
+			_award_merit(8, 1, "AP MINE PLANTED", Color(0.92, 0.42, 0.26))
+	if ok:
+		build_charges[build_mode] = maxi(0, int(build_charges.get(build_mode, 1)) - 1)
+		if battle.sound != null:
+			battle.sound.play_ui("click", -8.0)
+		if int(build_charges.get(build_mode, 0)) <= 0:
+			cancel_build()
+	return ok
 
 
 func wants_cursor() -> bool:
@@ -1296,7 +1587,11 @@ func _offer() -> void:
 	elif _near_gun() != null:
 		prompts.append(["F", "man the gun"])
 	elif _near_body() != null:
-		prompts.append(["F", "take ammunition"])
+		prompts.append(["F", "loot ammo & gear"])
+		var bw = _near_body_weapon()
+		if bw != null:
+			var wn := str(ItemDb.T.get(bw[1].id, {}).get("name", bw[1].id))
+			prompts.append(["L", "take %s" % wn])
 	elif man._needs_support() and not man._supported() and contact and not man.is_moving():
 		prompts.append(["C", "lie down behind the weapon"])
 	if not man.open_wounds.is_empty() and man.inv.count("bandage") > 0:
@@ -1422,6 +1717,12 @@ func handle_input(event: InputEvent) -> bool:
 			return true
 		return true
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if binoc_open:
+			toggle_binoc(0)
+			return true
+		if build_mode != "":
+			cancel_build()
+			return true
 		if map_open:
 			map_open = false
 			battle.sound.play_ui("click", -12.0)
@@ -1441,6 +1742,18 @@ func handle_input(event: InputEvent) -> bool:
 		match event.keycode:
 			KEY_T:
 				open_radial()
+				return true
+			KEY_Y:
+				toggle_binoc()
+				return true
+			KEY_J:
+				cycle_build_mode()
+				return true
+			KEY_U:
+				melee_strike()
+				return true
+			KEY_L:
+				swap_body_weapon()
 				return true
 			KEY_M:
 				map_open = not map_open

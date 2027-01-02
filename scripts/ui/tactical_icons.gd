@@ -87,6 +87,11 @@ const ACCENT := {
 	"radial_affirm": Color(0.46, 0.82, 0.56),
 	"mission_star": Color(0.96, 0.74, 0.28),
 	"merit_medal": Color(0.95, 0.78, 0.36),
+	"braced": Color(0.46, 0.82, 0.56),
+	"binoc": Color(0.94, 0.72, 0.34),
+	"bayonet": Color(0.94, 0.42, 0.30),
+	"stamina": Color(0.56, 0.82, 0.94),
+	"build_mode": Color(0.88, 0.74, 0.44),
 }
 
 ## Optional non-square viewBox sizes for wide horizontal silhouettes (default 48x48).
@@ -199,6 +204,13 @@ const GLYPHS := {
 	"radial_affirm": "<path fill='none' stroke='#fff' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round' d='M11 26l9 9 18-20'/><path fill='none' stroke='#fff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round' d='M12 13l12-6 12 6' opacity='0.78'/>",
 	"mission_star": "<path fill='none' stroke='#fff' stroke-width='2.8' d='M24 5l19 19-19 19L5 24 24 5z' opacity='0.88'/><path fill='#fff' d='M24 12l3.4 7.4 8.1 1-5.9 5.6 1.5 8L24 30l-7.1 4 1.5-8-5.9-5.6 8.1-1L24 12z'/>",
 	"merit_medal": "<path fill='#fff' opacity='0.82' d='M15 6h7l2 10h-6L15 6zm18 0h-7l-2 10h6l3-10z'/><circle cx='24' cy='29' r='11.5' fill='none' stroke='#fff' stroke-width='3.2'/><path fill='#fff' d='M24 20.5l2.4 5.2 5.7.7-4.2 3.9 1.1 5.7-5-2.8-5 2.8 1.1-5.7-4.2-3.9 5.7-.7L24 20.5z'/>",
+
+	# --- STAGE 3: BRACED, BINOCULARS, BAYONET, STAMINA, FIELD BUILD ---
+	"braced": "<rect x='6' y='16' width='28' height='5' rx='1.5' fill='#fff'/><rect x='33' y='17.5' width='10' height='2.2' rx='1' fill='#fff'/><path fill='none' stroke='#fff' stroke-width='3.0' stroke-linecap='round' d='M20 21l-5 11M26 21l5 11'/><rect x='8' y='32' width='32' height='7' rx='3.2' fill='#fff' opacity='0.78'/>",
+	"binoc": "<circle cx='14' cy='27' r='8.5' fill='none' stroke='#fff' stroke-width='3.4'/><circle cx='34' cy='27' r='8.5' fill='none' stroke='#fff' stroke-width='3.4'/><path fill='#fff' d='M19 19h10v5H19zM9 20l4-8h6l-1 8H9zm30 0l-4-8h-6l1 8h9z'/>",
+	"bayonet": "<path fill='#fff' d='M39 8L19 28l-4-4L35 8h4z'/><path fill='none' stroke='#fff' stroke-width='3.6' stroke-linecap='round' d='M17 26l-9 9M14 21l13 13'/>",
+	"stamina": "<path fill='#fff' d='M27 6L12 26h11l-3 16 16-21H25l2-15z'/>",
+	"build_mode": "<rect x='7' y='30' width='16' height='8' rx='3.5' fill='#fff'/><rect x='25' y='30' width='16' height='8' rx='3.5' fill='#fff'/><rect x='14' y='21' width='20' height='8' rx='3.5' fill='#fff' opacity='0.88'/><path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' d='M24 7v10M19 12h10'/>",
 }
 
 static var _tex_cache: Dictionary = {}
